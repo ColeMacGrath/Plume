@@ -41,6 +41,15 @@ In code these live only in `General Views/Theme.swift`.
 - **Edge zone for the hidden sidebar:** 18 wide.
 - **Command bar:** 640 wide, 168 from the top, radius 22. Text 14 or larger everywhere.
 
+### The app icon
+
+`Plume/Resources/Plume.icon` is the only copy the app uses. Open it with Icon Composer, which comes with Xcode.
+
+- Two shapes: the light, and a pane of glass over its right half. Every version keeps both, in the same place.
+- Default and dark use color. Clear and tinted both come from the version Icon Composer calls mono, with its own grays: the light goes from white to 86%, the
+  pane from 72% to 50%, and the pane is less see-through (40% instead of 60%). Without them the pane almost disappears.
+- After a change, look at all six versions in the drawing styles of macOS 26 and 27, down to 16 points.
+
 ### Motion
 
 - **Shelf:** icons rest at 62 with gaps of 14 and grow to 108 under the pointer. The growth falls off as cosine squared over 176 points.

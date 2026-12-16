@@ -28,6 +28,8 @@ All on an M1 Max with macOS 27.3, from a Release build with every protection on.
 | 16 December 2026 | The same launch, without Instruments | 278 ms, middle half 266 to 287 ms | Asking macOS to open it until the window is on screen, 16 runs |
 | 16 December 2026 | Idle, window untouched | No processor time at all from 30 to 130 seconds after launch, and no wake-ups from idle | `proc_pid_rusage`, 2 runs |
 | 16 December 2026 | Memory | 20 MB after launch, 37 MB from about 30 seconds on | Physical footprint, 16 runs for the first number and 2 for the second |
+| 16 December 2026 | Launch with the app icon added | 265 ms, from 252 to 278 ms. Without the icon, in the same session: 265 ms, from 255 to 273 ms | `xctrace` App Launch, 12 runs each after one that isn't counted |
+| 16 December 2026 | Size of the app on disk | 2.3 MB. The icon is 2 MB of it | `du` |
 
 `xctrace` App Launch is the one that judges the launch target. The other one compares versions of the app, because it is quick to repeat.
 

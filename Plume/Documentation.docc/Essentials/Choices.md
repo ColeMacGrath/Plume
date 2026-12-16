@@ -9,7 +9,7 @@ What the owner decided, what is only suggested, and what is still open.
 ### Chosen
 
 **The app**
-- Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Design/Plume.icon`).
+- Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
 - Pure WebKit. Native interface: no web view for any of it, and no web view inside another.
 - macOS 26 or newer. Personal use, not the App Store.
 - Apple's Enhanced Security hardening is on.

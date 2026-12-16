@@ -37,6 +37,7 @@
         "resources",
       ],
       "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CODE_SIGN_ENTITLEMENTS": "Plume/Plume.entitlements",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
