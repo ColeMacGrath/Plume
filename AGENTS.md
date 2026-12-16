@@ -127,7 +127,7 @@ If one of these can't be met, say which and why. Compiling is the start, not the
 
 The full list is in `Code.md`. The ones broken most often:
 
-- Swift 6, warnings are errors, no outside packages without the owner's yes.
+- Swift 6, warnings are errors, no outside packages without the owner's yes. Never scatter `nonisolated` or similar annotations just to make code compile: fix the real isolation design, and use `nonisolated` only where a type or method genuinely belongs off the main actor.
 - `Plume/Utilities/Engine/` is the only place that touches WebKit. The interface is SwiftUI and AppKit, never a web view.
 - `Plume/Utilities/Engine/PrivateWebKit.swift` is the only place with private switches. Each one checks that it exists and has a safe fallback.
 - Never use a deprecated or soft-deprecated API when a replacement exists for macOS 26.

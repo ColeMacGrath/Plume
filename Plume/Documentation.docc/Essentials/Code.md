@@ -41,6 +41,7 @@ These live in `Plume.xcconfig`, beside the project, and `tools/step check` reads
 - Never `DispatchQueue`, locks, `Task.detached`, `@unchecked Sendable`, `@preconcurrency` or `nonisolated(unsafe)` to quiet the compiler.
 - Wrap old callbacks once, at the edge, with a checked continuation that resumes exactly once. WebKit stops the app if a decision handler isn't
   called: every path must call it.
+- Don't scatter `nonisolated` or similar annotations just to quiet the compiler. `nonisolated` is fine where a type or method genuinely belongs off the main actor (such as plain `Sendable` data or pure helpers), not as a shortcut around an isolation bug.
 
 ### SwiftUI
 
