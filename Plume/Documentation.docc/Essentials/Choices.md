@@ -61,6 +61,7 @@ What the owner decided, what is only suggested, and what is still open.
 - Dark mode for sites is on only when the Mac is dark, with a list of sites where it is off.
 - Nesting is limited to one level.
 - A privacy panel for each site. Only the visible tab loads at launch.
+- In the first seconds after launch, before uBlock's lists work, Plume's own small block list protects pages, instead of making the first page wait.
 - The list of flows in <doc:FolderStructure>: which features get their own folder, and their names.
 - Web view choice: `WKWebView` instead of SwiftUI's newer `WebView`. See <doc:Architecture>.
 

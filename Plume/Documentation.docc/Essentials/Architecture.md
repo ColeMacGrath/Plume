@@ -44,6 +44,31 @@ A web view is expensive. One object owns each one, views only borrow it, and mov
 A tab is a small value with an identity, an address, a title and a state: *open*, *asleep* or *closed*. Only open tabs have a web view.
 Pinned tabs survive closing. Others are gone. At launch only the visible tab loads.
 
+### Extensions
+
+Tried in step 1.1 with a sandboxed test app (`Lab`), before any of it exists in Plume. `WKWebExtension(appExtensionBundle:)` loads a Safari extension straight
+from the app it came with in `/Applications`. The sandbox allows it without a file entitlement and without asking, so there is no copy to keep up to date.
+
+- **Safari's kind of address.** An extension recognizes its browser by the scheme of its own address. WebKit's default is `webkit-extension`, which
+  uBlock Origin Lite takes for Chrome: it then adds its strict-block rules at each launch, and WebKit compiles every list again. So `baseURL` uses
+  `safari-web-extension`, registered first with `WKWebExtension.MatchPattern.registerCustomURLScheme(_:)`. <doc:Performance> has the difference.
+  The price is the same as in Safari: without strict blocking, uBlock stops what a page loads from a blocked site but doesn't warn before opening that site itself.
+- **Loading holds the main thread.** Creating the extension is asynchronous, but `WKWebExtensionController.load(_:)` isn't, and it starts the background page
+  inside the call. With a new address most of that work comes a moment later, still on the main thread. So extensions
+  load one at a time, after the first page is visible, and never during an animation.
+- **A new address at every launch, and one for each space.** The host is random and never saved. A page can read it from any picture an extension adds to that page, as
+  SponsorBlock does, so a lasting host would identify the owner even after the site's data is deleted. The change loses nothing: WebKit moves what the extension
+  saved to the new address. What stays the same is `uniqueIdentifier` and the controller's `identifier`. With a new controller identifier WebKit compiles the lists again.
+- **Extensions save in two places.** Their own extension storage belongs to the controller. Their page storage (`localStorage`) lives with the website data of the
+  controller's `defaultWebsiteDataStore`, so emptying all of a space's website data empties it too, while extension storage stays. "Clear everything" and "delete this
+  site's data" have to decide about extensions on purpose: see steps 5.1 and 5.2.
+- **Blocking starts late.** The lists begin to work between 2.5 and 2.8 seconds after launch, and about 7 seconds when they have to be compiled. A page that is already open becomes
+  protected without reloading, but what it loaded before isn't blocked. Plume's own small block list has to cover that time: see steps 5.1 and 5.2 of the plan.
+- **One tab, one window** is enough for both extensions to work: an object for each that says which web view, address, title and window belong to it,
+  whether it finished loading, and which tabs are open and selected.
+  That is enough for what was tried, not for a browser. Apple asks the app to report every change of a tab's address, title or loading state with
+  `didChangeTabProperties(_:for:)`, which `Lab` doesn't do. Step 5.1 does.
+
 ### Private switches
 
 All in `Plume/Utilities/Engine/PrivateWebKit.swift`, each behind a check that the method exists. These were tried on macOS 27.3 during planning:

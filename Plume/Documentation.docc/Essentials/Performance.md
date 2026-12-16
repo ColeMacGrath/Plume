@@ -30,6 +30,12 @@ All on an M1 Max with macOS 27.3, from a Release build with every protection on.
 | 16 December 2026 | Memory | 20 MB after launch, 37 MB from about 30 seconds on | Physical footprint, 16 runs for the first number and 2 for the second |
 | 16 December 2026 | Launch with the app icon added | 265 ms, from 252 to 278 ms. Without the icon, in the same session: 265 ms, from 255 to 273 ms | `xctrace` App Launch, 12 runs each after one that isn't counted |
 | 16 December 2026 | Size of the app on disk | 2.3 MB. The icon is 2 MB of it | `du` |
+| 16 December 2026 | Page load of a busy news page, in `Lab` | With both extensions 2.03 s, middle half 1.94 to 2.35, range 1.51 to 2.64. Without: 2.02 s, 1.97 to 2.17, range 1.58 to 2.77. No difference. The page loads 71 to 74 things from 7 servers instead of 75 to 78 from 10 or 11 | Median of 15 loads each: 3 launches of 6 in turns, without the first of each launch, looking at the page 4 s after it finished. All website data is emptied before every load |
+| 16 December 2026 | Starting both extensions, in `Lab` | 4.7 to 5.0 s of processor time in the background, finished after 3 s. Without extensions the whole launch takes 0.3 s | `proc_pid_rusage` of the app's own process with a quiet page open, 3 launches each |
+| 16 December 2026 | Memory with both extensions, in `Lab` | The app: peak 474 MB, 81 MB after 30 s, 74 to 80 MB after 45 s, against 48 MB without them. WebKit's processes: 71 MB after 30 s, 44 to 58 MB after 45 s, against 41 to 42 MB without them | Physical footprint, the same launches and one more each |
+| 16 December 2026 | The same, at WebKit's own extension address | 26 to 27 s of processor time, busy for over 20 s. The app peaks at 957 to 992 MB and is still at 250 to 254 MB after 30 s | The same way, 4 launches |
+| 16 December 2026 | From asking macOS to open `Lab` until blocking works | 2.5 to 2.8 s. When the lists have to be compiled: 6.9 to 7.0 s | Asking for a blocked address until it fails while a harmless one still arrives, at least 5 launches each. For the second number the extension controller gets a new identifier. Everything else stays, so it isn't a true first launch |
+| 16 December 2026 | Longest pause of the main thread while extensions start, in `Lab` | 31 to 53 ms, and 43 to 49 ms with a new controller identifier. Two longer ones were seen with earlier versions of `Lab`: 120 ms the first time it ever ran, and 155 ms in one of 10 launches with a new identifier | A 4 ms beat on the main actor, 24 launches of which 8 had a new identifier |
 
 `xctrace` App Launch is the one that judges the launch target. The other one compares versions of the app, because it is quick to repeat.
 
@@ -39,6 +45,18 @@ taking one, and a window this size needs about that much. <doc:Security> says wh
 
 The first launch after another version of Plume ran is about 110 ms slower and never counts. Measure one version several times in a row: an earlier
 Instruments run switched versions each time and showed 400 ms.
+
+Extensions are the heaviest thing Plume will start, and uBlock Origin Lite causes nearly all of it: with only SponsorBlock the app used 0.4 s of processor time
+instead of 0.3, and 55 MB instead of 48 (3 launches). WebKit reads and translates uBlock's lists at every launch to see whether they changed, and compiles them
+only when they did. <doc:Architecture> says how to keep it that way.
+
+The page load row says that the extensions don't slow this page down. It doesn't say how much uBlock can save: that depends on the page, and some networks stop ad
+servers by themselves before a browser asks. Step 5.1 compares on more than one kind of page.
+
+The pause is over the line for investigating, and twice it was over the limit. `WKWebExtensionController.load(_:)` isn't asynchronous: when WebKit starts the extension's
+background page inside it, the call holds the main thread for 35 to 50 ms. With a new address it returns in 4 to 6 ms and the same work follows right after. A sample shows
+WebKit spending most of it on listing the fonts installed on the Mac, which it does once for every separate group of web processes (`WebProcessPool`). Web views that
+share one group pay once, so steps 2.1 and 5.1 have to check that everything does, and look for the two long pauses again.
 
 The cost of Apple's Enhanced Security was measured on its own: see <doc:xcode-security-settings>.
 

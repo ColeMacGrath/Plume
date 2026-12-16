@@ -52,10 +52,29 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - **Permissions** name the site, are asked once per site, are off for insecure pages and can be seen and removed in one place.
 - **Downloads** start only from a person's click or after asking, keep the quarantine flag, can't choose a path, and never open themselves.
   PDFs open in the Mac's app only after the download finishes.
+- **What a script of ours reads in a page** is still the page's word. Running it in its own `WKContentWorld` stops the page from replacing the script's functions and
+  variables, but the elements are shared, and a page can also clear its list of loaded resources. Tried in step 1.1: a hostile page made an extension look present that
+  wasn't loaded. So no protection is shown as on, and nothing is allowed, because of something read in a page. Ask WebKit instead.
 - **Messages from pages to the app** are avoided. The only planned one is for notifications. It runs in its own `WKContentWorld`, accepts
   one small fixed shape, checks the frame's real origin, and is rate limited.
 - **Certificate errors** are never bypassed. There is no "continue anyway".
 - **Fraud warnings** (`isFraudulentWebsiteWarningEnabled`) stay on.
+
+### Rules for extensions
+
+- An extension loads only from the app it came with. WebKit then refuses files that don't match the bundle's signature, which a plain folder doesn't have. Changed
+  copies were tried: with a changed manifest or no signature, the extension isn't created. With a changed background script it seems to load, nothing throws, and only the
+  context's `errors` say so. So Plume reads `errors` after loading, and treats an extension with one as not protecting.
+- The signature shows a changed file, not who made the extension: another app in the same place, with a signature of its own, would still load. Step 5.1 has to check the maker too.
+- It gets what its manifest requires and nothing else. Optional permissions are refused until the owner says yes. An update that wants more asks again.
+- It never reaches private windows unless the owner allows it.
+- A request to open a tab or window goes through Plume, which can refuse it.
+- WebKit passes an extension's messages for a native app to the app it came with, unless Plume answers them itself. Neither of the owner's two extensions asks for that
+  permission (`nativeMessaging`). One that does needs the owner's yes, like any other permission.
+- Its address has a random host, new at every launch and different in every space. Pages can read it, so one that stays the same would track the owner. Deleting a
+  site's data has to renew it too.
+- uBlock's strict blocking, a warning before a known bad site opens, stays off, as in Safari. `isFraudulentWebsiteWarningEnabled` still warns about fraud.
+- Until its lists work, after launch, a page isn't protected by it. Plume never shows protection as on before it is.
 
 ### Rules for our own code
 

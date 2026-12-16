@@ -72,6 +72,8 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 - `ENABLE_USER_SCRIPT_SANDBOXING`
 - `SWIFT_STRICT_MEMORY_SAFETY`: every unsafe construct has to be marked.
 - `com.apple.security.app-sandbox`: no extra access at all. The empty app needs no network and no files. Each step adds only what it uses.
+- `com.apple.security.network.client`: only in `Lab`, the app for trying things, because a page can't load without it. Plume gets it in the step that adds its first web page.
+  `Lab.entitlements` is a copy of Plume's list made by hand. No check compares the two or builds `Lab`, so whoever changes one changes the other.
 - `com.apple.security.hardened-process`
 - `com.apple.security.hardened-process.enhanced-security-version-string` to `2`: this also turns on guard objects, which catch the use of freed memory.
 - `com.apple.security.hardened-process.enhanced-security-version` to `2`: the older form of the one above. See <doc:xcode-security-settings#macOS-26.0-to-26.3>.
