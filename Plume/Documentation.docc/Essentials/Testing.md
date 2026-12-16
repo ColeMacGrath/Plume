@@ -32,15 +32,22 @@ The guard can't tell a good test from an empty one. The reviewer does.
 - Every attack named in a step's **Security** line becomes a test.
 - When fixing a bug, write the test first and watch it fail.
 - Tests run at the same time: no shared state, no fixed waits. Wait for the event, not for a second.
+- The copy Xcode runs unit tests in has two extra sandbox exceptions that Xcode adds itself: it can read the whole disk and talk to the test system.
+  So a unit test can prove that Plume can't *write* outside its container, not that it can't *read* there. A normal build has neither exception.
 
 ### UI tests
 
 - Test the few things the owner would miss at once if they broke: open a site, switch tabs, close a tab, use Command-T, go back.
 - Find controls by their accessibility name or identifier, never by position.
 - Include the keyboard path, and run the accessibility audit on each screen in light and dark. Ignore an audit finding only with a written reason.
+  One is always ignored, through `isSystemContainer(_:)`: the nameless group that SwiftUI itself puts around a window's content.
 - Attach a screenshot when it helps. A picture still needs a person: UI tests don't prove that something looks right.
 - With Plume's protections on, UI tests load only when the app and the tests are signed by the same team. If the test bundle "couldn't be loaded",
   fix the signing. Never weaken the app for a test.
+- Xcode records the whole screen during UI tests unless told not to. The shared scheme turns that off, because other windows are private. A test
+  attaches only Plume's own window. Create the app with `freshPlume(in:)`, which also works around what breaks without the recording.
+- For light and dark, `freshPlume(in:)` passes `-uitest-appearance`, and Plume Debug changes only its own windows. Don't use
+  `XCUIDevice.shared.appearance`: it switches the owner's whole Mac. Check the picture with `matches(_:)`, so a dark test can't look at a light window.
 - They move the pointer and type on the owner's Mac. Say so before running them, and run them once per step, not after every edit.
   macOS may ask the owner to allow it the first time.
 
@@ -53,8 +60,8 @@ of each phase, and wise after any work on concurrency.
 
 - The **Debug** build is a separate app, "Plume Debug", with its own bundle identifier, so it has its own sandbox, cookies and history.
   Tests run only there. The **Release** build is the owner's browser.
-- With the launch argument `-uitest`, the app starts empty, on fakes and temporary storage, with no Keychain, no iCloud and no extensions.
-  That code exists only in Debug.
+- Planned, and it arrives with the first service: with the launch argument `-uitest` the app starts empty, on fakes and temporary storage, with no
+  Keychain, no iCloud and no extensions. That code exists only in Debug. Until then there is nothing to fake, and `freshPlume(in:)` only skips old windows.
 - Tests never open a real website. Pages come from `Fixtures`: `WKWebView.loadSimulatedRequest(_:response:responseData:)` shows a saved page
   under any address, which is also how to test the address field against spoofing.
 - Never a real account, password, address book or history in a test or a fixture.

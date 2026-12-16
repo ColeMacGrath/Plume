@@ -3,6 +3,8 @@
   "indentation": { "spaces": 4 },
   "lineLength": 120,
   "rules": {
+    "BeginDocumentationCommentWithOneLineSummary": true,
+    "ValidateDocumentationComments": true,
     "NeverForceUnwrap": true,
     "NeverUseForceTry": true,
     "NeverUseImplicitlyUnwrappedOptionals": true

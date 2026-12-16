@@ -1,0 +1,66 @@
+// Every build setting the targets share. A target only adds what is its own.
+// Why each protection is on: Plume/Documentation.docc/Essentials/xcode-security-settings.md
+
+// MARK: Identity
+
+// Debug is a separate app with its own data, so tests and experiments never touch real browsing.
+PLUME_BUNDLE_ID = com.moisesCordova.Plume
+PLUME_BUNDLE_SUFFIX[config=Debug] = .debug
+PLUME_APP_NAME = Plume
+PLUME_APP_NAME[config=Debug] = Plume Debug
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1
+
+// MARK: Platform
+
+SDKROOT = macosx
+MACOSX_DEPLOYMENT_TARGET = 26.0
+
+// MARK: Protection
+
+ENABLE_ENHANCED_SECURITY = YES
+ENABLE_POINTER_AUTHENTICATION = YES
+ENABLE_HARDENED_RUNTIME = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+
+// MARK: Signing. The team is personal, so it lives in Local.xcconfig
+
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+
+// MARK: Swift
+
+SWIFT_VERSION = 6.0
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
+SWIFT_STRICT_MEMORY_SAFETY = YES
+SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
+GCC_TREAT_WARNINGS_AS_ERRORS = YES
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG $(inherited)
+SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
+SWIFT_COMPILATION_MODE[config=Release] = wholemodule
+
+// MARK: Building
+
+DEAD_CODE_STRIPPING = YES
+ALWAYS_SEARCH_USER_PATHS = NO
+// Debug runs with signed pointers too, so the tests see the app the way it ships.
+ARCHS[config=Debug] = arm64 arm64e
+ONLY_ACTIVE_ARCH[config=Debug] = NO
+ENABLE_TESTABILITY[config=Debug] = YES
+DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
+DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym
+ENABLE_NS_ASSERTIONS[config=Release] = NO
+
+// Fakes and sample data never ship.
+EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/*
+
+// MARK: Text and documentation
+
+LOCALIZATION_PREFERS_STRING_CATALOGS = YES
+SWIFT_EMIT_LOC_STRINGS = YES
+OTHER_DOCC_FLAGS = --warnings-as-errors
+
+// Your own team, and your own bundle identifier if you build a copy. Git ignores this file.
+#include? "Local.xcconfig"

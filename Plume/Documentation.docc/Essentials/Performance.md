@@ -4,7 +4,7 @@ What "top tier" means here, in numbers, and how to measure it.
 
 ## Overview
 
-These are starting targets proposed during planning, not measurements. Step 0.2 records the first real numbers and step 8.2 the final ones.
+These are starting targets proposed during planning. The measurements are below, and step 8.2 records the final ones.
 If a target proves wrong, show the owner the measurement and propose a new one. Measure a Release build on the owner's Mac.
 
 | What | Target | How |
@@ -17,6 +17,28 @@ If a target proves wrong, show the owner the measurement and propose a new one. 
 | Idle, with a quiet page | Near 0% CPU from Plume itself, no repeating timers | Activity Monitor, `xctrace` |
 | Asleep tabs | No web process | Count processes |
 | Memory | Plume's own process stays flat after opening and closing 50 tabs | `xctrace` Allocations |
+
+### Measured so far
+
+All on an M1 Max with macOS 27.3, from a Release build with every protection on. The Mac's screen was unlocked unless the row says otherwise.
+
+| Date | What | Result | How |
+|---|---|---|---|
+| 16 December 2026 | Launch of the empty app | 270 ms, from 256 to 290 ms. That meets the target for an empty app | `xctrace` App Launch, from the start of the process until it runs in the foreground, 12 runs after one that isn't counted |
+| 16 December 2026 | The same launch, without Instruments | 278 ms, middle half 266 to 287 ms | Asking macOS to open it until the window is on screen, 16 runs |
+| 16 December 2026 | Idle, window untouched | No processor time at all from 30 to 130 seconds after launch, and no wake-ups from idle | `proc_pid_rusage`, 2 runs |
+| 16 December 2026 | Memory | 20 MB after launch, 37 MB from about 30 seconds on | Physical footprint, 16 runs for the first number and 2 for the second |
+
+`xctrace` App Launch is the one that judges the launch target. The other one compares versions of the app, because it is quick to repeat.
+
+The 17 MB that appear once, between 10 and 30 seconds after launch, aren't a leak. They stay flat afterwards, they also appear with every protection off,
+and the number of live objects doesn't grow. Most likely they are the picture AppKit takes of the window to restore it later: Apple's `malloc_history` shows AppKit
+taking one, and a window this size needs about that much. <doc:Security> says what that means for private windows.
+
+The first launch after another version of Plume ran is about 110 ms slower and never counts. Measure one version several times in a row: an earlier
+Instruments run switched versions each time and showed 400 ms.
+
+The cost of Apple's Enhanced Security was measured on its own: see <doc:xcode-security-settings>.
 
 ### Rules
 

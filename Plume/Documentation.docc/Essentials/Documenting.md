@@ -22,7 +22,7 @@ Apple asks apps to document their internal and public symbols, and Swift asks fo
 - **Always:** every type, property, method, initializer, enum case and protocol requirement that isn't `private`.
 - **Private declarations:** when the name alone doesn't tell the whole story.
 - **Not needed:** a view's `body`, and a method that only fulfills a documented protocol requirement without adding behavior.
-- **Tests:** the name in `@Test("…")` says what is being proved. Shared helpers get a comment like any other code.
+- **Tests:** the name is a sentence that says what is being proved, such as `The keyboard opens another window`. Shared helpers get a comment like any other code.
 
 If something is hard to describe in simple words, the design is probably wrong. Fix the design first.
 
@@ -89,6 +89,10 @@ func open(_ address: URL) throws(AddressError) -> Navigation?
 3. Remove what is no longer true. A wrong sentence is worse than a missing one.
 4. New flow, shared system or decision: add or extend its article and link it from its group.
 5. Build the documentation with no warnings. A warning usually means a link to something that was renamed or removed.
+
+`tools/step check` does the last one for you. It builds the documentation with warnings as errors, and lists every declaration in the app that isn't
+`private` and has no comment. It skips what the compiler adds by itself, a view's `body`, and members that fulfill a protocol requirement. It can't tell
+whether a comment is true or useful: the review judges that.
 
 ### Privacy
 

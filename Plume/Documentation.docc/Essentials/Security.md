@@ -18,16 +18,21 @@ Plume's job is not to weaken that, and to be careful with everything that crosse
 ### Hardening the app
 
 From Apple's `audit-xcode-security-settings` skill. It is written for C and C++ too. Plume is pure Swift, which already prevents most
-memory bugs, so only these apply. `tools/step check` reads them from the **built app**, not just from the project file.
+memory bugs, so only these apply. `tools/step check` reads the entitlements from the **built Plume Debug**, not just from the project file, and `ProtectionTests`
+reads each entitlement and the signed pointers from the running app. From the app's signature on disk it reads the Hardened Runtime and the complete list
+of entitlements, and refuses any that isn't expected. Nothing reads the Release app automatically yet, so check it by hand when a protection changes.
+<doc:xcode-security-settings> records every decision and what the protections cost.
 
 | Protection | Setting or entitlement |
 |---|---|
 | Enhanced Security, every target | `ENABLE_ENHANCED_SECURITY = YES` in the project's `.xcconfig` |
 | Signed pointers (arm64e) | `ENABLE_POINTER_AUTHENTICATION = YES` (comes with the line above) |
-| Runtime protections | `com.apple.security.hardened-process`, version string `2` |
+| Runtime protections | `com.apple.security.hardened-process`, `.enhanced-security-version-string` = `2` |
 | Hardened heap, read-only system state, library and message limits | `.hardened-heap`, `.dyld-ro`, `.platform-restrictions-string` = `2` |
 | App Sandbox | `com.apple.security.app-sandbox` |
 | Hardened Runtime | `ENABLE_HARDENED_RUNTIME = YES` |
+
+The two that end in `-string` need macOS 26.4. Their older forms, with the same names without `-string`, cover 26.0 to 26.3.
 
 **Later, not now: hardware memory tagging.** It needs a Mac with an M5 or newer, and the owner's current Mac is older, so it can't be tested.
 When the Mac changes: turn on soft mode, read the simulated crash reports, then enforce it.
@@ -62,4 +67,6 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - No outside packages without the owner's yes.
 - Pictures used for the genie and the overview can show private pages. Keep them in the sandbox, skip private windows, and delete them
   with the site's data.
+- macOS takes pictures too: AppKit saves one of each window, to restore it at the next launch. A private window turns that off, with
+  `restorationBehavior(_:)` in SwiftUI or `isRestorable` in AppKit, and a test proves it.
 - A private switch that disappears turns its feature off and tells the owner. It never crashes and never lowers protection silently.

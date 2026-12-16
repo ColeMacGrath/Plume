@@ -1,0 +1,97 @@
+{
+  "default-configuration": "Release",
+  "configurations": [
+    { "name": "Debug", "file": "Plume.xcconfig" },
+    { "name": "Release", "file": "Plume.xcconfig" },
+  ],
+  "localizations": {
+    "development": "en",
+    "supported": [
+      "Base",
+    ],
+  },
+  "files": [
+    { "path": "Plume.xcconfig" },
+    { "kind": "folder", "path": "Plume", "target-membership": [ "Plume" ] },
+    { "kind": "folder", "path": "PlumeTests", "target-membership": [ "PlumeTests" ] },
+    { "kind": "folder", "path": "PlumeUITests", "target-membership": [ "PlumeUITests" ] },
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        { "path": "<PRODUCTS>/Plume Debug.app", "id": "504C554D450000000000000B", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/PlumeTests.xctest", "id": "504C554D450000000000000C", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/PlumeUITests.xctest", "id": "504C554D450000000000000D", "type": "wrapper.cfbundle", "index": false },
+      ],
+    },
+  ],
+  "targets": [
+    {
+      "name": "Plume",
+      "id": "504C554D4500000000000004",
+      "product": "Products/Plume Debug.app",
+      "product-type": "application",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "Plume/Plume.entitlements",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/../Frameworks",
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX)",
+        "PRODUCT_MODULE_NAME": "Plume",
+        "PRODUCT_NAME": "$(PLUME_APP_NAME)",
+      },
+    }, {
+      "name": "PlumeTests",
+      "id": "504C554D4500000000000005",
+      "product": "Products/PlumeTests.xctest",
+      "product-type": "bundle.unit-test",
+      "test-host-target": "Plume",
+      "dependencies": [
+        "Plume",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID).Tests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "TEST_HOST": "$(BUILT_PRODUCTS_DIR)/$(PLUME_APP_NAME).app/Contents/MacOS/$(PLUME_APP_NAME)",
+      },
+    }, {
+      "name": "PlumeUITests",
+      "id": "504C554D4500000000000006",
+      "product": "Products/PlumeUITests.xctest",
+      "product-type": "bundle.ui-testing",
+      "test-host-target": "Plume",
+      "dependencies": [
+        "Plume",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID).UITests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "TEST_TARGET_NAME": "Plume",
+      },
+    },
+  ],
+  "last-upgrade": "27.3",
+  "last-swift-update": "27.3",
+}

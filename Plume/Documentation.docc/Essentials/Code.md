@@ -9,12 +9,13 @@ swift.org. When they change, they win.
 
 ### Compiler settings
 
-These live in the project's `.xcconfig` and `tools/step check` reads them back.
+These live in `Plume.xcconfig`, beside the project, and `tools/step check` reads them back. Settings every target shares go there, not in the project file.
 
 | Setting | Why |
 |---|---|
 | `SWIFT_VERSION = 6.0` | Data races are errors |
 | `SWIFT_APPROACHABLE_CONCURRENCY = YES`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` | Simple code stays on the main actor |
+| `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES` | A file imports everything it uses, so nothing works by accident |
 | `SWIFT_STRICT_MEMORY_SAFETY = YES` | Every unsafe construct must be marked `unsafe`, so it can be found and judged |
 | `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` | No warning is "for later" |
 | `ENABLE_USER_SCRIPT_SANDBOXING = YES` | Build scripts can't touch files they didn't declare |

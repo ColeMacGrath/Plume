@@ -1,0 +1,9 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Empty window" : {
+      "comment" : "Read aloud by VoiceOver for a window that has nothing in it."
+    }
+  },
+  "version" : "1.0"
+}

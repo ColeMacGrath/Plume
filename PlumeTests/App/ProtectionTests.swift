@@ -1,0 +1,111 @@
+import Foundation
+import MachO
+import Security
+import Testing
+
+@testable import Plume
+
+/// Reads the protections from the running app and from its signature, so a setting that stops reaching the build is caught here.
+struct ProtectionTests {
+    @Test func `The tests run inside Plume Debug, never inside the real app`() throws {
+        let identifier = try #require(Bundle.main.bundleIdentifier)
+        #expect(identifier.hasSuffix(".debug"))
+    }
+
+    @Test func `Plume Debug keeps its data in its own container`() throws {
+        let identifier = try #require(Bundle.main.bundleIdentifier)
+        let home = URL.homeDirectory.standardizedFileURL.pathComponents
+        #expect(home.suffix(4) == ["Library", "Containers", identifier, "Data"])
+    }
+
+    @Test func `The sandbox refuses to write outside the container`() throws {
+        let outside = URL(filePath: "/Users/Shared/\(UUID().uuidString)")
+        let error = #expect(throws: CocoaError.self) { try Data().write(to: outside) }
+        #expect(error?.code == .fileWriteNoPermission)
+    }
+
+    @Test(arguments: [
+        "com.apple.security.app-sandbox",
+        "com.apple.security.hardened-process",
+        "com.apple.security.hardened-process.dyld-ro",
+        "com.apple.security.hardened-process.hardened-heap",
+    ])
+    func `The running app has the protection`(name: String) throws {
+        #expect(try entitlement(name) as? Bool == true)
+    }
+
+    @Test(arguments: [
+        "com.apple.security.hardened-process.enhanced-security-version-string",
+        "com.apple.security.hardened-process.platform-restrictions-string",
+    ])
+    func `The running app uses version 2 of the protection`(name: String) throws {
+        #expect(try entitlement(name) as? String == "2")
+    }
+
+    @Test(arguments: [
+        "com.apple.security.hardened-process.enhanced-security-version",
+        "com.apple.security.hardened-process.platform-restrictions",
+    ])
+    func `The running app asks for version 2 the way macOS before 26.4 reads it`(name: String) throws {
+        #expect(try entitlement(name) as? Int == 2)
+    }
+
+    @Test func `The app has no entitlement beyond the ones it needs`() throws {
+        let entitlements = try #require(signature()[kSecCodeInfoEntitlementsDict] as? NSDictionary)
+        let expected: NSDictionary = [
+            "com.apple.security.app-sandbox": true,
+            "com.apple.security.hardened-process": true,
+            "com.apple.security.hardened-process.dyld-ro": true,
+            "com.apple.security.hardened-process.enhanced-security-version": 2,
+            "com.apple.security.hardened-process.enhanced-security-version-string": "2",
+            "com.apple.security.hardened-process.hardened-heap": true,
+            "com.apple.security.hardened-process.platform-restrictions": 2,
+            "com.apple.security.hardened-process.platform-restrictions-string": "2",
+            // Development signing adds it, so a debugger can attach. The app for daily use must not have it.
+            "com.apple.security.get-task-allow": true,
+            // Xcode adds these two only to the copy it runs tests in. Any other value is ours, and wrong.
+            "com.apple.security.temporary-exception.files.absolute-path.read-only": ["/"],
+            "com.apple.security.temporary-exception.mach-lookup.global-name": [
+                "com.apple.testmanagerd", "com.apple.dt.testmanagerd.runner", "com.apple.coresymbolicationd",
+            ],
+        ]
+        #expect(entitlements == expected)
+    }
+
+    @Test func `The app is signed with the Hardened Runtime`() throws {
+        let flags = try #require(signature()[kSecCodeInfoFlags] as? UInt32)
+        #expect(SecCodeSignatureFlags(rawValue: flags).contains(.runtime))
+    }
+
+    @Test func `The running app uses signed pointers`() throws {
+        // While testing, other libraries load before the app, so look for the one image that is a program.
+        let subtypes = (0..<_dyld_image_count()).compactMap { index -> cpu_subtype_t? in
+            guard let header = unsafe _dyld_get_image_header(index), unsafe header.pointee.filetype == MH_EXECUTE else {
+                return nil
+            }
+            return unsafe header.pointee.cpusubtype
+        }
+        let subtype = try #require(subtypes.first)
+        #expect(subtypes.count == 1)
+        // The top byte holds flags, not the variant.
+        #expect(subtype & ~cpu_subtype_t(bitPattern: CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E)
+    }
+
+    /// Returns the value the system holds for an entitlement of this process, or `nil` when the process doesn't have it.
+    private func entitlement(_ name: String) throws -> Any? {
+        let task = try #require(SecTaskCreateFromSelf(nil))
+        return SecTaskCopyValueForEntitlement(task, name as CFString, nil)
+    }
+
+    /// Returns what the signature of this app says on disk, including its entitlements.
+    private func signature() throws -> [CFString: Any] {
+        var code: SecCode?
+        try #require(unsafe SecCodeCopySelf([], &code) == errSecSuccess)
+        var file: SecStaticCode?
+        try #require(unsafe SecCodeCopyStaticCode(#require(code), [], &file) == errSecSuccess)
+        var information: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSRequirementInformation)
+        try #require(unsafe SecCodeCopySigningInformation(#require(file), flags, &information) == errSecSuccess)
+        return try #require(information as? [CFString: Any])
+    }
+}
