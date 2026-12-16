@@ -1,0 +1,87 @@
+# This repository is public. When in doubt, leave it out.
+
+# Planning and agent files: they stay on the owner's Mac
+/PLAN.md
+/START-HERE.md
+/Steps/
+/Design/
+/.claude/
+/.mcp.json
+/tools/
+/.plume/
+
+# Signing, secrets and anything that identifies the owner
+Local.xcconfig
+*.local.*
+.env
+.env.*
+*.p8
+*.p12
+*.pfx
+*.pem
+*.key
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+*.keychain
+*.keychain-db
+ExportOptions.plist
+
+# Real browsing data and captures
+*.har
+*.sqlite
+*.sqlite-*
+*.store
+*.store-*
+*.webarchive
+*.mobileconfig
+
+# Diagnostics: they can contain addresses, names and paths
+*.trace
+*.xcresult
+*.memgraph
+*.crash
+*.ips
+*.spin
+*.hang
+*.log
+*.profraw
+*.profdata
+default.metallib
+
+# Xcode and Swift
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.hmap
+*.xcarchive
+*.app
+*.pkg
+*.dmg
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.doccarchive
+playground.xcworkspace
+timeline.xctimeline
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+__MACOSX/
+.Trashes
+.Spotlight-V100
+.fseventsd
+
+# Editors
+*~
+*.swp
+.vscode/
+.idea/

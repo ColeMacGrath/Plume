@@ -1,0 +1,71 @@
+# Code
+
+How Plume's Swift is written.
+
+## Overview
+
+The compiler is the first reviewer, so it runs at its strictest. Everything below comes from Apple's documentation and Xcode skills, or from
+swift.org. When they change, they win.
+
+### Compiler settings
+
+These live in the project's `.xcconfig` and `tools/step check` reads them back.
+
+| Setting | Why |
+|---|---|
+| `SWIFT_VERSION = 6.0` | Data races are errors |
+| `SWIFT_APPROACHABLE_CONCURRENCY = YES`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` | Simple code stays on the main actor |
+| `SWIFT_STRICT_MEMORY_SAFETY = YES` | Every unsafe construct must be marked `unsafe`, so it can be found and judged |
+| `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` | No warning is "for later" |
+| `ENABLE_USER_SCRIPT_SANDBOXING = YES` | Build scripts can't touch files they didn't declare |
+
+`.swift-format` sets the style, checked with the formatter inside Xcode. `tools/step format` applies it.
+
+### Swift
+
+- Follow Swift's API Design Guidelines: clear where it is used, named for what it means, no abbreviations.
+- Prefer `struct` and `enum`. Make impossible states impossible: an `enum` with values instead of several optionals and flags.
+- `let` before `var`, `private` before everything else, `final` on every class.
+- No force unwraps, `try!` or `as!`. Use `guard`, `if let`, or a typed error. For a fixed address, make one checked helper and test it.
+- Give every kind of failure a name. `throws(SomeError)` when the caller handles each case. Never an empty `catch`, never a quiet `try?` on
+  something the owner would want to know.
+- Nothing half done: no `TODO`, no commented-out code, no placeholder behavior. Unfinished work is told to the owner instead.
+
+### Concurrency
+
+- The interface and models live on the main actor. Data that crosses is `nonisolated` and `Sendable`.
+- `nonisolated async` runs where its caller runs. Heavy work moves off the main actor with `@concurrent`, or into an `actor`.
+- Every task has an owner and is cancelled with it: prefer `.task` and structured concurrency over a loose `Task`. Check for cancellation in loops.
+- State can change across an `await`: check again afterwards. For WebKit, check that the tab and address are still the same.
+- Never `DispatchQueue`, locks, `Task.detached`, `@unchecked Sendable`, `@preconcurrency` or `nonisolated(unsafe)` to quiet the compiler.
+- Wrap old callbacks once, at the edge, with a checked continuation that resumes exactly once. WebKit stops the app if a decision handler isn't
+  called: every path must call it.
+
+### SwiftUI
+
+Read `swiftui-specialist` with the references for what you write. The points that matter most:
+
+- Views are small `View` structs with only the values they draw. Not computed `some View` properties.
+- `@Observable` models, `@State` always private. Never `ObservableObject`.
+- `ForEach` uses stable identities, never positions or fresh `UUID()`s. Sorting and filtering happen in the model, not in `body`.
+- Change a modifier's value instead of switching between two views, so identity and animation survive.
+- `body` has no side effects and does no slow work.
+- Every view has a preview with fakes: normal, empty, very long, and error.
+
+### Memory
+
+- A web view, a window or an observer that outlives its purpose is a bug. Closures that live long capture `[weak self]`, or the task is cancelled.
+- Test it: close the thing and expect it to be gone.
+- Big pictures are decoded at the size they're shown, off the main actor, and cached with a limit.
+
+### Comments and documentation
+
+Part of every change, never optional. <doc:Documenting> has the rules from Apple and Swift. In short:
+
+- `///` on every declaration that isn't `private`, starting with a one-line summary. Then parameters, result and errors where they exist.
+- Each flow has its article in `Flows`. Code, comment and article change together.
+
+### Outside code
+
+None by default. Apple's frameworks come first. A package needs the owner's yes, after hearing what it does, who maintains it, its license and
+what it could access. Never paste code from elsewhere without its license allowing it and the source named.

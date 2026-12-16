@@ -1,0 +1,51 @@
+# A Good Mac App
+
+What makes Plume feel at home on the Mac, beyond looking good.
+
+## Overview
+
+Plume has its own look, but it behaves like a Mac app. Read the matching page of Apple's Human Interface Guidelines before building any of this:
+`tools/apple-doc design/human-interface-guidelines/<page>`.
+
+### Windows
+
+- Real system windows and their real red, yellow and green buttons, even though the content is custom. Moving, resizing, tiling, zooming, full screen,
+  Mission Control, several displays and several Plume windows all work.
+- Size, place and open tabs come back after quitting. If the display is gone, the window comes back where it can be seen.
+- Settings is a standard settings window, opened with Command-comma, and remembers its last section.
+
+### Menus and keyboard
+
+- Every command is in the menu bar, in the order Mac users expect: Plume, File, Edit, View, then Plume's own, Window, Help.
+- Commands that don't apply are dimmed, not hidden.
+- Standard shortcuts keep their standard meaning. New ones only for things done often.
+- Everything works with the keyboard alone, with a visible focus. Undo and redo work, including for closing a tab.
+- Copy, paste, drag and drop, the Services menu and right-click menus work where a Mac user would try them.
+
+### Text
+
+- Every text a person sees is in the String Catalog, with a note for translators. Never glue sentences together from pieces.
+- Dates, numbers, sizes and lists use the system's format styles.
+- Layout uses leading and trailing, and survives text that is twice as long.
+- Words are short and plain. Buttons say what they do. An error says what happened and what to do next, close to the problem, without blame.
+- Empty screens say what belongs there and how to start.
+
+### Accessibility
+
+- Every control has a name, a role and a value. Custom drawing gets them by hand: the shelf, the sidebar rows, the dividers.
+- Never color alone. Text has a contrast of at least 4.5 to 1, over real wallpapers.
+- Follow the system: Reduce Motion, Reduce Transparency, Increase Contrast, text size where macOS offers it, light and dark, accent color where it fits.
+- Anything done by gesture, hover or drag has another way.
+- Test with VoiceOver and Full Keyboard Access, not only with the automatic audit.
+
+### Being a good guest
+
+- Ask for a permission only when it's needed, and say why in one sentence.
+- Respect Low Power Mode, Focus, Screen Time limits and the system proxy settings.
+- Never change a system setting, start at login or become the default browser without asking.
+- Remember choices. Don't ask twice, and don't nag.
+- Don't lose work: forms, downloads and open tabs survive a crash or an update. Warn before quitting in the middle of a download or a call.
+
+### Every screen has these states
+
+Empty, loading, partly loaded, full, very long, offline, error, and permission denied. Design each one. None may look like a mistake.

@@ -1,0 +1,65 @@
+# Testing
+
+What is tested, with what, and how tests stay away from the owner's real browsing.
+
+## Overview
+
+A feature is finished when its tests would notice it breaking. Plume has two kinds, both written with **Swift Testing**:
+
+| | Unit tests | UI tests |
+|---|---|---|
+| Folder | `PlumeTests/<Flow>/` | `PlumeUITests/<Flow>UITests.swift` |
+| Test | Models, data, services, rules, and WebKit behavior | What a person does: click, type, use the keyboard, see the result |
+| Uses | `@testable import Plume`, the flow's fakes | `XCUIAutomation`, the running app |
+| Run with | `tools/step check`, as often as you like | `tools/step check-ui`, once the step is ready |
+
+Apple now supports UI tests in Swift Testing: `@MainActor` suites with `@Test`, `#expect` and `XCUIApplication`. Don't write new `XCTestCase`
+classes. The one exception is performance tests that need `measure`, such as `XCTApplicationLaunchMetric`: those stay in XCTest.
+Read Apple's `modernize-tests` skill before writing the first test of a session.
+
+### What the guard requires
+
+- A flow with code in `Models` has tests in `PlumeTests/<Flow>/`. Code in `Utilities` has tests in `PlumeTests/Utilities/`.
+- A flow with a main view has `PlumeUITests/<Flow>UITests.swift`, and that file runs `performAccessibilityAudit`.
+- Both suites pass on exactly the code being finished, and they really ran: zero tests is a failure.
+
+The guard can't tell a good test from an empty one. The reviewer does.
+
+### Unit tests
+
+- Cover what can go wrong, not only the happy path: empty, very long, cancelled, failed, twice in a row.
+- Use `@Test(arguments:)` for the same check over many inputs, such as hostile addresses and file names.
+- Every attack named in a step's **Security** line becomes a test.
+- When fixing a bug, write the test first and watch it fail.
+- Tests run at the same time: no shared state, no fixed waits. Wait for the event, not for a second.
+
+### UI tests
+
+- Test the few things the owner would miss at once if they broke: open a site, switch tabs, close a tab, use Command-T, go back.
+- Find controls by their accessibility name or identifier, never by position.
+- Include the keyboard path, and run the accessibility audit on each screen in light and dark. Ignore an audit finding only with a written reason.
+- Attach a screenshot when it helps. A picture still needs a person: UI tests don't prove that something looks right.
+- With Plume's protections on, UI tests load only when the app and the tests are signed by the same team. If the test bundle "couldn't be loaded",
+  fix the signing. Never weaken the app for a test.
+- They move the pointer and type on the owner's Mac. Say so before running them, and run them once per step, not after every edit.
+  macOS may ask the owner to allow it the first time.
+
+### Deep checks
+
+`tools/step check-deep` runs the unit tests twice more, with the Thread Sanitizer and the Address Sanitizer. It is slower, so it's required at the last step
+of each phase, and wise after any work on concurrency.
+
+### Keep real browsing out of tests
+
+- The **Debug** build is a separate app, "Plume Debug", with its own bundle identifier, so it has its own sandbox, cookies and history.
+  Tests run only there. The **Release** build is the owner's browser.
+- With the launch argument `-uitest`, the app starts empty, on fakes and temporary storage, with no Keychain, no iCloud and no extensions.
+  That code exists only in Debug.
+- Tests never open a real website. Pages come from `Fixtures`: `WKWebView.loadSimulatedRequest(_:response:responseData:)` shows a saved page
+  under any address, which is also how to test the address field against spoofing.
+- Never a real account, password, address book or history in a test or a fixture.
+
+### What tests can't cover
+
+Animation feel, glass over a real wallpaper, trackpad gestures, real sites, and battery use. Those are checked by hand, measured with
+`xctrace`, or approved by the owner. Say which in the step card.
