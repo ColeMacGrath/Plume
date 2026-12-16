@@ -69,6 +69,28 @@ from the app it came with in `/Applications`. The sandbox allows it without a fi
   That is enough for what was tried, not for a browser. Apple asks the app to report every change of a tab's address, title or loading state with
   `didChangeTabProperties(_:for:)`, which `Lab` doesn't do. Step 5.1 does.
 
+### The genie
+
+Tried in step 1.2 in `Lab`. Step 3.5 builds it into Plume.
+
+- **The web view never goes through the effect.** Apple warns that SwiftUI's shader effects can't draw views made by AppKit. A picture from `takeSnapshot(configuration:)` flies,
+  and the live page waits under the sheet: invisible, at its full size and already painted. Taking over only changes how visible each one is. In the real window the arrived
+  sheet and the live page differ by at most 3 of 255 steps of color, in light and dark, so the change can't be seen.
+- **One shader does everything**, with `layerEffect(_:maxSampleOffset:isEnabled:)`: the outline, smooth edges, shrunken text and the shadow, without an extra pass for the blur.
+  `distortionEffect(_:maxSampleOffset:isEnabled:)` can only move pixels, so it leaves jagged text. `Shader.compile(as:)` prepares it before the first flight.
+- **What flies has to be one picture.** SwiftUI runs the shader once for each part of the content, and each gets its own shadow. `drawingGroup(opaque:colorMode:)` makes it one, and
+  `compositingGroup()` wasn't enough.
+- **Progress is one number** from 0 to 1, calculated from the time. Everything drawn depends only on it, so turning around needs no special case and can't jump.
+- **The sheet lies in an overlay.** It has a fixed size, and as part of the layout it made the window larger with every flight.
+- **The sheet's icon follows from the site**, and isn't remembered on its own. Two copies of it made the sheet come out of somebody else's icon.
+- **What the sheet covers can't be reached**: not with the pointer, the keyboard or VoiceOver. Stopping only clicks isn't enough.
+- **Going back waits at most 0.25 s for the picture.** It takes a few milliseconds, but a page that hangs may never give one. Then the sheet leaves with the site's color, and a picture
+  that comes later is ignored.
+- **A page counts as ready** when the load that was asked for has finished and a tiny picture of it has arrived, which means WebKit has painted it.
+
+**Looking at it.** `LabCamera` takes a picture of `Lab`'s own window with ScreenCaptureKit, which macOS allows without asking. Launch with `-lab-picture 3`, and it prints one after 3 seconds.
+It can't show what is behind a see-through window. `Lab` has to be in front: WebKit stops drawing a page whose window is covered.
+
 ### Private switches
 
 All in `Plume/Utilities/Engine/PrivateWebKit.swift`, each behind a check that the method exists. These were tried on macOS 27.3 during planning:

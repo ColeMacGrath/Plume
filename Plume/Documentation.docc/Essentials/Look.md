@@ -56,7 +56,12 @@ In code these live only in `General Views/Theme.swift`.
   Position follows the pointer with a 28 ms time constant, size with 55 ms. The icon under the pointer stays under it, so clicks go to the
   icon the pointer is over, not the one it started on. Corner radius is 28% of the size.
 - **Genie:** 520 ms. The top edge travels during the first 62% and the bottom edge during the last 70%, both easing. The sides narrow
-  toward the icon. The icon fades into the sheet at the start. Going back plays it in reverse.
+  toward the icon. The icon fades into the sheet at the start. Going back plays it in reverse. At any moment it can turn around from where it is.
+  A bounce on arrival is possible and off. These are the approved numbers from the picture. The owner hasn't tuned them by hand yet: `Lab` has the sliders.
+- **Genie, the parts nobody should notice:** the sheet stands ready for 50 ms before it moves. The live page takes over with a fade of 0.12 s, which shows nothing when
+  the page still looks like its picture, and softens it when it doesn't.
+- **Genie without a picture:** the sheet has the site's color with its icon in the middle, and waits for the page after arriving, for at most 3 seconds.
+- **Genie with Reduce Motion:** nothing travels. The page fades in and out in 0.2 s.
 - **Sidebar:** about 0.42 s with a light spring.
 - Motion explains where things come from and go. It can be interrupted, never blocks input, and never runs at rest.
 

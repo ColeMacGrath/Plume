@@ -36,6 +36,13 @@ All on an M1 Max with macOS 27.3, from a Release build with every protection on.
 | 16 December 2026 | The same, at WebKit's own extension address | 26 to 27 s of processor time, busy for over 20 s. The app peaks at 957 to 992 MB and is still at 250 to 254 MB after 30 s | The same way, 4 launches |
 | 16 December 2026 | From asking macOS to open `Lab` until blocking works | 2.5 to 2.8 s. When the lists have to be compiled: 6.9 to 7.0 s | Asking for a blocked address until it fails while a harmless one still arrives, at least 5 launches each. For the second number the extension controller gets a new identifier. Everything else stays, so it isn't a true first launch |
 | 16 December 2026 | Longest pause of the main thread while extensions start, in `Lab` | 31 to 53 ms, and 43 to 49 ms with a new controller identifier. Two longer ones were seen with earlier versions of `Lab`: 120 ms the first time it ever ran, and 155 ms in one of 10 launches with a new identifier | A 4 ms beat on the main actor, 24 launches of which 8 had a new identifier |
+| 16 December 2026 | The genie, in `Lab`, at 60 frames a second | At the design's size: 6 frames late in 41 flights. Filling a 5K display: 2 late in 42. Each by one frame, about 31 in a flight. Graphics chip 0.9 to 1.0 and 2.7 ms a frame on average, the app 3 to 4 ms | `xctrace` Animation Hitches, 3 recordings of 14 s each, counting only frames in which the sheet moves |
+| 16 December 2026 | Picture of a page, in `Lab` | 3 to 12 ms for 2144 by 1632 pixels, 8 to 16 ms for 4624 by 2618 | `takeSnapshot(configuration:)` until the image is there |
+| 16 December 2026 | Memory of `Lab` with the genie | Peak 414 MB in flight, 149 MB 12 s later. 0.3% of a processor core at rest | `footprint` and `top` |
+
+The genie's target is no late frame, and it isn't fully met. It was only measured at 60 frames a second, so a faster display still has to be. In an earlier set of recordings the app needed at most 7 ms in the late frames and the graphics chip at most 7, but macOS's render server
+needed 7 to 17 ms instead of its usual 4 to 5. Nothing in `Lab` was slow right then, so step 3.5 measures again before changing anything. About one more frame is late each time the sheet appears, lands or leaves. The sheet stands still then, so it can't be seen. The first frame is the expensive
+one, with 13 ms in the app and 12 ms in the render server, for a layer as large as the page and the picture copied into it. That is why the sheet is ready 50 ms before it moves.
 
 `xctrace` App Launch is the one that judges the launch target. The other one compares versions of the app, because it is quick to repeat.
 

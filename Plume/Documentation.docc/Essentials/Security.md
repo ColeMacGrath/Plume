@@ -85,7 +85,10 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - No address, title or content in logs, crash notes or file names. Use `Logger` with private values.
 - No outside packages without the owner's yes.
 - Pictures used for the genie and the overview can show private pages. Keep them in the sandbox, skip private windows, and delete them
-  with the site's data.
+  with the site's data. An unfinished page gets no picture.
+- A picture is only a picture: while one covers the page, clicks go nowhere, so nobody clicks on something they can't see. It leaves after a time limit, whatever the page does.
+- A page never stands in for another site, not even for a moment. Trying the genie with one web view for every site showed how it happens: when a page never finished loading,
+  the last site's page was uncovered under the new site's name. So the old page goes first, and only the load that was asked for counts as finished.
 - macOS takes pictures too: AppKit saves one of each window, to restore it at the next launch. A private window turns that off, with
   `restorationBehavior(_:)` in SwiftUI or `isRestorable` in AppKit, and a test proves it.
 - A private switch that disappears turns its feature off and tells the owner. It never crashes and never lowers protection silently.

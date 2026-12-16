@@ -11,6 +11,7 @@ It is at the very beginning: today it opens an empty window.
 
 - macOS 26 or newer
 - Xcode 27 or newer. The project uses Xcode's JSON project format.
+- For `Lab`, the app for trying things: Apple's Metal Toolchain. Xcode offers it when it's missing, or run `xcodebuild -downloadComponent MetalToolchain`.
 
 ## Build it
 

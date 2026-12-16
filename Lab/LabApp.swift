@@ -12,9 +12,10 @@ struct LabApp: App {
     var body: some Scene {
         // Not `Window`: macOS 27.3 doesn't open that one when the app starts in the background, so nothing would run.
         WindowGroup {
-            ExtensionsView()
+            LabView()
         }
         .defaultSize(width: 1320, height: 816)
+        .windowStyle(.hiddenTitleBar)
         .commands {
             // One window is all Lab has. `LabDelegate` closes the other ways to get a second one.
             CommandGroup(replacing: .newItem) {}
