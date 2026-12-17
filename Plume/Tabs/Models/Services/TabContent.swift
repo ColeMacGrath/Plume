@@ -1,5 +1,8 @@
 /// The page operations needed to manage tab lifetime.
 protocol TabContent: AnyObject {
+    /// Unsubmitted text to carry across a retry within this tab.
+    var draft: String { get set }
+
     /// The current page location and loading state.
     var navigation: PageNavigation { get }
 

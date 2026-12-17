@@ -28,10 +28,22 @@ Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each li
 
 ### Display
 
-``BrowserView`` shows the window background or a temporary picture of the same tab during the first load and keeps the unfinished page out of hit testing and accessibility. A failed first load or lost web process removes the opening label and reveals a Try again button that reloads the tab’s last destination in a fresh page. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
+``BrowserView`` shows the window background or a temporary picture of the same tab during the first load and keeps the unfinished page out of hit testing and accessibility. A failed load removes the opening label. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
 
 ### Web content
 
 For a clicked download link or PDF, the window supplies an ordinary download list. See <doc:DownloadsFlow>.
 
 The offline article is a fixed HTML string with no external resources. It has a content security policy that permits inline styles only and prevents form submission and base URL changes. The delegate checks both navigation actions and responses through ``NavigationPolicy``. See <doc:Architecture> for the engine choice and <doc:Security> for its configuration.
+
+### Recovery
+
+``PageFailure`` maps network and process errors to short explanations in ``RecoveryPage``. A failure before commit can reveal the previous document again. Only an eligible HTTPS GET can be retried there. After a failed commit or loss of the web process, Try again opens the tab’s last committed destination in a new page. Plume never retries a crash automatically. A certificate warning has no retry or override.
+
+When a window becomes active, ``EngineVersion`` compares WebKit’s bundle version with the installed property list off the main actor. A difference suggests reopening Plume. Missing metadata leaves the window alone.
+
+### Full-screen video
+
+Start playback and click Full-screen video in the address bar. ``VideoPresentation`` checks up to 100 video elements in the main document on demand. Its isolated script temporarily enlarges the first playing video with a layout box. Embedded players in frames and complex page layouts can prevent expansion. The native strip keeps the site name and an exit button visible above the page.
+
+Escape or the button restores the player. Unsubmitted address text stays in the tab’s memory while the bar is hidden. Closing the tab clears it. The window returns to its previous mode if Plume expanded it. Changing tabs or starting navigation ends the presentation. General element full screen stays disabled. The engine also adds a separate exit button if WebKit reports a full-screen transition. Closing WebKit media presentations ends picture in picture too.

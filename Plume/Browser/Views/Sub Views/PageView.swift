@@ -9,5 +9,7 @@ struct PageView: NSViewRepresentable {
         model.open()
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ nsView: NSView, context: Context) {
+        nsView.isHidden = model.navigation.failure != nil || model.phase == .failed
+    }
 }

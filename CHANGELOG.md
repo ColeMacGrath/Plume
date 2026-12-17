@@ -4,6 +4,10 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Enlarge a playing video from the address bar and press Escape to return. The site name stays visible.
+
+- Plume explains connection problems, certificate failures and page crashes. It offers safe recovery actions and a reminder to reopen after a detected WebKit update.
+
 - Clicked downloads save inside Plume. Completed PDFs with a PDF header and confirmed quarantine open in Preview. The downloads window is still to come.
 
 - Review a new window request and open its destination in a related tab. Plume warns before leaving pages with possible unsent form edits.

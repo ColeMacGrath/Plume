@@ -109,7 +109,7 @@ Device prompts live in native controls. The app has camera and audio input entit
 
 Plume declines external app requests and cancels new windows. A trusted top-level site can offer one checked HTTPS GET destination. The person must allow the site in this tab and click Open tab. No opener, request body, window features or custom headers transfer. File uploads remain off. See <doc:BrowserFlow>. It allows HTTPS navigations and restricts main-frame `about:blank` to initial loading, history and local reloads. Embedded frames may use `about:blank`. The HTTPS preference requests an error on failure. WebKit can ignore that preference, so the delegate checks schemes independently.
 
-``PageLocation`` changes sites on main-frame commit. A page loses the warning only for HTTPS with server trust present and all content secure. WebKit handles certificate validation. Plume grants no certificate exceptions. A secure connection does not establish a site's honesty.
+``PageLocation`` changes sites on main-frame commit. A page loses the warning only for HTTPS with server trust present and all content secure. WebKit handles certificate validation. Plume grants no certificate exceptions. A recovery screen hides the document from input and cancels pending site questions. A failed committed document cannot be revealed through the return action. A secure connection does not establish a site's honesty.
 
 ### The page configuration
 
@@ -118,7 +118,7 @@ Plume declines external app requests and cancels new windows. A trusted top-leve
 - Ordinary Release pages share cookies, caches and other stored data within their space. Sites may recognize you after quitting. Each private session has a distinct in-memory store. Debug browsing also uses memory. See <doc:SpacesFlow>. The default user content controller has no scripts, rules or message handlers. There is no extension controller or custom scheme handler.
 - Fraud warnings, automatic HTTPS upgrades for known hosts and the system Screen Time blocking view stay enabled. App-bound domains are off because this is a browser. The navigation delegate restricts the offline document more tightly.
 - Page JavaScript and automatic popup windows are off. The offline document needs neither. Inspection stays off. The remaining preferences use WebKit's defaults for rendering and accessibility.
-- All media requires a gesture. AirPlay is off for all pages. Inline playback, Picture in Picture, selection granularity, data detectors and viewport scaling switches are unavailable on macOS.
+- All media requires a gesture. Only a native action enlarges a playing main-frame video. The site stays below the browser’s identity and exit controls. Website element full screen remains off. AirPlay is off for all pages. Inline playback, Picture in Picture, selection granularity, data detectors and viewport scaling switches are unavailable on macOS.
 - Incremental rendering stays enabled so WebKit can lay out the document normally. The native host covers the first load. Content sets its own direction. Inline predictions stay off. Adaptive image glyph and Writing Tools behavior follow system defaults. The sample has no editable fields. Immersive environments are specific to visionOS.
 - The user agent keeps WebKit's platform and engine tokens. The application suffix uses the system major version and a Safari compatibility token. It omits Plume's name and build number. It makes no claim about which Safari update is installed.
 - WebKit owns process reuse. No deprecated process pool, media or selection overrides are set.

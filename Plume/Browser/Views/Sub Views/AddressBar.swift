@@ -3,8 +3,7 @@ import SwiftUI
 /// Native navigation controls that keep the displayed site separate from typed input.
 struct AddressBar: View {
     /// The browser receiving the user's commands.
-    let model: BrowserModel
-    @State private var draft = ""
+    @Bindable var model: BrowserModel
     @State private var selection: TextSelection?
     @State private var rejected = false
     @FocusState private var editing: Bool
@@ -19,33 +18,40 @@ struct AddressBar: View {
                     .disabled(!model.navigation.canGoForward)
                     .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
                 LoadControl(model: model)
+                if case .web = model.navigation.location {
+                    Button("Full-screen video", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        model.navigation.video.begin()
+                    }
+                    .disabled(model.navigation.isLoading || model.navigation.failure != nil)
+                    .help("Full-screen video")
+                }
                 HStack(spacing: 8) {
                     Button("Edit address", systemImage: "magnifyingglass") {
                         rejected = false
                         if case .web(let address, _) = model.navigation.location {
-                            draft = address.url.absoluteString
+                            model.draft = address.url.absoluteString
                         } else {
-                            draft = ""
+                            model.draft = ""
                         }
                         editing = true
-                        selection = TextSelection(range: draft.startIndex..<draft.endIndex)
+                        selection = TextSelection(range: model.draft.startIndex..<model.draft.endIndex)
                     }
                     .keyboardShortcut("l")
-                    TextField("Search Google or enter an address", text: $draft, selection: $selection)
+                    TextField("Search Google or enter an address", text: $model.draft, selection: $selection)
                         .textFieldStyle(.plain)
                         .focused($editing)
                         .accessibilityLabel("Search Google or enter an address")
                         .accessibilityIdentifier("address")
                         .onSubmit {
-                            rejected = !model.submit(draft)
+                            rejected = !model.submit(model.draft)
                             if !rejected {
-                                draft = ""
+                                model.draft = ""
                                 editing = false
                             }
                         }
                         .onExitCommand {
                             rejected = false
-                            draft = ""
+                            model.draft = ""
                             editing = false
                         }
                 }
@@ -60,11 +66,14 @@ struct AddressBar: View {
             if model.phase != .failed {
                 SiteIdentity(location: model.navigation.location)
             }
+            if model.navigation.video.unavailable {
+                Text("Play a video on this page first.")
+            }
             if rejected && model.phase != .failed {
                 Text(
                     "Check the address and try again.",
                     comment: "Shown when input cannot safely open or become a search.")
-            } else if model.navigation.failed {
+            } else if model.navigation.failed && model.navigation.failure == nil {
                 Text(
                     "Couldn’t load the page. Check the address or try again.",
                     comment: "A navigation failed or was blocked.")

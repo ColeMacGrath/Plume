@@ -40,6 +40,9 @@
     "Check the address and try again." : {
       "comment" : "Shown when input cannot safely open or become a search."
     },
+    "Check your internet connection, then try again." : {
+      "comment" : "Explanation on a browser recovery page."
+    },
     "Choose a pinned tab or open a new tab." : {
       "comment" : "Shown when all remaining tabs are closed pins."
     },
@@ -67,8 +70,14 @@
     "Embedded in %@" : {
       "comment" : "The host page of an embedded site requesting access."
     },
+    "Exit full screen (Esc)" : {
+      "comment" : "Native control for video playback."
+    },
     "Forward" : {
       "comment" : "Go forward through page history."
+    },
+    "Full-screen video" : {
+      "comment" : "Expand a playing video inside this window."
     },
     "Keep awake" : {
       "comment" : "Prevent the selected page from sleeping."
@@ -118,6 +127,12 @@
     "Pin tab" : {
       "comment" : "Keep the destination when this tab closes."
     },
+    "Play a video on this page first." : {
+      "comment" : "No playing video found in the main document."
+    },
+    "Plume couldn’t verify this connection. Open a new tab to visit another site." : {
+      "comment" : "Explanation on a browser recovery page."
+    },
     "Plume remembers your choice in this space until you quit." : {
       "comment" : "Lifetime of a permission choice."
     },
@@ -135,6 +150,9 @@
     },
     "Reset site permissions" : {
       "comment" : "Forget choices for this site in this space."
+    },
+    "Return to previous page" : {
+      "comment" : "Dismiss an unsuccessful navigation."
     },
     "Search Google or enter an address" : {
       "comment" : "Address field placeholder and accessibility label."
@@ -154,14 +172,29 @@
     "Tabs couldn’t be restored or saved. This window may lose changes when you quit." : {
       "comment" : "A local storage error left this window in memory."
     },
+    "The connection isn’t secure." : {
+      "comment" : "Explanation on a browser recovery page."
+    },
     "This page couldn’t open." : {
-      "comment" : "Shown when the saved page fails to load."
+      "comment" : "Explanation on a browser recovery page."
     },
     "This page has a form or editor. Any unsent changes may be lost." : {
       "comment" : "Warning when a page may have edits."
     },
+    "This page stopped responding." : {
+      "comment" : "Explanation on a browser recovery page."
+    },
+    "This site couldn’t be reached." : {
+      "comment" : "Explanation on a browser recovery page."
+    },
     "Try again" : {
       "comment" : "Retry the last destination in this tab after an opening failure."
+    },
+    "Try again in a moment or open a new tab." : {
+      "comment" : "Explanation on a browser recovery page."
+    },
+    "Try again later or open a new tab." : {
+      "comment" : "Explanation on a browser recovery page."
     },
     "Unpin tab" : {
       "comment" : "Forget the destination when this tab closes."
@@ -178,8 +211,17 @@
     "Use your microphone?" : {
       "comment" : "Question about audio access."
     },
+    "WebKit was updated. Quit and reopen Plume when you’re ready." : {
+      "comment" : "Notice when the installed browser engine changes."
+    },
     "Website message" : {
       "comment" : "The text below comes from a website."
+    },
+    "Your other tabs are still open. Reload this page when you’re ready." : {
+      "comment" : "Explanation on a browser recovery page."
+    },
+    "You’re offline." : {
+      "comment" : "Explanation on a browser recovery page."
     }
   },
   "version" : "1.0"

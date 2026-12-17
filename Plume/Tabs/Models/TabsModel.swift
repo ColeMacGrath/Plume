@@ -142,9 +142,11 @@ import Observation
     /// Replaces a failed page with a fresh load of this tab's last committed destination.
     func retrySelected() {
         guard let tab = selected, let page = pages.removeValue(forKey: tab.id) else { return }
+        let draft = page.draft
         page.navigation.onLocation = nil
         page.close()
         activate(tab)
+        current?.draft = draft
     }
 
     /// Closes the selected tab, retaining only a pinned destination.

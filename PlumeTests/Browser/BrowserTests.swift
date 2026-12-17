@@ -4,6 +4,14 @@ import Testing
 
 /// Checks the window's presentation independently of WebKit.
 @MainActor struct BrowserTests {
+    @Test func `An unsent address prevents sleep and is forgotten on close`() async {
+        let model = FakePage.preview()
+        model.draft = "unsent search"
+        #expect(await model.prepareForSleep(allowPicture: false) == nil)
+        model.close()
+        #expect(model.draft.isEmpty)
+    }
+
     @Test func `Leaving a stalled wake releases the picture even on return`() async throws {
         let state = PageRestoration(address: nil, picture: NSImage())
         let model = TabsModel(store: nil) { _ in BrowserModel(engine: FakePage(), restoration: state) }

@@ -13,10 +13,26 @@ struct BrowserView<Panel: View>: View {
     /// Native site controls supplied by the window.
     @ViewBuilder let panel: () -> Panel
 
+    private var visible: Bool { model.phase == .ready && model.navigation.failure == nil }
+
+    private var repeatRequest: (() -> Void)? {
+        guard model.navigation.retryAddress != nil else { return nil }
+        return { model.retryFailure() }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            AddressBar(model: model)
-                .disabled(model.phase != .ready)
+            if model.navigation.video.presenting {
+                HStack {
+                    SiteIdentity(location: model.navigation.location)
+                    Button("Exit full screen (Esc)") { model.navigation.video.end() }
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding(8)
+            } else {
+                AddressBar(model: model)
+                    .disabled(model.phase != .ready)
+            }
             panel()
             if let openChild {
                 PagePanel(page: model.navigation, open: openChild)
@@ -24,9 +40,9 @@ struct BrowserView<Panel: View>: View {
             Divider()
             PageView(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .opacity(model.phase == .ready ? 1 : 0)
-                .allowsHitTesting(model.phase == .ready)
-                .accessibilityHidden(model.phase != .ready)
+                .opacity(visible ? 1 : 0)
+                .allowsHitTesting(visible)
+                .accessibilityHidden(!visible)
                 .overlay {
                     if let picture = model.picture {
                         Image(nsImage: picture)
@@ -36,16 +52,18 @@ struct BrowserView<Panel: View>: View {
                             .accessibilityHidden(true)
                             .task { await model.expirePicture() }
                     } else if model.phase == .failed {
-                        VStack {
-                            Text("This page couldn’t open.", comment: "Shown when the saved page fails to load.")
-                            if let retry {
-                                Button("Try again", action: retry)
-                            }
-                        }
+                        RecoveryPage(reason: model.navigation.failure ?? .unavailable, retry: retry)
+                    } else if let reason = model.navigation.failure {
+                        RecoveryPage(
+                            reason: reason, retry: repeatRequest,
+                            back: { model.returnToPage() })
                     }
                 }
         }
-        .onDisappear { model.navigation.dismissPanels() }
+        .onDisappear {
+            model.navigation.video.end()
+            model.navigation.dismissPanels()
+        }
     }
 }
 

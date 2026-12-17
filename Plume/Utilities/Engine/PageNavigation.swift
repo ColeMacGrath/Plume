@@ -161,11 +161,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Whether to show Stop, observed separately from each progress update.
     private(set) var isLoading = false
 
+    /// Native video controls for this page.
+    let video = VideoPresentation()
+
+    /// The native failure surface, separate from an invalid input warning.
+    var failure: PageFailure?
+    /// A checked destination safe to retry as a GET.
+    var retryAddress: WebAddress?
+
     /// Whether the latest requested navigation could not complete.
     var failed = false
 
     /// Clears evidence, history controls and loading state on close.
     func reset() {
+        video.end()
         dismissPanels()
         panels.permit(nil)
         devices?.cancel(self)
@@ -179,5 +188,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         canGoForward = false
         progress = nil
         failed = false
+        failure = nil
+        retryAddress = nil
     }
 }

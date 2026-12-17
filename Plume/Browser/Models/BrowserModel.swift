@@ -13,6 +13,9 @@ import Observation
         case failed
     }
 
+    /// Unsubmitted input kept in memory while the address bar is temporarily hidden.
+    var draft = ""
+
     /// The current presentation of the page.
     private(set) var phase = Phase.loading
     /// The last picture of this tab during wake, removed at completion or timeout.
@@ -60,6 +63,20 @@ import Observation
         engine.perform(command)
     }
 
+    /// Repeats only the checked GET that failed, with normal trust validation.
+    func retryFailure() {
+        guard navigation.failure != .certificate, let address = navigation.retryAddress else { return }
+        perform(.visit(address))
+    }
+
+    /// Reveals the still-committed page after an unsuccessful navigation.
+    func returnToPage() {
+        guard phase == .ready else { return }
+        navigation.failure = nil
+        navigation.retryAddress = nil
+        navigation.failed = false
+    }
+
     /// Visits a submitted address or searches for a phrase.
     ///
     /// - Parameter text: The contents of the address field on Return.
@@ -82,12 +99,13 @@ import Observation
     /// - Parameter allowPicture: Whether this window permits snapshots.
     /// - Returns: The transferable state, or nil if busy or unavailable.
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
-        guard phase == .ready else { return nil }
+        guard phase == .ready, draft.isEmpty else { return nil }
         return await engine.prepareForSleep(allowPicture: allowPicture)
     }
 
     /// Stops the page and resets the tab for its next appearance.
     func close() {
+        draft = ""
         snapshot = nil
         engine.close()
         phase = .loading

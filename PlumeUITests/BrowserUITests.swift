@@ -4,6 +4,96 @@ import XCUIAutomation
 
 /// Verifies that a local document reaches the window and closes from the keyboard.
 @MainActor struct BrowserUITests {
+    private final class VideoResource {}
+
+    private func clipWidth(_ shot: XCUIScreenshot) throws -> Int {
+        let image = try #require(NSBitmapImageRep(data: shot.pngRepresentation))
+        let y = image.pixelsHigh / 3
+        let teal = stride(from: 0, to: image.pixelsWide, by: 16).filter { x in
+            guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+            return color.greenComponent - color.redComponent > 0.2
+                && abs(color.greenComponent - color.blueComponent) < 0.1
+        }
+        let first = try #require(teal.first)
+        let last = try #require(teal.last)
+        return last - first
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `A local video offers a native way out of full screen`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        let file = try #require(Bundle(for: VideoResource.self).url(forResource: "Teal", withExtension: "mp4"))
+        app.launchEnvironment["PLUME_TEST_VIDEO"] = try Data(contentsOf: file).base64EncodedString()
+        app.launchArguments.append("-uitest-video")
+        app.launch()
+        let page = app.webViews.firstMatch
+        try #require(page.waitForExistence(timeout: 8))
+        try #require(page.buttons["Play"].waitForExistence(timeout: 5))
+        page.buttons["Play"].click()
+        try #require(page.buttons["Pause"].waitForExistence(timeout: 5))
+        let enter = app.buttons["Full-screen video"]
+        let window = app.windows.firstMatch
+        let original = window.frame
+        let field = app.textFields["address"]
+        app.typeKey("l", modifierFlags: .command)
+        field.typeText("unsent search")
+        try #require(field.value as? String == "unsent search")
+        let inline = try clipWidth(window.screenshot())
+        try #require(inline > 0)
+        enter.click()
+        let exit = app.buttons["Exit full screen (Esc)"]
+        try #require(exit.waitForExistence(timeout: 5))
+        #expect(window.frame.height > original.height)
+        let full = window.screenshot()
+        #expect(try clipWidth(full) > inline)
+        Attachment.record(full.image, named: "Video, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
+        try #require(exit.waitForNonExistence(timeout: 5))
+        try #require(enter.waitForExistence(timeout: 5))
+        #expect(window.frame.height == original.height)
+        #expect(try clipWidth(window.screenshot()) == inline)
+        #expect(field.value as? String == "unsent search")
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Recovery explains the safe next action`(appearance: Appearance) throws {
+        for (reason, title) in [
+            ("offline", "You’re offline."),
+            ("unreachable", "This site couldn’t be reached."),
+            ("certificate", "The connection isn’t secure."),
+            ("terminated", "This page stopped responding."),
+        ] {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-page-failure", "-uitest-" + reason]
+            if reason == "terminated" { app.launchArguments.append("-uitest-webkit-update") }
+            app.launch()
+            defer { app.terminate() }
+            let heading = app.staticTexts["recoveryHeading"]
+            try #require(heading.waitForExistence(timeout: 8))
+            #expect(heading.label == title || heading.value as? String == title)
+            if reason == "terminated" {
+                let update = "WebKit was updated. Quit and reopen Plume when you’re ready."
+                #expect(
+                    app.staticTexts.matching(NSPredicate(format: "value == %@ OR label == %@", update, update))
+                        .firstMatch.waitForExistence(
+                            timeout: 5))
+            }
+            let picture = app.windows.firstMatch.screenshot()
+            Attachment.record(picture.image, named: "Recovery-\(reason), \(appearance)")
+            #expect(appearance.matches(picture))
+            try app.performAccessibilityAudit { app.isSystemContainer($0) }
+            if reason == "certificate" {
+                #expect(!app.buttons["Try again"].exists)
+                #expect(!app.buttons["Return to previous page"].exists)
+            } else {
+                try #require(app.buttons["Try again"].exists)
+                app.typeKey(.return, modifierFlags: [])
+                try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+            }
+        }
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Answer a website message and protect a draft on navigation`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
@@ -49,8 +139,9 @@ import XCUIAutomation
         app.launchArguments.append("-uitest-page-failure")
         app.launch()
         let message = "This page couldn’t open."
-        let failure = app.staticTexts.matching(NSPredicate(format: "value == %@", message)).firstMatch
+        let failure = app.staticTexts["recoveryHeading"]
         try #require(failure.waitForExistence(timeout: 5))
+        #expect(failure.label == message || failure.value as? String == message)
         let opening = app.staticTexts.matching(NSPredicate(format: "value == %@", "Opening page…"))
         #expect(!opening.firstMatch.exists)
         let retry = app.buttons["Try again"]

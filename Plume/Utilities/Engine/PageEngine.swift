@@ -33,6 +33,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var permitsLocalResponse = false
+    private var pendingAddress: WebAddress?
+    private var exitControl: NSButton?
     private var clickedResource: URL?
     private var documentID = UUID()
     private var provisional = false
@@ -121,7 +123,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.canAnswer = { [weak self, weak view] in
             guard let self, let view, view === page, let content = NSApplication.shared.keyWindow?.contentView,
                 view.isDescendant(of: content),
-                !provisional, self.report != nil, view.serverTrust != nil, view.hasOnlySecureContent,
+                !provisional, status.failure == nil, self.report != nil, view.serverTrust != nil,
+                view.hasOnlySecureContent,
                 let url = view.url, let address = WebAddress(url), url.scheme?.lowercased() == "https"
             else { return false }
             return status.secureSite == DeviceRequest.authority(address)
@@ -132,6 +135,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         self.report = report
         page = view
+        status.video.attach(view)
         awaitingInitialRequest = true
         observe(view)
         if let address = restoration?.address {
@@ -250,6 +254,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         report = nil
         awaitingInitialRequest = false
         observations.removeAll()
+        showExit(false, on: page)
+        pendingAddress = nil
         hasDisplayedPage = false
         active = nil
         permitsLocalResponse = false
@@ -326,6 +332,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     !provisional, documentID == document
                 else { return .cancel }
             }
+            pendingAddress = TransferPolicy.address(action.request)
             clickedResource = link
             awaitingInitialRequest = false
             permitsLocalResponse = local && action.request.url?.absoluteString == "about:blank"
@@ -376,6 +383,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === page, report != nil else { return }
+        status.video.end()
         documentID = UUID()
         status.dismissPanels()
         status.devices?.cancel(status)
@@ -383,6 +391,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         active = navigation
         provisional = true
         status.failed = false
+        status.failure = nil
+        status.retryAddress = nil
         status.progress = webView.estimatedProgress
     }
 
@@ -426,6 +436,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         active = nil
         status.progress = nil
         refresh(webView)
+        pendingAddress = nil
         hasDisplayedPage = true
         report?(true)
         #if DEBUG
@@ -446,25 +457,68 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
         guard webView === page, navigation === active else { return }
-        status.progress = nil
-        if (error as? URLError)?.code != .cancelled { status.failed = true }
-        active = nil
-        if !hasDisplayedPage { fail(webView) }
+        navigationFailed(webView, error: error, beforeCommit: false)
     }
 
     func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
     ) {
         guard webView === page, navigation === active else { return }
+        navigationFailed(webView, error: error, beforeCommit: true)
+    }
+
+    private func navigationFailed(_ view: WKWebView, error: any Error, beforeCommit: Bool) {
         active = nil
         provisional = false
         status.progress = nil
-        if (error as? URLError)?.code != .cancelled { status.failed = true }
-        if !hasDisplayedPage { fail(webView) }
+        defer { pendingAddress = nil }
+        guard let reason = PageFailure.reason(error) else {
+            if !hasDisplayedPage { fail(view) }
+            return
+        }
+        if !beforeCommit || !hasDisplayedPage || reason == .terminated {
+            fail(view, reason: reason)
+            return
+        }
+        status.video.end()
+        status.dismissPanels()
+        status.devices?.cancel(status)
+        status.revoke()
+        status.failed = true
+        status.failure = reason
+        status.retryAddress = reason == .certificate ? nil : pendingAddress
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        fail(webView)
+        fail(webView, reason: .terminated)
+    }
+
+    /// Keeps a native exit button inside the view that moves to WebKit's video window.
+    ///
+    /// - Parameters:
+    ///   - visible: Whether media is entering or occupying full screen.
+    ///   - view: The originating web view.
+    func showExit(_ visible: Bool, on view: WKWebView?) {
+        guard view === page else { return }
+        guard visible, let view, report != nil else {
+            exitControl?.removeFromSuperview()
+            exitControl = nil
+            return
+        }
+        guard exitControl == nil else { return }
+        let button = NSButton(
+            title: String(localized: "Exit full screen (Esc)"), target: self, action: #selector(exitVideo))
+        button.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(button, positioned: .above, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            button.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+        ])
+        exitControl = button
+    }
+
+    @objc private func exitVideo() {
+        page?.closeAllMediaPresentations(completionHandler: nil)
     }
 
     private func observe(_ view: WKWebView) {
@@ -475,6 +529,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
         }
         observations = [
+            view.observe(\.fullscreenState) { [weak self] view, _ in
+                MainActor.assumeIsolated {
+                    self?.showExit(
+                        view.fullscreenState == .enteringFullscreen || view.fullscreenState == .inFullscreen, on: view)
+                }
+            },
             view.observe(\.estimatedProgress) { [weak self] view, _ in
                 MainActor.assumeIsolated {
                     guard let self, view === self.page, self.status.isLoading else { return }
@@ -503,11 +563,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.location = .committed(address, trusted: view.serverTrust != nil, encrypted: view.hasOnlySecureContent)
     }
 
-    private func fail(_ view: WKWebView) {
-        guard view === page else { return }
+    private func fail(_ view: WKWebView, reason: PageFailure = .unavailable) {
+        guard view === page, report != nil else { return }
+        showExit(false, on: view)
         awaitingInitialRequest = false
         active = nil
         status.reset()
+        status.failure = reason
         let notify = report
         report = nil
         notify?(false)

@@ -269,7 +269,8 @@ import Testing
         #expect(try await store.load(id) == nil)
     }
 
-    @Test func `Retry loads the saved address in the same tab after initial failure`() async throws {
+    @Test(arguments: [true, false])
+    func `Retry loads the saved address in the same tab after an initial failure or a crash`(crash: Bool) async throws {
         let store = FakeTabStore()
         let id = UUID()
         let site = try #require(AddressInput.destination("birds.example"))
@@ -287,6 +288,11 @@ import Testing
         await model.restore(id)
         let first = try #require(model.current as? BrowserModel)
         _ = first.open()
+        if crash {
+            engines.first?.report?(true)
+            first.draft = "unsent search"
+            first.navigation.failure = .terminated
+        }
         engines.first?.report?(false)
         #expect(first.phase == .failed)
         model.retrySelected()
@@ -296,6 +302,10 @@ import Testing
         #expect(second.phase == .ready)
         #expect(model.session.selection == tab.id)
         #expect(addresses == [site, site])
+        #expect(first.draft.isEmpty)
+        #expect(second.draft == (crash ? "unsent search" : ""))
+        model.closeSelected()
+        #expect(second.draft.isEmpty)
     }
 
     @Test func `An idle background page sleeps automatically`() async throws {

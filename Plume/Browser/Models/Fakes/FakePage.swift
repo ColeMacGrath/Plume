@@ -57,6 +57,11 @@
         func open(report: @escaping (Bool) -> Void) -> NSView {
             if let view { return view }
             let view = NSTextField(wrappingLabelWithString: text)
+            view.textColor = .labelColor
+            view.backgroundColor = .textBackgroundColor
+            view.drawsBackground = true
+            view.alignment = .center
+            view.font = .preferredFont(forTextStyle: .headline)
             self.view = view
             self.report = report
             return view

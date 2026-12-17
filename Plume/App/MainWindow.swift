@@ -7,6 +7,8 @@ struct MainWindow: View {
     private let sessions: WindowSessions
     @SceneStorage("tabWindow") private var windowID = ""
     @State private var tabs: TabsModel
+    @Environment(\.scenePhase) private var phase
+    @State private var updated = false
 
     /// Creates a window with its own browser or a supplied preview.
     ///
@@ -27,7 +29,11 @@ struct MainWindow: View {
                 #if DEBUG
                     if failOnce {
                         failOnce = false
-                        return FakePage.preview(phase: .failed)
+                        let model = FakePage.preview(phase: .failed)
+                        model.navigation.failure = PageFailure.allCases.first {
+                            CommandLine.arguments.contains("-uitest-" + $0.rawValue)
+                        }
+                        return model
                     }
                 #endif
                 let model = browser ?? Self.makeBrowser(restoration, in: space)
@@ -38,6 +44,17 @@ struct MainWindow: View {
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
+            if CommandLine.arguments.contains("-uitest-video"),
+                let encoded = ProcessInfo.processInfo.environment["PLUME_TEST_VIDEO"],
+                let clip = Data(base64Encoded: encoded),
+                let address = AddressInput.destination("video.example")
+            {
+                let html = """
+                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                    <video controls muted loop aria-label="Teal" width="640" src="data:video/mp4;base64,\(clip.base64EncodedString())"></video>
+                    """
+                return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
+            }
             if CommandLine.arguments.contains("-uitest-permission") { return FakePage.website() }
             if CommandLine.arguments.contains("-uitest-panels") {
                 let engine = WebKitPage()
@@ -53,7 +70,12 @@ struct MainWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TabsView(model: tabs)
+            if updated {
+                Label("WebKit was updated. Quit and reopen Plume when you’re ready.", systemImage: "arrow.clockwise")
+                    .font(.callout)
+                    .padding(6)
+            }
+            if tabs.current?.navigation.video.presenting != true { TabsView(model: tabs) }
             if let browser = tabs.current as? BrowserModel {
                 BrowserView(
                     model: browser, retry: tabs.retrySelected,
@@ -77,6 +99,17 @@ struct MainWindow: View {
             let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
             windowID = id.uuidString
             await tabs.restore(id)
+        }
+        .task(id: phase, priority: .utility) {
+            guard phase == .active, !updated else { return }
+            #if DEBUG
+                if CommandLine.arguments.contains("-uitest-webkit-update") {
+                    updated = true
+                    return
+                }
+            #endif
+            let changed = await EngineVersion.changed()
+            if !Task.isCancelled { updated = changed }
         }
         .onDisappear { sessions.detach(tabs) }
     }

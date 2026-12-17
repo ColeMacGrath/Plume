@@ -1,6 +1,7 @@
 #if DEBUG
     /// A page that exposes activity and lifetime for tab tests.
     final class FakeTabPage: TabContent {
+        var draft = ""
         /// The simulated navigation state.
         let navigation = PageNavigation()
         /// Conditions that can prevent sleep.
@@ -12,11 +13,14 @@
 
         func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
             onCheck?()
-            if activity.mustStayAwake { return nil }
+            if !draft.isEmpty || activity.mustStayAwake { return nil }
             if case .web(let address, _) = navigation.location { return PageRestoration(address: address) }
             return PageRestoration(address: nil)
         }
 
-        func close() { closed = true }
+        func close() {
+            draft = ""
+            closed = true
+        }
     }
 #endif
