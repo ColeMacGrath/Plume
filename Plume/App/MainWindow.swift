@@ -36,6 +36,11 @@ struct MainWindow: View {
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
             if CommandLine.arguments.contains("-uitest-permission") { return FakePage.website() }
+            if CommandLine.arguments.contains("-uitest-panels") {
+                let engine = WebKitPage()
+                engine.showFormExample = true
+                return BrowserModel(engine: engine)
+            }
             if CommandLine.arguments.contains("-uitest-navigation") {
                 return FakePage.preview("Offline navigation")
             }
@@ -47,32 +52,15 @@ struct MainWindow: View {
         VStack(spacing: 0) {
             TabsView(model: tabs)
             if let browser = tabs.current as? BrowserModel {
-                BrowserView(model: browser, retry: tabs.retrySelected) {
+                BrowserView(
+                    model: browser, retry: tabs.retrySelected,
+                    openChild: {
+                        tabs.openChild($0, from: browser.navigation)
+                    }
+                ) {
                     SitePanelView(model: sessions.permissions, page: browser.navigation)
                 }
                 .id(ObjectIdentifier(browser))
-                #if DEBUG
-                    .task {
-                        guard CommandLine.arguments.contains("-uitest-permission") else { return }
-                        let page = browser.navigation
-                        let active = CommandLine.arguments.contains("-uitest-reduced-permission")
-                        page.camera = active
-                        page.canAnswer = { true }
-                        page.stopCapture = { [weak page] in
-                            page?.camera = false
-                            page?.microphone = false
-                        }
-                        guard
-                            let request = DeviceRequest(
-                                location: page.location, origin: "birds.example",
-                                frame: "calls.example", embedded: true, resource: active ? .microphone : .both)
-                        else { return }
-                        sessions.permissions.request(request, on: page) { [weak page] allowed in
-                            if !active { page?.camera = allowed }
-                            page?.microphone = allowed
-                        }
-                    }
-                #endif
             } else {
                 Spacer()
                 if tabs.ready {

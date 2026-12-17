@@ -14,6 +14,6 @@ The saved list distinguishes the main page from embedded frames and shows each r
 
 ### Boundaries
 
-``WebKitPage`` checks the committed HTTPS document, server trust, encrypted content, frame origin and active window. An unanswered request ends on navigation or when the tab disappears. Only one question can be open in the space. A site must wait five seconds between new questions.
+``WebKitPage`` checks the committed HTTPS document, server trust, encrypted content, frame origin and active window. An unanswered request ends on navigation or when the tab disappears. Only one device question can be open in the space. A site must wait five seconds between new questions.
 
-The app has no location entitlement. On macOS 27 the delegate explicitly denies location. Older systems lack this callback. The tests use simulated sites and devices. Website scripts are currently disabled, so real calls still need a separate check once scripts are available.
+The app has no location entitlement. On macOS 27 the delegate explicitly denies location. Older systems lack this callback. The tests use simulated sites and devices. The Debug fixture starts its request after the permission view attaches to the selected page. Website scripts are currently disabled, so real calls still need a separate check once scripts are available.

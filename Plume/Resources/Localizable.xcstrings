@@ -4,6 +4,9 @@
     "Allow" : {
       "comment" : "Grant the requested access for this session."
     },
+    "Allow pop-ups in this tab" : {
+      "comment" : "Make the Open tab action available for this origin."
+    },
     "Allow sleep" : {
       "comment" : "Let this page sleep after inactivity."
     },
@@ -16,6 +19,9 @@
     "Back" : {
       "comment" : "Return to the previous page."
     },
+    "Block this site’s pop-ups" : {
+      "comment" : "Require permission for this website again."
+    },
     "Blocked" : {
       "comment" : "Saved site permission in the address area."
     },
@@ -27,6 +33,9 @@
     },
     "Camera on" : {
       "comment" : "Video capture indicator."
+    },
+    "Cancel" : {
+      "comment" : "Decline a website question."
     },
     "Check the address and try again." : {
       "comment" : "Shown when input cannot safely open or become a search."
@@ -42,6 +51,9 @@
     },
     "Couldn’t load the page. Check the address or try again." : {
       "comment" : "A navigation failed or was blocked."
+    },
+    "Dismiss" : {
+      "comment" : "Forget a blocked pop-up."
     },
     "Don’t allow" : {
       "comment" : "Deny a site permission request."
@@ -61,6 +73,12 @@
     "Keep awake" : {
       "comment" : "Prevent the selected page from sleeping."
     },
+    "Leave page" : {
+      "comment" : "Proceed despite possible unsent changes."
+    },
+    "Leave this page?" : {
+      "comment" : "Navigation might discard edits."
+    },
     "Location" : {
       "comment" : "Saved site permission in the address area."
     },
@@ -76,11 +94,20 @@
     "New tab" : {
       "comment" : "Open the offline article in a new tab."
     },
+    "New tab requested by" : {
+      "comment" : "The requesting website precedes a separate destination label."
+    },
     "Not secure" : {
       "comment" : "WebKit lacks evidence of a fully secure connection."
     },
+    "OK" : {
+      "comment" : "Answer a website question."
+    },
     "Offline article" : {
       "comment" : "The built-in page has no website address."
+    },
+    "Open tab" : {
+      "comment" : "Open a checked link in a child tab."
     },
     "Opening page…" : {
       "comment" : "No document has committed."
@@ -94,17 +121,29 @@
     "Plume remembers your choice in this space until you quit." : {
       "comment" : "Lifetime of a permission choice."
     },
+    "Related tab" : {
+      "comment" : "A child tab in the list."
+    },
     "Reload" : {
       "comment" : "Load this page again."
     },
     "Reopen pinned tab" : {
       "comment" : "Open the first closed pin."
     },
+    "Reply to website" : {
+      "comment" : "Text to send to this website."
+    },
     "Reset site permissions" : {
       "comment" : "Forget choices for this site in this space."
     },
     "Search Google or enter an address" : {
       "comment" : "Address field placeholder and accessibility label."
+    },
+    "Share selected files with %@?" : {
+      "comment" : "The placeholder names the receiving website."
+    },
+    "Stay" : {
+      "comment" : "Cancel the navigation."
     },
     "Stop" : {
       "comment" : "Stop loading the current page."
@@ -117,6 +156,9 @@
     },
     "This page couldn’t open." : {
       "comment" : "Shown when the saved page fails to load."
+    },
+    "This page has a form or editor. Any unsent changes may be lost." : {
+      "comment" : "Warning when a page may have edits."
     },
     "Try again" : {
       "comment" : "Retry the last destination in this tab after an opening failure."
@@ -135,6 +177,9 @@
     },
     "Use your microphone?" : {
       "comment" : "Question about audio access."
+    },
+    "Website message" : {
+      "comment" : "The text below comes from a website."
     }
   },
   "version" : "1.0"

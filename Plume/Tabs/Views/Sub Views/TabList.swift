@@ -16,6 +16,9 @@ struct TabList: View {
                         listing = false
                     } label: {
                         HStack {
+                            if tab.parent != nil {
+                                Image(systemName: "arrow.turn.down.right").accessibilityLabel("Related tab")
+                            }
                             Text(index + 1, format: .number)
                             if let address = tab.address {
                                 Text(verbatim: address.authority).lineLimit(1).truncationMode(.head)

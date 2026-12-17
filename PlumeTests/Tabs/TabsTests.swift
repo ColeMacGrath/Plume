@@ -4,6 +4,26 @@ import Testing
 
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
+    @Test func `Only the foreground page can open a child and nesting stays one level deep`() async throws {
+        let model = TabsModel(store: nil) { _ in FakeTabPage() }
+        defer { model.shutdown() }
+        await model.restore(UUID())
+        let root = try #require(model.selected)
+        let source = try #require(model.current?.navigation)
+        let address = try #require(AddressInput.destination("birds.example"))
+        model.openChild(address, from: source)
+        #expect(model.selected?.parent == root.id)
+        #expect(model.selected?.address == address)
+        model.openChild(address, from: source)
+        #expect(model.session.tabs.count == 2)
+        let child = try #require(model.current?.navigation)
+        model.openChild(address, from: child)
+        #expect(model.selected?.parent == root.id)
+        model.select(root.id)
+        model.closeSelected()
+        #expect(model.session.tabs.allSatisfy { $0.parent == nil })
+    }
+
     @Test func `Pins close without a live page and reopen at their destination`() async throws {
         let store = FakeTabStore()
         let window = UUID()

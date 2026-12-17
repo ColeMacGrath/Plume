@@ -6,6 +6,8 @@ Each window keeps a list of destinations and loads only the selected one at laun
 
 Press Command-T to open a new article. Command-9 shows or hides the list. Option-Command-P pins or unpins the current tab. Option-Command-K closes it. Choose a closed pin from the list, or press Shift-Command-T when only closed pins remain.
 
+A link opened through the website panel sits beneath its original tab. The arrow marks a related tab. A child shares its root with any links opened from it. Removing a root detaches its children. Grouping lasts for this window session.
+
 ### Lifetime
 
 ``TabsModel`` keeps an open page while another tab is selected. After five minutes away, the model checks whether the page can sleep. Keep awake exempts a tab. Exempt tabs have no timer. A busy page stays live until a new idle period or a change of destination schedules a fresh check. Playback, camera or microphone capture, possible edits, a failed check or an unfinished load prevent sleep. Even an empty field, embedded frame or shadow component keeps a page awake. Websites with more than 50,000 elements stay live. On macOS 26 websites stay awake because Plume cannot rule out closed components.

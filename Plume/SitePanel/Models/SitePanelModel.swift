@@ -130,3 +130,31 @@ import Observation
         }
     }
 }
+
+#if DEBUG
+    extension SitePanelModel {
+        /// Starts the simulated permission question after the fixture is attached.
+        ///
+        /// - Parameter page: The selected simulated page.
+        func simulatePermission(on page: PageNavigation) {
+            guard CommandLine.arguments.contains("-uitest-permission") else { return }
+            let active = CommandLine.arguments.contains("-uitest-reduced-permission")
+            page.camera = active
+            page.canAnswer = { true }
+            page.stopCapture = { [weak page] in
+                page?.camera = false
+                page?.microphone = false
+            }
+            guard
+                let example = DeviceRequest(
+                    location: page.location, origin: "birds.example",
+                    frame: "calls.example", embedded: true, resource: active ? .microphone : .both)
+            else { return }
+            request(example, on: page) { [weak page] allowed in
+                if !active { page?.camera = allowed }
+                page?.microphone = allowed
+            }
+
+        }
+    }
+#endif

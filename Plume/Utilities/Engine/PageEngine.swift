@@ -33,6 +33,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var permitsLocalResponse = false
+    private var documentID = UUID()
     private var provisional = false
     private var hasDisplayedPage = false
     private var page: WKWebView?
@@ -266,6 +267,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 status.failed = true
                 return
             }
+            #if DEBUG
+                if offlineForm {
+                    request = page.loadSimulatedRequest(
+                        URLRequest(url: address.url), responseHTML: "<p>Next offline page</p>")
+                    break
+                }
+            #endif
             request = page.load(URLRequest(url: address.url))
         case .back:
             request = page.goBack()
@@ -286,6 +294,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard webView === page, report != nil else { return .cancel }
         let main = action.targetFrame?.isMainFrame
+        if main == nil {
+            if let site = source(webView, action.sourceFrame), action.request.httpMethod == "GET",
+                !action.shouldPerformDownload
+            {
+                status.panels.offer(from: site, url: action.request.url)
+            }
+            return .cancel
+        }
         let local =
             awaitingInitialRequest || action.navigationType == .backForward
             || (action.navigationType == .reload && status.location == .local)
@@ -294,6 +310,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .cancel
         }
         if main == true {
+            if hasDisplayedPage, !provisional, case .web(let current, _) = status.location,
+                action.navigationType != .formSubmitted, action.navigationType != .formResubmitted
+            {
+                let document = documentID
+                guard await mayLeave(webView, address: current, document: document), webView === page, report != nil,
+                    !provisional, documentID == document
+                else { return .cancel }
+            }
             awaitingInitialRequest = false
             permitsLocalResponse = local && action.request.url?.absoluteString == "about:blank"
         }
@@ -312,6 +336,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === page, report != nil else { return }
+        documentID = UUID()
+        status.dismissPanels()
         status.devices?.cancel(status)
         status.revoke()
         active = navigation
@@ -348,6 +374,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
     }
 
+    #if DEBUG
+        /// Loads an offline form after the article for the keyboard test.
+        var showFormExample = false
+        private var offlineForm = false
+    #endif
+
     private func finish(_ webView: WKWebView) {
         position = nil
         active = nil
@@ -355,6 +387,20 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         refresh(webView)
         hasDisplayedPage = true
         report?(true)
+        #if DEBUG
+            if showFormExample, let url = URL(string: "https://birds.example/") {
+                showFormExample = false
+                offlineForm = true
+                let form = """
+                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                    <title>Field notes</title><style>body{padding:2em;font:18px system-ui}textarea{font:inherit}</style>
+                    <label>Field notes<br><textarea rows="4" cols="32">A heron by the pond</textarea></label>
+                    """
+                active = webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: form)
+            } else if offlineForm, case .web(let address, _) = status.location, address.authority == "birds.example" {
+                status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in }
+            }
+        #endif
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
@@ -428,6 +474,77 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 }
 
 extension WebKitPage: WKUIDelegate {
+    private func source(_ view: WKWebView, _ frame: WKFrameInfo) -> String? {
+        guard view === page, frame.webView === view, frame.isMainFrame, status.canAnswer(),
+            let site = status.secureSite, Self.authority(frame.securityOrigin) == site
+        else { return nil }
+        return site
+    }
+
+    private func mayLeave(_ view: WKWebView, address: WebAddress, document: UUID) async -> Bool {
+        let check = """
+            return document.designMode === 'on' ||
+                !!document.querySelector('textarea,select,input:not([type=hidden]),[contenteditable],iframe,frame');
+            """
+        let result = try? await view.callAsyncJavaScript(check, contentWorld: .defaultClient)
+        if result as? Bool == false { return true }
+        guard view === page, document == documentID, !provisional, report != nil,
+            let content = NSApplication.shared.keyWindow?.contentView, view.isDescendant(of: content)
+        else { return false }
+        return await withCheckedContinuation { continuation in
+            status.panels.ask(site: address.authority, kind: .leave, message: "") { value in
+                continuation.resume(returning: value != nil)
+            }
+        }
+    }
+
+    private func ask(_ view: WKWebView, _ frame: WKFrameInfo, _ kind: PageQuestion.Kind, _ message: String) async
+        -> String?
+    {
+        guard let site = source(view, frame) else { return nil }
+        let response: String? = await withCheckedContinuation { continuation in
+            status.panels.ask(site: site, kind: kind, message: message) { value in
+                continuation.resume(returning: value)
+            }
+        }
+        guard source(view, frame) == site else { return nil }
+        return response
+    }
+
+    func webView(
+        _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo
+    ) async {
+        _ = await ask(webView, frame, .alert, message)
+    }
+
+    func webView(
+        _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo
+    ) async -> Bool {
+        await ask(webView, frame, .confirm, message) != nil
+    }
+
+    func webView(
+        _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?, initiatedByFrame frame: WKFrameInfo
+    ) async -> String? {
+        await ask(webView, frame, .prompt(PageQuestion.clean(defaultText ?? "")), prompt)
+    }
+
+    func webView(
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo
+    ) async -> [URL]? {
+        guard let site = source(webView, frame), let window = NSApplication.shared.keyWindow,
+            !parameters.allowsDirectories
+        else { return nil }
+        let document = documentID
+        let files = await status.selectFiles(in: window, site: site, multiple: parameters.allowsMultipleSelection)
+        guard document == documentID, source(webView, frame) == site else { return nil }
+        return files
+    }
+
     func webView(
         _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
         initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,

@@ -107,7 +107,7 @@ WebKit interaction state may contain form data. It stays in memory along with an
 
 Device prompts live in native controls. The app has camera and audio input entitlements. A trusted site needs an explicit choice in its space before a grant. Location stays off. See <doc:SitePanelFlow>.
 
-Plume currently declines external app requests and pop-ups. It allows HTTPS navigations and restricts main-frame `about:blank` to initial loading, history and local reloads. Embedded frames may use `about:blank`. The HTTPS preference requests an error on failure. WebKit can ignore that preference, so the delegate checks schemes independently.
+Plume declines external app requests and cancels new windows. A trusted top-level site can offer one checked HTTPS GET destination. The person must allow the site in this tab and click Open tab. No opener, request body, window features or custom headers transfer. File uploads remain off. See <doc:BrowserFlow>. It allows HTTPS navigations and restricts main-frame `about:blank` to initial loading, history and local reloads. Embedded frames may use `about:blank`. The HTTPS preference requests an error on failure. WebKit can ignore that preference, so the delegate checks schemes independently.
 
 ``PageLocation`` changes sites on main-frame commit. A page loses the warning only for HTTPS with server trust present and all content secure. WebKit handles certificate validation. Plume grants no certificate exceptions. A secure connection does not establish a site's honesty.
 

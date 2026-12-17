@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Review a new window request and open its destination in a related tab. Plume warns before leaving pages with possible unsent form edits.
+
 - Plume requires a Mac with Apple silicon.
 
 - Camera and microphone questions name the requesting site. Reset site permissions clears answers for that site. Website scripts are still off.

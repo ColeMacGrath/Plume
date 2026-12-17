@@ -7,6 +7,9 @@ struct BrowserView<Panel: View>: View {
     /// The window action that replaces a failed page, absent in previews.
     var retry: (() -> Void)? = nil
 
+    /// A window action for a confirmed child destination.
+    var openChild: ((WebAddress) -> Void)? = nil
+
     /// Native site controls supplied by the window.
     @ViewBuilder let panel: () -> Panel
 
@@ -15,6 +18,9 @@ struct BrowserView<Panel: View>: View {
             AddressBar(model: model)
                 .disabled(model.phase != .ready)
             panel()
+            if let openChild {
+                PagePanel(page: model.navigation, open: openChild)
+            }
             Divider()
             PageView(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -39,6 +45,7 @@ struct BrowserView<Panel: View>: View {
                     }
                 }
         }
+        .onDisappear { model.navigation.dismissPanels() }
     }
 }
 

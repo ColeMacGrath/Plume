@@ -5,6 +5,45 @@ import XCUIAutomation
 /// Verifies that a local document reaches the window and closes from the keyboard.
 @MainActor struct BrowserUITests {
     @Test(arguments: Appearance.allCases)
+    func `Answer a website message and protect a draft on navigation`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments.append("-uitest-panels")
+        app.launch()
+        let window = app.windows.firstMatch
+        try #require(app.buttons["OK"].waitForExistence(timeout: 10))
+        let alert = window.screenshot()
+        Attachment.record(alert.image, named: "Website alert, \(appearance)")
+        #expect(appearance.matches(alert))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        try #require(app.buttons["OK"].waitForNonExistence(timeout: 5))
+        let field = app.webViews.firstMatch.textViews.firstMatch
+        try #require(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("flying")
+        func visit() {
+            app.typeKey("l", modifierFlags: .command)
+            let address = app.textFields["address"]
+            address.typeText("next.example")
+            address.typeKey(.return, modifierFlags: [])
+        }
+        visit()
+        let stay = app.buttons["Stay"]
+        try #require(stay.waitForExistence(timeout: 5))
+        let leave = window.screenshot()
+        Attachment.record(leave.image, named: "Leave form, \(appearance)")
+        #expect(appearance.matches(leave))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(stay.waitForNonExistence(timeout: 5))
+        #expect((field.value as? String)?.contains("flying") == true)
+        visit()
+        try #require(stay.waitForExistence(timeout: 5))
+        app.typeKey("l", modifierFlags: [.command, .shift])
+        #expect(app.webViews.firstMatch.staticTexts["Next offline page"].waitForExistence(timeout: 8))
+    }
+
+    @Test(arguments: Appearance.allCases)
     func `A failed page stops announcing that it is opening`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-page-failure")

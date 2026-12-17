@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 
 /// A request from a native browser control.
@@ -52,6 +52,40 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
+    /// A file picker supplied only when sandbox access is enabled.
+    @ObservationIgnored var pickFiles: ((NSWindow, String, Bool) async -> [URL]?)?
+    private var selection: UUID?
+
+    /// Asks the installed picker for files and drops any answer after a page change.
+    ///
+    /// - Parameters:
+    ///   - window: The presenting window.
+    ///   - site: The trusted main frame.
+    ///   - multiple: Whether the control accepts more than one file.
+    /// - Returns: The selected local files or nil if cancelled or no longer trusted.
+    func selectFiles(in window: NSWindow, site: String, multiple: Bool) async -> [URL]? {
+        guard let pickFiles, selection == nil, secureSite == site, canAnswer(),
+            panels.question == nil, window.attachedSheet == nil
+        else { return nil }
+        let id = UUID()
+        selection = id
+        let files = await pickFiles(window, site, multiple)
+        guard selection == id else { return nil }
+        selection = nil
+        guard secureSite == site, canAnswer(), let files, !files.isEmpty,
+            multiple || files.count == 1, files.allSatisfy(\.isFileURL)
+        else { return nil }
+        return files
+    }
+
+    /// Discards any pending file selection when the document or visible tab changes.
+    func dismissPanels() {
+        selection = nil
+        panels.cancel()
+    }
+
+    /// Native controls bound to this page.
+    let panels = PagePanels()
     /// The question presenter while this page is selected.
     @ObservationIgnored weak var devices: (any DeviceDelegate)?
     /// Checks whether the original view still has focus and trust.
@@ -100,6 +134,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var location = PageLocation.empty {
         didSet {
             if oldValue != location {
+                dismissPanels()
                 devices?.cancel(self)
                 if secureSite == nil && !granted.isEmpty { revoke() }
                 onLocation?(location)
@@ -129,6 +164,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Clears evidence, history controls and loading state on close.
     func reset() {
+        dismissPanels()
+        panels.permit(nil)
         devices?.cancel(self)
         revoke()
         stopCapture = nil

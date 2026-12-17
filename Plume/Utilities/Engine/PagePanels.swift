@@ -1,0 +1,139 @@
+import Foundation
+import Observation
+
+/// A native decision associated with a single document.
+struct PageQuestion: Equatable, Identifiable {
+    /// The reason for showing the panel.
+    enum Kind: Equatable {
+        /// A notice with one dismissal button.
+        case alert
+        /// An affirmative or negative answer.
+        case confirm
+        /// A question with a suggested answer.
+        case prompt(String)
+        /// A possible unsent edit before navigation.
+        case leave
+    }
+
+    /// The unique presentation, even for identical messages.
+    let id = UUID()
+    /// The committed site that owns the page.
+    let site: String
+    /// The requested controls.
+    let kind: Kind
+    /// Bounded plain text supplied by the site.
+    let message: String
+
+    /// Limits work even for long combining sequences and removes layout controls.
+    ///
+    /// - Parameter text: Untrusted website text.
+    /// - Returns: At most 512 Unicode scalars on one logical line.
+    static func clean(_ text: String) -> String {
+        var result = ""
+        for scalar in text.unicodeScalars.prefix(512) {
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator: result.append(" ")
+            default: result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+}
+
+/// One blocked destination, held until the user acts in the browser controls.
+struct Popup: Equatable, Identifiable {
+    /// The request identity protects against stale clicks.
+    let id = UUID()
+    /// The initiating authority.
+    let site: String
+    /// The checked address to open in a fresh child tab.
+    let destination: WebAddress
+}
+
+/// One pending answer per page with no queue for repeated requests.
+@Observable final class PagePanels {
+    /// The question currently visible in the browser.
+    private(set) var question: PageQuestion?
+    /// A destination awaiting an explicit user action.
+    private(set) var popup: Popup?
+    /// The site allowed to offer links in this tab.
+    private(set) var permittedSite: String?
+    private var reply: ((String?) -> Void)?
+    private var nextMessage = ContinuousClock.now
+    private var nextPopup = ContinuousClock.now
+
+    /// Presents a message or immediately declines competing and repeated messages.
+    ///
+    /// - Parameters:
+    ///   - site: The verified source.
+    ///   - kind: The requested interaction.
+    ///   - message: Plain page text.
+    ///   - answer: Receives nil on cancellation, otherwise the user's answer.
+    func ask(site: String, kind: PageQuestion.Kind, message: String, answer: @escaping (String?) -> Void) {
+        guard question == nil, kind == .leave || ContinuousClock.now >= nextMessage else {
+            answer(nil)
+            return
+        }
+        reply = answer
+        question = PageQuestion(site: site, kind: kind, message: PageQuestion.clean(message))
+    }
+
+    /// Resolves only the presentation the user saw.
+    ///
+    /// - Parameters:
+    ///   - item: The original question.
+    ///   - value: A response or nil for cancellation.
+    func finish(_ item: PageQuestion, value: String?) {
+        guard item.id == question?.id else { return }
+        let callback = reply
+        reply = nil
+        question = nil
+        if item.kind != .leave { nextMessage = .now + .seconds(5) }
+        callback?(value)
+    }
+
+    /// Offers one HTTPS destination without navigating or replacing an unanswered offer.
+    ///
+    /// - Parameters:
+    ///   - site: The verified initiating site.
+    ///   - url: The requested destination.
+    func offer(from site: String, url: URL?) {
+        guard popup == nil, ContinuousClock.now >= nextPopup,
+            let url, url.scheme?.lowercased() == "https", let address = WebAddress(url)
+        else { return }
+        popup = Popup(site: site, destination: address)
+    }
+
+    /// Changes whether this site may offer a direct Open button in this tab.
+    ///
+    /// - Parameter site: The site to allow, or nil to block it.
+    func permit(_ site: String?) {
+        permittedSite = site
+    }
+
+    /// Consumes one native click for the exact offer still on screen.
+    ///
+    /// - Parameters:
+    ///   - item: The rendered request.
+    ///   - page: The original page with its current trust evidence.
+    /// - Returns: A destination only for an allowed and still active site.
+    func take(_ item: Popup, on page: PageNavigation) -> WebAddress? {
+        guard popup?.id == item.id, page.panels === self, permittedSite == item.site,
+            page.secureSite == item.site, page.canAnswer(), question == nil
+        else { return nil }
+        dismissPopup()
+        return item.destination
+    }
+
+    /// Clears the offer and briefly suppresses repeated requests.
+    func dismissPopup() {
+        popup = nil
+        nextPopup = .now + .seconds(2)
+    }
+
+    /// Cancels pending answers when the document or selection changes.
+    func cancel() {
+        popup = nil
+        if let question { finish(question, value: nil) }
+    }
+}

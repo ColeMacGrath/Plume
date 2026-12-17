@@ -59,7 +59,12 @@ struct SitePanelView: View {
                 .padding(.bottom, 10)
             }
         }
-        .onAppear { model.attach(page) }
+        .onAppear {
+            model.attach(page)
+            #if DEBUG
+                model.simulatePermission(on: page)
+            #endif
+        }
         .onDisappear { model.detach(page) }
     }
 }

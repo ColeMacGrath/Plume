@@ -68,6 +68,22 @@ import Observation
         select(tab.id)
     }
 
+    /// Opens a confirmed link beside the original tab and its children.
+    ///
+    /// - Parameters:
+    ///   - address: The destination confirmed in browser controls.
+    ///   - source: The selected page offering the link.
+    func openChild(_ address: WebAddress, from source: PageNavigation) {
+        guard ready, session.tabs.count < 1000, address.url.scheme?.lowercased() == "https",
+            current?.navigation === source, let tab = selected
+        else { return }
+        let root = tab.parent ?? tab.id
+        guard let last = session.tabs.lastIndex(where: { $0.id == root || $0.parent == root }) else { return }
+        let child = Tab(address: address, parent: root)
+        session.tabs.insert(child, at: last + 1)
+        select(child.id)
+    }
+
     /// Brings an existing tab forward, waking it if needed.
     ///
     /// - Parameter id: The identity to display.
@@ -75,6 +91,7 @@ import Observation
         guard ready, session.selection != id, let index = session.tabs.firstIndex(where: { $0.id == id }) else {
             return
         }
+        current?.navigation.dismissPanels()
         if let previous = session.selection { schedule(previous) }
         timers.removeValue(forKey: id)?.cancel()
         session.tabs[index].state = .open
@@ -142,6 +159,9 @@ import Observation
             session.tabs[index].state = .closed
         } else {
             session.tabs.remove(at: index)
+            for child in session.tabs.indices where session.tabs[child].parent == tab.id {
+                session.tabs[child].parent = nil
+            }
         }
         if let next = session.tabs.first(where: { $0.state != .closed }) {
             select(next.id)

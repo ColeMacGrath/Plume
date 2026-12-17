@@ -16,6 +16,8 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
     var id = UUID()
     /// The last committed website, or nil for the offline article.
     var address: WebAddress?
+    /// The root tab of a related group for this window session.
+    var parent: UUID?
     /// Whether the tab survives an explicit close.
     var pinned = false
     /// Whether automatic sleep is disabled.
