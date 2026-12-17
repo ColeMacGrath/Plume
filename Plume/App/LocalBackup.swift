@@ -1,10 +1,41 @@
 import Foundation
 import SwiftData
 
-/// A portable copy of ordinary local data with no WebKit state or permission grants.
+/// A local copy of ordinary data with no WebKit state or permission grants.
 nonisolated struct LocalBackup: Codable {
     /// The maximum size accepted for the offline exchange file.
     static let limit = 128 * 1024 * 1024
+    private static let prefix = Data("Plume2.".utf8)
+
+    /// Encrypts the entire archive, including window and profile metadata.
+    ///
+    /// - Parameters:
+    ///   - data: The encoded, validated backup.
+    ///   - key: The source database key.
+    /// - Returns: A version marker, public key reference and authenticated archive.
+    /// - Throws: A size or encryption error.
+    static func seal(_ data: Data, using key: StorageCipher) throws -> Data {
+        guard data.count <= limit - prefix.count - 36 - 28 else { throw LocalStorage.Failure.invalid }
+        return try prefix + Data(key.account.uuidString.utf8) + key.seal(data, for: "backup.2")
+    }
+
+    /// Verifies an encrypted backup or passes original version-one JSON to the legacy validator.
+    ///
+    /// - Parameters:
+    ///   - data: The complete file.
+    ///   - keys: The source of local keys.
+    /// - Returns: Bounded JSON that still needs field validation.
+    /// - Throws: An error for missing keys, invalid headers or authentication failure.
+    static func open(_ data: Data, using keys: any StorageKeys) throws -> Data {
+        guard data.count <= limit else { throw LocalStorage.Failure.invalid }
+        if data.first == 0x7B { return data }
+        let name = String(decoding: data.dropFirst(prefix.count).prefix(36), as: UTF8.self)
+        guard data.starts(with: prefix), let id = UUID(uuidString: name), id.uuidString == name,
+            data.count >= prefix.count + 36 + 28
+        else { throw LocalStorage.Failure.invalid }
+        let key = try keys.existing(id)
+        return try key.open(data.dropFirst(prefix.count + 36), for: "backup.2", limit: limit)
+    }
 
     /// A window's saved tabs, independent of any live page.
     struct Window: Codable {
@@ -118,6 +149,7 @@ extension LocalStorage {
     /// - Throws: Storage, encoding or validation errors.
     func exportBackup(windows: [UUID], initial: UUID? = nil) throws -> Data {
         let context = try context()
+        let key = try cipher()
         if let initial { try SpaceArchive.register(initial, using: context) }
         let spaces = try spaces()
         var saved = LocalBackup(initial: initial, spaces: spaces, windows: [], groups: [])
@@ -143,7 +175,7 @@ extension LocalStorage {
                     try Task.checkCancellation()
                     guard block.payload.count <= remaining else { throw Failure.invalid }
                     remaining -= block.payload.count
-                    entries.append(contentsOf: try block.entries())
+                    entries.append(contentsOf: try block.entries(using: key))
                 }
                 if !entries.isEmpty {
                     saved.groups.append(.init(space: id, collection: collection, entries: entries))
@@ -154,8 +186,7 @@ extension LocalStorage {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
         let data = try encoder.encode(saved)
-        guard data.count <= LocalBackup.limit else { throw Failure.invalid }
-        return data
+        return try LocalBackup.seal(data, using: key)
     }
 
     /// Restores validated data into empty storage in one save.
@@ -164,17 +195,20 @@ extension LocalStorage {
     /// - Returns: Restored windows and the new profile for the first browser launch.
     /// - Throws: A validation or storage error without replacing any existing records.
     func restoreBackup(_ data: Data) throws -> (windows: [UUID], initial: UUID?) {
-        let backup = try BackupCommand.freshProfiles(from: data)
+        let backup = try BackupCommand.freshProfiles(from: LocalBackup.open(data, using: keys))
         let context = try context()
         guard try context.fetchCount(FetchDescriptor<RestoreRegistration>()) == 0,
             try context.fetchCount(FetchDescriptor<TabArchive>()) == 0,
             try context.fetchCount(FetchDescriptor<SpaceArchive>()) == 0,
             try context.fetchCount(FetchDescriptor<LibraryBlock>()) == 0
         else { throw Failure.occupied }
+        let key = try cipher()
         for details in backup.spaces { context.insert(try SpaceArchive(details)) }
         for window in backup.windows {
             let tabs = try SavedTabs.restore(window.tabs)
-            context.insert(TabArchive(window: window.id, payload: try JSONEncoder().encode(SavedTabs(tabs))))
+            let bytes = try JSONEncoder().encode(SavedTabs(tabs))
+            context.insert(
+                TabArchive(window: window.id, payload: try key.seal(bytes, for: "window." + window.id.uuidString)))
         }
         for group in backup.groups {
             try insert(group.entries, into: group.collection, space: group.space, after: 0, context: context)

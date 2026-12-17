@@ -6,8 +6,36 @@ import WebKit
 
 /// Exercises real pages without accessing the network.
 @MainActor struct PageEngineTests {
+    @Test(arguments: [false, true])
+    func `History skips restoration and includes explicit new tabs and subsequent pages`(child: Bool) async throws {
+        let initial = try #require(AddressInput.destination("example.com/start"))
+        let engine = WebKitPage(restoration: PageRestoration(address: initial), simulated: "<title>First</title>")
+        defer { engine.close() }
+        engine.status.recordInitialVisit = child
+        var visits: [WebAddress] = []
+        engine.status.onVisit = { address, _ in visits.append(address) }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        #expect(visits == (child ? [initial] : []))
+        ready = false
+        let next = try #require(AddressInput.destination("example.com/next"))
+        view.loadSimulatedRequest(URLRequest(url: next.url), responseHTML: "<title>Next</title>")
+        let nextDeadline = ContinuousClock.now + .seconds(10)
+        while !ready && .now < nextDeadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        #expect(visits == (child ? [initial, next] : [next]))
+        engine.webViewWebContentProcessDidTerminate(view)
+        engine.close()
+        engine.webView(view, didFinish: nil)
+        #expect(visits == (child ? [initial, next] : [next]))
+    }
+
     @Test func `A saved document loads once and releases its view on close`() async throws {
         let engine = WebKitPage()
+        engine.status.onVisit = { _, _ in Issue.record("The offline article cannot be a visit") }
         weak var released: WKWebView?
         do {
             var result: Bool?

@@ -10,7 +10,7 @@ The article works offline in light and dark. Command-N opens a separate copy. Co
 
 Navigation controls stay disabled until the first document finishes so Stop cannot interrupt startup. Press Command-L to focus the address field and select the full committed web address. Return submits it and Escape clears the draft. Only submission runs ``AddressInput``. It upgrades typed HTTP addresses to HTTPS and sends search words to Google as one query item. International dots in domain names count as address separators. A localhost address stays local even when a query or fragment follows the host directly. There are no suggestions or requests while typing.
 
-Option-Command-Left and Option-Command-Right move through history. WebKit also handles two-finger swipes. Moving between sections of one document updates the address without starting a progress indicator. Only a provisional navigation starts tracking a new load. Command-R reloads. Command-period stops a load without reporting a network failure on an open page. ``LoadProgress`` observes the fraction loaded, while ``LoadControl`` observes only whether a load is running.
+Option-Command-Left and Option-Command-Right move through history. WebKit also handles two-finger swipes. Moving between sections of one document updates the address without starting a progress indicator. Only a provisional navigation starts tracking a new load. A completed HTTPS load can add an ordinary visit through the app. See <doc:LibraryFlow>. Command-R reloads. Command-period stops a load without reporting a network failure on an open page. ``LoadProgress`` observes the fraction loaded, while ``LoadControl`` observes only whether a load is running.
 
 ``SiteIdentity`` shows the committed host and explicit port separately from the draft. Hover over the site to read the full address. During a provisional load the previous site remains visible. A rejected input or failed request shows a message without substituting the requested site for the current one.
 
@@ -20,7 +20,7 @@ Option-Command-Left and Option-Command-Right move through history. WebKit also h
 
 Website messages show the committed site separately from the plain text. Shift-Command-O acknowledges a message or submits a reply. Escape declines a question. The browser declines additional messages during a question and for five seconds afterward. Ordinary HTTPS sites can run JavaScript subject to the space’s site rules. See <doc:SitePanelFlow>.
 
-Before navigating away from a website outside a form submission, the browser checks for common editable controls or frames in an isolated world. It never reads their values. Even an untouched form may trigger a warning. Escape stays and Shift-Command-L leaves. This check cannot detect every custom editor or protect against closing a tab or window.
+Before navigating away from a website outside a form submission, Plume checks for common editable controls, embedded content and web components in an isolated world. Instant Back uses the same check. Plume never reads field values. On macOS 26 a closed component can escape detection. Even an untouched form may trigger a warning. Escape stays and Shift-Command-L leaves. This check cannot detect every custom editor or protect against closing a tab or window.
 
 ### File uploads
 

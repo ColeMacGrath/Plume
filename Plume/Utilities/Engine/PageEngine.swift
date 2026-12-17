@@ -61,6 +61,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     private var unavailable: NSView?
     private let storage: WebKitStorage?
+    private weak var restoredNavigation: WKNavigation?
     private var restoration: PageRestoration?
     private var resume: Task<Void, Never>?
     private var position: (URL, CGPoint)?
@@ -183,6 +184,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
             if !view.isLoading { active = start(view, Self.document) }
         }
+        if restoration?.address != nil, !status.recordInitialVisit { restoredNavigation = active }
         if let point = restoration?.offset, let url = restoration?.address?.url ?? URL(string: "about:blank") {
             position = (url, point)
         }
@@ -216,23 +218,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             address = nil
         }
         if address != nil {
-            guard #available(macOS 27, *) else { return nil }
-            let configuration = WKContentWorld.Configuration()
-            configuration.allowAccessingClosedShadowRoots = true
-            let world = WKContentWorld(configuration: configuration)
-            // A shadow host alone is enough. Never descend into a component or read a field.
-            let check = """
-                if (document.designMode === 'on' ||
-                    document.querySelector('input, textarea, select, [contenteditable], iframe, frame, object, embed')) return true;
-                const nodes = document.getElementsByTagName('*');
-                if (nodes.length > 50000) return true;
-                for (const node of nodes) if (node.shadowRoot) return true;
-                return false;
-                """
-            do {
-                let value = try await page.callAsyncJavaScript(check, contentWorld: world)
-                guard value as? Bool == false else { return nil }
-            } catch { return nil }
+            guard #available(macOS 27, *), await canRuleOutEdits(page, forSleep: true) else { return nil }
         }
         guard !Task.isCancelled, page === self.page, page.url == url else { return nil }
         let point: CGPoint
@@ -558,10 +544,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     #endif
 
     private func finish(_ webView: WKWebView) {
+        let shouldRecord = active != nil && active !== restoredNavigation && !provisional
         position = nil
         active = nil
         status.progress = nil
         refresh(webView)
+        if shouldRecord, let visit = status.onVisit, case .web(let address, _) = status.location,
+            address.url == webView.url, address.url.scheme?.lowercased() == "https", status.failure == nil
+        {
+            visit(address, webView.title)
+        }
         pendingAddress = nil
         hasDisplayedPage = true
         report?(true)
@@ -760,13 +752,40 @@ extension WebKitPage: WKUIDelegate {
         return site
     }
 
-    private func mayLeave(_ view: WKWebView, address: WebAddress, document: UUID) async -> Bool {
+    private func canRuleOutEdits(_ view: WKWebView, forSleep: Bool) async -> Bool {
+        let world: WKContentWorld
+        let legacy: Bool
+        if #available(macOS 27, *) {
+            let configuration = WKContentWorld.Configuration()
+            configuration.allowAccessingClosedShadowRoots = true
+            world = WKContentWorld(configuration: configuration)
+            legacy = false
+        } else {
+            world = .defaultClient
+            legacy = true
+        }
+        // Stop at the host. Never inspect a component or read a form value.
+        // Older WebKit cannot expose closed roots. Include custom elements and empty containers.
         let check = """
-            return document.designMode === 'on' ||
-                !!document.querySelector('textarea,select,input:not([type=hidden]),[contenteditable],iframe,frame');
+            if (document.designMode === 'on') return true;
+            const walker = document.createTreeWalker(document, NodeFilter.SHOW_ELEMENT);
+            const fields = 'textarea,select,[contenteditable],iframe,frame,object,embed,' +
+                (sleeping ? 'input' : 'input:not([type=hidden])');
+            let count = 0;
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                if (++count > 50000 || node.shadowRoot || node.matches(fields)) return true;
+                if (legacy && (node.localName.includes('-') ||
+                    node.matches('div:empty,span:empty,section:empty,article:empty,main:empty'))) return true;
+            }
+            return false;
             """
-        let result = try? await view.callAsyncJavaScript(check, contentWorld: .defaultClient)
-        if result as? Bool == false { return true }
+        let result = try? await view.callAsyncJavaScript(
+            check, arguments: ["sleeping": forSleep, "legacy": legacy], contentWorld: world)
+        return result as? Bool == false
+    }
+
+    private func mayLeave(_ view: WKWebView, address: WebAddress, document: UUID) async -> Bool {
+        if await canRuleOutEdits(view, forSleep: false) { return true }
         guard view === page, document == documentID, !provisional, report != nil,
             let content = NSApplication.shared.keyWindow?.contentView, view.isDescendant(of: content)
         else { return false }

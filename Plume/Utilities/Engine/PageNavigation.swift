@@ -91,6 +91,11 @@ nonisolated enum PageLocation: Equatable, Sendable {
         return address.authority
     }
 
+    /// Receives completed HTTPS visits only when the app installed an ordinary recorder.
+    @ObservationIgnored var onVisit: ((WebAddress, String?) -> Void)?
+    /// The first load is an explicit new tab request instead of a restored destination.
+    @ObservationIgnored var recordInitialVisit = false
+
     /// Ordinary script rules installed by the app before opening a page.
     var scripts: ScriptPolicy?
     /// Whether the site controls are expanded.
@@ -280,6 +285,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Clears evidence, history controls and loading state on close.
     func reset() {
+        onVisit = nil
+        recordInitialVisit = false
         locationSite = nil
         endLocationDocument = nil
         video.end()

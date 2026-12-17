@@ -15,6 +15,8 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     let permissions: SitePanelModel
     /// Website script restrictions for ordinary tabs, absent on storage failure.
     let scripts: ScriptPolicy?
+    /// Completed visits for the ordinary Release profile only.
+    let history: LibraryModel?
     /// Download ownership survives switching or closing the initiating tab.
     let downloads = DownloadsModel()
     private var available: [UUID] = []
@@ -25,15 +27,23 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     private var approvedLoss = Set<String>()
 
     #if DEBUG
-        /// Creates a memory-only registry for a delayed settings write.
+        /// Creates a registry for controlled settings and visit writes.
         ///
-        /// - Parameter scripts: Test rules with an injected writer.
-        init(testing scripts: ScriptPolicy) {
-            permissions = SitePanelModel()
-            key = nil
+        /// - Parameters:
+        ///   - scripts: Test rules with an injected writer.
+        ///   - key: Disposable window registry key.
+        ///   - history: Optional test recorder.
+        ///   - permissions: Permission session with an isolated grant store.
+        init(
+            testing scripts: ScriptPolicy, key: String? = nil, history: LibraryModel? = nil,
+            permissions: SitePanelModel = SitePanelModel()
+        ) {
+            self.permissions = permissions
+            self.key = key
             store = FakeTabStore()
             space = SpacesModel(storage: WebKitStorage())
             self.scripts = scripts
+            self.history = history
             super.init()
         }
     #endif
@@ -44,13 +54,16 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
             if let value = UserDefaults.standard.string(forKey: "uitest-session"), let id = UUID(uuidString: value) {
                 self.init(
                     key: "testWindows-" + id.uuidString,
-                    store: LocalTabStore(location: URL.temporaryDirectory.appending(path: id.uuidString + ".store")))
+                    store: LocalTabStore(
+                        location: URL.temporaryDirectory.appending(path: id.uuidString + ".store"),
+                        keys: WindowTestKeys()))
             } else {
                 self.init(key: nil, store: FakeTabStore())
             }
         #else
             if Self.recoveryFailed {
                 let unavailable = LocalStorage(
+                    keys: LocalStorage.storageKeys,
                     open: { throw LocalStorage.Failure.invalid },
                     verifyOwner: { _, _ in throw LocalStorage.Failure.invalid })
                 self.init(key: nil, store: unavailable, initial: SpacesModel(storage: WebKitStorage()))
@@ -71,6 +84,15 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     init(key: String?, store: any TabStore, initial: SpacesModel? = nil) {
         #if DEBUG
             space = SpacesModel(storage: WebKitStorage())
+            if CommandLine.arguments.contains("-uitest-history-failure") {
+                let unavailable = LocalStorage(
+                    keys: FakeStorageKeys(), open: { throw LocalStorage.Failure.invalid },
+                    verifyOwner: { _, _ in throw LocalStorage.Failure.invalid })
+                history = LibraryModel(space: UUID(), store: unavailable)
+                if let address = AddressInput.destination("example.com/") { history?.record(address, title: nil) }
+            } else {
+                history = nil
+            }
             if CommandLine.arguments.contains("-uitest-saved-location") {
                 let profile = UUID()
                 let key = LocalLocationStore.key("birds.example", space: profile)
@@ -91,6 +113,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
             }
         #else
             space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
+            history = (store as? any LibraryStore).flatMap { LibraryModel(space: initial?.identifier, store: $0) }
             if let id = space.identifier, let metadata = store as? any SpaceStore {
                 permissions = SitePanelModel(space: id, store: LocalLocationStore(space: id))
                 scripts = Self.scriptPolicy(for: id, store: metadata)
@@ -217,10 +240,16 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
 
     /// Retries interrupted tab writes and waits for pending site settings.
     func prepareToQuit() async {
-        for tabs in live.values { await tabs.flush() }
-        await finishClosing()
-        await scripts?.flush()
-        await permissions.flushLocation()
+        // A page can commit or a grant can expire while another store is saving.
+        // Only repeat for new work. A failed write that exhausted its retry is settled.
+        repeat {
+            for tabs in live.values { await tabs.flush() }
+            await finishClosing()
+            await scripts?.flush()
+            await permissions.flushLocation()
+            await history?.flush()
+        } while live.values.contains(where: { $0.hasPendingWrite }) || history?.hasPendingWrite == true
+            || !closing.isEmpty || scripts?.saving == true || permissions.hasPendingLocationWork
     }
 
     /// Prevents restoring stale sessions and ends location access after the last chance to cancel.
@@ -286,6 +315,8 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                         sender.reply(toApplicationShouldTerminate: false)
                         return
                     }
+                    // The modal run loop may have delivered another navigation.
+                    await self.prepareToQuit()
                 }
                 confirmQuit()
                 sender.reply(toApplicationShouldTerminate: true)

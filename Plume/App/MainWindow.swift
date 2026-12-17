@@ -25,7 +25,10 @@ struct MainWindow: View {
         #endif
         _tabs = State(
             initialValue: TabsModel(store: sessions.store, delay: delay) {
-                [space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts] restoration in
+                [
+                    space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts,
+                    history = sessions.history
+                ] restoration in
                 #if DEBUG
                     if failOnce {
                         failOnce = false
@@ -37,6 +40,12 @@ struct MainWindow: View {
                     }
                 #endif
                 let model = browser ?? Self.makeBrowser(restoration, in: space)
+                if let history, space.identifier != nil {
+                    model.navigation.onVisit = { [weak history, weak space] address, title in
+                        guard let space, !space.removing, !space.removed else { return }
+                        history?.record(address, title: title)
+                    }
+                }
                 model.navigation.scripts = scripts
                 model.navigation.downloads = downloads
                 model.navigation.pickFiles = UploadPicker.choose
@@ -161,6 +170,11 @@ struct MainWindow: View {
     var body: some View {
         let covered = sessions.permissions.showingQuitWarning
         VStack(spacing: 0) {
+            if sessions.history?.missedVisit == true {
+                Label("Some visits couldn’t be saved to history.", systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .padding(.vertical, 6)
+            }
             if updated {
                 Label("WebKit was updated. Quit and reopen Plume when you’re ready.", systemImage: "arrow.clockwise")
                     .font(.callout)

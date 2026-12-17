@@ -41,8 +41,25 @@ nonisolated enum LibraryCollection: Int, Codable, Sendable {
 
 /// A bounded group of entries with an independent text index for fast rejection.
 @Model nonisolated final class LibraryBlock {
-    /// Maximum number of records decoded for one matching block.
+    /// Maximum number of records when pictures or large text are present.
     static let capacity = 256
+    /// Upper bound when every entry fits in a small text record.
+    static let textCapacity = 512
+
+    /// Chooses how many validated entries to encode without growing picture blocks.
+    ///
+    /// - Parameter values: The remaining entries in recording order.
+    /// - Returns: A prefix count that preserves the byte limits.
+    static func packingCount(_ values: ArraySlice<LibraryEntry>) -> Int {
+        let group = values.prefix(textCapacity)
+        if group.count > capacity
+            && group.allSatisfy({ $0.picture == nil && $0.address.utf8.count + $0.title.utf8.count <= 2048 })
+        {
+            return group.count
+        }
+        return min(group.count, capacity)
+    }
+
     private static let indexLimit = 4 * 1024 * 1024
     private static let byteLimit = 32 * 1024 * 1024
     /// The owning ordinary space.
@@ -81,39 +98,78 @@ nonisolated enum LibraryCollection: Int, Codable, Sendable {
         payload = data
     }
 
+    private func label(_ field: String) -> String {
+        "library.\(space.uuidString).\(kind).\(position).\(field)"
+    }
+
+    /// Encrypts a freshly encoded block before inserting it into a context.
+    ///
+    /// - Parameter cipher: The verified database key.
+    /// - Throws: An encryption error.
+    func protect(using cipher: StorageCipher) throws {
+        // Canonicalize even older lowercase identifiers before authenticating the fast lookup format.
+        let names = try ids(using: nil).map { $0.uuidString.uppercased() }
+        let canonical = Data(("[\"" + names.joined(separator: "\",\"") + "\"]").utf8)
+        identities = try cipher.seal(canonical, for: label("ids"))
+        index = try cipher.seal(index, for: label("index"))
+        payload = try cipher.seal(payload, for: label("entries"))
+    }
+
+    /// Checks one new identifier without parsing the entire collection on every visit.
+    ///
+    /// - Parameters:
+    ///   - id: The new entry identifier.
+    ///   - cipher: The verified database key.
+    /// - Returns: Whether the authenticated canonical list already includes this identifier.
+    /// - Throws: A validation error for a damaged list.
+    func contains(_ id: UUID, using cipher: StorageCipher) throws -> Bool {
+        let bytes = try cipher.open(identities, for: label("ids"), limit: Self.textCapacity * 40)
+        guard bytes.count >= 40, (bytes.count - 1).isMultiple(of: 39) else { throw LocalStorage.Failure.invalid }
+        return bytes.range(of: Data(id.uuidString.uppercased().utf8)) != nil
+    }
+
     /// Checks the size of the search index before scanning it.
     ///
-    /// - Parameter needle: The folded text to find.
+    /// - Parameters:
+    ///   - needle: The folded text to find.
+    ///   - cipher: The verified database key.
     /// - Returns: Whether a record could match.
     /// - Throws: A validation error if the stored index exceeds its limit.
-    func mayContain(_ needle: Data) throws -> Bool {
-        let text = index
+    func mayContain(_ needle: Data, using cipher: StorageCipher) throws -> Bool {
+        let text = try cipher.open(index, for: label("index"), limit: Self.indexLimit)
         guard text.count <= Self.indexLimit else { throw LocalStorage.Failure.invalid }
         return needle.isEmpty || text.range(of: needle) != nil
     }
 
     /// Reads the contents of one block.
     ///
+    /// - Parameter cipher: The verified database key, absent only for legacy import.
     /// - Returns: Stored entries in recording order.
     /// - Throws: A decoding or size error.
-    func entries() throws -> [LibraryEntry] {
+    func entries(using cipher: StorageCipher?) throws -> [LibraryEntry] {
+        let payload = try cipher?.open(self.payload, for: label("entries"), limit: Self.byteLimit) ?? self.payload
         guard payload.count <= Self.byteLimit, position > 0, LibraryCollection(rawValue: kind) != nil
         else { throw LocalStorage.Failure.invalid }
         let values = try JSONDecoder().decode([LibraryEntry].self, from: payload)
-        guard (1...Self.capacity).contains(values.count) else { throw LocalStorage.Failure.invalid }
+        guard !values.isEmpty, Self.packingCount(values[...]) == values.count else {
+            throw LocalStorage.Failure.invalid
+        }
         for value in values { try value.validate() }
-        guard try ids() == values.map(\.id) else { throw LocalStorage.Failure.invalid }
+        guard try ids(using: cipher) == values.map(\.id) else { throw LocalStorage.Failure.invalid }
         return values
     }
 
     /// Reads the small identity list independently from the entries.
     ///
+    /// - Parameter cipher: The verified database key, absent only for legacy import.
     /// - Returns: The unique entry identifiers within this block.
     /// - Throws: A decoding or validation error.
-    func ids() throws -> [UUID] {
-        guard identities.count <= Self.capacity * 40 else { throw LocalStorage.Failure.invalid }
+    func ids(using cipher: StorageCipher?) throws -> [UUID] {
+        let identities =
+            try cipher?.open(self.identities, for: label("ids"), limit: Self.textCapacity * 40) ?? self.identities
+        guard identities.count <= Self.textCapacity * 40 else { throw LocalStorage.Failure.invalid }
         let ids = try JSONDecoder().decode([UUID].self, from: identities)
-        guard !ids.isEmpty, ids.count <= Self.capacity, Set(ids).count == ids.count else {
+        guard !ids.isEmpty, ids.count <= Self.textCapacity, Set(ids).count == ids.count else {
             throw LocalStorage.Failure.invalid
         }
         return ids

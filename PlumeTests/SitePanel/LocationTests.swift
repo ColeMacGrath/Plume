@@ -49,6 +49,30 @@ import Testing
         #expect(ends == 0)
     }
 
+    @Test(arguments: [true, false])
+    func `Quit checks expiry during a history save before deciding whether to warn`(writable: Bool) async throws {
+        let key = LocalLocationStore.key(site, space: profile)
+        let start = Date.now
+        var date = start
+        try await store.save([key: .day(start: start)])
+        let permissions = SitePanelModel(space: profile, store: store, date: { date })
+        try #require(await permissions.prepareLocation())
+        try #require(permissions.grant(for: site) != nil)
+        await store.allowWrites(writable)
+        let history = LibraryModel(testing: { _ in
+            date = start.addingTimeInterval(86401)
+            permissions.expireLocations()
+            #expect(permissions.hasPendingLocationWork)
+        })
+        let windows = WindowSessions(testing: ScriptPolicy(), history: history, permissions: permissions)
+        history.record(try #require(AddressInput.destination(site)), title: "Birds")
+        await windows.prepareToQuit()
+        #expect(!permissions.hasPendingLocationWork)
+        #expect(permissions.grant(for: site) == nil)
+        #expect(permissions.locationError == !writable)
+        #expect(await store.read().isEmpty == writable)
+    }
+
     @Test func `A day grant expires and closes the document without another request or focus change`() async throws {
         let key = LocalLocationStore.key(site, space: profile)
         let start = Date.now

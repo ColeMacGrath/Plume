@@ -137,7 +137,8 @@ import WebKit
         let placeholder = engine.open { failed = !$0 }
         #expect(!(placeholder is WKWebView))
         #expect(engine.open { _ in } === placeholder)
-        while !failed && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let failureDeadline = ContinuousClock.now + .seconds(5)
+        while !failed && .now < failureDeadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(failed)
         engine.close()
     }

@@ -6,6 +6,48 @@ import WebKit
 
 /// Tests the boundary between navigation requests and committed content.
 @MainActor struct NavigationTests {
+    private final class LeaveDecision: NSObject, WKNavigationDelegate {
+        let engine: WebKitPage
+        var decision: WKNavigationActionPolicy?
+
+        init(_ engine: WebKitPage) { self.engine = engine }
+
+        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            decision = await engine.webView(view, decidePolicyFor: action)
+            return .cancel
+        }
+    }
+
+    @Test(arguments: ["open", "closed", "oversized", "absent"])
+    func `Ordinary navigation and Instant Back respect drafts inside components`(mode: String) async throws {
+        let address = try #require(AddressInput.destination("example.com/notes"))
+        let html =
+            switch mode {
+            case "absent": "<title>Empty</title>"
+            case "oversized": String(repeating: "<br>", count: 50_001)
+            default: "<div><template shadowrootmode='\(mode)'><textarea>Draft</textarea></template></div>"
+            }
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
+        defer { engine.close() }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let loadDeadline = ContinuousClock.now + .seconds(10)
+        while !ready && .now < loadDeadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        let item = try #require(view.backForwardList.currentItem)
+        // A detached page cannot present the question, so a possible draft must cancel the move.
+        let allowed = mode == "absent"
+        #expect(await engine.webView(view, shouldGoTo: item, willUseInstantBack: true) == allowed)
+        let decision = LeaveDecision(engine)
+        view.navigationDelegate = decision
+        let next = try #require(URL(string: "https://example.com/next"))
+        view.loadSimulatedRequest(URLRequest(url: next), responseHTML: "<p>Next</p>")
+        let policyDeadline = ContinuousClock.now + .seconds(10)
+        while decision.decision == nil && .now < policyDeadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(decision.decision == (allowed ? .allow : .cancel))
+        #expect(view.url == address.url)
+    }
+
     @Test func `A first document that fails after commit ends the loading screen`() throws {
         var request: WKNavigation?
         let engine = WebKitPage { view, html in
@@ -102,19 +144,25 @@ import WebKit
         loaded = false
         view.loadSimulatedRequest(
             URLRequest(url: base), responseHTML: "<a href='#section'>Go</a><p id='section'>Saved</p>")
-        while !loaded && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let pageDeadline = ContinuousClock.now + .seconds(10)
+        while !loaded && .now < pageDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(loaded)
         _ = try await view.evaluateJavaScript(
             "document.querySelector('a').click()", in: nil, contentWorld: .defaultClient)
-        while view.url != section && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let anchorDeadline = ContinuousClock.now + .seconds(10)
+        while view.url != section && .now < anchorDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(view.url == section)
         for (command, url) in [(PageCommand.back, base), (.forward, section)] {
             if command == .forward {
-                while !engine.status.canGoForward && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+                let forwardDeadline = ContinuousClock.now + .seconds(10)
+                while !engine.status.canGoForward && .now < forwardDeadline {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
                 try #require(engine.status.canGoForward)
             }
             engine.perform(command)
-            while view.url != url && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            let moveDeadline = ContinuousClock.now + .seconds(10)
+            while view.url != url && .now < moveDeadline { try await Task.sleep(for: .milliseconds(10)) }
             try #require(view.url == url)
             #expect(!engine.status.failed)
             #expect(!engine.status.isLoading)
@@ -137,7 +185,8 @@ import WebKit
         let document = "<title>other.example</title><p>Saved document</p>"
         loaded = false
         view.loadSimulatedRequest(URLRequest(url: url), responseHTML: document)
-        while !loaded && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let commitDeadline = ContinuousClock.now + .seconds(10)
+        while !loaded && .now < commitDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(loaded)
         let original = try #require(WebAddress(url))
         #expect(engine.status.location == .web(original, secure: false))

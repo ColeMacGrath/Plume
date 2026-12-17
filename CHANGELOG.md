@@ -4,6 +4,12 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Plume checks for drafts inside web components before following a link or using Instant Back. On macOS 26, some closed components can still escape detection.
+
+- Ordinary Release windows now save local history without URL queries or fragments. Plume encrypts history, search text, bookmarks, saved tab addresses and new backups. Keep the original Mac Keychain item to restore them.
+
+- A page that finishes loading while Plume saves history at quit no longer causes its window to disappear on relaunch.
+
 - Use a website’s full-screen control after interacting with the page. Plume keeps the top site and an Exit button visible. Escape also returns to the page.
 
 - Shelf icons now grow from 62 to 70 points by default. Lab’s Largest icon slider still goes up to 140 points. Clicking exactly halfway between icons now picks the icon on the right consistently.
@@ -14,7 +20,7 @@ What changed for the person using Plume, newest first.
 
 - Ordinary websites can run JavaScript. Change the choice per site and space, then reload when ready. Scripted pages stay awake to protect drafts.
 
-- Export ordinary local data while Plume is closed and restore it into an empty installation. Existing tabs migrate in place. Automatic history recording remains off.
+- Export ordinary local data while Plume is closed and restore it into an empty installation. Existing tabs migrate in place.
 
 - Enlarge a playing video from the address bar and press Escape to return. The site name stays visible.
 

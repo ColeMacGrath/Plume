@@ -21,7 +21,8 @@ import WebKit
         finished = false
         let url = try #require(URL(string: "https://example.com/"))
         view.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
-        while !finished && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let documentDeadline = ContinuousClock.now + .seconds(10)
+        while !finished && .now < documentDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(finished)
         let transfer = await page.prepareForSleep(allowPicture: true)
         if #available(macOS 27, *), html.hasPrefix("<p>") {
@@ -53,7 +54,8 @@ import WebKit
         if website {
             ready = false
             view.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
-            while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            let siteDeadline = ContinuousClock.now + .seconds(8)
+            while !ready && .now < siteDeadline { try await Task.sleep(for: .milliseconds(10)) }
             try #require(ready)
         }
         let y = try await view.evaluateJavaScript("scrollTo(0, 540); scrollY", in: nil, contentWorld: .defaultClient)
@@ -70,7 +72,8 @@ import WebKit
         ready = false
         let restored = try #require(next.open { ready = $0 } as? WKWebView)
         restored.frame = view.frame
-        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let restoreDeadline = ContinuousClock.now + .seconds(8)
+        while !ready && .now < restoreDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready)
         let after = try await restored.evaluateJavaScript("scrollY", in: nil, contentWorld: .defaultClient)
         #expect(after as? Int == 540)
@@ -109,13 +112,15 @@ import WebKit
             #expect(picture.size.width <= 1024)
             page.close()
         }
-        while released != nil && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let releaseDeadline = ContinuousClock.now + .seconds(10)
+        while released != nil && .now < releaseDeadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(released == nil)
         let next = BrowserModel(engine: WebKitPage(restoration: transfer), restoration: transfer)
         defer { next.close() }
         _ = next.open()
         #expect(next.picture != nil)
-        while next.phase == .loading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let wakeDeadline = ContinuousClock.now + .seconds(10)
+        while next.phase == .loading && .now < wakeDeadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(next.phase == .ready)
         #expect(next.picture == nil)
         #expect(next.navigation.location == .local)

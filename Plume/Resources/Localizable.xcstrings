@@ -280,6 +280,9 @@
     "Site name" : {
       "comment" : "Host or HTTPS address for an offline lookup."
     },
+    "Some visits couldn’t be saved to history." : {
+      "comment" : "A local history write failed. Browsing can continue."
+    },
     "Some sites may run JavaScript next time. Cancel to keep the temporary blocks." : {
       "comment" : "Describe the consequence of quitting after a write failed."
     },

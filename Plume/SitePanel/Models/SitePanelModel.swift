@@ -88,7 +88,10 @@ import Observation
         }
     }
 
-    /// Waits for all pending location writes before normal termination.
+    /// Whether a grant read or save must settle before checking for a quit warning.
+    var hasPendingLocationWork: Bool { reading != nil || writing != nil }
+
+    /// Waits for pending location reads and writes before normal termination.
     func flushLocation() async {
         _ = await reading?.value
         while let writing { await writing.value }

@@ -247,7 +247,8 @@ struct PageFailureTests {
         let delegate = FailedLoad(engine: engine, error: URLError(code))
         view.navigationDelegate = delegate
         view.loadSimulatedRequest(URLRequest(url: url), responseHTML: "<p>Offline</p>")
-        while !delegate.delivered && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let failureDeadline = ContinuousClock.now + .seconds(10)
+        while !delegate.delivered && .now < failureDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(delegate.delivered && delegate.allowed)
         let offline = code == .notConnectedToInternet
         #expect(model.navigation.failure == (offline ? .offline : .certificate))

@@ -272,6 +272,75 @@ import Testing
         #expect(try await store.load(id)?.tabs.map(\.id) == tabs.session.tabs.map(\.id))
     }
 
+    @Test func `A navigation during the last history write survives quit`() async throws {
+        let key = "test-late-visit-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let store = FakeTabStore()
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        let site = try #require(AddressInput.destination("birds.example"))
+        let history = LibraryModel(testing: { entries in
+            #expect(entries.count == 1)
+            tabs.current?.navigation.location = .web(site, secure: true)
+        })
+        let registry = WindowSessions(testing: ScriptPolicy(), key: key, history: history)
+        let id = registry.attach(nil, tabs: tabs)
+        await tabs.restore(id)
+        tabs.add()
+        await tabs.flush()
+        // A transient first failure makes this independent of when the save task runs.
+        await store.failWrites(1)
+        history.record(site, title: "Birds")
+        await registry.prepareToQuit()
+        registry.confirmQuit()
+        #expect(!tabs.hasUnsavedChanges)
+        let next = WindowSessions(key: key, store: store)
+        await next.finishClosing()
+        let restored = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { restored.shutdown() }
+        let reopened = next.attach(id, tabs: restored)
+        #expect(reopened == id)
+        await restored.restore(reopened)
+        #expect(restored.session.tabs.map(\.id) == tabs.session.tabs.map(\.id))
+        #expect(restored.selected?.address == site)
+    }
+
+    @Test func `A navigation replacing a retry gets its own retry before quit`() async throws {
+        let key = "test-replacement-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let site = try #require(AddressInput.destination("birds.example"))
+        var attempts = 0
+        weak var page: PageNavigation?
+        let store = FakeTabStore {
+            attempts += 1
+            switch attempts {
+            case 1, 3: throw SavedTabs.Failure.invalid
+            case 2: page?.location = .web(site, secure: true)
+            default: break
+            }
+        }
+        let registry = WindowSessions(key: key, store: store)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        let id = registry.attach(nil, tabs: tabs)
+        await tabs.restore(id)
+        tabs.add()
+        page = tabs.current?.navigation
+        await registry.prepareToQuit()
+        registry.confirmQuit()
+        #expect(attempts == 4)
+        #expect(!tabs.hasUnsavedChanges)
+        let next = WindowSessions(key: key, store: store)
+        await next.finishClosing()
+        let restored = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { restored.shutdown() }
+        let reopened = next.attach(id, tabs: restored)
+        #expect(reopened == id)
+        await restored.restore(reopened)
+        #expect(restored.session.tabs.map(\.id) == tabs.session.tabs.map(\.id))
+        #expect(restored.selected?.address == site)
+    }
+
     @Test func `Persistent failure at quit prevents reopening a closed destination`() async throws {
         let key = "test-quit-" + UUID().uuidString
         defer { UserDefaults.standard.removeObject(forKey: key) }

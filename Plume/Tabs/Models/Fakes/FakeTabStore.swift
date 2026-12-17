@@ -10,6 +10,14 @@
         private var failedWrites = 0
         private var failRead = false
         private var failDelete = false
+        private let beforeSave: (@MainActor @Sendable () throws -> Void)?
+
+        /// Creates a temporary store with an optional controlled save boundary.
+        ///
+        /// - Parameter beforeSave: Runs before each attempted write.
+        init(beforeSave: (@MainActor @Sendable () throws -> Void)? = nil) {
+            self.beforeSave = beforeSave
+        }
 
         /// Fails a sequence of nonempty writes without changing the stored data.
         ///
@@ -34,7 +42,8 @@
             return try data[window].map(SavedTabs.restore)
         }
 
-        func save(_ session: TabSession, for window: UUID) throws {
+        func save(_ session: TabSession, for window: UUID) async throws {
+            try await beforeSave?()
             if !session.tabs.isEmpty, failedWrites > 0 {
                 failedWrites -= 1
                 throw SavedTabs.Failure.invalid

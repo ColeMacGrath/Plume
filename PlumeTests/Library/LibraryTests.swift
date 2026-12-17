@@ -6,6 +6,66 @@ import Testing
 
 /// Checks the boundary between ordinary spaces and private browsing.
 struct LibraryTests {
+    @Test func `A compact text block splits safely when a picture arrives`() async throws {
+        let space = UUID()
+        let store = LocalStorage(temporary: true, initialSpace: space)
+        let entries = (0..<500).map { LibraryEntry(address: "https://example.com/", title: "Bird \($0)") }
+        #expect(LibraryBlock.packingCount(entries[...]) == 500)
+        try await store.append(entries, to: .history, in: space)
+        let photo = LibraryEntry(address: "https://example.com/", title: "Nest", picture: Data([1, 2, 3]))
+        #expect(LibraryBlock.packingCount((entries + [photo])[...]) == 256)
+        try await store.append([photo], to: .history, in: space)
+        #expect(try await store.search("", in: .history, space: space, limit: 2) == [photo, entries[499]])
+        #expect(try await store.search("Bird 0", in: .history, space: space) == [entries[0]])
+        await #expect(throws: LocalStorage.Failure.invalid) {
+            try await store.append([entries[255]], to: .history, in: space)
+        }
+    }
+
+    @MainActor @Test func `Only ordinary completed visits queue for the correct owner`() async throws {
+        let store = FakeLibraryStore()
+        let id = UUID()
+        #expect(LibraryModel(space: nil, store: store) == nil)
+        let recorder = try #require(LibraryModel(space: id, store: store))
+        let address = try #require(AddressInput.destination("https://example.com/page?key=sensitive#session"))
+        recorder.record(address, title: "A title")
+        recorder.record(address, title: "Line\nTwo")
+        recorder.record(address, title: String(repeating: "é", count: 513))
+        recorder.record(address, title: "Hidden\u{202e}control")
+        recorder.record(address, title: nil)
+        let insecure = try #require(URL(string: "http://example.com/"))
+        let plain = try #require(WebAddress(insecure))
+        recorder.record(plain, title: "Plain")
+        await recorder.flush()
+        let visits = await store.search("", in: .history, space: id, limit: 10)
+        #expect(visits.map(\.title) == Array(repeating: "example.com", count: 4) + ["A title"])
+        #expect(visits.allSatisfy { $0.address == "https://example.com/page" && $0.picture == nil })
+        #expect(await store.search("", in: .history, space: UUID(), limit: 10).isEmpty)
+        #expect(!recorder.missedVisit)
+    }
+
+    @MainActor @Test func `Quit drains every pending visit before the database reopens`() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "Ordinary.store")
+        let space = UUID()
+        let store = LocalStorage(location: file, initialSpace: space)
+        let recorder = try #require(LibraryModel(space: space, store: store))
+        let address = try #require(AddressInput.destination("example.com/page"))
+        for index in 0..<20 { recorder.record(address, title: "Record \(index)") }
+        await recorder.flush()
+        let reader = LocalStorage(location: file)
+        let titles = try await reader.search("", in: .history, space: space).map(\.title)
+        #expect(titles == (0..<20).reversed().map { "Record \($0)" })
+        #expect(!recorder.missedVisit)
+        let missing = try #require(LibraryModel(space: UUID(), store: store))
+        missing.record(address, title: "Discard")
+        await missing.flush()
+        #expect(missing.missedVisit)
+        #expect(try await reader.search("Discard", in: .history, space: space).isEmpty)
+    }
+
     @Test func `An older lowercase identifier still blocks duplicate inserts`() async throws {
         let id = UUID()
         let store = LocalStorage(temporary: true, initialSpace: id)
@@ -23,7 +83,9 @@ struct LibraryTests {
         let entry = LibraryEntry(address: "https://example.com/", title: "Page")
         let block = try LibraryBlock(space: UUID(), collection: .history, position: 1, entries: [entry])
         block.index = Data(repeating: 1, count: 4 * 1024 * 1024 + 1)
-        #expect(throws: LocalStorage.Failure.invalid) { try block.mayContain(Data("missing".utf8)) }
+        let key = FakeStorageKeys().create()
+        try block.protect(using: key)
+        #expect(throws: LocalStorage.Failure.invalid) { try block.mayContain(Data("missing".utf8), using: key) }
     }
 
     @Test func `A full block of maximum size pictures survives reopening and site deletion`() async throws {
@@ -167,17 +229,21 @@ struct LibraryTests {
     @Test func `A malformed block cannot supply a search result`() throws {
         let invalid = LibraryEntry(address: "file:///sample", title: "Fake")
         let block = try LibraryBlock(space: UUID(), collection: .history, position: 1, entries: [invalid])
-        #expect(throws: LocalStorage.Failure.invalid) { try block.entries() }
+        #expect(throws: LocalStorage.Failure.invalid) { try block.entries(using: nil) }
     }
 }
 
 extension LocalStorage {
     fileprivate func seedBlocks(space: UUID, first: LibraryEntry, latest: LibraryEntry) throws {
+        let key = try cipher()
         let context = try context()
         let older = try LibraryBlock(space: space, collection: .history, position: 1, entries: [first])
         older.identities = try JSONEncoder().encode([first.id.uuidString.lowercased()])
+        try older.protect(using: key)
         context.insert(older)
-        context.insert(try LibraryBlock(space: space, collection: .history, position: 2, entries: [latest]))
+        let newer = try LibraryBlock(space: space, collection: .history, position: 2, entries: [latest])
+        try newer.protect(using: key)
+        context.insert(newer)
         try context.save()
     }
 }

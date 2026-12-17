@@ -163,7 +163,7 @@ Checked against Apple's pages and the macOS 27.3 SDK on 16 December 2026.
 Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per ordinary Release space. Debug browsing uses an in-memory store. See <doc:SpacesFlow>. Plume's own data (spaces, tabs, history,
 bookmarks, rules) is in SwiftData, written off the main thread. Each flow keeps its records in `Models/Data` and its store in `Models/Services`. Private windows use `WKWebsiteDataStore.nonPersistent()` and write nothing.
 
-``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
+``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The third schema adds ``StorageIdentity``. Before the first protected operation the app verifies the Keychain item or converts legacy tabs and library blocks in a single transaction. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
 
 ### Pinch and floating video
 

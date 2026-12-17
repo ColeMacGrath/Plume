@@ -16,7 +16,7 @@ protocol TabStore: Actor {
     ///   - session: The latest state of an ordinary window.
     ///   - window: The owner of this session.
     /// - Throws: Storage or encoding errors.
-    func save(_ session: TabSession, for window: UUID) throws
+    func save(_ session: TabSession, for window: UUID) async throws
 }
 
 /// The shared local database in its role as a tab store.
@@ -32,11 +32,13 @@ extension LocalStorage: TabStore {
     }
 
     func load(_ window: UUID) throws -> TabSession? {
+        let key = try cipher()
         guard let row = try record(window, in: context()) else { return nil }
-        return try SavedTabs.restore(row.payload)
+        return try SavedTabs.restore(key.open(row.payload, for: "window." + window.uuidString, limit: 16 * 1024 * 1024))
     }
 
     func save(_ session: TabSession, for window: UUID) throws {
+        let key = try cipher()
         let context = try context()
         let previous = try record(window, in: context)
         if session.tabs.isEmpty {
@@ -44,10 +46,11 @@ extension LocalStorage: TabStore {
         } else {
             let payload = try JSONEncoder().encode(SavedTabs(session))
             guard payload.count <= 16 * 1024 * 1024, session.tabs.count <= 1000 else { throw SavedTabs.Failure.invalid }
+            let sealed = try key.seal(payload, for: "window." + window.uuidString)
             if let previous {
-                previous.payload = payload
+                previous.payload = sealed
             } else {
-                context.insert(TabArchive(window: window, payload: payload))
+                context.insert(TabArchive(window: window, payload: sealed))
             }
         }
         if context.hasChanges { try context.save() }

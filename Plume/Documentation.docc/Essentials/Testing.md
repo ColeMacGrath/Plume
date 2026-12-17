@@ -35,6 +35,8 @@ The guard can't tell a good test from an empty one. The reviewer does.
 - The copy Xcode runs unit tests in has two extra sandbox exceptions that Xcode adds itself: it can read the whole disk and talk to the test system.
   So a unit test can prove that Plume can't *write* outside its container, not that it can't *read* there. A normal build has neither exception.
 
+For ordinary navigation and Instant Back, load offline pages with open and closed shadow roots, a page above the element limit and a simple control page. A detached view cannot show a leave question, so only the control page may proceed. Cancel the simulated request after inspecting the decision.
+
 ### UI tests
 
 - Test the few things the owner would miss at once if they broke: open a site, switch tabs, close a tab, use Command-T, go back.
@@ -84,8 +86,14 @@ Use `-uitest-permission -uitest-location` for an offline location question in Pl
 
 Picker tests create both a symbolic link and a Finder alias to a disposable file. They verify the alias is a regular file, then check that either kind of link cancels the entire selection, even alongside a valid file.
 
+The quit test advances the clock during a history write. An expired choice must disappear from the store or trigger the save error before termination.
+
 The expiry test loads a saved day grant and verifies access before advancing the test clock to two seconds before expiry. The real timer must end access once, within the deadline and without a new request.
 
 The offline location delegate test collects actual main and embedded frames from a simulated page. It supplies trust and a permission presenter in the test, invokes the delegate directly and starts navigation before one reply. The test never calls the website location API.
 
-Temporary stores exercise the previous tab schema, a new database connection after migration, a queued save during quit and a backup round trip. A search test writes 100,000 synthetic visits, checks hits at both ends and times seven full misses. The median must be less than 50 ms. Backups and deletion tests include synthetic image bytes. Never point these tests at an installed database.
+The Debug flag `-uitest-history-failure` sends a single synthetic visit to an unavailable store. The warning must leave the offline page and keyboard available in light and dark. No visited page is collected. The separate relaunch test uses one dedicated Debug Keychain item so the two processes can open the same disposable tab store.
+
+Ordinary storage tests use a process-only random key. A separate Mac Keychain test creates and removes a uniquely named synthetic item. Tests inspect fresh temporary store files, including the write-ahead log, and exported bytes for known words and image data. They exercise a wrong key, altered fields, a failed upgrade, a damaged backup and recovery. Simulated WebKit loads check which completions qualify for recording.
+
+Temporary stores exercise the previous tab schema, a new database connection after migration, a queued save during quit and a backup round trip. An in-memory relaunch test changes the active destination during the last history write and fails the first tab save. Both tabs and the new destination must return after the retry. A separate test commits another address during a retry and fails its first save. Expect four attempts and the new address on relaunch. A search test writes 100,000 synthetic visits, checks hits at both ends and times seven full misses. The median must be less than 50 ms. Backups and deletion tests include synthetic image bytes. Never point these tests at an installed database.

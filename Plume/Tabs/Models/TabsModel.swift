@@ -13,6 +13,8 @@ import Observation
     private(set) var storageFailed = false
     /// Whether the persisted list may contain tabs the user has since closed.
     private(set) var hasUnsavedChanges = false
+    /// Whether a queued write still needs to be checked before quitting.
+    var hasPendingWrite: Bool { write != nil }
     /// The currently selected tab.
     var selected: Tab? { session.tabs.first { $0.id == session.selection } }
 
@@ -25,7 +27,7 @@ import Observation
     @ObservationIgnored private var pictures: [UUID] = []
     @ObservationIgnored private var sleeping: [UUID: PageRestoration] = [:]
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored private var write: Task<Void, Never>?
+    @ObservationIgnored private var write: (task: Task<Void, Never>, isRetry: Bool)?
 
     /// Creates an unloaded tab list with a page factory supplied by the app.
     ///
@@ -82,6 +84,7 @@ import Observation
         let child = Tab(address: address, parent: root)
         session.tabs.insert(child, at: last + 1)
         select(child.id)
+        current?.navigation.recordInitialVisit = true
     }
 
     /// Brings an existing tab forward, waking it if needed.
@@ -244,12 +247,12 @@ import Observation
         return true
     }
 
-    private func save() {
+    private func save(isRetry: Bool = false) {
         guard let store, let window, !unreadable || session.tabs.isEmpty else { return }
         hasUnsavedChanges = true
-        let previous = write
+        let previous = write?.task
         previous?.cancel()
-        write = Task { [weak self, session] in
+        let task = Task { [weak self, session] in
             await previous?.value
             guard !Task.isCancelled else { return }
             do {
@@ -259,19 +262,17 @@ import Observation
                 if !Task.isCancelled { self?.storageFailed = true }
             }
         }
+        write = (task, isRetry)
     }
 
-    /// Waits for the latest write, retrying one failed nonempty save.
+    /// Waits for the latest write, retrying each failed nonempty snapshot at most once.
     func flush() async {
-        var retried = false
         while let latest = write {
-            await latest.value
-            if write == latest {
-                write = nil
-                if !retried, hasUnsavedChanges, !session.tabs.isEmpty {
-                    retried = true
-                    save()
-                }
+            await latest.task.value
+            guard write?.task == latest.task else { continue }
+            write = nil
+            if !latest.isRetry, hasUnsavedChanges, !session.tabs.isEmpty {
+                save(isRetry: true)
             }
         }
     }

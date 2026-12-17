@@ -73,7 +73,8 @@ import WebKit
             try await view.evaluateJavaScript(script, in: nil, contentWorld: .defaultClient) as? String
         }
         defer { evaluation.cancel() }
-        while panels.question == nil && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let questionDeadline = ContinuousClock.now + .seconds(6)
+        while panels.question == nil && .now < questionDeadline { try await Task.sleep(for: .milliseconds(10)) }
         let question = try #require(panels.question)
         #expect(question.site == "birds.example")
         #expect(question.message == "Question")
@@ -117,7 +118,8 @@ import WebKit
         page.canAnswer = { true }
         _ = try await view.evaluateJavaScript(
             "document.getElementById('related').click()", in: nil, contentWorld: .defaultClient)
-        while page.panels.popup == nil && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let popupDeadline = ContinuousClock.now + .seconds(6)
+        while page.panels.popup == nil && .now < popupDeadline { try await Task.sleep(for: .milliseconds(10)) }
         let offer = try #require(page.panels.popup)
         #expect(offer.site == "birds.example")
         #expect(offer.destination.url.absoluteString == "https://notes.example/field")

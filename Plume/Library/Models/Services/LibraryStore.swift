@@ -55,22 +55,27 @@ extension LocalStorage: LibraryStore {
     func append(_ entries: [LibraryEntry], to collection: LibraryCollection, in space: UUID?) throws {
         guard let space else { throw Failure.privateSession }
         guard !entries.isEmpty else { return }
+        let key = try cipher()
         let context = try context()
         try verifyOwner(space, context)
         let incoming = Set(entries.map(\.id))
         guard incoming.count == entries.count else { throw Failure.invalid }
         var check = blocks(collection, space: space)
-        check.propertiesToFetch = [\.identities]
+        check.propertiesToFetch = [\.identities, \.space, \.kind, \.position]
         check.includePendingChanges = false
         for block in try context.fetch(check, batchSize: 64) {
             try Task.checkCancellation()
-            guard try incoming.isDisjoint(with: block.ids()) else { throw Failure.invalid }
+            if incoming.count == 1, let id = incoming.first {
+                guard try !block.contains(id, using: key) else { throw Failure.invalid }
+            } else {
+                guard try incoming.isDisjoint(with: block.ids(using: key)) else { throw Failure.invalid }
+            }
         }
         for entry in entries { try entry.validate() }
         let last = try context.fetch(blocks(collection, space: space, newestOnly: true)).first
         var position = last?.position ?? 0
-        var values = try last?.entries() ?? []
-        if values.count == LibraryBlock.capacity {
+        var values = try last?.entries(using: key) ?? []
+        if values.count == LibraryBlock.textCapacity {
             values = []
         } else if let last {
             position -= 1
@@ -95,12 +100,17 @@ extension LocalStorage: LibraryStore {
         context: ModelContext
     ) throws {
         var next = position
-        for start in stride(from: 0, to: values.count, by: LibraryBlock.capacity) {
+        var rest = values[...]
+        while !rest.isEmpty {
             try Task.checkCancellation()
             guard next < Int.max else { throw Failure.invalid }
             next += 1
-            let slice = Array(values[start...].prefix(LibraryBlock.capacity))
-            context.insert(try LibraryBlock(space: space, collection: collection, position: next, entries: slice))
+            let count = LibraryBlock.packingCount(rest)
+            let slice = Array(rest.prefix(count))
+            rest = rest.dropFirst(count)
+            let block = try LibraryBlock(space: space, collection: collection, position: next, entries: slice)
+            try block.protect(using: cipher())
+            context.insert(block)
         }
     }
 
@@ -118,15 +128,16 @@ extension LocalStorage: LibraryStore {
     {
         guard let space, limit > 0, text.utf8.count <= WebAddress.limit else { return [] }
         let needle = Data(text.lowercased().utf8)
+        let key = try cipher()
         let context = try context()
         var result: [LibraryEntry] = []
         var query = blocks(collection, space: space)
         query.includePendingChanges = false
-        query.propertiesToFetch = [\.index, \.position]
+        query.propertiesToFetch = [\.index, \.position, \.space, \.kind]
         for block in try context.fetch(query, batchSize: 64) {
             try Task.checkCancellation()
-            guard try block.mayContain(needle) else { continue }
-            for entry in try block.entries().reversed() {
+            guard try block.mayContain(needle, using: key) else { continue }
+            for entry in try block.entries(using: key).reversed() {
                 if needle.isEmpty || Data(entry.searchable.utf8).range(of: needle) != nil {
                     result.append(entry)
                     if result.count == min(limit, 100) { return result }
@@ -145,6 +156,7 @@ extension LocalStorage: LibraryStore {
     /// - Throws: A storage or decoding error. No partial deletion is committed.
     func eraseHistory(in space: UUID?, authority: String? = nil, since: Date = .distantPast) throws {
         guard let space else { throw Failure.privateSession }
+        let key = try cipher()
         let context = try context()
         for block in try context.fetch(blocks(.history, space: space)) {
             try Task.checkCancellation()
@@ -152,7 +164,7 @@ extension LocalStorage: LibraryStore {
                 context.delete(block)
                 continue
             }
-            let entries = try block.entries()
+            let entries = try block.entries(using: key)
             let remaining = entries.filter { entry in
                 guard entry.date >= since else { return true }
                 guard let authority else { return false }
@@ -161,8 +173,10 @@ extension LocalStorage: LibraryStore {
             guard entries.count != remaining.count else { continue }
             context.delete(block)
             if !remaining.isEmpty {
-                context.insert(
-                    try LibraryBlock(space: space, collection: .history, position: block.position, entries: remaining))
+                let replacement = try LibraryBlock(
+                    space: space, collection: .history, position: block.position, entries: remaining)
+                try replacement.protect(using: key)
+                context.insert(replacement)
             }
         }
         if context.hasChanges { try context.save() }
