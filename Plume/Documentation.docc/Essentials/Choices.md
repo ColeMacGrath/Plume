@@ -50,6 +50,7 @@ What the owner decided, what is only suggested, and what is still open.
 - Reuse of the Safari extensions already on the Mac (uBlock Origin Lite and SponsorBlock at planning time).
 
 **Privacy**
+- Plume has no password manager integration. Enter passwords manually when needed. Plume never reads or stores them.
 - Fingerprinting: uBlock Origin Lite plus WebKit's own protection, with a switch per site. No scripts that fake values.
 - Site notifications only while that site's tab is open.
 - Private WebKit switches are allowed for dark mode and for fingerprinting protection.
@@ -70,7 +71,6 @@ What the owner decided, what is only suggested, and what is still open.
 | Question | Needed by step |
 |---|---|
 | Which languages? English is first. Adding another later is easy, because all text is in one catalog. | 3.1 |
-| Which password manager? Apple Passwords can't be offered on every site in a supported way, so an extension is the likely route. | 1.7 |
 | Do pinned tabs get folders? Chosen early, then the folder section was removed from the sidebar. | 3.2 |
 | Will there be a paid Apple developer membership? The team chosen in 0.1 is free, and iCloud sync needs a paid one. | 7.1 |
 
@@ -90,3 +90,11 @@ and the "grow" opening.
 
 - **Pinch to see tabs — yes, with a limit.** A replay at normal size starts fading the page on the first inward change. A pinch that starts zoomed in stays with page zoom. Lift and pinch again to see the tabs. Physical trackpad delivery and display timing still need a hands-on check.
 - **Floating video — no for the two local samples on macOS 27.3.** WebKit disabled Enter Picture in Picture while playing both a movie file and a video in a page. The result is limited to these samples. Step 6.10 needs another check before promising this feature.
+
+### Signing in on a simulated site
+
+On macOS 27.3, the Apple Passwords app contained no bundled Safari web extension for Lab to load. Apple's [extension guide](https://support.apple.com/guide/passwords/get-extensions-mchlf7ac261e/mac) describes browser-specific downloads.
+
+After focusing each empty field, XCUIAutomation counted zero popovers and zero sheets belonging to Lab. System-owned prompts and inline suggestions were outside that check. The experiment created no saved login. This does not establish what happens on a real site with a saved login. Both the platform authenticator and passkey AutoFill reported unavailable. A request for a random credential ID ended with `NotAllowedError`.
+
+Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. The personal build lacks it. Use a browser that supports the site for passkey-only sign-in. A session there does not automatically transfer to Plume.
