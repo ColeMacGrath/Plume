@@ -1,0 +1,19 @@
+# Tabs
+
+Each window keeps a list of destinations and loads only the selected one at launch.
+
+## Overview
+
+Press Command-T to open a new article. Command-9 shows or hides the list. Option-Command-P pins or unpins the current tab. Option-Command-K closes it. Choose a closed pin from the list, or press Shift-Command-T when only closed pins remain.
+
+### Lifetime
+
+``TabsModel`` keeps an open page while another tab is selected. After five minutes away, the model checks whether the page can sleep. Keep awake exempts a tab. Exempt tabs have no timer. A busy page stays live until a new idle period or a change of destination schedules a fresh check. Playback, camera or microphone capture, possible edits, a failed check or an unfinished load prevent sleep. Even an empty field, embedded frame or shadow component keeps a page awake. Websites with more than 50,000 elements stay live. On macOS 26 websites stay awake because Plume cannot rule out closed components.
+
+Sleeping releases the web view. Selecting the tab creates a fresh view. WebKit can restore interaction state for the same website in memory. Before revealing the same destination, Plume asks it to return to the saved scroll position. A change of layout can limit how far it can scroll. A temporary picture covers the load for up to two seconds, disappears when you switch away or the destination changes and accepts no input. The four most recent sleeping tabs with pictures can retain them.
+
+### Closing and quitting
+
+Closing a tab releases its page. A pin retains the destination until you reopen it, unpin it and close the tab. Closing the window removes the whole list, even after a failed read. Until deletion succeeds, the registry marks the window identifier for removal. Plume retries at launch and never restores a marked window. When you quit, ``WindowSessions`` waits for outstanding writes. Each returning window can reclaim one list by its opaque identifier. A stale or duplicate identifier opens a fresh list. Only a window without an identifier can claim the first unassigned list.
+
+Release saves ordinary tabs through ``LocalTabStore``. Only tab identities, addresses, pin and sleep preferences, closed pins and the selection survive quitting. Restoring a website makes a fresh request. History, edits and login state can be lost. Debug windows use memory only outside the isolated relaunch test. A storage failure displays a warning and leaves the window usable. Plume retries a failed save at quit. If this also fails, it discards the stale window on relaunch so a closed site cannot reopen.

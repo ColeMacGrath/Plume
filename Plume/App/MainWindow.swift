@@ -1,37 +1,73 @@
 import SwiftUI
 
-/// The owner of the browser in one window.
+extension BrowserModel: TabContent {}
+
+/// Connects the tab list to the selected page in one window.
 struct MainWindow: View {
-    @State private var browser: BrowserModel
+    private let sessions: WindowSessions
+    @SceneStorage("tabWindow") private var windowID = ""
+    @State private var tabs: TabsModel
 
     /// Creates a window with its own browser or a supplied preview.
     ///
-    /// - Parameter browser: The model to keep for this window's lifetime.
-    init(browser: BrowserModel? = nil) {
-        _browser = State(initialValue: browser ?? Self.makeBrowser())
+    /// - Parameters:
+    ///   - sessions: The registry for ordinary windows.
+    ///   - browser: An optional page supplied by a preview.
+    init(sessions: WindowSessions, browser: BrowserModel? = nil) {
+        self.sessions = sessions
+        #if DEBUG
+            var failOnce = CommandLine.arguments.contains("-uitest-page-failure")
+            let delay: Duration = CommandLine.arguments.contains("-uitest-sleep") ? .seconds(1) : .seconds(300)
+        #else
+            let delay: Duration = .seconds(300)
+        #endif
+        _tabs = State(
+            initialValue: TabsModel(store: sessions.store, delay: delay) { restoration in
+                #if DEBUG
+                    if failOnce {
+                        failOnce = false
+                        return FakePage.preview(phase: .failed)
+                    }
+                #endif
+                return browser ?? Self.makeBrowser(restoration)
+            })
     }
 
-    private static func makeBrowser() -> BrowserModel {
+    private static func makeBrowser(_ restoration: PageRestoration) -> BrowserModel {
         #if DEBUG
-            if CommandLine.arguments.contains("-uitest-page-failure") {
-                return FakePage.preview(phase: .failed)
-            }
             if CommandLine.arguments.contains("-uitest-navigation") {
                 return FakePage.preview("Offline navigation")
             }
         #endif
-        return BrowserModel(engine: WebKitPage())
+        return BrowserModel(engine: WebKitPage(restoration: restoration), restoration: restoration)
     }
 
     var body: some View {
-        BrowserView(model: browser)
-            .frame(minWidth: 480, minHeight: 320)
-            .onDisappear { browser.close() }
+        VStack(spacing: 0) {
+            TabsView(model: tabs)
+            if let browser = tabs.current as? BrowserModel {
+                BrowserView(model: browser, retry: tabs.retrySelected)
+                    .id(ObjectIdentifier(browser))
+            } else {
+                Spacer()
+                if tabs.ready {
+                    Text("Choose a pinned tab or open a new tab.")
+                }
+                Spacer()
+            }
+        }
+        .frame(minWidth: 480, minHeight: 320)
+        .task {
+            let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
+            windowID = id.uuidString
+            await tabs.restore(id)
+        }
+        .onDisappear { sessions.detach(tabs) }
     }
 }
 
 #if DEBUG
     #Preview {
-        MainWindow(browser: FakePage.preview("Flight feathers"))
+        MainWindow(sessions: WindowSessions(), browser: FakePage.preview("Flight feathers"))
     }
 #endif

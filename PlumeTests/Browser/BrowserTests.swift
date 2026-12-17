@@ -1,8 +1,28 @@
+import AppKit
 import Testing
 @testable import Plume
 
 /// Checks the window's presentation independently of WebKit.
 @MainActor struct BrowserTests {
+    @Test func `Leaving a stalled wake releases the picture even on return`() async throws {
+        let state = PageRestoration(address: nil, picture: NSImage())
+        let model = TabsModel(store: nil) { _ in BrowserModel(engine: FakePage(), restoration: state) }
+        defer { model.shutdown() }
+        await model.restore(UUID())
+        let id = try #require(model.session.selection)
+        let first = try #require(model.current as? BrowserModel)
+        _ = first.open()
+        try #require(first.picture != nil)
+        let timeout = Task { await first.expirePicture() }
+        model.add()
+        timeout.cancel()
+        await timeout.value
+        model.select(id)
+        #expect(model.current === first)
+        #expect(first.phase == .loading)
+        #expect(first.picture == nil)
+    }
+
     @Test func `Startup ignores Stop and address submissions until the first page finishes`() async throws {
         let model = BrowserModel(engine: WebKitPage())
         defer { model.close() }

@@ -1,0 +1,28 @@
+import AppKit
+
+/// An in-memory handoff between two web views belonging to the same tab.
+struct PageRestoration {
+    /// The last committed destination, or nil for the built-in article.
+    let address: WebAddress?
+    /// The last finite viewport offset, used when reloading the same document.
+    var offset: CGPoint?
+    /// The opaque state returned by the engine, never encoded for storage.
+    var interaction: Any?
+    /// A temporary, noninteractive picture of a completed page.
+    var picture: NSImage?
+}
+
+/// The conditions that make it unsafe to discard the page.
+nonisolated struct PageActivity: Equatable, Sendable {
+    /// Whether a page is playing media.
+    var playing = false
+    /// Whether the camera is active or muted.
+    var camera = false
+    /// Whether the microphone is active or muted.
+    var microphone = false
+    /// Whether an edit could be lost, including when inspection fails.
+    var possibleEdits = false
+
+    /// Whether this activity requires a live page.
+    var mustStayAwake: Bool { playing || camera || microphone || possibleEdits }
+}

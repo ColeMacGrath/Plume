@@ -1,7 +1,7 @@
 import AppKit
 import Observation
 
-/// Owns the lifetime and visibility of the page in one window.
+/// Owns the lifetime and visibility of the page in one tab.
 @Observable final class BrowserModel {
     /// What the page area should display.
     enum Phase {
@@ -15,12 +15,27 @@ import Observation
 
     /// The current presentation of the page.
     private(set) var phase = Phase.loading
+    /// The last picture of this tab during wake, removed at completion or timeout.
+    var picture: NSImage? {
+        guard let snapshot else { return nil }
+        switch navigation.location {
+        case .empty: return snapshot
+        case .local: return source == nil ? snapshot : nil
+        case .web(let address, _): return source == address ? snapshot : nil
+        }
+    }
+    private var snapshot: NSImage?
+    private let source: WebAddress?
     private let engine: any PageEngine
 
     /// Creates an unopened page area.
     ///
-    /// - Parameter engine: The page owned by this window.
-    init(engine: any PageEngine) {
+    /// - Parameters:
+    ///   - engine: The page owned by this tab.
+    ///   - restoration: The destination and picture captured before sleeping.
+    init(engine: any PageEngine, restoration: PageRestoration? = nil) {
+        snapshot = restoration?.picture
+        source = restoration?.address
         self.engine = engine
     }
 
@@ -29,6 +44,7 @@ import Observation
     /// - Returns: The page view, created only when first displayed.
     func open() -> NSView {
         engine.open { [weak self] success in
+            self?.snapshot = nil
             self?.phase = success ? .ready : .failed
         }
     }
@@ -54,8 +70,25 @@ import Observation
         return true
     }
 
-    /// Stops the page and resets the window for its next appearance.
+    /// Drops the picture after two seconds or as soon as the visible wake is cancelled.
+    func expirePicture() async {
+        defer { snapshot = nil }
+        guard picture != nil else { return }
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+    }
+
+    /// Checks whether this finished page can release its web view.
+    ///
+    /// - Parameter allowPicture: Whether this window permits snapshots.
+    /// - Returns: The transferable state, or nil if busy or unavailable.
+    func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
+        guard phase == .ready else { return nil }
+        return await engine.prepareForSleep(allowPicture: allowPicture)
+    }
+
+    /// Stops the page and resets the tab for its next appearance.
     func close() {
+        snapshot = nil
         engine.close()
         phase = .loading
     }

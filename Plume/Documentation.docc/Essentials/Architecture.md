@@ -43,8 +43,8 @@ A web view is expensive. One object owns each one, views only borrow it, and mov
 
 ### Tabs
 
-A tab is a small value with an identity, an address, a title and a state: *open*, *asleep* or *closed*. Only open tabs have a web view.
-Pinned tabs survive closing. Others are gone. At launch only the visible tab loads.
+A tab is a small value with an identity, an address, pin and sleep preferences, and a state: *open*, *asleep* or *closed*. Only open tabs have a web view.
+Pinned tabs survive closing. Others are gone. At launch only the visible tab loads. See <doc:TabsFlow>.
 
 ### Extensions
 

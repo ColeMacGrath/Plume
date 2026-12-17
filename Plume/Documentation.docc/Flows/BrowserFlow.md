@@ -1,6 +1,6 @@
 # Browser
 
-Each window opens an offline article and can navigate to HTTPS pages.
+Each tab opens a local article or a restored HTTPS address.
 
 ## Overview
 
@@ -8,7 +8,7 @@ The article works offline in light and dark. Command-N opens a separate copy. Co
 
 ### Navigation
 
-Navigation controls stay disabled until the first article finishes so Stop cannot interrupt startup. Press Command-L to focus the address field and select the full committed web address. Return submits it and Escape clears the draft. Only submission runs ``AddressInput``. It upgrades typed HTTP addresses to HTTPS and sends search words to Google as one query item. International dots in domain names count as address separators. A localhost address stays local even when a query or fragment follows the host directly. There are no suggestions or requests while typing.
+Navigation controls stay disabled until the first document finishes so Stop cannot interrupt startup. Press Command-L to focus the address field and select the full committed web address. Return submits it and Escape clears the draft. Only submission runs ``AddressInput``. It upgrades typed HTTP addresses to HTTPS and sends search words to Google as one query item. International dots in domain names count as address separators. A localhost address stays local even when a query or fragment follows the host directly. There are no suggestions or requests while typing.
 
 Option-Command-Left and Option-Command-Right move through history. WebKit also handles two-finger swipes. Moving between sections of one document updates the address without starting a progress indicator. Only a provisional navigation starts tracking a new load. Command-R reloads. Command-period stops a load without reporting a network failure on an open page. ``LoadProgress`` observes the fraction loaded, while ``LoadControl`` observes only whether a load is running.
 
@@ -16,11 +16,11 @@ Option-Command-Left and Option-Command-Right move through history. WebKit also h
 
 ### Ownership
 
-Each ``MainWindow`` creates a ``BrowserModel`` and gives it a ``PageEngine``. The model starts with no web view. When SwiftUI asks ``PageView`` for a native view, ``WebKitPage`` creates one. Later requests borrow the same view. Closing the window stops loading and removes the engine's reference to the view. Callbacks check which view sent them so a late result cannot replace a new page.
+Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each live tab. See <doc:TabsFlow>. The model starts with no web view. When SwiftUI asks ``PageView`` for a native view, ``WebKitPage`` creates one. Later requests borrow the same view. Closing or sleeping a tab stops loading and removes the engine's reference to the view. Callbacks check which view sent them so a late result cannot replace a new page.
 
 ### Display
 
-``BrowserView`` shows the window background during the first load and keeps the unfinished page out of hit testing and accessibility. A failed first load or lost web process removes the opening label and reveals a native message explaining how to try again with Command-N. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
+``BrowserView`` shows the window background or a temporary picture of the same tab during the first load and keeps the unfinished page out of hit testing and accessibility. A failed first load or lost web process removes the opening label and reveals a Try again button that reloads the tab’s last destination in a fresh page. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
 
 ### Web content
 

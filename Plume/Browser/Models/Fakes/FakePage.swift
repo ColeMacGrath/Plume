@@ -81,6 +81,11 @@
             report?(true)
         }
 
+        func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
+            guard view != nil else { return nil }
+            return PageRestoration(address: history.indices.contains(index) ? history[index] : nil)
+        }
+
         func close() {
             history = []
             index = -1

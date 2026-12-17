@@ -4,10 +4,13 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Create tabs with Command-T and choose one with Command-9. Pin a tab to keep its destination after closing it.
+- Unused pages can sleep after five minutes. Choose Keep awake to keep a page live. Release remembers ordinary tabs when you quit.
+
 - Press Command-L to open an HTTPS address or search Google. The current site stays visible while another page loads.
 - Go back and forward with the keyboard or a two-finger swipe. Reload or stop from the address controls.
 
-- Each window opens a short article that works offline in light and dark.
+- Each new tab opens a short article that works offline in light and dark.
 
 ## 0.1
 

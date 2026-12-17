@@ -5,6 +5,7 @@ import SwiftUI
 /// Every window is the same ``MainWindow``. The system adds the standard menus, and brings windows back where they were.
 @main
 struct PlumeApp: App {
+    @NSApplicationDelegateAdaptor private var sessions: WindowSessions
     #if DEBUG
         /// Creates the app, with what a UI test asks for.
         init() {
@@ -14,7 +15,7 @@ struct PlumeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MainWindow()
+            MainWindow(sessions: sessions)
                 .task(priority: .utility) {
                     do {
                         // Let the first window render before requesting optional WebKit capabilities.

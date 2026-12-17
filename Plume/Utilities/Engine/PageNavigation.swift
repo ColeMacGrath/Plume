@@ -53,7 +53,12 @@ nonisolated enum PageLocation: Equatable, Sendable {
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
     /// The committed location, unchanged by provisional requests.
-    var location = PageLocation.empty
+    var location = PageLocation.empty {
+        didSet { if oldValue != location { onLocation?(location) } }
+    }
+
+    /// Receives committed location changes while the tab is live.
+    @ObservationIgnored var onLocation: ((PageLocation) -> Void)?
 
     /// Whether the back command is available.
     var canGoBack = false

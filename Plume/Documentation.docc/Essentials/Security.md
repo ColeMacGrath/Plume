@@ -95,6 +95,12 @@ sandbox exception. If something seems to need one, that is the owner's decision,
   Changing fingerprinting protection preserves existing network rules such as HTTPS-only.
   If a failed policy write leaves the previous protection unverified, the engine must abandon navigation with those preferences.
 
+### Tab data
+
+Only ordinary tabs can save destinations, including paths, queries and fragments. These can be sensitive. The local SwiftData store has cloud sync disabled. The scene and defaults hold only window identifiers. A minus sign marks an identifier awaiting deletion so a failed write can be retried at launch. Closing a tab removes its entry unless pinned. Removing an entry is a logical deletion and does not guarantee secure erasure of database pages.
+
+WebKit interaction state may contain form data. It stays in memory along with any temporary picture. The sleep check asks an isolated script only whether editing may be possible. On macOS 27 the script can detect closed shadow roots. It stops at the host and reads no field values. A separate script reads only finite, bounded scroll coordinates and restores them in the same tab on an exact URL match. Private sessions have no tab store and skip snapshots. See <doc:TabsFlow>.
+
 ### Navigation checks
 
 ``WebAddress`` limits both submitted and encoded addresses to 8192 bytes. It rejects credentials, ambiguous numeric hosts and invalid ports. International domain names appear as ASCII. The left edge of a long host truncates first to keep the suffix visible.

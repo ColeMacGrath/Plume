@@ -4,6 +4,8 @@ import SwiftUI
 struct BrowserView: View {
     /// The page and its loading state.
     let model: BrowserModel
+    /// The window action that replaces a failed page, absent in previews.
+    var retry: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,10 +18,20 @@ struct BrowserView: View {
                 .allowsHitTesting(model.phase == .ready)
                 .accessibilityHidden(model.phase != .ready)
                 .overlay {
-                    if model.phase == .failed {
-                        Text(
-                            "This page couldn’t open. Press Command-N to try again in a new window.",
-                            comment: "Shown when the saved page fails to load.")
+                    if let picture = model.picture {
+                        Image(nsImage: picture)
+                            .resizable()
+                            .scaledToFit()
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .task { await model.expirePicture() }
+                    } else if model.phase == .failed {
+                        VStack {
+                            Text("This page couldn’t open.", comment: "Shown when the saved page fails to load.")
+                            if let retry {
+                                Button("Try again", action: retry)
+                            }
+                        }
                     }
                 }
         }

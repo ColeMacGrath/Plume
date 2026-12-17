@@ -111,3 +111,9 @@ These numbers exclude waiting for the article to render. Each repeat used a fres
 ### Submitting an address
 
 An optimized Swift build timed 500 submissions per input with a continuous clock. Median parsing took 17–27 microseconds for a short host, an address with a query, an international host and a two-word search. Two 8192-byte inputs that grew beyond the limit during encoding took about 2 milliseconds each at the median. These measurements exclude rendering and navigation. No parsing runs on each keystroke.
+
+### Restoring tabs
+
+An optimized offline harness opened a fresh local database connection, restored the selected tab and waited for the article to finish in WebKit. Six fresh processes per size took a median of 181 ms for one tab and 173 ms for 100. The slowest 100-tab run took 289 ms. Both sizes created one page. This interval excludes database seeding and window drawing. A separate model-only test switched between two live fake pages 1,000 times in a median of 2.6 microseconds per switch. It excludes display time.
+
+An optimized SwiftUI window alternated between two loaded WebKit articles 100 times. From selection through layout, a display request and verification that the new view replaced the old one, the median was 9.34 ms, the 95th percentile 9.73 ms and the maximum 9.95 ms. This does not measure physical frame presentation.

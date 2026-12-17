@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The borrowed page, sized by SwiftUI.
 struct PageView: NSViewRepresentable {
-    /// The window that lends the page.
+    /// The tab that lends the page.
     let model: BrowserModel
 
     func makeNSView(context: Context) -> NSView {

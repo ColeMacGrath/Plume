@@ -17,6 +17,12 @@ protocol PageEngine: AnyObject {
     /// - Returns: The same view on repeated calls until close.
     func open(report: @escaping (Bool) -> Void) -> NSView
 
+    /// Checks playback, capture and possible edits before releasing an inactive page.
+    ///
+    /// - Parameter allowPicture: Whether this window permits snapshots.
+    /// - Returns: The in-memory state, or nil if release is unsafe.
+    func prepareForSleep(allowPicture: Bool) async -> PageRestoration?
+
     /// Stops the current load and releases the page, if open.
     func close()
 }
@@ -33,13 +39,26 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var report: ((Bool) -> Void)?
     private var awaitingInitialRequest = false
 
+    private var restoration: PageRestoration?
+    private var resume: Task<Void, Never>?
+    private var position: (URL, CGPoint)?
+    private let simulated: String?
     private var startFailure: Task<Void, Never>?
     private let start: (WKWebView, String) -> WKNavigation?
 
     /// Creates an unopened page with a replaceable document loader for failure tests.
     ///
-    /// - Parameter start: Starts the document load or returns nil when WebKit refuses it.
-    init(start: @escaping (WKWebView, String) -> WKNavigation? = { $0.loadHTMLString($1, baseURL: nil) }) {
+    /// - Parameters:
+    ///   - restoration: An optional destination and state from the same tab.
+    ///   - simulated: Supplies an offline response to a restored URL in tests.
+    ///   - start: Starts the document load or returns nil when WebKit refuses it.
+    init(
+        restoration: PageRestoration? = nil,
+        simulated: String? = nil,
+        start: @escaping (WKWebView, String) -> WKNavigation? = { $0.loadHTMLString($1, baseURL: nil) }
+    ) {
+        self.restoration = restoration
+        self.simulated = simulated
         self.start = start
         super.init()
     }
@@ -86,8 +105,32 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         page = view
         awaitingInitialRequest = true
         observe(view)
-        active = start(view, Self.document)
-        if active == nil {
+        if let address = restoration?.address {
+            awaitingInitialRequest = false
+            if NavigationPolicy.allows(address.url, mainFrame: true, allowsLocal: false) {
+                if let simulated {
+                    active = view.loadSimulatedRequest(URLRequest(url: address.url), responseHTML: simulated)
+                } else {
+                    if let interaction = restoration?.interaction { view.interactionState = interaction }
+                    if !view.isLoading {
+                        if view.backForwardList.currentItem?.url == address.url {
+                            active = view.reload()
+                        }
+                        if active == nil { active = view.load(URLRequest(url: address.url)) }
+                    }
+                }
+            }
+        } else {
+            if let interaction = restoration?.interaction {
+                view.interactionState = interaction
+            }
+            if !view.isLoading { active = start(view, Self.document) }
+        }
+        if let point = restoration?.offset, let url = restoration?.address?.url ?? URL(string: "about:blank") {
+            position = (url, point)
+        }
+        restoration = nil
+        if active == nil && !view.isLoading {
             awaitingInitialRequest = false
             // Leave SwiftUI's makeNSView update before publishing the failure.
             startFailure = Task { [weak self, weak view] in
@@ -98,7 +141,80 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return view
     }
 
+    func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
+        guard let page, hasDisplayedPage, report != nil, !page.isLoading, !status.isLoading,
+            !status.failed, let url = page.url
+        else { return nil }
+        let location = status.location
+        let address: WebAddress?
+        switch location {
+        case .empty: return nil
+        case .web(let site, _):
+            guard site.url == url else { return nil }
+            address = site
+        case .local:
+            guard url.absoluteString == "about:blank" else { return nil }
+            address = nil
+        }
+        if address != nil {
+            guard #available(macOS 27, *) else { return nil }
+            let configuration = WKContentWorld.Configuration()
+            configuration.allowAccessingClosedShadowRoots = true
+            let world = WKContentWorld(configuration: configuration)
+            // A shadow host alone is enough. Never descend into a component or read a field.
+            let check = """
+                if (document.designMode === 'on' ||
+                    document.querySelector('input, textarea, select, [contenteditable], iframe, frame, object, embed')) return true;
+                const nodes = document.getElementsByTagName('*');
+                if (nodes.length > 50000) return true;
+                for (const node of nodes) if (node.shadowRoot) return true;
+                return false;
+                """
+            do {
+                let value = try await page.callAsyncJavaScript(check, contentWorld: world)
+                guard value as? Bool == false else { return nil }
+            } catch { return nil }
+        }
+        guard !Task.isCancelled, page === self.page, page.url == url else { return nil }
+        let point: CGPoint
+        do {
+            let coordinates = try await page.evaluateJavaScript(
+                "[scrollX,scrollY]", in: nil, contentWorld: .defaultClient)
+            guard let pair = coordinates as? [Double], pair.count == 2,
+                pair.allSatisfy({ $0.isFinite && abs($0) <= 100_000_000 })
+            else { return nil }
+            point = CGPoint(x: pair[0], y: pair[1])
+        } catch { return nil }
+        guard !Task.isCancelled, page === self.page, page.url == url else { return nil }
+        let bounds = page.bounds
+        var picture: NSImage?
+        if allowPicture, bounds.width > 0, bounds.height > 0 {
+            let configuration = WKSnapshotConfiguration()
+            configuration.afterScreenUpdates = false
+            let scale = min(1, 1024 / max(bounds.width, bounds.height))
+            configuration.snapshotWidth = NSNumber(value: Double(bounds.width * scale))
+            do {
+                picture = try await page.takeSnapshot(configuration: configuration)
+            } catch {
+                return nil
+            }
+        }
+        guard !Task.isCancelled, page === self.page, page.url == url else { return nil }
+        let playback = await page.requestMediaPlaybackState()
+        let activity = PageActivity(
+            playing: playback != .none && playback != .paused,
+            camera: page.cameraCaptureState != .none, microphone: page.microphoneCaptureState != .none)
+        guard !Task.isCancelled, !activity.mustStayAwake, page === self.page,
+            report != nil, page.url == url, status.location == location, !page.isLoading, !status.isLoading,
+            !status.failed
+        else { return nil }
+        return PageRestoration(address: address, offset: point, interaction: page.interactionState, picture: picture)
+    }
+
     func close() {
+        resume?.cancel()
+        resume = nil
+        position = nil
         startFailure?.cancel()
         startFailure = nil
         report = nil
@@ -187,6 +303,23 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView === page, navigation === active, report != nil else { return }
+        if let (url, point) = position, url == webView.url, point != .zero {
+            position = nil
+            resume = Task { [weak self, weak webView] in
+                guard let webView, webView.url == url, self?.active === navigation else { return }
+                _ = try? await webView.callAsyncJavaScript(
+                    "window.scrollTo({left:x,top:y,behavior:'instant'})",
+                    arguments: ["x": point.x, "y": point.y], contentWorld: .defaultClient)
+                guard !Task.isCancelled, let self, self.active === navigation, self.page === webView else { return }
+                self.finish(webView)
+            }
+        } else {
+            finish(webView)
+        }
+    }
+
+    private func finish(_ webView: WKWebView) {
+        position = nil
         active = nil
         status.progress = nil
         refresh(webView)

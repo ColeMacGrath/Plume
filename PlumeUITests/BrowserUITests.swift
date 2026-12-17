@@ -9,14 +9,22 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-page-failure")
         app.launch()
-        let message = "This page couldn’t open. Press Command-N to try again in a new window."
+        let message = "This page couldn’t open."
         let failure = app.staticTexts.matching(NSPredicate(format: "value == %@", message)).firstMatch
         try #require(failure.waitForExistence(timeout: 5))
         let opening = app.staticTexts.matching(NSPredicate(format: "value == %@", "Opening page…"))
         #expect(!opening.firstMatch.exists)
+        let retry = app.buttons["Try again"]
+        try #require(retry.waitForExistence(timeout: 5))
         let picture = app.windows.firstMatch.screenshot()
         Attachment.record(picture.image, named: "Failure, \(appearance)")
         #expect(appearance.matches(picture))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        retry.click()
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        #expect(!failure.exists)
+        #expect(!retry.exists)
+        #expect(app.windows.count == 1)
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 

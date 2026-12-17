@@ -1,0 +1,123 @@
+import Foundation
+import Testing
+import WebKit
+@testable import Plume
+
+/// Exercises sleep checks with real WebKit and simulated responses.
+@MainActor struct PageSleepTests {
+    @Test(arguments: [
+        "<div><template shadowrootmode='open'><input></template></div>",
+        "<div><template shadowrootmode='closed'><textarea>Draft</textarea></template></div>",
+        "<textarea>Draft</textarea>", "<input>", "<div contenteditable></div>", "<iframe></iframe>", "<p>Read only</p>",
+    ])
+    func `A page that could hold edits stays awake`(html: String) async throws {
+        let page = WebKitPage()
+        defer { page.close() }
+        var finished = false
+        let view = try #require(page.open { finished = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !finished && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(finished)
+        finished = false
+        let url = try #require(URL(string: "https://example.com/"))
+        view.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
+        while !finished && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(finished)
+        let transfer = await page.prepareForSleep(allowPicture: true)
+        if #available(macOS 27, *), html.hasPrefix("<p>") {
+            #expect(transfer?.address?.url == url)
+            #expect(transfer?.interaction != nil)
+        } else {
+            #expect(transfer == nil)
+        }
+    }
+
+    private func offlinePage(restoring state: PageRestoration, html: String) -> WebKitPage {
+        WebKitPage(restoration: state, simulated: html) { view, _ in
+            view.loadHTMLString(html, baseURL: nil)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func `A sleeping document resumes its vertical position`(website: Bool) async throws {
+        let html = "<main style='height:3000px'>Offline notes</main>"
+        let url = try #require(URL(string: "https://example.com/notes"))
+        let first = WebKitPage { view, _ in view.loadHTMLString(html, baseURL: nil) }
+        defer { first.close() }
+        var ready = false
+        let view = try #require(first.open { ready = $0 } as? WKWebView)
+        view.frame = CGRect(x: 0, y: 0, width: 640, height: 400)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        if website {
+            ready = false
+            view.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
+            while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(ready)
+        }
+        let y = try await view.evaluateJavaScript("scrollTo(0, 540); scrollY", in: nil, contentWorld: .defaultClient)
+        try #require(y as? Int == 540)
+        let result = await first.prepareForSleep(allowPicture: true)
+        if #unavailable(macOS 27), website {
+            #expect(result == nil)
+            return
+        }
+        let state = try #require(result)
+        first.close()
+        let next = offlinePage(restoring: state, html: html)
+        defer { next.close() }
+        ready = false
+        let restored = try #require(next.open { ready = $0 } as? WKWebView)
+        restored.frame = view.frame
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        let after = try await restored.evaluateJavaScript("scrollY", in: nil, contentWorld: .defaultClient)
+        #expect(after as? Int == 540)
+        #expect(restored.url == (website ? url : URL(string: "about:blank")))
+    }
+
+    @Test func `A different committed page hides the picture before load completion`() throws {
+        let engine = WebKitPage()
+        let address = try #require(AddressInput.destination("birds.example"))
+        let other = try #require(AddressInput.destination("nests.example"))
+        let model = BrowserModel(engine: engine, restoration: PageRestoration(address: address, picture: NSImage()))
+        engine.status.location = .web(address, secure: false)
+        #expect(model.picture != nil)
+        engine.status.location = .web(other, secure: true)
+        #expect(model.picture == nil)
+    }
+
+    @Test func `Sleeping releases a real web view and its picture can cover a fresh article`() async throws {
+        let page = WebKitPage()
+        weak var released: WKWebView?
+        let transfer: PageRestoration
+        let deadline = ContinuousClock.now + .seconds(10)
+        do {
+            var finished = false
+            let view = try #require(page.open { finished = $0 } as? WKWebView)
+            view.frame = CGRect(x: 0, y: 0, width: 1200, height: 720)
+            released = view
+            while !finished && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(finished)
+            let privateState = await page.prepareForSleep(allowPicture: false)
+            #expect(privateState != nil)
+            #expect(privateState?.picture == nil)
+            let result = await page.prepareForSleep(allowPicture: true)
+            transfer = try #require(result)
+            let picture = try #require(transfer.picture)
+            #expect(picture.size.width <= 1024)
+            page.close()
+        }
+        while released != nil && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(released == nil)
+        let next = BrowserModel(engine: WebKitPage(restoration: transfer), restoration: transfer)
+        defer { next.close() }
+        _ = next.open()
+        #expect(next.picture != nil)
+        while next.phase == .loading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(next.phase == .ready)
+        #expect(next.picture == nil)
+        #expect(next.navigation.location == .local)
+    }
+}
