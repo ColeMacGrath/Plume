@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Shelf icons now grow from 62 to 70 points by default. Lab’s Largest icon slider still goes up to 140 points. Clicking exactly halfway between icons now picks the icon on the right consistently.
+
 - Share files with an HTTPS page using the Mac file picker. Check the site in the sheet before choosing Share. Plume requests read-only access to the files you select.
 
 - On macOS 27, allow location for a single page, for 24 hours or until reset. Use Window → Location Access to remove a saved grant without visiting the site. Revoking access or reaching the time limit closes affected pages.

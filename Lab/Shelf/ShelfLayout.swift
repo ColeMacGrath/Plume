@@ -72,9 +72,12 @@ nonisolated struct ShelfLayout: Equatable, Sendable {
         }
         let before = sides[..<index].reduce(0) { $0 + $1 + tuning.gap }
         let within = (place - Double(index)) * (sides[index] + tuning.gap) - tuning.gap / 2
-        var left = nearest - before - within
+        let anchor = nearest - within
+        var left = anchor - before
         let first = left
-        icons = sides.map { side in
+        icons = sides.enumerated().map { offset, side in
+            // Summing earlier widths can move an exact gap midpoint across the pointer.
+            if offset == index { left = anchor }
             defer { left += side + tuning.gap }
             return Icon(left: left, side: side)
         }
@@ -97,12 +100,13 @@ nonisolated struct ShelfLayout: Equatable, Sendable {
 
     /// Returns the index of the icon covering a horizontal position.
     ///
-    /// Half of the gap on each side of an icon belongs to that icon.
+    /// Each icon owns half the gap on either side. The exact midpoint belongs to the icon on the right.
     ///
     /// - Parameter position: Horizontal coordinate in the shelf column, in points.
     /// - Returns: The matching icon index, or `nil` when the position lies outside the icons.
     func index(at position: Double) -> Int? {
-        icons.firstIndex { position >= $0.left - gap / 2 && position < $0.left + $0.side + gap / 2 }
+        guard let last = icons.last, position < last.left + last.side + gap / 2 else { return nil }
+        return icons.lastIndex { position >= $0.left - gap / 2 }
     }
 
     /// Returns whether a horizontal position lies within the glass plate bounds.
