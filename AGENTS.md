@@ -47,8 +47,10 @@ All in `Plume/Documentation.docc/Essentials/`:
 6. Tell the owner that UI tests will use the pointer for a moment, then run `tools/step check-ui`. Look at the running app. Save screenshots as `Steps/<number>-<name>.png`, next to the matching picture in `Design/`.
    For `[You look]` steps, show the owner and wait. Only after their yes, run `tools/step look-ok`.
 7. Fill in `Results` in the step card with real numbers and what you saw.
-8. Run the `plume-reviewer` agent on the step. Ask it only to review the step: never suggest a verdict.
-   Fix what it finds, then check and review again.
+8. Run `plume-reviewer` only when closing a phase, after the deep checks. Ask only for a review of the whole phase.
+   Include the prior commits, current changes and every step card in that phase. Never suggest a verdict.
+   Fix findings, then check and review again. A reopened phase needs a fresh review when it closes.
+   Keep every step's checks, visual approvals and local commit separate.
 9. Run `tools/step finish`. Read the whole staged change as a stranger on the internet would, then commit that step locally. Never push.
 10. Tell the owner what changed, what you measured, and which sources you opened.
 
@@ -119,7 +121,7 @@ Read `Plume/Documentation.docc/Essentials/Documenting.md` before writing code. I
 - [ ] Every declaration that isn't `private` is documented, every affected article is updated, and the documentation builds without warnings.
 - [ ] Text catalog and changelog match the code.
 - [ ] Nothing private is in the change. This repository is public.
-- [ ] The reviewer passed exactly this code.
+- [ ] At phase close, the reviewer passed the entire phase on this exact code.
 
 If one of these can't be met, say which and why. Compiling is the start, not the end.
 
