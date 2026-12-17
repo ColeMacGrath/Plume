@@ -5,7 +5,7 @@ A personal macOS browser: the system's WebKit engine inside a fully native app.
 ## Overview
 
 Plume is for one person. It uses the same WebKit that Safari uses, so engine security patches arrive with macOS updates.
-Everything around the website is native SwiftUI and AppKit. It runs on macOS 26 or newer and is not for the App Store.
+Everything around the website is native SwiftUI and AppKit. It runs on Apple silicon Macs with macOS 26 or newer and is not for the App Store.
 
 Read ``Plume`` in this order: <doc:Choices>, <doc:Architecture>, <doc:FolderStructure>, <doc:Code>, <doc:Documenting>, <doc:Testing>, <doc:Security>, <doc:xcode-security-settings>, <doc:Performance>, <doc:Look>, <doc:MacApp>, <doc:Repository>.
 

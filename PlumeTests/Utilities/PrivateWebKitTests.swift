@@ -370,11 +370,7 @@ private nonisolated final class ProbeCalls: Sendable {
 private final class TestPreferences: WKPreferences {
     @objc dynamic var testAdaptiveDarkMode = false
 
-    #if arch(x86_64)
-        @objc dynamic var byteValue: UInt8 = 0
-    #else
-        @objc dynamic var byteValue: Int8 = 0
-    #endif
+    @objc dynamic var byteValue: Int8 = 0
 }
 
 private final class NarrowWebpagePreferences: WKWebpagePreferences {

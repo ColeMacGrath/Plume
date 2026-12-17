@@ -45,9 +45,9 @@ SWIFT_COMPILATION_MODE[config=Release] = wholemodule
 
 DEAD_CODE_STRIPPING = YES
 ALWAYS_SEARCH_USER_PATHS = NO
-// Debug runs with signed pointers too, so the tests see the app the way it ships.
-ARCHS[config=Debug] = arm64 arm64e
-ONLY_ACTIVE_ARCH[config=Debug] = NO
+// Apple silicon only. An explicit list must include the pointer-authenticated variant.
+ARCHS = arm64 arm64e
+ONLY_ACTIVE_ARCH = NO
 ENABLE_TESTABILITY[config=Debug] = YES
 DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
 DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym

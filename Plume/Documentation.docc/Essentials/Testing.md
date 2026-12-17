@@ -58,6 +58,7 @@ of each phase, and wise after any work on concurrency.
 
 ### Keep real browsing out of tests
 
+- Check all architectures in the app executable and verify the running process uses signed pointers. For Release, run `lipo -archs` on the executable in `Contents/MacOS` and expect only `arm64 arm64e`.
 - The **Debug** build is a separate app, "Plume Debug", with its own bundle identifier, so it has its own sandbox, cookies and history. Debug browsing uses memory. Profile tests use fresh random identifiers and synthetic cookies in this sandbox. They remove only their own stores.
   Tests run only there. The **Release** build is the owner's browser.
 - Browser model tests and previews use a fake page. The keyboard navigation test selects a Debug-only fake with `-uitest-navigation` and checks the displayed site and reload count. The failure test uses `-uitest-page-failure` to fail once, verify that progress disappears and require a successful retry of the article in the same window. The article test uses WebKit itself. It loads the built-in offline article in a fresh in-memory store with no extensions, account access or restored windows. Debug windows use an in-memory tab store unless the relaunch test supplies a unique temporary database identifier with `-uitest-session`. The database tests use synthetic tabs and a temporary directory or an in-memory container. The tab UI test closes and reopens a pin, adds a tab and switches back through the list.

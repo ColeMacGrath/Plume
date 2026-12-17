@@ -67,7 +67,7 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 ### Enabled settings
 
 - `ENABLE_ENHANCED_SECURITY`: in `Plume.xcconfig`, so every present and future target inherits it.
-- `ENABLE_POINTER_AUTHENTICATION`: signed pointers, the `arm64e` variant. Debug builds it too, so tests run the way the app ships.
+- `ENABLE_POINTER_AUTHENTICATION`: signed pointers, the `arm64e` variant. The shared architecture list explicitly includes arm64 and arm64e in Debug and Release. An explicit list replaces the standard architectures, so both variants must be named.
 - `ENABLE_HARDENED_RUNTIME`: no exceptions, so other code can't be injected or loaded.
 - `ENABLE_USER_SCRIPT_SANDBOXING`
 - `SWIFT_STRICT_MEMORY_SAFETY`: every unsafe construct has to be marked.

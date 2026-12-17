@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Plume requires a Mac with Apple silicon.
+
 - Camera and microphone questions name the requesting site. Reset site permissions clears answers for that site. Website scripts are still off.
 
 - Ordinary Release tabs share site data in the same space. Sites can keep you signed in after quitting.

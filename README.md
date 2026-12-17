@@ -9,7 +9,7 @@ Press Command-T for a new tab with a local article and Command-9 to choose a tab
 
 ## What it needs
 
-- macOS 26 or newer
+- A Mac with Apple silicon running macOS 26 or newer
 - Xcode 27 or newer. The project uses Xcode's JSON project format.
 - For `Lab`, the app for trying things: Apple's Metal Toolchain. Xcode offers it when it's missing, or run `xcodebuild -downloadComponent MetalToolchain`.
 

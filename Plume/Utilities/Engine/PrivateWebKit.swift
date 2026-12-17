@@ -371,13 +371,8 @@ nonisolated struct PrivateWebKit: Sendable, Equatable {
 /// and Objective-C return/argument type encodings before casting the function pointer so a future WebKit signature change
 /// fails safely instead of crashing.
 private nonisolated enum RuntimeMethod {
-    // The SDK declares Objective-C BOOL as signed char on Intel and as C bool on Apple silicon.
-    #if arch(x86_64)
-        private static let boolEncodings: Set<String> = ["c"]
-    #else
-        private static let boolEncodings: Set<String> = ["B"]
-    #endif
-    // Require the 64-bit NSInteger and NSUInteger encodings on both architectures.
+    // Both Apple silicon variants encode Objective-C BOOL as C bool.
+    private static let boolEncodings: Set<String> = ["B"]
     private static let intEncodings: Set<String> = ["q"]
     private static let uintEncodings: Set<String> = ["Q"]
 

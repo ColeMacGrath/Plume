@@ -26,7 +26,7 @@ of entitlements, and refuses any that isn't expected. Nothing reads the Release 
 | Protection | Setting or entitlement |
 |---|---|
 | Enhanced Security, every target | `ENABLE_ENHANCED_SECURITY = YES` in the project's `.xcconfig` |
-| Signed pointers (arm64e) | `ENABLE_POINTER_AUTHENTICATION = YES` (comes with the line above) |
+| Signed pointers (arm64e) | `ENABLE_POINTER_AUTHENTICATION = YES` and explicit `ARCHS = arm64 arm64e` |
 | Runtime protections | `com.apple.security.hardened-process`, `.enhanced-security-version-string` = `2` |
 | Hardened heap, read-only system state, library and message limits | `.hardened-heap`, `.dyld-ro`, `.platform-restrictions-string` = `2` |
 | App Sandbox | `com.apple.security.app-sandbox` |

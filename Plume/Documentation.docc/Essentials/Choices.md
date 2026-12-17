@@ -11,7 +11,7 @@ What the owner decided, what is only suggested, and what is still open.
 **The app**
 - Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
 - Pure WebKit. Native interface: no web view for any of it, and no web view inside another.
-- macOS 26 or newer. Personal use, not the App Store.
+- Apple silicon only, macOS 26 or newer. Personal use, not the App Store.
 - Apple's Enhanced Security hardening is on.
 - Code is sorted by flow, the way the owner organizes their own apps: `Models`, `Views/Sub Views`, `General Views`, `Utilities`. See <doc:FolderStructure>.
 - Unit tests and UI tests are part of every step. See <doc:Testing>.

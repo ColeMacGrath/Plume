@@ -80,6 +80,12 @@ struct ProtectionTests {
         #expect(SecCodeSignatureFlags(rawValue: flags).contains(.runtime))
     }
 
+    @Test func `Every executable slice in Plume targets Apple silicon`() throws {
+        let slices = try #require(Bundle.main.executableArchitectures)
+        #expect(!slices.isEmpty)
+        #expect(slices.allSatisfy { $0.int32Value == CPU_TYPE_ARM64 })
+    }
+
     @Test func `The running app uses signed pointers`() throws {
         // While testing, other libraries load before the app, so look for the one image that is a program.
         let subtypes = (0..<_dyld_image_count()).compactMap { index -> cpu_subtype_t? in
