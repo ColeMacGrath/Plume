@@ -7,8 +7,8 @@ struct TabsView: View {
     @State private var listing = false
 
     var body: some View {
-        VStack(spacing: 4) {
-            HStack {
+        VStack(spacing: Theme.gap) {
+            HStack(spacing: Theme.space) {
                 Button("Tabs", systemImage: "square.on.square") { listing.toggle() }
                     .keyboardShortcut("9")
 
@@ -45,6 +45,8 @@ struct TabsView: View {
                 }
             }
             .buttonStyle(.borderless)
+            .labelStyle(.iconOnly)
+            .frame(height: Theme.row)
             if listing {
                 TabList(model: model, listing: $listing)
                     .onExitCommand { listing = false }
@@ -53,8 +55,8 @@ struct TabsView: View {
                 Text("Tabs couldn’t be restored or saved. This window may lose changes when you quit.")
             }
         }
-        .padding(.horizontal)
-        .padding(.top, 6)
+        .padding(.horizontal, Theme.indent)
+        .padding(.top, Theme.status)
         .disabled(!model.ready)
     }
 }

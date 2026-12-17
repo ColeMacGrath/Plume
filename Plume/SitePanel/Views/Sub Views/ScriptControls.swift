@@ -9,13 +9,14 @@ struct ScriptControls: View {
     /// The normalized authority shown to the user.
     let site: String
 
+    @Environment(\.plumeTheme) private var theme
     var body: some View {
         let allowed = rules.allows(site)
         let temporary = rules.unsavedBlocks.contains(site)
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Theme.space) {
+            VStack(alignment: .leading, spacing: Theme.compact) {
                 Text(verbatim: site)
-                    .font(.headline)
+                    .font(Theme.body.bold())
                     .lineLimit(1)
                     .truncationMode(.head)
                     .help(Text(verbatim: site))
@@ -24,7 +25,7 @@ struct ScriptControls: View {
                 } else if temporary && rules.full {
                     Text("Site list full. This block lasts until you quit. Remove a saved block to make room.")
                 } else if temporary {
-                    Text("Couldn’t save. This block lasts until you quit.")
+                    Text("Couldn’t save. This block lasts until you quit.").fontWeight(.semibold)
                 } else if rules.failedSite == site {
                     Text("Couldn’t save this change. Try again.")
                 }
@@ -40,32 +41,40 @@ struct ScriptControls: View {
                     Text("JavaScript is blocked in this space.")
                 }
             }
-            .font(.callout)
+            .font(Theme.body.weight(.medium))
+            .foregroundStyle(theme.ink)
             .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if temporary && !rules.full {
-                Button("Retry Save") {
-                    guard page.scriptSite == site, page.showingScripts else { return }
-                    rules.set(site, allow: false)
+            HStack(spacing: Theme.gap) {
+                Spacer(minLength: 0)
+                if temporary && !rules.full {
+                    Button("Retry Save") {
+                        guard page.scriptSite == site, page.showingScripts else { return }
+                        rules.set(site, allow: false)
+                    }
+                    .disabled(rules.saving)
                 }
-                .disabled(rules.saving)
-            }
-            if rules.ready {
-                Button {
-                    guard page.scriptSite == site, page.showingScripts else { return }
-                    rules.set(site, allow: !allowed)
-                } label: {
-                    if allowed { Text("Block JavaScript") } else { Text("Allow JavaScript") }
+                if rules.ready {
+                    Button {
+                        guard page.scriptSite == site, page.showingScripts else { return }
+                        rules.set(site, allow: !allowed)
+                    } label: {
+                        if allowed { Text("Block JavaScript") } else { Text("Allow JavaScript") }
+                    }
+                    .keyboardShortcut("j", modifiers: [.command, .shift])
+                    .disabled(rules.saving)
                 }
-                .keyboardShortcut("j", modifiers: [.command, .shift])
-                .disabled(rules.saving)
+                Button("Done") { page.showingScripts = false }
+                    .keyboardShortcut(.cancelAction)
             }
-            Button("Done") { page.showingScripts = false }
-                .keyboardShortcut(.cancelAction)
         }
-        .padding(12)
-        .frame(maxWidth: 600)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 14))
+        .buttonStyle(.glass)
+        .padding(Theme.space)
+        .frame(maxWidth: Theme.settings)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.group)
+                .fill(theme.surface)
+                .shadow(color: theme.shadow, radius: Theme.space, y: Theme.compact)
+        }
     }
 }
 

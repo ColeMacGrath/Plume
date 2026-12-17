@@ -9,7 +9,8 @@
         private var history: [WebAddress] = []
         private var index = -1
         private var reloads = 0
-        private var view: NSTextField?
+        private var view: NSView?
+        private weak var label: NSTextField?
         private let text: String
 
         /// Creates a stand-in for a document without starting WebKit.
@@ -56,12 +57,23 @@
 
         func open(report: @escaping (Bool) -> Void) -> NSView {
             if let view { return view }
-            let view = NSTextField(wrappingLabelWithString: text)
-            view.textColor = .labelColor
-            view.backgroundColor = .textBackgroundColor
-            view.drawsBackground = true
-            view.alignment = .center
-            view.font = .preferredFont(forTextStyle: .headline)
+            // Like the web view, the document is a container. Disabling it must not dim its text twice.
+            let view = NSView(frame: .zero)
+            let label = NSTextField(wrappingLabelWithString: text)
+            label.isSelectable = false
+            label.textColor = .labelColor
+            label.backgroundColor = .textBackgroundColor
+            label.drawsBackground = true
+            label.alignment = .center
+            label.font = .preferredFont(forTextStyle: .headline)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+                label.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor),
+            ])
+            self.label = label
             self.view = view
             self.report = report
             status.endLocationDocument = { [weak self, weak view] in
@@ -86,7 +98,7 @@
             status.location = .web(history[index], secure: false)
             status.canGoBack = index > 0
             status.canGoForward = index + 1 < history.count
-            view?.stringValue = "Saved page " + String(index + 1) + " reloads " + String(reloads)
+            label?.stringValue = "Saved page " + String(index + 1) + " reloads " + String(reloads)
             report?(true)
         }
 
@@ -101,6 +113,7 @@
             reloads = 0
             status.reset()
             report = nil
+            label = nil
             view = nil
         }
     }

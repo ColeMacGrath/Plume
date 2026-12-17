@@ -24,7 +24,8 @@ What the owner decided, what is only suggested, and what is still open.
 - No telemetry. Power efficient. A launch fast enough that the Dock icon barely bounces.
 
 **The window (the "Smoke" look)**
-- One dark smoked-glass sidebar: words with a small site icon on the left. Drawn by us, because the standard sidebar doesn't fit.
+- English and Spanish for the native app and system permission descriptions.
+- One smoked-glass sidebar with light and dark appearances: words with a small site icon on the left. Drawn by us, because the standard sidebar doesn't fit.
 - Pinned tabs on top, a thin line, then the other open tabs. No folder section and no "Today" section.
 - Pinned and open: bright text, icon in color. Pinned and not open: light gray.
 - Closing a tab that isn't pinned removes it from the list.
@@ -70,8 +71,6 @@ What the owner decided, what is only suggested, and what is still open.
 
 | Question | Needed by step |
 |---|---|
-| Which languages? English is first. Adding another later is easy, because all text is in one catalog. | 3.1 |
-| Do pinned tabs get folders? Chosen early, then the folder section was removed from the sidebar. | 3.2 |
 | Will there be a paid Apple developer membership? The team chosen in 0.1 is free, and iCloud sync needs a paid one. | 7.1 |
 
 ### Dropped

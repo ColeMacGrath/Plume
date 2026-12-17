@@ -27,21 +27,21 @@ struct FullScreenNotice: View {
     }
 
     var body: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: Theme.indent) {
+            VStack(alignment: .leading, spacing: Theme.hair) {
                 HStack {
                     Text("Top page", comment: "The containing site, which may embed a player from another site.")
                     if !secure {
                         Label("Not secure", systemImage: "exclamationmark.triangle")
-                            .font(.callout.weight(.semibold))
+                            .font(Theme.body.weight(.semibold))
                             .foregroundStyle(.primary)
                             .background(.background)
                     }
                 }
-                .font(.caption)
+                .font(Theme.body)
                 Text(verbatim: wrappedSite)
-                    .font(.system(.body, design: .monospaced, weight: .semibold))
-                    .frame(maxWidth: 340, alignment: .leading)
+                    .font(Theme.host)
+                    .frame(maxWidth: Theme.line, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(Text(verbatim: site))
                     .accessibilityIdentifier("fullScreenSite")
@@ -52,10 +52,10 @@ struct FullScreenNotice: View {
                 .controlSize(.large)
                 .fixedSize()
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 10)
-        .padding(.vertical, 10)
-        .background(.background, in: .rect(cornerRadius: 26))
+        .padding(.leading, Theme.margin)
+        .padding(.trailing, Theme.inset)
+        .padding(.vertical, Theme.inset)
+        .background(.background, in: .rect(cornerRadius: Theme.noticeRadius))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("fullScreenNotice")
     }

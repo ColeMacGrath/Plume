@@ -9,7 +9,7 @@ struct TabList: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
+            LazyVStack(alignment: .leading, spacing: Theme.gap) {
                 ForEach(model.session.tabs.enumerated(), id: \.element.id) { index, tab in
                     Button {
                         model.select(tab.id)
@@ -43,9 +43,9 @@ struct TabList: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Tabs")
-            .padding(8)
+            .padding(Theme.gap)
         }
-        .frame(maxHeight: 140)
+        .frame(maxHeight: Theme.picker)
     }
 }
 

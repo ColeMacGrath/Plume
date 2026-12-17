@@ -11,19 +11,19 @@ struct RecoveryPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16) {
+            VStack(spacing: Theme.indent) {
                 Image(systemName: reason.symbol)
-                    .font(.largeTitle)
+                    .font(Theme.recoverySymbol)
                     .accessibilityHidden(true)
-                    .frame(width: 68, height: 68)
+                    .frame(width: Theme.emblem, height: Theme.emblem)
                     .background(.quaternary, in: Circle())
                 Text(reason.title)
-                    .font(.title2.bold())
+                    .font(Theme.heading)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("recoveryHeading")
                 Text(reason.detail)
                     .foregroundStyle(.primary)
-                    .frame(maxWidth: 340)
+                    .frame(maxWidth: Theme.line)
                 HStack {
                     if let back {
                         Button("Return to previous page", action: back)
@@ -37,11 +37,11 @@ struct RecoveryPage: View {
                 }
             }
             .multilineTextAlignment(.center)
-            .padding(24)
+            .padding(Theme.outer)
             .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical) { length, _ in max(280, length * 0.9) }
+            .containerRelativeFrame(.vertical) { length, _ in max(Theme.recovery, length * 0.9) }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(Theme.canvas)
     }
 }
 

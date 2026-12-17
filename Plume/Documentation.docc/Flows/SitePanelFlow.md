@@ -4,7 +4,9 @@ Plume asks before letting a website use your camera, microphone or location.
 
 ## Overview
 
-The question appears below the address, outside web content. For an embedded site, read both the requesting address and the page that contains it. Escape denies the request. Shift-Command-A allows it. macOS can still refuse access.
+The script panel gives its status and any save warning the full card width above the actions. This keeps the current page state separate from the next-load setting even in a narrow window.
+
+The native question appears above the requesting page, beside the sidebar. Plume hides the page from accessibility while a device request is open. It shows the entire requesting host on a solid surface. For an embedded site, read both the requesting address and the page that contains it. Escape denies the request. Shift-Command-A allows it. macOS can still refuse access.
 
 ### Decisions
 

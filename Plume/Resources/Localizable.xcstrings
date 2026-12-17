@@ -2,370 +2,1357 @@
   "sourceLanguage" : "en",
   "strings" : {
     "Allow" : {
-      "comment" : "Grant the requested access for this session."
+      "comment" : "Grant the requested access for this session.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir"
+          }
+        }
+      }
     },
     "Allow Forever" : {
-      "comment" : "Remember location access in this space until reset."
+      "comment" : "Remember location access in this space until reset.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir siempre"
+          }
+        }
+      }
     },
     "Allow for a Day" : {
-      "comment" : "Remember location for 24 hours."
+      "comment" : "Remember location for 24 hours.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir por un día"
+          }
+        }
+      }
     },
     "Allow JavaScript" : {
-      "comment" : "Enable page scripts on the next load in this space."
+      "comment" : "Enable page scripts on the next load in this space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir JavaScript"
+          }
+        }
+      }
     },
     "Allow pop-ups in this tab" : {
-      "comment" : "Make the Open tab action available for this origin."
+      "comment" : "Make the Open tab action available for this origin.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir ventanas emergentes en esta pestaña"
+          }
+        }
+      }
     },
     "Allow sleep" : {
-      "comment" : "Let this page sleep after inactivity."
+      "comment" : "Let this page sleep after inactivity.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir reposo"
+          }
+        }
+      }
     },
     "Allow This Time Only" : {
-      "comment" : "Grant location to this document only."
+      "comment" : "Grant location to this document only.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir solo esta vez"
+          }
+        }
+      }
     },
     "Allowed" : {
-      "comment" : "Saved site permission in the address area."
+      "comment" : "Saved site permission in the address area.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con acceso"
+          }
+        }
+      }
     },
     "Asleep" : {
-      "comment" : "A background tab waiting to reload."
+      "comment" : "A background tab waiting to reload.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En reposo"
+          }
+        }
+      }
     },
     "Back" : {
-      "comment" : "Return to the previous page."
+      "comment" : "Return to the previous page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atrás"
+          }
+        }
+      }
     },
     "Backup operation completed." : {
-      "comment" : "Terminal confirmation after a successful offline export or restore."
+      "comment" : "Terminal confirmation after a successful offline export or restore.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La operación de respaldo se completó."
+          }
+        }
+      }
     },
     "Backup operation failed. Quit Plume and check the backup file and destination." : {
-      "comment" : "Terminal error for an offline backup command. Keep file paths private."
+      "comment" : "Terminal error for an offline backup command. Keep file paths private.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo completar el respaldo. Cierra Plume y revisa el archivo y la ubicación de destino."
+          }
+        }
+      }
     },
     "Block JavaScript" : {
-      "comment" : "Disable page scripts on the next load in this space."
+      "comment" : "Disable page scripts on the next load in this space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear JavaScript"
+          }
+        }
+      }
     },
     "Block this site’s pop-ups" : {
-      "comment" : "Require permission for this website again."
+      "comment" : "Require permission for this website again.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear ventanas emergentes de este sitio"
+          }
+        }
+      }
     },
     "Blocked" : {
-      "comment" : "Saved site permission in the address area."
+      "comment" : "Saved site permission in the address area.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin acceso"
+          }
+        }
+      }
     },
     "Camera" : {
-      "comment" : "Saved site permission in the address area."
+      "comment" : "Saved site permission in the address area.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara"
+          }
+        }
+      }
     },
     "Camera and microphone" : {
-      "comment" : "Saved site permission in the address area."
+      "comment" : "Saved site permission in the address area.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara y micrófono"
+          }
+        }
+      }
     },
     "Camera on" : {
-      "comment" : "Video capture indicator."
+      "comment" : "Video capture indicator.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara activa"
+          }
+        }
+      }
     },
     "Cancel" : {
-      "comment" : "Decline a website question."
+      "comment" : "Decline a website question.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar"
+          }
+        }
+      }
     },
     "Check" : {
-      "comment" : "Check for remembered location access on this Mac without contacting the site."
+      "comment" : "Check for remembered location access on this Mac without contacting the site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultar"
+          }
+        }
+      }
     },
     "Check a site without visiting it. Include the port if the site uses one." : {
-      "comment" : "Local permission lookup. A port is a number after the site name."
+      "comment" : "Local permission lookup. A port is a number after the site name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consulta los permisos de un sitio sin visitarlo. Incluye el puerto si lo usa."
+          }
+        }
+      }
     },
     "Check the address and try again." : {
-      "comment" : "Shown when input cannot safely open or become a search."
+      "comment" : "Shown when input cannot safely open or become a search.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa la dirección e inténtalo de nuevo."
+          }
+        }
+      }
     },
     "Check your internet connection, then try again." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa tu conexión a internet e inténtalo de nuevo."
+          }
+        }
+      }
     },
     "Choose a pinned tab or open a new tab." : {
-      "comment" : "Shown when all remaining tabs are closed pins."
+      "comment" : "Shown when all remaining tabs are closed pins.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una pestaña fijada o abre una nueva."
+          }
+        }
+      }
     },
     "Close tab" : {
-      "comment" : "Release the selected page."
+      "comment" : "Release the selected page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar pestaña"
+          }
+        }
+      }
     },
     "Closed" : {
-      "comment" : "A pin with no live page."
+      "comment" : "A pin with no live page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrada"
+          }
+        }
+      }
     },
     "Couldn’t load the page. Check the address or try again." : {
-      "comment" : "A navigation failed or was blocked."
+      "comment" : "A navigation failed or was blocked.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar la página. Revisa la dirección o vuelve a intentarlo."
+          }
+        }
+      }
     },
     "Couldn’t save this change. Try again." : {
-      "comment" : "The previous website script rule remains in effect."
+      "comment" : "The previous website script rule remains in effect.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar este cambio. Vuelve a intentarlo."
+          }
+        }
+      }
     },
     "Couldn’t save. This block lasts until you quit." : {
-      "comment" : "Warn that the new script block is temporary."
+      "comment" : "Warn that the new script block is temporary.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar. El bloqueo seguirá activo hasta que cierres Plume."
+          }
+        }
+      }
     },
     "Deny" : {
-      "comment" : "Refuse location access."
+      "comment" : "Refuse location access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denegar"
+          }
+        }
+      }
     },
     "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first." : {
-      "comment" : "Deny or the Escape key revokes one-time grants across tabs for the displayed site. Warn about unsaved edits."
+      "comment" : "Deny or the Escape key revokes one-time grants across tabs for the displayed site. Warn about unsaved edits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denegar o pulsar Esc cierra otras páginas con acceso de una sola vez. Las páginas afectadas también se cierran al restablecer o vencer el permiso. Guarda tus cambios primero."
+          }
+        }
+      }
     },
     "Dismiss" : {
-      "comment" : "Forget a blocked pop-up."
+      "comment" : "Forget a blocked pop-up.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar"
+          }
+        }
+      }
     },
     "Don’t allow" : {
-      "comment" : "Deny a site permission request."
+      "comment" : "Deny a site permission request.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permitir"
+          }
+        }
+      }
     },
     "Done" : {
-      "comment" : "Close website script controls."
+      "comment" : "Close website script controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Listo"
+          }
+        }
+      }
     },
     "Edit address" : {
-      "comment" : "Move focus to the address field."
+      "comment" : "Move focus to the address field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar dirección"
+          }
+        }
+      }
     },
     "Embedded" : {
-      "comment" : "Context of the site requesting a device."
+      "comment" : "Context of the site requesting a device.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrado"
+          }
+        }
+      }
     },
     "Embedded in %@" : {
-      "comment" : "The host page of an embedded site requesting access."
+      "comment" : "The host page of an embedded site requesting access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Integrado en %@"
+          }
+        }
+      }
     },
     "Enter a site name or an HTTPS address." : {
-      "comment" : "Instruction when the typed site is invalid."
+      "comment" : "Instruction when the typed site is invalid.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresa un sitio o una dirección HTTPS."
+          }
+        }
+      }
     },
     "Exit full screen (Esc)" : {
-      "comment" : "Leave a video or a website's full-screen presentation."
+      "comment" : "Leave a video or a website's full-screen presentation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir de pantalla completa (Esc)"
+          }
+        }
+      }
     },
     "Forward" : {
-      "comment" : "Go forward through page history."
+      "comment" : "Go forward through page history.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adelante"
+          }
+        }
+      }
     },
     "Full-screen video" : {
-      "comment" : "Expand a playing video inside this window."
+      "comment" : "Expand a playing video inside this window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video en pantalla completa"
+          }
+        }
+      }
     },
     "In Debug, all choices end at quit." : {
-      "comment" : "Clarifies the lifetime of settings in the development app."
+      "comment" : "Clarifies the lifetime of settings in the development app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En depuración, todas las decisiones caducan al cerrar Plume."
+          }
+        }
+      }
     },
     "JavaScript is allowed in this space." : {
-      "comment" : "Current choice for the site shown above."
+      "comment" : "Current choice for the site shown above.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript está permitido en este espacio."
+          }
+        }
+      }
     },
     "JavaScript is blocked in this space." : {
-      "comment" : "Current choice for the site shown above."
+      "comment" : "Current choice for the site shown above.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript está bloqueado en este espacio."
+          }
+        }
+      }
     },
     "JavaScript is off. Site settings couldn’t load." : {
-      "comment" : "Fail closed when space metadata is unavailable."
+      "comment" : "Fail closed when space metadata is unavailable.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript está desactivado. No se pudo cargar la configuración del sitio."
+          }
+        }
+      }
     },
     "Keep awake" : {
-      "comment" : "Prevent the selected page from sleeping."
+      "comment" : "Prevent the selected page from sleeping.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener activa"
+          }
+        }
+      }
     },
     "Leave page" : {
-      "comment" : "Proceed despite possible unsent changes."
+      "comment" : "Proceed despite possible unsent changes.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir de la página"
+          }
+        }
+      }
     },
     "Leave this page?" : {
-      "comment" : "Navigation might discard edits."
+      "comment" : "Navigation might discard edits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Salir de esta página?"
+          }
+        }
+      }
     },
     "Loading site permissions…" : {
-      "comment" : "Reading local grants."
+      "comment" : "Reading local grants.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando los permisos del sitio…"
+          }
+        }
+      }
     },
     "Location" : {
-      "comment" : "Saved site permission in the address area."
+      "comment" : "Saved site permission in the address area.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ubicación"
+          }
+        }
+      }
     },
     "Location Access" : {
-      "comment" : "Window menu item for inspecting saved site location choices."
+      "comment" : "Window menu item for inspecting saved site location choices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso a la ubicación"
+          }
+        }
+      }
     },
     "Location access ended." : {
-      "comment" : "Heading after ending access to location."
+      "comment" : "Heading after ending access to location.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El acceso a la ubicación terminó."
+          }
+        }
+      }
     },
     "Location allowed" : {
-      "comment" : "Indicates a site has location permission in Plume."
+      "comment" : "Indicates a site has location permission in Plume.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ubicación permitida"
+          }
+        }
+      }
     },
     "Location settings unavailable" : {
-      "comment" : "Alert about local storage failure at quit."
+      "comment" : "Alert about local storage failure at quit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuración de ubicación no disponible"
+          }
+        }
+      }
     },
     "Location settings unavailable. Saved choices may return next time." : {
-      "comment" : "A saved location permission may remain after a failed reset."
+      "comment" : "A saved location permission may remain after a failed reset.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configuración de ubicación no disponible. Es posible que vuelvan a aplicarse permisos anteriores."
+          }
+        }
+      }
     },
     "Main page" : {
-      "comment" : "Context of the site requesting a device."
+      "comment" : "Context of the site requesting a device.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página principal"
+          }
+        }
+      }
     },
     "Microphone" : {
-      "comment" : "Saved site permission in the address area."
+      "comment" : "Saved site permission in the address area.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono"
+          }
+        }
+      }
     },
     "Microphone on" : {
-      "comment" : "Audio capture indicator."
+      "comment" : "Audio capture indicator.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono activo"
+          }
+        }
+      }
     },
     "New tab" : {
-      "comment" : "Open the offline article in a new tab."
+      "comment" : "Open the offline article in a new tab.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva pestaña"
+          }
+        }
+      }
     },
     "New tab requested by" : {
-      "comment" : "The site appears on the next line."
+      "comment" : "The site appears on the next line.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud de nueva pestaña de"
+          }
+        }
+      }
     },
     "No remembered location access for this site." : {
-      "comment" : "The site has no day or permanent permission."
+      "comment" : "The site has no day or permanent permission.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio no tiene permisos de ubicación guardados."
+          }
+        }
+      }
     },
     "Not secure" : {
-      "comment" : "WebKit lacks evidence of a fully secure connection."
+      "comment" : "WebKit lacks evidence of a fully secure connection.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No seguro"
+          }
+        }
+      }
     },
     "Offline article" : {
-      "comment" : "The built-in page has no website address."
+      "comment" : "The built-in page has no website address.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artículo sin conexión"
+          }
+        }
+      }
     },
     "OK" : {
-      "comment" : "Answer a website question."
+      "comment" : "Answer a website question.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aceptar"
+          }
+        }
+      }
     },
     "Open tab" : {
-      "comment" : "Open a checked link in a child tab."
+      "comment" : "Open a checked link in a child tab.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir pestaña"
+          }
+        }
+      }
     },
     "Opening page…" : {
-      "comment" : "No document has committed."
+      "comment" : "No document has committed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abriendo página…"
+          }
+        }
+      }
     },
     "Page loading" : {
-      "comment" : "Progress of the current navigation."
+      "comment" : "Progress of the current navigation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando página"
+          }
+        }
+      }
     },
     "Pin tab" : {
-      "comment" : "Keep the destination when this tab closes."
+      "comment" : "Keep the destination when this tab closes.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fijar pestaña"
+          }
+        }
+      }
     },
     "Play a video on this page first." : {
-      "comment" : "No playing video found in the main document."
+      "comment" : "No playing video found in the main document.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primero reproduce un video en esta página."
+          }
+        }
+      }
     },
     "Plume closed this page to stop sharing your location. Reopen it when you’re ready." : {
-      "comment" : "Recovery after a location grant ended."
+      "comment" : "Recovery after a location grant ended.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume cerró esta página para dejar de compartir tu ubicación. Ábrela de nuevo cuando quieras."
+          }
+        }
+      }
     },
     "Plume couldn’t verify this connection. Open a new tab to visit another site." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo verificar esta conexión. Abre otra pestaña para visitar un sitio diferente."
+          }
+        }
+      }
     },
     "Plume remembers your choice in this space until you quit." : {
-      "comment" : "Lifetime of a permission choice."
+      "comment" : "Lifetime of a permission choice.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume recordará tu decisión en este espacio hasta que cierres la app."
+          }
+        }
+      }
     },
     "Quit Without Saving" : {
-      "comment" : "Discard temporary script restrictions and quit."
+      "comment" : "Discard temporary script restrictions and quit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir sin guardar"
+          }
+        }
+      }
     },
     "Quit without saving JavaScript blocks?" : {
-      "comment" : "Ask before losing temporary site restrictions."
+      "comment" : "Ask before losing temporary site restrictions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Salir sin guardar los bloqueos de JavaScript?"
+          }
+        }
+      }
     },
     "Related tab" : {
-      "comment" : "A child tab in the list."
+      "comment" : "A child tab in the list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pestaña relacionada"
+          }
+        }
+      }
     },
     "Reload" : {
-      "comment" : "Load this page again."
+      "comment" : "Load this page again.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recargar"
+          }
+        }
+      }
     },
     "Reload to allow JavaScript. It’s still off on this page." : {
-      "comment" : "The current page remains blocked until reload."
+      "comment" : "The current page remains blocked until reload.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recarga para permitir JavaScript. Sigue desactivado en esta página."
+          }
+        }
+      }
     },
     "Reload to block JavaScript. It’s still on for this page." : {
-      "comment" : "The current page still has scripts until reload."
+      "comment" : "The current page still has scripts until reload.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recarga para bloquear JavaScript. Sigue activo en esta página."
+          }
+        }
+      }
     },
     "Remembered sites" : {
-      "comment" : "Heading for remembered website location permissions."
+      "comment" : "Heading for remembered website location permissions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitios guardados"
+          }
+        }
+      }
     },
     "Removing access closes pages using this permission. Save edits first." : {
-      "comment" : "Warn before revoking ongoing location access."
+      "comment" : "Warn before revoking ongoing location access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al retirar el acceso, se cerrarán las páginas que usan este permiso. Guarda tus cambios primero."
+          }
+        }
+      }
     },
     "Remove location access" : {
-      "comment" : "Revoke a saved location grant for the displayed site."
+      "comment" : "Revoke a saved location grant for the displayed site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirar acceso a la ubicación"
+          }
+        }
+      }
     },
     "Reopen pinned tab" : {
-      "comment" : "Open the first closed pin."
+      "comment" : "Open the first closed pin.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reabrir pestaña fijada"
+          }
+        }
+      }
     },
     "Reply to website" : {
-      "comment" : "Text to send to this website."
+      "comment" : "Text to send to this website.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Responder al sitio"
+          }
+        }
+      }
     },
     "Reset another site’s location permission to remember more sites." : {
-      "comment" : "Explains the limit on saved grants."
+      "comment" : "Explains the limit on saved grants.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablece el permiso de ubicación de otro sitio para guardar más."
+          }
+        }
+      }
     },
     "Reset site permissions" : {
-      "comment" : "Forget choices for this site in this space."
+      "comment" : "Forget choices for this site in this space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer permisos del sitio"
+          }
+        }
+      }
     },
     "Retry" : {
-      "comment" : "Retry reading or writing location choices."
+      "comment" : "Retry reading or writing location choices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        }
+      }
     },
     "Retry Save" : {
-      "comment" : "Save the temporary restrictions again."
+      "comment" : "Save the temporary restrictions again.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar guardado"
+          }
+        }
+      }
     },
     "Return to previous page" : {
-      "comment" : "Dismiss an unsuccessful navigation."
+      "comment" : "Dismiss an unsuccessful navigation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a la página anterior"
+          }
+        }
+      }
     },
     "Saved location choices may return next time. Cancel to retry before quitting." : {
-      "comment" : "Describes the effect of a failed location save at quit."
+      "comment" : "Describes the effect of a failed location save at quit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los permisos de ubicación anteriores podrían volver a aplicarse. Cancela para reintentar antes de salir."
+          }
+        }
+      }
     },
     "Search Google or enter an address" : {
-      "comment" : "Address field placeholder and accessibility label."
+      "comment" : "Address field placeholder and accessibility label.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar en Google o ingresar una dirección"
+          }
+        }
+      }
     },
     "Share" : {
-      "comment" : "Share only the selected files with the site named above the system picker."
+      "comment" : "Share only the selected files with the site named above the system picker.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir"
+          }
+        }
+      }
     },
     "Share selected files with %@?" : {
-      "comment" : "The placeholder names the receiving website."
+      "comment" : "The placeholder names the receiving website.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir los archivos seleccionados con %@?"
+          }
+        }
+      }
     },
     "Site name" : {
-      "comment" : "Host or HTTPS address for an offline lookup."
+      "comment" : "Host or HTTPS address for an offline lookup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre del sitio"
+          }
+        }
+      }
     },
     "Some visits couldn’t be saved to history." : {
-      "comment" : "A local history write failed. Browsing can continue."
+      "comment" : "A local history write failed. Browsing can continue.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron guardar algunas visitas en el historial."
+          }
+        }
+      }
     },
     "Some sites may run JavaScript next time. Cancel to keep the temporary blocks." : {
-      "comment" : "Describe the consequence of quitting after a write failed."
+      "comment" : "Describe the consequence of quitting after a write failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos sitios podrían ejecutar JavaScript la próxima vez. Cancela para mantener los bloqueos temporales."
+          }
+        }
+      }
     },
     "Stay" : {
-      "comment" : "Cancel the navigation."
+      "comment" : "Cancel the navigation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quedarme"
+          }
+        }
+      }
     },
     "Site list full. This block lasts until you quit. Remove a saved block to make room." : {
-      "comment" : "Tell the user why a new site restriction is temporary."
+      "comment" : "Tell the user why a new site restriction is temporary.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lista está llena. Este bloqueo durará hasta que cierres Plume. Elimina un bloqueo guardado para liberar espacio."
+          }
+        }
+      }
     },
     "Stop" : {
-      "comment" : "Stop loading the current page."
+      "comment" : "Stop loading the current page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener"
+          }
+        }
+      }
     },
     "Tabs" : {
-      "comment" : "Show or hide the list of tabs in this window."
+      "comment" : "Show or hide the list of tabs in this window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pestañas"
+          }
+        }
+      }
     },
     "Tabs couldn’t be restored or saved. This window may lose changes when you quit." : {
-      "comment" : "A local storage error left this window in memory."
+      "comment" : "A local storage error left this window in memory.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron restaurar o guardar las pestañas. Los cambios de esta ventana podrían perderse al salir."
+          }
+        }
+      }
     },
     "The connection isn’t secure." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La conexión no es segura."
+          }
+        }
+      }
     },
     "This page couldn’t open." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir esta página."
+          }
+        }
+      }
     },
     "This page has a form or editor. Any unsent changes may be lost." : {
-      "comment" : "Warning when a page may have edits."
+      "comment" : "Warning when a page may have edits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página contiene un formulario o editor. Podrías perder los cambios sin enviar."
+          }
+        }
+      }
     },
     "This page stopped responding." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página dejó de responder."
+          }
+        }
+      }
     },
     "This site couldn’t be reached." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo contactar con este sitio."
+          }
+        }
+      }
     },
     "Top page" : {
-      "comment" : "The containing site, which may embed a player from another site."
+      "comment" : "The containing site, which may embed a player from another site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página superior"
+          }
+        }
+      }
     },
     "Try again" : {
-      "comment" : "Retry the last destination in this tab after an opening failure."
+      "comment" : "Retry the last destination in this tab after an opening failure.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intentar de nuevo"
+          }
+        }
+      }
     },
     "Try again in a moment or open a new tab." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espera un momento e inténtalo de nuevo o abre otra pestaña."
+          }
+        }
+      }
     },
     "Try again later or open a new tab." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inténtalo más tarde o abre otra pestaña."
+          }
+        }
+      }
     },
     "Unpin tab" : {
-      "comment" : "Forget the destination when this tab closes."
+      "comment" : "Forget the destination when this tab closes.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desfijar pestaña"
+          }
+        }
+      }
     },
     "Until %@" : {
-      "comment" : "The local date and time the location grant ends."
+      "comment" : "The local date and time the location grant ends.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta %@"
+          }
+        }
+      }
     },
     "Until reset" : {
-      "comment" : "Duration of an ongoing location grant."
+      "comment" : "Duration of an ongoing location grant.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta que se restablezca"
+          }
+        }
+      }
     },
     "Use your camera and microphone?" : {
-      "comment" : "Question about audio and video access."
+      "comment" : "Question about audio and video access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir el uso de la cámara y el micrófono?"
+          }
+        }
+      }
     },
     "Use your camera?" : {
-      "comment" : "Question about video access."
+      "comment" : "Question about video access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir el uso de la cámara?"
+          }
+        }
+      }
     },
     "Use your location?" : {
-      "comment" : "Question about location access."
+      "comment" : "Question about location access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir el acceso a tu ubicación?"
+          }
+        }
+      }
     },
     "Use your microphone?" : {
-      "comment" : "Question about audio access."
+      "comment" : "Question about audio access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir el uso del micrófono?"
+          }
+        }
+      }
     },
     "WebKit was updated. Quit and reopen Plume when you’re ready." : {
-      "comment" : "Notice when the installed browser engine changes."
+      "comment" : "Notice when the installed browser engine changes.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit se actualizó. Cierra Plume y vuelve a abrirlo cuando quieras."
+          }
+        }
+      }
     },
     "Website full screen" : {
-      "comment" : "Accessibility name for the native site and exit controls."
+      "comment" : "Accessibility name for the native site and exit controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitio en pantalla completa"
+          }
+        }
+      }
     },
     "Website JavaScript" : {
-      "comment" : "Open script controls for the displayed site."
+      "comment" : "Open script controls for the displayed site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript del sitio"
+          }
+        }
+      }
     },
     "Website message" : {
-      "comment" : "The text below comes from a website."
+      "comment" : "The text below comes from a website.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mensaje del sitio"
+          }
+        }
+      }
     },
     "You’re offline." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin conexión."
+          }
+        }
+      }
     },
     "Your other tabs are still open. Reload this page when you’re ready." : {
-      "comment" : "Explanation on a browser recovery page."
+      "comment" : "Explanation on a browser recovery page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las otras pestañas siguen abiertas. Vuelve a cargar esta página cuando quieras."
+          }
+        }
+      }
+    },
+    "Search or enter address" : {
+      "comment" : "Short address bar hint. The full accessibility label identifies Google.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar o ir a un sitio"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

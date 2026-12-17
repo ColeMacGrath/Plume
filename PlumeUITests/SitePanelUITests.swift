@@ -164,6 +164,12 @@ import XCUIAutomation
         } else {
             app.buttons["Try again"].click()
         }
+        // The reopened document requests location again. A reset must never authorize that request.
+        try #require(once.waitForExistence(timeout: 5))
+        #expect(!active.exists)
+        #expect(!content.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(once.waitForNonExistence(timeout: 5))
         #expect(content.waitForExistence(timeout: 5))
         #expect(!title.exists)
         #expect(!active.exists)
@@ -203,7 +209,9 @@ import XCUIAutomation
         let notice = app.staticTexts["Couldn’t save. This block lasts until you quit."]
         try #require(notice.waitForExistence(timeout: 5))
         let image = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(image))
+        // The title can cross the window center. Check the margins of both the sidebar and document.
+        #expect(appearance.matches(image, sampleLeadingPadding: true))
+        #expect(appearance.matches(web.screenshot(), sampleLeadingPadding: true))
         Attachment.record(image.image, named: "Temporary, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey("q", modifierFlags: .command)

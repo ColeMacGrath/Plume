@@ -24,7 +24,7 @@ struct SiteIdentity: View {
                     .help(Text(verbatim: address.url.absoluteString))
             }
         }
-        .font(.callout)
+        .font(Theme.body)
     }
 }
 

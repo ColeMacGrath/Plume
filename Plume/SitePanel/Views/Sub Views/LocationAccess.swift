@@ -17,9 +17,9 @@ struct LocationAccess: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Theme.group) {
             Label("Remembered sites", systemImage: "location")
-                .font(.title2.bold())
+                .font(Theme.heading)
             Text("Check a site without visiting it. Include the port if the site uses one.")
             HStack {
                 TextField("Site name", text: $input)
@@ -39,7 +39,7 @@ struct LocationAccess: View {
                 ProgressView("Loading site permissions…")
             } else if let site = checked, input.isEmpty {
                 Text(verbatim: site)
-                    .font(.body.monospaced().weight(.semibold))
+                    .font(Theme.host)
                     .textSelection(.enabled)
                 if let duration = model.locationDuration(for: site) {
                     switch duration {
@@ -59,8 +59,11 @@ struct LocationAccess: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(24)
-        .frame(minWidth: 400, idealWidth: 440, maxWidth: 640, minHeight: 330, alignment: .topLeading)
+        .padding(Theme.outer)
+        .frame(
+            minWidth: Theme.inspector.lowerBound, idealWidth: Theme.inspectorSize.width,
+            maxWidth: Theme.inspector.upperBound, minHeight: Theme.inspectorSize.height, alignment: .topLeading
+        )
         .fixedSize(horizontal: false, vertical: true)
         .task {
             if await model.prepareLocation() { model.expireLocations() }

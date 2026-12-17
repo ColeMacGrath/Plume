@@ -8,12 +8,12 @@ struct SavedPermissions: View {
     let entries: [DeviceRequest]
 
     var body: some View {
-        VStack(spacing: 4) {
+        VStack(spacing: Theme.compact) {
             ForEach(entries, id: \.self) { request in
                 if let allowed = model.decision(for: request) {
                     HStack {
                         if request.embedded { Text("Embedded") } else { Text("Main page") }
-                        Text(request.requester).font(.body.monospaced())
+                        Text(request.requester).font(Theme.body.monospaced())
                         switch request.resource {
                         case .camera: Text("Camera")
                         case .microphone: Text("Microphone")

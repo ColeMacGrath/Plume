@@ -14,6 +14,8 @@ Plume has its own look, but it behaves like a Mac app. Read the matching page of
 - Size, place and open tabs come back after quitting. If the display is gone, the window comes back where it can be seen.
 - Settings is a standard settings window, opened with Command-comma, and remembers its last section.
 
+The main scene lets macOS restore the window frame, following the system preference. The app keeps window identities separate from the saved tabs. See <doc:TabsFlow>.
+
 ### Menus and keyboard
 
 - Every command is in the menu bar, in the order Mac users expect: Plume, File, Edit, View, then Plume's own, Window, Help.
@@ -24,7 +26,7 @@ Plume has its own look, but it behaves like a Mac app. Read the matching page of
 
 ### Text
 
-- Every text a person sees is in the String Catalog, with a note for translators. Never glue sentences together from pieces.
+- English and Spanish are supported. Native controls use Localizable.xcstrings and system permission descriptions use InfoPlist.xcstrings. Give each entry a note for translators. Never glue sentences together from pieces.
 - Dates, numbers, sizes and lists use the system's format styles.
 - Layout uses leading and trailing, and survives text that is twice as long.
 - Words are short and plain. Buttons say what they do. An error says what happened and what to do next, close to the problem, without blame.

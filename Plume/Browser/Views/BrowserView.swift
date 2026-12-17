@@ -12,6 +12,12 @@ struct BrowserView<Panel: View>: View {
     /// A window action for a confirmed child destination.
     var openChild: ((WebAddress) -> Void)? = nil
 
+    /// Identity of the requesting device panel from the owning window.
+    var deviceQuestion: UUID? = nil
+    @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var shielding = false
+
     /// Native site controls supplied by the window.
     @ViewBuilder let panel: () -> Panel
 
@@ -23,6 +29,8 @@ struct BrowserView<Panel: View>: View {
     }
 
     var body: some View {
+        let panels = model.navigation.panels
+        let asking = deviceQuestion != nil || panels.question != nil || panels.popup != nil
         VStack(spacing: 0) {
             if model.navigation.video.presenting {
                 HStack {
@@ -30,27 +38,32 @@ struct BrowserView<Panel: View>: View {
                     Button("Exit full screen (Esc)") { model.navigation.video.end() }
                         .keyboardShortcut(.cancelAction)
                 }
-                .padding(8)
-            } else {
-                AddressBar(model: model)
-                    .disabled(model.phase != .ready)
+                .padding(Theme.gap)
+                .padding(.leading, Theme.trafficLights)
+                .background(theme.surface)
             }
-            panel()
-            if let openChild {
-                PagePanel(page: model.navigation, open: openChild)
+            VStack(spacing: 0) {
+                panel()
+                if let openChild {
+                    PagePanel(page: model.navigation, open: openChild)
+                }
             }
-            Divider()
+            .padding(.top, asking || model.navigation.showingScripts ? Theme.outer : 0)
+            .frame(maxWidth: .infinity)
+            .background(Theme.canvas)
+            .layoutPriority(1)
             ZStack {
                 if model.phase == .failed {
-                    Color.clear
+                    Theme.page
                 } else {
                     PageView(model: model, covered: covered)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(visible ? 1 : 0)
-            .allowsHitTesting(visible)
-            .accessibilityHidden(!visible)
+            .allowsHitTesting(visible && !asking && !shielding)
+            .disabled(asking || shielding)
+            .accessibilityHidden(!visible || deviceQuestion != nil)
             .overlay {
                 if let picture = model.picture {
                     Image(nsImage: picture)
@@ -66,6 +79,26 @@ struct BrowserView<Panel: View>: View {
                         reason: reason, retry: repeatRequest,
                         back: { model.returnToPage() })
                 }
+            }
+            .background(Theme.page)
+            .overlay {
+                if asking || shielding {
+                    Rectangle()
+                        .fill(theme.shade)
+                        .opacity(asking ? 1 : 0)
+                        .animation(still ? nil : .easeOut(duration: Theme.fade), value: asking)
+                        .contentShape(Rectangle())
+                        .onTapGesture {}
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .task(id: asking) {
+            if asking {
+                shielding = true
+            } else if shielding {
+                do { try await Task.sleep(for: Theme.shieldDelay) } catch { return }
+                if !Task.isCancelled { shielding = false }
             }
         }
         .onDisappear {

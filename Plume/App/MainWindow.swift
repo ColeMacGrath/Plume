@@ -8,6 +8,9 @@ struct MainWindow: View {
     @SceneStorage("tabWindow") private var windowID = ""
     @State private var tabs: TabsModel
     @Environment(\.scenePhase) private var phase
+    @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.appearsActive) private var active
     @State private var updated = false
 
     /// Creates a window with its own browser or a supplied preview.
@@ -55,6 +58,11 @@ struct MainWindow: View {
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
+            if CommandLine.arguments.contains("-uitest-resize"), let address = AddressInput.destination("shore.example")
+            {
+                return BrowserModel(
+                    engine: WebKitPage(restoration: PageRestoration(address: address), simulated: UITestOptions.shore))
+            }
             if CommandLine.arguments.contains("-uitest-fullscreen"),
                 let address = AddressInput.destination(
                     (CommandLine.arguments.contains("-uitest-long-site")
@@ -169,37 +177,59 @@ struct MainWindow: View {
 
     var body: some View {
         let covered = sessions.permissions.showingQuitWarning
-        VStack(spacing: 0) {
-            if sessions.history?.missedVisit == true {
-                Label("Some visits couldn’t be saved to history.", systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-                    .padding(.vertical, 6)
+        let opaque = solid || theme.increased || !active
+        let browser = tabs.current as? BrowserModel
+        HStack(spacing: 0) {
+            if browser?.navigation.video.presenting != true {
+                VStack(spacing: 0) {
+                    if let browser {
+                        AddressBar(model: browser)
+                            .disabled(browser.phase != .ready)
+                            .id(ObjectIdentifier(browser))
+                    } else {
+                        Spacer().frame(height: Theme.header)
+                    }
+                    TabsView(model: tabs)
+                    Spacer(minLength: 0)
+                    if sessions.history?.missedVisit == true {
+                        Label("Some visits couldn’t be saved to history.", systemImage: "exclamationmark.triangle")
+                            .padding(Theme.inset)
+                    }
+                    if updated {
+                        Label(
+                            "WebKit was updated. Quit and reopen Plume when you’re ready.",
+                            systemImage: "arrow.clockwise"
+                        )
+                        .padding(Theme.inset)
+                    }
+                }
+                .foregroundStyle(theme.ink)
+                .frame(width: Theme.sidebar)
+                .frame(maxHeight: .infinity)
+                .background(opaque ? theme.surface : .clear)
+                .glassEffect(opaque ? .identity : .regular.tint(theme.tint), in: Rectangle())
             }
-            if updated {
-                Label("WebKit was updated. Quit and reopen Plume when you’re ready.", systemImage: "arrow.clockwise")
-                    .font(.callout)
-                    .padding(6)
-            }
-            if tabs.current?.navigation.video.presenting != true { TabsView(model: tabs) }
-            if let browser = tabs.current as? BrowserModel {
+            if let browser {
                 BrowserView(
                     model: browser, covered: covered, retry: tabs.retrySelected,
-                    openChild: {
-                        tabs.openChild($0, from: browser.navigation)
-                    }
+                    openChild: { tabs.openChild($0, from: browser.navigation) },
+                    deviceQuestion: sessions.permissions.prompt(for: browser.navigation)?.id
                 ) {
                     SitePanelView(model: sessions.permissions, page: browser.navigation)
                 }
                 .id(ObjectIdentifier(browser))
             } else {
-                Spacer()
-                if tabs.ready {
-                    Text("Choose a pinned tab or open a new tab.")
+                ZStack {
+                    Theme.canvas
+                    if tabs.ready { Text("Choose a pinned tab or open a new tab.") }
                 }
-                Spacer()
             }
         }
-        .frame(minWidth: 480, minHeight: 320)
+        .font(Theme.body)
+        .background(Theme.canvas.opacity(covered ? 1 : 0))
+        .frame(minWidth: Theme.minimum.width, minHeight: Theme.minimum.height)
+        .ignoresSafeArea(.container, edges: .top)
+        .containerBackground(.clear, for: .window)
         .disabled(covered)
         .allowsHitTesting(!covered)
         .accessibilityHidden(true, isEnabled: covered)
@@ -207,7 +237,10 @@ struct MainWindow: View {
         .overlay {
             if covered {
                 ScriptQuitWarning(
-                    cancel: { sessions.permissions.showingQuitWarning = false }, quit: sessions.quitWithoutSaving)
+                    cancel: { sessions.permissions.showingQuitWarning = false }, quit: sessions.quitWithoutSaving
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.canvas)
             }
         }
         .task {

@@ -1,0 +1,60 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSCameraUsageDescription" : {
+      "comment" : "System permission prompt, separate from the site decision.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume lets sites you allow use your camera for video calls."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume permite que los sitios que autorices usen la cámara para videollamadas."
+          }
+        }
+      }
+    },
+    "NSLocationUsageDescription" : {
+      "comment" : "System permission prompt, separate from the site decision.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume lets a website use your location only after you allow it in this space."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume permite que un sitio web use tu ubicación solo si lo autorizas en este espacio."
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "System permission prompt, separate from the site decision.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume lets sites you allow use your microphone for calls and recordings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume permite que los sitios que autorices usen el micrófono para llamadas y grabaciones."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

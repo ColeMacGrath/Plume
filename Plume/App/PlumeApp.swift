@@ -25,7 +25,10 @@ struct PlumeApp: App {
                     _ = await PrivateWebKit.launchProbe.capabilities()
                 }
         }
-        .defaultSize(width: 1320, height: 816)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.automatic)
+        .defaultSize(width: Theme.window.width, height: Theme.window.height)
 
         if #available(macOS 27, *) {
             Window("Location Access", id: "location-access") {

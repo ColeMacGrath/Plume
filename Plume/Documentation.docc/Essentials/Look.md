@@ -72,7 +72,13 @@ Tried in step 1.3: open `Lab` and choose "1.3 Smoked glass & start page". The ta
 - **Search field.** With that tint alone, the design’s translucent field still fell to 3.82 in dark and 4.41 in light. Readable tint now gives the field a solid fill. Samples inside the field gave 14.74 in dark and 13.74 in light across all six options and three wallpapers.
 - **Sidebar shortcut.** On SwiftUI regular glass, the faint ⌘T beside New tab fell to 3.92 in dark and 2.99 in light. At 70% and 90% ink, the same backgrounds would give at least 5.13 and 5.06.
 - **Suggestion:** SwiftUI regular glass for the sidebar, with at least 70% ink in dark and 90% in light for muted labels and shortcuts. Lab keeps the original sidebar values for comparison. Try a clear window with Readable tint for the start page. For more separation from the desktop, compare the sidebar and under-window materials.
-- **The owner's choice is open.** It comes before steps 3.1 and 3.4 build them.
+- **Chosen surfaces.** Regular Liquid Glass for the sidebar, with muted ink at 70% or above in dark and 90% in light. Use Readable tint on the start page.
+
+### Native windows and questions
+
+``Theme`` supplies dimensions, colors and typography. The ordinary window starts at 1320 by 816 points when the system has no saved placement. A 760 by 480 minimum leaves room for a 248-point sidebar and the current question. macOS owns the corner shape and traffic lights. The sidebar extends underneath them. Drag the space beside them to move the window.
+
+``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses solid ink and backing even when its controls use glass. The optional edge and shadow settle in 160 ms. The controls do not travel. The address field has a solid fill for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
 
 In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint or Option-Command-T for Reduce Transparency. Each shortcut works when its switch is visible.
 

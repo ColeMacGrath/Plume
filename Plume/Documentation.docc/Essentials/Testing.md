@@ -37,6 +37,12 @@ The guard can't tell a good test from an empty one. The reviewer does.
 
 For ordinary navigation and Instant Back, load offline pages with open and closed shadow roots, a page above the element limit and a simple control page. A detached view cannot show a leave question, so only the control page may proceed. Cancel the simulated request after inspecting the decision.
 
+### Window checks
+
+An offscreen browser window test resizes a simulated document 60 times, verifies the original page stays mounted and checks that a question intercepts hits until dismissal completes. It records the time spent in native layout.
+
+Open Plume Debug with `-uitest-resize` to load a simulated article with 8,000 decorative tiles. Drag the lower-right corner. The visible scroll area should follow the top, trailing and bottom edges. The web document itself extends below the window. Enter and exit full screen and check that the smaller size returns. The attachment includes the gesture and automation overhead. For Spanish, launch Debug with `-AppleLanguages (es) -AppleLocale es_MX -uitest-permission`. Escape must deny the simulated request. The fake page holds its label in a document view so a disabled field style never compounds the browser’s dimming. After a location reset, retry opens a new document and must ask again. Deny that new request before checking the page content.
+
 ### UI tests
 
 - Test the few things the owner would miss at once if they broke: open a site, switch tabs, close a tab, use Command-T, go back.

@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- The page reaches the window edges beside a glass sidebar. Website messages and permission requests show the requesting site on a solid card.
+- Plume now offers English and Spanish, including the permission descriptions shown by macOS.
+
 - Plume checks for drafts inside web components before following a link or using Instant Back. On macOS 26, some closed components can still escape detection.
 
 - Ordinary Release windows now save local history without URL queries or fragments. Plume encrypts history, search text, bookmarks, saved tab addresses and new backups. Keep the original Mac Keychain item to restore them.

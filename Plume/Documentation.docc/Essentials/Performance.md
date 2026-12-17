@@ -120,6 +120,10 @@ An optimized offline harness opened a fresh local database connection, restored 
 
 An optimized SwiftUI window alternated between two loaded WebKit articles 100 times. From selection through layout, a display request and verification that the new view replaced the old one, the median was 9.34 ms, the 95th percentile 9.73 ms and the maximum 9.95 ms. This does not measure physical frame presentation.
 
+### Resizing a document
+
+On 17 December 2026 an optimized arm64 harness loaded the offline shoreline article with 8,000 tiles. Five runs each resized an offscreen browser view 60 times. Median native layout times ranged from 0.87 to 0.97 ms and 95th percentiles from 5.43 to 8.18 ms. The same web view stayed mounted. Displaying the first website question through layout and a blocked hit test took 20.23 to 21.73 ms. These measurements exclude asynchronous drawing by WebKit and frame presentation on the display.
+
 ### Opening a space
 
 An offline test created 100 profile wrappers and found only the selected identifier registered in WebKit. A separate optimized harness on 17 December 2026 timed page creation through the return of the native view, excluding rendering. The first in-memory view took 106 ms. After one warmup pair, ten pairs had medians of 26.3 ms for a fresh session and 26.8 ms for another view in the same session. Reusing a store still incurs view creation cost. Keep creation out of animations.

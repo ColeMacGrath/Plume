@@ -11,20 +11,16 @@ struct DeviceQuestion: View {
 
     var body: some View {
         let request = prompt.request
-        VStack(alignment: .leading, spacing: 10) {
-            Group {
-                switch request.resource {
-                case .camera: Label("Use your camera?", systemImage: "video")
-                case .microphone: Label("Use your microphone?", systemImage: "mic")
-                case .both: Label("Use your camera and microphone?", systemImage: "video")
-                case .location: Label("Use your location?", systemImage: "location")
-                }
+        VStack(alignment: .leading, spacing: Theme.indent) {
+            switch request.resource {
+            case .camera: QuestionHeading(title: "Use your camera?", symbol: "video.fill", site: request.requester)
+            case .microphone:
+                QuestionHeading(title: "Use your microphone?", symbol: "mic.fill", site: request.requester)
+            case .both:
+                QuestionHeading(title: "Use your camera and microphone?", symbol: "video.fill", site: request.requester)
+            case .location:
+                QuestionHeading(title: "Use your location?", symbol: "location.fill", site: request.requester)
             }
-            .font(.headline)
-            Text(request.requester)
-                .font(.body.monospaced().weight(.semibold))
-                .foregroundStyle(Color(nsColor: .labelColor))
-                .textSelection(.enabled)
             if request.embedded {
                 Text("Embedded in \(request.site)")
             }
@@ -38,10 +34,12 @@ struct DeviceQuestion: View {
                         .keyboardShortcut(.cancelAction)
                     Button("Allow") { model.answer(prompt, on: page, allow: true) }
                         .keyboardShortcut("a", modifiers: [.command, .shift])
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glass)
                 }
             }
         }
+        .buttonStyle(.glass)
+        .controlSize(.large)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -6,11 +6,15 @@ struct AddressBar: View {
     @Bindable var model: BrowserModel
     @State private var selection: TextSelection?
     @State private var rejected = false
+    @Environment(\.plumeTheme) private var theme
     @FocusState private var editing: Bool
 
     var body: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 10) {
+        VStack(spacing: 0) {
+            HStack(spacing: Theme.space) {
+                Rectangle().fill(.clear).contentShape(Rectangle())
+                    .gesture(WindowDragGesture())
+                    .accessibilityHidden(true)
                 Button("Back", systemImage: "chevron.backward") { model.perform(.back) }
                     .disabled(!model.navigation.canGoBack)
                     .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
@@ -32,46 +36,55 @@ struct AddressBar: View {
                     .disabled(model.navigation.isLoading || model.navigation.failure != nil)
                     .help("Full-screen video")
                 }
-                HStack(spacing: 8) {
-                    Button("Edit address", systemImage: "magnifyingglass") {
-                        rejected = false
-                        if case .web(let address, _) = model.navigation.location {
-                            model.draft = address.url.absoluteString
-                        } else {
-                            model.draft = ""
-                        }
-                        editing = true
-                        selection = TextSelection(range: model.draft.startIndex..<model.draft.endIndex)
-                    }
-                    .keyboardShortcut("l")
-                    TextField("Search Google or enter an address", text: $model.draft, selection: $selection)
-                        .textFieldStyle(.plain)
-                        .focused($editing)
-                        .accessibilityLabel("Search Google or enter an address")
-                        .accessibilityIdentifier("address")
-                        .onSubmit {
-                            rejected = !model.submit(model.draft)
-                            if !rejected {
-                                model.draft = ""
-                                editing = false
-                            }
-                        }
-                        .onExitCommand {
-                            rejected = false
-                            model.draft = ""
-                            editing = false
-                        }
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(alignment: .bottom) { LoadProgress(status: model.navigation) }
             }
+            .frame(height: Theme.header)
+            .padding(.trailing, Theme.gap)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            HStack(spacing: Theme.gap) {
+                Button("Edit address", systemImage: "magnifyingglass") {
+                    rejected = false
+                    if case .web(let address, _) = model.navigation.location {
+                        model.draft = address.url.absoluteString
+                    } else {
+                        model.draft = ""
+                    }
+                    editing = true
+                    selection = TextSelection(range: model.draft.startIndex..<model.draft.endIndex)
+                }
+                .keyboardShortcut("l")
+                TextField(
+                    "Search Google or enter an address", text: $model.draft, selection: $selection,
+                    prompt: Text("Search or enter address").foregroundStyle(theme.muted)
+                )
+                .textFieldStyle(.plain)
+                .focused($editing)
+                .accessibilityLabel("Search Google or enter an address")
+                .accessibilityIdentifier("address")
+                .onSubmit {
+                    rejected = !model.submit(model.draft)
+                    if !rejected {
+                        model.draft = ""
+                        editing = false
+                    }
+                }
+                .onExitCommand {
+                    rejected = false
+                    model.draft = ""
+                    editing = false
+                }
+            }
+            .padding(.horizontal, Theme.inset)
+            .frame(height: Theme.address)
+            .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
+            .overlay(alignment: .bottom) { LoadProgress(status: model.navigation) }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
 
             if model.phase != .failed {
                 SiteIdentity(location: model.navigation.location)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.gap)
             }
             if model.navigation.video.unavailable {
                 Text("Play a video on this page first.")
@@ -86,8 +99,7 @@ struct AddressBar: View {
                     comment: "A navigation failed or was blocked.")
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
+        .padding(.horizontal, Theme.inset)
     }
 }
 
