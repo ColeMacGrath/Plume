@@ -92,3 +92,5 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - macOS takes pictures too: AppKit saves one of each window, to restore it at the next launch. A private window turns that off, with
   `restorationBehavior(_:)` in SwiftUI or `isRestorable` in AppKit, and a test proves it.
 - A private switch that disappears turns its feature off and tells the owner. It never crashes and never lowers protection silently.
+  Changing fingerprinting protection preserves existing network rules such as HTTPS-only.
+  If a failed policy write leaves the previous protection unverified, the engine must abandon navigation with those preferences.

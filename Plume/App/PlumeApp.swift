@@ -15,6 +15,15 @@ struct PlumeApp: App {
     var body: some Scene {
         WindowGroup {
             MainWindow()
+                .task(priority: .utility) {
+                    do {
+                        // Let the first window render before requesting optional WebKit capabilities.
+                        try await Task.sleep(for: .seconds(1))
+                    } catch {
+                        return
+                    }
+                    _ = await PrivateWebKit.launchProbe.capabilities()
+                }
         }
         .defaultSize(width: 1320, height: 816)
     }

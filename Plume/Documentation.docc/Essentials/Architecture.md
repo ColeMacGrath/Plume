@@ -118,16 +118,25 @@ Tried in step 1.4 in `Lab/Shelf`. Step 3.4 brings it into `StartPage` and adds u
 
 ### Private switches
 
-All in `Plume/Utilities/Engine/PrivateWebKit.swift`, each behind a check that the method exists. These were tried on macOS 27.3 during planning:
+WebKit replaces the whole network policy on each write. Plume keeps existing flags outside its four privacy flags and verifies the full result. With HTTPS-only already set (4), enabling the four gives 453 and turning them off leaves 4.
 
-| Purpose | Object | Method |
+All live in `Plume/Utilities/Engine/PrivateWebKit.swift` behind ``PrivateWebKit``. The bridge enumerates declared methods on each class and its superclasses without running Objective-C's dynamic resolver. It checks the type encoding, including the different `BOOL` encodings on Apple silicon and Intel. A setter validates its getter before changing the value and reports a missing method, incompatible signature, or read-back mismatch in its ``PrivateWebKit/SwitchResult``. If a mismatched policy write changed existing protections, the bridge restores their previous value and checks it again. If restoration fails, ``PrivateWebKit/SwitchResult/restorationFailed(selector:)`` tells the caller to abandon navigation with those preferences. The window defers the request for one second in a cancellable utility task. ``PrivateWebKit/LaunchProbe`` performs one lookup off the main actor and shares the cached result with all windows.
+
+WebKit's open-source `WKWebpagePreferencesPrivate.h`, `WKWebpagePreferences.mm`, and `WKPreferencesPrivate.h` confirm the privacy policy, adaptive dark mode, and per-site opt-out selectors. The appearance detection selectors and reported cases were verified on the macOS 27.3 WebKit runtime.
+
+| Purpose | Object | Methods |
 |---|---|---|
-| Adaptive dark mode | `WKPreferences` | `_setAXCustomColorModeEnabled:` |
-| Turn it off for one site | `WKWebpagePreferences` | `_setForceDisableAXCustomColorMode:` |
-| Notice pages that are already dark, so they stay unchanged | `WKPreferences`, then read it on `WKWebView` | `_setDetectsPredominantPageAppearance:`, `_predominantPageAppearance` |
-| Fingerprinting protection | `WKWebpagePreferences` | `_setNetworkConnectionIntegrityPolicy:` |
+| Adaptive dark mode | `WKPreferences` | `_setAXCustomColorModeEnabled:` / `_axCustomColorModeEnabled` |
+| Turn it off for one site | `WKWebpagePreferences` | `_setForceDisableAXCustomColorMode:` / `_forceDisableAXCustomColorMode` |
+| Detect pages that are already dark | `WKPreferences`, then read on `WKWebView` | `_setDetectsPredominantPageAppearance:` / `_detectsPredominantPageAppearance`, `_predominantPageAppearance` (`0` unknown, `1` light, `2` dark CSS, `3` native dark `color-scheme`) |
+| Fingerprinting and privacy protection | `WKWebpagePreferences` | `_setNetworkConnectionIntegrityPolicy:` / `_networkConnectionIntegrityPolicy` |
 
-The fingerprinting test combined the values 1, 64, 128 and 256. Confirm their meaning in WebKit's source before using them.
+Confirmed `_WKWebsiteNetworkConnectionIntegrityPolicy` bit values in WebKit's source (``PrivateWebKit/NetworkConnectionIntegrityPolicy/plumeDefault`` = `449`):
+- `1 << 0` (`1`): `_WKWebsiteNetworkConnectionIntegrityPolicyEnabled` → `WebCore::AdvancedPrivacyProtections::BaselineProtections`
+- `1 << 6` (`64`): `_WKWebsiteNetworkConnectionIntegrityPolicyEnhancedTelemetry` → `WebCore::AdvancedPrivacyProtections::FingerprintingProtections` (canvas/audio/hardware noise)
+- `1 << 7` (`128`): `_WKWebsiteNetworkConnectionIntegrityPolicyRequestValidation` → `WebCore::AdvancedPrivacyProtections::EnhancedNetworkPrivacy`
+- `1 << 8` (`256`): `_WKWebsiteNetworkConnectionIntegrityPolicySanitizeLookalikeCharacters` → `WebCore::AdvancedPrivacyProtections::LinkDecorationFiltering`
+
 The dark mode switch also darkens pages when the Mac is in light mode, so Plume must turn it on only in dark mode.
 Adaptive dark mode arrived with macOS 27.3. On older systems sites simply keep their colors.
 
