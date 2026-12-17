@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Export ordinary local data while Plume is closed and restore it into an empty installation. Existing tabs migrate in place. Automatic history recording remains off.
+
 - Enlarge a playing video from the address bar and press Escape to return. The site name stays visible.
 
 - Plume explains connection problems, certificate failures and page crashes. It offers safe recovery actions and a reminder to reopen after a detected WebKit update.

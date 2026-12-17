@@ -1,0 +1,165 @@
+import AppKit
+import SwiftUI
+
+/// Runs offline backup operations separately from the browser window lifecycle.
+@main enum PlumeLaunch {
+    /// Opens the browser unless the owner supplied a single offline backup command.
+    static func main() async {
+        let arguments = CommandLine.arguments.dropFirst()
+        guard let option = arguments.first, option == "--export-backup" || option == "--restore-backup" else {
+            #if !DEBUG
+                if UserDefaults.standard.string(forKey: "initialWebsiteProfile") == nil
+                    || UserDefaults.standard.stringArray(forKey: "regularWindowIDs") == nil
+                {
+                    do {
+                        _ = try await BackupCommand.recover(database: LocalStorage())
+                    } catch {
+                        WindowSessions.recoveryFailed = true
+                    }
+                } else {
+                    WindowSessions.registrationPersisted = true
+                }
+            #endif
+            PlumeApp.main()
+            return
+        }
+        do {
+            guard arguments.count == 1, let bundle = Bundle.main.bundleIdentifier,
+                NSRunningApplication.runningApplications(withBundleIdentifier: bundle).allSatisfy({
+                    $0.isEqual(NSRunningApplication.current)
+                })
+            else { throw LocalStorage.Failure.occupied }
+            try await BackupCommand.run(restore: option == "--restore-backup")
+            let message = String(localized: "Backup operation completed.")
+            try FileHandle.standardOutput.write(contentsOf: Data((message + "\n").utf8))
+        } catch {
+            let message = String(
+                localized: "Backup operation failed. Quit Plume and check the backup file and destination.")
+            try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
+            exit(EXIT_FAILURE)
+        }
+    }
+}
+
+/// Handles a fixed local exchange file while the browser is closed.
+nonisolated enum BackupCommand {
+    /// Exports only restorable windows or imports into a fresh installation.
+    ///
+    /// - Parameters:
+    ///   - restore: Whether to initialize an empty installation.
+    ///   - database: An ordinary database or an isolated test store.
+    ///   - directory: The app's support directory or a temporary test directory.
+    ///   - registry: The window preference key, unique in tests.
+    ///   - initial: The profile preference key, unique in tests.
+    /// - Throws: A file, validation or storage error.
+    @concurrent static func run(
+        restore: Bool, database: LocalStorage = LocalStorage(), directory: URL = .applicationSupportDirectory,
+        registry: String = "regularWindowIDs", initial: String = "initialWebsiteProfile"
+    ) async throws {
+        let defaults = UserDefaults.standard
+        let recovered = try await recover(database: database, registry: registry, initial: initial)
+        if restore && recovered { return }
+        let values = defaults.stringArray(forKey: registry) ?? []
+        let file = directory.appending(path: "Plume.backup")
+        if restore {
+            guard defaults.object(forKey: registry) == nil, defaults.object(forKey: initial) == nil else {
+                throw LocalStorage.Failure.occupied
+            }
+            let data = try read(file)
+            let (windows, profile) = try await database.restoreBackup(data)
+            if let id = profile {
+                defaults.set(id.uuidString, forKey: initial)
+            }
+            defaults.set(windows.map(\.uuidString), forKey: registry)
+        } else {
+            let ids = WindowRegistry(values).available
+            let profile = defaults.string(forKey: initial).flatMap(UUID.init(uuidString:))
+            let data = try await database.exportBackup(windows: ids, initial: profile)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try write(data, to: file)
+        }
+    }
+
+    /// Completes a committed import before a new browser launch or offline command.
+    ///
+    /// - Parameters:
+    ///   - database: Ordinary local data.
+    ///   - registry: The window preference key, unique in tests.
+    ///   - initial: The profile preference key, unique in tests.
+    /// - Returns: Whether missing registration was recovered.
+    /// - Throws: A storage error or a conflict with an unrelated profile.
+    @concurrent static func recover(
+        database: LocalStorage, registry: String = "regularWindowIDs", initial: String = "initialWebsiteProfile"
+    ) async throws -> Bool {
+        let defaults = UserDefaults.standard
+        let profile = defaults.string(forKey: initial)
+        let windows = defaults.stringArray(forKey: registry)
+        if profile != nil && windows != nil {
+            try await database.acknowledgeRegistration()
+            return false
+        }
+        guard let saved = try await database.registration() else { return false }
+        guard profile == nil || profile == saved.profile.uuidString else { throw LocalStorage.Failure.occupied }
+        if windows == nil { defaults.set(saved.windows.map(\.uuidString), forKey: registry) }
+        if profile == nil { defaults.set(saved.profile.uuidString, forKey: initial) }
+        return true
+    }
+
+    /// Assigns new WebKit identities so a file cannot choose an existing cookie store.
+    ///
+    /// - Parameter data: The bounded local file.
+    /// - Returns: A snapshot with consistent, freshly generated profile references.
+    /// - Throws: A validation or decoding error.
+    static func freshProfiles(from data: Data) throws -> LocalBackup {
+        guard data.count <= LocalBackup.limit else { throw LocalStorage.Failure.invalid }
+        var backup = try JSONDecoder().decode(LocalBackup.self, from: data)
+        try backup.validate()
+        var mapping: [UUID: UUID] = [:]
+        backup.spaces = backup.spaces.map { space in
+            let id = UUID()
+            mapping[space.id] = id
+            return SpaceDetails(
+                id: id, name: space.name, position: space.position, blockedScripts: space.blockedScripts)
+        }
+        backup.initial = backup.initial.flatMap { mapping[$0] }
+        backup.groups = try backup.groups.map { group in
+            guard let id = mapping[group.space] else { throw LocalStorage.Failure.invalid }
+            return LocalBackup.Group(space: id, collection: group.collection, entries: group.entries)
+        }
+        return backup
+    }
+
+    /// Reads a bounded regular file without accepting a symbolic link.
+    ///
+    /// - Parameter file: The exchange file inside Application Support.
+    /// - Returns: Its untrusted bytes.
+    /// - Throws: A read or validation error.
+    static func read(_ file: URL) throws -> Data {
+        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isSymbolicLink == false, values.isRegularFile == true,
+            let size = values.fileSize, (1...LocalBackup.limit).contains(size)
+        else { throw LocalStorage.Failure.invalid }
+        let handle = try FileHandle(forReadingFrom: file)
+        let data = try handle.read(upToCount: size + 1)
+        try handle.close()
+        guard let data, data.count == size else { throw LocalStorage.Failure.invalid }
+        return data
+    }
+
+    /// Publishes a complete backup without ever replacing an existing one.
+    ///
+    /// - Parameters:
+    ///   - data: Validated contents.
+    ///   - file: The fixed exchange location.
+    /// - Throws: An encoding or file error.
+    static func write(_ data: Data, to file: URL) throws {
+        let staging = file.deletingLastPathComponent().appending(path: UUID().uuidString)
+        try data.write(to: staging, options: .withoutOverwriting)
+        do {
+            try FileManager.default.moveItem(at: staging, to: file)
+        } catch {
+            try FileManager.default.removeItem(at: staging)
+            throw error
+        }
+    }
+}

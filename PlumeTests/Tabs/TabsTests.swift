@@ -355,4 +355,26 @@ import Testing
         #expect(throws: SavedTabs.Failure.invalid) { try SavedTabs.restore(bytes) }
         #expect(throws: SavedTabs.Failure.invalid) { try SavedTabs.restore(Data(count: 16 * 1024 * 1024 + 1)) }
     }
+
+    @Test func `Quit waits for the latest queued save in shared storage`() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appending(path: "Tabs.store")
+        let store = LocalStorage(location: file, initialSpace: UUID())
+        let windows = WindowSessions(key: nil, store: store)
+        let model = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { model.shutdown() }
+        let id = windows.attach(nil, tabs: model)
+        await model.restore(id)
+        for _ in 0..<20 { model.add() }
+        model.togglePin()
+        try #require(model.hasUnsavedChanges)
+        await windows.prepareToQuit()
+        #expect(!model.hasUnsavedChanges)
+        let reopened = LocalStorage(location: file)
+        let saved = try #require(try await reopened.load(id))
+        #expect(saved.tabs.map(\.id) == model.session.tabs.map(\.id))
+        #expect(saved.tabs.last?.pinned == true)
+    }
 }

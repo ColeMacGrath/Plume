@@ -73,3 +73,7 @@ Animation feel, glass over a real wallpaper, trackpad gestures, real sites, and 
 `xctrace`, or approved by the owner. Say which in the step card.
 
 The Debug-only `-uitest-sleep` argument shortens the idle interval to one second. The wake test waits for an asleep row, selects it and verifies the pinned article. Simulated website restoration takes an explicit HTML fixture.
+
+### Local data
+
+Temporary stores exercise the previous tab schema, a new database connection after migration, a queued save during quit and a backup round trip. A search test writes 100,000 synthetic visits, checks hits at both ends and times seven full misses. The median must be less than 50 ms. Backups and deletion tests include synthetic image bytes. Never point these tests at an installed database.

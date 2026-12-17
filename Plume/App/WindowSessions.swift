@@ -2,6 +2,10 @@ import AppKit
 
 /// Coordinates ordinary window identities and waits for local saves before quitting.
 final class WindowSessions: NSObject, NSApplicationDelegate {
+    /// Whether startup could not recover an interrupted import.
+    static var recoveryFailed = false
+    /// Whether both preferences were already present before startup.
+    static var registrationPersisted = false
     private let key: String?
     /// Storage shared by this process's ordinary windows.
     let store: any TabStore
@@ -28,7 +32,16 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                 self.init(key: nil, store: FakeTabStore())
             }
         #else
-            self.init(key: "regularWindowIDs", store: LocalTabStore.shared)
+            if Self.recoveryFailed {
+                let unavailable = LocalStorage(
+                    open: { throw LocalStorage.Failure.invalid },
+                    verifyOwner: { _, _ in throw LocalStorage.Failure.invalid })
+                self.init(key: nil, store: unavailable, initial: SpacesModel(storage: WebKitStorage()))
+                return
+            }
+            let initial = Self.regularSpace(key: "initialWebsiteProfile")
+            let database = LocalStorage(initialSpace: initial.identifier, acknowledge: Self.registrationPersisted)
+            self.init(key: "regularWindowIDs", store: database, initial: initial)
         #endif
     }
 
@@ -37,25 +50,20 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     /// - Parameters:
     ///   - key: The defaults key for window identities, or nil for an ephemeral registry.
     ///   - store: The database associated with these identities.
-    init(key: String?, store: any TabStore) {
+    ///   - initial: The website profile registered with this database.
+    init(key: String?, store: any TabStore, initial: SpacesModel? = nil) {
         #if DEBUG
             space = SpacesModel(storage: WebKitStorage())
         #else
-            space = Self.regularSpace(key: "initialWebsiteProfile")
+            space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
         #endif
         self.key = key
         self.store = store
         super.init()
         guard let key else { return }
-        var seen = Set<UUID>()
-        for value in UserDefaults.standard.stringArray(forKey: key) ?? [] {
-            if value.hasPrefix("-"), let id = UUID(uuidString: String(value.dropFirst())) {
-                pendingDeletion.insert(id)
-            } else if let id = UUID(uuidString: value), seen.insert(id).inserted {
-                available.append(id)
-            }
-        }
-        available.removeAll { pendingDeletion.contains($0) }
+        let registry = WindowRegistry(UserDefaults.standard.stringArray(forKey: key) ?? [])
+        available = registry.available
+        pendingDeletion = registry.pendingDeletion
         for id in pendingDeletion {
             closing[id] = Task { [weak self] in
                 do {
@@ -77,12 +85,12 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
         if let raw = UserDefaults.standard.string(forKey: key), let id = UUID(uuidString: raw),
             let storage = WebKitStorage(identifier: id)
         {
-            return SpacesModel(storage: storage)
+            return SpacesModel(storage: storage, identifier: id)
         }
         let id = UUID()
         guard let storage = WebKitStorage(identifier: id) else { return SpacesModel(storage: WebKitStorage()) }
         UserDefaults.standard.set(id.uuidString, forKey: key)
-        return SpacesModel(storage: storage)
+        return SpacesModel(storage: storage, identifier: id)
     }
 
     private func deleted(_ id: UUID) {
@@ -166,5 +174,28 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
             }
         }
         return .terminateLater
+    }
+}
+
+/// The same ordered set of restorable windows for startup and offline backup.
+nonisolated struct WindowRegistry {
+    /// Unique live windows in their original order.
+    private(set) var available: [UUID] = []
+    /// Windows to discard even if a live entry uses another spelling.
+    private(set) var pendingDeletion = Set<UUID>()
+
+    /// Decodes window identifiers before comparing them with deletion markers.
+    ///
+    /// - Parameter values: Ordinary window preferences.
+    init(_ values: [String]) {
+        var seen = Set<UUID>()
+        for value in values {
+            if value.hasPrefix("-"), let id = UUID(uuidString: String(value.dropFirst())) {
+                pendingDeletion.insert(id)
+            } else if let id = UUID(uuidString: value), seen.insert(id).inserted {
+                available.append(id)
+            }
+        }
+        available.removeAll { pendingDeletion.contains($0) }
     }
 }

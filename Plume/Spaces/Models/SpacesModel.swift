@@ -1,7 +1,10 @@
+import Foundation
 import Observation
 
 /// Owns the website data lifetime of one space or private window.
 @Observable final class SpacesModel {
+    /// The ordinary profile used for local metadata, absent for temporary spaces.
+    let identifier: UUID?
     private let storage: any WebsiteStorage
     /// Whether the space has finished deleting its data.
     private(set) var removed = false
@@ -10,8 +13,11 @@ import Observation
 
     /// Creates a space without opening its website data.
     ///
-    /// - Parameter storage: The isolated store selected by the app.
-    init(storage: any WebsiteStorage) {
+    /// - Parameters:
+    ///   - storage: The isolated store selected by the app.
+    ///   - identifier: The profile identity associated with an ordinary space.
+    init(storage: any WebsiteStorage, identifier: UUID? = nil) {
+        self.identifier = identifier
         self.storage = storage
     }
 

@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// The entry point of the app, which opens its windows.
+/// The SwiftUI application that opens the browser windows.
 ///
 /// Every window is the same ``MainWindow``. The system adds the standard menus, and brings windows back where they were.
-@main
 struct PlumeApp: App {
     @NSApplicationDelegateAdaptor private var sessions: WindowSessions
     #if DEBUG

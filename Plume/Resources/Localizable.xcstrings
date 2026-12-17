@@ -19,6 +19,12 @@
     "Back" : {
       "comment" : "Return to the previous page."
     },
+    "Backup operation completed." : {
+      "comment" : "Terminal confirmation after a successful offline export or restore."
+    },
+    "Backup operation failed. Quit Plume and check the backup file and destination." : {
+      "comment" : "Terminal error for an offline backup command. Keep file paths private."
+    },
     "Block this site’s pop-ups" : {
       "comment" : "Require permission for this website again."
     },

@@ -19,34 +19,10 @@ protocol TabStore: Actor {
     func save(_ session: TabSession, for window: UUID) throws
 }
 
-/// Serializes local reads and writes away from the main actor.
-actor LocalTabStore: TabStore {
-    /// The shared database for ordinary windows.
-    static let shared = LocalTabStore()
-    private var container: ModelContainer?
-    private let temporary: Bool
-    private let location: URL?
+/// The shared local database in its role as a tab store.
+typealias LocalTabStore = LocalStorage
 
-    /// Creates a lazy store.
-    ///
-    /// - Parameters:
-    ///   - temporary: Whether records live only in memory for tests.
-    ///   - location: An isolated on-disk database for relaunch tests.
-    init(temporary: Bool = false, location: URL? = nil) {
-        self.location = location
-        self.temporary = temporary
-    }
-
-    private func context() throws -> ModelContext {
-        if let container { return ModelContext(container) }
-        let config =
-            location.map { ModelConfiguration("Tabs", url: $0, cloudKitDatabase: .none) }
-            ?? ModelConfiguration("Tabs", isStoredInMemoryOnly: temporary, cloudKitDatabase: .none)
-        let database = try ModelContainer(for: TabArchive.self, configurations: config)
-        container = database
-        return ModelContext(database)
-    }
-
+extension LocalStorage: TabStore {
     private func record(_ window: UUID, in context: ModelContext) throws -> TabArchive? {
         var query = FetchDescriptor<TabArchive>(predicate: #Predicate { $0.window == window })
         query.fetchLimit = 2

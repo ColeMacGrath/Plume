@@ -163,6 +163,8 @@ Checked against Apple's pages and the macOS 27.3 SDK on 16 December 2026.
 Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per ordinary Release space. Debug browsing uses an in-memory store. See <doc:SpacesFlow>. Plume's own data (spaces, tabs, history,
 bookmarks, rules) is in SwiftData, written off the main thread. Each flow keeps its records in `Models/Data` and its store in `Models/Services`. Private windows use `WKWebsiteDataStore.nonPersistent()` and write nothing.
 
+``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
+
 ### Pinch and floating video
 
 In Lab's “1.6 Pinch and floating video”, Command-9 opens two tab choices. Command-1 selects the movie and Command-2 selects the notes. The first nonzero change in a magnify gesture selects the route until release or cancellation. An inward pinch at 1× fades the page, opening the overview on release at half progress. Changing tabs cancels the gesture. Later events are ignored until the next gesture begins. Other pinches use WebKit's centered magnification from 1× to 5×. Built-in pinch handling is off to avoid applying a change twice. Horizontal navigation gestures stay enabled.
