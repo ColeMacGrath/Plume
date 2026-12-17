@@ -35,7 +35,7 @@ Use `WKWebView` inside an `NSViewRepresentable`. SwiftUI's `WebView` and `WebPag
 - saved state for sleeping tabs (`interactionState`),
 - the private switches below.
 
-Check this again in step 2.1 against Apple's current pages. If `WebPage` now covers all four, tell the owner before choosing.
+The Xcode 27 SDK supports image export from `WebPage`. It still exposes neither `interactionState` nor the `WKWebView` required by extension tabs for content injection. See <doc:BrowserFlow>.
 
 A web view is expensive. One object owns each one, views only borrow it, and moving it between places never recreates it.
 

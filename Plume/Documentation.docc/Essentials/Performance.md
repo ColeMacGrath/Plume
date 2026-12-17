@@ -73,7 +73,7 @@ servers by themselves before a browser asks. Step 5.1 compares on more than one 
 The pause is over the line for investigating, and twice it was over the limit. `WKWebExtensionController.load(_:)` isn't asynchronous: when WebKit starts the extension's
 background page inside it, the call holds the main thread for 35 to 50 ms. With a new address it returns in 4 to 6 ms and the same work follows right after. A sample shows
 WebKit spending most of it on listing the fonts installed on the Mac, which it does once for every separate group of web processes (`WebProcessPool`). Web views that
-share one group pay once, so steps 2.1 and 5.1 have to check that everything does, and look for the two long pauses again.
+share one group pay once. WebKit manages this automatically. The SDK deprecated `processPool` in macOS 12 because multiple pools no longer have an effect. Check for the two pauses again when extensions join the browser.
 
 The cost of Apple's Enhanced Security was measured on its own: see <doc:xcode-security-settings>.
 
@@ -95,3 +95,15 @@ The cost of Apple's Enhanced Security was measured on its own: see <doc:xcode-se
 On macOS 27.3, five first changes in Release Lab with `-lab-experiment pinch -lab-pinch-replay YES` took 0.29 to 3.38 microseconds each. The first inward change of −0.04 set opacity to 0.909 every time. Cancellation restored 1.0. This measures the handler with a continuous clock on the visible notes page. It excludes event delivery, drawing and the physical display.
 
 The Leaks recording used the same arguments plus `-lab-pinch-release YES` to return to the picker after ten seconds. In a separate run with those options, `heap` counted two web views of the experiment's subclass and one stage before leaving, then zero of each. The `leaks` tool reported zero leaked bytes after leaving.
+
+### One offline page per window
+
+A signed Release run on 16 December 2026 kept one window open while opening 50 more in turn. Each time, keyboard automation waited for the article heading before closing the extra window. The app's physical footprint was 41 MB before the first extra window and 42, 39, 43, 40 and 35 MB after each ten. It settled at 34 MB after closing the original window too. These are samples from `footprint`, excluding WebKit processes.
+
+The system count of ordinary WebContent processes went from zero to one, rose to two during loads and returned to zero after the last close. A separate Debug test overlapped briefly, so the system count cannot attribute every process to this run. The final heap contained no web view, page owner or browser model. Apple's `leaks` reported zero leaked bytes. A separate attempt to record Allocations stalled during automation and supplied no usable allocation history.
+
+### Starting the offline page
+
+On 17 December 2026 a temporary Release probe measured synchronous work on the main actor with a continuous clock. The first open took 53 to 56 ms in three launches. Ten more opens in each process took 26 to 50 ms each. These exceed the 33 ms investigation threshold. In the instrumented breakdown the first configuration, store and web view took 25 ms together and the rest took 29 ms. Subsequent construction took 3 to 11 ms. Most of the time went into starting the load after construction.
+
+These numbers exclude waiting for the article to render. Each repeat used a fresh in-memory store. Creating a page during an animation would risk a hitch. Keep existing views when switching and remeasure when pages share a space's store.

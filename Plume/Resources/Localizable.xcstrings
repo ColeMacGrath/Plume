@@ -1,8 +1,8 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Empty window" : {
-      "comment" : "Read aloud by VoiceOver for a window that has nothing in it."
+    "This page couldn’t open. Press Command-N to try again in a new window." : {
+      "comment" : "Shown when the saved page fails to load."
     }
   },
   "version" : "1.0"

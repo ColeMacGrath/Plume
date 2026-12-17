@@ -72,7 +72,7 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 - `ENABLE_USER_SCRIPT_SANDBOXING`
 - `SWIFT_STRICT_MEMORY_SAFETY`: every unsafe construct has to be marked.
 - `com.apple.security.app-sandbox`: only the minimum capabilities Plume needs. Each step adds only what it uses.
-- `com.apple.security.network.client`: in `Lab` and Plume Debug. The Debug build hosts the WebKit tests and gets this entitlement from `Plume.debug.entitlements`. On macOS 27.3, the WebContent process terminated without it during simulated page loads. Release uses `Plume.entitlements` and needs the grant when it starts loading pages in step 2.1. The two Plume signing files carry the same hardening entitlements.
+- `com.apple.security.network.client` in Lab and both Plume builds. WebContent terminated during simulated loads on macOS 27.3 without it. Previously only Lab and Plume Debug loaded pages. Both Plume builds now host WebKit and share `Plume.entitlements` for hardening. Xcode adds the outgoing permission through `ENABLE_OUTGOING_NETWORK_CONNECTIONS`. The target keeps `ENABLE_APP_SANDBOX` on and incoming connections off. No camera, microphone, files or other resource access was added.
 - `com.apple.security.hardened-process`
 - `com.apple.security.hardened-process.enhanced-security-version-string` to `2`: this also turns on guard objects, which catch the use of freed memory.
 - `com.apple.security.hardened-process.enhanced-security-version` to `2`: the older form of the one above. See <doc:xcode-security-settings#macOS-26.0-to-26.3>.

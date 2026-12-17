@@ -1,17 +1,25 @@
 import SwiftUI
 
-/// The content of a Plume window, empty until the first flow joins it.
+/// The owner of the browser in one window.
 struct MainWindow: View {
+    @State private var browser: BrowserModel
+
+    /// Creates a window with its own browser or a supplied preview.
+    ///
+    /// - Parameter browser: The model to keep for this window's lifetime.
+    init(browser: BrowserModel = BrowserModel(engine: WebKitPage())) {
+        _browser = State(initialValue: browser)
+    }
+
     var body: some View {
-        Color.clear
+        BrowserView(model: browser)
             .frame(minWidth: 480, minHeight: 320)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(
-                Text("Empty window", comment: "Read aloud by VoiceOver for a window that has nothing in it.")
-            )
+            .onDisappear { browser.close() }
     }
 }
 
-#Preview {
-    MainWindow()
-}
+#if DEBUG
+    #Preview {
+        MainWindow(browser: FakePage.preview("Flight feathers"))
+    }
+#endif

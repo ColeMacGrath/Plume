@@ -60,10 +60,8 @@ of each phase, and wise after any work on concurrency.
 
 - The **Debug** build is a separate app, "Plume Debug", with its own bundle identifier, so it has its own sandbox, cookies and history.
   Tests run only there. The **Release** build is the owner's browser.
-- Planned, and it arrives with the first service: with the launch argument `-uitest` the app starts empty, on fakes and temporary storage, with no
-  Keychain, no iCloud and no extensions. That code exists only in Debug. Until then there is nothing to fake, and `freshPlume(in:)` only skips old windows.
-- Tests never open a real website. Pages come from `Fixtures`: `WKWebView.loadSimulatedRequest(_:response:responseData:)` shows a saved page
-  under any address, which is also how to test the address field against spoofing.
+- Browser model tests and previews use a fake page. The browser UI test needs WebKit itself. It loads the built-in offline article in a fresh in-memory store with no extensions, account access or restored windows. Introduce a Debug-only `-uitest` launch mode before adding services that touch persistent browsing data.
+- Tests never open a real website. Additional saved pages come from `Fixtures`. Use `WKWebView.loadSimulatedRequest(_:response:responseData:)` to supply a response under a reserved example address.
 - Never a real account, password, address book or history in a test or a fixture.
 
 ### What tests can't cover

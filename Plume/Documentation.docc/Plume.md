@@ -11,6 +11,9 @@ Read ``Plume`` in this order: <doc:Choices>, <doc:Architecture>, <doc:FolderStru
 
 ## Topics
 
+### Flows
+- <doc:BrowserFlow>
+
 ### What was decided
 - <doc:Choices>
 
