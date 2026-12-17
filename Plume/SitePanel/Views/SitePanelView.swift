@@ -20,6 +20,13 @@ struct SitePanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if page.showingScripts, let site = page.scriptSite, let rules = page.scripts,
+                model.prompt(for: page) == nil, page.panels.question == nil, page.panels.popup == nil
+            {
+                ScriptControls(page: page, rules: rules, site: site)
+                    .padding(.horizontal)
+                    .padding(.bottom, 10)
+            }
             if let site = page.secureSite, model.hasChoices(for: site) || page.camera || page.microphone {
                 HStack {
                     if page.camera { Label("Camera on", systemImage: "video.fill") }

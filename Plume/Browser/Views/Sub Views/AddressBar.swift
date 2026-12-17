@@ -18,6 +18,13 @@ struct AddressBar: View {
                     .disabled(!model.navigation.canGoForward)
                     .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
                 LoadControl(model: model)
+                if model.navigation.scriptSite != nil {
+                    Button("Website JavaScript", systemImage: "slider.horizontal.3") {
+                        model.navigation.showingScripts.toggle()
+                    }
+                    .keyboardShortcut("j", modifiers: [.option, .command])
+                    .help("Website JavaScript")
+                }
                 if case .web = model.navigation.location {
                     Button("Full-screen video", systemImage: "arrow.up.left.and.arrow.down.right") {
                         model.navigation.video.begin()

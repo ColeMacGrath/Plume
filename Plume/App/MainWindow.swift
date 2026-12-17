@@ -25,7 +25,7 @@ struct MainWindow: View {
         #endif
         _tabs = State(
             initialValue: TabsModel(store: sessions.store, delay: delay) {
-                [space = sessions.space, downloads = sessions.downloads] restoration in
+                [space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts] restoration in
                 #if DEBUG
                     if failOnce {
                         failOnce = false
@@ -37,6 +37,7 @@ struct MainWindow: View {
                     }
                 #endif
                 let model = browser ?? Self.makeBrowser(restoration, in: space)
+                model.navigation.scripts = scripts
                 model.navigation.downloads = downloads
                 return model
             })
@@ -44,6 +45,26 @@ struct MainWindow: View {
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
+            if CommandLine.arguments.contains("-uitest-scripts"),
+                let address = AddressInput.destination("birds.example")
+            {
+                let html = """
+                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                    <title>Field notebook</title>
+                    <style>body{font:18px system-ui;margin:12vh auto;padding:2em;max-width:30em}
+                    h1{font:42px Georgia}button{font:inherit;padding:.4em 1em}</style>
+                    <h1>Field notebook</h1><p id="state">Notebook is read-only</p>
+                    <button disabled>Count a bird</button>
+                    <script>
+                    const button = document.querySelector('button');
+                    const label = document.querySelector('p');
+                    label.textContent = 'Ready to count';
+                    button.disabled = false;
+                    button.onclick = () => { label.textContent = 'One bird recorded'; };
+                    </script></html>
+                    """
+                return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
+            }
             if CommandLine.arguments.contains("-uitest-video"),
                 let encoded = ProcessInfo.processInfo.environment["PLUME_TEST_VIDEO"],
                 let clip = Data(base64Encoded: encoded),
@@ -69,6 +90,7 @@ struct MainWindow: View {
     }
 
     var body: some View {
+        let covered = sessions.permissions.showingQuitWarning
         VStack(spacing: 0) {
             if updated {
                 Label("WebKit was updated. Quit and reopen Plume when you’re ready.", systemImage: "arrow.clockwise")
@@ -78,7 +100,7 @@ struct MainWindow: View {
             if tabs.current?.navigation.video.presenting != true { TabsView(model: tabs) }
             if let browser = tabs.current as? BrowserModel {
                 BrowserView(
-                    model: browser, retry: tabs.retrySelected,
+                    model: browser, covered: covered, retry: tabs.retrySelected,
                     openChild: {
                         tabs.openChild($0, from: browser.navigation)
                     }
@@ -95,6 +117,16 @@ struct MainWindow: View {
             }
         }
         .frame(minWidth: 480, minHeight: 320)
+        .disabled(covered)
+        .allowsHitTesting(!covered)
+        .accessibilityHidden(true, isEnabled: covered)
+        .opacity(covered ? 0 : 1)
+        .overlay {
+            if covered {
+                ScriptQuitWarning(
+                    cancel: { sessions.permissions.showingQuitWarning = false }, quit: sessions.quitWithoutSaving)
+            }
+        }
         .task {
             let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
             windowID = id.uuidString

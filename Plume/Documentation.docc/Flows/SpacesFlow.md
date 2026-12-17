@@ -14,7 +14,7 @@ Debug browsing uses one in-memory session. Each private window needs a separate 
 
 ### Local metadata
 
-The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order and exact authorities for script restrictions. A returning profile retains its rules. The script control is a separate step. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
+The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order and exact authorities for script restrictions. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists blocks in the space metadata. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
 
 ### Removing a profile
 

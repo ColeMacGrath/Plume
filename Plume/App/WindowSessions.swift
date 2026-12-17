@@ -13,6 +13,8 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     let space: SpacesModel
     /// Session choices shared only by windows using the initial space.
     let permissions = SitePanelModel()
+    /// Website script restrictions for ordinary tabs, absent on storage failure.
+    let scripts: ScriptPolicy?
     /// Download ownership survives switching or closing the initiating tab.
     let downloads = DownloadsModel()
     private var available: [UUID] = []
@@ -20,6 +22,20 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     private var live: [UUID: TabsModel] = [:]
     private var closing: [UUID: Task<Void, Never>] = [:]
     private var termination: Task<Void, Never>?
+    private var approvedLoss = Set<String>()
+
+    #if DEBUG
+        /// Creates a memory-only registry for a delayed settings write.
+        ///
+        /// - Parameter scripts: Test rules with an injected writer.
+        init(testing scripts: ScriptPolicy) {
+            key = nil
+            store = FakeTabStore()
+            space = SpacesModel(storage: WebKitStorage())
+            self.scripts = scripts
+            super.init()
+        }
+    #endif
 
     /// Creates a registry containing only opaque window identifiers.
     override convenience init() {
@@ -54,8 +70,24 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     init(key: String?, store: any TabStore, initial: SpacesModel? = nil) {
         #if DEBUG
             space = SpacesModel(storage: WebKitStorage())
+            if CommandLine.arguments.contains("-uitest-script-save-failure") {
+                var failOnce = true
+                scripts = ScriptPolicy(write: { _ in
+                    if failOnce {
+                        failOnce = false
+                        throw LocalStorage.Failure.invalid
+                    }
+                })
+            } else {
+                scripts = ScriptPolicy()
+            }
         #else
             space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
+            if let id = space.identifier, let metadata = store as? any SpaceStore {
+                scripts = Self.scriptPolicy(for: id, store: metadata)
+            } else {
+                scripts = nil
+            }
         #endif
         self.key = key
         self.store = store
@@ -75,6 +107,29 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                 self?.closing[id] = nil
             }
         }
+    }
+
+    /// Connects one ordinary profile to its stored script rules.
+    ///
+    /// - Parameters:
+    ///   - id: The space identity assigned to this window group.
+    ///   - store: The local metadata service.
+    /// - Returns: Rules shared by all ordinary pages in the group.
+    static func scriptPolicy(for id: UUID, store: any SpaceStore) -> ScriptPolicy {
+        ScriptPolicy(
+            read: {
+                guard let details = try await store.spaces().first(where: { $0.id == id }) else {
+                    throw LocalStorage.Failure.invalid
+                }
+                return details.blockedScripts
+            },
+            write: { sites in
+                guard var details = try await store.spaces().first(where: { $0.id == id }) else {
+                    throw LocalStorage.Failure.invalid
+                }
+                details.blockedScripts = sites
+                try await store.saveSpace(details)
+            })
     }
 
     /// Reopens the initial profile or generates a fresh one if its identifier is unusable.
@@ -150,7 +205,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Retries interrupted writes and prevents a stale list from opening on the next launch.
+    /// Retries interrupted tab writes and waits for pending site settings.
     func prepareToQuit() async {
         for (id, tabs) in live {
             await tabs.flush()
@@ -160,15 +215,48 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
             }
         }
         await finishClosing()
+        await scripts?.flush()
     }
 
-    /// Delays termination until outstanding tab writes have returned.
+    /// Requests quit again, consenting only to loss of the blocks currently in memory.
+    func quitWithoutSaving() {
+        guard permissions.showingQuitWarning, let scripts else { return }
+        approvedLoss = scripts.unsavedBlocks
+        defer { approvedLoss.removeAll() }
+        NSApplication.shared.terminate(nil)
+    }
+
+    private func confirmTemporaryBlocks() -> Bool {
+        if !live.isEmpty, let window = NSApplication.shared.keyWindow, window.isVisible,
+            !window.isMiniaturized, window.attachedSheet == nil, window.makeFirstResponder(nil)
+        {
+            permissions.showingQuitWarning = true
+            return false
+        }
+        // The user can also quit from the Dock after closing every window.
+        let question = NSAlert()
+        question.messageText = String(localized: "Quit without saving JavaScript blocks?")
+        question.informativeText = String(
+            localized: "Some sites may run JavaScript next time. Cancel to keep the temporary blocks.")
+        question.addButton(withTitle: String(localized: "Cancel"))
+        question.addButton(withTitle: String(localized: "Quit Without Saving"))
+        return question.runModal() == .alertSecondButtonReturn
+    }
+
+    /// Delays termination until outstanding writes finish and asks before losing temporary blocks.
     ///
     /// - Parameter sender: The quitting application.
     /// - Returns: A request to wait for the asynchronous reply.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if termination == nil {
+            let confirmed = approvedLoss
             termination = Task {
+                await scripts?.flush()
+                if let scripts, !scripts.unsavedBlocks.isSubset(of: confirmed), !confirmTemporaryBlocks() {
+                    termination = nil
+                    sender.reply(toApplicationShouldTerminate: false)
+                    return
+                }
                 await self.prepareToQuit()
                 sender.reply(toApplicationShouldTerminate: true)
             }

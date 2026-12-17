@@ -98,6 +98,11 @@ import Testing
 
     @Test func `A burst of updates is sampled and pause stops sampling`() async throws {
         var waiting: CheckedContinuation<Void, Never>?
+        func waitForSample() async throws {
+            let end = ContinuousClock.now + .seconds(2)
+            while waiting == nil && .now < end { await Task.yield() }
+            try #require(waiting != nil)
+        }
         let model = DownloadsModel(
             tick: {
                 await withCheckedContinuation { waiting = $0 }
@@ -109,8 +114,7 @@ import Testing
         let item = try #require(model.items.first)
         defer { waiting?.resume() }
         for index in 1...10000 { transfer.value = Double(index) / 20000 }
-        let end = ContinuousClock.now + .seconds(2)
-        while waiting == nil && .now < end { await Task.yield() }
+        try await waitForSample()
         try #require(item.progress == 0.5)
         await item.pause()
         transfer.value = 0.75
@@ -121,14 +125,14 @@ import Testing
         #expect(transfer.reads == 1)
         #expect(item.progress == 0.5)
         await item.resume()
-        while waiting == nil && .now < end { await Task.yield() }
+        try await waitForSample()
         #expect(transfer.reads == 2)
         #expect(item.progress == 0.75)
         transfer.value = nil
         let second = try #require(waiting)
         waiting = nil
         second.resume()
-        while waiting == nil && .now < end { await Task.yield() }
+        try await waitForSample()
         #expect(transfer.reads == 3)
         #expect(item.progress == nil)
         await item.pause()

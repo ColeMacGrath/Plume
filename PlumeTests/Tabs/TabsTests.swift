@@ -216,14 +216,15 @@ import Testing
         var checks = 0
         page.onCheck = { checks += 1 }
         model.add()
-        let deadline = ContinuousClock.now + .seconds(2)
-        while checks == 0 && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.scheduledChecks == 1)
+        await model.waitForIdleCheck(id)
         #expect(checks == 1)
         #expect(model.scheduledChecks == 0)
         model.select(id)
         page.activity = PageActivity()
         model.add()
-        while !page.closed && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(!page.closed)
+        await model.waitForIdleCheck(id)
         #expect(checks == 2)
         #expect(page.closed)
     }
@@ -313,9 +314,11 @@ import Testing
         defer { model.shutdown() }
         await model.restore(UUID())
         let page = try #require(model.current as? FakeTabPage)
+        let id = try #require(model.session.selection)
         model.add()
-        let deadline = ContinuousClock.now + .seconds(2)
-        while !page.closed && .now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(model.scheduledChecks == 1)
+        await model.waitForIdleCheck(id)
+        #expect(model.scheduledChecks == 0)
         #expect(page.closed)
         #expect(model.session.tabs.first?.state == .asleep)
     }

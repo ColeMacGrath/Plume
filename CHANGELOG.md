@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Ordinary websites can run JavaScript. Change the choice per site and space, then reload when ready. Scripted pages stay awake to protect drafts.
+
 - Export ordinary local data while Plume is closed and restore it into an empty installation. Existing tabs migrate in place. Automatic history recording remains off.
 
 - Enlarge a playing video from the address bar and press Escape to return. The site name stays visible.
@@ -16,7 +18,7 @@ What changed for the person using Plume, newest first.
 
 - Plume requires a Mac with Apple silicon.
 
-- Camera and microphone questions name the requesting site. Reset site permissions clears answers for that site. Website scripts are still off.
+- Camera and microphone questions name the requesting site. Reset site permissions clears answers for that site.
 
 - Ordinary Release tabs share site data in the same space. Sites can keep you signed in after quitting.
 

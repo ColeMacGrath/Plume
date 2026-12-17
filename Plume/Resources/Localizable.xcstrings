@@ -4,6 +4,9 @@
     "Allow" : {
       "comment" : "Grant the requested access for this session."
     },
+    "Allow JavaScript" : {
+      "comment" : "Enable page scripts on the next load in this space."
+    },
     "Allow pop-ups in this tab" : {
       "comment" : "Make the Open tab action available for this origin."
     },
@@ -24,6 +27,9 @@
     },
     "Backup operation failed. Quit Plume and check the backup file and destination." : {
       "comment" : "Terminal error for an offline backup command. Keep file paths private."
+    },
+    "Block JavaScript" : {
+      "comment" : "Disable page scripts on the next load in this space."
     },
     "Block this site’s pop-ups" : {
       "comment" : "Require permission for this website again."
@@ -61,11 +67,20 @@
     "Couldn’t load the page. Check the address or try again." : {
       "comment" : "A navigation failed or was blocked."
     },
+    "Couldn’t save this change. Try again." : {
+      "comment" : "The previous website script rule remains in effect."
+    },
+    "Couldn’t save. This block lasts until you quit." : {
+      "comment" : "Warn that the new script block is temporary."
+    },
     "Dismiss" : {
       "comment" : "Forget a blocked pop-up."
     },
     "Don’t allow" : {
       "comment" : "Deny a site permission request."
+    },
+    "Done" : {
+      "comment" : "Close website script controls."
     },
     "Edit address" : {
       "comment" : "Move focus to the address field."
@@ -84,6 +99,15 @@
     },
     "Full-screen video" : {
       "comment" : "Expand a playing video inside this window."
+    },
+    "JavaScript is allowed in this space." : {
+      "comment" : "Current choice for the site shown above."
+    },
+    "JavaScript is blocked in this space." : {
+      "comment" : "Current choice for the site shown above."
+    },
+    "JavaScript is off. Site settings couldn’t load." : {
+      "comment" : "Fail closed when space metadata is unavailable."
     },
     "Keep awake" : {
       "comment" : "Prevent the selected page from sleeping."
@@ -110,16 +134,16 @@
       "comment" : "Open the offline article in a new tab."
     },
     "New tab requested by" : {
-      "comment" : "The requesting website precedes a separate destination label."
+      "comment" : "The site appears on the next line."
     },
     "Not secure" : {
       "comment" : "WebKit lacks evidence of a fully secure connection."
     },
-    "OK" : {
-      "comment" : "Answer a website question."
-    },
     "Offline article" : {
       "comment" : "The built-in page has no website address."
+    },
+    "OK" : {
+      "comment" : "Answer a website question."
     },
     "Open tab" : {
       "comment" : "Open a checked link in a child tab."
@@ -142,11 +166,23 @@
     "Plume remembers your choice in this space until you quit." : {
       "comment" : "Lifetime of a permission choice."
     },
+    "Quit Without Saving" : {
+      "comment" : "Discard temporary script restrictions and quit."
+    },
+    "Quit without saving JavaScript blocks?" : {
+      "comment" : "Ask before losing temporary site restrictions."
+    },
     "Related tab" : {
       "comment" : "A child tab in the list."
     },
     "Reload" : {
       "comment" : "Load this page again."
+    },
+    "Reload to allow JavaScript. It’s still off on this page." : {
+      "comment" : "The current page remains blocked until reload."
+    },
+    "Reload to block JavaScript. It’s still on for this page." : {
+      "comment" : "The current page still has scripts until reload."
     },
     "Reopen pinned tab" : {
       "comment" : "Open the first closed pin."
@@ -157,6 +193,9 @@
     "Reset site permissions" : {
       "comment" : "Forget choices for this site in this space."
     },
+    "Retry Save" : {
+      "comment" : "Save the temporary restrictions again."
+    },
     "Return to previous page" : {
       "comment" : "Dismiss an unsuccessful navigation."
     },
@@ -166,8 +205,14 @@
     "Share selected files with %@?" : {
       "comment" : "The placeholder names the receiving website."
     },
+    "Some sites may run JavaScript next time. Cancel to keep the temporary blocks." : {
+      "comment" : "Describe the consequence of quitting after a write failed."
+    },
     "Stay" : {
       "comment" : "Cancel the navigation."
+    },
+    "Site list full. This block lasts until you quit. Remove a saved block to make room." : {
+      "comment" : "Tell the user why a new site restriction is temporary."
     },
     "Stop" : {
       "comment" : "Stop loading the current page."
@@ -220,13 +265,16 @@
     "WebKit was updated. Quit and reopen Plume when you’re ready." : {
       "comment" : "Notice when the installed browser engine changes."
     },
+    "Website JavaScript" : {
+      "comment" : "Open script controls for the displayed site."
+    },
     "Website message" : {
       "comment" : "The text below comes from a website."
     },
-    "Your other tabs are still open. Reload this page when you’re ready." : {
+    "You’re offline." : {
       "comment" : "Explanation on a browser recovery page."
     },
-    "You’re offline." : {
+    "Your other tabs are still open. Reload this page when you’re ready." : {
       "comment" : "Explanation on a browser recovery page."
     }
   },

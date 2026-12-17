@@ -18,13 +18,13 @@ Option-Command-Left and Option-Command-Right move through history. WebKit also h
 
 ``PagePanels`` keeps one new tab offer at a time. Allow pop-ups in this tab enables Open tab for the requesting site in this live tab. Each opening needs a separate click. Block this site’s pop-ups withdraws that choice. The new page starts at the checked HTTPS destination with ordinary browser controls.
 
-Website messages show the committed site separately from the plain text. Shift-Command-O acknowledges a message or submits a reply. Escape declines a question. The browser declines additional messages during a question and for five seconds afterward. Website JavaScript and uploads remain disabled.
+Website messages show the committed site separately from the plain text. Shift-Command-O acknowledges a message or submits a reply. Escape declines a question. The browser declines additional messages during a question and for five seconds afterward. Uploads remain disabled. Ordinary HTTPS sites can run JavaScript subject to the space’s site rules. See <doc:SitePanelFlow>.
 
 Before navigating away from a website outside a form submission, the browser checks for common editable controls or frames in an isolated world. It never reads their values. Even an untouched form may trigger a warning. Escape stays and Shift-Command-L leaves. This check cannot detect every custom editor or protect against closing a tab or window.
 
 ### Ownership
 
-Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each live tab. The app supplies the space that owns the page’s website data. The window supplies native device controls below the address. See <doc:TabsFlow>, <doc:SpacesFlow> and <doc:SitePanelFlow>. The model starts with no web view. When SwiftUI asks ``PageView`` for a native view, ``WebKitPage`` creates one. Later requests borrow the same view. Closing or sleeping a tab stops loading and removes the engine's reference to the view. Callbacks check which view sent them so a late result cannot replace a new page.
+Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each live tab. The app supplies the space that owns the page’s website data. The window supplies native device controls below the address. See <doc:TabsFlow>, <doc:SpacesFlow> and <doc:SitePanelFlow>. The model starts with no web view. When SwiftUI asks ``PageView`` for a native view, ``WebKitPage`` creates one. Later requests borrow the same view. When the browser asks about unsaved JavaScript blocks at quit, it hides the native page and removes it from keyboard and accessibility navigation. Cancelling reveals the same page. Closing or sleeping a tab stops loading and removes the engine's reference to the view. Callbacks check which view sent them so a late result cannot replace a new page.
 
 ### Display
 

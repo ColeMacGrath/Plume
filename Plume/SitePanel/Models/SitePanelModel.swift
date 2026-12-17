@@ -13,6 +13,19 @@ import Observation
     }
 
     private let pages = NSHashTable<PageNavigation>.weakObjects()
+    /// Whether the quit warning covers the space's browser controls.
+    ///
+    /// Cancel unanswered prompts and stop capture before hiding the indicators.
+    var showingQuitWarning = false {
+        didSet {
+            guard showingQuitWarning, !oldValue else { return }
+            for page in pages.allObjects where page.devices === self {
+                cancel(page)
+                page.dismissPanels()
+                page.revoke()
+            }
+        }
+    }
     private var choices: [DeviceRequest: Bool] = [:]
     /// Answered devices in decision order, grouped by top-level site.
     private(set) var history: [String: [DeviceRequest]] = [:]
@@ -59,7 +72,9 @@ import Observation
     }
 
     func request(_ request: DeviceRequest, on page: PageNavigation, reply: @escaping (Bool) -> Void) {
-        guard page.devices === self, page.secureSite == request.site, page.canAnswer(), question == nil else {
+        guard !showingQuitWarning, page.devices === self, page.secureSite == request.site, page.canAnswer(),
+            question == nil
+        else {
             reply(false)
             return
         }
@@ -88,7 +103,7 @@ import Observation
     ///   - allow: Whether to grant access until quit or revocation.
     func answer(_ request: DeviceRequest, on page: PageNavigation, allow: Bool) {
         guard presenting === page, question == request else { return }
-        guard page.devices === self, page.secureSite == request.site, page.canAnswer() else {
+        guard !showingQuitWarning, page.devices === self, page.secureSite == request.site, page.canAnswer() else {
             cancel(page)
             return
         }

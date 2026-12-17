@@ -183,6 +183,13 @@ import Observation
         /// The number of scheduled sleep checks visible to tests.
         var scheduledChecks: Int { timers.count }
 
+        /// Waits for the current idle check without starting another one.
+        ///
+        /// - Parameter id: The background tab under test.
+        func waitForIdleCheck(_ id: UUID) async {
+            await timers[id]?.value
+        }
+
         /// Creates a tab control preview without opening a page or database.
         ///
         /// - Parameters:

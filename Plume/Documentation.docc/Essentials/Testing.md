@@ -31,7 +31,7 @@ The guard can't tell a good test from an empty one. The reviewer does.
 - Use `@Test(arguments:)` for the same check over many inputs, such as hostile addresses and file names.
 - Every attack named in a step's **Security** line becomes a test.
 - When fixing a bug, write the test first and watch it fail.
-- Tests run at the same time: no shared state, no fixed waits. Wait for the event, not for a second.
+- Tests run at the same time: no shared state, no fixed waits. Wait for the event. Give each independent action its own deadline so earlier actions cannot consume its time under a sanitizer.
 - The copy Xcode runs unit tests in has two extra sandbox exceptions that Xcode adds itself: it can read the whole disk and talk to the test system.
   So a unit test can prove that Plume can't *write* outside its container, not that it can't *read* there. A normal build has neither exception.
 
@@ -62,6 +62,7 @@ of each phase, and wise after any work on concurrency.
 - The **Debug** build is a separate app, "Plume Debug", with its own bundle identifier, so it has its own sandbox, cookies and history. Debug browsing uses memory. Profile tests use fresh random identifiers and synthetic cookies in this sandbox. They remove only their own stores.
   Tests run only there. The **Release** build is the owner's browser.
 - Browser model tests and previews use a fake page. The keyboard navigation test selects a Debug-only fake with `-uitest-navigation` and checks the displayed site and reload count. The failure test uses `-uitest-page-failure` to fail once, verify that progress disappears and require a successful retry of the article in the same window. Add `-uitest-offline`, `-uitest-unreachable`, `-uitest-certificate` or `-uitest-terminated` for a specific recovery screen. Use `-uitest-webkit-update` to display the relaunch notice. The video test passes a silent, generated three-second clip from the UI bundle to a Debug simulated response. It starts playback, checks the window expands and exits by click and Escape. The article test uses WebKit itself. It loads the built-in offline article in a fresh in-memory store with no extensions, account access or restored windows. Debug windows use an in-memory tab store unless the relaunch test supplies a unique temporary database identifier with `-uitest-session`. The database tests use synthetic tabs and a temporary directory or an in-memory container. The tab UI test closes and reopens a pin, adds a tab and switches back through the list.
+- The Debug argument `-uitest-scripts` loads an offline counter at a simulated HTTPS address. It exposes the script setting without granting device permissions. Test the site choice, reload and confirm the counter changes. Ordinary and blocked website forms also run in isolated WebKit tests. Add `-uitest-script-save-failure` to fail the first change and verify the temporary block, quit warning and retry. A delayed writer checks that reload and quit wait for site settings. A simulated history decision checks recovery after a settings read fails. Simulated loads skip the response callback on the tested WebKit build, so the redirect test supplies a second site's synthetic response directly to the engine’s response policy.
 - The Debug argument `-uitest-panels` loads an offline form after the local article and presents a synthetic website alert. The test edits a field, cancels an address change and then confirms the second attempt through the navigation delegate.
 - Download tests use a fake transport, temporary local files and a replacement for Preview. They verify macOS quarantine on disk without opening a document.
 - Tests never open a real website. Additional saved pages come from `Fixtures`. Use `WKWebView.loadSimulatedRequest(_:response:responseData:)` to supply a response under a reserved example address.
@@ -72,7 +73,7 @@ of each phase, and wise after any work on concurrency.
 Animation feel, glass over a real wallpaper, trackpad gestures, real sites, and battery use. Those are checked by hand, measured with
 `xctrace`, or approved by the owner. Say which in the step card.
 
-The Debug-only `-uitest-sleep` argument shortens the idle interval to one second. The wake test waits for an asleep row, selects it and verifies the pinned article. Simulated website restoration takes an explicit HTML fixture.
+The Debug-only `-uitest-sleep` argument shortens the idle interval to one second. The wake test waits for an asleep row, selects it and verifies the pinned article. The idle unit test waits for the scheduled task with ``TabsModel/waitForIdleCheck(_:)`` before counting checks. Simulated website restoration takes an explicit HTML fixture.
 
 ### Local data
 

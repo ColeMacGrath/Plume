@@ -51,11 +51,13 @@ import WebKit
         }
         #expect(results == [false])
         try #require(view.loadHTMLString("<title>Unexpected</title>", baseURL: nil) != nil)
-        while view.isLoading && .now < deadline {
+        let rejectionDeadline = ContinuousClock.now + .seconds(3)
+        while view.isLoading && .now < rejectionDeadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(!view.isLoading)
         #expect(view.title != "Unexpected")
+        #expect(results == [false])
     }
 
     @Test func `A lost process fails only its own page and stale callbacks are ignored`() throws {

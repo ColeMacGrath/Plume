@@ -5,7 +5,7 @@ A personal macOS browser: the system's WebKit engine inside a fully native app.
 Plume uses the same engine as Safari, so its security patches arrive with macOS updates. Everything around the website is SwiftUI and AppKit.
 
 **This is a personal project.** It is built for one person, in the open. It comes without support, releases or promises, and it isn't on the App Store.
-Press Command-T for a new tab with a local article and Command-9 to choose a tab. Release restores the selected tab when you reopen Plume. Sites can remember you across launches in Release. Debug keeps tabs and website data in memory during ordinary browsing. Press Command-L to enter a web address or search Google. Browsing is limited to HTTPS and page scripts are off, so some sites won’t work.
+Press Command-T for a new tab with a local article and Command-9 to choose a tab. Release restores the selected tab when you reopen Plume. Sites can remember you across launches in Release. Debug keeps tabs and website data in memory during ordinary browsing. Press Command-L to enter a web address or search Google. Browsing is limited to HTTPS. Ordinary websites can run JavaScript. Press Option-Command-J for site controls, Shift-Command-J to change the setting, then Command-R to reload.
 
 ## What it needs
 

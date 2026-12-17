@@ -52,6 +52,28 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
+    /// Ordinary script rules installed by the app before opening a page.
+    var scripts: ScriptPolicy?
+    /// Whether the site controls are expanded.
+    var showingScripts = false
+    /// Whether the committed document loaded with content scripts enabled.
+    var runningScripts = false
+    #if DEBUG
+        /// Allows site controls on a simulated offline response without granting device trust.
+        var simulatedScripts = false
+    #endif
+
+    /// The committed authority eligible for an ordinary script setting.
+    var scriptSite: String? {
+        guard scripts != nil, !isLoading, failure == nil, !video.presenting else { return nil }
+        #if DEBUG
+            if simulatedScripts, case .web(let address, _) = location {
+                return DeviceRequest.authority(address)
+            }
+        #endif
+        return secureSite
+    }
+
     /// The ordinary space that accepts user-initiated downloads.
     @ObservationIgnored weak var downloads: (any TransferReceiver)?
     /// A file picker supplied only when sandbox access is enabled.
@@ -183,6 +205,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
         canAnswer = { false }
         camera = false
         microphone = false
+        showingScripts = false
+        runningScripts = false
         location = .empty
         canGoBack = false
         canGoForward = false

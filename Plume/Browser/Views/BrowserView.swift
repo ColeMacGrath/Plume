@@ -4,6 +4,8 @@ import SwiftUI
 struct BrowserView<Panel: View>: View {
     /// The page and its loading state.
     let model: BrowserModel
+    /// Whether an application decision covers the browser.
+    var covered = false
     /// The window action that replaces a failed page, absent in previews.
     var retry: (() -> Void)? = nil
 
@@ -38,7 +40,7 @@ struct BrowserView<Panel: View>: View {
                 PagePanel(page: model.navigation, open: openChild)
             }
             Divider()
-            PageView(model: model)
+            PageView(model: model, covered: covered)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .opacity(visible ? 1 : 0)
                 .allowsHitTesting(visible)

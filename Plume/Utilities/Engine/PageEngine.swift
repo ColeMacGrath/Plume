@@ -32,6 +32,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     let status = PageNavigation()
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
+    private var pendingScripts = false
+    private var missingScriptRules = false
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
     private var exitControl: NSButton?
@@ -122,7 +124,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         view.uiDelegate = self
         status.canAnswer = { [weak self, weak view] in
             guard let self, let view, view === page, let content = NSApplication.shared.keyWindow?.contentView,
-                view.isDescendant(of: content),
+                !view.isHiddenOrHasHiddenAncestor, view.isDescendant(of: content),
                 !provisional, status.failure == nil, self.report != nil, view.serverTrust != nil,
                 view.hasOnlySecureContent,
                 let url = view.url, let address = WebAddress(url), url.scheme?.lowercased() == "https"
@@ -144,7 +146,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 if let simulated {
                     active = view.loadSimulatedRequest(URLRequest(url: address.url), responseHTML: simulated)
                 } else {
-                    if let interaction = restoration?.interaction { view.interactionState = interaction }
+                    if status.scripts == nil, let interaction = restoration?.interaction {
+                        view.interactionState = interaction
+                    }
                     if !view.isLoading {
                         if view.backForwardList.currentItem?.url == address.url {
                             active = view.reload()
@@ -154,7 +158,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 }
             }
         } else {
-            if let interaction = restoration?.interaction {
+            if status.scripts == nil, let interaction = restoration?.interaction {
                 view.interactionState = interaction
             }
             if !view.isLoading { active = start(view, Self.document) }
@@ -175,9 +179,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
-        guard let page, hasDisplayedPage, report != nil, !page.isLoading, !status.isLoading,
+        guard let page, !status.runningScripts, hasDisplayedPage, report != nil, !page.isLoading, !status.isLoading,
             !status.failed, let url = page.url
         else { return nil }
+        let checkedDocument = documentID
         let location = status.location
         let address: WebAddress?
         switch location {
@@ -237,11 +242,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         let activity = PageActivity(
             playing: playback != .none && playback != .paused,
             camera: page.cameraCaptureState != .none, microphone: page.microphoneCaptureState != .none)
-        guard !Task.isCancelled, !activity.mustStayAwake, page === self.page,
+        guard checkedDocument == documentID, !status.runningScripts, !Task.isCancelled, !activity.mustStayAwake,
+            page === self.page,
             report != nil, page.url == url, status.location == location, !page.isLoading, !status.isLoading,
             !status.failed
         else { return nil }
-        return PageRestoration(address: address, offset: point, interaction: page.interactionState, picture: picture)
+        return PageRestoration(
+            address: address, offset: point, interaction: status.scripts == nil ? page.interactionState : nil,
+            picture: picture)
     }
 
     func close() {
@@ -288,6 +296,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         case .forward:
             request = page.goForward()
         case .reload:
+            #if DEBUG
+                if let simulated, let url = page.url {
+                    request = page.loadSimulatedRequest(URLRequest(url: url), responseHTML: simulated)
+                    break
+                }
+            #endif
             request = page.reload()
         case .stop:
             page.stopLoading()
@@ -297,6 +311,53 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         // A history move within one document can return a navigation without starting a load.
         // Only didStartProvisionalNavigation opens the progress and commit tracking interval.
         status.failed = request == nil
+    }
+
+    func webView(
+        _ webView: WKWebView, shouldGoTo item: WKBackForwardListItem, willUseInstantBack: Bool
+    ) async -> Bool {
+        guard webView === page, report != nil,
+            NavigationPolicy.allows(item.url, mainFrame: true, allowsLocal: true)
+        else { return false }
+        guard willUseInstantBack else { return true }
+        let sourceDocument = documentID
+        await status.scripts?.flush()
+        guard webView === page, report != nil, sourceDocument == documentID else { return false }
+        if hasDisplayedPage, case .web(let current, _) = status.location {
+            let document = documentID
+            guard !provisional, await mayLeave(webView, address: current, document: document),
+                webView === page, report != nil, !provisional, documentID == document
+            else { return false }
+        }
+        permitsLocalResponse = item.url.absoluteString == "about:blank"
+        missingScriptRules = false
+        guard let rules = status.scripts, let address = WebAddress(item.url) else {
+            pendingScripts = false
+            return true
+        }
+        // WebKit may resume a suspended page without consulting the action delegate.
+        guard rules.canResume(DeviceRequest.authority(address)) else {
+            status.failed = true
+            return false
+        }
+        pendingScripts = rules.allows(DeviceRequest.authority(address))
+        return true
+    }
+
+    func webView(
+        _ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences
+    ) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        let decision = await self.webView(webView, decidePolicyFor: action)
+        guard decision == .allow, action.targetFrame?.isMainFrame == true else { return (decision, preferences) }
+        let sourceDocument = documentID
+        if action.request.url?.scheme?.lowercased() == "https" {
+            await status.scripts?.prepare()
+        }
+        guard webView === page, report != nil, documentID == sourceDocument else { return (.cancel, preferences) }
+        missingScriptRules = status.scripts?.ready == false
+        pendingScripts = ScriptPolicy.allows(action.request.url, using: status.scripts)
+        preferences.allowsContentJavaScript = pendingScripts
+        return (.allow, preferences)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
@@ -343,12 +404,29 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async
         -> WKNavigationResponsePolicy
     {
-        guard webView === page, report != nil,
-            NavigationPolicy.allows(
-                response.response.url, mainFrame: response.isForMainFrame, allowsLocal: permitsLocalResponse)
+        let sourceDocument = documentID
+        if response.isForMainFrame { await status.scripts?.flush() }
+        guard webView === page, report != nil, documentID == sourceDocument else { return .cancel }
+        return responsePolicy(response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType)
+    }
+
+    /// Checks the final address against the policy sent to WebKit for this load.
+    ///
+    /// - Parameters:
+    ///   - response: The final response after any redirects.
+    ///   - main: Whether the response replaces the main document.
+    ///   - displayable: Whether WebKit can display this content.
+    /// - Returns: The action WebKit should take before committing the response.
+    func responsePolicy(_ response: URLResponse, main: Bool, displayable: Bool) -> WKNavigationResponsePolicy {
+        guard NavigationPolicy.allows(response.url, mainFrame: main, allowsLocal: permitsLocalResponse)
         else { return .cancel }
+        if main, !ScriptPolicy.accepts(response.url, using: status.scripts, enabled: pendingScripts) {
+            // Response policy cannot replace preferences. Never replay a redirect as a new request.
+            status.failed = true
+            return .cancel
+        }
         return TransferPolicy.route(
-            response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType,
+            response, main: main, displayable: displayable,
             click: status.downloads == nil ? nil : clickedResource)
     }
 
@@ -400,7 +478,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard webView === page, navigation === active, report != nil else { return }
         provisional = false
         clickedResource = nil
+        status.runningScripts = pendingScripts
+        status.showingScripts = false
+        #if DEBUG
+            status.simulatedScripts = simulated != nil && CommandLine.arguments.contains("-uitest-scripts")
+        #endif
         status.location = .committed(webView.url, trusted: false, encrypted: false)
+        if case .web(let address, _) = status.location, let rules = status.scripts {
+            let site = DeviceRequest.authority(address)
+            status.showingScripts = rules.unsavedBlocks.contains(site) || rules.failedSite == site
+        }
+        if missingScriptRules, case .web(let address, _) = status.location {
+            status.scripts?.recordUnavailable(DeviceRequest.authority(address))
+        }
         guard status.location != .empty, status.location != .local || permitsLocalResponse else {
             fail(webView)
             return
