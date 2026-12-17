@@ -5,6 +5,8 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     private let key: String?
     /// Storage shared by this process's ordinary windows.
     let store: any TabStore
+    /// The initial space for ordinary windows in this process.
+    let space: SpacesModel
     private var available: [UUID] = []
     private var pendingDeletion = Set<UUID>()
     private var live: [UUID: TabsModel] = [:]
@@ -32,6 +34,11 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     ///   - key: The defaults key for window identities, or nil for an ephemeral registry.
     ///   - store: The database associated with these identities.
     init(key: String?, store: any TabStore) {
+        #if DEBUG
+            space = SpacesModel(storage: WebKitStorage())
+        #else
+            space = Self.regularSpace(key: "initialWebsiteProfile")
+        #endif
         self.key = key
         self.store = store
         super.init()
@@ -56,6 +63,22 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                 self?.closing[id] = nil
             }
         }
+    }
+
+    /// Reopens the initial profile or generates a fresh one if its identifier is unusable.
+    ///
+    /// - Parameter key: The app preference holding the opaque profile identifier.
+    /// - Returns: An unopened space. Invalid generated identifiers fall back to memory only.
+    static func regularSpace(key: String) -> SpacesModel {
+        if let raw = UserDefaults.standard.string(forKey: key), let id = UUID(uuidString: raw),
+            let storage = WebKitStorage(identifier: id)
+        {
+            return SpacesModel(storage: storage)
+        }
+        let id = UUID()
+        guard let storage = WebKitStorage(identifier: id) else { return SpacesModel(storage: WebKitStorage()) }
+        UserDefaults.standard.set(id.uuidString, forKey: key)
+        return SpacesModel(storage: storage)
     }
 
     private func deleted(_ id: UUID) {

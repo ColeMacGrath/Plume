@@ -22,24 +22,24 @@ struct MainWindow: View {
             let delay: Duration = .seconds(300)
         #endif
         _tabs = State(
-            initialValue: TabsModel(store: sessions.store, delay: delay) { restoration in
+            initialValue: TabsModel(store: sessions.store, delay: delay) { [space = sessions.space] restoration in
                 #if DEBUG
                     if failOnce {
                         failOnce = false
                         return FakePage.preview(phase: .failed)
                     }
                 #endif
-                return browser ?? Self.makeBrowser(restoration)
+                return browser ?? Self.makeBrowser(restoration, in: space)
             })
     }
 
-    private static func makeBrowser(_ restoration: PageRestoration) -> BrowserModel {
+    private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
             if CommandLine.arguments.contains("-uitest-navigation") {
                 return FakePage.preview("Offline navigation")
             }
         #endif
-        return BrowserModel(engine: WebKitPage(restoration: restoration), restoration: restoration)
+        return BrowserModel(engine: space.page(restoring: restoration), restoration: restoration)
     }
 
     var body: some View {

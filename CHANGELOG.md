@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Ordinary Release tabs share site data in the same space. Sites can keep you signed in after quitting.
+
 - Create tabs with Command-T and choose one with Command-9. Pin a tab to keep its destination after closing it.
 - Unused pages can sleep after five minutes. Choose Keep awake to keep a page live. Release remembers ordinary tabs when you quit.
 

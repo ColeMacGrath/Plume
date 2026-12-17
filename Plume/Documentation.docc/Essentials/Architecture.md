@@ -160,7 +160,7 @@ Checked against Apple's pages and the macOS 27.3 SDK on 16 December 2026.
 
 ### Data
 
-Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per space. Plume's own data (spaces, tabs, history,
+Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per ordinary Release space. Debug browsing uses an in-memory store. See <doc:SpacesFlow>. Plume's own data (spaces, tabs, history,
 bookmarks, rules) is in SwiftData, written off the main thread. Each flow keeps its records in `Models/Data` and its store in `Models/Services`. Private windows use `WKWebsiteDataStore.nonPersistent()` and write nothing.
 
 ### Pinch and floating video

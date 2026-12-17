@@ -97,7 +97,7 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 
 ### Tab data
 
-Only ordinary tabs can save destinations, including paths, queries and fragments. These can be sensitive. The local SwiftData store has cloud sync disabled. The scene and defaults hold only window identifiers. A minus sign marks an identifier awaiting deletion so a failed write can be retried at launch. Closing a tab removes its entry unless pinned. Removing an entry is a logical deletion and does not guarantee secure erasure of database pages.
+Only ordinary tabs can save destinations, including paths, queries and fragments. These can be sensitive. The local SwiftData store has cloud sync disabled. The scene holds a window identifier. Defaults also hold the initial Release website profile identifier. A minus sign marks an identifier awaiting deletion so a failed write can be retried at launch. Closing a tab removes its entry unless pinned. Removing an entry is a logical deletion and does not guarantee secure erasure of database pages.
 
 WebKit interaction state may contain form data. It stays in memory along with any temporary picture. The sleep check asks an isolated script only whether editing may be possible. On macOS 27 the script can detect closed shadow roots. It stops at the host and reads no field values. A separate script reads only finite, bounded scroll coordinates and restores them in the same tab on an exact URL match. Private sessions have no tab store and skip snapshots. See <doc:TabsFlow>.
 
@@ -113,7 +113,7 @@ Plume currently declines external app requests and pop-ups. It allows HTTPS navi
 
 ``WebKitPage`` makes a fresh configuration on demand. On macOS its choices are:
 
-- Each page has its own nonpersistent store. The default user content controller has no scripts, rules or message handlers. There is no extension controller or custom scheme handler.
+- Ordinary Release pages share cookies, caches and other stored data within their space. Sites may recognize you after quitting. Each private session has a distinct in-memory store. Debug browsing also uses memory. See <doc:SpacesFlow>. The default user content controller has no scripts, rules or message handlers. There is no extension controller or custom scheme handler.
 - Fraud warnings, automatic HTTPS upgrades for known hosts and the system Screen Time blocking view stay enabled. App-bound domains are off because this is a browser. The navigation delegate restricts the offline document more tightly.
 - Page JavaScript and automatic popup windows are off. The offline document needs neither. Inspection stays off. The remaining preferences use WebKit's defaults for rendering and accessibility.
 - All media requires a gesture. AirPlay is off for all pages. Inline playback, Picture in Picture, selection granularity, data detectors and viewport scaling switches are unavailable on macOS.

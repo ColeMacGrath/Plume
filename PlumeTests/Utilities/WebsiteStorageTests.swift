@@ -1,0 +1,144 @@
+import Foundation
+import Testing
+import WebKit
+@testable import Plume
+
+/// Verifies real profile boundaries with synthetic cookies and no website requests.
+@MainActor struct WebsiteStorageTests {
+    private func cookie() throws -> HTTPCookie {
+        try #require(
+            HTTPCookie(properties: [
+                .domain: "example.com", .path: "/", .name: "sample", .value: "offline",
+                .expires: Date(timeIntervalSinceNow: 3600), .secure: "TRUE",
+            ]))
+    }
+
+    private func data(_ space: SpacesModel) throws -> WKWebsiteDataStore {
+        let engine = space.page(restoring: PageRestoration(address: nil))
+        defer { engine.close() }
+        let view = try #require(engine.open { _ in } as? WKWebView)
+        return view.configuration.websiteDataStore
+    }
+
+    @Test func `Zero cannot select a WebKit profile`() throws {
+        let zero = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
+        #expect(WebKitStorage(identifier: zero) == nil)
+    }
+
+    @Test func `Ordinary launch repairs invalid preferences and opens only the selected profile`() async throws {
+        let defaults = UserDefaults.standard
+        let key = UUID().uuidString
+        defer { defaults.removeObject(forKey: key) }
+        defaults.set("00000000-0000-0000-0000-000000000000", forKey: key)
+        _ = WindowSessions.regularSpace(key: key)
+        let raw = try #require(defaults.string(forKey: key))
+        let id = try #require(UUID(uuidString: raw))
+        try #require(WebKitStorage(identifier: id) != nil)
+        let selected = WindowSessions.regularSpace(key: key)
+        let unused = (0..<99).map { _ in UUID() }
+        let others = unused.compactMap { WebKitStorage(identifier: $0) }
+        defer { withExtendedLifetime(others) {} }
+        #expect(others.count == 99)
+        #expect(!((await WKWebsiteDataStore.allDataStoreIdentifiers).contains(id)))
+        try await withCleanup([id]) {
+            #expect(try data(selected).identifier == id)
+            let opened = await WKWebsiteDataStore.allDataStoreIdentifiers
+            #expect(opened.contains(id))
+            #expect(Set(unused).isDisjoint(with: opened))
+            try await selected.remove()
+        }
+    }
+
+    private func withCleanup(_ ids: [UUID], run: () async throws -> Void) async throws {
+        do {
+            try await run()
+        } catch {
+            let remaining = await WKWebsiteDataStore.allDataStoreIdentifiers
+            for id in ids where remaining.contains(id) {
+                do {
+                    try await WebKitStorage(identifier: id)?.remove()
+                } catch {
+                    Issue.record("Could not remove a synthetic test profile")
+                }
+            }
+            throw error
+        }
+    }
+
+    @Test func `Two ordinary spaces keep different logins and removal erases only one`() async throws {
+        let a = UUID()
+        let b = UUID()
+        try await withCleanup([a, b]) {
+            let first = SpacesModel(storage: try #require(WebKitStorage(identifier: a)))
+            let other = SpacesModel(storage: try #require(WebKitStorage(identifier: b)))
+            do {
+                let login = try cookie()
+                let jar = try data(first)
+                #expect(jar.isPersistent)
+                #expect(jar.identifier == a)
+                await jar.httpCookieStore.setCookies([login])
+                let sibling = try data(first)
+                #expect(await sibling.httpCookieStore.allCookies().contains { $0.name == login.name })
+                let separate = try data(other)
+                #expect(separate.identifier == b)
+                #expect(await separate.httpCookieStore.allCookies().isEmpty)
+                await separate.httpCookieStore.setCookies([login])
+                #expect(await separate.httpCookieStore.allCookies().count == 1)
+                #expect(await jar.dataRecords(ofTypes: [WKWebsiteDataTypeCookies]).isEmpty == false)
+            }
+            try await first.remove()
+            let identifiers = await WKWebsiteDataStore.allDataStoreIdentifiers
+            #expect(!identifiers.contains(a))
+            #expect(identifiers.contains(b))
+            let replacement = SpacesModel(storage: try #require(WebKitStorage(identifier: a)))
+            #expect(try await data(replacement).httpCookieStore.allCookies().isEmpty)
+            #expect(try await data(other).httpCookieStore.allCookies().count == 1)
+            try await replacement.remove()
+            try await other.remove()
+        }
+    }
+
+    @Test func `Private cookies stay in memory and disappear with the window`() async throws {
+        let window = SpacesModel(storage: WebKitStorage())
+        weak var released: WKWebsiteDataStore?
+        do {
+            let store = try data(window)
+            released = store
+            #expect(!store.isPersistent)
+            #expect(store.identifier == nil)
+            await store.httpCookieStore.setCookies([try cookie()])
+            #expect(try await data(window).httpCookieStore.allCookies().count == 1)
+            let separate = SpacesModel(storage: WebKitStorage())
+            #expect(try await data(separate).httpCookieStore.allCookies().isEmpty)
+        }
+        try await window.remove()
+        let deadline = ContinuousClock.now + .seconds(5)
+        while released != nil && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(released == nil)
+        let next = SpacesModel(storage: WebKitStorage())
+        #expect(try await data(next).httpCookieStore.allCookies().isEmpty)
+    }
+
+    @Test func `Live views prevent deletion and stale engines cannot reopen removed data`() async throws {
+        let store = WebKitStorage()
+        let engine = store.page(restoring: PageRestoration(address: nil))
+        weak var reference: WKWebView?
+        do {
+            let view = try #require(engine.open { _ in } as? WKWebView)
+            reference = view
+            engine.close()
+            await #expect(throws: WebKitStorage.Failure.inUse) { try await store.remove() }
+            #expect(reference === view)
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while reference != nil && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try await store.remove()
+        var failed = false
+        let placeholder = engine.open { failed = !$0 }
+        #expect(!(placeholder is WKWebView))
+        #expect(engine.open { _ in } === placeholder)
+        while !failed && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(failed)
+        engine.close()
+    }
+}

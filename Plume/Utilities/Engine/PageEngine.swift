@@ -27,7 +27,7 @@ protocol PageEngine: AnyObject {
     func close()
 }
 
-/// A browser page with a separate, temporary store.
+/// A browser page bound to one website data store.
 final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     let status = PageNavigation()
     private var observations: [NSKeyValueObservation] = []
@@ -39,6 +39,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var report: ((Bool) -> Void)?
     private var awaitingInitialRequest = false
 
+    private var unavailable: NSView?
+    private let storage: WebKitStorage?
     private var restoration: PageRestoration?
     private var resume: Task<Void, Never>?
     private var position: (URL, CGPoint)?
@@ -49,14 +51,17 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// Creates an unopened page with a replaceable document loader for failure tests.
     ///
     /// - Parameters:
+    ///   - storage: A shared space, or nil for a fresh isolated in-memory view.
     ///   - restoration: An optional destination and state from the same tab.
     ///   - simulated: Supplies an offline response to a restored URL in tests.
     ///   - start: Starts the document load or returns nil when WebKit refuses it.
     init(
+        storage: WebKitStorage? = nil,
         restoration: PageRestoration? = nil,
         simulated: String? = nil,
         start: @escaping (WKWebView, String) -> WKNavigation? = { $0.loadHTMLString($1, baseURL: nil) }
     ) {
+        self.storage = storage
         self.restoration = restoration
         self.simulated = simulated
         self.start = start
@@ -85,8 +90,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func open(report: @escaping (Bool) -> Void) -> NSView {
         if let page { return page }
+        if let unavailable { return unavailable }
         let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
@@ -97,7 +102,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         configuration.applicationNameForUserAgent =
             "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
 
-        let view = WKWebView(frame: .zero, configuration: configuration)
+        guard let view = (storage ?? WebKitStorage()).makeView(configuration: configuration) else {
+            startFailure?.cancel()
+            startFailure = Task {
+                guard !Task.isCancelled else { return }
+                report(false)
+            }
+            let placeholder = NSView()
+            unavailable = placeholder
+            return placeholder
+        }
         view.underPageBackgroundColor = .windowBackgroundColor
         view.allowsBackForwardNavigationGestures = true
         view.navigationDelegate = self
@@ -212,6 +226,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     func close() {
+        unavailable = nil
         resume?.cancel()
         resume = nil
         position = nil
