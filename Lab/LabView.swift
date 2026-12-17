@@ -8,6 +8,8 @@ enum LabExperiment: String, CaseIterable, Identifiable {
     case genie
     /// Step 1.3: smoked glass sidebar and clear start page surfaces.
     case surfaces
+    /// Step 1.4: start page shelf magnification under pointer and keyboard.
+    case shelf
 
     var id: Self { self }
 
@@ -17,6 +19,7 @@ enum LabExperiment: String, CaseIterable, Identifiable {
         case .extensions: "1.1 Safari extensions"
         case .genie: "1.2 The genie"
         case .surfaces: "1.3 Smoked glass & start page"
+        case .shelf: "1.4 The shelf"
         }
     }
 }
@@ -43,6 +46,7 @@ struct LabView: View {
             case .extensions: ExtensionsView()
             case .genie: GenieView()
             case .surfaces: SurfacesView()
+            case .shelf: ShelfView()
             case nil: LabExperimentPicker(choose: { experiment = $0 })
             }
         }

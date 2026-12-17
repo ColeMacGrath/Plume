@@ -12,6 +12,8 @@ struct GenieSite: Identifiable, Equatable {
     let hex: UInt32
     /// The sentence on its page.
     let sentence: String
+    /// Whether the site currently has an open tab, shown as a dot below its icon.
+    let isOpen: Bool
 
     var id: String { title }
 
@@ -43,15 +45,26 @@ struct GenieSite: Identifiable, Equatable {
 
     /// The eight sites on the shelf.
     static let all = [
-        GenieSite(title: "Mail", symbol: "envelope", hex: 0x3D7FD9, sentence: "Four unread, none of them urgent."),
-        GenieSite(title: "Calendar", symbol: "calendar", hex: 0xD9534A, sentence: "Dinner with Ana at eight."),
         GenieSite(
-            title: "Music", symbol: "music.note", hex: 0xC2417C, sentence: "Back to the album from this morning."),
+            title: "Mail", symbol: "envelope", hex: 0x3D7FD9, sentence: "Four unread, none of them urgent.",
+            isOpen: true),
         GenieSite(
-            title: "Maps", symbol: "mappin.and.ellipse", hex: 0x2F8F83, sentence: "Your saved places, close to home."),
-        GenieSite(title: "Stays", symbol: "house", hex: 0x8A5A3C, sentence: "Three places saved, all with breakfast."),
-        GenieSite(title: "Trains", symbol: "tram", hex: 0x3C6E8A, sentence: "The 9:12 is on time."),
-        GenieSite(title: "Darkroom", symbol: "film", hex: 0x6B6259, sentence: "Thirty-six frames, two worth printing."),
-        GenieSite(title: "Kitchen", symbol: "sun.max", hex: 0xA8742C, sentence: "Mix tonight, bake before breakfast."),
+            title: "Calendar", symbol: "calendar", hex: 0xD9534A, sentence: "Dinner with Ana at eight.", isOpen: false),
+        GenieSite(
+            title: "Music", symbol: "music.note", hex: 0xC2417C, sentence: "Back to the album from this morning.",
+            isOpen: true),
+        GenieSite(
+            title: "Maps", symbol: "mappin.and.ellipse", hex: 0x2F8F83, sentence: "Your saved places, close to home.",
+            isOpen: false),
+        GenieSite(
+            title: "Stays", symbol: "house", hex: 0x8A5A3C, sentence: "Three places saved, all with breakfast.",
+            isOpen: false),
+        GenieSite(title: "Trains", symbol: "tram", hex: 0x3C6E8A, sentence: "The 9:12 is on time.", isOpen: false),
+        GenieSite(
+            title: "Darkroom", symbol: "film", hex: 0x6B6259, sentence: "Thirty-six frames, two worth printing.",
+            isOpen: false),
+        GenieSite(
+            title: "Kitchen", symbol: "sun.max", hex: 0xA8742C, sentence: "Mix tonight, bake before breakfast.",
+            isOpen: false),
     ]
 }

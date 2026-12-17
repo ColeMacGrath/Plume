@@ -105,6 +105,17 @@ Tried in step 1.3 in `Lab/Surfaces`. Steps 3.1 and 3.4 build the chosen surfaces
 - **Fixed wallpapers.** `Lab` draws its three test wallpapers in a second window right below its own, so every surface meets the same thing a real desktop would be.
 - **Pictures of see-through windows have to come from the screen.** A picture taken with ScreenCaptureKit of only `Lab`'s windows showed every `NSVisualEffectView` as one flat color, the same over all three wallpapers. On the screen they change with the wallpaper, in light mode only over a very dark one.
 
+### The shelf's magnification
+
+Tried in step 1.4 in `Lab/Shelf`. Step 3.4 brings it into `StartPage` and adds unit tests for the math.
+
+- **Math stays free of views.** `ShelfTuning`, `ShelfLayout`, and `ShelfMotion` are plain `nonisolated` `Sendable` value types. `ShelfLayout` anchors the pointer on the resting row and lays out grown icons outward from that point so the icon under the pointer never slips away while neighboring icons grow.
+- **Closed-form exponential smoothing.** `ShelfMotion` evaluates exact exponential decay from the last input timestamp (`28` ms for position, `55` ms for growth) rather than accumulating frame deltas, so 60 Hz, 120 Hz, and late frames follow the same curve.
+- **Nothing runs at rest, and nothing outside the row redraws.** `ShelfRow` wraps `ShelfIcons` in `TimelineView(.animation(paused: !model.isMoving))` and stops the timeline once `motion.end` passes via an owned, cancellable `Task` cancelled on `.onDisappear`. Keeping `motion` excluded from `@Observable` tracking prevents high-rate pointer events from invalidating SwiftUI between display frames: the active timeline reads the latest state once per refresh, and a `settledRevision` counter handles instant zero-duration transitions.
+- **Icons rasterize once at maximum size.** Each `ShelfIcon` is drawn at `tuning.largest` (`108` pt) and scaled down via `.scaleEffect(icon.side / largest, anchor: .bottomLeading)`, so icon bodies never re-evaluate during sweeps.
+- **Clicks resolve on release, and keyboard shares the row.** Because macOS sends drag events while the mouse button is down, a zero-distance `DragGesture` tracks press state and activates whichever icon lies under the pointer on release. `.focusable()` gives the shelf a single Tab stop (with `.focusEffectDisabled()` and a per-icon focus ring); Left/Right arrows move and magnify icons, Return/Space opens the focused icon, and each icon exposes a VoiceOver button with its title, open state, and activate action.
+- **Reduce Motion keeps icons at rest size.** Growth clamps to `0` while the floating title stays `10` pt above `max(floor + icon.side, plateHeight)` so it clears the glass plate's top border.
+
 ### Private switches
 
 All in `Plume/Utilities/Engine/PrivateWebKit.swift`, each behind a check that the method exists. These were tried on macOS 27.3 during planning:

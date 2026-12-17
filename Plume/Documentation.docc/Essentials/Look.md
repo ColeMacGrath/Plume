@@ -89,7 +89,7 @@ In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint
 
 - **Shelf:** icons rest at 62 with gaps of 14 and grow to 108 under the pointer. The growth falls off as cosine squared over 176 points.
   Position follows the pointer with a 28 ms time constant, size with 55 ms. The icon under the pointer stays under it, so clicks go to the
-  icon the pointer is over, not the one it started on. Corner radius is 28% of the size.
+  icon the pointer is over, not the one it started on. Corner radius is 28% of the size. With Reduce Motion on, icons stay at 62 points and the floating label sits 10 points above the glass plate's top border so it clears the edge. These are the approved numbers from `Design/01` and `Design/02`; the owner hasn't tuned them by hand yet (`Lab`, "1.4 The shelf").
 - **Genie:** 520 ms. The top edge travels during the first 62% and the bottom edge during the last 70%, both easing. The sides narrow
   toward the icon. The icon fades into the sheet at the start. Going back plays it in reverse. At any moment it can turn around from where it is.
   A bounce on arrival is possible and off. These are the approved numbers from the picture. The owner hasn't tuned them by hand yet: `Lab` has the sliders.
