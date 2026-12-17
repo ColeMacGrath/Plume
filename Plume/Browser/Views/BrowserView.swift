@@ -40,27 +40,33 @@ struct BrowserView<Panel: View>: View {
                 PagePanel(page: model.navigation, open: openChild)
             }
             Divider()
-            PageView(model: model, covered: covered)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .opacity(visible ? 1 : 0)
-                .allowsHitTesting(visible)
-                .accessibilityHidden(!visible)
-                .overlay {
-                    if let picture = model.picture {
-                        Image(nsImage: picture)
-                            .resizable()
-                            .scaledToFit()
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                            .task { await model.expirePicture() }
-                    } else if model.phase == .failed {
-                        RecoveryPage(reason: model.navigation.failure ?? .unavailable, retry: retry)
-                    } else if let reason = model.navigation.failure {
-                        RecoveryPage(
-                            reason: reason, retry: repeatRequest,
-                            back: { model.returnToPage() })
-                    }
+            ZStack {
+                if model.phase == .failed {
+                    Color.clear
+                } else {
+                    PageView(model: model, covered: covered)
                 }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .opacity(visible ? 1 : 0)
+            .allowsHitTesting(visible)
+            .accessibilityHidden(!visible)
+            .overlay {
+                if let picture = model.picture {
+                    Image(nsImage: picture)
+                        .resizable()
+                        .scaledToFit()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .task { await model.expirePicture() }
+                } else if model.phase == .failed {
+                    RecoveryPage(reason: model.navigation.failure ?? .unavailable, retry: retry)
+                } else if let reason = model.navigation.failure {
+                    RecoveryPage(
+                        reason: reason, retry: repeatRequest,
+                        back: { model.returnToPage() })
+                }
+            }
         }
         .onDisappear {
             model.navigation.video.end()

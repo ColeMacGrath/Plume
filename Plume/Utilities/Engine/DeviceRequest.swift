@@ -63,6 +63,11 @@ struct DeviceRequest: Hashable {
 
 /// A visible page's connection to the space's native permission controls.
 protocol DeviceDelegate: AnyObject {
+    /// Loads saved location choices before handling the first request.
+    ///
+    /// - Returns: Whether a grant can be considered in this space.
+    func prepareLocation() async -> Bool
+
     /// Requests a decision for one validated origin pair.
     ///
     /// - Parameters:

@@ -77,4 +77,8 @@ The Debug-only `-uitest-sleep` argument shortens the idle interval to one second
 
 ### Local data
 
+Use `-uitest-permission -uitest-location` for an offline location question in Plume Debug. Add `-uitest-location-leave` to check that Escape stays on the page without saving a denial. To simulate a previous choice instead, launch with `-uitest-saved-location` and look up birds.example in Window → Location Access on macOS 27. The tests never request a position. Unit tests use a controlled clock, a fake writer and a temporary directory. The mounted test page shares the engine’s close and recovery action. UI tests check that the page disappears and only Try again reopens it. A separate local WebKit test checks that revocation releases the view.
+
+The offline location delegate test collects actual main and embedded frames from a simulated page. It supplies trust and a permission presenter in the test, invokes the delegate directly and starts navigation before one reply. The test never calls the website location API.
+
 Temporary stores exercise the previous tab schema, a new database connection after migration, a queued save during quit and a backup round trip. A search test writes 100,000 synthetic visits, checks hits at both ends and times seven full misses. The median must be less than 50 ms. Backups and deletion tests include synthetic image bytes. Never point these tests at an installed database.

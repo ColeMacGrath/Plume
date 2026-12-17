@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- On macOS 27, allow location for a single page, for 24 hours or until reset. Use Window → Location Access to remove a saved grant without visiting the site. Revoking access or reaching the time limit closes affected pages.
+
 - Ordinary websites can run JavaScript. Change the choice per site and space, then reload when ready. Scripted pages stay awake to protect drafts.
 
 - Export ordinary local data while Plume is closed and restore it into an empty installation. Existing tabs migrate in place. Automatic history recording remains off.

@@ -19,6 +19,40 @@ import Testing
                 embedded: frame != nil, resource: resource))
     }
 
+    @Test(arguments: [DeviceRequest.Resource.location, .both], [true, false])
+    func `A previous question cannot answer an identical request after navigation`(
+        resource: DeviceRequest.Resource, allow: Bool
+    ) throws {
+        let request = try setup(resource)
+        var now = ContinuousClock.now
+        let session = SitePanelModel { now }
+        session.attach(page)
+        var answers = [Bool]()
+        session.request(request, on: page) { answers.append($0) }
+        let previous = try #require(session.prompt(for: page))
+        page.location = .web(try #require(AddressInput.destination("example.com/next")), secure: true)
+        page.replacedDocument()
+        try #require(answers == [false])
+        now += .seconds(6)
+        session.request(request, on: page) { answers.append($0) }
+        let current = try #require(session.prompt(for: page))
+        #expect(previous.request == current.request)
+        #expect(previous.id != current.id)
+        if resource == .location && allow {
+            session.allowLocation(previous, on: page, for: .once)
+            session.allowLocation(previous, on: page, for: .day)
+            session.allowLocation(previous, on: page, for: .forever)
+        } else {
+            session.answer(previous, on: page, allow: allow)
+        }
+        #expect(answers == [false])
+        #expect(session.prompt(for: page) == current)
+        #expect(!session.hasChoices(for: site))
+        #expect(page.locationSite == nil)
+        session.answer(current, on: page, allow: !allow)
+        #expect(answers == [false, !allow])
+    }
+
     @Test(arguments: [true, false])
     func `Decisions stay in one space until reset`(allow: Bool) throws {
         let request = try setup()
@@ -27,8 +61,8 @@ import Testing
         model.attach(page)
         var answers = [Bool]()
         model.request(request, on: page) { answers.append($0) }
-        #expect(model.prompt(for: page) == request)
-        model.answer(request, on: page, allow: allow)
+        #expect(model.prompt(for: page)?.request == request)
+        model.answer(try #require(model.question), on: page, allow: allow)
         now += .seconds(6)
         #expect(model.decision(for: request) == allow)
         model.request(request, on: page) { answers.append($0) }
@@ -39,7 +73,7 @@ import Testing
         other.canAnswer = { true }
         separate.attach(other)
         separate.request(request, on: other) { answers.append($0) }
-        #expect(separate.prompt(for: other) == request)
+        #expect(separate.prompt(for: other)?.request == request)
         separate.detach(other)
         #expect(answers.last == false)
         #expect(model.hasChoices(for: site))
@@ -52,9 +86,9 @@ import Testing
         #expect(model.decision(for: request) == nil)
         now += .seconds(6)
         model.request(request, on: page) { answers.append($0) }
-        try #require(model.prompt(for: page) == request)
+        try #require(model.prompt(for: page)?.request == request)
         #expect(answers == [allow, allow, false])
-        model.answer(request, on: page, allow: !allow)
+        model.answer(try #require(model.question), on: page, allow: !allow)
         #expect(answers == [allow, allow, false, !allow])
         #expect(model.decision(for: request) == !allow)
     }
@@ -77,11 +111,11 @@ import Testing
         session.attach(page)
         var answers = [Bool]()
         session.request(main, on: page) { answers.append($0) }
-        session.answer(main, on: page, allow: true)
+        session.answer(try #require(session.question), on: page, allow: true)
         now += .seconds(6)
         session.request(embedded, on: page) { answers.append($0) }
-        #expect(session.question == embedded)
-        session.answer(embedded, on: page, allow: false)
+        #expect(session.question?.request == embedded)
+        session.answer(try #require(session.question), on: page, allow: false)
         #expect(session.history[site] == [main, embedded])
         #expect(session.decision(for: main) == true)
         #expect(session.decision(for: embedded) == false)
@@ -94,7 +128,7 @@ import Testing
         let microphone = try setup(.microphone)
         var answers = [Bool]()
         model.request(combined, on: page) { answers.append($0) }
-        model.answer(combined, on: page, allow: true)
+        model.answer(try #require(model.question), on: page, allow: true)
         model.request(camera, on: page) { answers.append($0) }
         model.request(microphone, on: page) { answers.append($0) }
         #expect(answers == [true, true, true])
@@ -110,13 +144,13 @@ import Testing
         session.attach(page)
         var answers = [Bool]()
         session.request(first, on: page) { answers.append($0) }
-        session.answer(first, on: page, allow: allow)
+        session.answer(try #require(session.question), on: page, allow: allow)
         now += .seconds(6)
         session.request(both, on: page) { answers.append($0) }
         if allow {
-            try #require(session.prompt(for: page) == both)
+            try #require(session.prompt(for: page)?.request == both)
             #expect(answers == [true])
-            session.answer(both, on: page, allow: false)
+            session.answer(try #require(session.question), on: page, allow: false)
             #expect(session.decision(for: other) == false)
         } else {
             #expect(session.prompt(for: page) == nil)
@@ -134,7 +168,7 @@ import Testing
         let request = try setup()
         var results = [Bool]()
         model.request(request, on: page) { results.append($0) }
-        model.answer(request, on: page, allow: true)
+        model.answer(try #require(model.question), on: page, allow: true)
         page.canAnswer = { false }
         model.request(request, on: page) { results.append($0) }
         model.detach(page)
@@ -191,15 +225,15 @@ import Testing
         var answers = [Bool]()
         model.request(request, on: page) { answers.append($0) }
         model.request(request, on: page) { answers.append($0) }
-        #expect(model.question?.requester == "calls.example:8443")
-        #expect(model.question?.site == site)
-        model.answer(request, on: page, allow: true)
+        #expect(model.question?.request.requester == "calls.example:8443")
+        #expect(model.question?.request.site == site)
+        model.answer(try #require(model.question), on: page, allow: true)
         model.request(other, on: page) { answers.append($0) }
         #expect(answers == [false, true, false])
         #expect(model.question == nil)
         now += .seconds(6)
         model.request(other, on: page) { answers.append($0) }
-        #expect(model.question == other)
+        #expect(model.question?.request == other)
         model.cancel(page)
         #expect(answers == [false, true, false, false])
     }
@@ -208,8 +242,9 @@ import Testing
         let request = try setup(.location)
         var answers = [Bool]()
         model.request(request, on: page) { answers.append($0) }
+        let stale = try #require(model.prompt(for: page))
         page.location = .empty
-        model.answer(request, on: page, allow: true)
+        model.answer(stale, on: page, allow: true)
         #expect(answers == [false])
         #expect(!model.hasChoices(for: site))
         let another = SitePanelModel()
@@ -217,7 +252,7 @@ import Testing
         another.attach(page)
         another.request(request, on: page) { answers.append($0) }
         page.canAnswer = { false }
-        another.answer(request, on: page, allow: true)
+        another.answer(try #require(another.question), on: page, allow: true)
         #expect(answers == [false, false])
         #expect(!another.hasChoices(for: site))
     }
@@ -239,14 +274,14 @@ import Testing
         session.attach(second)
         var answers = [Bool]()
         session.request(first, on: page) { answers.append($0) }
-        session.answer(first, on: page, allow: true)
+        session.answer(try #require(session.question), on: page, allow: true)
         now += .seconds(6)
         session.request(other, on: second) { answers.append($0) }
-        try #require(session.prompt(for: second) == other)
+        try #require(session.prompt(for: second)?.request == other)
         #expect(session.prompt(for: page) == nil)
-        session.answer(other, on: page, allow: true)
+        session.answer(try #require(session.question), on: page, allow: true)
         #expect(answers == [true])
-        session.answer(other, on: second, allow: false)
+        session.answer(try #require(session.question), on: second, allow: false)
         #expect(answers == [true, false])
         #expect(session.decision(for: first) == true)
         #expect(session.decision(for: other) == false)
@@ -257,7 +292,7 @@ import Testing
         session.request(other, on: second) { answers.append($0) }
         #expect(answers == [true, false, false])
         session.request(first, on: page) { answers.append($0) }
-        #expect(session.prompt(for: page) == first)
+        #expect(session.prompt(for: page)?.request == first)
         session.detach(page)
         #expect(answers == [true, false, false, false])
     }
@@ -272,7 +307,7 @@ import Testing
             answers.append(allow)
             if allow { page.authorize(request) }
         }
-        model.answer(request, on: page, allow: true)
+        model.answer(try #require(model.question), on: page, allow: true)
         page.checkCapture(video: true, audio: true)
         #expect(stops == 0)
         page.location = .web(try #require(WebAddress(url)), secure: false)
@@ -294,10 +329,10 @@ import Testing
         var answers = [Bool]()
         model.request(request, on: page) { answers.append($0) }
         model.request(request, on: second) { answers.append($0) }
-        model.answer(request, on: second, allow: true)
+        model.answer(try #require(model.question), on: second, allow: true)
         model.detach(second)
         #expect(answers == [false])
-        #expect(model.prompt(for: page) == request)
+        #expect(model.prompt(for: page)?.request == request)
         model.reset(site)
         #expect(answers == [false, false])
         #expect(model.question == nil)

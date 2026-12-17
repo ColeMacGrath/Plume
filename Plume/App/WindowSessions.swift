@@ -12,7 +12,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     /// The initial space for ordinary windows in this process.
     let space: SpacesModel
     /// Session choices shared only by windows using the initial space.
-    let permissions = SitePanelModel()
+    let permissions: SitePanelModel
     /// Website script restrictions for ordinary tabs, absent on storage failure.
     let scripts: ScriptPolicy?
     /// Download ownership survives switching or closing the initiating tab.
@@ -29,6 +29,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
         ///
         /// - Parameter scripts: Test rules with an injected writer.
         init(testing scripts: ScriptPolicy) {
+            permissions = SitePanelModel()
             key = nil
             store = FakeTabStore()
             space = SpacesModel(storage: WebKitStorage())
@@ -70,6 +71,13 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     init(key: String?, store: any TabStore, initial: SpacesModel? = nil) {
         #if DEBUG
             space = SpacesModel(storage: WebKitStorage())
+            if CommandLine.arguments.contains("-uitest-saved-location") {
+                let profile = UUID()
+                let key = LocalLocationStore.key("birds.example", space: profile)
+                permissions = SitePanelModel(space: profile, store: FakeLocationStore(grants: [key: .forever]))
+            } else {
+                permissions = SitePanelModel()
+            }
             if CommandLine.arguments.contains("-uitest-script-save-failure") {
                 var failOnce = true
                 scripts = ScriptPolicy(write: { _ in
@@ -84,8 +92,10 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
         #else
             space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
             if let id = space.identifier, let metadata = store as? any SpaceStore {
+                permissions = SitePanelModel(space: id, store: LocalLocationStore(space: id))
                 scripts = Self.scriptPolicy(for: id, store: metadata)
             } else {
+                permissions = SitePanelModel()
                 scripts = nil
             }
         #endif
@@ -207,15 +217,19 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
 
     /// Retries interrupted tab writes and waits for pending site settings.
     func prepareToQuit() async {
-        for (id, tabs) in live {
-            await tabs.flush()
-            if tabs.hasUnsavedChanges {
-                pendingDeletion.insert(id)
-                remember()
-            }
-        }
+        for tabs in live.values { await tabs.flush() }
         await finishClosing()
         await scripts?.flush()
+        await permissions.flushLocation()
+    }
+
+    /// Prevents restoring stale sessions and ends location access after the last chance to cancel.
+    func confirmQuit() {
+        for (id, tabs) in live where tabs.hasUnsavedChanges {
+            pendingDeletion.insert(id)
+        }
+        remember()
+        permissions.endLocationSessions()
     }
 
     /// Requests quit again, consenting only to loss of the blocks currently in memory.
@@ -227,7 +241,8 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     }
 
     private func confirmTemporaryBlocks() -> Bool {
-        if !live.isEmpty, let window = NSApplication.shared.keyWindow, window.isVisible,
+        if let window = NSApplication.shared.keyWindow, window.isVisible, let content = window.contentView,
+            live.values.contains(where: { ($0.current as? BrowserModel)?.isPresented(in: content) == true }),
             !window.isMiniaturized, window.attachedSheet == nil, window.makeFirstResponder(nil)
         {
             permissions.showingQuitWarning = true
@@ -258,6 +273,21 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                     return
                 }
                 await self.prepareToQuit()
+                if permissions.locationError {
+                    let warning = NSAlert()
+                    warning.messageText = String(localized: "Location settings unavailable")
+                    warning.informativeText = String(
+                        localized: "Saved location choices may return next time. Cancel to retry before quitting.")
+                    warning.addButton(withTitle: String(localized: "Cancel"))
+                    warning.addButton(withTitle: String(localized: "Quit Without Saving"))
+                    if warning.runModal() != .alertSecondButtonReturn {
+                        permissions.retryLocation()
+                        termination = nil
+                        sender.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                }
+                confirmQuit()
                 sender.reply(toApplicationShouldTerminate: true)
             }
         }

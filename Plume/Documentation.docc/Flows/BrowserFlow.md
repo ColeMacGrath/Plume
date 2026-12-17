@@ -24,7 +24,9 @@ Before navigating away from a website outside a form submission, the browser che
 
 ### Ownership
 
-Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each live tab. The app supplies the space that owns the page’s website data. The window supplies native device controls below the address. See <doc:TabsFlow>, <doc:SpacesFlow> and <doc:SitePanelFlow>. The model starts with no web view. When SwiftUI asks ``PageView`` for a native view, ``WebKitPage`` creates one. Later requests borrow the same view. When the browser asks about unsaved JavaScript blocks at quit, it hides the native page and removes it from keyboard and accessibility navigation. Cancelling reveals the same page. Closing or sleeping a tab stops loading and removes the engine's reference to the view. Callbacks check which view sent them so a late result cannot replace a new page.
+Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each live tab. The app supplies the space that owns the page’s website data. The window supplies native device controls below the address. See <doc:TabsFlow>, <doc:SpacesFlow> and <doc:SitePanelFlow>. The model starts with no web view. When SwiftUI asks ``PageView`` for a native view, ``WebKitPage`` creates one. Later requests borrow the same view.
+
+When the browser asks about unsaved JavaScript blocks at quit, it hides the native page and removes it from keyboard and accessibility navigation. Cancelling reveals the same page. If the key window does not contain a mounted page, Plume uses a system alert instead. The in-window warning blocks new permissions and stops media capture. Existing location watches can continue until the final quit decision. Expiry or revocation can still close a page. Closing or sleeping a tab stops loading and removes the engine's reference to the view. Callbacks check which view sent them so a late result cannot replace a new page.
 
 ### Display
 
@@ -40,9 +42,13 @@ The offline article is a fixed HTML string with no external resources. It has a 
 
 ``PageFailure`` maps network and process errors to short explanations in ``RecoveryPage``. A failure before commit can reveal the previous document again. Only an eligible HTTPS GET can be retried there. After a failed commit or loss of the web process, Try again opens the tab’s last committed destination in a new page. Plume never retries a crash automatically. A certificate warning has no retry or override.
 
+If a failed document had location access, Plume releases it and keeps the original failure message and recovery options. The location-specific message appears only when ending access itself caused the page to close.
+
 When a window becomes active, ``EngineVersion`` compares WebKit’s bundle version with the installed property list off the main actor. A difference suggests reopening Plume. Missing metadata leaves the window alone.
 
 ### Full-screen video
+
+When full-screen video opens, it dismisses outstanding website and device questions so Escape exits the video. A new website panel ends the video presentation before taking keyboard input.
 
 Start playback and click Full-screen video in the address bar. ``VideoPresentation`` checks up to 100 video elements in the main document on demand. Its isolated script temporarily enlarges the first playing video with a layout box. Embedded players in frames and complex page layouts can prevent expansion. The native strip keeps the site name and an exit button visible above the page.
 

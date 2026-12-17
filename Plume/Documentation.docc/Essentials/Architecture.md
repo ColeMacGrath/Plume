@@ -152,7 +152,7 @@ Checked against Apple's pages and the macOS 27.3 SDK on 16 December 2026.
 | Extensions, `WKWebExtensionController` | 15.4 | Works |
 | Hardened mode for risky sites, `securityRestrictionMode` | 26.4 | Hide the option below 26.4 |
 | Enhanced Security settings that end in `-string` | 26.4 | The older whole-number forms, see <doc:xcode-security-settings> |
-| Location permission per site | 27.0 | No location entitlement on any version. See <doc:SitePanelFlow>. |
+| Location permission per site | 27.0 | The older WebKit delegate always denies. See <doc:SitePanelFlow>. |
 | Global Privacy Control, `globalPrivacyControlEnabled` | 27.0 | Not sent |
 | SwiftUI `reorderable()`, swipe actions outside lists | 27.0 | Own drag handling, or skip |
 | Adaptive dark mode (private) | 27.3 | Sites keep their colors |

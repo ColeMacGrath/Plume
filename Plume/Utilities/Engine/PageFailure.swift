@@ -11,6 +11,8 @@ nonisolated enum PageFailure: String, CaseIterable {
     case certificate
     /// The page's content process ended.
     case terminated
+    /// The open document was released to end a location watch.
+    case locationEnded
     /// The system reported another failure.
     case unavailable
 

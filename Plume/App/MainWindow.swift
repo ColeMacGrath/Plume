@@ -133,6 +133,7 @@ struct MainWindow: View {
             await tabs.restore(id)
         }
         .task(id: phase, priority: .utility) {
+            if phase == .active { sessions.permissions.expireLocations() }
             guard phase == .active, !updated else { return }
             #if DEBUG
                 if CommandLine.arguments.contains("-uitest-webkit-update") {

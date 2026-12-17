@@ -3,6 +3,172 @@ import XCUIAutomation
 
 /// Exercises the native permission question using a simulated embedded caller.
 @MainActor struct SitePanelUITests {
+    @Test(arguments: Appearance.allCases)
+    func `Escape stays on the page when a leave warning supersedes location`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-permission", "-uitest-location", "-uitest-location-leave"]
+        app.launch()
+        let stay = app.buttons["Stay"]
+        try #require(stay.waitForExistence(timeout: 8))
+        #expect(!app.buttons["Deny"].exists)
+        let warning = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(warning))
+        Attachment.record(warning.image, named: "Location leave, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(stay.waitForNonExistence(timeout: 5))
+        #expect(!app.buttons["Deny"].exists)
+        #expect(!app.buttons["Reset site permissions"].exists)
+        #expect(app.staticTexts["Saved page"].exists)
+    }
+
+    @available(macOS 27, *)
+    @Test(arguments: Appearance.allCases)
+    func `Restored grants are visible before the page asks for location`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-saved-location", "-uitest-permission"]
+        app.launch()
+        try #require(app.buttons["Don’t allow"].waitForExistence(timeout: 8))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.buttons["Reset site permissions"].waitForExistence(timeout: 5))
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Location Access"].click()
+        let inspector = app.windows["Location Access"]
+        try #require(inspector.textFields["locationSite"].waitForExistence(timeout: 5))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(inspector.waitForNonExistence(timeout: 5))
+        let duration = app.staticTexts["Until reset"]
+        try #require(duration.waitForExistence(timeout: 5))
+        #expect(app.staticTexts["Location"].exists)
+        #expect(!app.staticTexts["Location allowed"].exists)
+        let image = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(image))
+        Attachment.record(image.image, named: "Location restored, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.buttons["Reset site permissions"].click()
+        #expect(duration.waitForNonExistence(timeout: 5))
+        #expect(app.staticTexts["Saved page"].exists)
+    }
+
+    @available(macOS 27, *)
+    @Test func `A quit warning is reachable with only Location Access visible`() throws {
+        let app = XCUIApplication.freshPlume()
+        app.launchArguments += ["-uitest-scripts", "-uitest-script-save-failure"]
+        app.launch()
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        app.typeKey("j", modifierFlags: [.command, .option])
+        try #require(app.buttons["Block JavaScript"].waitForExistence(timeout: 5))
+        app.typeKey("j", modifierFlags: [.command, .shift])
+        try #require(app.buttons["Retry Save"].waitForExistence(timeout: 5))
+        app.typeKey("m", modifierFlags: .command)
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Location Access"].click()
+        let inspector = app.windows["Location Access"]
+        try #require(inspector.textFields["locationSite"].waitForExistence(timeout: 5))
+        app.typeKey("q", modifierFlags: .command)
+        let quit = app.buttons["Quit Without Saving"]
+        try #require(quit.waitForExistence(timeout: 5))
+        try #require(quit.isHittable)
+        app.buttons["Cancel"].click()
+        try #require(quit.waitForNonExistence(timeout: 5))
+        #expect(inspector.exists)
+        app.typeKey("q", modifierFlags: .command)
+        try #require(quit.waitForExistence(timeout: 5))
+        quit.click()
+        #expect(app.wait(for: .notRunning, timeout: 8))
+    }
+
+    @available(macOS 27, *)
+    @Test(arguments: Appearance.allCases)
+    func `A remembered site can be removed without a visit`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments.append("-uitest-saved-location")
+        app.launch()
+        let window = app.windows["Location Access"]
+        #expect(!window.exists)
+        // Inspect the grant with no site open, including during the window-wide audit.
+        let browser = app.windows.firstMatch
+        try #require(browser.waitForExistence(timeout: 5))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(browser.waitForNonExistence(timeout: 5))
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Location Access"].click()
+        let field = window.textFields["locationSite"]
+        try #require(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("birds.example")
+        if appearance == .light {
+            app.typeKey(.return, modifierFlags: [])
+        } else {
+            window.buttons["Check"].click()
+        }
+        let remove = window.buttons["Remove location access"]
+        try #require(remove.waitForExistence(timeout: 5))
+        #expect(window.staticTexts["Until reset"].exists)
+        let picture = window.screenshot()
+        #expect(appearance.matches(picture))
+        Attachment.record(picture.image, named: "Location lookup, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        remove.click()
+        #expect(window.staticTexts["No remembered location access for this site."].waitForExistence(timeout: 5))
+        #expect(!remove.exists)
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Location grants can be ended from the trusted controls`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-permission", "-uitest-location"]
+        app.launch()
+        let once = app.buttons["Allow This Time Only"]
+        try #require(once.waitForExistence(timeout: 8))
+        #expect(app.buttons["Deny"].exists)
+        #expect(
+            app.staticTexts[
+                "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first."
+            ].exists)
+        #expect(app.buttons["Allow for a Day"].exists)
+        #expect(app.buttons["Allow Forever"].exists)
+        #expect(app.staticTexts["birds.example"].exists)
+        let prompt = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(prompt))
+        Attachment.record(prompt.image, named: "Location question, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        if appearance == .light {
+            app.typeKey("a", modifierFlags: [.command, .shift])
+        } else {
+            app.buttons["Allow Forever"].click()
+            try #require(app.staticTexts["Until reset"].waitForExistence(timeout: 5))
+        }
+        let active = app.staticTexts["Location allowed"]
+        try #require(active.waitForExistence(timeout: 5))
+        let granted = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(granted))
+        Attachment.record(granted.image, named: "Location answer, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        let content = app.staticTexts["Saved page"]
+        try #require(content.exists)
+        app.buttons["Reset site permissions"].click()
+        #expect(active.waitForNonExistence(timeout: 5))
+        #expect(!app.staticTexts["Until reset"].exists)
+        let title = app.staticTexts["recoveryHeading"]
+        try #require(title.waitForExistence(timeout: 5))
+        #expect(title.label == "Location access ended." || title.value as? String == "Location access ended.")
+        #expect(!content.exists)
+        let recovery = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(recovery))
+        Attachment.record(recovery.image, named: "Location ended, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try #require(!content.exists)
+        if appearance == .light {
+            app.typeKey(.return, modifierFlags: [])
+        } else {
+            app.buttons["Try again"].click()
+        }
+        #expect(content.waitForExistence(timeout: 5))
+        #expect(!title.exists)
+        #expect(!active.exists)
+    }
+
     @Test func `Quitting with a temporary block requires explicit confirmation`() throws {
         let app = XCUIApplication.freshPlume()
         app.launchArguments += ["-uitest-scripts", "-uitest-script-save-failure"]

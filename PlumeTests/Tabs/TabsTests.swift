@@ -244,6 +244,34 @@ import Testing
         #expect(try await store.load(id)?.tabs.contains { $0.id == closed } == false)
     }
 
+    @Test func `A canceled quit never marks a recovered window for deletion`() async throws {
+        let key = "test-cancel-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let store = FakeTabStore()
+        let registry = WindowSessions(key: key, store: store)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        let id = registry.attach(nil, tabs: tabs)
+        await tabs.restore(id)
+        tabs.add()
+        await tabs.flush()
+        await store.failWrites(2)
+        tabs.closeSelected()
+        await registry.prepareToQuit()
+        try #require(tabs.hasUnsavedChanges)
+        #expect(UserDefaults.standard.stringArray(forKey: key) == [id.uuidString])
+        // Cancel the pending quit. A subsequent edit can now save successfully.
+        tabs.add()
+        await tabs.flush()
+        try #require(!tabs.hasUnsavedChanges)
+        let next = WindowSessions(key: key, store: store)
+        let fresh = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { fresh.shutdown() }
+        #expect(next.attach(id, tabs: fresh) == id)
+        await next.finishClosing()
+        #expect(try await store.load(id)?.tabs.map(\.id) == tabs.session.tabs.map(\.id))
+    }
+
     @Test func `Persistent failure at quit prevents reopening a closed destination`() async throws {
         let key = "test-quit-" + UUID().uuidString
         defer { UserDefaults.standard.removeObject(forKey: key) }
@@ -262,6 +290,7 @@ import Testing
         model.closeSelected()
         await registry.prepareToQuit()
         #expect(model.hasUnsavedChanges)
+        registry.confirmQuit()
         let next = WindowSessions(key: key, store: store)
         let fresh = TabsModel(store: store) { _ in FakeTabPage() }
         let other = next.attach(id, tabs: fresh)

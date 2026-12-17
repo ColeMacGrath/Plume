@@ -53,6 +53,7 @@ extension PageFailure {
         case .unreachable: "network.slash"
         case .certificate: "lock.trianglebadge.exclamationmark"
         case .terminated: "arrow.clockwise.circle"
+        case .locationEnded: "location.slash"
         case .unavailable: "doc.questionmark"
         }
     }
@@ -64,6 +65,7 @@ extension PageFailure {
         case .unreachable: "This site couldn’t be reached."
         case .certificate: "The connection isn’t secure."
         case .terminated: "This page stopped responding."
+        case .locationEnded: "Location access ended."
         case .unavailable: "This page couldn’t open."
         }
     }
@@ -75,6 +77,7 @@ extension PageFailure {
         case .unreachable: "Try again later or open a new tab."
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .terminated: "Your other tabs are still open. Reload this page when you’re ready."
+        case .locationEnded: "Plume closed this page to stop sharing your location. Reopen it when you’re ready."
         case .unavailable: "Try again in a moment or open a new tab."
         }
     }

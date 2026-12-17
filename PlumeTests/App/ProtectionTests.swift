@@ -64,6 +64,7 @@ struct ProtectionTests {
             "com.apple.security.network.client": true,
             "com.apple.security.device.camera": true,
             "com.apple.security.device.audio-input": true,
+            "com.apple.security.personal-information.location": true,
             // Development signing adds it, so a debugger can attach. The app for daily use must not have it.
             "com.apple.security.get-task-allow": true,
             // Xcode adds these two only to the copy it runs tests in. Any other value is ours, and wrong.

@@ -4,6 +4,12 @@
     "Allow" : {
       "comment" : "Grant the requested access for this session."
     },
+    "Allow Forever" : {
+      "comment" : "Remember location access in this space until reset."
+    },
+    "Allow for a Day" : {
+      "comment" : "Remember location for 24 hours."
+    },
     "Allow JavaScript" : {
       "comment" : "Enable page scripts on the next load in this space."
     },
@@ -12,6 +18,9 @@
     },
     "Allow sleep" : {
       "comment" : "Let this page sleep after inactivity."
+    },
+    "Allow This Time Only" : {
+      "comment" : "Grant location to this document only."
     },
     "Allowed" : {
       "comment" : "Saved site permission in the address area."
@@ -49,6 +58,12 @@
     "Cancel" : {
       "comment" : "Decline a website question."
     },
+    "Check" : {
+      "comment" : "Check for remembered location access on this Mac without contacting the site."
+    },
+    "Check a site without visiting it. Include the port if the site uses one." : {
+      "comment" : "Local permission lookup. A port is a number after the site name."
+    },
     "Check the address and try again." : {
       "comment" : "Shown when input cannot safely open or become a search."
     },
@@ -73,6 +88,12 @@
     "Couldn’t save. This block lasts until you quit." : {
       "comment" : "Warn that the new script block is temporary."
     },
+    "Deny" : {
+      "comment" : "Refuse location access."
+    },
+    "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first." : {
+      "comment" : "Deny or the Escape key revokes one-time grants across tabs for the displayed site. Warn about unsaved edits."
+    },
     "Dismiss" : {
       "comment" : "Forget a blocked pop-up."
     },
@@ -91,6 +112,9 @@
     "Embedded in %@" : {
       "comment" : "The host page of an embedded site requesting access."
     },
+    "Enter a site name or an HTTPS address." : {
+      "comment" : "Instruction when the typed site is invalid."
+    },
     "Exit full screen (Esc)" : {
       "comment" : "Native control for video playback."
     },
@@ -99,6 +123,9 @@
     },
     "Full-screen video" : {
       "comment" : "Expand a playing video inside this window."
+    },
+    "In Debug, all choices end at quit." : {
+      "comment" : "Clarifies the lifetime of settings in the development app."
     },
     "JavaScript is allowed in this space." : {
       "comment" : "Current choice for the site shown above."
@@ -118,8 +145,26 @@
     "Leave this page?" : {
       "comment" : "Navigation might discard edits."
     },
+    "Loading site permissions…" : {
+      "comment" : "Reading local grants."
+    },
     "Location" : {
       "comment" : "Saved site permission in the address area."
+    },
+    "Location Access" : {
+      "comment" : "Window menu item for inspecting saved site location choices."
+    },
+    "Location access ended." : {
+      "comment" : "Heading after ending access to location."
+    },
+    "Location allowed" : {
+      "comment" : "Indicates a site has location permission in Plume."
+    },
+    "Location settings unavailable" : {
+      "comment" : "Alert about local storage failure at quit."
+    },
+    "Location settings unavailable. Saved choices may return next time." : {
+      "comment" : "A saved location permission may remain after a failed reset."
     },
     "Main page" : {
       "comment" : "Context of the site requesting a device."
@@ -135,6 +180,9 @@
     },
     "New tab requested by" : {
       "comment" : "The site appears on the next line."
+    },
+    "No remembered location access for this site." : {
+      "comment" : "The site has no day or permanent permission."
     },
     "Not secure" : {
       "comment" : "WebKit lacks evidence of a fully secure connection."
@@ -160,6 +208,9 @@
     "Play a video on this page first." : {
       "comment" : "No playing video found in the main document."
     },
+    "Plume closed this page to stop sharing your location. Reopen it when you’re ready." : {
+      "comment" : "Recovery after a location grant ended."
+    },
     "Plume couldn’t verify this connection. Open a new tab to visit another site." : {
       "comment" : "Explanation on a browser recovery page."
     },
@@ -184,14 +235,29 @@
     "Reload to block JavaScript. It’s still on for this page." : {
       "comment" : "The current page still has scripts until reload."
     },
+    "Remembered sites" : {
+      "comment" : "Heading for remembered website location permissions."
+    },
+    "Removing access closes pages using this permission. Save edits first." : {
+      "comment" : "Warn before revoking ongoing location access."
+    },
+    "Remove location access" : {
+      "comment" : "Revoke a saved location grant for the displayed site."
+    },
     "Reopen pinned tab" : {
       "comment" : "Open the first closed pin."
     },
     "Reply to website" : {
       "comment" : "Text to send to this website."
     },
+    "Reset another site’s location permission to remember more sites." : {
+      "comment" : "Explains the limit on saved grants."
+    },
     "Reset site permissions" : {
       "comment" : "Forget choices for this site in this space."
+    },
+    "Retry" : {
+      "comment" : "Retry reading or writing location choices."
     },
     "Retry Save" : {
       "comment" : "Save the temporary restrictions again."
@@ -199,11 +265,17 @@
     "Return to previous page" : {
       "comment" : "Dismiss an unsuccessful navigation."
     },
+    "Saved location choices may return next time. Cancel to retry before quitting." : {
+      "comment" : "Describes the effect of a failed location save at quit."
+    },
     "Search Google or enter an address" : {
       "comment" : "Address field placeholder and accessibility label."
     },
     "Share selected files with %@?" : {
       "comment" : "The placeholder names the receiving website."
+    },
+    "Site name" : {
+      "comment" : "Host or HTTPS address for an offline lookup."
     },
     "Some sites may run JavaScript next time. Cancel to keep the temporary blocks." : {
       "comment" : "Describe the consequence of quitting after a write failed."
@@ -249,6 +321,12 @@
     },
     "Unpin tab" : {
       "comment" : "Forget the destination when this tab closes."
+    },
+    "Until %@" : {
+      "comment" : "The local date and time the location grant ends."
+    },
+    "Until reset" : {
+      "comment" : "Duration of an ongoing location grant."
     },
     "Use your camera and microphone?" : {
       "comment" : "Question about audio and video access."

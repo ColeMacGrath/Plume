@@ -30,6 +30,7 @@ import Observation
     private var snapshot: NSImage?
     private let source: WebAddress?
     private let engine: any PageEngine
+    @ObservationIgnored private weak var borrowedView: NSView?
 
     /// Creates an unopened page area.
     ///
@@ -46,10 +47,20 @@ import Observation
     ///
     /// - Returns: The page view, created only when first displayed.
     func open() -> NSView {
-        engine.open { [weak self] success in
+        let view = engine.open { [weak self] success in
             self?.snapshot = nil
             self?.phase = success ? .ready : .failed
         }
+        borrowedView = view
+        return view
+    }
+
+    /// Checks whether a browser warning can be presented in this window.
+    ///
+    /// - Parameter content: The current key window's content view.
+    /// - Returns: Whether this page is mounted inside the supplied view.
+    func isPresented(in content: NSView) -> Bool {
+        borrowedView?.isDescendant(of: content) == true
     }
 
     /// The page's committed location and history controls.
@@ -105,6 +116,7 @@ import Observation
 
     /// Stops the page and resets the tab for its next appearance.
     func close() {
+        borrowedView = nil
         draft = ""
         snapshot = nil
         engine.close()

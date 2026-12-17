@@ -7,9 +7,10 @@ struct DeviceQuestion: View {
     /// The tab that initiated the request.
     let page: PageNavigation
     /// The exact question displayed to the person.
-    let request: DeviceRequest
+    let prompt: SitePanelModel.Prompt
 
     var body: some View {
+        let request = prompt.request
         VStack(alignment: .leading, spacing: 10) {
             Group {
                 switch request.resource {
@@ -20,18 +21,25 @@ struct DeviceQuestion: View {
                 }
             }
             .font(.headline)
-            Text(request.requester).font(.body.monospaced()).textSelection(.enabled)
+            Text(request.requester)
+                .font(.body.monospaced().weight(.semibold))
+                .foregroundStyle(Color(nsColor: .labelColor))
+                .textSelection(.enabled)
             if request.embedded {
                 Text("Embedded in \(request.site)")
             }
-            Text("Plume remembers your choice in this space until you quit.")
-            HStack {
-                Spacer()
-                Button("Don’t allow") { model.answer(request, on: page, allow: false) }
-                    .keyboardShortcut(.cancelAction)
-                Button("Allow") { model.answer(request, on: page, allow: true) }
-                    .keyboardShortcut("a", modifiers: [.command, .shift])
-                    .buttonStyle(.borderedProminent)
+            if request.resource == .location {
+                LocationChoices(model: model, page: page, prompt: prompt)
+            } else {
+                Text("Plume remembers your choice in this space until you quit.")
+                HStack {
+                    Spacer()
+                    Button("Don’t allow") { model.answer(prompt, on: page, allow: false) }
+                        .keyboardShortcut(.cancelAction)
+                    Button("Allow") { model.answer(prompt, on: page, allow: true) }
+                        .keyboardShortcut("a", modifiers: [.command, .shift])
+                        .buttonStyle(.borderedProminent)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -41,8 +49,8 @@ struct DeviceQuestion: View {
 #if DEBUG
     #Preview {
         let example = SitePanelView.preview()
-        if let request = example.model.question {
-            DeviceQuestion(model: example.model, page: example.page, request: request)
+        if let prompt = example.model.question {
+            DeviceQuestion(model: example.model, page: example.page, prompt: prompt)
         }
     }
 #endif

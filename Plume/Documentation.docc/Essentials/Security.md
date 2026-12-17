@@ -20,7 +20,7 @@ Plume's job is not to weaken that, and to be careful with everything that crosse
 From Apple's `audit-xcode-security-settings` skill. It is written for C and C++ too. Plume is pure Swift, which already prevents most
 memory bugs, so only these apply. `tools/step check` reads the entitlements from the **built Plume Debug**, not just from the project file, and `ProtectionTests`
 reads each entitlement and the signed pointers from the running app. From the app's signature on disk it reads the Hardened Runtime and the complete list
-of entitlements, and refuses any that isn't expected. Nothing reads the Release app automatically yet, so check it by hand when a protection changes.
+of entitlements, and refuses any that isn't expected. The guard also verifies the Hardened Runtime and the signed entitlements of both Apple silicon slices of Plume Release and Lab Release.
 <doc:xcode-security-settings> records every decision and what the protections cost.
 
 | Protection | Setting or entitlement |
@@ -107,7 +107,7 @@ WebKit interaction state may contain form data. It stays in memory along with an
 
 ``WebAddress`` limits both submitted and encoded addresses to 8192 bytes. It rejects credentials, ambiguous numeric hosts and invalid ports. International domain names appear as ASCII. The left edge of a long host truncates first to keep the suffix visible.
 
-Device prompts live in native controls. The app has camera and audio input entitlements. A trusted site needs an explicit choice in its space before a grant. Covering the window with a quit warning revokes active capture and blocks new grants until the warning closes. Location stays off. See <doc:SitePanelFlow>.
+Device prompts live in native controls. The app has camera, audio input and location entitlements. A trusted site needs an explicit choice in its space before a grant. Covering the window with the script quit warning revokes active capture and blocks new grants until the warning closes. Location requires a trusted main frame on macOS 27 or newer. The legacy callback in `PrivateWebKit.swift` only denies. Expiry and reset release documents granted access, even in other tabs. See <doc:SitePanelFlow>.
 
 Plume declines external app requests and cancels new windows. A trusted top-level site can offer one checked HTTPS GET destination. The person must allow the site in this tab and click Open tab. No opener, request body, window features or custom headers transfer. File uploads remain off. See <doc:BrowserFlow>. It allows HTTPS navigations and restricts main-frame `about:blank` to initial loading, history and local reloads. Embedded frames may use `about:blank`. The HTTPS preference requests an error on failure. WebKit can ignore that preference, so the delegate checks schemes independently.
 

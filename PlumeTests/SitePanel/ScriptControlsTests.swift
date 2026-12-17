@@ -22,7 +22,7 @@ import Testing
         var replies = [Bool]()
         permissions.request(request, on: page) { replies.append($0) }
         if answered {
-            permissions.answer(request, on: page, allow: true)
+            permissions.answer(try #require(permissions.question), on: page, allow: true)
             page.authorize(request)
         }
         permissions.showingQuitWarning = true

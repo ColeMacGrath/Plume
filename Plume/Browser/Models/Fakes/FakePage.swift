@@ -64,6 +64,10 @@
             view.font = .preferredFont(forTextStyle: .headline)
             self.view = view
             self.report = report
+            status.endLocationDocument = { [weak self, weak view] in
+                guard let self, let view, self.view === view else { return }
+                self.endLocationAccess(notify: self.report)
+            }
             return view
         }
 

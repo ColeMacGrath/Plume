@@ -27,6 +27,19 @@ protocol PageEngine: AnyObject {
     func close()
 }
 
+extension PageEngine {
+    /// Closes a document with location access and preserves the reason for recovery.
+    ///
+    /// - Parameters:
+    ///   - reason: The page failure, or ``PageFailure/locationEnded`` for a revoked grant.
+    ///   - notify: The open page's load callback, captured before close clears it.
+    func endLocationAccess(reason: PageFailure = .locationEnded, notify: ((Bool) -> Void)?) {
+        close()
+        status.failure = reason
+        notify?(false)
+    }
+}
+
 /// A browser page bound to one website data store.
 final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     let status = PageNavigation()
@@ -122,6 +135,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         view.allowsBackForwardNavigationGestures = true
         view.navigationDelegate = self
         view.uiDelegate = self
+        status.endLocationDocument = { [weak self, weak view] in
+            guard let self, let view, self.page === view else { return }
+            self.endLocationAccess(notify: self.report)
+        }
         status.canAnswer = { [weak self, weak view] in
             guard let self, let view, view === page, let content = NSApplication.shared.keyWindow?.contentView,
                 !view.isHiddenOrHasHiddenAncestor, view.isDescendant(of: content),
@@ -476,6 +493,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard webView === page, navigation === active, report != nil else { return }
+        status.replacedDocument()
         provisional = false
         clickedResource = nil
         status.runningScripts = pendingScripts
@@ -655,6 +673,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     private func fail(_ view: WKWebView, reason: PageFailure = .unavailable) {
         guard view === page, report != nil else { return }
+        if status.locationSite != nil {
+            endLocationAccess(reason: reason, notify: report)
+            return
+        }
         showExit(false, on: view)
         awaitingInitialRequest = false
         active = nil
@@ -762,7 +784,7 @@ extension WebKitPage: WKUIDelegate {
             return
         }
         presenter.request(request, on: status) { [weak self, weak webView] allowed in
-            guard allowed, let self, let webView, webView === page, status.canAnswer(),
+            guard allowed, let self, let webView, webView === page, status.canAnswerDevice,
                 status.secureSite == request.site
             else {
                 decisionHandler(.deny)
@@ -776,11 +798,24 @@ extension WebKitPage: WKUIDelegate {
     @available(macOS 27, *)
     func webView(
         _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
-        initiatedByFrame frame: WKFrameInfo,
-        decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
-    ) {
-        // Location remains outside the app sandbox permissions.
-        decisionHandler(.deny)
+        initiatedBy frame: WKFrameInfo
+    ) async -> WKPermissionDecision {
+        guard let site = source(webView, frame), Self.authority(origin) == site,
+            let presenter = status.devices, status.scripts != nil, status.runningScripts,
+            let request = DeviceRequest(
+                location: status.location, origin: site, frame: site, embedded: false, resource: .location)
+        else { return .deny }
+        let document = documentID
+        guard await presenter.prepareLocation(), !Task.isCancelled,
+            document == documentID, status.devices === presenter, source(webView, frame) == site
+        else { return .deny }
+        let allowed = await withCheckedContinuation { response in
+            presenter.request(request, on: status) { response.resume(returning: $0) }
+        }
+        guard allowed, !Task.isCancelled, document == documentID, status.devices === presenter,
+            status.canAnswerDevice, source(webView, frame) == site, status.locationSite == site
+        else { return .deny }
+        return .grant
     }
 
     private static func authority(_ origin: WKSecurityOrigin) -> String? {

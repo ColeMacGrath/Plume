@@ -3,6 +3,26 @@ import ObjectiveC
 import WebKit
 import os
 
+extension WebKitPage {
+    /// Refuses the older delegate request on systems without the public geolocation delegate.
+    ///
+    /// WebKit checks for this optional callback. Plume never invokes a private method.
+    /// If both callbacks are present the public one takes precedence.
+    ///
+    /// - Parameters:
+    ///   - webView: The requesting view.
+    ///   - origin: The top-level origin.
+    ///   - frame: The requesting frame.
+    ///   - decision: Receives a denial on every call.
+    @objc(_webView:requestGeolocationPermissionForOrigin:initiatedByFrame:decisionHandler:)
+    func denyLegacyLocation(
+        _ webView: WKWebView, origin: WKSecurityOrigin, frame: WKFrameInfo,
+        decision: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) {
+        decision(.deny)
+    }
+}
+
 /// Safe, runtime-checked access to the private WebKit switches approved for Plume.
 ///
 /// This is the only file in Plume allowed to invoke private WebKit selectors. Every selector is verified for both existence

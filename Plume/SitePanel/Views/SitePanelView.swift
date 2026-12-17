@@ -20,6 +20,12 @@ struct SitePanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if model.locationError {
+                HStack {
+                    Text("Location settings unavailable. Saved choices may return next time.")
+                    Button("Retry") { model.retryLocation() }
+                }.padding(8)
+            }
             if page.showingScripts, let site = page.scriptSite, let rules = page.scripts,
                 model.prompt(for: page) == nil, page.panels.question == nil, page.panels.popup == nil
             {
@@ -27,8 +33,11 @@ struct SitePanelView: View {
                     .padding(.horizontal)
                     .padding(.bottom, 10)
             }
-            if let site = page.secureSite, model.hasChoices(for: site) || page.camera || page.microphone {
+            if let site = page.secureSite,
+                model.hasChoices(for: site) || page.camera || page.microphone || page.locationSite != nil
+            {
                 HStack {
+                    if page.locationSite != nil { Label("Location allowed", systemImage: "location.fill") }
                     if page.camera { Label("Camera on", systemImage: "video.fill") }
                     if page.microphone { Label("Microphone on", systemImage: "mic.fill") }
                     Button("Reset site permissions") { model.reset(site) }
@@ -36,7 +45,7 @@ struct SitePanelView: View {
                 .padding(.bottom, 8)
                 .layoutPriority(2)
             }
-            if let site = page.secureSite, let entries = model.history[site], model.prompt(for: page) == nil {
+            if model.prompt(for: page) == nil, let entries = model.savedEntries(for: page) {
                 ViewThatFits(in: .vertical) {
                     SavedPermissions(model: model, entries: entries)
                     ScrollView { SavedPermissions(model: model, entries: entries) }
@@ -45,14 +54,15 @@ struct SitePanelView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 8)
             }
-            if let request = model.prompt(for: page) {
+            if let prompt = model.prompt(for: page) {
                 ViewThatFits(in: .vertical) {
-                    DeviceQuestion(model: model, page: page, request: request)
+                    DeviceQuestion(model: model, page: page, prompt: prompt)
                     ScrollView {
-                        DeviceQuestion(model: model, page: page, request: request)
+                        DeviceQuestion(model: model, page: page, prompt: prompt)
                     }
                 }
-                .frame(maxHeight: 170)
+                .id(prompt.id)
+                .frame(maxHeight: prompt.request.resource == .location ? 260 : 170)
                 .layoutPriority(1)
                 .padding(16)
                 .frame(maxWidth: 420)
@@ -97,7 +107,7 @@ struct SitePanelView: View {
                     embedded: true, resource: .both)
                 {
                     model.request(request, on: page) { _ in }
-                    if denied { model.answer(request, on: page, allow: false) }
+                    if denied, let prompt = model.prompt(for: page) { model.answer(prompt, on: page, allow: false) }
                 }
             }
             return Self(model: model, page: page)

@@ -4,6 +4,8 @@ import WebKit
 
 /// Enlarges one playing main-frame video inside a browser-controlled window.
 @Observable final class VideoPresentation: NSObject {
+    /// Yields competing keyboard shortcuts to the native exit control.
+    @ObservationIgnored var didPresent: (() -> Void)?
     /// Whether to keep the site identity and native exit control above the video.
     private(set) var presenting = false
     /// Whether the last explicit request found no eligible playing video.
@@ -46,6 +48,7 @@ import WebKit
             }
             self.window = window
             presenting = true
+            didPresent?()
             ownsFullScreen = !window.styleMask.contains(.fullScreen)
             NotificationCenter.default.addObserver(
                 self, selector: #selector(didExit(_:)), name: NSWindow.didExitFullScreenNotification, object: window)

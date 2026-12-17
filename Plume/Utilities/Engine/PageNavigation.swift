@@ -52,6 +52,26 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
+    /// Creates a page where a single native interaction owns Escape.
+    init() {
+        panels.didPresent = { [weak self] in
+            guard let self else { return }
+            devices?.cancel(self)
+            video.end()
+        }
+        video.didPresent = { [weak self] in
+            guard let self else { return }
+            devices?.cancel(self)
+            dismissPanels()
+        }
+    }
+
+    /// Whether a permission decision can take keyboard focus on this page.
+    var canAnswerDevice: Bool {
+        panels.question == nil && panels.popup == nil && !video.presenting && failure == nil
+            && selection == nil && canAnswer()
+    }
+
     /// Ordinary script rules installed by the app before opening a page.
     var scripts: ScriptPolicy?
     /// Whether the site controls are expanded.
@@ -116,6 +136,23 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var canAnswer: () -> Bool = { false }
     /// Stops current streams through the owning engine.
     @ObservationIgnored var stopCapture: (() -> Void)?
+    /// The trusted site with location access in this document, even if macOS later denies it.
+    private(set) var locationSite: String?
+    /// Ends the current document because WebKit has no public stop-location command.
+    @ObservationIgnored var endLocationDocument: (() -> Void)?
+
+    /// Ends an existing location grant and releases the document that could still be watching.
+    func revokeLocation() {
+        guard locationSite != nil else { return }
+        locationSite = nil
+        endLocationDocument?()
+    }
+
+    /// Forgets document-only access after a different document replaces this one.
+    func replacedDocument() {
+        locationSite = nil
+    }
+
     private var granted = Set<DeviceRequest.Resource>()
 
     /// Records the capabilities allowed for the live document before WebKit starts capture.
@@ -123,6 +160,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// - Parameter request: The validated request receiving a grant.
     func authorize(_ request: DeviceRequest) {
         guard secureSite == request.site else { return }
+        if request.resource == .location {
+            if !request.embedded { locationSite = request.site }
+            return
+        }
         granted.formUnion(request.capabilities.map(\.resource))
     }
 
@@ -160,6 +201,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
             if oldValue != location {
                 dismissPanels()
                 devices?.cancel(self)
+                if let locationSite, secureSite != locationSite { revokeLocation() }
                 if secureSite == nil && !granted.isEmpty { revoke() }
                 onLocation?(location)
             }
@@ -196,6 +238,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Clears evidence, history controls and loading state on close.
     func reset() {
+        locationSite = nil
+        endLocationDocument = nil
         video.end()
         dismissPanels()
         panels.permit(nil)

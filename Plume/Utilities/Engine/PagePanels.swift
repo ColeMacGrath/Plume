@@ -52,6 +52,8 @@ struct Popup: Equatable, Identifiable {
 
 /// One pending answer per page with no queue for repeated requests.
 @Observable final class PagePanels {
+    /// Gives this panel exclusive use of Escape after accepting a request.
+    @ObservationIgnored var didPresent: (() -> Void)?
     /// The question currently visible in the browser.
     private(set) var question: PageQuestion?
     /// A destination awaiting an explicit user action.
@@ -76,6 +78,7 @@ struct Popup: Equatable, Identifiable {
         }
         reply = answer
         question = PageQuestion(site: site, kind: kind, message: PageQuestion.clean(message))
+        didPresent?()
     }
 
     /// Resolves only the presentation the user saw.
@@ -102,6 +105,7 @@ struct Popup: Equatable, Identifiable {
             let url, url.scheme?.lowercased() == "https", let address = WebAddress(url)
         else { return }
         popup = Popup(site: site, destination: address)
+        didPresent?()
     }
 
     /// Changes whether this site may offer a direct Open button in this tab.

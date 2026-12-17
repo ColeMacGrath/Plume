@@ -5,7 +5,7 @@ Every security setting that was considered for Plume, what was decided, and why.
 ## Overview
 
 This is the decision record that Apple's `audit-xcode-security-settings` skill asks for. <doc:Security> explains the threats. Entries are added or
-moved, never deleted. `tools/step check` reads the important ones back from the built Plume Debug. `ProtectionTests` reads
+moved, never deleted. `tools/step check` checks Plume Debug and both signed Apple silicon variants of Plume Release and Lab. `ProtectionTests` reads
 each entitlement and the signed pointers from the running app, and the complete list and the Hardened Runtime from its signature on disk.
 
 ### Why a pure Swift app turns on Enhanced Security
@@ -73,7 +73,8 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 - `SWIFT_STRICT_MEMORY_SAFETY`: every unsafe construct has to be marked.
 - `com.apple.security.app-sandbox`: only the minimum capabilities Plume needs. Each step adds only what it uses.
 - `com.apple.security.network.client` in Lab and both Plume builds. WebContent terminated during simulated loads on macOS 27.3 without it. Previously only Lab and Plume Debug loaded pages. Both Plume builds now host WebKit and share `Plume.entitlements` for hardening. Xcode adds the outgoing permission through `ENABLE_OUTGOING_NETWORK_CONNECTIONS`. The target keeps `ENABLE_APP_SANDBOX` on and incoming connections off.
-- Both Plume builds enable camera and audio input for calls through `ENABLE_RESOURCE_ACCESS_CAMERA` and `ENABLE_RESOURCE_ACCESS_AUDIO_INPUT`. The generated privacy descriptions explain each use. Location and file access remain off. See <doc:SitePanelFlow>.
+- Both Plume builds enable camera and audio input for calls through `ENABLE_RESOURCE_ACCESS_CAMERA` and `ENABLE_RESOURCE_ACCESS_AUDIO_INPUT`. The generated privacy descriptions explain each use. File access remains off.
+- `ENABLE_RESOURCE_ACCESS_LOCATION` supplies the location entitlement to both Plume builds. `NSLocationUsageDescription` describes the reason. Site grants require macOS 27. The older delegate always refuses. Lab has no device permissions. See <doc:SitePanelFlow>.
 - `com.apple.security.hardened-process`
 - `com.apple.security.hardened-process.enhanced-security-version-string` to `2`: this also turns on guard objects, which catch the use of freed memory.
 - `com.apple.security.hardened-process.enhanced-security-version` to `2`: the older form of the one above. See <doc:xcode-security-settings#macOS-26.0-to-26.3>.

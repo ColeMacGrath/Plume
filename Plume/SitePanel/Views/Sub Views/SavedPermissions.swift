@@ -20,7 +20,17 @@ struct SavedPermissions: View {
                         case .location: Text("Location")
                         case .both: Text("Camera and microphone")
                         }
-                        if allowed { Text("Allowed") } else { Text("Blocked") }
+                        if request.resource == .location, let duration = model.locationDuration(for: request.site) {
+                            switch duration {
+                            case .until(let end):
+                                Text("Until \(end, format: .dateTime.hour().minute().month().day())")
+                            case .untilReset: Text("Until reset")
+                            }
+                        } else if allowed {
+                            Text("Allowed")
+                        } else {
+                            Text("Blocked")
+                        }
                     }
                 }
             }

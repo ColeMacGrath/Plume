@@ -1,0 +1,80 @@
+import CryptoKit
+import Foundation
+
+/// A space's local grants indexed by a digest of the HTTPS authority.
+protocol LocationStore: Sendable {
+    /// Reads the bounded list when a site first asks for location.
+    ///
+    /// - Returns: The saved grants or an empty dictionary for a new profile.
+    /// - Throws: A file or decoding error if the list cannot be trusted.
+    func read() async throws -> [String: LocationGrant]
+
+    /// Replaces the saved choices in one write.
+    ///
+    /// - Parameter grants: The complete set of persistent grants.
+    /// - Throws: A size, encoding or file error if the write fails.
+    func save(_ grants: [String: LocationGrant]) async throws
+}
+
+/// A sandbox file separate from history, backups and the website data store.
+actor LocalLocationStore: LocationStore {
+    private let file: URL
+    private let space: UUID
+
+    /// Creates a lazy grant store scoped to a single profile.
+    ///
+    /// - Parameters:
+    ///   - space: The current ordinary profile.
+    ///   - directory: Application Support or a disposable test directory.
+    init(space: UUID, directory: URL = .applicationSupportDirectory) {
+        self.space = space
+        file = directory.appending(path: "Location-\(space.uuidString).json")
+    }
+
+    private nonisolated struct Record: Codable {
+        let space: UUID
+        let grants: [String: LocationGrant]
+    }
+
+    func read() throws -> [String: LocationGrant] {
+        let handle: FileHandle
+        do {
+            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink == false else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            handle = try FileHandle(forReadingFrom: file)
+        } catch CocoaError.fileReadNoSuchFile {
+            return [:]
+        }
+        defer { try? handle.close() }
+        guard let data = try handle.read(upToCount: 262145), data.count <= 262144 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let record = try JSONDecoder().decode(Record.self, from: data)
+        guard record.space == space, record.grants.count <= 1024,
+            record.grants.keys.allSatisfy({ Data(base64Encoded: $0)?.count == 32 })
+        else { throw CocoaError(.fileReadCorruptFile) }
+        return record.grants
+    }
+
+    func save(_ grants: [String: LocationGrant]) throws {
+        guard grants.count <= 1024 else { throw CocoaError(.fileWriteOutOfSpace) }
+        let data = try JSONEncoder().encode(Record(space: space, grants: grants))
+        guard data.count <= 262144 else { throw CocoaError(.fileWriteOutOfSpace) }
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+    }
+
+    /// Derives a lookup key without storing the site's name in clear text.
+    ///
+    /// A digest is guessable given a candidate site and the space identity.
+    ///
+    /// - Parameters:
+    ///   - site: A normalized HTTPS authority.
+    ///   - space: The ordinary profile identifier.
+    /// - Returns: A base64 representation of the scoped SHA-256 digest.
+    nonisolated static func key(_ site: String, space: UUID) -> String {
+        Data(SHA256.hash(data: Data((space.uuidString + "|" + site).utf8))).base64EncodedString()
+    }
+}

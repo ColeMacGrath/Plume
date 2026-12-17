@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The SwiftUI application that opens the browser windows.
 ///
-/// Every window is the same ``MainWindow``. The system adds the standard menus, and brings windows back where they were.
+/// The system restores browser windows using ``MainWindow``. The separate location inspector stays closed at launch.
 struct PlumeApp: App {
     @NSApplicationDelegateAdaptor private var sessions: WindowSessions
     #if DEBUG
@@ -26,5 +26,14 @@ struct PlumeApp: App {
                 }
         }
         .defaultSize(width: 1320, height: 816)
+
+        if #available(macOS 27, *) {
+            Window("Location Access", id: "location-access") {
+                LocationAccess(model: sessions.permissions)
+            }
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+            .windowResizability(.contentSize)
+        }
     }
 }
