@@ -45,6 +45,39 @@ import XCUIAutomation
 
     private final class VideoResource {}
 
+    @Test(arguments: Appearance.allCases)
+    func `A website needs interaction and keeps a native exit in full screen`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments.append("-uitest-fullscreen")
+        let site = (appearance == .dark ? String(repeating: "wetlands.", count: 20) : "") + "gallery.example:8443"
+        if appearance == .dark { app.launchArguments.append("-uitest-long-site") }
+        app.launch()
+        defer { app.terminate() }
+        let enter = app.webViews.buttons["Open gallery"]
+        let exit = app.buttons["Exit full screen (Esc)"]
+        // The page enables this button only after WebKit rejects its request on load.
+        try #require(enter.waitForExistence(timeout: 10))
+        #expect(!exit.exists)
+        enter.click()
+        try #require(app.webViews.buttons["Expanded"].waitForExistence(timeout: 8))
+        try #require(exit.waitForExistence(timeout: 6))
+        let identity = app.staticTexts["fullScreenSite"]
+        try #require(identity.waitForExistence(timeout: 5))
+        #expect(identity.value as? String == site || identity.label == site)
+        #expect(exit.isHittable)
+        let notice = app.groups["fullScreenNotice"]
+        try #require(notice.exists)
+        #expect(notice.staticTexts["Not secure"].exists)
+        let shot = notice.screenshot()
+        #expect(appearance.matches(shot, sampleLeadingPadding: true))
+        Attachment.record(shot.image, named: "Gallery, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
+        try #require(exit.waitForNonExistence(timeout: 6))
+        try #require(app.webViews.buttons["Returned to page"].waitForExistence(timeout: 6))
+        #expect(!identity.exists)
+    }
+
     private func clipWidth(_ shot: XCUIScreenshot) throws -> Int {
         let image = try #require(NSBitmapImageRep(data: shot.pngRepresentation))
         let y = image.pixelsHigh / 3

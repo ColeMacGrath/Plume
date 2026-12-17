@@ -11,16 +11,20 @@ enum Appearance: CaseIterable {
     /// The launch arguments that open Plume Debug in this appearance, whatever the Mac is set to.
     var launchArguments: [String] { ["-uitest-appearance", "\(self)"] }
 
-    /// Returns whether a picture of a window looks like this appearance, judged by the brightness of its middle.
+    /// Returns whether a picture has the expected background brightness.
     ///
     /// It proves that the launch arguments still work. Without it, a dark test could quietly look at a light window.
     ///
-    /// - Parameter screenshot: A picture of a window whose middle is plain background.
+    /// - Parameters:
+    ///   - screenshot: A picture of the window or a native control.
+    ///   - sampleLeadingPadding: Checks the left inset for controls whose center can contain text.
     /// - Returns: `true` when the middle is dark in ``dark`` or light in ``light``.
-    @MainActor func matches(_ screenshot: XCUIScreenshot) -> Bool {
+    @MainActor func matches(_ screenshot: XCUIScreenshot, sampleLeadingPadding: Bool = false) -> Bool {
         guard let picture = NSBitmapImageRep(data: screenshot.pngRepresentation),
-            let middle = picture.colorAt(x: picture.pixelsWide / 2, y: picture.pixelsHigh / 2)?.usingColorSpace(.sRGB)
+            let sample = picture.colorAt(
+                x: picture.pixelsWide / (sampleLeadingPadding ? 40 : 2), y: picture.pixelsHigh / 2
+            )?.usingColorSpace(.sRGB)
         else { return false }
-        return (middle.brightnessComponent < 0.5) == (self == .dark)
+        return (sample.brightnessComponent < 0.5) == (self == .dark)
     }
 }

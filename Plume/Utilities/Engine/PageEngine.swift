@@ -49,7 +49,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var missingScriptRules = false
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
-    private var exitControl: NSButton?
+    private var exitControl: NSView?
+    private var leavingFullScreen = false
     private var clickedResource: URL?
     private var documentID = UUID()
     private var provisional = false
@@ -111,6 +112,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if let page { return page }
         if let unavailable { return unavailable }
         let configuration = WKWebViewConfiguration()
+        configuration.preferences.isElementFullscreenEnabled = status.makeFullScreenNotice != nil
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
@@ -142,7 +144,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.canAnswer = { [weak self, weak view] in
             guard let self, let view, view === page, let content = NSApplication.shared.keyWindow?.contentView,
                 !view.isHiddenOrHasHiddenAncestor, view.isDescendant(of: content),
-                !provisional, status.failure == nil, self.report != nil, view.serverTrust != nil,
+                !provisional, status.exitWebsite == nil, status.failure == nil, self.report != nil,
+                view.serverTrust != nil,
                 view.hasOnlySecureContent,
                 let url = view.url, let address = WebAddress(url), url.scheme?.lowercased() == "https"
             else { return false }
@@ -196,7 +199,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
-        guard let page, !status.runningScripts, hasDisplayedPage, report != nil, !page.isLoading, !status.isLoading,
+        guard let page, status.exitWebsite == nil, !status.runningScripts, hasDisplayedPage, report != nil,
+            !page.isLoading, !status.isLoading,
             !status.failed, let url = page.url
         else { return nil }
         let checkedDocument = documentID
@@ -278,6 +282,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         startFailure = nil
         report = nil
         awaitingInitialRequest = false
+        status.exitWebsite?()
         observations.removeAll()
         showExit(false, on: page)
         pendingAddress = nil
@@ -411,6 +416,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .cancel
         }
         if main == true {
+            status.exitWebsite?()
             status.cancelSelection()
             if hasDisplayedPage, !provisional, case .web(let current, _) = status.location,
                 action.navigationType != .formSubmitted, action.navigationType != .formResubmitted
@@ -626,7 +632,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         fail(webView, reason: .terminated)
     }
 
-    /// Keeps a native exit button inside the view that moves to WebKit's video window.
+    /// Places native controls above the page in WebKit’s full-screen window.
     ///
     /// - Parameters:
     ///   - visible: Whether media is entering or occupying full screen.
@@ -636,18 +642,49 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard visible, let view, report != nil else {
             exitControl?.removeFromSuperview()
             exitControl = nil
+            status.exitWebsite = nil
+            leavingFullScreen = false
             return
         }
         guard exitControl == nil else { return }
-        let button = NSButton(
-            title: String(localized: "Exit full screen (Esc)"), target: self, action: #selector(exitVideo))
-        button.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(button, positioned: .above, relativeTo: nil)
+        let exit: () -> Void = { [weak self, weak view] in
+            guard let self, let view, view === self.page else { return }
+            self.leavingFullScreen = true
+            view.closeAllMediaPresentations(completionHandler: nil)
+        }
+        status.exitWebsite = exit
+        let control: NSView
+        let container: NSView
+        if let makeNotice = status.makeFullScreenNotice {
+            status.devices?.cancel(status)
+            guard view.fullscreenState == .inFullscreen else { return }
+            guard !leavingFullScreen, !provisional, hasDisplayedPage, !view.isHiddenOrHasHiddenAncestor,
+                let window = NSApplication.shared.keyWindow, let content = window.contentView,
+                view.isDescendant(of: content),
+                let site = status.fullScreenSite(at: view.url)
+            else {
+                exit()
+                return
+            }
+            // WebKit's empty title otherwise remains an invisible text element above the page.
+            if window.title.isEmpty {
+                window.titleVisibility = .hidden
+                window.title = String(localized: "Website full screen")
+            }
+            container = content
+            control = makeNotice(site, status.secureSite != nil, exit)
+        } else {
+            container = view
+            control = NSButton(
+                title: String(localized: "Exit full screen (Esc)"), target: self, action: #selector(exitVideo))
+        }
+        control.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(control, positioned: .above, relativeTo: nil)
         NSLayoutConstraint.activate([
-            button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            button.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            control.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+            control.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 12),
         ])
-        exitControl = button
+        exitControl = control
     }
 
     @objc private func exitVideo() {
@@ -664,8 +701,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         observations = [
             view.observe(\.fullscreenState) { [weak self] view, _ in
                 MainActor.assumeIsolated {
-                    self?.showExit(
-                        view.fullscreenState == .enteringFullscreen || view.fullscreenState == .inFullscreen, on: view)
+                    if view.fullscreenState != .exitingFullscreen {
+                        self?.showExit(view.fullscreenState != .notInFullscreen, on: view)
+                    }
                 }
             },
             view.observe(\.estimatedProgress) { [weak self] view, _ in
@@ -702,6 +740,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             endLocationAccess(reason: reason, notify: report)
             return
         }
+        status.exitWebsite?()
         showExit(false, on: view)
         awaitingInitialRequest = false
         active = nil
@@ -715,7 +754,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
 extension WebKitPage: WKUIDelegate {
     private func source(_ view: WKWebView, _ frame: WKFrameInfo) -> String? {
-        guard view === page, frame.webView === view, frame.isMainFrame, status.canAnswer(),
+        guard view === page, frame.webView === view, frame.isMainFrame, status.exitWebsite == nil, status.canAnswer(),
             let site = status.secureSite, Self.authority(frame.securityOrigin) == site
         else { return nil }
         return site

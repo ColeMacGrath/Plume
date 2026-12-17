@@ -46,6 +46,41 @@ struct MainWindow: View {
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
+            if CommandLine.arguments.contains("-uitest-fullscreen"),
+                let address = AddressInput.destination(
+                    (CommandLine.arguments.contains("-uitest-long-site")
+                        ? String(repeating: "wetlands.", count: 20) : "")
+                        + "gallery.example:8443")
+            {
+                let html = """
+                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+                    <title>Another site</title>
+                    <style>
+                    body { font: 20px system-ui; margin: 0; }
+                    main { height: 60vh; display: grid; place-content: center; text-align:center;
+                           color: white; background: linear-gradient(120deg, #112230, #145757); }
+                    button { font:inherit; padding: 10px 18px }
+                    </style>
+                    <main><p>Herons at dusk</p><button disabled>Waiting</button></main>
+                    <script>
+                    const panel = document.querySelector('main');
+                    const button = document.querySelector('button');
+                    document.addEventListener('keydown', event => {
+                        if (event.key === 'Escape') event.preventDefault();
+                    });
+                    document.onfullscreenchange = () => {
+                        button.textContent = document.fullscreenElement ? 'Expanded' : 'Returned to page';
+                    };
+                    panel.requestFullscreen().catch(() => {
+                        button.textContent = 'Open gallery';
+                        button.disabled = false;
+                        button.onclick = () => panel.requestFullscreen();
+                    });
+                    </script></html>
+                    """
+                return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
+            }
             if CommandLine.arguments.contains("-uitest-upload"),
                 let address = AddressInput.destination("upload.example/")
             {

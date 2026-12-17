@@ -18,7 +18,7 @@ Each ``SitePanelModel/Prompt`` has a fresh identity for its lifetime on screen. 
 
 ``WebKitPage`` checks the committed HTTPS document, server trust, encrypted content, frame origin and active window. An unanswered request ends on navigation or when the tab disappears. Only one device question can be open in the space. A site must wait five seconds between new questions.
 
-A website message, leave warning, pop-up offer or full-screen video cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or closes a document with a one-time location grant.
+A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or closes a document with a one-time location grant. Plume asks WebKit to leave website full screen if the page holds a camera, microphone or location grant.
 
 The tests use simulated sites and devices. The Debug fixture starts its request after the permission view attaches to the selected page.
 

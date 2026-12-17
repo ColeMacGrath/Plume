@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Use a website’s full-screen control after interacting with the page. Plume keeps the top site and an Exit button visible. Escape also returns to the page.
+
 - Shelf icons now grow from 62 to 70 points by default. Lab’s Largest icon slider still goes up to 140 points. Clicking exactly halfway between icons now picks the icon on the right consistently.
 
 - Share files with an HTTPS page using the Mac file picker. Check the site in the sheet before choosing Share. Plume requests read-only access to the files you select.

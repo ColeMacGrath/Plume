@@ -56,6 +56,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     init() {
         panels.didPresent = { [weak self] in
             guard let self else { return }
+            exitWebsite?()
             cancelSelection()
             devices?.cancel(self)
             video.end()
@@ -69,8 +70,25 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Whether a permission decision can take keyboard focus on this page.
     var canAnswerDevice: Bool {
-        panels.question == nil && panels.popup == nil && !video.presenting && failure == nil
+        exitWebsite == nil && panels.question == nil && panels.popup == nil && !video.presenting && failure == nil
             && selection == nil && canAnswer()
+    }
+
+    /// Creates a notice from the committed host, transport evidence and exit action.
+    @ObservationIgnored var makeFullScreenNotice: ((String, Bool, @escaping () -> Void) -> NSView)?
+    /// Leaves the current website presentation without handing input to the document.
+    @ObservationIgnored var exitWebsite: (() -> Void)?
+
+    /// Returns the top page's ASCII authority when its committed address matches the visible page.
+    ///
+    /// - Parameter url: The web view’s current address.
+    /// - Returns: The host and explicit port, or nil if another document or native interaction may be present.
+    func fullScreenSite(at url: URL?) -> String? {
+        guard case .web(let address, _) = location, address.url == url, address.url.scheme?.lowercased() == "https",
+            !isLoading, failure == nil, !video.presenting, selection == nil, panels.question == nil,
+            panels.popup == nil, granted.isEmpty, !camera, !microphone, locationSite == nil
+        else { return nil }
+        return address.authority
     }
 
     /// Ordinary script rules installed by the app before opening a page.
@@ -147,6 +165,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
+        exitWebsite?()
         cancelSelection()
         panels.cancel()
     }

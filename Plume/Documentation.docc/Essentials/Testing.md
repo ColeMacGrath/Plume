@@ -66,6 +66,7 @@ of each phase, and wise after any work on concurrency.
 - The Debug argument `-uitest-panels` loads an offline form after the local article and presents a synthetic website alert. The test edits a field, cancels an address change and then confirms the second attempt through the navigation delegate.
 - Download tests use a fake transport, temporary local files and a replacement for Preview. They verify macOS quarantine on disk without opening a document.
 - Tests never open a real website. Additional saved pages come from `Fixtures`. Use `WKWebView.loadSimulatedRequest(_:response:responseData:)` to supply a response under a reserved example address.
+- In Debug, `-uitest-fullscreen` opens a simulated gallery. Its button becomes available only after WebKit rejects a request without user interaction. Check the top page, port, missing transport evidence warning and both exits. The page tries to cancel Escape. Add `-uitest-long-site` for the long host. Only the native notice is captured in the separate window. Its left inset supplies the background sample because the center can contain text. No TLS trust is simulated. Unit tests check HTTP rejection, device grants, mutual exclusion with file selection and cleanup after a crash or close.
 - Never a real account, password, address book or history in a test or a fixture.
 
 ### What tests can't cover

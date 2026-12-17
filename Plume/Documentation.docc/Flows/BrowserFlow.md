@@ -58,4 +58,10 @@ When full-screen video opens, it dismisses outstanding website and device questi
 
 Start playback and click Full-screen video in the address bar. ``VideoPresentation`` checks up to 100 video elements in the main document on demand. Its isolated script temporarily enlarges the first playing video with a layout box. Embedded players in frames and complex page layouts can prevent expansion. The native strip keeps the site name and an exit button visible above the page.
 
-Escape or the button restores the player. Unsubmitted address text stays in the tab’s memory while the bar is hidden. Closing the tab clears it. The window returns to its previous mode if Plume expanded it. Changing tabs or starting navigation ends the presentation. General element full screen stays disabled. The engine also adds a separate exit button if WebKit reports a full-screen transition. Closing WebKit media presentations ends picture in picture too.
+Escape or the button restores the player. Unsubmitted address text stays in the tab’s memory while the bar is hidden. Closing the tab clears it. The window returns to its previous mode if Plume expanded it. Changing tabs or starting navigation ends the presentation.
+
+### A website’s full-screen control
+
+Use the page’s own control to expand a gallery, player or other element. WebKit checks for user interaction and moves the web view into a separate window. Once that window is active, ``WebKitPage`` places ``FullScreenNotice`` above the page. It shows the top page’s host and port, including when a player comes from an embedded site. Plume has no frame identity from this transition. The notice keeps the warning if WebKit lacks evidence of a secure connection.
+
+Press Escape or click Exit full screen. The button closes WebKit’s media presentations, which can also close picture in picture. Changing tabs, starting navigation or losing the current document requests an exit. Plume also requests an exit if it cannot verify the page and window, if a file choice or page question is open, or if a device grant could lose its indicator. See <doc:SitePanelFlow>.

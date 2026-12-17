@@ -116,7 +116,7 @@
       "comment" : "Instruction when the typed site is invalid."
     },
     "Exit full screen (Esc)" : {
-      "comment" : "Native control for video playback."
+      "comment" : "Leave a video or a website's full-screen presentation."
     },
     "Forward" : {
       "comment" : "Go forward through page history."
@@ -313,6 +313,9 @@
     "This site couldn’t be reached." : {
       "comment" : "Explanation on a browser recovery page."
     },
+    "Top page" : {
+      "comment" : "The containing site, which may embed a player from another site."
+    },
     "Try again" : {
       "comment" : "Retry the last destination in this tab after an opening failure."
     },
@@ -345,6 +348,9 @@
     },
     "WebKit was updated. Quit and reopen Plume when you’re ready." : {
       "comment" : "Notice when the installed browser engine changes."
+    },
+    "Website full screen" : {
+      "comment" : "Accessibility name for the native site and exit controls."
     },
     "Website JavaScript" : {
       "comment" : "Open script controls for the displayed site."

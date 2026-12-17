@@ -8,7 +8,12 @@ struct PageView: NSViewRepresentable {
     var covered = false
 
     func makeNSView(context: Context) -> NSView {
-        model.open()
+        model.navigation.makeFullScreenNotice = { site, secure, exit in
+            let notice = NSHostingView(rootView: FullScreenNotice(site: site, secure: secure, exit: exit))
+            notice.setAccessibilityLabel(String(localized: "Website full screen"))
+            return notice
+        }
+        return model.open()
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
