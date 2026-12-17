@@ -41,6 +41,41 @@ In code these live only in `General Views/Theme.swift`.
 - **Edge zone for the hidden sidebar:** 18 wide.
 - **Command bar:** 640 wide, 168 from the top, radius 22. Text 14 or larger everywhere.
 
+### Surfaces
+
+Tried in step 1.3: open `Lab` and choose "1.3 Smoked glass & start page". The tables show the lowest contrast in sampled background areas over a busy, a very bright and a very dark wallpaper, measured on pictures of the real screen. Text needs 4.5 to 1.
+
+| Sidebar | Text, dark and light | Secondary text | Pinned, not open | Close to `07` and `08`? |
+|---|---|---|---|---|
+| `glassEffect(.regular)` | 8.5, 5.9 | 5.7, **3.9** | **4.4**, **3.1** | The closest: soft shapes of the wallpaper show |
+| `NSGlassEffectView`, `.regular` | 8.5, 5.7 | 5.7, **3.8** | **4.4**, **3.0** | The same |
+| `NSVisualEffectView`, `.sidebar` | 11.4, 11.2 | 7.3, 6.0 | 5.5, **4.3** | No. A trace of color in dark, one flat color in light |
+| `NSVisualEffectView`, `.underWindowBackground` | 11.3, 11.3 | 7.3, 6.0 | 5.5, **4.3** | No, the same |
+| `NSVisualEffectView`, `.hudWindow` | 8.2, 8.7 | 5.6, 5.1 | **4.3**, **3.8** | A little color, no shapes |
+| SwiftUI `.regularMaterial` | 9.7, 9.2 | 6.4, 5.3 | 4.9, **3.9** | A little color, no shapes |
+
+| Start page | Text on the bare surface, dark and light | Close to `01` and `02`? |
+|---|---|---|
+| `glassEffect(.clear)` | **2.0**, **2.7** | The closest. Shapes stay almost sharp, and bend at the edges of the glass, which the design doesn't have |
+| `NSGlassEffectView`, `.clear` | **2.0**, **2.6** | The same |
+| Tint only | **2.0**, **1.8** | Close, with a perfectly sharp desktop |
+| `NSVisualEffectView`, `.fullScreenUI` | 5.5, 6.1 | Large soft colors, no shapes |
+| SwiftUI `.ultraThinMaterial` | **4.45**, 4.7 | Large soft colors, no shapes |
+| `NSVisualEffectView`, `.underWindowBackground` | 10.5, 11.7 | No. A hint of color in dark, one flat gray in light |
+
+- **The trade-off:** what looks like the design is hard to read over the opposite wallpaper, and what is always readable hides the desktop.
+- **Pinned tabs that aren't open** miss 4.5 in light on every surface with the approved 64%: `.sidebar` and `.underWindowBackground` need 66%, SwiftUI's material 70%, `.hudWindow` 71%, Liquid Glass 84% to 86%. In dark, with 62%, `.hudWindow` needs 65% and Liquid Glass 63%.
+- **A clear start page** needs a stronger tint to keep its text readable over the three test wallpapers: 58% in dark and 53% in light, instead of 30% and 26%.
+- **What Apple says.** Sidebars: Liquid Glass, with the regular style where there is much text, or the `.sidebar` material. App backgrounds: standard materials, not Liquid Glass. Materials are to be chosen by purpose, not by the color they give. `.underWindowBackground` is meant for looking through
+  the back of a window, which is what the start page does. `.fullScreenUI` is meant for full-screen modal interfaces, so using it here goes against its purpose.
+- **Readable tint** in Lab keeps the desktop visible. On the bare surface, tint alone gave 4.70 in dark and 4.75 in light. AppKit clear glass gave 4.68 and 5.66, and SwiftUI clear glass gave 4.68 and 5.86.
+- **Search field.** With that tint alone, the design’s translucent field still fell to 3.82 in dark and 4.41 in light. Readable tint now gives the field a solid fill. Samples inside the field gave 14.74 in dark and 13.74 in light across all six options and three wallpapers.
+- **Sidebar shortcut.** On SwiftUI regular glass, the faint ⌘T beside New tab fell to 3.92 in dark and 2.99 in light. At 70% and 90% ink, the same backgrounds would give at least 5.13 and 5.06.
+- **Suggestion:** SwiftUI regular glass for the sidebar, with at least 70% ink in dark and 90% in light for muted labels and shortcuts. Lab keeps the original sidebar values for comparison. Try a clear window with Readable tint for the start page. For more separation from the desktop, compare the sidebar and under-window materials.
+- **The owner's choice is open.** It comes before steps 3.1 and 3.4 build them.
+
+In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint or Option-Command-T for Reduce Transparency. Each shortcut works when its switch is visible.
+
 ### The app icon
 
 `Plume/Resources/Plume.icon` is the only copy the app uses. Open it with Icon Composer, which comes with Xcode.

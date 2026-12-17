@@ -89,7 +89,21 @@ Tried in step 1.2 in `Lab`. Step 3.5 builds it into Plume.
 - **A page counts as ready** when the load that was asked for has finished and a tiny picture of it has arrived, which means WebKit has painted it.
 
 **Looking at it.** `LabCamera` takes a picture of `Lab`'s own window with ScreenCaptureKit, which macOS allows without asking. Launch with `-lab-picture 3`, and it prints one after 3 seconds.
-It can't show what is behind a see-through window. `Lab` has to be in front: WebKit stops drawing a page whose window is covered.
+It can't show what is behind a see-through window: use a UI test's `XCUIElement.screenshot()` for that, as step 1.3 did. `Lab` has to be in front: WebKit stops drawing a page whose window is covered.
+
+### Smoked glass and the clear start page
+
+Tried in step 1.3 in `Lab/Surfaces`. Steps 3.1 and 3.4 build the chosen surfaces into Plume. How they look and which to choose is in <doc:Look>, what they cost in <doc:Performance>.
+
+- **No public setting for blur strength.** Only Apple's ready materials and the two styles of Liquid Glass. No private API was used.
+- **The window has to be see-through.** `NSWindow.isOpaque = false`, a clear `backgroundColor`, then `invalidateShadow()`. With Reduce Transparency it's opaque again, with solid colors.
+- **Behind the window.** `NSVisualEffectView` blurs the desktop when its `blendingMode` is `.behindWindow`, which Apple recommends for `.underWindowBackground`. Even so, `.sidebar` and `.underWindowBackground` stay one even color in light mode over a bright or a colorful wallpaper, and only get a little darker over a very dark one.
+- **SwiftUI's materials reach behind a clear window too.** Apple's page for `Material` says they blur only what is inside the app. On macOS 27.3 `.regularMaterial` and `.ultraThinMaterial` also blurred the wallpaper behind a clear window, and so did `containerBackground(_:for: .window)` with either of them, without any change to the `NSWindow`. That works today, but the documentation doesn't promise it, so it can change.
+- **Liquid Glass holds its content.** In AppKit the content goes into `NSGlassEffectView.contentView`, the only thing Apple promises to draw inside the glass. In SwiftUI `glassEffect(_:in:)` goes on the content itself, with `.identity` when it's off. The first version had it in a `.background` inside a `GlassEffectContainer`, and the glass was seen above the text, blurring it. That wasn't tried again.
+- **Availability.** `NSGlassEffectView` and `glassEffect(_:in:)` start with macOS 26.0. `effectIsInteractive` needs macOS 27.0 and stays at its default, which is off.
+- **Accessibility in Lab.** Each static preview has one image label inside the view that draws it. Combining the entire AppKit glass wrapper into one element instead caused a parent and child mismatch in the macOS 27.3 audit. The popup pickers expose the same choices as radio buttons bound to the same selection. The audit had reported missing actions for the standard popups. Recheck these on newer systems.
+- **Fixed wallpapers.** `Lab` draws its three test wallpapers in a second window right below its own, so every surface meets the same thing a real desktop would be.
+- **Pictures of see-through windows have to come from the screen.** A picture taken with ScreenCaptureKit of only `Lab`'s windows showed every `NSVisualEffectView` as one flat color, the same over all three wallpapers. On the screen they change with the wallpaper, in light mode only over a very dark one.
 
 ### Private switches
 
