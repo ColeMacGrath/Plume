@@ -292,6 +292,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     func perform(_ command: PageCommand) {
+        #if DEBUG
+            if uploadExample != nil { return }
+        #endif
         guard hasDisplayedPage, let page, report != nil else { return }
         let request: WKNavigation?
         switch command {
@@ -337,6 +340,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             NavigationPolicy.allows(item.url, mainFrame: true, allowsLocal: true)
         else { return false }
         guard willUseInstantBack else { return true }
+        status.cancelSelection()
         let sourceDocument = documentID
         await status.scripts?.flush()
         guard webView === page, report != nil, sourceDocument == documentID else { return false }
@@ -379,6 +383,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard webView === page, report != nil else { return .cancel }
+        #if DEBUG
+            if let uploadExample, hasDisplayedPage || action.request.url != uploadExample.url {
+                return .cancel
+            }
+        #endif
         let main = action.targetFrame?.isMainFrame
         let link = TransferPolicy.link(
             action.request, type: action.navigationType, main: action.sourceFrame.isMainFrame)
@@ -402,6 +411,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .cancel
         }
         if main == true {
+            status.cancelSelection()
             if hasDisplayedPage, !provisional, case .web(let current, _) = status.location,
                 action.navigationType != .formSubmitted, action.navigationType != .formResubmitted
             {
@@ -537,6 +547,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         /// Loads an offline form after the article for the keyboard test.
         var showFormExample = false
         private var offlineForm = false
+        /// Identifies the fixed, nonnavigable upload fixture in a memory-only view.
+        var uploadExample: WebAddress?
     #endif
 
     private func finish(_ webView: WKWebView) {
@@ -548,6 +560,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         hasDisplayedPage = true
         report?(true)
         #if DEBUG
+            if let address = uploadExample, simulated != nil,
+                webView.url == address.url, address.authority == "upload.example"
+            {
+                // This simulated response has no TLS connection. Confine test trust to this exact document.
+                let document = documentID
+                status.location = .web(address, secure: true)
+                status.canAnswer = { [weak self, weak webView] in
+                    guard let self, let webView, webView === page, !provisional, document == documentID,
+                        let content = NSApplication.shared.keyWindow?.contentView, webView.isDescendant(of: content)
+                    else { return false }
+                    return webView.url == address.url && !webView.isHiddenOrHasHiddenAncestor
+                }
+            }
             if showFormExample, let url = URL(string: "https://birds.example/") {
                 showFormExample = false
                 offlineForm = true
@@ -747,17 +772,42 @@ extension WebKitPage: WKUIDelegate {
         await ask(webView, frame, .prompt(PageQuestion.clean(defaultText ?? "")), prompt)
     }
 
+    /// Checks the upload control against the current top-level document.
+    ///
+    /// - Parameters:
+    ///   - view: The requesting web view.
+    ///   - frame: The frame that owns the upload control.
+    ///   - directories: Whether the control asks for a directory.
+    /// - Returns: The verified authority, or nil if the request cannot open a file picker.
+    func uploadSite(_ view: WKWebView, frame: WKFrameInfo, directories: Bool) -> String? {
+        guard !directories, !provisional, hasDisplayedPage, let url = frame.request.url,
+            url == view.url, case .web(let address, true) = status.location, address.url == url
+        else { return nil }
+        return source(view, frame)
+    }
+
     func webView(
         _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-        initiatedByFrame frame: WKFrameInfo
-    ) async -> [URL]? {
-        guard let site = source(webView, frame), let window = NSApplication.shared.keyWindow,
-            !parameters.allowsDirectories
-        else { return nil }
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) {
+        guard let site = uploadSite(webView, frame: frame, directories: parameters.allowsDirectories),
+            let window = NSApplication.shared.keyWindow
+        else {
+            completionHandler(nil)
+            return
+        }
         let document = documentID
-        let files = await status.selectFiles(in: window, site: site, multiple: parameters.allowsMultipleSelection)
-        guard document == documentID, source(webView, frame) == site else { return nil }
-        return files
+        status.selectFiles(in: window, site: site, multiple: parameters.allowsMultipleSelection) {
+            [weak self, weak webView, weak window] files in
+            guard let self, let webView, let window, window.isKeyWindow, let files,
+                document == documentID, uploadSite(webView, frame: frame, directories: false) == site
+            else {
+                completionHandler(nil)
+                return
+            }
+            completionHandler(files)
+        }
     }
 
     func webView(

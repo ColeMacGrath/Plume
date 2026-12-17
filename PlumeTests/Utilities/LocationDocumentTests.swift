@@ -6,17 +6,6 @@ import WebKit
 
 /// Checks that taking back location drops the live page without loading another site.
 @MainActor struct LocationDocumentTests {
-    private final class Frames: NSObject, WKScriptMessageHandler {
-        var main: WKFrameInfo?
-        var embedded: WKFrameInfo?
-
-        func userContentController(
-            _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
-        ) {
-            if message.frameInfo.isMainFrame { main = message.frameInfo } else { embedded = message.frameInfo }
-        }
-    }
-
     private final class Presenter: DeviceDelegate {
         var beforeReply: (() -> Void)?
         var requests = 0
@@ -42,25 +31,7 @@ import WebKit
         while ready == nil, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready == true)
         try #require(engine.status.runningScripts)
-        let frames = Frames()
-        let controller = view.configuration.userContentController
-        controller.add(frames, name: "fixture")
-        defer { controller.removeScriptMessageHandler(forName: "fixture") }
-        _ = try await view.callAsyncJavaScript(
-            """
-            window.webkit.messageHandlers.fixture.postMessage(1);
-            const child = document.createElement('iframe');
-            document.body.append(child);
-            const script = child.contentDocument.createElement('script');
-            script.textContent = 'window.webkit.messageHandlers.fixture.postMessage(2)';
-            child.contentDocument.body.append(script);
-            """, contentWorld: .page)
-        let until = ContinuousClock.now + .seconds(5)
-        while (frames.main == nil || frames.embedded == nil), .now < until {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        let main = try #require(frames.main)
-        let embedded = try #require(frames.embedded)
+        let (main, embedded) = try await DocumentFrames.capture(in: view)
         try #require(embedded.securityOrigin.host == site.authority)
         try #require(embedded.securityOrigin.protocol == "https")
         let presenter = Presenter()

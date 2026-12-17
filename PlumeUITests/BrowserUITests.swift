@@ -4,6 +4,45 @@ import XCUIAutomation
 
 /// Verifies that a local document reaches the window and closes from the keyboard.
 @MainActor struct BrowserUITests {
+    @Test(arguments: Appearance.allCases)
+    func `A system sheet shares one test file only after confirmation`(appearance: Appearance) throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? manager.removeItem(at: folder) }
+        let stem = "Flight-" + UUID().uuidString.prefix(8)
+        let name = stem + ".txt"
+        try Data("Herons".utf8).write(to: folder.appending(path: name))
+        try Data("Not selected".utf8).write(to: folder.appending(path: "Other.txt"))
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments.append("-uitest-upload")
+        app.launchEnvironment["PLUME_TEST_PICKER"] = folder.path(percentEncoded: false)
+        app.launch()
+        defer { app.terminate() }
+        let page = app.webViews.firstMatch
+        let pick = page.buttons["Pick a test file"]
+        try #require(pick.waitForExistence(timeout: 10))
+        pick.click()
+        let recipient = app.staticTexts["Share selected files with upload.example?"]
+        try #require(recipient.waitForExistence(timeout: 6))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(recipient.waitForNonExistence(timeout: 5))
+        try #require(page.staticTexts["Selection cancelled"].waitForExistence(timeout: 5))
+        pick.click()
+        try #require(recipient.waitForExistence(timeout: 6))
+        let file = app.textFields.matching(NSPredicate(format: "value == %@ OR value == %@", name, stem)).firstMatch
+        try #require(file.waitForExistence(timeout: 6))
+        app.typeText(String(stem))
+        try #require(app.buttons["Share"].isEnabled)
+        app.typeKey(.return, modifierFlags: [])
+        try #require(recipient.waitForNonExistence(timeout: 5))
+        try #require(page.staticTexts["One test file received"].waitForExistence(timeout: 8))
+        let image = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(image))
+        Attachment.record(image.image, named: "File selected, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
     private final class VideoResource {}
 
     private func clipWidth(_ shot: XCUIScreenshot) throws -> Int {

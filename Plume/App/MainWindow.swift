@@ -39,12 +39,46 @@ struct MainWindow: View {
                 let model = browser ?? Self.makeBrowser(restoration, in: space)
                 model.navigation.scripts = scripts
                 model.navigation.downloads = downloads
+                model.navigation.pickFiles = UploadPicker.choose
                 return model
             })
     }
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
+            if CommandLine.arguments.contains("-uitest-upload"),
+                let address = AddressInput.destination("upload.example/")
+            {
+                let html = """
+                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+                    <title>Offline file test</title>
+                    <style>body{font:18px system-ui;margin:12vh auto;padding:2em;max-width:32em}
+                    h1{font:42px Georgia}button{font:inherit;padding:.4em 1em}</style>
+                    <h1>Offline file test</h1>
+                    <p>Use only a disposable test file. Nothing leaves this page.</p>
+                    <button>Pick a test file</button><input type="file" hidden>
+                    <p role="status" id="result">No file chosen</p>
+                    <script>
+                    const input = document.querySelector('input');
+                    const result = document.querySelector('#result');
+                    document.querySelector('button').onclick = () => input.click();
+                    input.oncancel = () => result.textContent = 'Selection cancelled';
+                    input.onchange = async () => {
+                        const file = input.files[0];
+                        try {
+                            const match = input.files.length === 1 && file.name.startsWith('Flight-') && file.size === 6
+                                && await file.text() === 'Herons';
+                            result.textContent = match ? 'One test file received' : 'Unexpected file';
+                        } catch { result.textContent = 'File unreadable'; }
+                        input.value = '';
+                    };
+                    </script></html>
+                    """
+                let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
+                engine.uploadExample = address
+                return BrowserModel(engine: engine)
+            }
             if CommandLine.arguments.contains("-uitest-scripts"),
                 let address = AddressInput.destination("birds.example")
             {

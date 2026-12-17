@@ -56,6 +56,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     init() {
         panels.didPresent = { [weak self] in
             guard let self else { return }
+            cancelSelection()
             devices?.cancel(self)
             video.end()
         }
@@ -98,7 +99,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored weak var downloads: (any TransferReceiver)?
     /// A file picker supplied only when sandbox access is enabled.
     @ObservationIgnored var pickFiles: ((NSWindow, String, Bool) async -> [URL]?)?
-    private var selection: UUID?
+    /// Ends each scope provided by the system picker, including stale selections.
+    @ObservationIgnored var releaseFile: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+    @ObservationIgnored private var selection: Task<Void, Never>?
 
     /// Asks the installed picker for files and drops any answer after a page change.
     ///
@@ -106,25 +109,45 @@ nonisolated enum PageLocation: Equatable, Sendable {
     ///   - window: The presenting window.
     ///   - site: The trusted main frame.
     ///   - multiple: Whether the control accepts more than one file.
-    /// - Returns: The selected local files or nil if cancelled or no longer trusted.
-    func selectFiles(in window: NSWindow, site: String, multiple: Bool) async -> [URL]? {
-        guard let pickFiles, selection == nil, secureSite == site, canAnswer(),
-            panels.question == nil, window.attachedSheet == nil
-        else { return nil }
-        let id = UUID()
-        selection = id
-        let files = await pickFiles(window, site, multiple)
-        guard selection == id else { return nil }
+    ///   - deliver: Receives the selected files while access is active, or nil if cancelled or no longer trusted.
+    func selectFiles(in window: NSWindow, site: String, multiple: Bool, deliver: @escaping ([URL]?) -> Void) {
+        guard let pickFiles, secureSite == site, canAnswerDevice, window.attachedSheet == nil else {
+            deliver(nil)
+            return
+        }
+        selection = Task { [weak self, weak window, releaseFile] in
+            guard !Task.isCancelled, let window, self?.secureSite == site, self?.canAnswer() == true else {
+                if !Task.isCancelled { self?.selection = nil }
+                deliver(nil)
+                return
+            }
+            let files = await pickFiles(window, site, multiple)
+            defer { files?.forEach(releaseFile) }
+            guard !Task.isCancelled, let self else {
+                deliver(nil)
+                return
+            }
+            selection = nil
+            guard secureSite == site, canAnswerDevice, let files, !files.isEmpty,
+                multiple || files.count == 1, files.allSatisfy(\.isFileURL)
+            else {
+                deliver(nil)
+                return
+            }
+            deliver(files)
+        }
+        devices?.cancel(self)
+    }
+
+    /// Invalidates the current reply and asks the system to close its picker.
+    func cancelSelection() {
+        selection?.cancel()
         selection = nil
-        guard secureSite == site, canAnswer(), let files, !files.isEmpty,
-            multiple || files.count == 1, files.allSatisfy(\.isFileURL)
-        else { return nil }
-        return files
     }
 
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
-        selection = nil
+        cancelSelection()
         panels.cancel()
     }
 

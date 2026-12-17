@@ -51,17 +51,32 @@ import Testing
 
     @Test func `A day grant expires and closes the document without another request or focus change`() async throws {
         let key = LocalLocationStore.key(site, space: profile)
-        let start = Date.now.addingTimeInterval(-86398)
+        let start = Date.now
+        var date = start
         try await store.save([key: .day(start: start)])
-        let model = SitePanelModel(space: profile, store: store)
+        let model = SitePanelModel(space: profile, store: store, date: { date })
         try #require(await model.prepareLocation())
+        try #require(model.locationDuration(for: site) == .until(start.addingTimeInterval(86400)))
         let (tab, request) = try page(model)
         var stops = 0
-        tab.endLocationDocument = { stops += 1 }
+        var stoppedAt: ContinuousClock.Instant?
+        tab.endLocationDocument = {
+            stops += 1
+            stoppedAt = .now
+        }
         model.request(request, on: tab) { allowed in #expect(allowed) }
+        try #require(tab.locationSite == site)
+        // Start the short real countdown only after the saved grant has a live document.
+        date = start.addingTimeInterval(86398)
+        let earliest = ContinuousClock.now + .seconds(2)
+        model.expireLocations()
+        try #require(stops == 0)
         try #require(tab.locationSite == site)
         let limit = ContinuousClock.now + .seconds(10)
         while stops == 0, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        let ended = try #require(stoppedAt)
+        #expect(ended >= earliest)
+        #expect(ended <= limit)
         #expect(stops == 1)
         #expect(tab.locationSite == nil)
         #expect(model.grant(for: site) == nil)
@@ -274,7 +289,8 @@ import Testing
         original.allowLocation(try #require(original.question), on: first, for: .day)
         await original.flushLocation()
         date = start.addingTimeInterval(86399)
-        let model = SitePanelModel(space: profile, store: store, date: { date })
+        let elapsed = ContinuousClock.now + .seconds(86399)
+        let model = SitePanelModel(space: profile, store: store, clock: { elapsed }, date: { date })
         try #require(await model.prepareLocation())
         let (next, _) = try page(model)
         var stopped = 0

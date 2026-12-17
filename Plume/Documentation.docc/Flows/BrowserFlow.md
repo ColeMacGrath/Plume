@@ -18,9 +18,15 @@ Option-Command-Left and Option-Command-Right move through history. WebKit also h
 
 ``PagePanels`` keeps one new tab offer at a time. Allow pop-ups in this tab enables Open tab for the requesting site in this live tab. Each opening needs a separate click. Block this site’s pop-ups withdraws that choice. The new page starts at the checked HTTPS destination with ordinary browser controls.
 
-Website messages show the committed site separately from the plain text. Shift-Command-O acknowledges a message or submits a reply. Escape declines a question. The browser declines additional messages during a question and for five seconds afterward. Uploads remain disabled. Ordinary HTTPS sites can run JavaScript subject to the space’s site rules. See <doc:SitePanelFlow>.
+Website messages show the committed site separately from the plain text. Shift-Command-O acknowledges a message or submits a reply. Escape declines a question. The browser declines additional messages during a question and for five seconds afterward. Ordinary HTTPS sites can run JavaScript subject to the space’s site rules. See <doc:SitePanelFlow>.
 
 Before navigating away from a website outside a form submission, the browser checks for common editable controls or frames in an isolated world. It never reads their values. Even an untouched form may trigger a warning. Escape stays and Shift-Command-L leaves. This check cannot detect every custom editor or protect against closing a tab or window.
+
+### File uploads
+
+When you use a website’s file control, check the site named by the Mac file picker. Select the files and choose Share, or press Escape to cancel. That site can read the files as soon as you confirm, even before submitting a form. It can also send their contents elsewhere. Only choose files you intend to give to that site.
+
+Plume accepts regular files for the current HTTPS page. Folders, aliases, symbolic links and embedded frames are excluded. If one item fails validation, the whole selection is cancelled. The sheet closes if the page goes away or a competing question takes over. Return to the page and select again after navigation or a loss of focus.
 
 ### Ownership
 

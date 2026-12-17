@@ -73,7 +73,8 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 - `SWIFT_STRICT_MEMORY_SAFETY`: every unsafe construct has to be marked.
 - `com.apple.security.app-sandbox`: only the minimum capabilities Plume needs. Each step adds only what it uses.
 - `com.apple.security.network.client` in Lab and both Plume builds. WebContent terminated during simulated loads on macOS 27.3 without it. Previously only Lab and Plume Debug loaded pages. Both Plume builds now host WebKit and share `Plume.entitlements` for hardening. Xcode adds the outgoing permission through `ENABLE_OUTGOING_NETWORK_CONNECTIONS`. The target keeps `ENABLE_APP_SANDBOX` on and incoming connections off.
-- Both Plume builds enable camera and audio input for calls through `ENABLE_RESOURCE_ACCESS_CAMERA` and `ENABLE_RESOURCE_ACCESS_AUDIO_INPUT`. The generated privacy descriptions explain each use. File access remains off.
+- Both Plume builds enable camera and audio input for calls through `ENABLE_RESOURCE_ACCESS_CAMERA` and `ENABLE_RESOURCE_ACCESS_AUDIO_INPUT`. The generated privacy descriptions explain each use.
+- Plume uses `ENABLE_USER_SELECTED_FILES` set to `readonly` for the Mac upload sheet. Both builds allow reading files selected by the user. No write or general folder permission is added. Lab stays unchanged. See <doc:BrowserFlow>.
 - `ENABLE_RESOURCE_ACCESS_LOCATION` supplies the location entitlement to both Plume builds. `NSLocationUsageDescription` describes the reason. Site grants require macOS 27. The older delegate always refuses. Lab has no device permissions. See <doc:SitePanelFlow>.
 - `com.apple.security.hardened-process`
 - `com.apple.security.hardened-process.enhanced-security-version-string` to `2`: this also turns on guard objects, which catch the use of freed memory.

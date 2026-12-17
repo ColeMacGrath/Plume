@@ -5,6 +5,48 @@ import WebKit
 
 /// Uses isolated scripts on simulated content to exercise WebKit's actual dialog callbacks.
 @MainActor struct WebsiteMessageTests {
+    @Test func `A file request requires the original secure main document and stops before redirects`() async throws {
+        let address = try #require(AddressInput.destination("birds.example/"))
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: "<body>Test</body>")
+        defer { engine.close() }
+        let page = engine.status
+        page.scripts = ScriptPolicy()
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let limit = ContinuousClock.now + .seconds(8)
+        while !ready, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        let (main, embedded) = try await DocumentFrames.capture(in: view)
+        try #require(main.securityOrigin.host == embedded.securityOrigin.host)
+        page.canAnswer = { true }
+        #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
+        page.location = .web(address, secure: true)
+        let site = try #require(engine.uploadSite(view, frame: main, directories: false))
+        #expect(site == "birds.example")
+        #expect(engine.uploadSite(view, frame: main, directories: true) == nil)
+        #expect(engine.uploadSite(view, frame: embedded, directories: false) == nil)
+        page.location = .web(try #require(AddressInput.destination("birds.example/other")), secure: true)
+        #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
+        page.location = .web(address, secure: true)
+        let selected = URL.temporaryDirectory.appending(path: "chosen")
+        var released = [URL]()
+        var stopped = false
+        page.releaseFile = { released.append($0) }
+        page.pickFiles = { [weak engine] _, _, _ in
+            engine?.webView(view, didStartProvisionalNavigation: nil)
+            stopped = Task.isCancelled
+            return [selected]
+        }
+        let window = NSWindow()
+        let result: [URL]? = await withCheckedContinuation { reply in
+            page.selectFiles(in: window, site: site, multiple: false) { reply.resume(returning: $0) }
+        }
+        #expect(stopped)
+        #expect(result == nil)
+        #expect(released == [selected])
+        #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
+    }
+
     @Test(arguments: ["alert", "confirm", "prompt"])
     func `WebKit receives the answer and a repeated question is declined`(kind: String) async throws {
         let url = try #require(URL(string: "https://birds.example/"))

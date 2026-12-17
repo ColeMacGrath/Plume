@@ -77,7 +77,13 @@ The Debug-only `-uitest-sleep` argument shortens the idle interval to one second
 
 ### Local data
 
+The Debug argument `-uitest-upload` loads a fixed offline file control. The simulated response has no server certificate. The fixture supplies test trust only for this document in an in-memory view and blocks further navigation. Its content security policy prevents network requests. The UI test gives the system picker a temporary directory with two synthetic files, checks the receiving site, cancels, then selects a generated file by name. The page checks the name prefix, exact bytes and count after Share. Only the resulting page is captured. System picker contents can be private. Separate unit tests use actual frames from WebKit, synthetic selections and a counter for scope release.
+
 Use `-uitest-permission -uitest-location` for an offline location question in Plume Debug. Add `-uitest-location-leave` to check that Escape stays on the page without saving a denial. To simulate a previous choice instead, launch with `-uitest-saved-location` and look up birds.example in Window → Location Access on macOS 27. The tests never request a position. Unit tests use a controlled clock, a fake writer and a temporary directory. The mounted test page shares the engine’s close and recovery action. UI tests check that the page disappears and only Try again reopens it. A separate local WebKit test checks that revocation releases the view.
+
+Picker tests create both a symbolic link and a Finder alias to a disposable file. They verify the alias is a regular file, then check that either kind of link cancels the entire selection, even alongside a valid file.
+
+The expiry test loads a saved day grant and verifies access before advancing the test clock to two seconds before expiry. The real timer must end access once, within the deadline and without a new request.
 
 The offline location delegate test collects actual main and embedded frames from a simulated page. It supplies trust and a permission presenter in the test, invokes the delegate directly and starts navigation before one reply. The test never calls the website location API.
 

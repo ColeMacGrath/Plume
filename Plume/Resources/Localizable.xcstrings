@@ -271,6 +271,9 @@
     "Search Google or enter an address" : {
       "comment" : "Address field placeholder and accessibility label."
     },
+    "Share" : {
+      "comment" : "Share only the selected files with the site named above the system picker."
+    },
     "Share selected files with %@?" : {
       "comment" : "The placeholder names the receiving website."
     },
