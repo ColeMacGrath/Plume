@@ -160,3 +160,9 @@ Checked against Apple's pages and the macOS 27.3 SDK on 16 December 2026.
 
 Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per space. Plume's own data (spaces, tabs, history,
 bookmarks, rules) is in SwiftData, written off the main thread. Each flow keeps its records in `Models/Data` and its store in `Models/Services`. Private windows use `WKWebsiteDataStore.nonPersistent()` and write nothing.
+
+### Pinch and floating video
+
+In Lab's “1.6 Pinch and floating video”, Command-9 opens two tab choices. Command-1 selects the movie and Command-2 selects the notes. The first nonzero change in a magnify gesture selects the route until release or cancellation. An inward pinch at 1× fades the page, opening the overview on release at half progress. Changing tabs cancels the gesture. Later events are ignored until the next gesture begins. Other pinches use WebKit's centered magnification from 1× to 5×. Built-in pinch handling is off to avoid applying a change twice. Horizontal navigation gestures stay enabled.
+
+The movie is a silent 30-second H.264 clip made for Lab. A task reads the bundled clip off the main actor and embeds it in a local page with scripts blocked. Each tab uses an in-memory store. The public WebKit switch for Picture in Picture lists no macOS support. The video context menu offered the command but disabled it. See <doc:Choices>.

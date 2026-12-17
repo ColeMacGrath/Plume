@@ -10,6 +10,8 @@ enum LabExperiment: String, CaseIterable, Identifiable {
     case surfaces
     /// Step 1.4: start page shelf magnification under pointer and keyboard.
     case shelf
+    /// Step 1.6 tries page zoom, tab overview and floating video.
+    case pinch
 
     var id: Self { self }
 
@@ -20,6 +22,7 @@ enum LabExperiment: String, CaseIterable, Identifiable {
         case .genie: "1.2 The genie"
         case .surfaces: "1.3 Smoked glass & start page"
         case .shelf: "1.4 The shelf"
+        case .pinch: "1.6 Pinch and floating video"
         }
     }
 }
@@ -47,6 +50,17 @@ struct LabView: View {
             case .genie: GenieView()
             case .surfaces: SurfacesView()
             case .shelf: ShelfView()
+            case .pinch:
+                PinchView().task {
+                    // Return to the picker during a leak trace so both pages should be released.
+                    guard UserDefaults.standard.bool(forKey: "lab-pinch-release") else { return }
+                    do {
+                        try await Task.sleep(for: .seconds(10))
+                        experiment = nil
+                    } catch {
+                        return
+                    }
+                }
             case nil: LabExperimentPicker(choose: { experiment = $0 })
             }
         }

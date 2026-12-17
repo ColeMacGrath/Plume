@@ -85,3 +85,8 @@ and the "grow" opening.
 - Heavy sites, such as video calls, run about as well as they do in Safari. The engine is the same.
 - Web push for closed sites is not available to apps like this.
 - No browser can hide everything: the IP address, time zone and language stay visible to sites.
+
+### Pinch and floating video in Lab
+
+- **Pinch to see tabs — yes, with a limit.** A replay at normal size starts fading the page on the first inward change. A pinch that starts zoomed in stays with page zoom. Lift and pinch again to see the tabs. Physical trackpad delivery and display timing still need a hands-on check.
+- **Floating video — no for the two local samples on macOS 27.3.** WebKit disabled Enter Picture in Picture while playing both a movie file and a video in a page. The result is limited to these samples. Step 6.10 needs another check before promising this feature.

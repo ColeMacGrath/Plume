@@ -89,3 +89,9 @@ The cost of Apple's Enhanced Security was measured on its own: see <doc:xcode-se
 - `tools/step check-deep` runs the tests with Apple's Thread and Address Sanitizers, which find races and memory errors. Check for leaks with Instruments
   when a step creates web views, windows or long tasks.
 - A claim needs a number: what was measured, how, how many runs, and the result before and after.
+
+### Pinch replay
+
+On macOS 27.3, five first changes in Release Lab with `-lab-experiment pinch -lab-pinch-replay YES` took 0.29 to 3.38 microseconds each. The first inward change of −0.04 set opacity to 0.909 every time. Cancellation restored 1.0. This measures the handler with a continuous clock on the visible notes page. It excludes event delivery, drawing and the physical display.
+
+The Leaks recording used the same arguments plus `-lab-pinch-release YES` to return to the picker after ten seconds. In a separate run with those options, `heap` counted two web views of the experiment's subclass and one stage before leaving, then zero of each. The `leaks` tool reported zero leaked bytes after leaving.
