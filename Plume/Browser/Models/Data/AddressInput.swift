@@ -1,0 +1,44 @@
+import Foundation
+
+/// Converts a submitted address or search into a web request without contacting a server.
+nonisolated enum AddressInput {
+    /// Parses a submitted line, preferring HTTPS for web addresses.
+    ///
+    /// - Parameter input: The complete line from the address field.
+    /// - Returns: A checked address or Google search, or nil for unsafe or incomplete input.
+    static func destination(_ input: String) -> WebAddress? {
+        guard input.utf8.count <= WebAddress.limit,
+            input.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+            !input.contains("\\")
+        else { return nil }
+        let text = input.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty, !text.hasPrefix("/") else { return nil }
+        let lower = text.lowercased()
+        // plume-allow: Recognize typed HTTP only to upgrade it to HTTPS before loading.
+        let explicit = lower.hasPrefix("https://") || lower.hasPrefix("http://")
+        let authority = text.prefix { !"/?#".contains($0) }
+        let words = authority.contains(where: \.isWhitespace)
+        let looksLikeHost =
+            authority.unicodeScalars.contains { ".。．｡".unicodeScalars.contains($0) } || authority.hasPrefix("[")
+            || authority.lowercased() == "localhost" || lower.hasPrefix("localhost:")
+
+        if explicit || (looksLikeHost && !words) {
+            guard var parts = URLComponents(string: explicit ? text : "https://" + text),
+                let original = parts.url, WebAddress(original) != nil
+            else { return nil }
+            parts.scheme = "https"
+            return parts.url.flatMap(WebAddress.init)
+        }
+        // Don't send a malformed address, app link or possible credential to search.
+        guard !text.contains("://"), !authority.contains("@"),
+            !text.prefix(while: { !$0.isWhitespace }).contains(":")
+        else { return nil }
+        var search = URLComponents()
+        search.scheme = "https"
+        search.host = "www.google.com"
+        search.path = "/search"
+        search.queryItems = [URLQueryItem(name: "q", value: text)]
+        search.percentEncodedQuery = search.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return search.url.flatMap(WebAddress.init)
+    }
+}

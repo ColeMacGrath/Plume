@@ -3,6 +3,29 @@ import Testing
 
 /// Checks the window's presentation independently of WebKit.
 @MainActor struct BrowserTests {
+    @Test func `Startup ignores Stop and address submissions until the first page finishes`() async throws {
+        let model = BrowserModel(engine: WebKitPage())
+        defer { model.close() }
+        _ = model.open()
+        try #require(model.phase == .loading)
+        model.perform(.stop)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while model.phase == .loading && .now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.phase == .ready)
+        #expect(model.navigation.location == .local)
+
+        let fake = FakePage()
+        let browser = BrowserModel(engine: fake)
+        defer { browser.close() }
+        _ = browser.open()
+        #expect(!browser.submit("example.com"))
+        #expect(browser.phase == .loading)
+        fake.report?(true)
+        #expect(browser.submit("example.com"))
+    }
+
     @Test(arguments: [true, false])
     func `The page opens on demand and resets after success or failure`(success: Bool) {
         let engine = FakePage()

@@ -5,7 +5,7 @@ A personal macOS browser: the system's WebKit engine inside a fully native app.
 Plume uses the same engine as Safari, so its security patches arrive with macOS updates. Everything around the website is SwiftUI and AppKit.
 
 **This is a personal project.** It is built for one person, in the open. It comes without support, releases or promises, and it isn't on the App Store.
-It currently opens a local article in each window. Browsing live sites is still in development.
+Each window starts with a local article. Press Command-L to enter a web address or search Google. Browsing is limited to HTTPS and page scripts are off, so some sites won’t work.
 
 ## What it needs
 

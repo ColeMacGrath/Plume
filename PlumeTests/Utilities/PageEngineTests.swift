@@ -15,7 +15,7 @@ import WebKit
             released = view
             #expect(engine.open { _ in Issue.record("Repeated open replaced the callback") } === view)
             let deadline = ContinuousClock.now + .seconds(10)
-            while result == nil && .now < deadline {
+            while (result == nil || view.title != "Flight feathers") && .now < deadline {
                 try await Task.sleep(for: .milliseconds(10))
             }
             try #require(result == true)

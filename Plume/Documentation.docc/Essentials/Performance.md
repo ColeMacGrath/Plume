@@ -107,3 +107,7 @@ The system count of ordinary WebContent processes went from zero to one, rose to
 On 17 December 2026 a temporary Release probe measured synchronous work on the main actor with a continuous clock. The first open took 53 to 56 ms in three launches. Ten more opens in each process took 26 to 50 ms each. These exceed the 33 ms investigation threshold. In the instrumented breakdown the first configuration, store and web view took 25 ms together and the rest took 29 ms. Subsequent construction took 3 to 11 ms. Most of the time went into starting the load after construction.
 
 These numbers exclude waiting for the article to render. Each repeat used a fresh in-memory store. Creating a page during an animation would risk a hitch. Keep existing views when switching and remeasure when pages share a space's store.
+
+### Submitting an address
+
+An optimized Swift build timed 500 submissions per input with a continuous clock. Median parsing took 17–27 microseconds for a short host, an address with a query, an international host and a two-word search. Two 8192-byte inputs that grew beyond the limit during encoding took about 2 milliseconds each at the median. These measurements exclude rendering and navigation. No parsing runs on each keystroke.

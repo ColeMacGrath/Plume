@@ -5,7 +5,11 @@
     final class FakePage: PageEngine {
         /// The current load callback, cleared on close.
         private(set) var report: ((Bool) -> Void)?
-        private var view: NSView?
+        let status = PageNavigation()
+        private var history: [WebAddress] = []
+        private var index = -1
+        private var reloads = 0
+        private var view: NSTextField?
         private let text: String
 
         /// Creates a stand-in for a document without starting WebKit.
@@ -29,6 +33,27 @@
             return model
         }
 
+        /// Creates a preview with a simulated web location and loading state.
+        ///
+        /// - Parameters:
+        ///   - secure: Whether to show a secure site.
+        ///   - long: Whether to fill the site label with a long host.
+        ///   - progress: The fraction loaded, or nil when idle.
+        ///   - failed: Whether the latest navigation failed.
+        /// - Returns: A preview model with no network access.
+        static func website(secure: Bool = true, long: Bool = false, progress: Double? = nil, failed: Bool = false)
+            -> BrowserModel
+        {
+            let model = preview("Saved page")
+            let prefix = long ? String(repeating: "subdomain.", count: 16) : ""
+            if let address = AddressInput.destination(prefix + "birds.example") {
+                model.navigation.location = .web(address, secure: secure)
+            }
+            model.navigation.progress = progress
+            model.navigation.failed = failed
+            return model
+        }
+
         func open(report: @escaping (Bool) -> Void) -> NSView {
             if let view { return view }
             let view = NSTextField(wrappingLabelWithString: text)
@@ -37,7 +62,30 @@
             return view
         }
 
+        func perform(_ command: PageCommand) {
+            switch command {
+            case .visit(let address):
+                history.removeSubrange((index + 1)...)
+                history.append(address)
+                index += 1
+            case .back where index > 0: index -= 1
+            case .forward where index + 1 < history.count: index += 1
+            case .reload: reloads += 1
+            default: return
+            }
+            guard history.indices.contains(index) else { return }
+            status.location = .web(history[index], secure: false)
+            status.canGoBack = index > 0
+            status.canGoForward = index + 1 < history.count
+            view?.stringValue = "Saved page " + String(index + 1) + " reloads " + String(reloads)
+            report?(true)
+        }
+
         func close() {
+            history = []
+            index = -1
+            reloads = 0
+            status.reset()
             report = nil
             view = nil
         }

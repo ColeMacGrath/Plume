@@ -6,17 +6,23 @@ struct BrowserView: View {
     let model: BrowserModel
 
     var body: some View {
-        PageView(model: model)
-            .opacity(model.phase == .ready ? 1 : 0)
-            .allowsHitTesting(model.phase == .ready)
-            .accessibilityHidden(model.phase != .ready)
-            .overlay {
-                if model.phase == .failed {
-                    Text(
-                        "This page couldn’t open. Press Command-N to try again in a new window.",
-                        comment: "Shown when the saved page fails to load.")
+        VStack(spacing: 0) {
+            AddressBar(model: model)
+                .disabled(model.phase != .ready)
+            Divider()
+            PageView(model: model)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(model.phase == .ready ? 1 : 0)
+                .allowsHitTesting(model.phase == .ready)
+                .accessibilityHidden(model.phase != .ready)
+                .overlay {
+                    if model.phase == .failed {
+                        Text(
+                            "This page couldn’t open. Press Command-N to try again in a new window.",
+                            comment: "Shown when the saved page fails to load.")
+                    }
                 }
-            }
+        }
     }
 }
 

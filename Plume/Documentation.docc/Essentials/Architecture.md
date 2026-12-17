@@ -39,6 +39,8 @@ The Xcode 27 SDK supports image export from `WebPage`. It still exposes neither 
 
 A web view is expensive. One object owns each one, views only borrow it, and moving it between places never recreates it.
 
+``PageEngine`` accepts a ``PageCommand`` from the browser and exposes ``PageNavigation`` for observation. Only the engine sees WebKit callbacks. Closing the page removes its observations and clears the committed location.
+
 ### Tabs
 
 A tab is a small value with an identity, an address, a title and a state: *open*, *asleep* or *closed*. Only open tabs have a web view.

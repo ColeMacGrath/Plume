@@ -60,7 +60,7 @@ of each phase, and wise after any work on concurrency.
 
 - The **Debug** build is a separate app, "Plume Debug", with its own bundle identifier, so it has its own sandbox, cookies and history.
   Tests run only there. The **Release** build is the owner's browser.
-- Browser model tests and previews use a fake page. The browser UI test needs WebKit itself. It loads the built-in offline article in a fresh in-memory store with no extensions, account access or restored windows. Introduce a Debug-only `-uitest` launch mode before adding services that touch persistent browsing data.
+- Browser model tests and previews use a fake page. The keyboard navigation test selects a Debug-only fake with `-uitest-navigation` and checks the displayed site and reload count. The failure test uses `-uitest-page-failure` to check that a failed first document stops announcing progress. The article test uses WebKit itself. It loads the built-in offline article in a fresh in-memory store with no extensions, account access or restored windows. Introduce a Debug-only `-uitest` launch mode before adding services that touch persistent browsing data.
 - Tests never open a real website. Additional saved pages come from `Fixtures`. Use `WKWebView.loadSimulatedRequest(_:response:responseData:)` to supply a response under a reserved example address.
 - Never a real account, password, address book or history in a test or a fixture.
 

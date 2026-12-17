@@ -7,8 +7,20 @@ struct MainWindow: View {
     /// Creates a window with its own browser or a supplied preview.
     ///
     /// - Parameter browser: The model to keep for this window's lifetime.
-    init(browser: BrowserModel = BrowserModel(engine: WebKitPage())) {
-        _browser = State(initialValue: browser)
+    init(browser: BrowserModel? = nil) {
+        _browser = State(initialValue: browser ?? Self.makeBrowser())
+    }
+
+    private static func makeBrowser() -> BrowserModel {
+        #if DEBUG
+            if CommandLine.arguments.contains("-uitest-page-failure") {
+                return FakePage.preview(phase: .failed)
+            }
+            if CommandLine.arguments.contains("-uitest-navigation") {
+                return FakePage.preview("Offline navigation")
+            }
+        #endif
+        return BrowserModel(engine: WebKitPage())
     }
 
     var body: some View {

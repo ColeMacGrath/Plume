@@ -1,6 +1,42 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Back" : {
+      "comment" : "Return to the previous page."
+    },
+    "Check the address and try again." : {
+      "comment" : "Shown when input cannot safely open or become a search."
+    },
+    "Couldn’t load the page. Check the address or try again." : {
+      "comment" : "A navigation failed or was blocked."
+    },
+    "Edit address" : {
+      "comment" : "Move focus to the address field."
+    },
+    "Forward" : {
+      "comment" : "Go forward through page history."
+    },
+    "Not secure" : {
+      "comment" : "WebKit lacks evidence of a fully secure connection."
+    },
+    "Offline article" : {
+      "comment" : "The built-in page has no website address."
+    },
+    "Opening page…" : {
+      "comment" : "No document has committed."
+    },
+    "Page loading" : {
+      "comment" : "Progress of the current navigation."
+    },
+    "Reload" : {
+      "comment" : "Load this page again."
+    },
+    "Search Google or enter an address" : {
+      "comment" : "Address field placeholder and accessibility label."
+    },
+    "Stop" : {
+      "comment" : "Stop loading the current page."
+    },
     "This page couldn’t open. Press Command-N to try again in a new window." : {
       "comment" : "Shown when the saved page fails to load."
     }

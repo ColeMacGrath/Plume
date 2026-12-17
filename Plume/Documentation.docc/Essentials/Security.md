@@ -95,14 +95,22 @@ sandbox exception. If something seems to need one, that is the owner's decision,
   Changing fingerprinting protection preserves existing network rules such as HTTPS-only.
   If a failed policy write leaves the previous protection unverified, the engine must abandon navigation with those preferences.
 
-### The offline page configuration
+### Navigation checks
+
+``WebAddress`` limits both submitted and encoded addresses to 8192 bytes. It rejects credentials, ambiguous numeric hosts and invalid ports. International domain names appear as ASCII. The left edge of a long host truncates first to keep the suffix visible.
+
+Plume currently declines external app requests and pop-ups. It allows HTTPS navigations and restricts main-frame `about:blank` to initial loading, history and local reloads. Embedded frames may use `about:blank`. The HTTPS preference requests an error on failure. WebKit can ignore that preference, so the delegate checks schemes independently.
+
+``PageLocation`` changes sites on main-frame commit. A page loses the warning only for HTTPS with server trust present and all content secure. WebKit handles certificate validation. Plume grants no certificate exceptions. A secure connection does not establish a site's honesty.
+
+### The page configuration
 
 ``WebKitPage`` makes a fresh configuration on demand. On macOS its choices are:
 
 - Each page has its own nonpersistent store. The default user content controller has no scripts, rules or message handlers. There is no extension controller or custom scheme handler.
 - Fraud warnings, automatic HTTPS upgrades for known hosts and the system Screen Time blocking view stay enabled. App-bound domains are off because this is a browser. The navigation delegate restricts the offline document more tightly.
 - Page JavaScript and automatic popup windows are off. The offline document needs neither. Inspection stays off. The remaining preferences use WebKit's defaults for rendering and accessibility.
-- All media requires a gesture. AirPlay is off for this local document. Inline playback, Picture in Picture, selection granularity, data detectors and viewport scaling switches are unavailable on macOS.
-- Incremental rendering stays enabled so WebKit can lay out the document normally. The native host covers it while loading. Content sets its own direction. Inline predictions stay off. Adaptive image glyph and Writing Tools behavior follow system defaults. The sample has no editable fields. Immersive environments are specific to visionOS.
+- All media requires a gesture. AirPlay is off for all pages. Inline playback, Picture in Picture, selection granularity, data detectors and viewport scaling switches are unavailable on macOS.
+- Incremental rendering stays enabled so WebKit can lay out the document normally. The native host covers the first load. Content sets its own direction. Inline predictions stay off. Adaptive image glyph and Writing Tools behavior follow system defaults. The sample has no editable fields. Immersive environments are specific to visionOS.
 - The user agent keeps WebKit's platform and engine tokens. The application suffix uses the system major version and a Safari compatibility token. It omits Plume's name and build number. It makes no claim about which Safari update is installed.
 - WebKit owns process reuse. No deprecated process pool, media or selection overrides are set.

@@ -33,6 +33,27 @@ import Observation
         }
     }
 
+    /// The page's committed location and history controls.
+    var navigation: PageNavigation { engine.status }
+
+    /// Runs a native navigation command only after the first document has finished.
+    ///
+    /// - Parameter command: A browser control action.
+    func perform(_ command: PageCommand) {
+        guard phase == .ready else { return }
+        engine.perform(command)
+    }
+
+    /// Visits a submitted address or searches for a phrase.
+    ///
+    /// - Parameter text: The contents of the address field on Return.
+    /// - Returns: False if the page is unavailable or the text could not safely become a request.
+    func submit(_ text: String) -> Bool {
+        guard phase == .ready, let address = AddressInput.destination(text) else { return false }
+        perform(.visit(address))
+        return true
+    }
+
     /// Stops the page and resets the window for its next appearance.
     func close() {
         engine.close()

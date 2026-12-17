@@ -1,10 +1,18 @@
 # Browser
 
-A window displays one local article and releases its page when the window closes.
+Each window opens an offline article and can navigate to HTTPS pages.
 
 ## Overview
 
 The article works offline in light and dark. Command-N opens a separate copy. Command-W closes the current window.
+
+### Navigation
+
+Navigation controls stay disabled until the first article finishes so Stop cannot interrupt startup. Press Command-L to focus the address field and select the full committed web address. Return submits it and Escape clears the draft. Only submission runs ``AddressInput``. It upgrades typed HTTP addresses to HTTPS and sends search words to Google as one query item. International dots in domain names count as address separators. A localhost address stays local even when a query or fragment follows the host directly. There are no suggestions or requests while typing.
+
+Option-Command-Left and Option-Command-Right move through history. WebKit also handles two-finger swipes. Moving between sections of one document updates the address without starting a progress indicator. Only a provisional navigation starts tracking a new load. Command-R reloads. Command-period stops a load without reporting a network failure on an open page. ``LoadProgress`` observes the fraction loaded, while ``LoadControl`` observes only whether a load is running.
+
+``SiteIdentity`` shows the committed host and explicit port separately from the draft. Hover over the site to read the full address. During a provisional load the previous site remains visible. A rejected input or failed request shows a message without substituting the requested site for the current one.
 
 ### Ownership
 
@@ -12,8 +20,8 @@ Each ``MainWindow`` creates a ``BrowserModel`` and gives it a ``PageEngine``. Th
 
 ### Display
 
-``BrowserView`` shows the window background during loading and keeps the unfinished page out of hit testing and accessibility. A failed load or lost web process reveals a native message explaining how to try again with Command-N. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
+``BrowserView`` shows the window background during the first load and keeps the unfinished page out of hit testing and accessibility. A failed first load or lost web process removes the opening label and reveals a native message explaining how to try again with Command-N. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
 
 ### Web content
 
-The document is a fixed HTML string with no external resources. It has a content security policy that permits inline styles only and prevents form submission and base URL changes. The navigation delegate admits only the first main-frame load at `about:blank`. See <doc:Architecture> for the engine choice and <doc:Security> for its configuration.
+The offline article is a fixed HTML string with no external resources. It has a content security policy that permits inline styles only and prevents form submission and base URL changes. The delegate checks both navigation actions and responses through ``NavigationPolicy``. See <doc:Architecture> for the engine choice and <doc:Security> for its configuration.

@@ -1,0 +1,83 @@
+import Foundation
+import Observation
+
+/// A request from a native browser control.
+nonisolated enum PageCommand: Equatable, Sendable {
+    /// Visit a checked web address.
+    case visit(WebAddress)
+    /// Return to the previous page.
+    case back
+    /// Advance to the next page.
+    case forward
+    /// Fetch the current page again.
+    case reload
+    /// Cancel the current load.
+    case stop
+}
+
+/// The location and trust evidence for the document currently on screen.
+nonisolated enum PageLocation: Equatable, Sendable {
+    /// No document has committed yet.
+    case empty
+    /// The built-in offline document.
+    case local
+    /// A committed web document with its current transport evidence.
+    case web(WebAddress, secure: Bool)
+
+    /// Derives a location from a committed URL and WebKit's transport evidence.
+    ///
+    /// - Parameters:
+    ///   - url: The URL supplied by WebKit at commit.
+    ///   - trusted: Whether the system supplied server trust for this document.
+    ///   - encrypted: Whether all resources used secure connections.
+    /// - Returns: A checked location, or empty for an unsupported URL.
+    static func committed(_ url: URL?, trusted: Bool, encrypted: Bool) -> Self {
+        guard let url else { return .empty }
+        if url.absoluteString == "about:blank" { return .local }
+        guard let address = WebAddress(url) else { return .empty }
+        return committed(address, trusted: trusted, encrypted: encrypted)
+    }
+
+    /// Refreshes the transport evidence for a checked web address without parsing again.
+    ///
+    /// - Parameters:
+    ///   - address: The committed web address.
+    ///   - trusted: Whether WebKit supplied server trust.
+    ///   - encrypted: Whether all page resources used secure connections.
+    /// - Returns: The web location with its updated security state.
+    static func committed(_ address: WebAddress, trusted: Bool, encrypted: Bool) -> Self {
+        .web(address, secure: address.url.scheme?.lowercased() == "https" && trusted && encrypted)
+    }
+}
+
+/// The properties a window can observe independently during navigation.
+@Observable final class PageNavigation {
+    /// The committed location, unchanged by provisional requests.
+    var location = PageLocation.empty
+
+    /// Whether the back command is available.
+    var canGoBack = false
+
+    /// Whether the forward command is available.
+    var canGoForward = false
+
+    /// The fraction loaded, or nil when idle.
+    var progress: Double? {
+        didSet { isLoading = progress != nil }
+    }
+
+    /// Whether to show Stop, observed separately from each progress update.
+    private(set) var isLoading = false
+
+    /// Whether the latest requested navigation could not complete.
+    var failed = false
+
+    /// Clears evidence, history controls and loading state on close.
+    func reset() {
+        location = .empty
+        canGoBack = false
+        canGoForward = false
+        progress = nil
+        failed = false
+    }
+}
