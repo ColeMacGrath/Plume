@@ -105,6 +105,8 @@ WebKit interaction state may contain form data. It stays in memory along with an
 
 ``WebAddress`` limits both submitted and encoded addresses to 8192 bytes. It rejects credentials, ambiguous numeric hosts and invalid ports. International domain names appear as ASCII. The left edge of a long host truncates first to keep the suffix visible.
 
+Device prompts live in native controls. The app has camera and audio input entitlements. A trusted site needs an explicit choice in its space before a grant. Location stays off. See <doc:SitePanelFlow>.
+
 Plume currently declines external app requests and pop-ups. It allows HTTPS navigations and restricts main-frame `about:blank` to initial loading, history and local reloads. Embedded frames may use `about:blank`. The HTTPS preference requests an error on failure. WebKit can ignore that preference, so the delegate checks schemes independently.
 
 ``PageLocation`` changes sites on main-frame commit. A page loses the warning only for HTTPS with server trust present and all content secure. WebKit handles certificate validation. Plume grants no certificate exceptions. A secure connection does not establish a site's honesty.

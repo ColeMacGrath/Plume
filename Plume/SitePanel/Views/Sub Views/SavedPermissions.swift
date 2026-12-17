@@ -1,0 +1,37 @@
+import SwiftUI
+
+/// The requesting sites and their device choices for the current address.
+struct SavedPermissions: View {
+    /// The space holding the answers.
+    let model: SitePanelModel
+    /// Individual devices in the order of the answers.
+    let entries: [DeviceRequest]
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(entries, id: \.self) { request in
+                if let allowed = model.decision(for: request) {
+                    HStack {
+                        if request.embedded { Text("Embedded") } else { Text("Main page") }
+                        Text(request.requester).font(.body.monospaced())
+                        switch request.resource {
+                        case .camera: Text("Camera")
+                        case .microphone: Text("Microphone")
+                        case .location: Text("Location")
+                        case .both: Text("Camera and microphone")
+                        }
+                        if allowed { Text("Allowed") } else { Text("Blocked") }
+                    }
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+#if DEBUG
+    #Preview {
+        let example = SitePanelView.preview(denied: true)
+        SavedPermissions(model: example.model, entries: example.model.history["birds.example"] ?? [])
+    }
+#endif

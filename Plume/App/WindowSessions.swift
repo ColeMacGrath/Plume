@@ -7,6 +7,8 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     let store: any TabStore
     /// The initial space for ordinary windows in this process.
     let space: SpacesModel
+    /// Session choices shared only by windows using the initial space.
+    let permissions = SitePanelModel()
     private var available: [UUID] = []
     private var pendingDeletion = Set<UUID>()
     private var live: [UUID: TabsModel] = [:]

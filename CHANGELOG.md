@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Camera and microphone questions name the requesting site. Reset site permissions clears answers for that site. Website scripts are still off.
+
 - Ordinary Release tabs share site data in the same space. Sites can keep you signed in after quitting.
 
 - Create tabs with Command-T and choose one with Command-9. Pin a tab to keep its destination after closing it.

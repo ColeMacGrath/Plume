@@ -1,14 +1,32 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Allow" : {
+      "comment" : "Grant the requested access for this session."
+    },
     "Allow sleep" : {
       "comment" : "Let this page sleep after inactivity."
+    },
+    "Allowed" : {
+      "comment" : "Saved site permission in the address area."
     },
     "Asleep" : {
       "comment" : "A background tab waiting to reload."
     },
     "Back" : {
       "comment" : "Return to the previous page."
+    },
+    "Blocked" : {
+      "comment" : "Saved site permission in the address area."
+    },
+    "Camera" : {
+      "comment" : "Saved site permission in the address area."
+    },
+    "Camera and microphone" : {
+      "comment" : "Saved site permission in the address area."
+    },
+    "Camera on" : {
+      "comment" : "Video capture indicator."
     },
     "Check the address and try again." : {
       "comment" : "Shown when input cannot safely open or become a search."
@@ -25,14 +43,35 @@
     "Couldn’t load the page. Check the address or try again." : {
       "comment" : "A navigation failed or was blocked."
     },
+    "Don’t allow" : {
+      "comment" : "Deny a site permission request."
+    },
     "Edit address" : {
       "comment" : "Move focus to the address field."
+    },
+    "Embedded" : {
+      "comment" : "Context of the site requesting a device."
+    },
+    "Embedded in %@" : {
+      "comment" : "The host page of an embedded site requesting access."
     },
     "Forward" : {
       "comment" : "Go forward through page history."
     },
     "Keep awake" : {
       "comment" : "Prevent the selected page from sleeping."
+    },
+    "Location" : {
+      "comment" : "Saved site permission in the address area."
+    },
+    "Main page" : {
+      "comment" : "Context of the site requesting a device."
+    },
+    "Microphone" : {
+      "comment" : "Saved site permission in the address area."
+    },
+    "Microphone on" : {
+      "comment" : "Audio capture indicator."
     },
     "New tab" : {
       "comment" : "Open the offline article in a new tab."
@@ -52,11 +91,17 @@
     "Pin tab" : {
       "comment" : "Keep the destination when this tab closes."
     },
+    "Plume remembers your choice in this space until you quit." : {
+      "comment" : "Lifetime of a permission choice."
+    },
     "Reload" : {
       "comment" : "Load this page again."
     },
     "Reopen pinned tab" : {
       "comment" : "Open the first closed pin."
+    },
+    "Reset site permissions" : {
+      "comment" : "Forget choices for this site in this space."
     },
     "Search Google or enter an address" : {
       "comment" : "Address field placeholder and accessibility label."
@@ -78,6 +123,18 @@
     },
     "Unpin tab" : {
       "comment" : "Forget the destination when this tab closes."
+    },
+    "Use your camera and microphone?" : {
+      "comment" : "Question about audio and video access."
+    },
+    "Use your camera?" : {
+      "comment" : "Question about video access."
+    },
+    "Use your location?" : {
+      "comment" : "Question about location access."
+    },
+    "Use your microphone?" : {
+      "comment" : "Question about audio access."
     }
   },
   "version" : "1.0"

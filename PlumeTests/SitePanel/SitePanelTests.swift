@@ -1,0 +1,306 @@
+import Foundation
+import Testing
+@testable import Plume
+
+/// Exercises permission lifetimes without hardware or remote content.
+@MainActor struct SitePanelTests {
+    private let model = SitePanelModel()
+    private let page = PageNavigation()
+    private let site = "example.com"
+
+    private func setup(_ resource: DeviceRequest.Resource = .camera, frame: String? = nil) throws -> DeviceRequest {
+        let url = try #require(URL(string: "https://example.com"))
+        page.location = .web(try #require(WebAddress(url)), secure: true)
+        page.canAnswer = { true }
+        model.attach(page)
+        return try #require(
+            DeviceRequest(
+                location: page.location, origin: site, frame: frame ?? site,
+                embedded: frame != nil, resource: resource))
+    }
+
+    @Test(arguments: [true, false])
+    func `Decisions stay in one space until reset`(allow: Bool) throws {
+        let request = try setup()
+        var now = ContinuousClock.now
+        let model = SitePanelModel { now }
+        model.attach(page)
+        var answers = [Bool]()
+        model.request(request, on: page) { answers.append($0) }
+        #expect(model.prompt(for: page) == request)
+        model.answer(request, on: page, allow: allow)
+        now += .seconds(6)
+        #expect(model.decision(for: request) == allow)
+        model.request(request, on: page) { answers.append($0) }
+        #expect(answers == [allow, allow])
+        let separate = SitePanelModel()
+        let other = PageNavigation()
+        other.location = page.location
+        other.canAnswer = { true }
+        separate.attach(other)
+        separate.request(request, on: other) { answers.append($0) }
+        #expect(separate.prompt(for: other) == request)
+        separate.detach(other)
+        #expect(answers.last == false)
+        #expect(model.hasChoices(for: site))
+        if allow { page.authorize(request) }
+        var stopped = false
+        page.stopCapture = { stopped = true }
+        model.reset(site)
+        #expect(stopped == allow)
+        #expect(!model.hasChoices(for: site))
+        #expect(model.decision(for: request) == nil)
+        now += .seconds(6)
+        model.request(request, on: page) { answers.append($0) }
+        try #require(model.prompt(for: page) == request)
+        #expect(answers == [allow, allow, false])
+        model.answer(request, on: page, allow: !allow)
+        #expect(answers == [allow, allow, false, !allow])
+        #expect(model.decision(for: request) == !allow)
+    }
+
+    @Test func `Idle navigation and disappearance send no capture commands`() throws {
+        _ = try setup()
+        var stops = 0
+        page.stopCapture = { stops += 1 }
+        page.revoke()
+        model.detach(page)
+        page.reset()
+        #expect(stops == 0)
+    }
+
+    @Test func `The main page and its same-origin frame can have opposite answers`() throws {
+        let main = try setup()
+        let embedded = try setup(frame: site)
+        var now = ContinuousClock.now
+        let session = SitePanelModel { now }
+        session.attach(page)
+        var answers = [Bool]()
+        session.request(main, on: page) { answers.append($0) }
+        session.answer(main, on: page, allow: true)
+        now += .seconds(6)
+        session.request(embedded, on: page) { answers.append($0) }
+        #expect(session.question == embedded)
+        session.answer(embedded, on: page, allow: false)
+        #expect(session.history[site] == [main, embedded])
+        #expect(session.decision(for: main) == true)
+        #expect(session.decision(for: embedded) == false)
+        #expect(answers == [true, false])
+    }
+
+    @Test func `A combined decision also governs individual devices`() throws {
+        let combined = try setup(.both)
+        let camera = try setup(.camera)
+        let microphone = try setup(.microphone)
+        var answers = [Bool]()
+        model.request(combined, on: page) { answers.append($0) }
+        model.answer(combined, on: page, allow: true)
+        model.request(camera, on: page) { answers.append($0) }
+        model.request(microphone, on: page) { answers.append($0) }
+        #expect(answers == [true, true, true])
+    }
+
+    @Test(arguments: [DeviceRequest.Resource.camera, .microphone], [true, false])
+    func `A single decision never grants both devices`(resource: DeviceRequest.Resource, allow: Bool) throws {
+        let first = try setup(resource)
+        let other = try setup(resource == .camera ? .microphone : .camera)
+        let both = try setup(.both)
+        var now = ContinuousClock.now
+        let session = SitePanelModel { now }
+        session.attach(page)
+        var answers = [Bool]()
+        session.request(first, on: page) { answers.append($0) }
+        session.answer(first, on: page, allow: allow)
+        now += .seconds(6)
+        session.request(both, on: page) { answers.append($0) }
+        if allow {
+            try #require(session.prompt(for: page) == both)
+            #expect(answers == [true])
+            session.answer(both, on: page, allow: false)
+            #expect(session.decision(for: other) == false)
+        } else {
+            #expect(session.prompt(for: page) == nil)
+            #expect(session.decision(for: other) == nil)
+        }
+        #expect(answers == [allow, false])
+        #expect(session.decision(for: first) == allow)
+        now += .seconds(6)
+        session.request(both, on: page) { answers.append($0) }
+        #expect(answers == [allow, false, false])
+        #expect(session.question == nil)
+    }
+
+    @Test func `A hidden or detached page cannot obtain a remembered grant`() throws {
+        let request = try setup()
+        var results = [Bool]()
+        model.request(request, on: page) { results.append($0) }
+        model.answer(request, on: page, allow: true)
+        page.canAnswer = { false }
+        model.request(request, on: page) { results.append($0) }
+        model.detach(page)
+        page.canAnswer = { true }
+        model.request(request, on: page) { results.append($0) }
+        #expect(results == [true, false, false])
+        #expect(model.question == nil)
+    }
+
+    @Test func `Reset also stops late capture in another visible window`() throws {
+        let request = try setup()
+        let second = PageNavigation()
+        second.location = page.location
+        model.attach(second)
+        var stops = 0
+        second.stopCapture = { stops += 1 }
+        second.authorize(request)
+        second.checkCapture(video: true, audio: false)
+        #expect(stops == 0)
+        model.reset(site)
+        #expect(stops == 1)
+        second.checkCapture(video: true, audio: false)
+        #expect(stops == 2)
+    }
+
+    @Test func `A mismatched page or insecure origin cannot request capture`() throws {
+        let request = try setup()
+        let url = try #require(URL(string: "https://example.com"))
+        let address = try #require(WebAddress(url))
+        #expect(
+            DeviceRequest(
+                location: .web(address, secure: false), origin: site, frame: site,
+                embedded: false, resource: .camera) == nil)
+        #expect(
+            DeviceRequest(
+                location: page.location, origin: "example.com:9443", frame: site,
+                embedded: true, resource: .microphone) == nil)
+        #expect(
+            DeviceRequest(
+                location: page.location, origin: site, frame: "other.example",
+                embedded: false, resource: .camera) == nil)
+        page.location = .local
+        var result: Bool?
+        model.request(request, on: page) { result = $0 }
+        #expect(result == false)
+    }
+
+    @Test func `Embedded access cannot be reused by another frame and repeats are blocked`() throws {
+        let request = try setup(.both, frame: "calls.example:8443")
+        let other = try setup(.both, frame: "calls.example")
+        var now = ContinuousClock.now
+        let model = SitePanelModel { now }
+        model.attach(page)
+        var answers = [Bool]()
+        model.request(request, on: page) { answers.append($0) }
+        model.request(request, on: page) { answers.append($0) }
+        #expect(model.question?.requester == "calls.example:8443")
+        #expect(model.question?.site == site)
+        model.answer(request, on: page, allow: true)
+        model.request(other, on: page) { answers.append($0) }
+        #expect(answers == [false, true, false])
+        #expect(model.question == nil)
+        now += .seconds(6)
+        model.request(other, on: page) { answers.append($0) }
+        #expect(model.question == other)
+        model.cancel(page)
+        #expect(answers == [false, true, false, false])
+    }
+
+    @Test func `A navigation or a loss of focus denies the outstanding question once`() throws {
+        let request = try setup(.location)
+        var answers = [Bool]()
+        model.request(request, on: page) { answers.append($0) }
+        page.location = .empty
+        model.answer(request, on: page, allow: true)
+        #expect(answers == [false])
+        #expect(!model.hasChoices(for: site))
+        let another = SitePanelModel()
+        _ = try setup()
+        another.attach(page)
+        another.request(request, on: page) { answers.append($0) }
+        page.canAnswer = { false }
+        another.answer(request, on: page, allow: true)
+        #expect(answers == [false, false])
+        #expect(!another.hasChoices(for: site))
+    }
+
+    @Test(arguments: ["other.example", "example.com:8443"])
+    func `The same caller has independent choices on different top pages`(host: String) throws {
+        let first = try setup(frame: "calls.example")
+        let second = PageNavigation()
+        let url = try #require(URL(string: "https://" + host))
+        second.location = .web(try #require(WebAddress(url)), secure: true)
+        second.canAnswer = { true }
+        let other = try #require(
+            DeviceRequest(
+                location: second.location, origin: host,
+                frame: first.requester, embedded: true, resource: first.resource))
+        var now = ContinuousClock.now
+        let session = SitePanelModel { now }
+        session.attach(page)
+        session.attach(second)
+        var answers = [Bool]()
+        session.request(first, on: page) { answers.append($0) }
+        session.answer(first, on: page, allow: true)
+        now += .seconds(6)
+        session.request(other, on: second) { answers.append($0) }
+        try #require(session.prompt(for: second) == other)
+        #expect(session.prompt(for: page) == nil)
+        session.answer(other, on: page, allow: true)
+        #expect(answers == [true])
+        session.answer(other, on: second, allow: false)
+        #expect(answers == [true, false])
+        #expect(session.decision(for: first) == true)
+        #expect(session.decision(for: other) == false)
+        session.reset(site)
+        #expect(session.decision(for: first) == nil)
+        #expect(session.decision(for: other) == false)
+        now += .seconds(6)
+        session.request(other, on: second) { answers.append($0) }
+        #expect(answers == [true, false, false])
+        session.request(first, on: page) { answers.append($0) }
+        #expect(session.prompt(for: page) == first)
+        session.detach(page)
+        #expect(answers == [true, false, false, false])
+    }
+
+    @Test func `Loss of trust revokes streams and rejects a late start`() throws {
+        let request = try setup(.both)
+        let url = try #require(URL(string: "https://example.com"))
+        var stops = 0
+        var answers = [Bool]()
+        page.stopCapture = { stops += 1 }
+        model.request(request, on: page) { allow in
+            answers.append(allow)
+            if allow { page.authorize(request) }
+        }
+        model.answer(request, on: page, allow: true)
+        page.checkCapture(video: true, audio: true)
+        #expect(stops == 0)
+        page.location = .web(try #require(WebAddress(url)), secure: false)
+        #expect(stops == 1)
+        model.request(request, on: page) { answers.append($0) }
+        #expect(answers == [true, false])
+        page.checkCapture(video: true, audio: false)
+        #expect(stops == 2)
+        page.checkCapture(video: false, audio: true)
+        #expect(stops == 3)
+    }
+
+    @Test func `A second window cannot answer or cancel a pending question`() throws {
+        let request = try setup()
+        let second = PageNavigation()
+        second.location = page.location
+        second.canAnswer = { true }
+        model.attach(second)
+        var answers = [Bool]()
+        model.request(request, on: page) { answers.append($0) }
+        model.request(request, on: second) { answers.append($0) }
+        model.answer(request, on: second, allow: true)
+        model.detach(second)
+        #expect(answers == [false])
+        #expect(model.prompt(for: page) == request)
+        model.reset(site)
+        #expect(answers == [false, false])
+        #expect(model.question == nil)
+        #expect(model.decision(for: request) == nil)
+    }
+}

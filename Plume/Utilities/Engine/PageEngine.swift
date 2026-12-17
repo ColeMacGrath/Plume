@@ -115,6 +115,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         view.underPageBackgroundColor = .windowBackgroundColor
         view.allowsBackForwardNavigationGestures = true
         view.navigationDelegate = self
+        view.uiDelegate = self
+        status.canAnswer = { [weak self, weak view] in
+            guard let self, let view, view === page, let content = NSApplication.shared.keyWindow?.contentView,
+                view.isDescendant(of: content),
+                !provisional, self.report != nil, view.serverTrust != nil, view.hasOnlySecureContent,
+                let url = view.url, let address = WebAddress(url), url.scheme?.lowercased() == "https"
+            else { return false }
+            return status.secureSite == DeviceRequest.authority(address)
+        }
+        status.stopCapture = { [weak view] in
+            view?.setCameraCaptureState(.none, completionHandler: nil)
+            view?.setMicrophoneCaptureState(.none, completionHandler: nil)
+        }
         self.report = report
         page = view
         awaitingInitialRequest = true
@@ -299,6 +312,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === page, report != nil else { return }
+        status.devices?.cancel(status)
+        status.revoke()
         active = navigation
         provisional = true
         status.failed = false
@@ -379,6 +394,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     self.status.progress = view.estimatedProgress
                 }
             },
+            watch(\.cameraCaptureState), watch(\.microphoneCaptureState),
             watch(\.serverTrust), watch(\.hasOnlySecureContent),
             watch(\.url), watch(\.canGoBack), watch(\.canGoForward),
         ]
@@ -386,6 +402,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     private func refresh(_ view: WKWebView) {
         guard view === page, report != nil else { return }
+        status.camera = view.cameraCaptureState == .active
+        status.microphone = view.microphoneCaptureState == .active
+        status.checkCapture(video: view.cameraCaptureState != .none, audio: view.microphoneCaptureState != .none)
         status.canGoBack = view.canGoBack
         status.canGoForward = view.canGoForward
         guard !provisional, case .web(let current, _) = status.location,
@@ -405,5 +424,58 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         let notify = report
         report = nil
         notify?(false)
+    }
+}
+
+extension WebKitPage: WKUIDelegate {
+    func webView(
+        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+        decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
+    ) {
+        let resource: DeviceRequest.Resource
+        switch type {
+        case .camera: resource = .camera
+        case .microphone: resource = .microphone
+        case .cameraAndMicrophone: resource = .both
+        @unknown default:
+            decisionHandler(.deny)
+            return
+        }
+        guard webView === page, frame.webView === webView, let presenter = status.devices,
+            let top = Self.authority(origin), let requester = Self.authority(frame.securityOrigin),
+            let request = DeviceRequest(
+                location: status.location, origin: top, frame: requester,
+                embedded: !frame.isMainFrame, resource: resource)
+        else {
+            decisionHandler(.deny)
+            return
+        }
+        presenter.request(request, on: status) { [weak self, weak webView] allowed in
+            guard allowed, let self, let webView, webView === page, status.canAnswer(),
+                status.secureSite == request.site
+            else {
+                decisionHandler(.deny)
+                return
+            }
+            status.authorize(request)
+            decisionHandler(.grant)
+        }
+    }
+
+    @available(macOS 27, *)
+    func webView(
+        _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
+    ) {
+        // Location remains outside the app sandbox permissions.
+        decisionHandler(.deny)
+    }
+
+    private static func authority(_ origin: WKSecurityOrigin) -> String? {
+        guard origin.`protocol` == "https", (0...65535).contains(origin.port) else { return nil }
+        let port = origin.port == 0 || origin.port == 443 ? "" : ":\(origin.port)"
+        return origin.host.lowercased() + port
     }
 }

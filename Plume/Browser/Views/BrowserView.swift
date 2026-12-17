@@ -1,16 +1,20 @@
 import SwiftUI
 
 /// A window's page area, covered until the first load finishes.
-struct BrowserView: View {
+struct BrowserView<Panel: View>: View {
     /// The page and its loading state.
     let model: BrowserModel
     /// The window action that replaces a failed page, absent in previews.
     var retry: (() -> Void)? = nil
 
+    /// Native site controls supplied by the window.
+    @ViewBuilder let panel: () -> Panel
+
     var body: some View {
         VStack(spacing: 0) {
             AddressBar(model: model)
                 .disabled(model.phase != .ready)
+            panel()
             Divider()
             PageView(model: model)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -40,22 +44,22 @@ struct BrowserView: View {
 
 #if DEBUG
     #Preview("Article") {
-        BrowserView(model: FakePage.preview("Flight feathers"))
+        BrowserView(model: FakePage.preview("Flight feathers")) { EmptyView() }
     }
 
     #Preview("Long page") {
-        BrowserView(model: FakePage.preview(String(repeating: "Flight feathers ", count: 200)))
+        BrowserView(model: FakePage.preview(String(repeating: "Flight feathers ", count: 200))) { EmptyView() }
     }
 
     #Preview("Empty") {
-        BrowserView(model: FakePage.preview())
+        BrowserView(model: FakePage.preview()) { EmptyView() }
     }
 
     #Preview("Loading") {
-        BrowserView(model: FakePage.preview(phase: .loading))
+        BrowserView(model: FakePage.preview(phase: .loading)) { EmptyView() }
     }
 
     #Preview("Error") {
-        BrowserView(model: FakePage.preview(phase: .failed))
+        BrowserView(model: FakePage.preview(phase: .failed)) { EmptyView() }
     }
 #endif

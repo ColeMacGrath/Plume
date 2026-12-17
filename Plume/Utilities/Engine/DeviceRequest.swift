@@ -1,0 +1,78 @@
+import Foundation
+
+/// An HTTPS permission scoped to a top-level site and a requesting frame.
+struct DeviceRequest: Hashable {
+    /// The requested capability.
+    enum Resource: Hashable {
+        /// Video capture.
+        case camera
+        /// Audio capture.
+        case microphone
+        /// Both audio and video.
+        case both
+        /// Geographic position.
+        case location
+    }
+
+    /// The top-level site, including any nonstandard port.
+    let site: String
+    /// The requesting site, including any nonstandard port.
+    let requester: String
+    /// Whether the requester is a subframe.
+    let embedded: Bool
+    /// The resource requested by this frame.
+    private(set) var resource: Resource
+
+    /// Individual permissions that must all agree for this request.
+    var capabilities: [Self] {
+        guard resource == .both else { return [self] }
+        var video = self
+        video.resource = .camera
+        var audio = self
+        audio.resource = .microphone
+        return [video, audio]
+    }
+
+    /// Validates a request against a committed secure page.
+    ///
+    /// - Parameters:
+    ///   - location: The committed page and transport evidence.
+    ///   - origin: The page origin reported by WebKit.
+    ///   - frame: The initiating frame's origin.
+    ///   - embedded: Whether the initiator is a subframe.
+    ///   - resource: The capability requested.
+    init?(location: PageLocation, origin: String, frame: String, embedded: Bool, resource: Resource) {
+        guard case .web(let address, true) = location, address.url.scheme?.lowercased() == "https",
+            Self.authority(address) == origin, embedded || origin == frame,
+            let url = URL(string: "https://" + frame), let checked = WebAddress(url), checked.authority == frame
+        else { return nil }
+        site = origin
+        requester = frame
+        self.embedded = embedded
+        self.resource = resource
+    }
+
+    /// Normalizes the standard HTTPS port for comparisons.
+    ///
+    /// - Parameter address: A checked HTTPS address.
+    /// - Returns: Its ASCII authority without an explicit default port.
+    static func authority(_ address: WebAddress) -> String {
+        address.url.port == 443 ? String(address.authority.dropLast(4)) : address.authority
+    }
+}
+
+/// A visible page's connection to the space's native permission controls.
+protocol DeviceDelegate: AnyObject {
+    /// Requests a decision for one validated origin pair.
+    ///
+    /// - Parameters:
+    ///   - request: The requested access.
+    ///   - page: The presenting page.
+    ///   - reply: Receives the decision once.
+    func request(_ request: DeviceRequest, on page: PageNavigation, reply: @escaping (Bool) -> Void)
+
+    /// Denies any outstanding question from this page.
+    ///
+    /// - Parameter page: The page leaving its document.
+    func cancel(_ page: PageNavigation)
+}

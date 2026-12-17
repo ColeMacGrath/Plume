@@ -52,9 +52,59 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
+    /// The question presenter while this page is selected.
+    @ObservationIgnored weak var devices: (any DeviceDelegate)?
+    /// Checks whether the original view still has focus and trust.
+    @ObservationIgnored var canAnswer: () -> Bool = { false }
+    /// Stops current streams through the owning engine.
+    @ObservationIgnored var stopCapture: (() -> Void)?
+    private var granted = Set<DeviceRequest.Resource>()
+
+    /// Records the capabilities allowed for the live document before WebKit starts capture.
+    ///
+    /// - Parameter request: The validated request receiving a grant.
+    func authorize(_ request: DeviceRequest) {
+        guard secureSite == request.site else { return }
+        granted.formUnion(request.capabilities.map(\.resource))
+    }
+
+    /// Ends even a pending grant, including streams waiting for macOS permission.
+    func revoke() {
+        guard !granted.isEmpty || camera || microphone else { return }
+        granted.removeAll()
+        stopCapture?()
+    }
+
+    /// Stops streams that arrive after a revocation or page change.
+    ///
+    /// - Parameters:
+    ///   - video: Whether WebKit reports video capture, including muted video.
+    ///   - audio: Whether WebKit reports audio capture, including muted audio.
+    func checkCapture(video: Bool, audio: Bool) {
+        if (video && !granted.contains(.camera)) || (audio && !granted.contains(.microphone)) {
+            stopCapture?()
+        }
+    }
+
+    /// Whether WebKit reports active video capture.
+    var camera = false
+    /// Whether WebKit reports active audio capture.
+    var microphone = false
+    /// The current trusted HTTPS authority, or nil without transport evidence.
+    var secureSite: String? {
+        guard case .web(let address, true) = location, address.url.scheme?.lowercased() == "https" else { return nil }
+        return DeviceRequest.authority(address)
+    }
+
     /// The committed location, unchanged by provisional requests.
     var location = PageLocation.empty {
-        didSet { if oldValue != location { onLocation?(location) } }
+        didSet {
+            if oldValue != location {
+                devices?.cancel(self)
+                if secureSite == nil && !granted.isEmpty { revoke() }
+                onLocation?(location)
+            }
+        }
     }
 
     /// Receives committed location changes while the tab is live.
@@ -79,6 +129,12 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Clears evidence, history controls and loading state on close.
     func reset() {
+        devices?.cancel(self)
+        revoke()
+        stopCapture = nil
+        canAnswer = { false }
+        camera = false
+        microphone = false
         location = .empty
         canGoBack = false
         canGoForward = false
