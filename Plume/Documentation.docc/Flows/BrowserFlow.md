@@ -32,4 +32,6 @@ Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each li
 
 ### Web content
 
+For a clicked download link or PDF, the window supplies an ordinary download list. See <doc:DownloadsFlow>.
+
 The offline article is a fixed HTML string with no external resources. It has a content security policy that permits inline styles only and prevents form submission and base URL changes. The delegate checks both navigation actions and responses through ``NavigationPolicy``. See <doc:Architecture> for the engine choice and <doc:Security> for its configuration.

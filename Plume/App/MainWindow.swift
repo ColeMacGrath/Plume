@@ -22,14 +22,17 @@ struct MainWindow: View {
             let delay: Duration = .seconds(300)
         #endif
         _tabs = State(
-            initialValue: TabsModel(store: sessions.store, delay: delay) { [space = sessions.space] restoration in
+            initialValue: TabsModel(store: sessions.store, delay: delay) {
+                [space = sessions.space, downloads = sessions.downloads] restoration in
                 #if DEBUG
                     if failOnce {
                         failOnce = false
                         return FakePage.preview(phase: .failed)
                     }
                 #endif
-                return browser ?? Self.makeBrowser(restoration, in: space)
+                let model = browser ?? Self.makeBrowser(restoration, in: space)
+                model.navigation.downloads = downloads
+                return model
             })
     }
 

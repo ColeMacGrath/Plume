@@ -33,6 +33,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var permitsLocalResponse = false
+    private var clickedResource: URL?
     private var documentID = UUID()
     private var provisional = false
     private var hasDisplayedPage = false
@@ -252,6 +253,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         hasDisplayedPage = false
         active = nil
         permitsLocalResponse = false
+        clickedResource = nil
         provisional = false
         status.reset()
         page?.stopLoading()
@@ -294,10 +296,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard webView === page, report != nil else { return .cancel }
         let main = action.targetFrame?.isMainFrame
+        let link = TransferPolicy.link(
+            action.request, type: action.navigationType, main: action.sourceFrame.isMainFrame)
+        if action.shouldPerformDownload {
+            guard status.downloads != nil, source(webView, action.sourceFrame) != nil,
+                link != nil
+            else { return .cancel }
+            return .download
+        }
         if main == nil {
-            if let site = source(webView, action.sourceFrame), action.request.httpMethod == "GET",
-                !action.shouldPerformDownload
-            {
+            if let site = source(webView, action.sourceFrame), action.request.httpMethod == "GET" {
                 status.panels.offer(from: site, url: action.request.url)
             }
             return .cancel
@@ -318,6 +326,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     !provisional, documentID == document
                 else { return .cancel }
             }
+            clickedResource = link
             awaitingInitialRequest = false
             permitsLocalResponse = local && action.request.url?.absoluteString == "about:blank"
         }
@@ -327,11 +336,42 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse) async
         -> WKNavigationResponsePolicy
     {
-        guard webView === page, report != nil, response.canShowMIMEType,
+        guard webView === page, report != nil,
             NavigationPolicy.allows(
                 response.response.url, mainFrame: response.isForMainFrame, allowsLocal: permitsLocalResponse)
         else { return .cancel }
-        return .allow
+        return TransferPolicy.route(
+            response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType,
+            click: status.downloads == nil ? nil : clickedResource)
+    }
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        accept(download, in: webView)
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        guard webView === page, TransferPolicy.matches(download.originalRequest, click: clickedResource) else {
+            download.cancel(nil)
+            return
+        }
+        self.clickedResource = nil
+        if webView === page {
+            provisional = false
+            active = nil
+            status.progress = nil
+            if !hasDisplayedPage { fail(webView) }
+        }
+        accept(download, in: webView)
+    }
+
+    private func accept(_ download: WKDownload, in webView: WKWebView) {
+        guard webView === page, let receiver = status.downloads,
+            let transfer = WebTransfer(download, in: webView)
+        else {
+            download.cancel(nil)
+            return
+        }
+        receiver.receive(transfer)
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -349,6 +389,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard webView === page, navigation === active, report != nil else { return }
         provisional = false
+        clickedResource = nil
         status.location = .committed(webView.url, trusted: false, encrypted: false)
         guard status.location != .empty, status.location != .local || permitsLocalResponse else {
             fail(webView)

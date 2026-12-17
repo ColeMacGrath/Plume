@@ -51,7 +51,7 @@ sandbox exception. If something seems to need one, that is the owner's decision,
   shown so that it could pass for Plume's own interface. Dialogs always name the site.
 - **Permissions** name the site, are asked once per site, are off for insecure pages and can be seen and removed in one place.
 - **Downloads** start only from a person's click or after asking, keep the quarantine flag, can't choose a path, and never open themselves.
-  PDFs open in the Mac's app only after the download finishes.
+  The only automatic opening is a clicked PDF after completion, a header check and quarantine readback. See <doc:DownloadsFlow>.
 - **What a script of ours reads in a page** is still the page's word. Running it in its own `WKContentWorld` stops the page from replacing the script's functions and
   variables, but the elements are shared, and a page can also clear its list of loaded resources. Tried in step 1.1: a hostile page made an extension look present that
   wasn't loaded. So no protection is shown as on, and nothing is allowed, because of something read in a page. Ask WebKit instead.

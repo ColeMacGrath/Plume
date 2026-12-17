@@ -52,6 +52,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
+    /// The ordinary space that accepts user-initiated downloads.
+    @ObservationIgnored weak var downloads: (any TransferReceiver)?
     /// A file picker supplied only when sandbox access is enabled.
     @ObservationIgnored var pickFiles: ((NSWindow, String, Bool) async -> [URL]?)?
     private var selection: UUID?

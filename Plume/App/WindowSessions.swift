@@ -9,6 +9,8 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     let space: SpacesModel
     /// Session choices shared only by windows using the initial space.
     let permissions = SitePanelModel()
+    /// Download ownership survives switching or closing the initiating tab.
+    let downloads = DownloadsModel()
     private var available: [UUID] = []
     private var pendingDeletion = Set<UUID>()
     private var live: [UUID: TabsModel] = [:]

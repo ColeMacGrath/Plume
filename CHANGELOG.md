@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Clicked downloads save inside Plume. Completed PDFs with a PDF header and confirmed quarantine open in Preview. The downloads window is still to come.
+
 - Review a new window request and open its destination in a related tab. Plume warns before leaving pages with possible unsent form edits.
 
 - Plume requires a Mac with Apple silicon.

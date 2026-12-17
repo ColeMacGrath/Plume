@@ -16,6 +16,7 @@ Read ``Plume`` in this order: <doc:Choices>, <doc:Architecture>, <doc:FolderStru
 - <doc:TabsFlow>
 - <doc:SpacesFlow>
 - <doc:SitePanelFlow>
+- <doc:DownloadsFlow>
 
 ### What was decided
 - <doc:Choices>
