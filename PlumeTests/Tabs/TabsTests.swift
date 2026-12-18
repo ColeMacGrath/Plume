@@ -469,6 +469,8 @@ import Testing
         let id = windows.attach(nil, tabs: model)
         await model.restore(id)
         for _ in 0..<20 { model.add() }
+        let latest = try #require(model.session.tabs.last?.id)
+        try #require(model.session.selection == latest)
         model.togglePin()
         try #require(model.hasUnsavedChanges)
         await windows.prepareToQuit()
@@ -476,6 +478,8 @@ import Testing
         let reopened = LocalStorage(location: file)
         let saved = try #require(try await reopened.load(id))
         #expect(saved.tabs.map(\.id) == model.session.tabs.map(\.id))
-        #expect(saved.tabs.last?.pinned == true)
+        #expect(saved.selection == latest)
+        #expect(saved.tabs.first?.id == latest)
+        #expect(saved.tabs.filter(\.pinned).map(\.id) == [latest])
     }
 }

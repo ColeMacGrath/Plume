@@ -9,6 +9,19 @@ struct AddressBar: View {
     @Environment(\.plumeTheme) private var theme
     @FocusState private var editing: Bool
 
+    private var showingSite: Bool {
+        guard !editing, model.draft.isEmpty, model.phase == .ready else { return false }
+        if case .web = model.navigation.location { return true }
+        return false
+    }
+
+    private var addressSymbol: String {
+        if showingSite, case .web(_, let secure) = model.navigation.location {
+            return secure ? "lock" : "exclamationmark.triangle"
+        }
+        return "magnifyingglass"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Theme.space) {
@@ -42,7 +55,7 @@ struct AddressBar: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             HStack(spacing: Theme.gap) {
-                Button("Edit address", systemImage: "magnifyingglass") {
+                Button("Edit address", systemImage: addressSymbol) {
                     rejected = false
                     if case .web(let address, _) = model.navigation.location {
                         model.draft = address.url.absoluteString
@@ -55,12 +68,26 @@ struct AddressBar: View {
                 .keyboardShortcut("l")
                 TextField(
                     "Search Google or enter an address", text: $model.draft, selection: $selection,
-                    prompt: Text("Search or enter address").foregroundStyle(theme.muted)
+                    prompt: showingSite
+                        ? Text(verbatim: "") : Text("Search or enter address").foregroundStyle(theme.muted)
                 )
                 .textFieldStyle(.plain)
                 .focused($editing)
                 .accessibilityLabel("Search Google or enter an address")
                 .accessibilityIdentifier("address")
+                .overlay(alignment: .leading) {
+                    if showingSite, case .web(let address, let secure) = model.navigation.location {
+                        HStack(spacing: Theme.compact) {
+                            if !secure { Text("Not secure").fontWidth(.condensed).fixedSize() }
+                            Text(verbatim: address.authority)
+                                .fontWeight(.semibold)
+                                .fontWidth(secure ? .standard : .condensed)
+                                .lineLimit(1)
+                                .truncationMode(.head)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
                 .onSubmit {
                     rejected = !model.submit(model.draft)
                     if !rejected {
@@ -81,7 +108,7 @@ struct AddressBar: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
 
-            if model.phase != .failed {
+            if model.phase != .failed && !showingSite {
                 SiteIdentity(location: model.navigation.location)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Theme.gap)

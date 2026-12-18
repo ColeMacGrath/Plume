@@ -1,0 +1,34 @@
+import SwiftUI
+
+/// An untrusted website picture confined to a small rounded tile.
+struct TabIcon: View {
+    /// The picture belonging only to this tab.
+    let badge: PageDecoration
+    /// The committed authority for a fallback initial.
+    let site: String?
+
+    var body: some View {
+        let seed = site?.utf8.prefix(48).reduce(0) { ($0 &* 31) &+ Int($1) } ?? 0
+        ZStack {
+            if let image = badge.icon {
+                Image(decorative: image, scale: 1).resizable().scaledToFit()
+            } else {
+                Theme.tiles[Int(seed.magnitude % UInt(Theme.tiles.count))]
+                if let initial = site?.first {
+                    Text(verbatim: String(initial).uppercased()).lineLimit(1)
+                } else {
+                    Image(systemName: "doc.text").imageScale(.small)
+                }
+            }
+        }
+        .font(Theme.monogram)
+        .foregroundStyle(Theme.tileInk)
+        .frame(width: Theme.icon, height: Theme.icon)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.iconRadius))
+        .accessibilityHidden(true)
+    }
+}
+
+#if DEBUG
+    #Preview { TabIcon(badge: PageDecoration(), site: "birds.example") }
+#endif

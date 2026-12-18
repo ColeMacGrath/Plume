@@ -38,7 +38,9 @@ import XCUIAutomation
         try #require(recipient.waitForNonExistence(timeout: 5))
         try #require(page.staticTexts["One test file received"].waitForExistence(timeout: 8))
         let image = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(image))
+        // The receipt text can cross the window center. Check both backgrounds in their margins.
+        #expect(appearance.matches(image, sampleLeadingPadding: true))
+        #expect(appearance.matches(page.screenshot(), sampleLeadingPadding: true))
         Attachment.record(image.image, named: "File selected, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }

@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Drag tabs above the sidebar divider to pin them, or reorder them within the window. Closing a pin keeps its destination. Command-9 focuses the list for arrow-key navigation.
+- The sidebar shows the committed site and a summary of downloads. History and update notices have a solid background to keep them readable. Site icons use embedded images or local symbols without extra requests.
+
 - The page reaches the window edges beside a glass sidebar. Website messages and permission requests show the requesting site on a solid card.
 - Plume now offers English and Spanish, including the permission descriptions shown by macOS.
 

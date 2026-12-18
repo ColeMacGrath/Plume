@@ -25,6 +25,20 @@ import Testing
         }
     }
 
+    @Test(arguments: [true, false])
+    func `Sidebar glass uses the surface color and keeps the fallback opaque`(dark: Bool) {
+        let environment = EnvironmentValues()
+        let theme = Theme(dark: dark)
+        let tint = theme.tint.resolve(in: environment)
+        let surface = theme.surface.resolve(in: environment)
+        #expect(abs(tint.red - Float(dark ? 17 : 246) / 255) < 0.001)
+        #expect(abs(tint.green - Float(dark ? 23 : 249) / 255) < 0.001)
+        #expect(abs(tint.blue - Float(dark ? 30 : 249) / 255) < 0.001)
+        #expect(abs(tint.opacity - (dark ? 0.66 : 0.64)) < 0.001)
+        #expect(surface.opacity == 1)
+        #expect(surface.red == tint.red && surface.green == tint.green && surface.blue == tint.blue)
+    }
+
     @Test func `A question and its margins fit beside the sidebar at minimum width`() {
         #expect(Theme.minimum.width - Theme.sidebar >= Theme.question + 2 * Theme.indent)
         #expect(Theme.shieldDelay >= .seconds(Theme.fade))

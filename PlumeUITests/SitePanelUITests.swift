@@ -217,10 +217,14 @@ import XCUIAutomation
         app.typeKey("q", modifierFlags: .command)
         let quit = app.buttons["Quit Without Saving"]
         try #require(quit.waitForExistence(timeout: 5))
+        #expect(!app.buttons["tab-1"].exists)
+        #expect(!app.buttons["Downloads"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Quit warning, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.buttons["Cancel"].click()
         try #require(quit.waitForNonExistence(timeout: 5))
+        try #require(app.buttons["tab-1"].waitForExistence(timeout: 5))
+        #expect(app.buttons["Downloads"].exists)
         try #require(notice.exists)
         app.buttons["Retry Save"].click()
         try #require(notice.waitForNonExistence(timeout: 5))

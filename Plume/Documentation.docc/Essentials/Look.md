@@ -26,7 +26,7 @@ In code these live only in `General Views/Theme.swift`.
 | Text | white | `#0D2229` |
 | Secondary text | white 76% | `#0D2229` 76% |
 | Pinned, not open | white 62% | `#0D2229` 64% |
-| Sidebar tint over the blur | `#11171E` 66% | `#F6F9F9` 64% |
+| Active sidebar glass tint | `#11171E` 66% | `#F6F9F9` 64% |
 | Sidebar tint when it floats | at least 80% | at least 80% |
 | Start page tint over the desktop | `#061218` 30% | white 26% |
 | Selected row | white 15% | `#0D2229` 10% |
@@ -74,11 +74,17 @@ Tried in step 1.3: open `Lab` and choose "1.3 Smoked glass & start page". The ta
 - **Suggestion:** SwiftUI regular glass for the sidebar, with at least 70% ink in dark and 90% in light for muted labels and shortcuts. Lab keeps the original sidebar values for comparison. Try a clear window with Readable tint for the start page. For more separation from the desktop, compare the sidebar and under-window materials.
 - **Chosen surfaces.** Regular Liquid Glass for the sidebar, with muted ink at 70% or above in dark and 90% in light. Use Readable tint on the start page.
 
+### Checking the glass
+
+The active sidebar uses the same regular Liquid Glass and tint as the Lab sample in both appearances. A tint's opacity controls the color added to the material. The system also blurs and blends what is behind the window.
+
+Compare the running window over a patterned background and a plain one. A screenshot of just the window can flatten the material to one color. For a comparison, place a separate opaque window with a synthetic pattern behind the browser. Keep the browser active. Check that nothing overlaps the sidebar and capture only that rectangle from the display. Keep all pictures local.
+
 ### Native windows and questions
 
 ``Theme`` supplies dimensions, colors and typography. The ordinary window starts at 1320 by 816 points when the system has no saved placement. A 760 by 480 minimum leaves room for a 248-point sidebar and the current question. macOS owns the corner shape and traffic lights. The sidebar extends underneath them. Drag the space beside them to move the window.
 
-``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses solid ink and backing even when its controls use glass. The optional edge and shadow settle in 160 ms. The controls do not travel. The address field has a solid fill for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
+``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses solid ink and backing even when its controls use glass. The optional edge and shadow settle in 160 ms. The controls do not travel. The address field and the sidebar notices for missed history and WebKit updates have solid fills for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
 
 In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint or Option-Command-T for Reduce Transparency. Each shortcut works when its switch is visible.
 

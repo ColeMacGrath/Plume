@@ -52,6 +52,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
+    /// In-memory metadata supplied by the owning tab and retained while asleep.
+    @ObservationIgnored var decoration = PageDecoration()
+
     /// Creates a page where a single native interaction owns Escape.
     init() {
         panels.didPresent = { [weak self] in

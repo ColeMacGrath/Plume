@@ -24,6 +24,7 @@ import Observation
     private var window: UUID?
     private var unreadable = false
     @ObservationIgnored private var pages: [UUID: any TabContent] = [:]
+    @ObservationIgnored private var labels: [UUID: PageDecoration] = [:]
     @ObservationIgnored private var pictures: [UUID] = []
     @ObservationIgnored private var sleeping: [UUID: PageRestoration] = [:]
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
@@ -52,12 +53,20 @@ import Observation
         do {
             let saved = try await store?.load(id)
             guard !Task.isCancelled, window == id else { return }
-            if let saved { session = saved }
+            if var saved {
+                saved.tabs = saved.tabs.filter(\.pinned) + saved.tabs.filter { !$0.pinned }
+                session = saved
+            }
         } catch {
             guard !Task.isCancelled, window == id else { return }
             storageFailed = true
             unreadable = true
         }
+        #if DEBUG
+            if CommandLine.arguments.contains("-uitest-sidebar") {
+                populateSidebar(many: CommandLine.arguments.contains("-uitest-many-tabs"))
+            }
+        #endif
         ready = true
         if let selected { activate(selected) }
     }
@@ -82,9 +91,19 @@ import Observation
         let root = tab.parent ?? tab.id
         guard let last = session.tabs.lastIndex(where: { $0.id == root || $0.parent == root }) else { return }
         let child = Tab(address: address, parent: root)
-        session.tabs.insert(child, at: last + 1)
+        session.tabs.insert(child, at: max(last + 1, pinCount))
         select(child.id)
         current?.navigation.recordInitialVisit = true
+    }
+
+    /// Selects the next row in the requested direction, stopping at the ends.
+    ///
+    /// - Parameter offset: A single step forward or backward.
+    func advance(by offset: Int) {
+        guard offset == 1 || offset == -1 else { return }
+        let index = session.tabs.firstIndex { $0.id == session.selection } ?? (offset > 0 ? -1 : session.tabs.count)
+        let next = index + offset
+        if session.tabs.indices.contains(next) { select(session.tabs[next].id) }
     }
 
     /// Brings an existing tab forward, waking it if needed.
@@ -112,6 +131,7 @@ import Observation
         pictures.removeAll { $0 == id }
         let page = makePage(sleeping.removeValue(forKey: id) ?? PageRestoration(address: tab.address))
         pages[id] = page
+        page.navigation.decoration = decoration(for: id)
         page.navigation.onLocation = { [weak self] location in
             guard let self, let index = self.session.tabs.firstIndex(where: { $0.id == id }) else { return }
             let address: WebAddress?
@@ -130,9 +150,70 @@ import Observation
 
     /// Retains the current destination after close, or removes that preference.
     func togglePin() {
-        guard let index = session.tabs.firstIndex(where: { $0.id == session.selection }) else { return }
-        session.tabs[index].pinned.toggle()
+        guard let selected else { return }
+        togglePin(selected.id)
+    }
+
+    /// The boundary between pinned and ordinary tabs.
+    var pinCount: Int { session.tabs.prefix(while: \.pinned).count }
+
+    /// Returns the individual label for a tab, without observing any other titles.
+    ///
+    /// - Parameter id: A tab in this window.
+    /// - Returns: The label reused across sleep and pin changes.
+    func decoration(for id: UUID) -> PageDecoration {
+        if let label = labels[id] { return label }
+        let label = PageDecoration()
+        labels[id] = label
+        return label
+    }
+
+    /// Pins a destination at the end of the pinned group or returns it to the ordinary list.
+    ///
+    /// - Parameter id: The tab to move. Unpinning a closed destination removes it.
+    func togglePin(_ id: UUID) {
+        guard let tab = session.tabs.first(where: { $0.id == id }) else { return }
+        if tab.state == .closed {
+            remove(id)
+            if session.tabs.isEmpty { add() } else { save() }
+        } else {
+            move(id, before: nil, pinned: !tab.pinned)
+        }
+    }
+
+    /// Moves a tab within this window, preserving its live page and the current selection.
+    ///
+    /// - Parameters:
+    ///   - id: The tab to move.
+    ///   - target: The next tab in the destination group, or nil to append.
+    ///   - pinned: Whether the destination is the pinned group.
+    func move(_ id: UUID, before target: UUID?, pinned: Bool) {
+        guard ready, id != target, let source = session.tabs.firstIndex(where: { $0.id == id }),
+            pinned || session.tabs[source].state != .closed
+        else { return }
+        var rows = session.tabs
+        var tab = rows.remove(at: source)
+        tab.pinned = pinned
+        tab.parent = nil
+        let offset: Int
+        if let target {
+            guard let index = rows.firstIndex(where: { $0.id == target && $0.pinned == pinned }) else { return }
+            offset = index
+        } else {
+            offset = pinned ? rows.prefix(while: \.pinned).count : rows.count
+        }
+        rows.insert(tab, at: offset)
+        guard session.tabs != rows else { return }
+        session.tabs = rows
         save()
+    }
+
+    private func remove(_ id: UUID) {
+        session.tabs.removeAll { $0.id == id }
+        labels.removeValue(forKey: id)?.clear()
+        for child in session.tabs.indices where session.tabs[child].parent == id {
+            session.tabs[child].parent = nil
+        }
     }
 
     /// Toggles the selected page's exemption from automatic sleep.
@@ -154,20 +235,29 @@ import Observation
 
     /// Closes the selected tab, retaining only a pinned destination.
     func closeSelected() {
-        guard let index = session.tabs.firstIndex(where: { $0.id == session.selection }) else { return }
+        if let id = session.selection { close(id) }
+    }
+
+    /// Closes a tab without waking a sleeping page or selecting a background page.
+    ///
+    /// - Parameter id: A destination in this window.
+    func close(_ id: UUID) {
+        guard ready, let index = session.tabs.firstIndex(where: { $0.id == id }) else { return }
         let tab = session.tabs[index]
-        pages[tab.id]?.navigation.onLocation = nil
-        pages.removeValue(forKey: tab.id)?.close()
-        current = nil
-        session.selection = nil
+        guard tab.state != .closed else { return }
+        timers.removeValue(forKey: id)?.cancel()
+        pictures.removeAll { $0 == id }
+        sleeping[id] = nil
+        pages[id]?.navigation.onLocation = nil
+        pages.removeValue(forKey: id)?.close()
         if tab.pinned {
             session.tabs[index].state = .closed
         } else {
-            session.tabs.remove(at: index)
-            for child in session.tabs.indices where session.tabs[child].parent == tab.id {
-                session.tabs[child].parent = nil
-            }
+            remove(id)
         }
+        guard session.selection == id else { save(); return }
+        current = nil
+        session.selection = nil
         if let next = session.tabs.first(where: { $0.state != .closed }) {
             select(next.id)
         } else if session.tabs.isEmpty {
@@ -183,6 +273,29 @@ import Observation
     }
 
     #if DEBUG
+        private func populateSidebar(many: Bool) {
+            let examples = [
+                "Mail", "Calendar", "Music", "Maps", "Stays", "Trains", "Winter in the tide pools",
+                "How sea stars heal", "December tide tables", "Film scans, roll 12", "Overnight rye",
+            ]
+            let sites = [
+                "mail", "calendar", "music", "maps", "stays", "trains", "tidewater",
+                "stars", "tides", "film", "rye",
+            ]
+            let root = UUID()
+            let rows = (0..<(many ? 300 : examples.count)).map { i in
+                let domain = sites.indices.contains(i) ? sites[i] : "article\(i)"
+                let address = URL(string: "https://\(domain).example").flatMap { WebAddress($0) }
+                let row = Tab(
+                    id: i == 6 ? root : UUID(), address: address, parent: i == 7 || i == 8 ? root : nil,
+                    pinned: i < 6, state: (3...5).contains(i) ? .closed : i == 6 ? .open : .asleep)
+                let name = examples.indices.contains(i) ? examples[i] : "Article \(i + 1)"
+                decoration(for: row.id).rename(i == 11 ? String(repeating: "A long title ", count: 100) : name)
+                return row
+            }
+            session = TabSession(tabs: rows, selection: root)
+        }
+
         /// The number of scheduled sleep checks visible to tests.
         var scheduledChecks: Int { timers.count }
 
@@ -292,6 +405,7 @@ import Observation
             page.close()
         }
         pages.removeAll()
+        labels.removeAll()
         sleeping.removeAll()
         pictures.removeAll()
         current = nil

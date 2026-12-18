@@ -58,6 +58,14 @@ struct MainWindow: View {
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
+            if CommandLine.arguments.contains("-uitest-sidebar") {
+                if restoration.address?.authority == "tidewater.example" {
+                    return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.shore))
+                }
+                let page = FakePage.preview("Saved page")
+                if let address = restoration.address { page.navigation.location = .web(address, secure: false) }
+                return page
+            }
             if CommandLine.arguments.contains("-uitest-resize"), let address = AddressInput.destination("shore.example")
             {
                 return BrowserModel(
@@ -189,10 +197,15 @@ struct MainWindow: View {
                     } else {
                         Spacer().frame(height: Theme.header)
                     }
-                    TabsView(model: tabs)
-                    Spacer(minLength: 0)
+                    if covered {
+                        Spacer()
+                    } else {
+                        TabsView(model: tabs) { DownloadsView(model: sessions.downloads) }
+                    }
                     if sessions.history?.missedVisit == true {
                         Label("Some visits couldn’t be saved to history.", systemImage: "exclamationmark.triangle")
+                            .padding(Theme.inset)
+                            .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                             .padding(Theme.inset)
                     }
                     if updated {
@@ -200,6 +213,8 @@ struct MainWindow: View {
                             "WebKit was updated. Quit and reopen Plume when you’re ready.",
                             systemImage: "arrow.clockwise"
                         )
+                        .padding(Theme.inset)
+                        .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                         .padding(Theme.inset)
                     }
                 }

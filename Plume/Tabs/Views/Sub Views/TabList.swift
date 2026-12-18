@@ -1,55 +1,48 @@
 import SwiftUI
 
-/// A window's available destinations, including pins without a live page.
+/// The independently scrolling destinations in one space.
 struct TabList: View {
-    /// The tabs available to select.
+    /// The available destinations and their ordering.
     let model: TabsModel
-    /// Whether the list is visible.
-    @Binding var listing: Bool
+    @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: Theme.gap) {
-                ForEach(model.session.tabs.enumerated(), id: \.element.id) { index, tab in
-                    Button {
-                        model.select(tab.id)
-                        listing = false
-                    } label: {
-                        HStack {
-                            if tab.parent != nil {
-                                Image(systemName: "arrow.turn.down.right").accessibilityLabel("Related tab")
-                            }
-                            Text(index + 1, format: .number)
-                            if let address = tab.address {
-                                Text(verbatim: address.authority).lineLimit(1).truncationMode(.head)
-                            } else {
-                                Text("Offline article")
-                            }
-                            Spacer()
-                            if tab.pinned { Image(systemName: "pin") }
-                            if tab.id == model.session.selection {
-                                Image(systemName: "checkmark")
-                            } else if tab.state == .closed {
-                                Text("Closed")
-                            } else if tab.state == .asleep {
-                                Text("Asleep")
-                            }
-                        }
-                        .contentShape(Rectangle())
+        let session = model.session
+        let boundary = model.pinCount
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(session.tabs.prefix(boundary).enumerated(), id: \.element.id) { index, tab in
+                        TabRow(
+                            model: model, original: tab, badge: model.decoration(for: tab.id),
+                            offset: index)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("tab-\(index + 1)")
+                    Rectangle().fill(theme.divider)
+                        .frame(height: Theme.rule)
+                        .padding(.vertical, Theme.inset)
+                        .accessibilityHidden(true)
+                    ForEach(session.tabs.dropFirst(boundary).enumerated(), id: \.element.id) { index, tab in
+                        TabRow(
+                            model: model, original: tab, badge: model.decoration(for: tab.id),
+                            offset: index + boundary)
+                    }
                 }
+                .animation(still ? nil : .easeOut(duration: Theme.fade), value: session.tabs.count)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Tabs")
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Tabs")
-            .padding(Theme.gap)
+            .onChange(of: session.selection, initial: true) {
+                if let selected = session.selection { proxy.scrollTo(selected) }
+            }
+            .onChange(of: model.selected?.pinned) {
+                if let selected = session.selection { proxy.scrollTo(selected) }
+            }
         }
-        .frame(maxHeight: Theme.picker)
     }
 }
 
 #if DEBUG
-    #Preview { TabList(model: TabsModel.preview(), listing: .constant(true)) }
-    #Preview("Long address") { TabList(model: TabsModel.preview(long: true), listing: .constant(true)) }
+    #Preview { TabList(model: TabsModel.preview()) }
+    #Preview("Long address") { TabList(model: TabsModel.preview(long: true)) }
 #endif

@@ -49,6 +49,7 @@ sandbox exception. If something seems to need one, that is the owner's decision,
   Show the real domain clearly. Show look-alike international names in their encoded form.
 - **Text from a page** (titles, dialogs, file names) is data: shortened, without control or direction-changing characters, and never
   shown so that it could pass for Plume's own interface. Dialogs always name the site.
+- **Tab captions and pictures** are decorative. Plume strips control characters, line breaks and directional overrides from the first 160 Unicode scalars. It never fetches a separate icon. An isolated main-frame check looks only for an inline PNG among the first 64 head children. Navigation invalidates outstanding reads. The decoder accepts at most 64 KiB of Base64 and one PNG frame up to 512 pixels on each side. The thumbnail is capped at 54 pixels and decoded off the main actor. Other sites get a local symbol or initial. Neither the icon nor the caption enters saved tab metadata. Ordinary history has separate rules.
 - **Permissions** name the site, are asked once per site, are off for insecure pages and can be seen and removed in one place.
 - **Downloads** start only from a person's click or after asking, keep the quarantine flag, can't choose a path, and never open themselves.
   The only automatic opening is a clicked PDF after completion, a header check and quarantine readback. See <doc:DownloadsFlow>.

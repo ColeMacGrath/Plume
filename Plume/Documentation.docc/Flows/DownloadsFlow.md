@@ -4,7 +4,7 @@ An ordinary space can save a file from a clicked link and send a completed PDF t
 
 ## Overview
 
-The window registry owns one ``DownloadsModel`` for the initial ordinary space. The list and restart information live in memory. Download controls and a Finder shortcut are still to come. The app stores files under Downloads in its own Application Support folder. It has no permission to write to the public Downloads folder.
+The window registry owns one ``DownloadsModel`` for the initial ordinary space. The list and restart information live in memory. The Downloads button in the sidebar toggles a read-only panel above the button with the originating site and state, or a message when the list is empty. Press Escape while the panel has focus to close the panel. Transfer controls and a Finder shortcut are still to come. The app stores files under Downloads in its own Application Support folder. It has no permission to write to the public Downloads folder.
 
 ### Starting a transfer
 

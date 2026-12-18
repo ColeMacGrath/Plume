@@ -60,6 +60,20 @@ struct Theme {
     static let badge: CGFloat = 44
     /// Radius of the full-screen notice.
     static let noticeRadius: CGFloat = 26
+    /// Thickness of the line separating pinned and ordinary tabs.
+    static let rule: CGFloat = 1
+    /// Type for an initial inside a small site tile.
+    static let monogram = Font.system(size: 12, weight: .bold, design: .rounded)
+    /// Colors for fallback site tiles, independent of the site's own content.
+    static let tiles: [Color] = [
+        Color(.sRGB, red: 0.08, green: 0.45, blue: 0.46),
+        Color(.sRGB, red: 0.22, green: 0.34, blue: 0.73),
+        Color(.sRGB, red: 0.62, green: 0.23, blue: 0.42),
+        Color(.sRGB, red: 0.39, green: 0.31, blue: 0.64),
+        Color(.sRGB, red: 0.63, green: 0.34, blue: 0.10),
+    ]
+    /// Foreground for the fallback tile.
+    static let tileInk = Color.white
     /// Fine separator spacing.
     static let hair: CGFloat = 2
     /// Distance between closely related labels.
@@ -115,7 +129,9 @@ struct Theme {
     /// Secondary text with additional contrast for glass.
     var muted: Color { ink.opacity(increased ? 1 : (dark ? 0.76 : 0.90)) }
     /// Inactive text with a readable minimum opacity over glass.
-    var inactive: Color { ink.opacity(increased ? 1 : (dark ? 0.70 : 0.90)) }
+    var inactive: Color { ink.opacity(inactiveOpacity) }
+    /// Minimum strength of closed destination text and symbols.
+    var inactiveOpacity: Double { increased ? 1 : (dark ? 0.70 : 0.90) }
     /// A stable opaque surface for privacy questions and reduced transparency.
     var surface: Color {
         dark

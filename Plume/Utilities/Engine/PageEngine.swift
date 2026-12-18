@@ -495,6 +495,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard webView === page, navigation === active, report != nil else { return }
+        status.decoration.clear()
         status.replacedDocument()
         provisional = false
         clickedResource = nil
@@ -544,6 +545,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     #endif
 
     private func finish(_ webView: WKWebView) {
+        updateTitle(webView)
+        if case .web(let address, _) = status.location, address.url == webView.url {
+            readInlineIcon(webView, document: documentID)
+        }
         let shouldRecord = active != nil && active !== restoredNavigation && !provisional
         position = nil
         active = nil
@@ -683,6 +688,41 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         page?.closeAllMediaPresentations(completionHandler: nil)
     }
 
+    private func updateTitle(_ view: WKWebView) {
+        guard view === page, report != nil, !provisional, status.failure == nil,
+            case .web(let address, _) = status.location, address.url == view.url
+        else { return }
+        status.decoration.rename(view.title)
+    }
+
+    private func readInlineIcon(_ view: WKWebView, document: UUID) {
+        // Inspect at most the first 64 head children. Never resolve a URL or request a remote icon.
+        let script = """
+            (() => {
+                const nodes = document.head?.children;
+                if (!nodes) return null;
+                const prefix = 'data:image/png;base64,';
+                for (let i = 0; i < Math.min(nodes.length, 64); ++i) {
+                    const node = nodes[i];
+                    if (node.localName !== 'link' || !node.relList?.contains('icon')) continue;
+                    const value = node.getAttribute('href');
+                    if (value && value.length <= prefix.length + 65536 && value.startsWith(prefix))
+                        return value.slice(prefix.length);
+                }
+                return null;
+            })()
+            """
+        Task { [weak self, weak view] in
+            guard let view, self?.page === view, self?.documentID == document,
+                let value = try? await view.evaluateJavaScript(script, in: nil, contentWorld: .defaultClient)
+                    as? String,
+                let self, page === view, report != nil, !provisional, documentID == document,
+                status.failure == nil, case .web(let address, _) = status.location, address.url == view.url
+            else { return }
+            status.decoration.display(value)
+        }
+    }
+
     private func observe(_ view: WKWebView) {
         // These KVO properties belong to the main-actor web view. Always read current values together.
         func watch<Value>(_ path: KeyPath<WKWebView, Value>) -> NSKeyValueObservation {
@@ -691,6 +731,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
         }
         observations = [
+            view.observe(\.title) { [weak self] view, _ in
+                MainActor.assumeIsolated { self?.updateTitle(view) }
+            },
             view.observe(\.fullscreenState) { [weak self] view, _ in
                 MainActor.assumeIsolated {
                     if view.fullscreenState != .exitingFullscreen {
