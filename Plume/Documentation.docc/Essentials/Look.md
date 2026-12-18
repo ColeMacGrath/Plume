@@ -38,7 +38,7 @@ In code these live only in `General Views/Theme.swift`.
 - **Site icons in rows:** 18, radius 5. **Address field:** 36 high, radius 10. **Space name:** 22 bold.
 - **Page color in the sidebar:** the site's color over the tint, 22% in dark and 15% in light.
 - **Start page:** column 748 wide, name 62 bold, date 16 medium, search bar 56 high with radius 28.
-- **Edge zone for the hidden sidebar:** 18 wide.
+- **Edge zone for the hidden sidebar:** 18 points wide with a 35 ms pause. The overlay has a stronger 82% tint.
 - **Command bar:** 640 wide, 168 from the top, radius 22. Text 14 or larger everywhere.
 
 ### Surfaces
@@ -76,15 +76,15 @@ Tried in step 1.3: open `Lab` and choose "1.3 Smoked glass & start page". The ta
 
 ### Checking the glass
 
-The active sidebar uses the same regular Liquid Glass and tint as the Lab sample in both appearances. A tint's opacity controls the color added to the material. The system also blurs and blends what is behind the window.
+The active fixed sidebar uses the same regular Liquid Glass and tint as the Lab sample in both appearances. A tint's opacity controls the color added to the material. The system also blurs and blends what is behind the window.
 
 Compare the running window over a patterned background and a plain one. A screenshot of just the window can flatten the material to one color. For a comparison, place a separate opaque window with a synthetic pattern behind the browser. Keep the browser active. Check that nothing overlaps the sidebar and capture only that rectangle from the display. Keep all pictures local.
 
 ### Native windows and questions
 
-``Theme`` supplies dimensions, colors and typography. The ordinary window starts at 1320 by 816 points when the system has no saved placement. A 760 by 480 minimum leaves room for a 248-point sidebar and the current question. macOS owns the corner shape and traffic lights. The sidebar extends underneath them. Drag the space beside them to move the window.
+``Theme`` supplies dimensions, colors and typography. The ordinary window starts at 1320 by 816 points when the system has no saved placement. A 760 by 480 minimum leaves room for a 248-point sidebar and the current question. macOS owns the corner shape. In both sidebar modes, ``SidebarWindowButtons`` centers AppKit’s standard window buttons on the same line as Back, Forward and the sidebar toggle. The buttons target the window they belong to. Drag the space beside them to move the window.
 
-``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses solid ink and backing even when its controls use glass. The optional edge and shadow settle in 160 ms. The controls do not travel. The address field and the sidebar notices for missed history and WebKit updates have solid fills for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
+``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses regular tinted glass, a fine rim and capsule buttons aligned to the leading edge. The verified host keeps solid backing. An inactive window, Reduce Transparency or increased contrast makes the entire card solid. The optional edge, shadow and backdrop settle in 100 ms. The input shield remains for 180 ms after dismissal. The controls do not travel. The address field and the sidebar notices for missed history and WebKit updates have solid fills for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
 
 In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint or Option-Command-T for Reduce Transparency. Each shortcut works when its switch is visible.
 
@@ -110,7 +110,7 @@ In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint
   the page still looks like its picture, and softens it when it doesn't.
 - **Genie without a picture:** the sheet has the site's color with its icon in the middle, and waits for the page after arriving, for at most 3 seconds.
 - **Genie with Reduce Motion:** nothing travels. The page fades in and out in 0.2 s.
-- **Sidebar:** about 0.42 s with a light spring.
+- **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Control-Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. Reduce Motion applies the final width immediately.
 - Motion explains where things come from and go. It can be interrupted, never blocks input, and never runs at rest.
 
 ### Always check

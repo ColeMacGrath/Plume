@@ -27,7 +27,10 @@ struct QuestionHeading: View {
                     .lineLimit(compact ? 1 : nil)
                     .truncationMode(.head)
                     .help(Text(verbatim: site))
-                    .foregroundStyle(theme.muted)
+                    .foregroundStyle(theme.ink)
+                    .padding(.horizontal, Theme.gap)
+                    .padding(.vertical, Theme.compact)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                     .textSelection(.enabled)
             }
             .fixedSize(horizontal: false, vertical: true)

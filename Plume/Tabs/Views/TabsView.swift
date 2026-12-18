@@ -4,6 +4,10 @@ import SwiftUI
 struct TabsView<Transfers: View>: View {
     /// The tabs belonging to this window.
     let model: TabsModel
+    /// Tells the window when keyboard selection needs the sidebar.
+    var onBrowse: (Bool) -> Void = { _ in }
+    /// Whether the keyboard opened this list for selection.
+    var browseOnAppearance = false
     /// The download summary provided by the app for this space.
     @ViewBuilder let transfers: () -> Transfers
     @FocusState private var browsing: Bool
@@ -60,6 +64,12 @@ struct TabsView<Transfers: View>: View {
             TabList(model: model)
                 .focusable()
                 .focused($browsing)
+                .task {
+                    guard browseOnAppearance else { return }
+                    await Task.yield()
+                    if !Task.isCancelled { browsing = true }
+                }
+                .onChange(of: browsing) { onBrowse(browsing) }
                 .onMoveCommand { direction in
                     if direction == .down { model.advance(by: 1) }
                     if direction == .up { model.advance(by: -1) }

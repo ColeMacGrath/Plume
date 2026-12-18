@@ -42,5 +42,6 @@ import Testing
     @Test func `A question and its margins fit beside the sidebar at minimum width`() {
         #expect(Theme.minimum.width - Theme.sidebar >= Theme.question + 2 * Theme.indent)
         #expect(Theme.shieldDelay >= .seconds(Theme.fade))
+        #expect(Theme.shieldDelay >= .seconds(Theme.questionFade))
     }
 }

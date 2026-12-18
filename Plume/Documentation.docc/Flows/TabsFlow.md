@@ -14,6 +14,14 @@ The sidebar uses one lazy row per stable tab identity. Each tab keeps an indepen
 
 A link opened through the website panel is indented beneath its root in the ordinary list. Related tabs of a pin start below the pinned group. Moving a related tab detaches it. A child shares its root with any links opened from it. Removing a root detaches its children. Grouping lasts for this window session.
 
+### Hide and reveal
+
+Choose Hide Sidebar in View, click the sidebar symbol or press Control-Command-S. The document fills the window. Pause at the left edge to bring the sidebar over the page. Moving away closes it unless you are editing the address or using the list from the keyboard. Choose Show Sidebar to reserve its width again.
+
+Command-L opens the field and Command-9 opens the tab list even when the sidebar is hidden. The temporary panel follows the focused window. Each new window starts with a fixed sidebar.
+
+``SidebarPresentation`` separates the fixed column from the temporary panel. ``SidebarTracking`` tracks entry and exit in just two regions of the key window. A cancelled pause cannot reveal the panel. The button and shortcut request the same slide. The three standard AppKit controls stay together when the glass changes on window activation. For a fixed toggle, ``SidebarViewport`` updates the live page width with the panel. An immediate reversal starts from the current width. Hover leaves the document and its width in place. A page request prevents the panel from opening over the controls. ``SidebarCommands`` supplies shortcuts to the active window when the underlying controls are absent.
+
 ### Lifetime
 
 ``TabsModel`` keeps an open page while another tab is selected. After five minutes away, the model checks whether the page can sleep. Keep awake exempts a tab. Exempt tabs have no timer. A busy page stays live until a new idle period or a change of destination schedules a fresh check. An unsent address draft, playback, camera or microphone capture, possible edits, a failed check or an unfinished load prevent sleep. Even an empty field, embedded frame or shadow component keeps a page awake. Websites with more than 50,000 elements stay live. On macOS 26 websites stay awake because Plume cannot rule out closed components.

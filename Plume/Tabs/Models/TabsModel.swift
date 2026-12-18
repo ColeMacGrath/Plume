@@ -18,6 +18,9 @@ import Observation
     /// The currently selected tab.
     var selected: Tab? { session.tabs.first { $0.id == session.selection } }
 
+    /// Whether this ordinary window can hold a temporary picture of a page.
+    var allowsPictures: Bool { store != nil }
+
     private let makePage: (PageRestoration) -> any TabContent
     private let store: (any TabStore)?
     private let delay: Duration
@@ -342,7 +345,7 @@ import Observation
     func sleep(_ id: UUID) async -> Bool {
         guard !Task.isCancelled, id != session.selection, let page = pages[id],
             session.tabs.contains(where: { $0.id == id && !$0.keepAwake }),
-            let transfer = await page.prepareForSleep(allowPicture: store != nil),
+            let transfer = await page.prepareForSleep(allowPicture: allowsPictures),
             !Task.isCancelled, id != session.selection, pages[id] === page,
             let index = session.tabs.firstIndex(where: { $0.id == id && !$0.keepAwake }),
             transfer.address == session.tabs[index].address, !page.navigation.isLoading

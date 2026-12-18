@@ -4,6 +4,94 @@ import Testing
 
 /// Exercises the live document and the native question shield without controlling the desktop.
 @MainActor struct WindowLayoutTests {
+    @Test func `Reattaching the header keeps three distinct system controls`() throws {
+        let window = NSWindow()
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: Theme.trafficLights, height: Theme.header))
+        window.contentView = host
+        let row = SidebarWindowButtons.Row(frame: host.bounds)
+        host.addSubview(row)
+        host.layoutSubtreeIfNeeded()
+        let original = row.subviews
+        try #require(original.count == 3)
+        for _ in 0..<5 {
+            row.removeFromSuperview()
+            host.addSubview(row)
+            host.layoutSubtreeIfNeeded()
+            #expect(row.subviews.map(ObjectIdentifier.init) == original.map(ObjectIdentifier.init))
+            #expect(original[0].frame.maxX < original[1].frame.minX)
+            #expect(original[1].frame.maxX < original[2].frame.minX)
+            for button in original {
+                #expect(abs(button.frame.midY - row.bounds.midY) < 1)
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func liveResize(ordinaryPolicy: Bool) async throws {
+        let address = try #require(AddressInput.destination("shore.example"))
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: UITestOptions.shore)
+        let model = BrowserModel(engine: engine)
+        if ordinaryPolicy { model.navigation.scripts = ScriptPolicy() }
+        let window = NSWindow()
+        func view(_ width: CGFloat) -> some View {
+            BrowserView(model: model) { EmptyView() }
+                .modifier(SidebarViewport(width: width))
+        }
+        let host = NSHostingView(rootView: view(0))
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            model.close()
+        }
+        window.setContentSize(Theme.window)
+        host.layoutSubtreeIfNeeded()
+        let deadline = ContinuousClock.now + .seconds(10)
+        while model.phase == .loading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(model.phase == .ready)
+        host.layoutSubtreeIfNeeded()
+        let document = model.open()
+        let location = model.navigation.location
+        #expect(model.navigation.runningScripts == ordinaryPolicy)
+        model.draft = "draft"
+        let full = Theme.sidebar
+        for width in [0, full / 4, full / 2, full, full / 2, full / 4, 0] {
+            host.rootView = view(width)
+            host.layoutSubtreeIfNeeded()
+            try #require(document.isDescendant(of: host))
+            let surface = try #require(document as? any ShieldedPage)
+            let bounds = document.convert(document.bounds, to: host)
+            #expect(bounds.minX == 0)
+            #expect(bounds.width == host.bounds.width)
+            var frame = bounds
+            frame.origin.x += surface.leadingInset
+            frame.size.width -= surface.leadingInset
+            #expect(abs(frame.minX - width) < 1)
+            #expect(abs(frame.midX - host.bounds.midX - width / 2) < 1)
+            #expect(abs(frame.maxX - host.bounds.maxX) < 1)
+            #expect(abs(frame.width - (host.bounds.width - width)) < 1)
+            #expect(model.picture == nil)
+            #expect(model.navigation.location == location)
+            #expect(model.draft == "draft")
+            if width > 0 {
+                let behind = host.hitTest(CGPoint(x: width / 2, y: frame.midY))
+                #expect(behind?.isDescendant(of: document) != true)
+            }
+            let hit = try #require(host.hitTest(CGPoint(x: frame.midX, y: frame.midY)))
+            #expect(hit.isDescendant(of: document))
+        }
+    }
+
+    @Test func `Reversing a fixed toggle only changes the current target`() {
+        var state = SidebarPresentation()
+        state.toggle()
+        state.toggle()
+        state.toggle()
+        #expect(!state.fixed)
+        #expect(!state.visible)
+        state.toggle()
+        #expect(state.fixed)
+    }
+
     @Test func `Resizing keeps the document mounted and questions intercept page clicks`() async throws {
         let address = try #require(AddressInput.destination("shore.example"))
         let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: UITestOptions.shore)
@@ -41,6 +129,7 @@ import Testing
         }
 
         try #require(hitsPage())
+        let original = document.frame
         let panels = model.navigation.panels
         var replies = [String?]()
         let start = ContinuousClock.now
@@ -49,7 +138,18 @@ import Testing
         #expect(!hitsPage())
         Attachment.record(String(describing: start.duration(to: .now)), named: "First shield layout")
         try #require(document.isDescendant(of: host))
-        #expect(document.frame.height > 0 && document.frame.height < host.bounds.height)
+        #expect(document.frame.height > 0)
+        #expect(document.frame == original)
+        #expect(document.frame.size == host.bounds.size)
+        #expect(document.accessibilityChildren()?.isEmpty == true)
+        #expect(document.accessibilityChildrenInNavigationOrder()?.isEmpty == true)
+        #expect(document.accessibilityVisibleChildren()?.isEmpty == true)
+        for x in [Theme.margin, host.bounds.maxX - Theme.margin] {
+            for y in [Theme.margin, host.bounds.maxY - Theme.margin] {
+                let hit = try #require(host.hitTest(CGPoint(x: x, y: y)))
+                #expect(!hit.isDescendant(of: document))
+            }
+        }
         try #require(replies.isEmpty)
         let item = try #require(panels.question)
         let settled = ContinuousClock.now + .seconds(Theme.fade)

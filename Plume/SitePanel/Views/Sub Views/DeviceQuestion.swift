@@ -28,8 +28,7 @@ struct DeviceQuestion: View {
                 LocationChoices(model: model, page: page, prompt: prompt)
             } else {
                 Text("Plume remembers your choice in this space until you quit.")
-                HStack {
-                    Spacer()
+                HStack(spacing: Theme.space) {
                     Button("Don’t allow") { model.answer(prompt, on: page, allow: false) }
                         .keyboardShortcut(.cancelAction)
                     Button("Allow") { model.answer(prompt, on: page, allow: true) }

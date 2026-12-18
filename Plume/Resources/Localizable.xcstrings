@@ -1,6 +1,28 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Hide Sidebar" : {
+      "comment" : "Expand the current document to fill the window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar barra lateral"
+          }
+        }
+      }
+    },
+    "Show Sidebar" : {
+      "comment" : "Keep the sidebar visible beside the current document.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar barra lateral"
+          }
+        }
+      }
+    },
     "Allow" : {
       "comment" : "Grant the requested access for this session.",
       "localizations" : {

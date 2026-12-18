@@ -31,8 +31,7 @@ struct WebsiteQuestion: View {
                     TextField("Reply to website", text: $response)
                         .onAppear { response = suggested }
                 }
-                HStack {
-                    Spacer()
+                HStack(spacing: Theme.space) {
                     if item.kind == .leave {
                         Button("Stay") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)

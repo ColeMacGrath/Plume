@@ -55,7 +55,7 @@ final class WebKitStorage: WebsiteStorage {
         let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
         data = store
         configuration.websiteDataStore = store
-        let view = WKWebView(frame: .zero, configuration: configuration)
+        let view = DocumentSurface(frame: .zero, configuration: configuration)
         views.add(view)
         return view
     }
@@ -88,5 +88,38 @@ final class WebKitStorage: WebsiteStorage {
             try await WKWebsiteDataStore.remove(forIdentifier: identifier)
         }
         retired = true
+    }
+}
+
+/// A document that can defer accessible reading to a native decision.
+protocol ShieldedPage: AnyObject {
+    /// Whether to exclude the page’s children from assistive navigation.
+    var shielded: Bool { get set }
+    /// The left edge of the layout viewport inside the document view.
+    var leadingInset: CGFloat { get set }
+}
+
+/// Reports the web view’s live children again as soon as the native question is gone.
+private final class DocumentSurface: WKWebView, ShieldedPage {
+    var shielded = false
+
+    var leadingInset: CGFloat {
+        get { obscuredContentInsets.left }
+        set {
+            guard newValue != obscuredContentInsets.left else { return }
+            obscuredContentInsets.left = newValue
+        }
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        shielded ? [] : super.accessibilityChildren()
+    }
+
+    override func accessibilityChildrenInNavigationOrder() -> [any NSAccessibilityElementProtocol]? {
+        shielded ? [] : super.accessibilityChildrenInNavigationOrder()
+    }
+
+    override func accessibilityVisibleChildren() -> [Any]? {
+        shielded ? [] : super.accessibilityVisibleChildren()
     }
 }

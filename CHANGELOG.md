@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Slide the sidebar and page together with the sidebar button or Control-Command-S. Pause briefly at the left edge to reveal it without resizing the page. Window buttons stay aligned with navigation after switching windows. The live page reflows as the column moves.
+- When the sidebar is hidden, see the committed site after a change and during a request. Permission and website questions open near the upper left, with the site on a solid background and the choices together on the left.
+
 - Drag tabs above the sidebar divider to pin them, or reorder them within the window. Closing a pin keeps its destination. Command-9 focuses the list for arrow-key navigation.
 - The sidebar shows the committed site and a summary of downloads. History and update notices have a solid background to keep them readable. Site icons use embedded images or local symbols without extra requests.
 

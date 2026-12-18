@@ -245,7 +245,9 @@ import XCUIAutomation
         app.typeKey("j", modifierFlags: [.command, .option])
         try #require(app.buttons["Block JavaScript"].waitForExistence(timeout: 5))
         let on = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(on))
+        // Both notebook messages can cross the center. Check the sidebar and page margins separately.
+        #expect(appearance.matches(on, sampleLeadingPadding: true))
+        #expect(appearance.matches(web.screenshot(), sampleLeadingPadding: true))
         Attachment.record(on.image, named: "Scripts, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey("j", modifierFlags: [.command, .shift])
@@ -258,7 +260,8 @@ import XCUIAutomation
         app.typeKey("j", modifierFlags: [.command, .option])
         try #require(app.buttons["Allow JavaScript"].waitForExistence(timeout: 5))
         let off = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(off))
+        #expect(appearance.matches(off, sampleLeadingPadding: true))
+        #expect(appearance.matches(web.screenshot(), sampleLeadingPadding: true))
         Attachment.record(off.image, named: "Blocked, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.buttons["Allow JavaScript"].click()

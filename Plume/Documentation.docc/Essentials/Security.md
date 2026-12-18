@@ -90,6 +90,7 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - A picture is only a picture: while one covers the page, clicks go nowhere, so nobody clicks on something they can't see. It leaves after a time limit, whatever the page does.
 - A page never stands in for another site, not even for a moment. Trying the genie with one web view for every site showed how it happens: when a page never finished loading,
   the last site's page was uncovered under the new site's name. So the old page goes first, and only the load that was asked for counts as finished.
+- Toggling the sidebar keeps the same live document. It takes no picture, evaluates no script and creates no second copy of the page. Native decisions still shield the page from input.
 - macOS takes pictures too: AppKit saves one of each window, to restore it at the next launch. A private window turns that off, with
   `restorationBehavior(_:)` in SwiftUI or `isRestorable` in AppKit, and a test proves it.
 - A private switch that disappears turns its feature off and tells the owner. It never crashes and never lowers protection silently.
@@ -107,6 +108,9 @@ Only ordinary tabs can save destinations, including paths, queries and fragments
 WebKit interaction state may contain form data. It stays in memory along with any temporary picture. Sleep and navigation share a check that asks an isolated script only whether editing may be possible. On macOS 27 the script can detect closed shadow roots. It stops at the host and reads no field values. A failed check or more than 50,000 elements blocks sleep and requires consent to leave. On macOS 26 websites stay awake. The navigation check treats custom elements and common empty containers as possible closed components, but cannot detect all closed roots. A separate script reads only finite, bounded scroll coordinates and restores them in the same tab on an exact URL match. Private sessions have no tab store and skip snapshots. See <doc:TabsFlow>.
 
 ### Navigation checks
+
+``SidebarOrigin`` compares the committed scheme, authority including port, and trust. A title, path or typed address cannot supply the site shown over a full-width document. Requests keep the verified identity visible and suppress edge reveals and the sidebar toggle. A website cannot supply the controls, symbols or glass treatment.
+
 
 ``WebAddress`` limits both submitted and encoded addresses to 8192 bytes. It rejects credentials, ambiguous numeric hosts and invalid ports. International domain names appear as ASCII. The left edge of a long host truncates first to keep the suffix visible.
 

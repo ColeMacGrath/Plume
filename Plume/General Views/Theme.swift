@@ -106,10 +106,12 @@ struct Theme {
     static let name = Font.system(size: 62, weight: .bold)
     /// The date on the start page.
     static let date = Font.system(size: 16, weight: .medium)
-    /// Duration of a question's backdrop fade in seconds.
+    /// Duration of a tab or download list fade in seconds.
     static let fade = 0.16
-    /// Time reserved for the sidebar spring in seconds.
-    static let slide = 0.42
+    /// Duration of the question highlight and backdrop fade in seconds.
+    static let questionFade = 0.10
+    /// Duration of the sidebar slide for pointer, button and keyboard changes in seconds.
+    static let slide = 0.30
     /// Duration of the shelf expansion in seconds.
     static let genie = 0.52
     /// A neutral page while web content loads.

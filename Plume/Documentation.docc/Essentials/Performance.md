@@ -85,12 +85,30 @@ The cost of Apple's Enhanced Security was measured on its own: see <doc:xcode-se
 - Nothing runs when nothing happens: no polling, no repeating timers, no endless animations.
 - Disk, database, icon decoding and search run off the main thread, and can be cancelled.
 - Views get only the values they show. Lists use stable identities.
-- Never resize a live page during an animation, and never blur over a playing video. Animate a snapshot, then swap the page in.
+- Resize the live page continuously only for window resizing and the fixed sidebar button or shortcut. Leave the document untouched for a hover reveal. For other animations use an eligible snapshot, then swap the page in. Never blur over a playing video.
 - Use `GlassEffectContainer` when several glass pieces are on screen: Apple recommends it for rendering speed.
 - Respect Low Power Mode and the visible state of the window.
 - `tools/step check-deep` runs the tests with Apple's Thread and Address Sanitizers, which find races and memory errors. Check for leaks with Instruments
   when a step creates web views, windows or long tasks.
 - A claim needs a number: what was measured, how, how many runs, and the result before and after.
+
+### Sidebar movement
+
+A fixed sidebar toggle changes the WebKit layout viewport inside a stationary host. Moving the host’s origin before WebKit had painted the new width made the title move backwards. ``SidebarViewport`` groups nearby values into at most 12 changes over the 248-point slide. No separate clock or screenshot is needed. Hover leaves the viewport unchanged.
+
+On 17 December 2026 an optimized arm64 window displayed the offline article with 8,000 decorative tiles and the ordinary script policy. Two runs per variant each alternated hiding and showing 12 times, 600 ms apart. The table gives process CPU milliseconds per toggle from the cumulative CPU counters, sampled at the boundaries of each run. The host contains the browser and the viewport modifier but omits the sidebar controls. These times exclude the GPU and window server.
+
+| Layout | Host CPU | Web content CPU | Width changes |
+| --- | --- | --- | --- |
+| Single resize with picture and fade | 71–78 | 68–75 | 1 |
+| Live frame with a spring | 49–50 | 412–413 | 24 |
+| Live viewport with grouped widths | 37–39 | 273–275 | 12 |
+
+The grouped version used about 32% less combined CPU than resizing the frame directly. Live layout still costs more than one resize. On a complex site, WebKit may skip paints. In separate samples of four toggles per run, hover produced zero width changes. Over two idle seconds the grouped version used 10 ms of host CPU and 0–10 ms of web content CPU, at 10 ms counter resolution. These are measurements of a single workload, not frame timings or power readings.
+
+In a separate comparison with the same article and no decorative tiles, two runs of 12 toggles each used 92–96 ms of combined CPU per toggle for grouped live layout and 123–137 ms for the picture and fade. Compare the variants within each workload. Machine conditions differed between the two comparisons.
+
+An optimized arm64 harness reattached the same header 500 times. Rebuilding its controls created 1,503 buttons, took a median 2.33 ms per cycle and left the buttons overlapping. Keeping the same three buttons took 0.40 ms median and 0.67 ms at the 95th percentile. The custom layout ran zero additional times across those cycles and a separate idle second. AppKit can still lay out the row when its size changes.
 
 ### Pinch replay
 

@@ -17,7 +17,7 @@ struct LocationChoices: View {
             #if DEBUG
                 Text("In Debug, all choices end at quit.").font(Theme.body)
             #endif
-            VStack(spacing: Theme.gap) {
+            VStack(alignment: .leading, spacing: Theme.gap) {
                 Button("Allow This Time Only") { model.allowLocation(prompt, on: page, for: .once) }
                     .keyboardShortcut("a", modifiers: [.shift, .command])
                 if model.locationLimitReached {
@@ -29,8 +29,7 @@ struct LocationChoices: View {
                 Button("Deny") { model.answer(prompt, on: page, allow: false) }
                     .keyboardShortcut(.cancelAction)
             }
-            .buttonSizing(.flexible)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }

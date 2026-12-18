@@ -14,8 +14,7 @@ struct ScriptQuitWarning: View {
                     .font(Theme.title)
                 Text("Some sites may run JavaScript next time. Cancel to keep the temporary blocks.")
                     .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    Spacer()
+                HStack(spacing: Theme.space) {
                     Button("Cancel", action: cancel)
                         .keyboardShortcut(.cancelAction)
                     Button("Quit Without Saving", role: .destructive, action: quit)

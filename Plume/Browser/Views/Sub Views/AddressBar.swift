@@ -4,6 +4,10 @@ import SwiftUI
 struct AddressBar: View {
     /// The browser receiving the user's commands.
     @Bindable var model: BrowserModel
+    /// Tells the window to keep the address visible during keyboard input.
+    var onEdit: (Bool) -> Void = { _ in }
+    /// Whether this field is being created by the address shortcut.
+    var editOnAppearance = false
     @State private var selection: TextSelection?
     @State private var rejected = false
     @Environment(\.plumeTheme) private var theme
@@ -20,6 +24,17 @@ struct AddressBar: View {
             return secure ? "lock" : "exclamationmark.triangle"
         }
         return "magnifyingglass"
+    }
+
+    private func editAddress() {
+        rejected = false
+        if case .web(let address, _) = model.navigation.location {
+            model.draft = address.url.absoluteString
+        } else {
+            model.draft = ""
+        }
+        editing = true
+        selection = TextSelection(range: model.draft.startIndex..<model.draft.endIndex)
     }
 
     var body: some View {
@@ -56,14 +71,7 @@ struct AddressBar: View {
             .buttonStyle(.borderless)
             HStack(spacing: Theme.gap) {
                 Button("Edit address", systemImage: addressSymbol) {
-                    rejected = false
-                    if case .web(let address, _) = model.navigation.location {
-                        model.draft = address.url.absoluteString
-                    } else {
-                        model.draft = ""
-                    }
-                    editing = true
-                    selection = TextSelection(range: model.draft.startIndex..<model.draft.endIndex)
+                    editAddress()
                 }
                 .keyboardShortcut("l")
                 TextField(
@@ -73,6 +81,12 @@ struct AddressBar: View {
                 )
                 .textFieldStyle(.plain)
                 .focused($editing)
+                .task {
+                    guard editOnAppearance else { return }
+                    await Task.yield()
+                    if !Task.isCancelled { editAddress() }
+                }
+                .onChange(of: editing) { onEdit(editing) }
                 .accessibilityLabel("Search Google or enter an address")
                 .accessibilityIdentifier("address")
                 .overlay(alignment: .leading) {

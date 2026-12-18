@@ -107,6 +107,7 @@ import Testing
         let saved = TabSession.initial
         try await store.save(saved, for: window)
         let model = TabsModel(store: nil) { _ in FakeTabPage() }
+        #expect(!model.allowsPictures)
         await model.restore(window)
         #expect(model.session != saved)
         model.add()

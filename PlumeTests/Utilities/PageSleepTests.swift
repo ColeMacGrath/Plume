@@ -20,6 +20,7 @@ import WebKit
         try #require(finished)
         finished = false
         let url = try #require(URL(string: "https://example.com/"))
+        view.frame = CGRect(x: 0, y: 0, width: 640, height: 400)
         view.loadSimulatedRequest(URLRequest(url: url), responseHTML: html)
         let documentDeadline = ContinuousClock.now + .seconds(10)
         while !finished && .now < documentDeadline { try await Task.sleep(for: .milliseconds(10)) }
@@ -31,6 +32,37 @@ import WebKit
         } else {
             #expect(transfer == nil)
         }
+    }
+
+    @Test func `A scripted field stays live across width changes`() async throws {
+        let address = try #require(AddressInput.destination("shore.example"))
+        let page = WebKitPage(
+            restoration: PageRestoration(address: address),
+            simulated: "<main>Offline</main><script>document.body.append(document.createElement('input'))</script>")
+        page.status.scripts = ScriptPolicy()
+        defer { page.close() }
+        var ready = false
+        let view = try #require(page.open { ready = $0 } as? WKWebView)
+        view.frame = CGRect(x: 0, y: 0, width: 640, height: 400)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready && page.status.runningScripts)
+        let surface = try #require(view as? any ShieldedPage)
+        for edge in [0, 62, 124, 186, 248, 124, 0] {
+            surface.leadingInset = CGFloat(edge)
+            let limit = ContinuousClock.now + .seconds(2)
+            var width: Int?
+            repeat {
+                width = try await view.evaluateJavaScript("innerWidth", in: nil, contentWorld: .defaultClient) as? Int
+                if width == 640 - edge { break }
+                try await Task.sleep(for: .milliseconds(10))
+            } while .now < limit
+            #expect(width == 640 - edge)
+        }
+        view.setFrameSize(CGSize(width: 420, height: 400))
+        view.setFrameSize(CGSize(width: 640, height: 400))
+        #expect(page.open { _ in } === view)
+        #expect(await page.prepareForSleep(allowPicture: true) == nil)
     }
 
     private func offlinePage(restoring state: PageRestoration, html: String) -> WebKitPage {

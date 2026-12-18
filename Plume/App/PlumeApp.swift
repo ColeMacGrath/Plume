@@ -25,6 +25,7 @@ struct PlumeApp: App {
                     _ = await PrivateWebKit.launchProbe.capabilities()
                 }
         }
+        .commands { SidebarCommands() }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
         .restorationBehavior(.automatic)

@@ -14,8 +14,12 @@ struct BrowserView<Panel: View>: View {
 
     /// Identity of the requesting device panel from the owning window.
     var deviceQuestion: UUID? = nil
+    /// Space occupied by a floating sidebar when a question arrives.
+    var questionInset: CGFloat = 0
+    @Environment(\.documentInset) private var documentInset
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
+    @State private var statusHeight: CGFloat = 0
     @State private var shielding = false
 
     /// Native site controls supplied by the window.
@@ -42,28 +46,20 @@ struct BrowserView<Panel: View>: View {
                 .padding(.leading, Theme.trafficLights)
                 .background(theme.surface)
             }
-            VStack(spacing: 0) {
-                panel()
-                if let openChild {
-                    PagePanel(page: model.navigation, open: openChild)
-                }
-            }
-            .padding(.top, asking || model.navigation.showingScripts ? Theme.outer : 0)
-            .frame(maxWidth: .infinity)
-            .background(Theme.canvas)
-            .layoutPriority(1)
             ZStack {
                 if model.phase == .failed {
                     Theme.page
                 } else {
-                    PageView(model: model, covered: covered)
+                    // Keep the host still so WebKit paints the new origin and width together.
+                    PageView(model: model, covered: covered, shielded: asking || shielding, inset: documentInset)
+                        .padding(.leading, -documentInset)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(visible ? 1 : 0)
             .allowsHitTesting(visible && !asking && !shielding)
             .disabled(asking || shielding)
-            .accessibilityHidden(!visible || deviceQuestion != nil)
+            .accessibilityHidden(!visible)
             .overlay {
                 if let picture = model.picture {
                     Image(nsImage: picture)
@@ -86,13 +82,42 @@ struct BrowserView<Panel: View>: View {
                     Rectangle()
                         .fill(theme.shade)
                         .opacity(asking ? 1 : 0)
-                        .animation(still ? nil : .easeOut(duration: Theme.fade), value: asking)
+                        .animation(still ? nil : .easeOut(duration: Theme.questionFade), value: asking)
                         .contentShape(Rectangle())
                         .onTapGesture {}
                         .accessibilityHidden(true)
                 }
             }
+            .padding(.top, asking ? 0 : statusHeight)
+            .overlay(alignment: .topLeading) {
+                VStack(spacing: 0) {
+                    panel()
+                    if let openChild {
+                        PagePanel(page: model.navigation, open: openChild)
+                    }
+                }
+                .padding(.leading, asking ? questionInset : 0)
+                .padding(.top, asking || model.navigation.showingScripts ? Theme.outer : 0)
+                .frame(maxWidth: .infinity, alignment: asking ? .leading : .center)
+                .background(asking ? Color.clear : Theme.canvas)
+                .onGeometryChange(for: CGFloat.self) { proxy in
+                    asking ? 0 : proxy.size.height
+                } action: { height in
+                    statusHeight = height
+                }
+            }
         }
+        #if DEBUG
+            .onChange(of: visible, initial: true) {
+                if visible, CommandLine.arguments.contains("-uitest-sidebar"),
+                    CommandLine.arguments.contains("-uitest-question"),
+                    case .web(let address, _) = model.navigation.location,
+                    address.authority == "tidewater.example"
+                {
+                    panels.ask(site: address.authority, kind: .leave, message: "") { _ in }
+                }
+            }
+        #endif
         .task(id: asking) {
             if asking {
                 shielding = true
