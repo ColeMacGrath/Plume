@@ -43,8 +43,14 @@ All in `Plume/Documentation.docc/Essentials/`:
 3. Fill in `Steps/<number>.md`: what each rule means for this step, and what the sources say today.
    Code stays locked until this is done.
 4. Build it with its unit tests, and UI tests if it has interface. Keep the step small.
-5. Run `tools/step check`. Fix everything it reports.
+5. Run `tools/step check` for every step. Fix everything it reports. Record scope and results in the card.
+   All unit tests run each time, including relevant security tests. Build both Release apps and verify signatures
+   for security changes and phase close. Build DocC when documentation or documented declarations change and at phase close.
+   The guard treats source edits conservatively and honors stricter step requirements.
 6. Tell the owner that UI tests will use the pointer for a moment, then run `tools/step check-ui`. Look at the running app. Save screenshots as `Steps/<number>-<name>.png`, next to the matching picture in `Design/`.
+   Run all affected UI suites, including keyboard and accessibility checks. Run the full suite every fourth step
+   within a phase and at phase close. Shared UI, security boundaries, build or test infrastructure, uncertain scope,
+   missing mappings, pending automation or unresolved failures also require a full run.
    For `[You look]` steps, show the owner and wait. Only after their yes, run `tools/step look-ok`.
 7. Fill in `Results` in the step card with real numbers and what you saw.
 8. Run `plume-reviewer` only when closing a phase, after the deep checks. Ask only for a review of the whole phase.
@@ -54,7 +60,8 @@ All in `Plume/Documentation.docc/Essentials/`:
 9. Run `tools/step finish`. Read the whole staged change as a stranger on the internet would, then commit that step locally. Never push.
 10. Tell the owner what changed, what you measured, and which sources you opened.
 
-Sources opened in another session, or before the conversation was summarized, don't count. Open them again.
+Open sources again for each step and after a summary, session change, phase change or SDK change.
+Use a fresh Xcode workspace opening and documentation search for every step. No cross-step source cache is active.
 
 ## When something is in the way
 

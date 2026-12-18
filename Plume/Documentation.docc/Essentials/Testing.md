@@ -21,7 +21,15 @@ Read Apple's `modernize-tests` skill before writing the first test of a session.
 
 - A flow with code in `Models` has tests in `PlumeTests/<Flow>/`. Code in `Utilities` has tests in `PlumeTests/Utilities/`.
 - A flow with a main view has `PlumeUITests/<Flow>UITests.swift`, and that file runs `performAccessibilityAudit`.
-- Both suites pass on exactly the code being finished, and they really ran: zero tests is a failure.
+- Verify every result against the current step, source tree and selected suites. An empty run or a missing selected UI suite fails.
+
+### Test schedule
+
+Run all unit tests every step, including tests for relevant security changes. Run affected UI suites with keyboard and accessibility coverage. Count from the start of each phase in plan order, including inserted steps. Every fourth step and phase close require the full UI suite.
+
+The guard can select complete suites for mapped local view changes. It includes the app suite and related flows. Shared UI, security boundaries, build or test infrastructure, missing mappings and uncertain impact require all UI tests. An interrupted or failed run requires a complete pass, even after edits. Deferred automation also needs a full pass. A blocked run cannot erase a failure or grant visual approval.
+
+Keep signing settings, privacy checks, folder checks and lint on every step. Build both Release apps and check their signed protections for security changes, uncertain scope and phase close. Build DocC with warnings as errors when documentation or documented declarations change and at phase close. The guard treats source changes as potential declaration changes. Follow any stricter step requirements. Record what actually ran. Reopen references for each step and after a summary. Search Xcode documentation every step.
 
 The guard can't tell a good test from an empty one. The reviewer does.
 
