@@ -836,6 +836,16 @@
         }
       }
     },
+    "Choose a PNG, JPEG or HEIC image up to 8 MB." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige una imagen PNG, JPEG o HEIC de hasta 8 MB."
+          }
+        }
+      }
+    },
     "Choose asset folder…" : {
       "localizations" : {
         "es" : {
@@ -853,6 +863,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige por cuánto tiempo compartir tu ubicación."
+          }
+        }
+      }
+    },
+    "Choose Image…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir imagen…"
           }
         }
       }
@@ -1616,6 +1636,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Editar marcador"
+          }
+        }
+      }
+    },
+    "Edit Pin" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar pestaña fijada"
+          }
+        }
+      }
+    },
+    "Edit Pin…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar pestaña fijada…"
           }
         }
       }
@@ -3290,6 +3330,16 @@
         }
       }
     },
+    "Pin name" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre de la pestaña"
+          }
+        }
+      }
+    },
     "Pin tab" : {
       "comment" : "Keep the destination when this tab closes.",
       "localizations" : {
@@ -3855,6 +3905,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Requiere una versión de Plume firmada para iCloud."
+          }
+        }
+      }
+    },
+    "Reset" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer"
           }
         }
       }
@@ -4661,12 +4721,12 @@
         }
       }
     },
-    "Sync spaces, pins, bookmarks and space link rules. History, private windows and site permissions stay on this Mac." : {
+    "Sync spaces, pins including custom names and icons, bookmarks and space link rules. History, private windows and site permissions stay on this Mac." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sincroniza espacios, pestañas fijadas, favoritos y reglas de enlaces de espacios. El historial, las ventanas privadas y los permisos de sitios se quedan en esta Mac."
+            "value" : "Sincroniza espacios, pestañas fijadas con sus nombres e íconos personalizados, favoritos y reglas de enlaces de espacios. El historial, las ventanas privadas y los permisos de sitios se quedan en esta Mac."
           }
         }
       }
@@ -4943,6 +5003,16 @@
         }
       }
     },
+    "This pin changed. Reopen the editor to try again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta pestaña cambió. Vuelve a abrir el editor para intentarlo de nuevo."
+          }
+        }
+      }
+    },
     "This preview couldn’t load." : {
       "comment" : "Native temporary link preview and mini window.",
       "localizations" : {
@@ -5160,6 +5230,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usa el candado junto a la dirección para administrar los permisos y datos del sitio."
+          }
+        }
+      }
+    },
+    "Use up to 64 characters." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa hasta 64 caracteres."
+          }
+        }
+      }
+    },
+    "Use Website Icon" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar ícono del sitio"
           }
         }
       }

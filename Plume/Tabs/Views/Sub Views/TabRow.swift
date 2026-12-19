@@ -10,6 +10,8 @@ struct TabRow: View {
     let badge: PageDecoration
     /// Original position used only during the removal transition.
     let offset: Int
+    /// Presents the editor without selecting or waking the pin.
+    let editPin: (Tab) -> Void
 
     private var index: Int {
         let rows = model.session.tabs
@@ -52,9 +54,11 @@ struct TabRow: View {
                             .frame(width: Theme.icon, height: Theme.icon)
                             .accessibilityHidden(true)
                     } else {
-                        TabIcon(badge: badge, site: tab.address?.authority, pinTitle: tab.pinCaption)
-                            .grayscale(closed ? 1 : 0)
-                            .opacity(closed ? theme.inactiveOpacity : 1)
+                        TabIcon(
+                            badge: badge, site: tab.address?.authority, pinTitle: tab.pinCaption, artwork: tab.artwork
+                        )
+                        .grayscale(closed ? 1 : 0)
+                        .opacity(closed ? theme.inactiveOpacity : 1)
                     }
                     Text(verbatim: caption)
                         .font(Theme.body.weight(selected ? .semibold : closed ? .regular : .medium))
@@ -115,6 +119,9 @@ struct TabRow: View {
                     Button("Add to split view", systemImage: "rectangle.split.2x1") { model.split(with: tab.id) }
                 }
                 if tab.pinned {
+                    if !model.isPrivate, tab.savedAddress?.url.scheme == "https" {
+                        Button("Edit Pin…", systemImage: "pencil") { editPin(tab) }
+                    }
                     Button("Unpin tab") { model.togglePin(tab.id) }
                 } else if !tab.transient {
                     Button("Pin tab") { model.togglePin(tab.id) }

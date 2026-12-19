@@ -37,7 +37,8 @@ struct OverviewCard: View {
                 } else {
                     VStack(spacing: Theme.gap) {
                         if let badge {
-                            TabIcon(badge: badge, site: site, pinTitle: tab.pinCaption).scaleEffect(1.6)
+                            TabIcon(badge: badge, site: site, pinTitle: tab.pinCaption, artwork: tab.artwork)
+                                .scaleEffect(1.6)
                             if let site {
                                 Text(verbatim: site).font(.caption).lineLimit(1).truncationMode(.middle)
                                     .foregroundStyle(theme.muted).padding(.top, Theme.inset)

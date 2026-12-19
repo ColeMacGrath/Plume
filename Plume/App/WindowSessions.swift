@@ -367,7 +367,8 @@ final class WindowSessions: NSObject {
             guard tab.pinned, tab.settings == nil, let url = tab.savedAddress?.url,
                 url.scheme == "https", !WebKitPage.signInAddress(url)
             else { return nil }
-            return SyncCollection.Pin(id: tab.id, address: url.absoluteString)
+            return SyncCollection.Pin(
+                id: tab.id, address: url.absoluteString, customName: tab.customName, artwork: tab.artwork)
         }
     }
 
@@ -390,7 +391,9 @@ final class WindowSessions: NSObject {
                     let address = WebAddress(url),
                     url.scheme == "https"
                 else { throw SyncIssue.invalid }
-                return Tab(id: $0.id, address: address, pinned: true, state: .closed)
+                return Tab(
+                    id: $0.id, address: address, pinned: true, customName: $0.customName,
+                    artwork: $0.artwork, state: .closed)
             }
             let managed = Set(old.map(\.id))
             if let model = live[window] {
@@ -407,7 +410,11 @@ final class WindowSessions: NSObject {
                 let previousTabs = Dictionary(uniqueKeysWithValues: saved.tabs.map { ($0.id, $0) })
                 let closed =
                     additions.map { pin in
-                        if let old = previousTabs[pin.id], old.address == pin.address { return old }
+                        if var old = previousTabs[pin.id], old.address == pin.address {
+                            old.customName = pin.customName
+                            old.artwork = pin.artwork
+                            return old
+                        }
                         return pin
                     } + untouched
                 guard closed.count <= 1000, Set(closed.map(\.id)).count == closed.count,

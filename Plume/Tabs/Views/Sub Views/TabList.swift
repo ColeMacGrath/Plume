@@ -10,7 +10,9 @@ struct TabList: View {
 
     private func row(_ index: Int, in session: TabSession) -> some View {
         let tab = session.tabs[index]
-        return TabRow(model: model, original: tab, badge: model.decoration(for: tab.id), offset: index)
+        return TabRow(model: model, original: tab, badge: model.decoration(for: tab.id), offset: index) {
+            model.editingPin = $0
+        }
     }
 
     @ViewBuilder private func entry(_ index: Int?, in session: TabSession) -> some View {

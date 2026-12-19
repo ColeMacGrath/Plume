@@ -13,6 +13,10 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
         let id: UUID
         /// Its HTTPS address.
         let address: String
+        /// An explicit user choice, never a page title.
+        var customName: String?
+        /// A user-selected thumbnail without metadata.
+        var artwork: PinArtwork?
     }
 
     /// Display metadata and deliberately saved items, excluding local grants.
@@ -44,7 +48,7 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
     /// Rejects the entire collection before saving or applying any of it.
     func validate() throws {
         let owners = Set(profiles.map(\.id))
-        guard version == 1, owners.contains(Self.primary), routes.count <= 128,
+        guard (1...2).contains(version), owners.contains(Self.primary), routes.count <= 128,
             routes.allSatisfy({ LinkRule.domain($0.key) == $0.key && owners.contains($0.value) }),
             SpaceListing.valid(profiles.map { SpaceListing($0.local(Self.primary, position: 0)) })
         else { throw SyncIssue.invalid }
@@ -59,7 +63,7 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
                 guard item.picture == nil else { throw SyncIssue.invalid }
             }
             for pin in profile.pins {
-                guard pins.insert(pin.id).inserted,
+                guard pins.insert(pin.id).inserted, Tab.cleanPinTitle(pin.customName) == pin.customName,
                     let url = URL(string: pin.address, encodingInvalidCharacters: false),
                     url.scheme == "https", !WebKitPage.signInAddress(url), WebAddress(url) != nil
                 else { throw SyncIssue.invalid }
@@ -89,6 +93,17 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
             if b.tint == previous?.tint { profile.tint = a.tint }
             profile.bookmarks = Self.merged(a.bookmarks, b.bookmarks, previous?.bookmarks ?? [], id: \.id)
             profile.pins = Self.merged(a.pins, b.pins, previous?.pins ?? [], id: \.id)
+            // A name and an icon can change independently on disconnected Macs.
+            let priorPins = Dictionary(uniqueKeysWithValues: (previous?.pins ?? []).map { ($0.id, $0) })
+            let localPins = Dictionary(uniqueKeysWithValues: a.pins.map { ($0.id, $0) })
+            for index in profile.pins.indices {
+                let pin = profile.pins[index]
+                guard let prior = priorPins[pin.id], let mine = localPins[pin.id],
+                    prior.address == pin.address, mine.address == pin.address
+                else { continue }
+                if pin.customName == prior.customName { profile.pins[index].customName = mine.customName }
+                if pin.artwork == prior.artwork { profile.pins[index].artwork = mine.artwork }
+            }
             result.profiles[i] = profile
         }
         var mergedRoutes = server.routes
@@ -173,7 +188,11 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
             else { throw SyncIssue.invalid }
         }
         if remote == nil { try local.validate() }
-        let merged = try remote.map { try local.merging(server: $0.collection, base: previous?.collection) } ?? local
+        var merged = try remote.map { try local.merging(server: $0.collection, base: previous?.collection) } ?? local
+        // Older clients must pause instead of discarding new fields on their next write.
+        if merged.profiles.contains(where: { $0.pins.contains { $0.customName != nil || $0.artwork != nil } }) {
+            merged.version = 2
+        }
         if let remote, remote.collection == merged { return (remote, nil) }
         let revision = remote?.revision ?? 0
         guard revision < UInt64.max else { throw SyncIssue.invalid }

@@ -1,3 +1,4 @@
+import AppKit
 import CloudKit
 import Foundation
 import Testing
@@ -130,6 +131,71 @@ import Testing
         }
     }
 
+    @Test func customPins() async throws {
+        let cloud = Replica()
+        let original = sample
+        let old = try await SyncCheckpoint.exchange(local: original, previous: nil, service: cloud)
+        #expect(old.collection.version == 1)
+        let image = NSImage(size: CGSize(width: 100, height: 50), flipped: false) { rect in
+            NSColor.blue.setFill()
+            rect.fill()
+            return true
+        }
+        let tiff = try #require(image.tiffRepresentation)
+        let rep = try #require(NSBitmapImageRep(data: tiff))
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        let icon = try #require(await PinArtwork.thumbnail(png))
+        #expect(icon.image.width == 32 && icon.image.height == 32)
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".png")
+        try png.write(to: url, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(await PinArtwork.load(url) == icon)
+        #expect(await PinArtwork.load(url.deletingLastPathComponent()) == nil)
+        #expect(await PinArtwork.thumbnail(Data([1, 2])) == nil)
+        #expect(throws: (any Error).self) {
+            try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(Data([1])))
+        }
+        var first = original
+        first.profiles[0].pins[0].customName = "Garden"
+        let a = try await SyncCheckpoint.exchange(local: first, previous: old, service: cloud)
+        #expect(a.collection.version == 2)
+        var second = original
+        second.profiles[0].pins[0].artwork = icon
+        let b = try await SyncCheckpoint.exchange(local: second, previous: old, service: cloud)
+        let result = try await SyncCheckpoint.exchange(local: first, previous: a, service: cloud)
+        let pin = result.collection.profiles[0].pins[0]
+        #expect(pin.customName == "Garden" && pin.artwork == icon)
+        #expect(b.collection == result.collection)
+        var reset = result.collection
+        reset.profiles[0].pins[0].customName = nil
+        reset.profiles[0].pins[0].artwork = nil
+        let cleared = try await SyncCheckpoint.exchange(local: reset, previous: result, service: cloud)
+        #expect(cleared.collection == reset)
+        reset.profiles[0].pins[0].customName = "Bad\nName"
+        #expect(throws: (any Error).self) { try reset.validate() }
+
+        let store = FakeTabStore()
+        let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let address = try #require(AddressInput.destination("birds.example"))
+        let item = Tab(address: address, pinned: true, pinTitle: "Birds", state: .closed)
+        try tabs.applyPins(managed: [], incoming: [item])
+        #expect(tabs.customize(item, name: " Garden ", artwork: icon))
+        #expect(!tabs.customize(item, name: "Overwrite", artwork: nil))
+        #expect(tabs.retainPinsOnClose())
+        let data = try JSONEncoder().encode(SavedTabs(tabs.session, includingIcons: true))
+        let saved = try #require(try SavedTabs.restore(data).tabs.first)
+        #expect(saved.pinCaption == "Garden" && saved.artwork == icon && saved.state == .closed)
+        let backup = try JSONEncoder().encode(SavedTabs(tabs.session))
+        let exported = try #require(try SavedTabs.restore(backup).tabs.first)
+        #expect(exported.customName == nil && exported.artwork == nil)
+        tabs.select(item.id)
+        try tabs.applyPins(managed: [item.id], incoming: [item])
+        #expect(tabs.selected?.pinCaption == "Birds" && tabs.selected?.artwork == nil)
+        #expect(tabs.selected?.state == .open)
+    }
+
     @Test func closedPins() async throws {
         let store = FakeTabStore()
         let tabs = TabsModel(store: store) { _ in FakeTabPage() }
@@ -141,6 +207,7 @@ import Testing
         let address = try #require(AddressInput.destination("birds.example"))
         let item = Tab(address: address, pinned: true, state: .closed)
         #expect(throws: (any Error).self) { try secret.applyPins(managed: [], incoming: [item]) }
+        #expect(!secret.customize(item, name: "Temporary", artwork: nil))
         try tabs.applyPins(managed: [], incoming: [item])
         #expect(tabs.session.tabs.first == item)
         #expect(tabs.selected?.id == initial)

@@ -37,7 +37,7 @@ struct SyncView: View {
         } footer: {
             if model.available {
                 Text(
-                    "Sync spaces, pins, bookmarks and space link rules. History, private windows and site permissions stay on this Mac."
+                    "Sync spaces, pins including custom names and icons, bookmarks and space link rules. History, private windows and site permissions stay on this Mac."
                 ).foregroundStyle(theme.muted)
             } else {
                 Text("Requires a Plume build signed for iCloud.").foregroundStyle(theme.muted)

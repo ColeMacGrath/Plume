@@ -212,7 +212,7 @@ import Observation
         else { throw SyncIssue.invalid }
         busy = true
         defer { busy = false }
-        if local != next {
+        if local.profiles != next.profiles || local.routes != next.routes {
             try await database.installShared(initial: initial, previous: metadata, next: next.profiles)
             listings = proposed
             for (index, profile) in next.profiles.enumerated() {

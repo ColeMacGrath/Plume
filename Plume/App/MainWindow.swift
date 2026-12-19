@@ -368,7 +368,7 @@ struct MainWindow: View {
             guard let site = tab.address?.authority ?? tab.savedAddress?.authority else { return nil }
             let badge = tabs.decoration(for: tab.id)
             return ShelfPin(
-                id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: badge.icon,
+                id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: tab.artwork?.image ?? badge.icon,
                 open: tab.state != .closed)
         }
     }
@@ -732,7 +732,8 @@ struct MainWindow: View {
         let show: ((LibraryCollection, Bool) -> Void)? = source == nil ? nil : { showLibrary($0, editing: $1) }
         let grid = overview.token != nil
         let interrupted =
-            page?.showingAlerts == true || editingSpaces || showingDownloads || library != nil || asking || covered
+            page?.showingAlerts == true || editingSpaces || tabs.editingPin != nil || showingDownloads || library != nil
+            || asking || covered
             || video || !active || page?.showingScripts == true
         let peeking = page?.peek != nil
         let cycling = !recent.items.isEmpty
@@ -870,7 +871,7 @@ struct MainWindow: View {
             .disabled(
                 page?.showingAlerts == true || grid || peeking || asking || moving
             )
-            .environment(\.tabListCovered, presenting || grid || peeking || cycling)
+            .environment(\.tabListCovered, presenting || grid || peeking || cycling || tabs.editingPin != nil)
             .accessibilityHidden(true, isEnabled: grid || peeking)
         }
         .overlay {
@@ -909,7 +910,8 @@ struct MainWindow: View {
                 \.sidebarActions,
                 SidebarActions(
                     suspended: page?.showingAlerts == true || cycling || grid || peeking
-                        || editingSpaces || showingDownloads || library != nil || asking || covered || video
+                        || editingSpaces || tabs.editingPin != nil || showingDownloads || library != nil || asking
+                        || covered || video
                         || presenting || moving || !tabs.ready,
                     fixed: sidebar.fixed, tabs: tabs, browser: browser,
                     toggle: toggleSidebar,
@@ -1026,6 +1028,11 @@ struct MainWindow: View {
                 #endif
                 let changed = await EngineVersion.changed()
                 if !Task.isCancelled { updated = changed }
+            }
+            .accessibilityHidden(true, isEnabled: tabs.editingPin != nil)
+            .sheet(item: $tabs.editingPin) { pin in
+                PinEditor(model: tabs, pin: pin)
+                    .background(PresentationLabel(name: String(localized: "Edit Pin")))
             }
             .sheet(isPresented: $showingDownloads) {
                 if let privateDownloads {

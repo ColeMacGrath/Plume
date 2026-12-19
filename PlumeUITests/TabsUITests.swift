@@ -13,6 +13,45 @@ import XCUIAutomation
     }
 
     @Test(arguments: Appearance.allCases)
+    func editPin(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-closed-pins", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let row = app.buttons["tab-4"]
+        let shelf = app.buttons["shelf-4"]
+        try #require(row.waitForExistence(timeout: 8))
+        let original = shelf.label
+        let name = app.textFields["pinName"]
+        func open() throws {
+            row.rightClick()
+            let edit = app.menuItems["Edit Pin…"].firstMatch
+            try #require(edit.waitForExistence(timeout: 4))
+            edit.click()
+            try #require(name.waitForExistence(timeout: 4))
+        }
+        try open()
+        name.click()
+        name.typeText("Atlas")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Pin editor \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.return, modifierFlags: [])
+        try #require(name.waitForNonExistence(timeout: 4))
+        #expect(row.label.contains("Atlas") && shelf.label == "Atlas")
+        #expect(shelf.value as? String == "Closed")
+        try open()
+        app.buttons["Reset"].firstMatch.click()
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(name.waitForNonExistence(timeout: 4))
+        #expect(shelf.label == "Atlas")
+        try open()
+        app.buttons["Reset"].firstMatch.click()
+        app.typeKey(.return, modifierFlags: [])
+        try #require(name.waitForNonExistence(timeout: 4))
+        #expect(shelf.label == original)
+    }
+
+    @Test(arguments: Appearance.allCases)
     func sidebarPicture(appearance: Appearance) async throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
         app.launchArguments += ["-uitest-sidebar", "YES", "-uitest-tab-picture", "YES"]

@@ -33,11 +33,15 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
     var savedAddress: WebAddress? { pinned ? pinHome ?? address : address }
     /// The display name captured at pin time, independent of subsequent page titles.
     var pinTitle: String?
+    /// Only names entered through Edit Pin travel to other Macs.
+    var customName: String?
+    /// Independent of automatic icon updates and never taken from page content.
+    var artwork: PinArtwork?
 
     /// The fixed pin name, using the original site for older pins and those received from another Mac.
     @MainActor var pinCaption: String? {
         guard pinned else { return nil }
-        return pinTitle ?? savedAddress.map { PageDecoration.caption(title: nil, site: $0.authority) }
+        return customName ?? pinTitle ?? savedAddress.map { PageDecoration.caption(title: nil, site: $0.authority) }
     }
 
     /// Bounds a local pin label and strips control characters on both save and restore.

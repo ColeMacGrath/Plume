@@ -26,6 +26,8 @@ nonisolated struct SavedTabs: Codable {
         let address: String?
         let pinned: Bool
         let pinTitle: String?
+        let customName: String?
+        let artwork: PinArtwork?
         let icon: Data?
         let keepAwake: Bool
         let closed: Bool
@@ -58,6 +60,9 @@ nonisolated struct SavedTabs: Codable {
                 pinned: $0.pinned,
                 pinTitle: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https"
                     ? Tab.cleanPinTitle($0.pinTitle) : nil,
+                customName: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https"
+                    ? Tab.cleanPinTitle($0.customName) : nil,
+                artwork: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https" ? $0.artwork : nil,
                 icon: icon,
                 keepAwake: $0.keepAwake, closed: $0.state == .closed, inactiveSince: $0.inactiveSince)
         }
@@ -99,6 +104,8 @@ nonisolated struct SavedTabs: Codable {
                 Tab(
                     id: entry.id, address: address, pinned: entry.pinned,
                     pinTitle: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.pinTitle) : nil,
+                    customName: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.customName) : nil,
+                    artwork: entry.pinned && address != nil ? entry.artwork : nil,
                     pinIcon: picture(entry.icon, pinned: entry.pinned, address: address, remaining: &remaining),
                     keepAwake: entry.keepAwake, state: state,
                     inactiveSince: entry.inactiveSince))

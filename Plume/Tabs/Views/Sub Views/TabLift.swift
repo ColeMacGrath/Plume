@@ -18,7 +18,9 @@ struct TabLift: View {
                 let target = item.target
                 let shape = RoundedRectangle(cornerRadius: target == nil ? Theme.space : Theme.cardRadius)
                 HStack(spacing: Theme.gap) {
-                    TabIcon(badge: model.decoration(for: item.id), site: item.site)
+                    TabIcon(
+                        badge: model.decoration(for: item.id), site: item.site,
+                        artwork: model.session.tabs.first { $0.id == item.id }?.artwork)
                     Text(verbatim: item.caption).font(Theme.body.bold()).lineLimit(1)
                     Spacer(minLength: 0)
                 }

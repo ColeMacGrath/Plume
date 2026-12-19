@@ -856,6 +856,34 @@ import Observation
         }
     }
 
+    /// Pin presented in this window's editor, independent of sidebar visibility.
+    var editingPin: Tab?
+
+    /// Saves a change only if the original pin is still in this ordinary window.
+    ///
+    /// - Parameters:
+    ///   - original: The pin at the time the editor opened.
+    ///   - name: A user label or an empty string to restore the default.
+    ///   - artwork: A selected thumbnail or nil for the website icon.
+    /// - Returns: False when the destination or customization changed while editing.
+    func customize(_ original: Tab, name: String, artwork: PinArtwork?) -> Bool {
+        guard ready, !isPrivate, !unreadable, original.pinned, !original.transient,
+            original.savedAddress?.url.scheme == "https",
+            let index = session.tabs.firstIndex(where: { $0.id == original.id })
+        else { return false }
+        var tab = session.tabs[index]
+        guard tab.pinned, !tab.transient, tab.savedAddress == original.savedAddress,
+            tab.customName == original.customName, tab.artwork == original.artwork
+        else { return false }
+        tab.customName = Tab.cleanPinTitle(name)
+        tab.artwork = artwork
+        guard tab != session.tabs[index] else { return true }
+        session.tabs[index] = tab
+        save()
+        pinsChanged?()
+        return true
+    }
+
     /// Pins a destination at the end of the pinned group or returns it to the ordinary list.
     ///
     /// - Parameter id: The tab to move. Unpinning a closed destination removes it.
@@ -891,7 +919,13 @@ import Observation
         if newlyPinned, let site = tab.address?.authority {
             tab.pinTitle = Tab.cleanPinTitle(PageDecoration.caption(title: labels[id]?.title, site: site))
         }
-        if !pinned { tab.pinIcon = nil; tab.pinHome = nil; tab.pinTitle = nil }
+        if !pinned {
+            tab.pinIcon = nil
+            tab.pinHome = nil
+            tab.pinTitle = nil
+            tab.customName = nil
+            tab.artwork = nil
+        }
         tab.parent = nil
         let offset: Int
         if let target {
@@ -1287,8 +1321,10 @@ import Observation
         guard !rest.contains(where: { requested.contains($0.id) }) else { throw LocalStorage.Failure.invalid }
         var pins: [Tab] = []
         for pin in incoming {
-            if let tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
+            if var tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
                 guard tab.savedAddress == pin.address else { throw LocalStorage.Failure.invalid }
+                tab.customName = pin.customName
+                tab.artwork = pin.artwork
                 pins.append(tab)
             } else {
                 pins.append(pin)
@@ -1299,6 +1335,8 @@ import Observation
             tab.pinHome = nil
             tab.pinTitle = nil
             tab.pinIcon = nil
+            tab.customName = nil
+            tab.artwork = nil
             rest.append(tab)
         }
         guard pins.count + rest.count <= 1000 else { throw LocalStorage.Failure.invalid }
@@ -1332,7 +1370,8 @@ import Observation
                 address.url.scheme == "https"
             else { return nil }
             return Tab(
-                id: tab.id, address: address, pinned: true, pinTitle: tab.pinTitle, pinIcon: tab.pinIcon, state: .closed
+                id: tab.id, address: address, pinned: true, pinTitle: tab.pinTitle,
+                customName: tab.customName, artwork: tab.artwork, pinIcon: tab.pinIcon, state: .closed
             )
         }
     }

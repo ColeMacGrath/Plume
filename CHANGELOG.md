@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Right-click a pin and choose Edit Pin to give it a name and image. These choices sync with iCloud when enabled. Update both Macs before customizing.
+
 - Sidebar previews can show more pages with embedded content. The preview stays in memory while you hover.
 
 - Opening a pin from a fresh start page now plays the Genie effect. Back returns to the shelf.

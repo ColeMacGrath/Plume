@@ -4,6 +4,8 @@ Each window keeps its pins closed until you choose one on the start page or in t
 
 ## Overview
 
+Right-click an ordinary HTTPS pin and choose Edit Pin. The sheet shows the original site. Enter a name of up to 64 Unicode scalars or leave it empty for the default. Choose Image accepts a single PNG, JPEG or HEIC up to 8 MB. Use Website Icon clears the custom image. Reset restores both defaults when you choose Save. Escape cancels. You can edit a closed pin without opening it. Unpinning removes both choices.
+
 Eligible HTTPS pins can arrive closed through <doc:SyncFlow>.
 
 A bell marks a tab with active alerts. The tab itself carries the spoken state so the icon adds no extra stop. See <doc:SiteNotificationsFlow>.
