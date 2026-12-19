@@ -41,7 +41,7 @@
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
-        "CODE_SIGN_ENTITLEMENTS": "Plume/Plume.entitlements",
+        "CODE_SIGN_ENTITLEMENTS": "$(PLUME_ENTITLEMENTS)",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_INCOMING_NETWORK_CONNECTIONS": "NO",
         "ENABLE_OUTGOING_NETWORK_CONNECTIONS": "YES",

@@ -12,8 +12,21 @@ struct ProtectionControls: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
             if page.fingerprintUnavailable {
-                Label("Fingerprint protection is unavailable on this Mac.", systemImage: "exclamationmark.shield")
+                Label(
+                    "Extra tracking and fingerprint protection are unavailable on this Mac.",
+                    systemImage: "exclamationmark.shield")
             } else {
+                HStack {
+                    Text("Extra tracking protection")
+                    Spacer()
+                    Toggle("Extra tracking protection", isOn: choice(\.extraTracking))
+                        .labelsHidden().accessibilityIdentifier("extra-tracking")
+                }
+                Text(
+                    "Limits tracker access to forms, cookies and site data. Turn off for this session if a form fails."
+                )
+                .font(.callout.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Text("Fingerprint protection")
                     Spacer()

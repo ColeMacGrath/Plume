@@ -46,7 +46,7 @@ struct WindowCommands {
         var seen = Set<URL>()
         for tab in tabs.session.tabs where tab.state != .closed {
             guard let site = tab.address else { continue }
-            let title = tabs.decoration(for: tab.id).title ?? site.authority
+            let title = tab.pinCaption ?? tabs.decoration(for: tab.id).title ?? site.authority
             guard
                 title.localizedCaseInsensitiveContains(phrase)
                     || site.authority.localizedCaseInsensitiveContains(phrase),

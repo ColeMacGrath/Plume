@@ -95,7 +95,8 @@ struct LinkRulesView: View {
                 Text("The full link goes to the selected app.").font(.callout)
                 Text(verbatim: app.identifier + " · " + app.team).font(.caption).monospaced()
             } else {
-                Text("Links without a rule open in the mini window.").font(.callout).foregroundStyle(theme.muted)
+                Text("Links without a rule open in a new tab in the current space.").font(.callout).foregroundStyle(
+                    theme.muted)
             }
             Divider()
             ScrollView {

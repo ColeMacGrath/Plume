@@ -352,9 +352,11 @@ struct MainWindow: View {
 
     private var shelf: [ShelfPin] {
         tabs.session.tabs.prefix(while: \.pinned).compactMap { tab in
-            guard let site = tab.address?.authority else { return nil }
+            guard let site = tab.address?.authority ?? tab.savedAddress?.authority else { return nil }
             let badge = tabs.decoration(for: tab.id)
-            return ShelfPin(id: tab.id, title: badge.title, site: site, image: badge.icon, open: tab.state != .closed)
+            return ShelfPin(
+                id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: badge.icon,
+                open: tab.state != .closed)
         }
     }
 
@@ -989,9 +991,8 @@ struct MainWindow: View {
             }
             .modifier(
                 ExternalLinks(
-                    tabs: tabs, blocked: blocked || presenting || moving, mini: original.mini,
-                    rules: original.linkRules,
-                    owner: spaceWindow, scripts: sessions.scripts, join: keepIncoming)
+                    tabs: tabs, blocked: blocked || presenting || moving,
+                    rules: original.linkRules, join: keepIncoming)
             )
             .modifier(
                 LibraryPresentation(

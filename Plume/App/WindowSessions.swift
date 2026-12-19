@@ -2,13 +2,17 @@ import AppKit
 
 /// Coordinates ordinary window identities and waits for local saves before quitting.
 final class WindowSessions: NSObject {
+    /// Receives pin changes from ordinary tabs in any profile.
+    var pinUpdate: (() -> Void)?
     private let key: String?
     /// Storage shared by this process's ordinary windows.
     let store: any TabStore
     /// Per-space lookup shared by all ordinary windows of the initial session.
     lazy var directory = SpaceDirectory(root: self)
-    /// The nonrestoring preview queue for external links.
-    lazy var mini = MiniLinks()
+    #if DEBUG
+        /// The nonrestoring queue for the offline mini-window preview.
+        lazy var mini = MiniLinks()
+    #endif
     /// Per-space local notification grants, never restored.
     let siteNotifications = SiteNotificationsModel()
     /// The owner-selected destinations shared by ordinary windows.
@@ -289,6 +293,7 @@ final class WindowSessions: NSObject {
         }
         available.removeAll { $0 == id }
         live[id] = tabs
+        tabs.pinsChanged = { [weak self] in self?.pinUpdate?() }
         remember()
         return id
     }
@@ -337,6 +342,86 @@ final class WindowSessions: NSObject {
             let saved = (Array(live.keys) + available).filter { !pendingDeletion.contains($0) }.map(\.uuidString)
             let removed = pendingDeletion.map { "-" + $0.uuidString }
             UserDefaults.standard.set(saved + removed, forKey: key)
+        }
+    }
+
+    /// Returns pins by ordinary window, avoiding any website load.
+    func sharedPins() async throws -> [UUID: [SyncCollection.Pin]] {
+        guard !preservingWindows, termination == nil, closing.isEmpty, pendingDeletion.isEmpty else {
+            throw SyncIssue.busy
+        }
+        var result: [UUID: [SyncCollection.Pin]] = [:]
+        for (id, model) in live {
+            guard model.ready, !model.isPrivate, !model.storageFailed else { throw SyncIssue.busy }
+            result[id] = Self.destinations(model.session)
+        }
+        for id in available {
+            guard let saved = try await windowStore.load(id), available.contains(id) else { throw SyncIssue.busy }
+            result[id] = Self.destinations(saved)
+        }
+        return result
+    }
+
+    private static func destinations(_ session: TabSession) -> [SyncCollection.Pin] {
+        session.tabs.compactMap { tab in
+            guard tab.pinned, tab.settings == nil, let url = tab.savedAddress?.url,
+                url.scheme == "https", !WebKitPage.signInAddress(url)
+            else { return nil }
+            return SyncCollection.Pin(id: tab.id, address: url.absoluteString)
+        }
+    }
+
+    /// Preserves existing window ownership and adds newly received pins to one ordinary window.
+    func receivePins(_ pins: [SyncCollection.Pin], replacing previous: [UUID: [SyncCollection.Pin]]) async throws {
+        guard try await sharedPins() == previous else { throw SyncIssue.busy }
+        let target = live.keys.sorted().first ?? available.first ?? UUID()
+        var owners: [UUID: UUID] = [:]
+        for (window, items) in previous {
+            for item in items { owners[item.id] = window }
+        }
+        let groups = Dictionary(grouping: pins) { owners[$0.id] ?? target }
+        for window in Set(groups.keys).union(previous.keys) {
+            let old = previous[window] ?? []
+            let new = groups[window] ?? []
+            guard new != old else { continue }
+            try Task.checkCancellation()
+            let additions: [Tab] = try new.map {
+                guard let url = URL(string: $0.address, encodingInvalidCharacters: false),
+                    let address = WebAddress(url),
+                    url.scheme == "https"
+                else { throw SyncIssue.invalid }
+                return Tab(id: $0.id, address: address, pinned: true, state: .closed)
+            }
+            let managed = Set(old.map(\.id))
+            if let model = live[window] {
+                guard Self.destinations(model.session) == old else { throw SyncIssue.busy }
+                try model.applyPins(managed: managed, incoming: additions)
+                await model.flush()
+                guard !model.storageFailed else { throw SyncIssue.busy }
+            } else {
+                let saved = try await windowStore.load(window) ?? TabSession(tabs: [], selection: nil)
+                guard Self.destinations(saved) == old, live[window] == nil, closing[window] == nil,
+                    available.contains(window) || previous[window] == nil
+                else { throw SyncIssue.busy }
+                let untouched = saved.tabs.filter { $0.pinned && !managed.contains($0.id) }
+                let previousTabs = Dictionary(uniqueKeysWithValues: saved.tabs.map { ($0.id, $0) })
+                let closed =
+                    additions.map { pin in
+                        if let old = previousTabs[pin.id], old.address == pin.address { return old }
+                        return pin
+                    } + untouched
+                guard closed.count <= 1000, Set(closed.map(\.id)).count == closed.count,
+                    saved.tabs.allSatisfy({ $0.state == .closed })
+                else { throw SyncIssue.busy }
+                try await windowStore.save(TabSession(tabs: closed, selection: nil), for: window)
+                guard live[window] == nil else { throw SyncIssue.busy }
+                if closed.isEmpty {
+                    available.removeAll { $0 == window }
+                } else if !available.contains(window) {
+                    available.append(window)
+                }
+                remember()
+            }
         }
     }
 

@@ -13,7 +13,7 @@ struct DefaultBrowser: View {
                 Label("Default browser", systemImage: "globe")
                 Spacer()
                 #if DEBUG
-                    Text("Available in Release").foregroundStyle(.secondary)
+                    Text("Available in Release").foregroundStyle(.primary)
                 #else
                     if selected {
                         Label("Plume", systemImage: "checkmark.circle")

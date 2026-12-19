@@ -25,18 +25,11 @@ struct ExternalLinks: ViewModifier {
     let tabs: TabsModel
     /// Whether a decision or transition is pending.
     let blocked: Bool
-    /// The bounded incoming queue shared by ordinary windows.
-    let mini: MiniLinks
-    /// The explicit rules to apply before loading a temporary document.
+    /// The explicit rules to apply before opening an incoming link.
     let rules: LinkRulesModel
     @State private var routing: Task<Void, Never>?
-    /// A scene identity used only for queue ownership.
-    let owner: UUID
-    /// The source space’s script restrictions.
-    let scripts: ScriptPolicy?
-    /// Opens a committed preview in a user-selected space.
+    /// Opens an incoming link in the space named by an explicit rule.
     let join: (WebAddress, UUID) async -> Bool
-    @Environment(\.openWindow) private var openWindow
     @Environment(IncomingLinks.self) private var links: IncomingLinks?
     @Environment(\.plumeTheme) private var theme
 
@@ -57,6 +50,22 @@ struct ExternalLinks: ViewModifier {
         return parts.url.flatMap(WebAddress.init).map(LinkPrivacy.clean)
     }
 
+    /// Opens an unmatched external destination in its receiving ordinary window.
+    ///
+    /// - Parameters:
+    ///   - address: The checked link after upgrades and link cleaning.
+    ///   - tabs: The ordinary window that received the system event.
+    /// - Returns: False when a new full tab cannot safely be opened.
+    static func openTab(_ address: WebAddress, in tabs: TabsModel) -> Bool {
+        guard !tabs.isPrivate, tabs.ready, tabs.usesStartPage, address.url.scheme?.lowercased() == "https",
+            tabs.session.tabs.count < 1000
+        else { return false }
+        if tabs.current != nil || tabs.selected?.settings != nil || tabs.selected?.pinned == true {
+            tabs.add()
+        }
+        return tabs.visitFromStart(address)
+    }
+
     func body(content: Content) -> some View {
         if !tabs.isPrivate, let links {
             content
@@ -74,16 +83,12 @@ struct ExternalLinks: ViewModifier {
                         case .browser(let app):
                             if !(await LinkApplications.open(address, in: app)) { links.rejected = true }
                         case nil:
-                            if mini.enqueue(address, owner: owner, scripts: scripts, open: join) {
-                                openWindow(id: "mini")
-                            } else {
-                                links.rejected = true
-                            }
+                            if !Self.openTab(address, in: tabs) { links.rejected = true }
                         }
                     }
                 }
                 .onDisappear {
-                    routing?.cancel(); mini.clear(owner)
+                    routing?.cancel()
                 }
                 .overlay(alignment: .bottom) {
                     if links.rejected && !blocked {

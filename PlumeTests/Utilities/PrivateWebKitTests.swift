@@ -263,6 +263,41 @@ struct PrivateWebKitTests {
         #expect(webpagePreferences.integerValue == 0)
     }
 
+    @Test @MainActor func extraTrackingChoice() throws {
+        let policy = ProtectionPolicy()
+        let source = try #require(URL(string: "https://shop.example:443/login"))
+        let secure = try #require(WebAddress(source))
+        let standard = DocumentProtection()
+        let relaxed = DocumentProtection(extraTracking: false)
+        #expect(policy.document(secure, isolated: false) == standard)
+        policy.set("shop.example", to: relaxed)
+        #expect(policy.document(secure, isolated: false) == relaxed)
+        #expect(policy.document(secure, isolated: true) == standard)
+        #expect(ProtectionPolicy().document(secure, isolated: false) == standard)
+        #expect(!policy.canResume("shop.example"))
+        for destination in ["http://shop.example/", "https://shop.example:8443/", "https://a.shop.example/"] {
+            let url = try #require(URL(string: destination))
+            let address = try #require(WebAddress(url))
+            let target = policy.document(address, isolated: false)
+            #expect(target == standard)
+            #expect(!relaxed.meets(target))
+        }
+        #expect(standard.meets(relaxed))
+        let bridge = PrivateWebKit.live
+        let prefs = WKWebpagePreferences()
+        let original = try #require(bridge.networkConnectionIntegrityPolicy(on: prefs))
+        try #require(relaxed.apply(to: prefs).isApplied)
+        let applied = try #require(bridge.networkConnectionIntegrityPolicy(on: prefs))
+        #expect(
+            applied == original.union([.fingerprintingProtections, .enhancedNetworkPrivacy, .linkDecorationFiltering]))
+        try #require(standard.apply(to: prefs).isApplied)
+        try #require(relaxed.apply(to: prefs).isApplied)
+        #expect(bridge.networkConnectionIntegrityPolicy(on: prefs) == original.union(.plumeDefault))
+        policy.clear()
+        #expect(policy.document(secure, isolated: false) == standard)
+        #expect(!policy.canResume("shop.example"))
+    }
+
     @Test @MainActor func `The privacy policy preserves stronger modes and reports a missing switch`() {
         let prefs = WKWebpagePreferences()
         let unavailable = PrivateWebKit(selectors: .init(setNetworkConnectionIntegrityPolicy: "_missingPlumeSetter:"))

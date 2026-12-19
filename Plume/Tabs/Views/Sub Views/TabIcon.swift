@@ -6,6 +6,8 @@ struct TabIcon: View {
     let badge: PageDecoration
     /// The committed authority for a fallback initial.
     let site: String?
+    /// The fixed pin caption to use for a missing image.
+    var pinTitle: String? = nil
 
     var body: some View {
         let seed = site?.utf8.prefix(48).reduce(0) { ($0 &* 31) &+ Int($1) } ?? 0
@@ -14,7 +16,7 @@ struct TabIcon: View {
                 Image(decorative: image, scale: 1).resizable().scaledToFit()
             } else {
                 Theme.tiles[Int(seed.magnitude % UInt(Theme.tiles.count))]
-                if let initial = PageDecoration.initial(title: badge.title, site: site) {
+                if let initial = PageDecoration.initial(title: pinTitle ?? badge.title, site: site) {
                     Text(verbatim: initial).lineLimit(1)
                 } else {
                     Image(systemName: "doc.text").imageScale(.small)

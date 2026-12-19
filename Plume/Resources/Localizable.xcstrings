@@ -1,106 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Last open tab" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última pestaña abierta"
-          }
-        }
-      }
-    },
-    "Tab %lld" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pestaña %lld"
-          }
-        }
-      }
-    },
-    "Switch to tab" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambiar a pestaña"
-          }
-        }
-      }
-    },
-    "No HTTP exceptions in this space." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay excepciones de HTTP en este espacio."
-          }
-        }
-      }
-    },
-    "Use the lock beside an address to manage that site’s permissions and data." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa el candado junto a la dirección para administrar los permisos y datos del sitio."
-          }
-        }
-      }
-    },
-    "Applies to all ordinary spaces. Restore tabs from Library → Archived tabs." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se aplica a todos los espacios normales. Restaura las pestañas en Biblioteca → Pestañas archivadas."
-          }
-        }
-      }
-    },
-    "Shortcuts" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Atajos"
-          }
-        }
-      }
-    },
-    "Privacy" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Privacidad"
-          }
-        }
-      }
-    },
-    "Links" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enlaces"
-          }
-        }
-      }
-    },
-    "General" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "General"
-          }
-        }
-      }
-    },
     "%@, Asleep" : {
       "localizations" : {
         "es" : {
@@ -277,6 +177,17 @@
         }
       }
     },
+    "Add to split view" : {
+      "comment" : "Split view controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir a la vista dividida"
+          }
+        }
+      }
+    },
     "All sites in this space since" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -419,6 +330,17 @@
         }
       }
     },
+    "Allow Location Once" : {
+      "comment" : "Page menu command for the current location request.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir ubicación una vez"
+          }
+        }
+      }
+    },
     "Allow pop-ups in this tab" : {
       "comment" : "Make the Open tab action available for this origin.",
       "localizations" : {
@@ -437,17 +359,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permitir reposo"
-          }
-        }
-      }
-    },
-    "Allow Location Once" : {
-      "comment" : "Page menu command for the current location request.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir ubicación una vez"
           }
         }
       }
@@ -519,13 +430,12 @@
         }
       }
     },
-    "This site, this session. Global Privacy Control stays on." : {
-      "comment" : "Site privacy and data removal.",
+    "Applies to all ordinary spaces. Restore tabs from Library → Archived tabs." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo este sitio y esta sesión. El control global de privacidad sigue activo."
+            "value" : "Se aplica a todos los espacios normales. Restaura las pestañas en Biblioteca → Pestañas archivadas."
           }
         }
       }
@@ -806,59 +716,6 @@
         }
       }
     },
-    "Couldn’t update HTTP exceptions. Check site controls before trying again." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudieron actualizar las excepciones HTTP. Revisa los controles del sitio antes de volver a intentarlo."
-          }
-        }
-      }
-    },
-    "Couldn’t update HTTP exceptions. No exceptions will be used until this is resolved." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudieron actualizar las excepciones HTTP. No se aplicarán hasta resolver el problema."
-          }
-        }
-      }
-    },
-    "Drag a tab here" : {
-      "comment" : "Split view controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arrastra una pestaña aquí"
-          }
-        }
-      }
-    },
-    "Add to split view" : {
-      "comment" : "Split view controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añadir a la vista dividida"
-          }
-        }
-      }
-    },
-    "Command-W closes the current tab. After the last page, press it again on Start to close the window. Shift-Command-W closes the whole window." : {
-      "comment" : "Footer explaining the scope of keyboard settings",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comando-W cierra la pestaña actual. Después de cerrar la última página, vuelve a pulsarlo en Inicio para cerrar la ventana. Mayúsculas-Comando-W cierra toda la ventana."
-          }
-        }
-      }
-    },
     "Check" : {
       "comment" : "Check for remembered location access on this Mac without contacting the site.",
       "localizations" : {
@@ -922,6 +779,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revisa tu conexión a internet e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Check your original iCloud account." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa tu cuenta original de iCloud."
           }
         }
       }
@@ -1143,17 +1010,6 @@
         }
       }
     },
-    "Close Window" : {
-      "comment" : "Close this browser window and all of its tabs.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cerrar ventana"
-          }
-        }
-      }
-    },
     "Close tab" : {
       "comment" : "Release the selected page.",
       "localizations" : {
@@ -1161,6 +1017,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cerrar pestaña"
+          }
+        }
+      }
+    },
+    "Close Window" : {
+      "comment" : "Close this browser window and all of its tabs.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrar ventana"
           }
         }
       }
@@ -1176,7 +1043,6 @@
         }
       }
     },
-
     "Closing this window stops unfinished downloads and clears this list. Saved files stay on disk." : {
       "comment" : "Private downloads sheet",
       "localizations" : {
@@ -1195,6 +1061,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Al cerrar se detienen las descargas pendientes. Los archivos guardados permanecen en el disco."
+          }
+        }
+      }
+    },
+    "Command-W closes the current tab. After the last page, press it again on Start to close the window. Shift-Command-W closes the whole window." : {
+      "comment" : "Footer explaining the scope of keyboard settings",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comando-W cierra la pestaña actual. Después de cerrar la última página, vuelve a pulsarlo en Inicio para cerrar la ventana. Mayúsculas-Comando-W cierra toda la ventana."
           }
         }
       }
@@ -1358,6 +1235,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudieron activar los avisos. Revisa los ajustes o prueba otra página."
+          }
+        }
+      }
+    },
+    "Couldn’t sync. Try again when online." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo sincronizar. Vuelve a intentarlo cuando tengas conexión."
+          }
+        }
+      }
+    },
+    "Couldn’t update HTTP exceptions. Check site controls before trying again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron actualizar las excepciones HTTP. Revisa los controles del sitio antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "Couldn’t update HTTP exceptions. No exceptions will be used until this is resolved." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron actualizar las excepciones HTTP. No se aplicarán hasta resolver el problema."
           }
         }
       }
@@ -1659,6 +1566,17 @@
         }
       }
     },
+    "Drag a tab here" : {
+      "comment" : "Split view controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrastra una pestaña aquí"
+          }
+        }
+      }
+    },
     "Each space has separate tabs, logins and history." : {
       "comment" : "Spaces manager and theme palette.",
       "localizations" : {
@@ -1837,6 +1755,28 @@
         }
       }
     },
+    "Extra tracking and fingerprint protection are unavailable on this Mac." : {
+      "comment" : "Site protection options",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La protección adicional contra rastreo y la protección contra identificación no están disponibles en esta Mac."
+          }
+        }
+      }
+    },
+    "Extra tracking protection" : {
+      "comment" : "Site protection options",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protección antirrastreo adicional"
+          }
+        }
+      }
+    },
     "Failed" : {
       "localizations" : {
         "es" : {
@@ -1914,15 +1854,7 @@
       }
     },
     "Fingerprint protection is unavailable on this Mac." : {
-      "comment" : "Site protection options",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La protección contra identificación no está disponible en esta Mac."
-          }
-        }
-      }
+
     },
     "Float video window" : {
       "comment" : "Compact video in the original browser window.",
@@ -1996,6 +1928,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Video en pantalla completa"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
           }
         }
       }
@@ -2265,6 +2207,26 @@
         }
       }
     },
+    "Last open tab" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última pestaña abierta"
+          }
+        }
+      }
+    },
+    "Last synced %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última sincronización %@"
+          }
+        }
+      }
+    },
     "Leave page" : {
       "comment" : "Proceed despite possible unsent changes.",
       "localizations" : {
@@ -2366,6 +2328,17 @@
         }
       }
     },
+    "Limits tracker access to forms, cookies and site data. Turn off for this session if a form fails." : {
+      "comment" : "Site protection options",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limita el acceso de rastreadores a formularios, cookies y datos del sitio. Si falla un formulario, desactívala durante esta sesión."
+          }
+        }
+      }
+    },
     "Link rules" : {
       "comment" : "Rules for web links sent to Plume by other apps.",
       "localizations" : {
@@ -2377,13 +2350,23 @@
         }
       }
     },
-    "Links without a rule open in the mini window." : {
+    "Links" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enlaces"
+          }
+        }
+      }
+    },
+    "Links without a rule open in a new tab in the current space." : {
       "comment" : "Rules for web links sent to Plume by other apps.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Los enlaces sin regla se abren en la miniventana."
+            "value" : "Los enlaces sin regla se abren en una pestaña nueva del espacio actual."
           }
         }
       }
@@ -2571,7 +2554,6 @@
     },
     "Make Default…" : {
       "comment" : "Requests system consent for web links",
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2625,67 +2607,6 @@
         }
       }
     },
-    "Microphone blocked by macOS" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS bloqueó el micrófono"
-          }
-        }
-      }
-    },
-    "Plume opens it without your cookies or JavaScript. Redirects stay blocked." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume abre la página sin tus cookies ni JavaScript. Las redirecciones siguen bloqueadas."
-          }
-        }
-      }
-    },
-    "Remove exceptions in Site information on any secure page in this space." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elimina las excepciones desde Información del sitio en cualquier página segura de este espacio."
-          }
-        }
-      }
-    },
-    "Remove" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar"
-          }
-        }
-      }
-    },
-    "Right pane" : {
-      "comment" : "Split view controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Panel derecho"
-          }
-        }
-      }
-    },
-    "Site permissions" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permisos del sitio"
-          }
-        }
-      }
-    },
     "meet.example" : {
       "comment" : "Rules for web links sent to Plume by other apps.",
       "localizations" : {
@@ -2708,6 +2629,16 @@
         }
       }
     },
+    "Microphone blocked by macOS" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS bloqueó el micrófono"
+          }
+        }
+      }
+    },
     "Microphone on" : {
       "comment" : "Audio capture indicator.",
       "localizations" : {
@@ -2721,6 +2652,7 @@
     },
     "Mini window" : {
       "comment" : "Native temporary link preview and mini window.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2906,6 +2838,16 @@
         }
       }
     },
+    "No HTTP exceptions in this space." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay excepciones de HTTP en este espacio."
+          }
+        }
+      }
+    },
     "No link rules yet." : {
       "comment" : "Rules for web links sent to Plume by other apps.",
       "localizations" : {
@@ -3084,7 +3026,6 @@
         }
       }
     },
-
     "Open" : {
       "comment" : "An open tab, including one asleep.",
       "localizations" : {
@@ -3107,17 +3048,6 @@
         }
       }
     },
-    "Open Link in New Tab" : {
-      "comment" : "Web link menu command that keeps the current page selected.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir enlace en una pestaña nueva"
-          }
-        }
-      }
-    },
     "Open in tab" : {
       "comment" : "Native temporary link preview and mini window.",
       "localizations" : {
@@ -3125,6 +3055,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir en una pestaña"
+          }
+        }
+      }
+    },
+    "Open Link in New Tab" : {
+      "comment" : "Web link menu command that keeps the current page selected.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir enlace en una pestaña nueva"
           }
         }
       }
@@ -3385,7 +3326,6 @@
     },
     "Plume" : {
       "comment" : "Product name",
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3436,6 +3376,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plume no pudo verificar esta conexión. Abre otra pestaña para visitar un sitio diferente."
+          }
+        }
+      }
+    },
+    "Plume opens it without your cookies or JavaScript. Redirects stay blocked." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume abre la página sin tus cookies ni JavaScript. Las redirecciones siguen bloqueadas."
           }
         }
       }
@@ -3524,6 +3474,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Imprimir…"
+          }
+        }
+      }
+    },
+    "Privacy" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacidad"
           }
         }
       }
@@ -3728,11 +3688,22 @@
     },
     "Remembered sites" : {
       "comment" : "Heading for remembered website location permissions.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sitios guardados"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar"
           }
         }
       }
@@ -3755,6 +3726,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Borrar cookies y almacenamiento de este grupo de sitios? Se conservan los ajustes de extensiones."
+          }
+        }
+      }
+    },
+    "Remove exceptions in Site information on any secure page in this space." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina las excepciones desde Información del sitio en cualquier página segura de este espacio."
           }
         }
       }
@@ -3848,6 +3829,16 @@
         }
       }
     },
+    "Requires a Plume build signed for iCloud." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requiere una versión de Plume firmada para iCloud."
+          }
+        }
+      }
+    },
     "Reset another site’s location permission to remember more sites." : {
       "comment" : "Explains the limit on saved grants.",
       "localizations" : {
@@ -3859,7 +3850,6 @@
         }
       }
     },
-
     "Reset site permissions" : {
       "comment" : "Forget choices for this site in this space.",
       "localizations" : {
@@ -3955,6 +3945,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revisar acceso"
+          }
+        }
+      }
+    },
+    "Right pane" : {
+      "comment" : "Split view controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panel derecho"
           }
         }
       }
@@ -4250,6 +4251,16 @@
         }
       }
     },
+    "Shortcuts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atajos"
+          }
+        }
+      }
+    },
     "Show in Finder" : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -4335,6 +4346,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permiso del sitio denegado"
+          }
+        }
+      }
+    },
+    "Site permissions" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permisos del sitio"
           }
         }
       }
@@ -4570,6 +4591,76 @@
         }
       }
     },
+    "Switch to tab" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar a pestaña"
+          }
+        }
+      }
+    },
+    "Sync now" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar ahora"
+          }
+        }
+      }
+    },
+    "Sync paused to protect your data." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se pausó la sincronización para proteger tus datos."
+          }
+        }
+      }
+    },
+    "Sync spaces, pins, bookmarks and space link rules. History, private windows and site permissions stay on this Mac." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincroniza espacios, pestañas fijadas, favoritos y reglas de enlaces de espacios. El historial, las ventanas privadas y los permisos de sitios se quedan en esta Mac."
+          }
+        }
+      }
+    },
+    "Sync with iCloud" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizar con iCloud"
+          }
+        }
+      }
+    },
+    "Syncing…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronizando…"
+          }
+        }
+      }
+    },
+    "Tab %lld" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pestaña %lld"
+          }
+        }
+      }
+    },
     "Tab %lld, %@" : {
       "localizations" : {
         "es" : {
@@ -4704,7 +4795,6 @@
     },
     "The unread count increased in your open tab." : {
       "comment" : "Opt-in Mac alerts from a verified ordinary tab.",
-      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4732,6 +4822,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El certificado aún no es válido. Revisa la fecha y hora de tu Mac."
+          }
+        }
+      }
+    },
+    "This collection is too large to sync." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La colección es demasiado grande para sincronizarla."
           }
         }
       }
@@ -4771,6 +4871,7 @@
     },
     "This link uses HTTP. Plume can try HTTPS instead. If it fails, the site stays closed." : {
       "comment" : "Site privacy and data removal.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4835,6 +4936,17 @@
         }
       }
     },
+    "This site, this session. Global Privacy Control stays on." : {
+      "comment" : "Site privacy and data removal.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo este sitio y esta sesión. El control global de privacidad sigue activo."
+          }
+        }
+      }
+    },
     "Too long" : {
       "comment" : "Search exceeds the size limit.",
       "localizations" : {
@@ -4859,6 +4971,7 @@
     },
     "Try a secure connection?" : {
       "comment" : "Site privacy and data removal.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4903,6 +5016,7 @@
     },
     "Try HTTPS" : {
       "comment" : "Site privacy and data removal.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4996,6 +5110,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hasta que se restablezca"
+          }
+        }
+      }
+    },
+    "Use the lock beside an address to manage that site’s permissions and data." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa el candado junto a la dirección para administrar los permisos y datos del sitio."
           }
         }
       }

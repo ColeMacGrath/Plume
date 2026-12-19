@@ -26,6 +26,7 @@ ENABLE_USER_SCRIPT_SANDBOXING = YES
 // MARK: Signing. The team is personal, so it lives in Local.xcconfig
 
 CODE_SIGN_STYLE = Automatic
+PLUME_ENTITLEMENTS = Plume/Plume.entitlements
 CODE_SIGN_IDENTITY = Apple Development
 
 // MARK: Swift

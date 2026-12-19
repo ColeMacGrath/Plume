@@ -200,7 +200,7 @@ The movie is a silent 30-second H.264 clip made for Lab. A task reads the bundle
 
 ### Temporary links
 
-``PreviewLink`` carries a validated address and normalized pointer position. ``PeekPresentation`` limits the lifetime of an overlay to the requesting document. ``MiniWindow`` uses a nonrestoring scene with no address in the scene value. Both reuse the same native preview header. See <doc:PeekFlow>.
+``PreviewLink`` carries a validated address and normalized pointer position. ``PeekPresentation`` limits the lifetime of an overlay to the requesting document. ``MiniWindow`` has a nonrestoring scene only in Debug. Ordinary incoming links use full tabs after routing. Both reuse the same native preview header. See <doc:PeekFlow>.
 
 ### Sign-in experiment
 
@@ -209,3 +209,7 @@ Lab's “1.7 Signing in” loads a simulated HTTPS response on a reserved exampl
 ### Compact video window
 
 The ordinary window keeps its original document and uses a temporary floating level. AppKit moves it after SwiftUI mounts the compact playback controls. No separate player, network request or screen capture is involved in playback. See <doc:FloatingVideoFlow>.
+
+### Optional iCloud sync
+
+The app assembles <doc:SyncFlow> from ordinary registries. The storage actor reads only bookmark blocks and profile metadata. CloudKit access starts only after consent. Device identity and key distribution remain Apple services.

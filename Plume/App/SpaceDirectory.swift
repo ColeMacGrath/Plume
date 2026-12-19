@@ -152,8 +152,81 @@ import Observation
                 key: "spaceWindows." + id.uuidString, store: root.store,
                 initial: SpacesModel(storage: storage, identifier: id), secondary: id)
         #endif
+        child.pinUpdate = { [weak root] in root?.pinUpdate?() }
         cached[id] = child
         return child
+    }
+
+    /// Reconciles only ordinary profiles and leaves retiring spaces to the local owner.
+    func synchronize(using service: any SyncService) async throws {
+        await load()
+        guard let root, let database = root.store as? LocalStorage, loaded, !busy, retiring == nil else {
+            throw SyncIssue.busy
+        }
+        let links = root.linkRules
+        await links.load()
+        guard links.ready, !links.failed, !links.busy else { throw SyncIssue.busy }
+        let original = links.rows
+        var routes = [String: UUID]()
+        let localApps = original.filter { row in
+            if case .space(let id) = row.target {
+                if listings.contains(where: { $0.id == id }) {
+                    routes[row.id] = id == initial ? SyncCollection.primary : id
+                }
+                return false
+            }
+            return true
+        }
+        let previous = try await database.checkpoint()
+        let metadata = try await database.sharedItems(initial: initial)
+        var local = SyncCollection(profiles: metadata, routes: routes)
+        var layout = [UUID: [UUID: [SyncCollection.Pin]]]()
+        for index in local.profiles.indices {
+            let id = local.profiles[index].local(initial, position: index).id
+            if id != initial, cached[id] == nil,
+                UserDefaults.standard.stringArray(forKey: "spaceWindows." + id.uuidString)?.isEmpty != false
+            {
+                continue
+            }
+            guard let windows = registry(id) else { throw SyncIssue.busy }
+            let map = try await windows.sharedPins()
+            layout[id] = map
+            local.profiles[index].pins = map.keys.sorted().flatMap { map[$0] ?? [] }
+        }
+        let state = try await SyncCheckpoint.exchange(local: local, previous: previous, service: service)
+        guard try await service.account() == state.account else { throw SyncIssue.account }
+        try Task.checkCancellation()
+        guard !busy, retiring == nil, !links.busy, links.rows == original else { throw SyncIssue.busy }
+        let next = state.collection
+        let proposed = next.profiles.enumerated().map { SpaceListing($0.element.local(initial, position: $0.offset)) }
+        guard !next.profiles.contains(where: { $0.id == initial }),
+            Set(listings.map(\.id)).isSubset(of: Set(proposed.map(\.id)))
+        else { throw SyncIssue.invalid }
+        let routed = next.routes.keys.sorted().compactMap { domain -> LinkRule? in
+            guard let id = next.routes[domain] else { return nil }
+            return LinkRule(id: domain, target: .space(id == SyncCollection.primary ? initial : id))
+        }
+        guard localApps.count + routed.count <= 128,
+            !localApps.contains(where: { next.routes[$0.id] != nil })
+        else { throw SyncIssue.invalid }
+        busy = true
+        defer { busy = false }
+        if local != next {
+            try await database.installShared(initial: initial, previous: metadata, next: next.profiles)
+            listings = proposed
+            for (index, profile) in next.profiles.enumerated() {
+                let id = proposed[index].id
+                if layout[id] == nil && profile.pins.isEmpty { continue }
+                guard let windows = registry(id) else { throw SyncIssue.busy }
+                try await windows.receivePins(profile.pins, replacing: layout[id] ?? [:])
+            }
+            if routes != next.routes {
+                guard links.rows == original, !links.busy else { throw SyncIssue.busy }
+                await links.replace(localApps + routed)
+                guard !links.failed, links.rows == localApps + routed else { throw SyncIssue.busy }
+            }
+        }
+        if previous?.revision != state.revision { try await database.acknowledge(state) }
     }
 
     /// Saves display changes together, after retiring a space explicitly selected for removal.

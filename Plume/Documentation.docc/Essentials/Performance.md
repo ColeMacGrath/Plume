@@ -204,3 +204,7 @@ For battery trials use separate clean profiles and the same offline documents in
 ### Question surfaces
 
 The shape uses one path and system glass, with no page snapshot, display link or repeating timer. The document keeps the resting rectangle for a 120 ms empty return during its existing 180 ms input shield. Profile this alongside the sidebar, shelf, genie and grid. Compare an immediate presentation with a long host, a busy backdrop and a stationary open card. Measure before drawing conclusions.
+
+### Optional iCloud sync
+
+Only enabled <doc:SyncFlow> schedules a comparison after changes or activation. Keep encoding, validation and reconciliation off the main actor. Measure merging 1,000 synthetic bookmarks separately from CloudKit latency.

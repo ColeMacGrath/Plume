@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import WebKit
@@ -9,6 +10,45 @@ import WebKit
 /// Stagger the simulated page launches so the sanitizer can observe each policy decision.
 @Suite(.serialized)
 @MainActor struct ScriptPolicyTests {
+    private final class MediaFixture {}
+
+    @Test(arguments: [false, true], [false, true])
+    func automaticPlayback(allowed: Bool, delayed: Bool) async throws {
+        let address = try #require(AddressInput.destination("playback.example"))
+        let bundle = Bundle(for: MediaFixture.self)
+        let file = try #require(bundle.url(forResource: "Teal", withExtension: "mp4"))
+        let clip = try Data(contentsOf: file).base64EncodedString()
+        // Let the page itself try playback. Calling play from the test driver could supply a gesture.
+        let html = """
+            <!doctype html><meta http-equiv="Content-Security-Policy"
+                content="default-src 'none'; media-src data:; script-src 'unsafe-inline'">
+            <title>Waiting</title>
+            <video muted playsinline></video>
+            <script>
+            const video = document.querySelector("video");
+            video.src = 'data:video/mp4;base64,\(clip)';
+            setTimeout(() => video.play().then(() => { document.title = 'Playing'; video.pause(); })
+                .catch(error => { document.title = error.name; }), \(delayed ? 600 : 0));
+            </script>
+            """
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
+        defer { engine.close() }
+        engine.status.scripts = ScriptPolicy(readSpace: { ([], allowed ? ["playback.example"] : []) })
+        let view = try #require(engine.open { _ in } as? WKWebView)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 360, height: 240), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderBack(nil)
+        defer { window.close() }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ["", "Waiting"].contains(view.title ?? "") && .now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(view.title == (engine.status.runningAutoplay ? "Playing" : "NotAllowedError"))
+    }
+
     @Test func playbackPolicy() async throws {
         let url = try #require(URL(string: "https://video.example:443/watch"))
         let site = "video.example"
@@ -49,7 +89,8 @@ import WebKit
         while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
         try #require(ready)
         #expect(view.configuration.mediaTypesRequiringUserActionForPlayback == .all)
-        #expect(engine.status.runningAutoplay == PrivateWebKit.live.allowAutoplay(on: WKWebpagePreferences()).isApplied)
+        #expect(
+            engine.status.runningAutoplay == PrivateWebKit.live.setAutoplay(true, on: WKWebpagePreferences()).isApplied)
         if engine.status.runningAutoplay {
             let foreign = try #require(URL(string: "https://other.example/"))
             let response = URLResponse(

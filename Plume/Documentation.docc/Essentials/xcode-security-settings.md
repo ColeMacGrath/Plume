@@ -108,3 +108,7 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 ### Security settings during the encryption audit
 
 No new entitlement is needed for authenticated local records, title-count notifications or the compact video window. Local signing, platform restrictions, the app sandbox and outbound access remain unchanged. Xcode's target settings alone cannot verify the installed signature. Check both signed slices and the live process before accepting a release.
+
+### Optional iCloud sync
+
+Only provisioned Release selects PlumeCloud.entitlements. Check the local team, app identifier, exact CloudKit container and service, and the development push entitlement that Xcode adds. Debug and Lab retain their original entitlements. Verify the archive without debugger access before use.

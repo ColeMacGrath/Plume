@@ -3,6 +3,8 @@ import WebKit
 
 /// The protections requested for one top-level document.
 struct DocumentProtection: Equatable {
+    /// Whether Plume requests extra tracking restrictions for forms, cookies and site storage.
+    var extraTracking = true
     /// Whether Plume adds WebKit's fingerprinting protection.
     var fingerprinting = true
     /// Whether WebKit should use an isolated process without JavaScript JIT compilation.
@@ -19,8 +21,9 @@ struct DocumentProtection: Equatable {
             preferences.securityRestrictionMode = .maximizeCompatibility
         }
         var requested: PrivateWebKit.NetworkConnectionIntegrityPolicy = .plumeDefault
+        if !extraTracking { requested.remove(.baselineProtections) }
         if !fingerprinting { requested.remove(.fingerprintingProtections) }
-        if !fingerprinting, let original = bridge.networkConnectionIntegrityPolicy(on: preferences) {
+        if !extraTracking || !fingerprinting, let original = bridge.networkConnectionIntegrityPolicy(on: preferences) {
             requested.formUnion(original)
         }
         return bridge.setNetworkConnectionIntegrityPolicy(requested, on: preferences)
@@ -31,7 +34,8 @@ struct DocumentProtection: Equatable {
     /// - Parameter target: The destination's requirements.
     /// - Returns: False when the destination needs a new navigation.
     func meets(_ target: Self) -> Bool {
-        (fingerprinting || !target.fingerprinting) && (hardened || !target.hardened)
+        (extraTracking || !target.extraTracking) && (fingerprinting || !target.fingerprinting)
+            && (hardened || !target.hardened)
     }
 }
 
@@ -45,6 +49,18 @@ struct DocumentProtection: Equatable {
     /// - Parameter site: The HTTPS authority.
     /// - Returns: The site's choice or the protected default.
     func rules(_ site: String) -> DocumentProtection { values[site] ?? DocumentProtection() }
+
+    /// Resolves a document policy without transferring a form exception to an insecure or isolated page.
+    ///
+    /// - Parameters:
+    ///   - address: The validated document destination.
+    ///   - isolated: Whether the view is a preview or an authentication session.
+    /// - Returns: The site's choices with extra tracking protection enforced outside regular HTTPS browsing.
+    func document(_ address: WebAddress, isolated: Bool) -> DocumentProtection {
+        var result = rules(DeviceRequest.authority(address))
+        if isolated || address.url.scheme?.lowercased() != "https" { result.extraTracking = true }
+        return result
+    }
 
     /// Updates future main-frame navigations to the site.
     ///

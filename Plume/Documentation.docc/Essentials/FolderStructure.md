@@ -47,7 +47,7 @@ Create a folder when its first file needs it. Never leave empty ones.
 | `Library` | History and bookmarks |
 | `Downloads` | Downloads and their window |
 | `Extensions` | Safari extensions: turning on, permissions, buttons |
-| `Peek` | Peek and the mini window |
+| `Peek` | Peek and its Debug mini window |
 | `LinkRules` | Which space or browser opens a link |
 | `SiteNotifications` | Notifications while a tab is open |
 | `FloatingVideo` | Video in its own window |

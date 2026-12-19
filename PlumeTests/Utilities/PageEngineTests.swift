@@ -55,6 +55,51 @@ import WebKit
         #expect(result as? Bool == true)
     }
 
+    @Test func verificationAdvance() async throws {
+        let list = WKUserContentController()
+        let observer = PageEdits()
+        observer.install(in: list)
+        let source = try #require(list.userScripts.first?.source)
+        let view = WKWebView()
+        let result = try await view.callAsyncJavaScript(
+            """
+            const attempt = (origin, pathname, buttonID, trusted, wait, draft) => {
+                const listeners = {};
+                const location = {origin, pathname};
+                const window = {addEventListener: (type, f) => listeners[type] = f, removeEventListener: () => {}};
+                window.top = window;
+                const document = {visibilityState: 'visible', hasFocus: () => true};
+                const globalThis = {};
+                let now = 0;
+                const performance = {now: () => now};
+                \(source)
+                const edited = globalThis[Symbol.for('Plume.edited')];
+                const input = self.document.createElement('input');
+                input.id = 'totpPin';
+                const next = self.document.createElement('div');
+                next.id = buttonID;
+                const button = self.document.createElement('button');
+                next.append(button);
+                listeners.input({target: input, isTrusted: true});
+                if (draft) listeners.input({target: self.document.createElement('textarea'), isTrusted: true});
+                listeners.click({target: button, button: 0, isTrusted: trusted});
+                now += wait;
+                return [edited(true), edited(true)];
+            };
+            const host = 'https://accounts.google.com';
+            const path = '/v3/signin/challenge/totp';
+            return [attempt(host,path,'totpNext',true,10,false),
+                attempt(host + '.example',path,'totpNext',true,10,false),
+                attempt(host,'/signin/other','totpNext',true,10,false),
+                attempt(host,path,'totpNext',false,10,false),
+                attempt(host,path,'totpNext',true,3001,false),
+                attempt(host,path,'totpNext',true,10,true),
+                attempt(host,path,'other',true,10,false)];
+            """, contentWorld: .defaultClient)
+        let results = try #require(result as? [[Bool]])
+        #expect(results == [[false, true]] + Array(repeating: [true, true], count: 6))
+    }
+
     @Test func `Scripted sign-in requires an explicit HTTPS route`() throws {
         for path in ["/v3/signin/challenge", "/login", "/Sign-In/start"] {
             let url = try #require(URL(string: "https://garden.example" + path))

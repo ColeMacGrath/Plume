@@ -6,7 +6,7 @@ Manage Plume in one native Mac Settings window.
 
 Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
 
-- **General** has the default browser, Google suggestions and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces.
+- **General** has the default browser, optional <doc:SyncFlow>, Google suggestions and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces.
 - **Spaces** manages names, colors, ordering and removal. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.

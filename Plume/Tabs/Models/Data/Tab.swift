@@ -23,6 +23,34 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
     var parent: UUID?
     /// Whether the tab survives an explicit close.
     var pinned = false
+    /// The original pin while a live page is away from its saved destination.
+    var pinHome: WebAddress?
+    /// The destination to save locally, sync or reopen after closing the page.
+    var savedAddress: WebAddress? { pinned ? pinHome ?? address : address }
+    /// The display name captured at pin time, independent of subsequent page titles.
+    var pinTitle: String?
+
+    /// The fixed pin name, using the original site for older pins and those received from another Mac.
+    @MainActor var pinCaption: String? {
+        guard pinned else { return nil }
+        return pinTitle ?? savedAddress.map { PageDecoration.caption(title: nil, site: $0.authority) }
+    }
+
+    /// Bounds a local pin label and strips control characters on both save and restore.
+    ///
+    /// - Parameter text: Untrusted display text, possibly from an older local archive.
+    /// - Returns: A single line of up to 64 Unicode scalars, or nil for a missing or blank title.
+    static func cleanPinTitle(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let invalid = CharacterSet.controlCharacters.union(.newlines)
+        var line = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars.prefix(64) where !invalid.contains(scalar) {
+            line.append(scalar)
+        }
+        let name = String(line).trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? nil : name
+    }
+
     /// A redrawn icon for this ordinary HTTPS pin, absent for transient destinations.
     var pinIcon: Data?
     /// Whether automatic sleep is disabled.

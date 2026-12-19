@@ -6,7 +6,7 @@ Plume asks before letting a website use your camera, microphone or location.
 
 ### Playback and pop-ups
 
-Open the lock for a secure page. Allow autoplay applies to the exact HTTPS site and port in this space, including media in its page. Reload to apply it. The site still decides when to start playback. Private choices last only in that window. Allow pop-ups in this tab lets the site offer an Open action. Opening an unverified destination still requires confirmation. Both controls live in site information. Device questions and active indicators stay visible. Forget site clears the local playback exception and this tab’s pop-up choice.
+Open the lock for a secure page. Plume requests a playback gesture by default and explicitly denies autoplay on each unapproved navigation where WebKit supports the checked switch. A direct play action still works. Allow autoplay applies to the exact HTTPS site and port in this space, including media in its page. Reload to apply it. The site still decides when to start playback. Private choices last only in that window. Allow pop-ups in this tab lets the site offer an Open action. Opening an unverified destination still requires confirmation. Both controls live in site information. Device questions and active indicators stay visible. Forget site clears the local playback exception and this tab’s pop-up choice.
 
 The safe response comes first. Device and location questions prefer keyboard focus on the denial button. Escape denies the request. For a leave warning, Escape stays on the page. When several resources are active the indicators and reset action can wrap onto separate lines. Each device symbol has a spoken name. The popover and questions include the text alongside the symbols.
 
@@ -60,6 +60,12 @@ Ordinary sites can run JavaScript by default. Embedded HTTPS frames need permiss
 The controls display the current trusted authority. On macOS 27, cleaning can be paused for outgoing links from that exact site until this store closes. Global Privacy Control stays on. The built-in block list remains active in every space.
 
 Clear site data shows the group WebKit selected. The removal covers its cookies and storage, renews extension addresses before reuse and leaves extension settings in place. Clear space data also removes extension access and the controller's extension storage. Plume checks both stores and reports an incomplete result. Tabs can create new data immediately. Neither action removes saved files or the history list. Private controls are limited to that window.
+
+### Extra tracking protection
+
+Open the lock beside the address. Extra tracking protection starts on for every site. It asks WebKit to limit tracker access to form fields, cookies and site storage. If a form treats a completed field as empty, turn this switch off and reload before entering anything again. Reloading can discard edits.
+
+This leaves WebKit’s own protections in place. The choice covers all pages on that HTTPS host and port for this session in the current space or private window. It stays off until you turn it back on, clear the space’s website data or end the session. It does not sync. Turn it back on and reload to restore Plume’s extra protection. Fingerprint protection is a separate switch.
 
 ### Fingerprint protection
 

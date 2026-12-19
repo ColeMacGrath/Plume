@@ -6,6 +6,42 @@ import XCTest
 /// Opens only offline sites from a native start page.
 @MainActor struct StartPageUITests {
     @Test(arguments: Appearance.allCases)
+    func startTyping(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launch()
+        defer { app.terminate() }
+        let field = app.textFields["startSearch"]
+        let command = app.textFields["commandSearch"]
+        try #require(field.waitForExistence(timeout: 8))
+        app.typeText("garden.example")
+        try #require(field.value as? String == "garden.example")
+        app.typeKey(.return, modifierFlags: [])
+        try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+
+        app.typeKey("w", modifierFlags: .command)
+        try #require(field.waitForExistence(timeout: 5))
+        app.typeText("shore")
+        try #require(field.value as? String == "shore")
+        app.typeKey("t", modifierFlags: .command)
+        try #require(command.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(field.waitForExistence(timeout: 4))
+        try #require(field.value as? String == "shore")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeText("coast")
+        try #require(field.value as? String == "coast")
+
+        app.typeKey("t", modifierFlags: .command)
+        try #require(command.waitForExistence(timeout: 4))
+        app.typeKey(.return, modifierFlags: [])
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("tide")
+        try #require(field.value as? String == "tide")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start typing")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test(arguments: Appearance.allCases)
     func `Open a pin by click and by arrow keys with the sidebar hidden`(appearance: Appearance) async throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
         app.launchArguments.append("-uitest-start")
@@ -68,6 +104,13 @@ import XCTest
         back.click()
         try #require(app.textFields["startSearch"].waitForExistence(timeout: 5))
         #expect(maps.value as? String == "Open")
+        app.typeText("shore")
+        try #require(app.textFields["startSearch"].value as? String == "shore")
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.upArrow, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeText("tide")
+        try #require(app.textFields["startSearch"].value as? String == "tide")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 

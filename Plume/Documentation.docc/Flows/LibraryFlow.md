@@ -4,6 +4,8 @@ Plume keeps ordinary visits and bookmarks separate by space.
 
 ## Overview
 
+Optional <doc:SyncFlow> shares bookmarks without pictures. History and archives stay local.
+
 Ordinary Release windows remember completed top-level HTTPS loads. History keeps the host, path, visit time and title. It drops queries and fragments, so a link in history may reopen a different view. Paths and titles can still contain sensitive information. No page picture is taken for an automatic visit. A missing or unsafe title falls back to the host and port.
 
 Private and Debug windows have no automatic recorder. Built-in pages, initial restoration, waking a tab and changes within a document do not add visits. Opening an approved link in a new child tab counts as a visit. In Debug, manual bookmarks and sample visits use a separate collection that ends at quit. Visits currently have no automatic expiration.

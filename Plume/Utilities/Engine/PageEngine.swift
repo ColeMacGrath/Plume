@@ -419,7 +419,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     ///
     /// - Parameter url: The current committed destination.
     /// - Returns: Whether previews and icon lookups must be withheld.
-    static func signInAddress(_ url: URL) -> Bool {
+    nonisolated static func signInAddress(_ url: URL) -> Bool {
         guard let decoded = url.absoluteString.removingPercentEncoding else { return true }
         let lower = decoded.lowercased()
         return [
@@ -679,16 +679,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         preferences.allowsContentJavaScript = pendingScripts
         pendingAutoplay = nil
         status.autoplayUnavailable = false
-        if !status.previewOnly, status.finishAuthentication == nil,
-            let site = status.scripts?.autoplaySite(action.request.url)
-        {
-            switch PrivateWebKit.live.allowAutoplay(on: preferences) {
-            case .applied: pendingAutoplay = site
-            case .unavailable: status.autoplayUnavailable = true
-            case .restorationFailed:
-                status.failed = true
-                return (.cancel, preferences)
-            }
+        let exception =
+            status.previewOnly || status.finishAuthentication != nil
+            ? nil : status.scripts?.autoplaySite(action.request.url)
+        switch PrivateWebKit.live.setAutoplay(exception != nil, on: preferences) {
+        case .applied: pendingAutoplay = exception
+        case .unavailable: status.autoplayUnavailable = exception != nil
+        case .restorationFailed:
+            status.failed = true
+            return (.cancel, preferences)
         }
         pageColors?.select(action.request.url.flatMap(WebAddress.init))
         pendingProtection = protection(for: action.request.url)
@@ -856,7 +855,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     private func protection(for url: URL?) -> DocumentProtection {
         guard let url, let address = WebAddress(url), let store = storage else { return DocumentProtection() }
-        return store.protection.rules(DeviceRequest.authority(address))
+        return store.protection.document(address, isolated: status.previewOnly || status.finishAuthentication != nil)
     }
 
     /// Checks the final address against the policy sent to WebKit for this load.

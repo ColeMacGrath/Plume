@@ -4,6 +4,8 @@ Each space keeps its website data separate.
 
 ## Overview
 
+Optional <doc:SyncFlow> shares display metadata. Local website identities and permission grants stay on each Mac.
+
 Use Settings → Spaces to edit the directory. Switch spaces from the sidebar. Both use the same directory and deletion checks.
 
 Saved HTTP exceptions belong to this Mac and space. A rename or script rule change keeps the current list. Backups never authorize a cleartext visit. Earlier plaintext profiles predate exceptions. Migration stops if one claims to have an exception. See <doc:Security>.

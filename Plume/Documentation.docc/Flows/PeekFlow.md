@@ -12,7 +12,7 @@ The header starts with the requested host. After navigation commits, it follows 
 
 ### Links from other apps
 
-Incoming links first pass through <doc:LinkRulesFlow>. ``MiniLinks`` holds up to sixteen checked incoming addresses. Only the first opens a document. The mini window offers Open in space to start an ordinary tab in the chosen space. The close button in the page header discards one entry. Closing the window discards the entire queue. Closing the source window removes its requests. There are no addresses in scene identifiers.
+Incoming links first pass through <doc:LinkRulesFlow>. Unmatched web links open in an ordinary tab using the receiving space’s website data. The temporary mini window remains an offline Debug preview. Shift-click still opens the isolated card.
 
 ### Privacy
 

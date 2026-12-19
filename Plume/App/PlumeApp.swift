@@ -104,6 +104,7 @@ struct PlumeApp: App {
         Settings {
             SettingsView(model: preferences) {
                 DefaultBrowser()
+                SyncView(model: launch.sync)
             } detail: { pane in
                 ready { sessions in
                     settingsDetail(pane, sessions: sessions)
@@ -113,15 +114,17 @@ struct PlumeApp: App {
         }
         .windowResizability(.contentSize)
 
-        Window("Mini window", id: "mini") {
-            ready { sessions in
-                MiniWindow(queue: sessions.mini, directory: sessions.directory)
+        #if DEBUG
+            Window("Mini window", id: "mini") {
+                ready { sessions in
+                    MiniWindow(queue: sessions.mini, directory: sessions.directory)
+                }
             }
-        }
-        .defaultLaunchBehavior(.suppressed)
-        .restorationBehavior(.disabled)
-        .windowResizability(.contentMinSize)
-        .defaultSize(width: Theme.commandWidth, height: Theme.commandWidth)
+            .defaultLaunchBehavior(.suppressed)
+            .restorationBehavior(.disabled)
+            .windowResizability(.contentMinSize)
+            .defaultSize(width: Theme.commandWidth, height: Theme.commandWidth)
+        #endif
 
         Window("Downloads", id: "downloads") {
             ready { sessions in

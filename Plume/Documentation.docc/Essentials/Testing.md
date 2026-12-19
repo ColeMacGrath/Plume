@@ -191,3 +191,7 @@ Try a legacy plaintext location grant, a changed tag and a grant from a differen
 ### Speed comparisons
 
 The launch metric under automation includes runner overhead. Record that series separately in Xcode. The library workload saves seven samples for an encrypted search. The page workload loads thirty simulated documents, checks an excluded form, and keeps one destination asleep during five searches. Both record raw intervals and spread without page text. The provisional thresholds catch gross regressions. Establish comparative baselines only from repeatable runs on the same machine. Follow <doc:Performance> for Release timing and paired battery runs.
+
+### Optional iCloud sync
+
+Use the fake private record for offline additions, deletions, conflicting edits, changed accounts, invalid addresses and size checks. Exercise the Settings switch and accessibility audit in both appearances. The two-Mac check in <doc:SyncFlow> is separate.

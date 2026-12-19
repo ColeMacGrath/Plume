@@ -4,6 +4,16 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Type directly into the start page as soon as it appears, including when you return from the command bar.
+
+- Leave extra tracking protection on by default and let you turn it off for a site from the lock when forms fail.
+
+- Keep the original address and local name of each pin when you browse away, close it or relaunch Plume. Only the destination syncs. Other Macs show the original site name.
+- Ask WebKit to deny autoplay on every navigation without a site exception.
+- Recognize Next after a Google verification code without reading the code.
+
+- Add optional iCloud sync in General for spaces, saved pins, bookmarks and space link rules.
+
 - Open links in the background with Command-click or Open Link in New Tab.
 - Start with only closed pins after quitting. Keep the page free of idle pop-up controls.
 - Allow autoplay per site from the lock and review exceptions in Privacy.
@@ -92,7 +102,7 @@ What changed for the person using Plume, newest first.
 
 - Hold Control and tap Tab to switch by recency. Choose Page text in Command-T to search loaded tabs locally.
 
-- Shift-click a secure link to preview it. Links from other apps open in a temporary mini window with a choice of space.
+- Shift-click a secure link to preview it. Links from other apps open in full tabs unless a link rule selects another destination.
 
 - Drop a tab on the current page to read two sites side by side. Control-Command-1 switches sides. Control-Command-2 changes the layout.
 

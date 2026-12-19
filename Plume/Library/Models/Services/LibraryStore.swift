@@ -122,6 +122,7 @@ extension LocalStorage: LibraryStore {
         values.append(contentsOf: entries)
         try insert(values, into: collection, space: space, after: position, context: context)
         try context.save()
+        if collection == .bookmarks { syncChanged?() }
     }
 
     /// Packs validated records into a pending write without committing.
@@ -243,6 +244,7 @@ extension LocalStorage: LibraryStore {
                 try insert(records, into: collection, space: space, after: position - 1, context: context)
             }
             try context.save()
+            if collection == .bookmarks { syncChanged?() }
             return
         }
         throw Failure.invalid

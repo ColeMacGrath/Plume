@@ -22,7 +22,8 @@ struct OverviewCard: View {
         let site = tab.address?.authority
         let label =
             badge == nil
-            ? String(localized: "Private tab \(index + 1)") : (badge?.title ?? site ?? String(localized: "Start page"))
+            ? String(localized: "Private tab \(index + 1)")
+            : (tab.pinCaption ?? badge?.title ?? site ?? String(localized: "Start page"))
         let shape = RoundedRectangle(cornerRadius: Theme.group * progress)
         Button(action: choose) {
             ZStack(alignment: .bottomLeading) {
@@ -36,7 +37,7 @@ struct OverviewCard: View {
                 } else {
                     VStack(spacing: Theme.gap) {
                         if let badge {
-                            TabIcon(badge: badge, site: site).scaleEffect(1.6)
+                            TabIcon(badge: badge, site: site, pinTitle: tab.pinCaption).scaleEffect(1.6)
                             if let site {
                                 Text(verbatim: site).font(.caption).lineLimit(1).truncationMode(.middle)
                                     .foregroundStyle(theme.muted).padding(.top, Theme.inset)

@@ -9,6 +9,12 @@ actor LocalStorage {
     var verifiedCipher: StorageCipher?
     /// The profile to register only after the storage key is verified.
     let initialOwner: UUID?
+    /// Receives only a change signal from an ordinary store after opt-in.
+    var syncChanged: (@Sendable () -> Void)?
+
+    /// Installs a change handler without exposing library or tab contents.
+    func observeChanges(_ changed: @escaping @Sendable () -> Void) { syncChanged = changed }
+
     private var container: ModelContainer?
     private let open: @Sendable () throws -> ModelContainer
     /// Checks that a data owner exists in the current database.

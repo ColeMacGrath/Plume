@@ -21,6 +21,7 @@ Read ``Plume`` in this order: <doc:Choices>, <doc:Architecture>, <doc:FolderStru
 - <doc:DownloadsFlow>
 - <doc:LibraryFlow>
 - <doc:SettingsFlow>
+- <doc:SyncFlow>
 - <doc:ExtensionsFlow>
 - <doc:LinkRulesFlow>
 - <doc:SiteNotificationsFlow>

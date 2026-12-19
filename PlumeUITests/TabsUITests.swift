@@ -247,8 +247,10 @@ import XCUIAutomation
         let pin = app.buttons["shelf-1"]
         try #require(pin.waitForExistence(timeout: 8))
         #expect(pin.value as? String == "Closed")
+        #expect(pin.label == "Winter in the tide pools")
         let row = app.buttons["tab-1"]
         try #require(row.waitForExistence(timeout: 5))
+        #expect(row.label.contains("Winter in the tide pools"))
         row.hover()
         #expect(!app.buttons["close-tab-1"].exists)
         #expect(!app.webViews.firstMatch.exists)

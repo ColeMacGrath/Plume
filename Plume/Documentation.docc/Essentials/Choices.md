@@ -23,7 +23,7 @@ What the owner decided, what is only suggested, and what is still open.
 - Commits carry the name ColeMacGrath. The license is MIT.
 - The bundle identifier is `com.moisesCordova.Plume`. The Debug build is a separate app, Plume Debug, with `.debug` at the end, so tests never
   touch real browsing.
-- A free personal team signs the app, never a work team. Its identifier stays in `Local.xcconfig`.
+- An individual team signs the app, never a work team. Its identifier stays in `Local.xcconfig`.
 - No telemetry. Power efficient. A launch fast enough that the Dock icon barely bounces.
 
 **The window (the "Smoke" look)**
@@ -47,11 +47,11 @@ What the owner decided, what is only suggested, and what is still open.
 
 **Features**
 - Tabs: spaces, pinned tabs, auto-archive, split view, recent tab switcher, nested tabs, search inside open tabs.
-- Getting around: Peek, mini window, link rules, custom shortcuts, two-finger back, pinch to see all tabs, page zoom.
+- Getting around: Peek, full tabs for incoming links, link rules, custom shortcuts, two-finger back, pinch to see all tabs, page zoom.
 - Reading and media: floating video, dark mode for any site.
 - Page tools: full-page screenshot, the Mac's share menu, downloads window. PDFs download and open in the Mac's own app.
 - Feel: colors that follow the page, a theme for each space, full page mode, trackpad haptics.
-- iCloud sync.
+- Optional <doc:SyncFlow> in the provisioned Release build.
 - Reuse of the Safari extensions already on the Mac (uBlock Origin Lite and SponsorBlock at planning time).
 
 **Privacy**
@@ -69,12 +69,6 @@ What the owner decided, what is only suggested, and what is still open.
 - In the first seconds after launch, before uBlock's lists work, Plume's own small block list protects pages, instead of making the first page wait.
 - The list of flows in <doc:FolderStructure>: which features get their own folder, and their names.
 - Web view choice: `WKWebView` instead of SwiftUI's newer `WebView`. See <doc:Architecture>.
-
-### Open: the owner decides
-
-| Question | Needed by step |
-|---|---|
-| Will there be a paid Apple developer membership? The team chosen in 0.1 is free, and iCloud sync needs a paid one. | 7.1 |
 
 ### Dropped
 

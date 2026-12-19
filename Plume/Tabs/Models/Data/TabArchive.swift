@@ -25,6 +25,7 @@ nonisolated struct SavedTabs: Codable {
         let id: UUID
         let address: String?
         let pinned: Bool
+        let pinTitle: String?
         let icon: Data?
         let keepAwake: Bool
         let closed: Bool
@@ -44,16 +45,20 @@ nonisolated struct SavedTabs: Codable {
     ///
     /// - Parameters:
     ///   - session: A regular window.
-    ///   - includingIcons: True only for local encrypted storage. Exports omit decorative images.
+    ///   - includingIcons: True only for local encrypted storage. Exports omit pin titles and images.
     init(_ session: TabSession, includingIcons: Bool = false) {
         selection = session.selection
         var remaining = includingIcons ? 512 * 1024 : 0
         entries = session.tabs.map {
-            let icon = Self.picture($0.pinIcon, pinned: $0.pinned, address: $0.address, remaining: &remaining)
+            let icon = Self.picture($0.pinIcon, pinned: $0.pinned, address: $0.savedAddress, remaining: &remaining)
             return Entry(
                 id: $0.id,
-                address: $0.address?.url.scheme?.lowercased() == "http" ? nil : $0.address?.url.absoluteString,
-                pinned: $0.pinned, icon: icon,
+                address: $0.savedAddress?.url.scheme?.lowercased() == "http"
+                    ? nil : $0.savedAddress?.url.absoluteString,
+                pinned: $0.pinned,
+                pinTitle: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https"
+                    ? Tab.cleanPinTitle($0.pinTitle) : nil,
+                icon: icon,
                 keepAwake: $0.keepAwake, closed: $0.state == .closed, inactiveSince: $0.inactiveSince)
         }
     }
@@ -93,6 +98,7 @@ nonisolated struct SavedTabs: Codable {
             tabs.append(
                 Tab(
                     id: entry.id, address: address, pinned: entry.pinned,
+                    pinTitle: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.pinTitle) : nil,
                     pinIcon: picture(entry.icon, pinned: entry.pinned, address: address, remaining: &remaining),
                     keepAwake: entry.keepAwake, state: state,
                     inactiveSince: entry.inactiveSince))

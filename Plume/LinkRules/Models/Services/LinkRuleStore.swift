@@ -33,5 +33,6 @@ extension LocalStorage {
         let data = try JSONEncoder().encode(rules)
         guard data.count <= 131072 else { throw Failure.invalid }
         UserDefaults.standard.set(try cipher().seal(data, for: Self.linkKey), forKey: Self.linkKey)
+        syncChanged?()
     }
 }

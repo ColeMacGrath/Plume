@@ -6,6 +6,89 @@ import Testing
 
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
+    @Test func pinHomeSurvivesNavigation() async throws {
+        let store = FakeTabStore()
+        let window = UUID()
+        var loads: [WebAddress?] = []
+        let tabs = TabsModel(store: store, usesStartPage: true) { restoration in
+            loads.append(restoration.address)
+            return FakeTabPage()
+        }
+        await tabs.restore(window)
+        defer { tabs.shutdown() }
+        let home = try #require(AddressInput.destination("garden.example/saved"))
+        let next = try #require(AddressInput.destination("garden.example/other"))
+        let away = try #require(AddressInput.destination("store.example/cart"))
+        try #require(tabs.visitFromStart(home))
+        let id = try #require(tabs.selected?.id)
+        tabs.current?.navigation.location = .web(home, secure: true)
+        tabs.decoration(for: id).rename("My garden")
+        tabs.togglePin()
+        #expect(tabs.selected?.pinTitle == "My garden")
+        tabs.decoration(for: id).rename("New live title")
+        #expect(tabs.selected?.pinTitle == "My garden")
+        tabs.current?.navigation.location = .web(next, secure: true)
+        tabs.current?.navigation.location = .web(away, secure: true)
+        tabs.decoration(for: id).rename("Cart")
+        try #require(tabs.selected?.address == away)
+        await tabs.flush()
+        let saved = try #require(try await store.load(window)?.tabs.first)
+        #expect(saved.address == home)
+        #expect(saved.pinTitle == "My garden")
+        let exported = try JSONEncoder().encode(SavedTabs(tabs.session))
+        #expect(try SavedTabs.restore(exported).tabs.first?.pinTitle == nil)
+        let pin = Tab(id: id, address: home, pinned: true, state: .closed)
+        try tabs.applyPins(managed: [id], incoming: [pin])
+        #expect(tabs.selected?.address == away)
+        tabs.close(id)
+        #expect(tabs.decoration(for: id).title == nil)
+        #expect(tabs.session.tabs.first?.address == home)
+        #expect(tabs.session.tabs.first?.pinTitle == "My garden")
+        tabs.select(id)
+        #expect(tabs.selected?.pinTitle == "My garden")
+        #expect(loads == [home, home])
+        tabs.current?.navigation.location = .web(next, secure: true)
+        tabs.togglePin()
+        #expect(tabs.selected?.pinTitle == nil)
+        tabs.decoration(for: id).rename("Another garden")
+        tabs.togglePin()
+        tabs.current?.navigation.location = .web(away, secure: true)
+        #expect(tabs.retainPinsOnClose())
+        #expect(tabs.session.tabs.first?.address == next)
+        #expect(tabs.session.tabs.first?.pinTitle == "Another garden")
+    }
+
+    @Test func receivedPinKeepsItsOriginalSiteName() async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let home = try #require(AddressInput.destination("birds.example/nest"))
+        let other = try #require(AddressInput.destination("store.example/cart"))
+        let pin = Tab(address: home, pinned: true, state: .closed)
+        try tabs.applyPins(managed: [], incoming: [pin])
+        #expect(tabs.session.tabs.first?.pinCaption == "Birds")
+        tabs.select(pin.id)
+        tabs.current?.navigation.location = .web(other, secure: true)
+        tabs.decoration(for: pin.id).rename("Cart")
+        try #require(tabs.selected?.address == other)
+        #expect(tabs.selected?.pinCaption == "Birds")
+        tabs.close(pin.id)
+        #expect(tabs.session.tabs.first?.address == home)
+        #expect(tabs.session.tabs.first?.pinCaption == "Birds")
+    }
+
+    @Test func pinCaptionBoundaries() throws {
+        let text = String(repeating: "a", count: 100)
+        #expect(Tab.cleanPinTitle(text) == String(text.prefix(64)))
+        #expect(Tab.cleanPinTitle("  Birds\n\u{202E}  ") == "Birds")
+        #expect(Tab.cleanPinTitle("\n ") == nil)
+        let home = try #require(AddressInput.destination("garden.example/"))
+        let tab = Tab(address: home, pinTitle: "Ordinary")
+        let ordinary = TabSession(tabs: [tab], selection: tab.id)
+        let bytes = try JSONEncoder().encode(SavedTabs(ordinary, includingIcons: true))
+        #expect(try SavedTabs.restore(bytes).tabs.first?.pinTitle == nil)
+    }
+
     @Test(arguments: [false, true])
     func `Temporary card requests reject private, edited and replaced documents`(privateWindow: Bool) async throws {
         let store = privateWindow ? nil : FakeTabStore()

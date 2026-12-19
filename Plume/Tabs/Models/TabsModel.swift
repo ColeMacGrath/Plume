@@ -744,9 +744,13 @@ import Observation
             }
             guard self.session.tabs[index].address != address else { return }
             let prior = self.session.tabs[index].address
+            if self.session.tabs[index].pinned {
+                let home = self.session.tabs[index].savedAddress
+                self.session.tabs[index].pinHome = home == address ? nil : home
+            }
             if prior?.authority != address?.authority || prior?.url.scheme != address?.url.scheme {
                 self.iconWrites.removeValue(forKey: id)?.cancel()
-                self.session.tabs[index].pinIcon = nil
+                if !self.session.tabs[index].pinned { self.session.tabs[index].pinIcon = nil }
             }
             self.session.tabs[index].address = address
             if id != self.session.selection { self.schedule(id) }
@@ -780,7 +784,7 @@ import Observation
 
     private func rememberIcon(_ image: CGImage, for id: UUID) {
         guard store != nil, let tab = session.tabs.first(where: { $0.id == id }), tab.pinned,
-            let address = tab.address, address.url.scheme == "https"
+            let address = tab.address, address.url.scheme == "https", address == tab.savedAddress
         else { return }
         iconWrites[id]?.cancel()
         iconWrites[id] = Task { [weak self] in
@@ -789,7 +793,7 @@ import Observation
             iconWrites[id] = nil
             guard let bytes, labels[id]?.reusableIcon === image,
                 let index = session.tabs.firstIndex(where: { $0.id == id && $0.pinned }),
-                session.tabs[index].address?.authority == address.authority,
+                session.tabs[index].savedAddress == address, session.tabs[index].address == address,
                 session.tabs[index].address?.url.scheme == "https", session.tabs[index].pinIcon != bytes
             else { return }
             session.tabs[index].pinIcon = bytes
@@ -805,6 +809,7 @@ import Observation
         if tab.state == .closed {
             remove(id)
             if session.tabs.isEmpty { add() } else { save() }
+            pinsChanged?()
         } else {
             move(id, before: nil, pinned: !tab.pinned)
         }
@@ -825,9 +830,13 @@ import Observation
         else { return false }
         var rows = session.tabs
         var tab = rows.remove(at: source)
+        let affectsPins = pinned || tab.pinned
         let newlyPinned = pinned && !tab.pinned
         tab.pinned = pinned
-        if !pinned { tab.pinIcon = nil }
+        if newlyPinned, let site = tab.address?.authority {
+            tab.pinTitle = Tab.cleanPinTitle(PageDecoration.caption(title: labels[id]?.title, site: site))
+        }
+        if !pinned { tab.pinIcon = nil; tab.pinHome = nil; tab.pinTitle = nil }
         tab.parent = nil
         let offset: Int
         if let target {
@@ -842,6 +851,7 @@ import Observation
         if !pinned { iconWrites.removeValue(forKey: id)?.cancel() }
         if newlyPinned, let image = labels[id]?.reusableIcon { rememberIcon(image, for: id) }
         save()
+        if affectsPins { pinsChanged?() }
         return true
     }
 
@@ -920,6 +930,12 @@ import Observation
         pages[id]?.navigation.onLocation = nil
         pages.removeValue(forKey: id)?.close()
         if tab.pinned {
+            if let home = tab.pinHome {
+                session.tabs[index].address = home
+                session.tabs[index].pinHome = nil
+                labels[id]?.clear()
+                if let data = tab.pinIcon { decoration(for: id).display(data.base64EncodedString()) }
+            }
             session.tabs[index].state = .closed
         } else {
             remove(id)
@@ -1189,6 +1205,56 @@ import Observation
         }
     }
 
+    /// Signals a deliberate pin edit to the ordinary window registry.
+    @ObservationIgnored var pinsChanged: (() -> Void)?
+
+    /// Installs closed pins without replacing, waking or navigating a live page.
+    ///
+    /// - Parameters:
+    ///   - managed: Existing pin identities eligible for synchronization.
+    ///   - incoming: The validated replacement in sidebar order.
+    /// - Throws: A conflicting change, private window or size error.
+    func applyPins(managed: Set<UUID>, incoming: [Tab]) throws {
+        guard ready, !isPrivate, !unreadable, !storageFailed, !draggingRow,
+            incoming.allSatisfy({ $0.pinned && $0.state == .closed && $0.address?.url.scheme == "https" })
+        else { throw LocalStorage.Failure.invalid }
+        let existing = session.tabs.filter { managed.contains($0.id) }
+        let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+        let requested = Set(incoming.map(\.id))
+        guard requested.count == incoming.count, existing.allSatisfy(\.pinned) else {
+            throw LocalStorage.Failure.invalid
+        }
+        var rest = session.tabs.filter { !managed.contains($0.id) }
+        guard !rest.contains(where: { requested.contains($0.id) }) else { throw LocalStorage.Failure.invalid }
+        var pins: [Tab] = []
+        for pin in incoming {
+            if let tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
+                guard tab.savedAddress == pin.address else { throw LocalStorage.Failure.invalid }
+                pins.append(tab)
+            } else {
+                pins.append(pin)
+            }
+        }
+        for var tab in existing where !requested.contains(tab.id) && tab.state != .closed {
+            tab.pinned = false
+            tab.pinHome = nil
+            tab.pinTitle = nil
+            tab.pinIcon = nil
+            rest.append(tab)
+        }
+        guard pins.count + rest.count <= 1000 else { throw LocalStorage.Failure.invalid }
+        let replacements = Dictionary(uniqueKeysWithValues: pins.map { ($0.id, $0) })
+        for tab in existing where tab.state == .closed && tab.address != replacements[tab.id]?.address {
+            labels.removeValue(forKey: tab.id)?.clear()
+            iconWrites.removeValue(forKey: tab.id)?.cancel()
+        }
+        let ordered = pins + rest
+        if session.tabs != ordered {
+            session.tabs = ordered
+            save()
+        }
+    }
+
     /// Saves only the closed HTTPS pins from an ordinary window.
     ///
     /// - Returns: Whether the window has a pin snapshot to publish after a successful write.
@@ -1203,10 +1269,12 @@ import Observation
 
     private func closedPins() -> [Tab] {
         session.tabs.compactMap { tab -> Tab? in
-            guard tab.pinned, tab.settings == nil, let address = tab.address,
+            guard tab.pinned, tab.settings == nil, let address = tab.savedAddress,
                 address.url.scheme == "https"
             else { return nil }
-            return Tab(id: tab.id, address: address, pinned: true, pinIcon: tab.pinIcon, state: .closed)
+            return Tab(
+                id: tab.id, address: address, pinned: true, pinTitle: tab.pinTitle, pinIcon: tab.pinIcon, state: .closed
+            )
         }
     }
 

@@ -59,12 +59,13 @@ struct SettingsView<Browser: View, Detail: View>: View {
             browser()
             Section {
                 #if DEBUG
-                    LabeledContent("Google suggestions", value: String(localized: "Available in Release"))
+                    LabeledContent("Google suggestions") { Text("Available in Release").foregroundStyle(theme.muted) }
                 #else
                     Toggle("Google suggestions", isOn: $suggestions).toggleStyle(.switch)
                 #endif
             } footer: {
-                Text("Sends search phrases of two or more words to Google while you type.")
+                Text("Sends search phrases of two or more words to Google while you type.").font(.callout)
+                    .foregroundStyle(theme.ink)
             }
             Section {
                 let choices = Picker("Archive sleeping tabs after", selection: $archiveDays) {
@@ -73,7 +74,8 @@ struct SettingsView<Browser: View, Detail: View>: View {
                 }
                 choices.accessibilityRepresentation { choices.pickerStyle(.radioGroup) }
             } footer: {
-                Text("Applies to all ordinary spaces. Restore tabs from Library → Archived tabs.")
+                Text("Applies to all ordinary spaces. Restore tabs from Library → Archived tabs.").font(.callout)
+                    .foregroundStyle(theme.ink)
             }
         }
         .formStyle(.grouped)

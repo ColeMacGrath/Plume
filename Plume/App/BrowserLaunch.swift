@@ -13,6 +13,9 @@ import Observation
         case unavailable
     }
 
+    /// An offline control until ordinary storage and a signed Release service are ready.
+    private(set) var sync = SyncModel()
+
     /// The shared registry once the initial profile is safe to use.
     private(set) var sessions: WindowSessions?
     #if !DEBUG
@@ -24,6 +27,9 @@ import Observation
         super.init()
         #if DEBUG
             sessions = WindowSessions()
+            if CommandLine.arguments.contains("-uitest-sync") {
+                sync = SyncModel(run: {})
+            }
         #else
             if UserDefaults.standard.string(forKey: "initialWebsiteProfile") != nil,
                 UserDefaults.standard.stringArray(forKey: "regularWindowIDs") != nil
@@ -34,16 +40,38 @@ import Observation
     }
 
     #if !DEBUG
+        private func start(_ registry: WindowSessions) {
+            authentication.register(registry)
+            #if PLUME_CLOUD
+                guard let database = registry.store as? LocalStorage else { return }
+                let service = CloudService()
+                let model = SyncModel(defaults: .standard) { [weak registry] in
+                    guard let registry else { throw SyncIssue.busy }
+                    try await registry.directory.synchronize(using: service)
+                }
+                sync = model
+                registry.pinUpdate = { [weak model] in model?.changed() }
+                Task {
+                    await database.observeChanges {
+                        Task { @MainActor in model.changed() }
+                    }
+                    model.changed()
+                }
+            #endif
+        }
+
+        func applicationDidBecomeActive(_ notification: Notification) { sync.changed() }
+
         func applicationDidFinishLaunching(_ notification: Notification) {
             if let sessions {
-                authentication.register(sessions)
+                start(sessions)
                 return
             }
             Task {
                 let registration = await Self.recover { _ = try await BackupCommand.recover(database: LocalStorage()) }
                 let registry = WindowSessions(registration: registration)
                 sessions = registry
-                authentication.register(registry)
+                start(registry)
             }
         }
 

@@ -17,6 +17,35 @@ import XCUIAutomation
         try #require(item.isHittable)
     }
 
+    @Test(arguments: Appearance.allCases)
+    func extraTracking(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-scripts", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        app.typeKey("j", modifierFlags: [.command, .option])
+        let extra = app.descendants(matching: .any)["extra-tracking"].firstMatch
+        let fingerprint = app.descendants(matching: .any)["fingerprinting"].firstMatch
+        try reveal(extra, in: app)
+        #expect(extra.value as? Int == 1)
+        extra.click()
+        #expect(extra.value as? Int == 0)
+        #expect(fingerprint.value as? Int == 1)
+        try #require(
+            app.staticTexts["Reload to apply changes. These choices last for this session."].waitForExistence(
+                timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.popovers.firstMatch.waitForNonExistence(timeout: 3))
+        app.buttons["siteInfo"].click()
+        try reveal(extra, in: app)
+        #expect(extra.value as? Int == 0)
+        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Tracking choice \(appearance)")
+        extra.click()
+        #expect(extra.value as? Int == 1)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
     @Test func sitePlayback() throws {
         let app = XCUIApplication.freshPlume()
         app.launchArguments += ["-uitest-permission", "YES"]

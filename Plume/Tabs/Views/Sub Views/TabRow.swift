@@ -38,7 +38,7 @@ struct TabRow: View {
         let watching = model.watching(tab.id)
         let fallback = model.usesStartPage ? String(localized: "Start page") : String(localized: "Offline article")
         let caption =
-            tab.address.map { PageDecoration.caption(title: badge.title, site: $0.authority) }
+            tab.pinCaption ?? tab.address.map { PageDecoration.caption(title: badge.title, site: $0.authority) }
             ?? badge.title ?? fallback
         let name = name(for: tab.state, caption: caption)
         let left = model.leftSide(of: tab.id)
@@ -52,7 +52,7 @@ struct TabRow: View {
                             .frame(width: Theme.icon, height: Theme.icon)
                             .accessibilityHidden(true)
                     } else {
-                        TabIcon(badge: badge, site: tab.address?.authority)
+                        TabIcon(badge: badge, site: tab.address?.authority, pinTitle: tab.pinCaption)
                             .grayscale(closed ? 1 : 0)
                             .opacity(closed ? theme.inactiveOpacity : 1)
                     }

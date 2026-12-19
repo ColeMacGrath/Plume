@@ -5,6 +5,29 @@ import Testing
 
 /// Checks outside link handling without registering a scheme or using a real account.
 @MainActor struct ExternalLinksTests {
+    @Test func receivingTab() async throws {
+        let first = try #require(AddressInput.destination("birds.example/nest"))
+        let link = try #require(AddressInput.destination("garden.example/field"))
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        let temporary = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown(); temporary.shutdown() }
+        #expect(!ExternalLinks.openTab(link, in: tabs))
+        await temporary.restore(UUID())
+        #expect(!ExternalLinks.openTab(link, in: temporary))
+        await tabs.restore(UUID())
+        try #require(ExternalLinks.openTab(first, in: tabs))
+        #expect(tabs.session.tabs.count == 1)
+        tabs.current?.navigation.location = .web(first, secure: true)
+        let previous = try #require(tabs.selected?.id)
+        #expect(ExternalLinks.openTab(link, in: tabs))
+        #expect(tabs.selected?.id != previous)
+        #expect(tabs.session.tabs.first?.address == first)
+        #expect(tabs.current?.navigation.recordInitialVisit == true)
+        let plain = try #require(URL(string: "http://garden.example").flatMap(WebAddress.init))
+        #expect(!ExternalLinks.openTab(plain, in: tabs))
+        #expect(tabs.session.tabs.count == 2)
+    }
+
     @Test func localHTMLScope() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString, directoryHint: .isDirectory)

@@ -47,7 +47,10 @@ extension LocalStorage {
             context.delete(row)
         }
         try Task.checkCancellation()
-        if context.hasChanges { try context.save() }
+        if context.hasChanges {
+            try context.save()
+            syncChanged?()
+        }
     }
 
     /// Replaces only one space’s locally authorized HTTP destinations.

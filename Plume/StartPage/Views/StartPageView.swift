@@ -24,6 +24,7 @@ struct StartPageView: View {
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.appearsActive) private var active
+    @Environment(\.isEnabled) private var enabled
     @State private var draft = ""
     @State private var rejected = false
     @FocusState private var focus: StartFocus?
@@ -109,6 +110,9 @@ struct StartPageView: View {
             }
         }
         .coordinateSpace(.named(Self.coordinateSpace))
-        .onChange(of: focusRequest, initial: true) { focus = .search }
+        .defaultFocus($focus, .search)
+        .onChange(of: enabled ? focusRequest : nil, initial: true) {
+            focus = enabled ? .search : nil
+        }
     }
 }

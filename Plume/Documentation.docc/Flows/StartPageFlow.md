@@ -4,7 +4,7 @@ A new tab shows the current space, local date, search field and pinned sites.
 
 ## Overview
 
-Press Command-T, then Return in the empty command bar for a fresh tab. Type an address or search, then press Return. Command-L or the sidebar's search button focuses the same field. Plume sends nothing as you type. Escape clears the draft. An invalid address stays in the field for correction.
+Press Command-T, then Return in the empty command bar for a fresh tab. The search field takes keyboard focus as soon as the start page appears, including after closing the last page or dismissing the command bar. Type an address or search, then press Return. Command-L or the sidebar's search button focuses the same field. Plume sends nothing as you type. Escape clears the draft. An invalid address stays in the field for correction.
 
 The native search field has its own AppKit field editor. The named text field exposes the editable value. Its temporary editor does not appear as a second input in the window's accessibility hierarchy. The field editor owns text and selection while editing. Result updates leave the active editor alone. Marked text stays with the input method until composition ends.
 
@@ -28,7 +28,7 @@ The pin starts loading when selected. Click the moving sheet or press Escape to 
 
 ``StartPageView`` uses a local draft and listens for the system's day change. The window validates a submitted draft with ``AddressInput`` and opens a browser page only after submission or site selection. An explicit visit becomes eligible for ordinary history. A restored address follows the existing restoration rules in <doc:TabsFlow>.
 
-``ShelfPin`` carries a tab identity, a single line of up to 64 Unicode scalars, a bounded authority, a small raster and the open state. The shelf never loads an icon from the network. An ordinary Release pin can show a locally saved thumbnail even before its page opens. It shares the sidebar’s decoded image and page-name initial during the flight. When the title is missing or an address, the shelf derives a short name locally for simple sites, dropping www and the suffix. It keeps more detail for ambiguous hosts, addresses with ports and numeric hosts. VoiceOver can still read the authority. The shelf saves no titles. Private pins have no persistent images. Captions and icons are untrusted. Activation uses only the tab identity.
+``ShelfPin`` carries a tab identity, a single line of up to 64 Unicode scalars, a bounded authority, a small raster and the open state. The shelf never loads an icon from the network. An ordinary Release pin can show a locally saved thumbnail even before its page opens. It shares the sidebar’s decoded image and page-name initial during the flight. When the title is missing or an address, the shelf derives a short name locally for simple sites, dropping www and the suffix. It keeps more detail for ambiguous hosts, addresses with ports and numeric hosts. VoiceOver can still read the authority. New ordinary pins keep their original short names in the encrypted local tab record. A later page cannot rename the pin. Private pins keep names and images only in memory. Captions and icons are untrusted. Activation uses only the tab identity.
 
 See <doc:Look> for the window treatment and <doc:Performance> for launch measurements.
 

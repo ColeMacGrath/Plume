@@ -41,10 +41,13 @@ struct TabHover: View {
                     if anchor.midY >= 0 && anchor.midY <= area.size.height {
                         VStack(spacing: 0) {
                             HStack(spacing: Theme.inset) {
-                                TabIcon(badge: badge, site: site)
+                                TabIcon(badge: badge, site: site, pinTitle: tab.pinCaption)
                                 VStack(alignment: .leading, spacing: Theme.compact) {
-                                    Text(verbatim: PageDecoration.caption(title: badge.title, site: site))
-                                        .font(Theme.body.bold())
+                                    Text(
+                                        verbatim: tab.pinCaption
+                                            ?? PageDecoration.caption(title: badge.title, site: site)
+                                    )
+                                    .font(Theme.body.bold())
                                     Text(verbatim: site)
                                         .font(.caption)
                                         .foregroundStyle(theme.muted)

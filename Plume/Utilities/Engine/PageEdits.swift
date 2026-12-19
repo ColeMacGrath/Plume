@@ -48,8 +48,11 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
             (() => {
                 let edited = false;
                 let otherEdit = false;
+                let verificationEdit = false;
                 let advance = null;
                 const child = window !== window.top;
+                const challenge = () => !child && location.origin === 'https://accounts.google.com' &&
+                    /^[/](?:v[0-9]+[/])?signin[/](?:v[0-9]+[/])?challenge(?:[/]|$)/.test(location.pathname);
                 const signal = () => window.webkit.messageHandlers.\(channel).postMessage('edit');
                 const mark = event => {
                     if (!event.isTrusted || otherEdit) return;
@@ -61,6 +64,11 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                     if (!child && field instanceof HTMLInputElement &&
                         (field.type === 'password' || field.type === 'email' ||
                          field.matches('[autocomplete~="username" i],[autocomplete~="current-password" i]'))) return;
+                    if (!child && field instanceof HTMLInputElement &&
+                        field.matches('#totpPin,#idvPin,[autocomplete~="one-time-code" i]') && challenge()) {
+                        verificationEdit = true;
+                        return;
+                    }
                     otherEdit = true;
                     window.removeEventListener('input', mark, true);
                     window.removeEventListener('change', mark, true);
@@ -76,7 +84,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                     Object.defineProperty(globalThis, Symbol.for('Plume.edited'), {value: advancing => {
                         const clickedNext = advance !== null && performance.now() - advance <= 3000;
                         advance = null;
-                        return edited && !(advancing && !otherEdit && clickedNext &&
+                        return edited && !(advancing && !otherEdit && clickedNext && (!verificationEdit || challenge()) &&
                             document.visibilityState === 'visible' && document.hasFocus());
                     }});
                 }
@@ -87,6 +95,12 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                     clicked = performance.now();
                     advance = null;
                     if (child || !edited || otherEdit || !(event.target instanceof Element)) return;
+                    if (verificationEdit) {
+                        const next = event.target.closest('#totpNext,#idvPreregisteredPhoneNext,#idvPreregisteredEmailNext');
+                        if (challenge() && next && !next.matches(':disabled,[aria-disabled="true"]') &&
+                            !event.target.closest(':disabled,[aria-disabled="true"]')) advance = clicked;
+                        return;
+                    }
                     const button = event.target.closest('button,input[type="submit"]');
                     if (!button || button.disabled) return;
                     if ((button.type === 'submit' && button.form) ||
