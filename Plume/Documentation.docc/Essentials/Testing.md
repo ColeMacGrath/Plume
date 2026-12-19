@@ -193,4 +193,4 @@ The launch metric under automation includes runner overhead. Record that series 
 
 ### Optional iCloud sync
 
-Use the fake private record for offline additions, deletions, conflicting edits, changed accounts, invalid addresses and size checks. Exercise the Settings switch and accessibility audit in both appearances. The two-Mac check in <doc:SyncFlow> is separate.
+Use the fake private record for offline additions, deletions, conflicting edits, changed accounts, invalid addresses and size checks. Test nested failures against the requested record ID, missing zones, user resets, old checkpoints and independent environment consent. Exercise the Settings switch, upgrade choice, cancellation and accessibility audit in both appearances. The two-Mac check in <doc:SyncFlow> is separate.

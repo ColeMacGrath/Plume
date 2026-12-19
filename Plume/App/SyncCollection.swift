@@ -141,11 +141,15 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
     }
 
     /// Performs an optimistic comparison without replaying a failed write.
-    @MainActor static func exchange(local: SyncCollection, previous: SyncCheckpoint?, service: any SyncService)
-        async throws -> Self
-    {
+    ///
+    /// An older checkpoint can still bind the account even when the new database has no revision.
+    @MainActor static func exchange(
+        local: SyncCollection, previous: SyncCheckpoint?, service: any SyncService, boundAccount: String? = nil
+    ) async throws -> Self {
         let user = try await service.account()
-        guard !user.isEmpty, previous == nil || previous?.account == user else { throw SyncIssue.account }
+        guard !user.isEmpty, previous == nil || previous?.account == user,
+            boundAccount == nil || boundAccount == user
+        else { throw SyncIssue.account }
         try Task.checkCancellation()
         let data = try await service.fetch(first: previous == nil)
         let (next, bytes) = try await prepare(local: local, previous: previous, data: data, user: user)

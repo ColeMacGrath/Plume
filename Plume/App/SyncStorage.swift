@@ -1,16 +1,42 @@
 import Foundation
 import SwiftData
 
+/// Binds a previous account without comparing revisions from different databases.
+nonisolated struct SyncHistory {
+    /// Revision acknowledged in the selected environment, if any.
+    let previous: SyncCheckpoint?
+    /// The original account remains mandatory across the transition.
+    let account: String?
+    /// Whether to write a scoped baseline even if the server revision is unchanged.
+    let migrating: Bool
+
+    /// Selects an existing scoped checkpoint before considering an explicitly identified older one.
+    init(current: SyncCheckpoint?, legacy: SyncCheckpoint?, source: SyncEnvironment?, target: SyncEnvironment) throws {
+        guard current != nil || legacy == nil || source != nil else { throw SyncIssue.invalid }
+        previous = current ?? (source == target ? legacy : nil)
+        account = (current ?? legacy)?.account
+        migrating = current == nil && legacy != nil
+    }
+}
+
 extension LocalStorage {
-    private static var syncKey: String { "sync.baseline.v1" }
+    /// Loads this environment's history without altering the earlier encrypted copy.
+    func syncHistory(for environment: SyncEnvironment, source: SyncEnvironment?) throws -> SyncHistory {
+        let current = try checkpoint(for: environment.checkpointKey)
+        if current == nil && UserDefaults.standard.object(forKey: environment.dateKey) != nil {
+            throw SyncIssue.invalid
+        }
+        let legacy = try current == nil ? checkpoint(for: SyncEnvironment.legacyKey) : nil
+        return try SyncHistory(current: current, legacy: legacy, source: source, target: environment)
+    }
 
     /// Reads a sealed local checkpoint.
     ///
     /// Corrupt data never starts a fresh enrollment.
-    func checkpoint() throws -> SyncCheckpoint? {
-        guard let stored = UserDefaults.standard.object(forKey: Self.syncKey) else { return nil }
+    private func checkpoint(for key: String) throws -> SyncCheckpoint? {
+        guard let stored = UserDefaults.standard.object(forKey: key) else { return nil }
         guard let data = stored as? Data else { throw SyncIssue.invalid }
-        let plain = try cipher().open(data, for: Self.syncKey, limit: SyncCollection.limit)
+        let plain = try cipher().open(data, for: key, limit: SyncCollection.limit)
         let state = try JSONDecoder().decode(SyncCheckpoint.self, from: plain)
         guard state.revision > 0, !state.account.isEmpty else { throw SyncIssue.invalid }
         try state.collection.validate()
@@ -18,12 +44,13 @@ extension LocalStorage {
     }
 
     /// Saves the acknowledged baseline under this Mac's existing random storage key.
-    func acknowledge(_ state: SyncCheckpoint) throws {
+    func acknowledge(_ state: SyncCheckpoint, in environment: SyncEnvironment) throws {
+        let key = environment.checkpointKey
         let data = try JSONEncoder().encode(state)
         guard data.count <= SyncCollection.limit else { throw SyncIssue.full }
-        let bytes = try cipher().seal(data, for: Self.syncKey)
+        let bytes = try cipher().seal(data, for: key)
         try Task.checkCancellation()
-        UserDefaults.standard.set(bytes, forKey: Self.syncKey)
+        UserDefaults.standard.set(bytes, forKey: key)
     }
 
     private func bookmarkQuery(_ id: UUID) -> FetchDescriptor<LibraryBlock> {

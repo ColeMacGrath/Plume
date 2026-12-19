@@ -158,7 +158,9 @@ import Observation
     }
 
     /// Reconciles only ordinary profiles and leaves retiring spaces to the local owner.
-    func synchronize(using service: any SyncService) async throws {
+    func synchronize(using service: any SyncService, environment: SyncEnvironment, source: SyncEnvironment?)
+        async throws
+    {
         await load()
         guard let root, let database = root.store as? LocalStorage, loaded, !busy, retiring == nil else {
             throw SyncIssue.busy
@@ -177,7 +179,7 @@ import Observation
             }
             return true
         }
-        let previous = try await database.checkpoint()
+        let history = try await database.syncHistory(for: environment, source: source)
         let metadata = try await database.sharedItems(initial: initial)
         var local = SyncCollection(profiles: metadata, routes: routes)
         var layout = [UUID: [UUID: [SyncCollection.Pin]]]()
@@ -193,7 +195,8 @@ import Observation
             layout[id] = map
             local.profiles[index].pins = map.keys.sorted().flatMap { map[$0] ?? [] }
         }
-        let state = try await SyncCheckpoint.exchange(local: local, previous: previous, service: service)
+        let state = try await SyncCheckpoint.exchange(
+            local: local, previous: history.previous, service: service, boundAccount: history.account)
         guard try await service.account() == state.account else { throw SyncIssue.account }
         try Task.checkCancellation()
         guard !busy, retiring == nil, !links.busy, links.rows == original else { throw SyncIssue.busy }
@@ -226,7 +229,9 @@ import Observation
                 guard !links.failed, links.rows == localApps + routed else { throw SyncIssue.busy }
             }
         }
-        if previous?.revision != state.revision { try await database.acknowledge(state) }
+        if history.migrating || history.previous?.revision != state.revision {
+            try await database.acknowledge(state, in: environment)
+        }
     }
 
     /// Saves display changes together, after retiring a space explicitly selected for removal.

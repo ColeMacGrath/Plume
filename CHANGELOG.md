@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Keep iCloud test and production sync separate. When upgrading, confirm where you last synced before merging saved items. An interrupted sync no longer always says you are offline.
+
 - Type directly into the start page as soon as it appears, including when you return from the command bar.
 
 - Leave extra tracking protection on by default and let you turn it off for a site from the lock when forms fail.

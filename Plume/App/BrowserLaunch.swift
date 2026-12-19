@@ -28,7 +28,17 @@ import Observation
         #if DEBUG
             sessions = WindowSessions()
             if CommandLine.arguments.contains("-uitest-sync") {
-                sync = SyncModel(run: {})
+                if CommandLine.arguments.contains("-uitest-sync-legacy"),
+                    let fixture = UserDefaults(suiteName: "PlumeSyncFixture")
+                {
+                    fixture.removePersistentDomain(forName: "PlumeSyncFixture")
+                    fixture.set(Data([1]), forKey: SyncEnvironment.legacyKey)
+                    sync = SyncModel(defaults: fixture) { previous in
+                        guard previous == .development else { throw SyncIssue.invalid }
+                    }
+                } else {
+                    sync = SyncModel { _ in }
+                }
             }
         #else
             if UserDefaults.standard.string(forKey: "initialWebsiteProfile") != nil,
@@ -43,11 +53,13 @@ import Observation
         private func start(_ registry: WindowSessions) {
             authentication.register(registry)
             #if PLUME_CLOUD
-                guard let database = registry.store as? LocalStorage else { return }
+                guard let database = registry.store as? LocalStorage, let environment = SyncEnvironment.signed else {
+                    return
+                }
                 let service = CloudService()
-                let model = SyncModel(defaults: .standard) { [weak registry] in
+                let model = SyncModel(defaults: .standard, environment: environment) { [weak registry] previous in
                     guard let registry else { throw SyncIssue.busy }
-                    try await registry.directory.synchronize(using: service)
+                    try await registry.directory.synchronize(using: service, environment: environment, source: previous)
                 }
                 sync = model
                 registry.pinUpdate = { [weak model] in model?.changed() }

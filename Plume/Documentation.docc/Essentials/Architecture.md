@@ -212,4 +212,4 @@ The ordinary window keeps its original document and uses a temporary floating le
 
 ### Optional iCloud sync
 
-The app assembles <doc:SyncFlow> from ordinary registries. The storage actor reads only bookmark blocks and profile metadata. CloudKit access starts only after consent. Device identity and key distribution remain Apple services.
+The app assembles <doc:SyncFlow> from ordinary registries. The storage actor reads only bookmark blocks and profile metadata. CloudKit access starts only after consent for the signed database. Each database has its own success date and encrypted checkpoint. Device identity and key distribution remain Apple services.

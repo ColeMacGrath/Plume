@@ -814,6 +814,16 @@
         }
       }
     },
+    "Choose Development if you last synced in a test build. Plume will merge this Mac’s saved items with Production, starting a collection if needed. Choose Production to continue a previous sync there." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige Desarrollo si la última sincronización fue con una versión de prueba. Plume combinará lo guardado en esta Mac con Producción y creará una colección si hace falta. Elige Producción para continuar una sincronización anterior en ese entorno."
+          }
+        }
+      }
+    },
     "Choose a browser from the destination menu." : {
       "comment" : "On-demand browser discovery in Link rules.",
       "localizations" : {
@@ -1239,6 +1249,16 @@
         }
       }
     },
+    "Couldn’t sync. Try again in a moment." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo sincronizar. Inténtalo de nuevo en un momento."
+          }
+        }
+      }
+    },
     "Couldn’t sync. Try again when online." : {
       "localizations" : {
         "es" : {
@@ -1476,6 +1496,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Denegar o pulsar Esc cierra otras páginas con acceso de una sola vez. Las páginas afectadas también se cierran al restablecer o vencer el permiso. Guarda tus cambios primero."
+          }
+        }
+      }
+    },
+    "Development" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desarrollo"
           }
         }
       }
@@ -2603,6 +2633,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "También se eliminan las pestañas archivadas que coincidan."
+          }
+        }
+      }
+    },
+    "Production" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Producción"
+          }
+        }
+      }
+    },
+    "This build uses Development. Choose Production only if your last sync was there and you want to merge this Mac’s saved items into the test database." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión usa Desarrollo. Elige Producción solo si la última sincronización fue en ese entorno y quieres combinar lo guardado en esta Mac con la base de datos de prueba."
+          }
+        }
+      }
+    },
+    "Where did Plume last sync successfully?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Dónde se sincronizó Plume por última vez?"
           }
         }
       }

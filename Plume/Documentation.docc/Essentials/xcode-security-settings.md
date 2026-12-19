@@ -111,4 +111,4 @@ No new entitlement is needed for authenticated local records, title-count notifi
 
 ### Optional iCloud sync
 
-Only provisioned Release selects PlumeCloud.entitlements. Check the local team, app identifier, exact CloudKit container and service, and the development push entitlement that Xcode adds. Debug and Lab retain their original entitlements. Verify the archive without debugger access before use.
+Only provisioned Release selects PlumeCloud.entitlements. Check the local team, app identifier, exact CloudKit container and service, and the development push entitlement that Xcode adds. Debug and Lab retain their original entitlements. Verify the archive without debugger access before use. Check the exported app’s signed iCloud environment as well. Direct distribution uses Production. A development signature with CloudKit and development push may omit the environment.
