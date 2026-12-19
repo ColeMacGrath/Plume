@@ -11,7 +11,6 @@ struct TabRow: View {
     /// Original position used only during the removal transition.
     let offset: Int
 
-    private var pins: Int { model.pinCount }
     private var index: Int {
         let rows = model.session.tabs
         if rows.indices.contains(offset), rows[offset].id == original.id { return offset }
@@ -19,7 +18,8 @@ struct TabRow: View {
     }
 
     @Environment(\.plumeTheme) private var theme
-    @GestureState private var drag: CGFloat?
+    @GestureState private var dragging = false
+    @State private var hovering = false
 
     private var selected: Bool { original.id == model.session.selection }
     private func name(for state: Tab.State, caption: String) -> String {
@@ -35,40 +35,94 @@ struct TabRow: View {
         let rows = model.session.tabs
         let tab = rows.indices.contains(position) && rows[position].id == original.id ? rows[position] : original
         let closed = tab.state == .closed
-        let caption = badge.title ?? tab.address?.authority ?? String(localized: "Offline article")
+        let watching = model.watching(tab.id)
+        let fallback = model.usesStartPage ? String(localized: "Start page") : String(localized: "Offline article")
+        let caption =
+            tab.address.map { PageDecoration.caption(title: badge.title, site: $0.authority) }
+            ?? badge.title ?? fallback
         let name = name(for: tab.state, caption: caption)
+        let left = model.leftSide(of: tab.id)
         Button {
             model.select(tab.id)
         } label: {
             HStack(spacing: Theme.gap) {
-                TabIcon(badge: badge, site: tab.address?.authority)
-                    .grayscale(closed ? 1 : 0)
-                    .opacity(closed ? theme.inactiveOpacity : 1)
+                if tab.settings != nil {
+                    Image(systemName: "puzzlepiece.extension")
+                        .frame(width: Theme.icon, height: Theme.icon)
+                        .accessibilityHidden(true)
+                } else {
+                    TabIcon(badge: badge, site: tab.address?.authority)
+                        .grayscale(closed ? 1 : 0)
+                        .opacity(closed ? theme.inactiveOpacity : 1)
+                }
                 Text(verbatim: caption)
                     .font(Theme.body.weight(selected ? .semibold : closed ? .regular : .medium))
                     .foregroundStyle(closed ? theme.inactive : theme.ink)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
+                if let left {
+                    if tab.pinned {
+                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.muted)
+                            .accessibilityHidden(true)
+                    }
+                    Image(systemName: left ? "rectangle.lefthalf.filled" : "rectangle.righthalf.filled")
+                        .foregroundStyle(theme.accent)
+                        .accessibilityHidden(true)
+                }
+                if watching {
+                    Image(systemName: "bell.fill").foregroundStyle(theme.accent).accessibilityHidden(true)
+                }
             }
-            .padding(.leading, tab.parent == nil || tab.pinned ? 0 : Theme.indent)
+            .padding(.leading, left != nil || tab.parent == nil || tab.pinned ? 0 : Theme.indent)
             .frame(height: Theme.row)
             .contentShape(Rectangle())
         }
         .accessibilityLabel(Text("Tab \(position + 1), \(name)"))
         .accessibilityIdentifier("tab-\(position + 1)")
+        .accessibilityValue(Text("Tab notifications on"), isEnabled: watching)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(Text(verbatim: tab.address?.authority ?? ""))
-        .simultaneousGesture(
-            DragGesture(minimumDistance: Theme.gap)
-                .updating($drag) { value, state, _ in state = value.translation.height }
-                .onEnded { place($0.translation.height) }
+        .accessibilityHint(
+            Text(
+                verbatim: [
+                    tab.address?.authority,
+                    left.map {
+                        $0 ? String(localized: "Left pane") : String(localized: "Right pane")
+                    },
+                ].compactMap { $0 }.joined(separator: ", "))
         )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: Theme.gap, coordinateSpace: .global)
+                .updating($dragging) { _, state, _ in state = true }
+                .onChanged { sample in
+                    guard left == nil else { return }
+                    model.lifted = LiftedTab(
+                        id: tab.id, caption: caption, site: tab.address?.authority, point: sample.location)
+                    model.dragRow(tab, at: sample.location)
+                }
+                .onEnded { sample in
+                    if model.dropRow(tab.id, at: sample.location) { AlignmentFeedback.tap() }
+                }
+        )
+        .onChange(of: dragging) { if !dragging { cancelGuide() } }
+        .onHover { inside in hovering = inside && !model.isPrivate }
+        .anchorPreference(key: TabHover.Target.self, value: .bounds) { bounds in
+            hovering && !dragging && !selected ? TabHover.Row(id: tab.id, bounds: bounds) : nil
+        }
+        .onDisappear {
+            hovering = false
+            cancelGuide()
+        }
         .contextMenu {
             if let address = tab.address { Text(verbatim: address.authority) }
+            if left == nil, tab.settings == nil, let selected = model.session.selection,
+                selected != tab.id, model.current != nil, model.pair == nil
+            {
+                Button("Add to split view", systemImage: "rectangle.split.2x1") { model.split(with: tab.id) }
+            }
             if tab.pinned {
                 Button("Unpin tab") { model.togglePin(tab.id) }
-            } else {
+            } else if tab.settings == nil {
                 Button("Pin tab") { model.togglePin(tab.id) }
             }
             if !closed { Button("Close tab") { model.close(tab.id) } }
@@ -76,33 +130,15 @@ struct TabRow: View {
         .buttonStyle(.plain)
         .padding(.horizontal, Theme.gap)
         .background(
-            selected ? theme.selected : .clear,
+            selected ? theme.selected : left == nil ? .clear : theme.accent.opacity(0.09),
             in: RoundedRectangle(cornerRadius: Theme.gap)
         )
-        .overlay {
-            if let drag {
-                Rectangle().fill(theme.accent).frame(height: Theme.hair)
-                    .offset(y: drag).allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
+        .opacity(dragging && left == nil ? 0.4 : 1)
         .transition(.opacity)
     }
 
-    private func place(_ delta: CGFloat) {
-        let rows = model.session.tabs
-        let position = index
-        guard rows.indices.contains(position), rows[position].id == original.id else { return }
-        let tab = rows[position]
-        let gap = Theme.rule + Theme.inset * 2
-        let center = (CGFloat(position) + 0.5) * Theme.row + (tab.pinned ? 0 : gap) + delta
-        guard center >= -Theme.row, center <= CGFloat(rows.count + 1) * Theme.row + gap else { return }
-        let pinned = center < CGFloat(pins) * Theme.row + gap / 2
-        let insertion = Int(((center - (pinned ? 0 : gap)) / Theme.row).rounded())
-        let start = pinned ? 0 : pins
-        let end = pinned ? pins : rows.count
-        let slot = min(max(start, insertion), end)
-        if tab.pinned == pinned && (slot == position || slot == position + 1) { return }
-        model.move(tab.id, before: slot < end ? rows[slot].id : nil, pinned: pinned)
+    private func cancelGuide() {
+        model.endRowDrag(original.id)
     }
 }
 

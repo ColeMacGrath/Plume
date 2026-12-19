@@ -46,13 +46,22 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var pendingScripts = false
+    private var firstFrameRevision: UUID?
+    private var pendingProtection = DocumentProtection()
     private var missingScriptRules = false
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
+    private var upgrade: HTTPDestination?
+    private weak var secureAttempt: WKNavigation?
+    private let isolatedVisit: HTTPDestination?
+    private var permittedRequest: HTTPDestination?
+    private var permittedResponse: HTTPDestination?
     private var exitControl: NSView?
     private var leavingFullScreen = false
     private var clickedResource: URL?
     private var documentID = UUID()
+    private var iconDocument: UUID?
+    private var edits: PageEdits?
     private var provisional = false
     private var hasDisplayedPage = false
     private var page: WKWebView?
@@ -66,6 +75,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var resume: Task<Void, Never>?
     private var position: (URL, CGPoint)?
     private let simulated: String?
+    private var loadingRules: Task<Void, Never>?
+    private weak var pageColors: PageColors?
+    private var installedRules = false
+    private let starter: StarterRules
     private var startFailure: Task<Void, Never>?
     private let start: (WKWebView, String) -> WKNavigation?
 
@@ -74,17 +87,27 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// - Parameters:
     ///   - storage: A shared space, or nil for a fresh isolated in-memory view.
     ///   - restoration: An optional destination and state from the same tab.
-    ///   - simulated: Supplies an offline response to a restored URL in tests.
+    ///   - starter: The list compiler that must finish before any remote page can load.
+    ///   - simulated: Supplies saved HTML for initial loads, subsequent addresses and reloads in tests.
     ///   - start: Starts the document load or returns nil when WebKit refuses it.
     init(
         storage: WebKitStorage? = nil,
         restoration: PageRestoration? = nil,
+        starter: StarterRules = .shared,
         simulated: String? = nil,
         start: @escaping (WKWebView, String) -> WKNavigation? = { $0.loadHTMLString($1, baseURL: nil) }
     ) {
-        self.storage = storage
+        isolatedVisit = restoration?.httpVisit
+        self.storage = restoration?.httpVisit == nil ? storage : WebKitStorage()
         self.restoration = restoration
-        self.simulated = simulated
+        self.starter = starter
+        #if DEBUG
+            let article =
+                CommandLine.arguments.contains("-uitest-article") || CommandLine.arguments.contains("-uitest-native")
+            self.simulated = simulated ?? (article ? Self.document : nil)
+        #else
+            self.simulated = simulated
+        #endif
         self.start = start
         super.init()
     }
@@ -101,6 +124,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
           article { max-width: 30em; padding: 2em }
           small { font: 600 12px system-ui; letter-spacing: .17em; color: light-dark(#526856,#abc8ac) }
           h1 { font: 500 clamp(40px,6vw,68px)/1.1 Georgia,serif; margin: .28em 0 }
+          ::selection { color: #101a1c; background: #ffe088 }
+          ::search-text { color: #101a1c; background: #ffe088 }
           p { margin: .8em 0 0 }
         </style>
         <article><small>FIELD NOTES  /  01</small>
@@ -113,18 +138,39 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if let page { return page }
         if let unavailable { return unavailable }
         let configuration = WKWebViewConfiguration()
+        if status.finishAuthentication == nil {
+            let observer = PageEdits()
+            observer.install(in: configuration.userContentController)
+            edits = observer
+        }
         configuration.preferences.isElementFullscreenEnabled = status.makeFullScreenNotice != nil
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.upgradeKnownHostsToHTTPS = true
         configuration.defaultWebpagePreferences.preferredHTTPSNavigationPolicy = .errorOnFailure
+        if #available(macOS 27, *) {
+            configuration.defaultWebpagePreferences.globalPrivacyControlEnabled = true
+        }
+        status.privacyStore = storage
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.applicationNameForUserAgent =
             "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
 
-        guard let view = (storage ?? WebKitStorage()).makeView(configuration: configuration) else {
+        let boundary = storage ?? WebKitStorage()
+        let binding: PageColors?
+        if #available(macOS 27.3, *), status.finishAuthentication == nil {
+            binding = PageColors(
+                settings: boundary.colors, preferences: configuration.preferences, address: restoration?.address)
+        } else {
+            binding = nil
+        }
+        pageColors = binding
+        guard
+            let view = boundary.makeView(
+                configuration: configuration, window: status.extensionWindow, pageColors: binding)
+        else {
             startFailure?.cancel()
             startFailure = Task {
                 guard !Task.isCancelled else { return }
@@ -136,6 +182,78 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         view.underPageBackgroundColor = .windowBackgroundColor
         view.allowsBackForwardNavigationGestures = true
+        view.allowsMagnification = false
+        (view as? any ShieldedPage)?.gestureOwner = status
+        status.certificate = { [weak self, weak view] in
+            guard let self, let view, page === view, !provisional, status.failure == nil,
+                case .web(let address, true) = status.location
+            else { return nil }
+            return ConnectionInfo.read(view, address: address)
+        }
+        status.output = { [weak self, weak view] window in
+            guard let self, let view, page === view, let content = window.contentView,
+                view.isDescendant(of: content), let url = view.url
+            else { return nil }
+            let identity = documentID
+            return { [weak self, weak view, weak window] file in
+                guard let self, let view, let window, view === page, let content = window.contentView,
+                    view.isDescendant(of: content),
+                    window.isKeyWindow, window.attachedSheet == nil, !view.isHiddenOrHasHiddenAncestor,
+                    !provisional, documentID == identity, view.url == url, status.failure == nil,
+                    !status.isLoading, status.exitWebsite == nil, status.panels.question == nil,
+                    status.panels.popup == nil, let operation = PagePrinting.operation(view, file: file)
+                else { return false }
+                if file != nil { return await PagePrinting.save(operation, in: window) }
+                // AppKit takes an optional raw context. No pointer or callback crosses this boundary.
+                unsafe operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+                return true
+            }
+        }
+        status.installSignals = { [weak self, weak view] site, receive in
+            guard let self, let view, let token = status.alertToken,
+                status.canAnswerDevice, status.secureSite == site
+            else { return false }
+            let identity = documentID
+            let bridge = PageSignals(
+                view: view, site: site,
+                accepts: { [weak self, weak view] in
+                    guard let self, let view, view === page, documentID == identity, !provisional,
+                        status.alertToken == token, status.secureSite == site, status.runningScripts,
+                        !status.previewOnly, status.finishAuthentication == nil, !view.isLoading,
+                        view.serverTrust != nil, view.hasOnlySecureContent, let url = view.url,
+                        let address = WebAddress(url), url.scheme?.lowercased() == "https"
+                    else { return false }
+                    return DeviceRequest.authority(address) == site
+                }, received: receive)
+            status.cancelSignals = { bridge.stop() }
+            return await bridge.start()
+        }
+        status.tabPicture = { [weak self] in await self?.cardPicture() }
+        status.containsText = { [weak self, weak view] phrase in
+            guard let self, let view, view === page, !provisional, !status.previewOnly,
+                status.finishAuthentication == nil, status.failure == nil, !status.failed,
+                hasDisplayedPage, !status.isLoading, let url = view.url,
+                case .web(let address, _) = status.location, address.url == url
+            else { return false }
+            let identity = documentID
+            let found = await DocumentSearch.contains(phrase, in: view)
+            return found && !Task.isCancelled && view === page && identity == documentID && !provisional
+                && !status.isLoading && !status.failed && view.url == url
+        }
+        status.find = { [weak self, weak view] text, backwards, completion in
+            guard let self, let view, page === view, !provisional, status.failure == nil,
+                text.utf8.count <= 2048
+            else { completion(false); return }
+            let identity = documentID
+            let configuration = WKFindConfiguration()
+            configuration.backwards = backwards
+            configuration.wraps = true
+            configuration.caseSensitive = false
+            view.find(text, configuration: configuration) { [weak self, weak view] result in
+                completion(self?.page === view && self?.documentID == identity && result.matchFound)
+            }
+        }
+        status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
         view.navigationDelegate = self
         view.uiDelegate = self
         status.endLocationDocument = { [weak self, weak view] in
@@ -143,7 +261,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             self.endLocationAccess(notify: self.report)
         }
         status.canAnswer = { [weak self, weak view] in
-            guard let self, let view, view === page, let content = NSApplication.shared.keyWindow?.contentView,
+            guard let self, !status.passive, !status.previewOnly, status.peek == nil, let view, view === page,
+                let content = NSApplication.shared.keyWindow?.contentView,
                 !view.isHiddenOrHasHiddenAncestor, view.isDescendant(of: content),
                 !provisional, status.exitWebsite == nil, status.failure == nil, self.report != nil,
                 view.serverTrust != nil,
@@ -158,12 +277,52 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         self.report = report
         page = view
+        edits?.attach(view)
+        if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
+            status.extensionFocus = { [weak view, weak windows] focused in
+                if let view { windows?.select(view, focused: focused) }
+            }
+        }
         status.video.attach(view)
+        status.video.acceptsFloating = { [weak self, weak view] site in
+            guard let self, let view, view === page, !provisional, status.canAnswerDevice,
+                status.secureSite == site, status.finishAuthentication == nil, !status.paired,
+                !status.showingAlerts, !status.showingScripts, !status.camera, !status.microphone,
+                status.locationSite == nil, status.peek == nil
+            else { return false }
+            return true
+        }
         awaitingInitialRequest = true
         observe(view)
+        if restoration?.address != nil {
+            loadingRules = Task { [weak self, weak view, starter] in
+                let rules = await starter.rules()
+                guard let self, let view, !Task.isCancelled, self.page === view else { return }
+                guard let rules else { self.fail(view); return }
+                self.install(rules, in: view)
+                self.begin(view)
+            }
+        } else {
+            begin(view)
+        }
+        return view
+    }
+
+    private func install(_ rules: WKContentRuleList, in view: WKWebView) {
+        guard !installedRules else { return }
+        view.configuration.userContentController.add(rules)
+        installedRules = true
+    }
+
+    private func begin(_ view: WKWebView) {
         if let address = restoration?.address {
             awaitingInitialRequest = false
-            if NavigationPolicy.allows(address.url, mainFrame: true, allowsLocal: false) {
+            if let isolatedVisit, isolatedVisit.plain == address.url {
+                var request = URLRequest(url: address.url)
+                request.httpShouldHandleCookies = false
+                permittedRequest = isolatedVisit
+                active = view.load(request)
+            } else if NavigationPolicy.allows(address.url, mainFrame: true, allowsLocal: false) {
                 if let simulated {
                     active = view.loadSimulatedRequest(URLRequest(url: address.url), responseHTML: simulated)
                 } else {
@@ -174,7 +333,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                         if view.backForwardList.currentItem?.url == address.url {
                             active = view.reload()
                         }
-                        if active == nil { active = view.load(URLRequest(url: address.url)) }
+                        if active == nil {
+                            active = view.load(URLRequest(url: address.url))
+                            trackUpgrade(address, navigation: active)
+                        }
                     }
                 }
             }
@@ -197,11 +359,54 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 self?.fail(view)
             }
         }
-        return view
+    }
+
+    private func cardPicture(maximumSide: CGFloat = 360) async -> NSImage? {
+        guard let page, let edits, let token = status.pictureIdentity, let url = page.url,
+            case .web(let address, true) = status.location, address.url == url,
+            !Self.signInAddress(url)
+        else { return nil }
+        let document = documentID
+        func current() -> Bool {
+            !Task.isCancelled && page === self.page && status.pictureIdentity == token && documentID == document
+                && hasDisplayedPage && report != nil && !provisional && !page.isLoading && page.url == url
+                && page.serverTrust != nil && page.hasOnlySecureContent
+                && page.cameraCaptureState == .none && page.microphoneCaptureState == .none
+        }
+        func eligible() async -> Bool {
+            guard current(), await edits.allowsPicture(page), current() else { return false }
+            let state = await page.requestMediaPlaybackState()
+            return current() && (state == .none || state == .paused)
+        }
+        guard await eligible() else { return nil }
+        let rect = page.bounds
+        guard !rect.isEmpty, rect.width.isFinite, rect.height.isFinite else { return nil }
+        let configuration = WKSnapshotConfiguration()
+        configuration.rect = rect
+        configuration.snapshotWidth = NSNumber(
+            value: Double(rect.width * min(1, maximumSide / max(rect.width, rect.height))))
+        guard let image = try? await page.takeSnapshot(configuration: configuration), await eligible() else {
+            return nil
+        }
+        return image
+    }
+
+    /// Excludes common sign-in, payment and credential routes even before a form appears.
+    ///
+    /// - Parameter url: The current committed destination.
+    /// - Returns: Whether a preview must be withheld.
+    static func signInAddress(_ url: URL) -> Bool {
+        guard let decoded = url.absoluteString.removingPercentEncoding else { return true }
+        let lower = decoded.lowercased()
+        return [
+            "login", "log-in", "signin", "sign-in", "sign_in", "password", "passkey", "auth",
+            "checkout", "payment", "token=", "code=", "accounts.", "sso.",
+        ].contains { lower.contains($0) }
     }
 
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
-        guard let page, status.exitWebsite == nil, !status.runningScripts, hasDisplayedPage, report != nil,
+        guard isolatedVisit == nil, let page, status.exitWebsite == nil, !status.runningScripts, hasDisplayedPage,
+            report != nil,
             !page.isLoading, !status.isLoading,
             !status.failed, let url = page.url
         else { return nil }
@@ -233,7 +438,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard !Task.isCancelled, page === self.page, page.url == url else { return nil }
         let bounds = page.bounds
         var picture: NSImage?
-        if allowPicture, bounds.width > 0, bounds.height > 0 {
+        if allowPicture, address != nil {
+            // A sleeping picture also appears on cards. A refusal must not prevent sleep.
+            picture = await cardPicture(maximumSide: 1024)
+        } else if allowPicture, bounds.width > 0, bounds.height > 0 {
+            // Plume's built-in article has no network origin or server trust.
             let configuration = WKSnapshotConfiguration()
             configuration.afterScreenUpdates = false
             let scale = min(1, 1024 / max(bounds.width, bounds.height))
@@ -260,7 +469,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     func close() {
+        edits?.detach()
+        edits = nil
         unavailable = nil
+        loadingRules?.cancel()
+        loadingRules = nil
+        installedRules = false
         resume?.cancel()
         resume = nil
         position = nil
@@ -272,14 +486,39 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         observations.removeAll()
         showExit(false, on: page)
         pendingAddress = nil
+        upgrade = nil
+        secureAttempt = nil
+        permittedRequest = nil
+        permittedResponse = nil
         hasDisplayedPage = false
         active = nil
         permitsLocalResponse = false
         clickedResource = nil
         provisional = false
+        if let page, status.extensionWindow != nil { storage?.extensions?.windows.closed(page) }
+        status.extensionFocus = nil
         status.reset()
         page?.stopLoading()
         page = nil
+    }
+
+    private var zoomSite: String? {
+        guard case .web(let address, _) = status.location, address.url.scheme?.lowercased() == "https" else {
+            return nil
+        }
+        return DeviceRequest.authority(address)
+    }
+
+    private func changeZoom(_ direction: Int) {
+        guard let page, !provisional, status.failure == nil, page.url != nil,
+            let index = SiteZoom.levels.firstIndex(of: status.zoom)
+        else { return }
+        let target = index + direction.signum()
+        guard direction == 0 || SiteZoom.levels.indices.contains(target) else { return }
+        status.zoom = direction == 0 ? 100 : SiteZoom.levels[target]
+        if direction == 0 { page.magnification = 1 }
+        page.pageZoom = CGFloat(status.zoom) / 100
+        if let site = zoomSite { storage?.zoom.set(status.zoom, for: site) }
     }
 
     func perform(_ command: PageCommand) {
@@ -287,6 +526,21 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             if uploadExample != nil { return }
         #endif
         guard hasDisplayedPage, let page, report != nil else { return }
+        upgrade = nil
+        secureAttempt = nil
+        if let isolatedVisit {
+            switch command {
+            case .visit(let address):
+                status.replacePage?(PageRestoration(address: address))
+            case .reload:
+                if let address = WebAddress.submitted(isolatedVisit.plain) {
+                    status.replacePage?(PageRestoration(address: address))
+                }
+            case .stop: page.stopLoading()
+            case .back, .forward: break
+            }
+            return
+        }
         let request: WKNavigation?
         switch command {
         case .visit(let address):
@@ -300,8 +554,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                         URLRequest(url: address.url), responseHTML: "<p>Next offline page</p>")
                     break
                 }
+                if let simulated {
+                    request = page.loadSimulatedRequest(URLRequest(url: address.url), responseHTML: simulated)
+                    break
+                }
             #endif
             request = page.load(URLRequest(url: address.url))
+            trackUpgrade(address, navigation: request)
         case .back:
             request = page.goBack()
         case .forward:
@@ -341,6 +600,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 webView === page, report != nil, !provisional, documentID == document
             else { return false }
         }
+        if let target = WebAddress(item.url), let policy = storage?.protection,
+            !policy.canResume(DeviceRequest.authority(target))
+        {
+            status.failed = true
+            return false
+        }
+        pendingProtection = DocumentProtection()
         permitsLocalResponse = item.url.absoluteString == "about:blank"
         missingScriptRules = false
         guard let rules = status.scripts, let address = WebAddress(item.url) else {
@@ -348,7 +614,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return true
         }
         // WebKit may resume a suspended page without consulting the action delegate.
-        guard rules.canResume(DeviceRequest.authority(address)) else {
+        // A cached document can bring back live frames without another navigation callback.
+        guard rules.canResume(DeviceRequest.authority(address)),
+            firstFrameRevision == nil || firstFrameRevision == rules.frameRevision
+        else {
             status.failed = true
             return false
         }
@@ -360,15 +629,61 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         _ webView: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences
     ) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
         let decision = await self.webView(webView, decidePolicyFor: action)
-        guard decision == .allow, action.targetFrame?.isMainFrame == true else { return (decision, preferences) }
+        guard decision == .allow, let frame = action.targetFrame else { return (decision, preferences) }
+        if !frame.isMainFrame {
+            preferences.allowsContentJavaScript =
+                !provisional && frame.webView === webView
+                && ScriptPolicy.allowsFrame(
+                    action.request.url, parent: status.location, running: status.runningScripts, using: status.scripts)
+            if preferences.allowsContentJavaScript, firstFrameRevision == nil {
+                firstFrameRevision = status.scripts?.frameRevision
+            }
+            return (decision, preferences)
+        }
         let sourceDocument = documentID
         if action.request.url?.scheme?.lowercased() == "https" {
             await status.scripts?.prepare()
         }
         guard webView === page, report != nil, documentID == sourceDocument else { return (.cancel, preferences) }
+        if permittedResponse != nil, action.request.url?.scheme == "http" {
+            preferences.preferredHTTPSNavigationPolicy = .keepAsRequested
+        }
         missingScriptRules = status.scripts?.ready == false
         pendingScripts = ScriptPolicy.allows(action.request.url, using: status.scripts)
         preferences.allowsContentJavaScript = pendingScripts
+        pageColors?.select(action.request.url.flatMap(WebAddress.init))
+        pendingProtection = protection(for: action.request.url)
+        switch pendingProtection.apply(to: preferences) {
+        case .applied:
+            status.fingerprintUnavailable = false
+        case .unavailable:
+            status.fingerprintUnavailable = true
+        case .restorationFailed:
+            status.fingerprintUnavailable = true
+            status.failed = true
+            return (.cancel, preferences)
+        }
+        if #available(macOS 26.4, *), pendingProtection.hardened, preferences.securityRestrictionMode == .none {
+            status.failed = true
+            return (.cancel, preferences)
+        }
+        if #available(macOS 27, *) {
+            preferences.globalPrivacyControlEnabled = true
+            if action.navigationType == .linkActivated, action.request.httpMethod == "GET",
+                action.request.httpBody == nil, action.request.httpBodyStream == nil,
+                status.finishAuthentication == nil, let site = source(webView, action.sourceFrame),
+                storage?.links.cleans(site) != false, let url = action.request.url, let link = WebAddress(url)
+            {
+                let clean = LinkPrivacy.clean(link)
+                if clean != link {
+                    var request = action.request
+                    request.url = clean.url
+                    preferences.alternateRequest = request
+                    pendingAddress = clean
+                    if clickedResource == url { clickedResource = clean.url }
+                }
+            }
+        }
         return (.allow, preferences)
     }
 
@@ -380,18 +695,62 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
         #endif
         let main = action.targetFrame?.isMainFrame
+        if isolatedVisit != nil {
+            guard main == true, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
+                action.navigationType == .other, let visit = permittedRequest, visit.matches(action.request)
+            else { return .cancel }
+            permittedRequest = nil
+            permittedResponse = visit
+            return .allow
+        }
+        if main == true, let url = action.request.url, status.finishAuthentication?(url) == true {
+            return .cancel
+        }
         let link = TransferPolicy.link(
             action.request, type: action.navigationType, main: action.sourceFrame.isMainFrame)
+        if status.previewOnly, main != false {
+            guard main == true, !action.shouldPerformDownload, action.request.httpMethod == "GET",
+                action.request.httpBody == nil, action.request.httpBodyStream == nil
+            else { return .cancel }
+        }
+        if action.navigationType == .linkActivated,
+            action.modifierFlags.intersection([.shift, .command, .option, .control]) == .shift
+        {
+            guard main != false, let link, let address = WebAddress(link), !action.shouldPerformDownload,
+                action.request.httpBody == nil, action.request.httpBodyStream == nil,
+                status.finishAuthentication == nil, status.canPreview, status.canAnswerDevice, status.peek == nil,
+                let site = source(webView, action.sourceFrame), let window = NSApplication.shared.keyWindow,
+                webView.bounds.width > 0, webView.bounds.height > 0
+            else { return .cancel }
+            let point = webView.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            guard webView.bounds.contains(point) else { return .cancel }
+            let y = point.y / webView.bounds.height
+            let anchor = CGPoint(x: point.x / webView.bounds.width, y: webView.isFlipped ? y : 1 - y)
+            let target = storage?.links.cleans(site) == false ? address : LinkPrivacy.clean(address)
+            status.peek = PreviewLink(address: target, point: anchor)
+            return .cancel
+        }
         if action.shouldPerformDownload {
             guard status.downloads != nil, source(webView, action.sourceFrame) != nil,
                 link != nil
             else { return .cancel }
             return .download
         }
+        if main == true, action.navigationType == .linkActivated, action.request.httpMethod == "GET",
+            action.request.httpBody == nil, action.request.httpBodyStream == nil, status.finishAuthentication == nil,
+            let site = source(webView, action.sourceFrame), let url = action.request.url,
+            url.scheme?.lowercased() == "http", !action.isContentRuleListRedirect, !provisional,
+            let destination = WebAddress.submitted(url, clean: storage?.links.cleans(site) != false)
+        {
+            let identity = documentID
+            guard await edits?.takeClick(webView, in: action.sourceFrame) == true, page === webView,
+                documentID == identity, status.secureSite == site, status.canAnswer(), !provisional
+            else { return .cancel }
+            perform(.visit(destination))
+            return .cancel
+        }
         if main == nil {
-            if let site = source(webView, action.sourceFrame), action.request.httpMethod == "GET" {
-                status.panels.offer(from: site, url: action.request.url)
-            }
+            await requestChild(webView, action: action)
             return .cancel
         }
         let local =
@@ -402,6 +761,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .cancel
         }
         if main == true {
+            if !installedRules, action.request.url?.scheme?.lowercased() == "https" {
+                guard let rules = await starter.rules(), webView === page,
+                    !Task.isCancelled, report != nil
+                else {
+                    if webView === page { status.failed = true }
+                    return .cancel
+                }
+                install(rules, in: webView)
+            }
             status.exitWebsite?()
             status.cancelSelection()
             if hasDisplayedPage, !provisional, case .web(let current, _) = status.location,
@@ -424,9 +792,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         -> WKNavigationResponsePolicy
     {
         let sourceDocument = documentID
+        if response.isForMainFrame, webView === page, report != nil, let url = response.response.url,
+            status.finishAuthentication?(url) == true
+        {
+            return .cancel
+        }
         if response.isForMainFrame { await status.scripts?.flush() }
         guard webView === page, report != nil, documentID == sourceDocument else { return .cancel }
         return responsePolicy(response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType)
+    }
+
+    private func protection(for url: URL?) -> DocumentProtection {
+        guard let url, let address = WebAddress(url), let store = storage else { return DocumentProtection() }
+        return store.protection.rules(DeviceRequest.authority(address))
     }
 
     /// Checks the final address against the policy sent to WebKit for this load.
@@ -437,9 +815,28 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     ///   - displayable: Whether WebKit can display this content.
     /// - Returns: The action WebKit should take before committing the response.
     func responsePolicy(_ response: URLResponse, main: Bool, displayable: Bool) -> WKNavigationResponsePolicy {
+        if isolatedVisit != nil {
+            guard main, let visit = permittedResponse, let url = response.url,
+                HTTPDestination.same(url, visit.plain), displayable, !pendingScripts
+            else { return .cancel }
+            permittedResponse = nil
+            return .allow
+        }
         guard NavigationPolicy.allows(response.url, mainFrame: main, allowsLocal: permitsLocalResponse)
         else { return .cancel }
-        if main, !ScriptPolicy.accepts(response.url, using: status.scripts, enabled: pendingScripts) {
+        // A redirect can replace a permitted frame with a blocked site. WebKit cannot change
+        // script preferences at response time, so refuse an uncertain frame without failing its parent.
+        if !main, response.url?.scheme?.lowercased() == "https", status.runningScripts,
+            provisional
+                || !ScriptPolicy.allowsFrame(
+                    response.url, parent: status.location, running: status.runningScripts, using: status.scripts)
+        {
+            return .cancel
+        }
+        if main,
+            !pendingProtection.meets(protection(for: response.url))
+                || !ScriptPolicy.accepts(response.url, using: status.scripts, enabled: pendingScripts)
+        {
             // Response policy cannot replace preferences. Never replay a redirect as a new request.
             status.failed = true
             return .cancel
@@ -469,7 +866,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     private func accept(_ download: WKDownload, in webView: WKWebView) {
-        guard webView === page, let receiver = status.downloads,
+        guard webView === page, !status.passive, let receiver = status.downloads,
             let transfer = WebTransfer(download, in: webView)
         else {
             download.cancel(nil)
@@ -478,8 +875,41 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         receiver.receive(transfer)
     }
 
+    func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async
+        -> (URLSession.AuthChallengeDisposition, URLCredential?)
+    {
+        guard webView === page, isolatedVisit == nil else { return (.cancelAuthenticationChallenge, nil) }
+        // Any trust or credentials challenge ends downgrade eligibility. WebKit retains its normal validation.
+        upgrade = nil
+        secureAttempt = nil
+        return (.performDefaultHandling, nil)
+    }
+
+    private func trackUpgrade(_ address: WebAddress, navigation: WKNavigation?) {
+        guard status.finishAuthentication == nil, !status.previewOnly,
+            let request = address.upgrade, let navigation
+        else { return }
+        upgrade = request
+        secureAttempt = navigation
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        guard webView === page, navigation === active else { return }
+        upgrade = nil
+        secureAttempt = nil
+        if isolatedVisit != nil {
+            permittedResponse = nil
+            webView.stopLoading()
+            fail(webView)
+        }
+    }
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === page, report != nil else { return }
+        status.httpOffer = nil
+        if navigation !== secureAttempt { upgrade = nil; secureAttempt = nil }
+        status.endAlerts()
+        status.showingAlerts = false
         status.video.end()
         documentID = UUID()
         status.dismissPanels()
@@ -490,21 +920,31 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.failed = false
         status.failure = nil
         status.retryAddress = nil
+        status.connectionFailure = nil
+        status.showingScripts = false
         status.progress = webView.estimatedProgress
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard webView === page, navigation === active, report != nil else { return }
+        upgrade = nil
+        secureAttempt = nil
+        edits?.committed()
         status.decoration.clear()
         status.replacedDocument()
         provisional = false
         clickedResource = nil
+        status.activeProtection = pendingProtection
         status.runningScripts = pendingScripts
         status.showingScripts = false
         #if DEBUG
             status.simulatedScripts = simulated != nil && CommandLine.arguments.contains("-uitest-scripts")
         #endif
         status.location = .committed(webView.url, trusted: false, encrypted: false)
+        pageColors?.select(webView.url.flatMap(WebAddress.init))
+        status.zoom = storage?.zoom.percent(for: zoomSite) ?? 100
+        let scale = CGFloat(status.zoom) / 100
+        if webView.pageZoom != scale { webView.pageZoom = scale }
         if case .web(let address, _) = status.location, let rules = status.scripts {
             let site = DeviceRequest.authority(address)
             status.showingScripts = rules.unsavedBlocks.contains(site) || rules.failedSite == site
@@ -547,7 +987,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private func finish(_ webView: WKWebView) {
         updateTitle(webView)
         if case .web(let address, _) = status.location, address.url == webView.url {
-            readInlineIcon(webView, document: documentID)
+            if !provisional, status.failure == nil, let sample = webView.themeColor?.usingColorSpace(.sRGB) {
+                status.decoration.hue = PageHue(
+                    red: sample.redComponent, green: sample.greenComponent,
+                    blue: sample.blueComponent, alpha: sample.alphaComponent)
+            }
+            readSiteIcon(webView, document: documentID)
         }
         let shouldRecord = active != nil && active !== restoredNavigation && !provisional
         position = nil
@@ -570,7 +1015,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 let document = documentID
                 status.location = .web(address, secure: true)
                 status.canAnswer = { [weak self, weak webView] in
-                    guard let self, let webView, webView === page, !provisional, document == documentID,
+                    guard let self, !status.passive, let webView, webView === page, !provisional,
+                        document == documentID,
                         let content = NSApplication.shared.keyWindow?.contentView, webView.isDescendant(of: content)
                     else { return false }
                     return webView.url == address.url && !webView.isHiddenOrHasHiddenAncestor
@@ -579,14 +1025,41 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             if showFormExample, let url = URL(string: "https://birds.example/") {
                 showFormExample = false
                 offlineForm = true
+                let field = """
+                    <label>Field notes<br><textarea rows="4" cols="32">A heron by the pond</textarea></label>
+                    """
+                let embedded = CommandLine.arguments.contains("-uitest-embedded-form")
+                // Keep the child on the permitted local blank document. An inline
+                // srcdoc frame navigates to a scheme the real policy denies.
+                let frame = "<iframe title='Notebook' width='360' height='180'></iframe>"
                 let form = """
                     <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
                     <title>Field notes</title><style>body{padding:2em;font:18px system-ui}textarea{font:inherit}</style>
-                    <label>Field notes<br><textarea rows="4" cols="32">A heron by the pond</textarea></label>
+                    \(embedded ? frame : field)
                     """
                 active = webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: form)
             } else if offlineForm, case .web(let address, _) = status.location, address.authority == "birds.example" {
-                status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in }
+                let document = documentID
+                Task { [weak self, weak webView] in
+                    guard let self, let webView, self.page === webView, documentID == document else { return }
+                    if CommandLine.arguments.contains("-uitest-embedded-form") {
+                        let prepared = try? await webView.callAsyncJavaScript(
+                            """
+                            const child = document.querySelector('iframe')?.contentDocument;
+                            if (!child?.body || child.URL !== 'about:blank') return false;
+                            const field = child.createElement('textarea');
+                            field.rows = 4;
+                            field.cols = 32;
+                            field.setAttribute('aria-label', 'Field notes');
+                            field.defaultValue = 'A heron by the pond';
+                            child.body.append(field);
+                            return true;
+                            """, contentWorld: .defaultClient)
+                        guard prepared as? Bool == true else { return }
+                    }
+                    guard self.page === webView, documentID == document, !provisional else { return }
+                    status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in }
+                }
             }
         #endif
     }
@@ -604,14 +1077,28 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     private func navigationFailed(_ view: WKWebView, error: any Error, beforeCommit: Bool) {
+        let offer = beforeCommit && active != nil && active === secureAttempt ? upgrade : nil
+        upgrade = nil
+        secureAttempt = nil
+        defer {
+            if let offer, offer.permits(error), status.failure != nil, !status.passive,
+                !status.previewOnly, status.finishAuthentication == nil, status.replacePage != nil
+            {
+                status.failure = .unreachable
+                status.connectionFailure = nil
+                status.httpOffer = offer
+            }
+        }
         active = nil
         provisional = false
+        if beforeCommit, case .web(let old, _) = status.location { pageColors?.select(old) }
         status.progress = nil
         defer { pendingAddress = nil }
         guard let reason = PageFailure.reason(error) else {
             if !hasDisplayedPage { fail(view) }
             return
         }
+        defer { status.connectionFailure = ConnectionFailure.reason(error) }
         if !beforeCommit || !hasDisplayedPage || reason == .terminated {
             fail(view, reason: reason)
             return
@@ -669,7 +1156,24 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 window.title = String(localized: "Website full screen")
             }
             container = content
-            control = makeNotice(site, status.secureSite != nil, exit)
+            control = makeNotice(site, status.secureSite != nil) { [weak self, weak view, weak window] in
+                guard let self, let view, view === self.page, let window, let content = window.contentView,
+                    view.isDescendant(of: content), let notice = self.exitControl, notice.isDescendant(of: content),
+                    view.fullscreenState == .inFullscreen
+                else { return }
+                guard !self.leavingFullScreen, let controller = window.windowController, controller.window === window
+                else { return exit() }
+                // Let the full-screen host finish returning the document, as Escape does.
+                self.leavingFullScreen = true
+                controller.cancelOperation(notice)
+                Task { @MainActor [weak self, weak view, weak notice] in
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    guard let self, let notice, notice === self.exitControl, let view, view === self.page,
+                        view.fullscreenState == .inFullscreen
+                    else { return }
+                    exit()
+                }
+            }
         } else {
             container = view
             control = NSButton(
@@ -695,32 +1199,52 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.decoration.rename(view.title)
     }
 
-    private func readInlineIcon(_ view: WKWebView, document: UUID) {
-        // Inspect at most the first 64 head children. Never resolve a URL or request a remote icon.
-        let script = """
-            (() => {
-                const nodes = document.head?.children;
-                if (!nodes) return null;
-                const prefix = 'data:image/png;base64,';
-                for (let i = 0; i < Math.min(nodes.length, 64); ++i) {
-                    const node = nodes[i];
-                    if (node.localName !== 'link' || !node.relList?.contains('icon')) continue;
-                    const value = node.getAttribute('href');
-                    if (value && value.length <= prefix.length + 65536 && value.startsWith(prefix))
-                        return value.slice(prefix.length);
-                }
-                return null;
-            })()
-            """
+    private func readSiteIcon(_ view: WKWebView, document: UUID) {
+        guard iconDocument != document, !provisional, case .web(let source, _) = status.location,
+            view.url == source.url
+        else { return }
+        iconDocument = document
         Task { [weak self, weak view] in
             guard let view, self?.page === view, self?.documentID == document,
-                let value = try? await view.evaluateJavaScript(script, in: nil, contentWorld: .defaultClient)
-                    as? String,
-                let self, page === view, report != nil, !provisional, documentID == document,
-                status.failure == nil, case .web(let address, _) = status.location, address.url == view.url
+                self?.provisional == false, self?.report != nil
             else { return }
-            status.decoration.display(value)
+            let cache = self?.canRequestIcon == true ? self?.storage?.siteIcons : nil
+            let start = ContinuousClock.now
+            let site = source.authority
+            let cached = cache?.entry(for: site, now: start)
+            let arguments: [String: Any] = [
+                "remote": cache != nil, "expected": source.url.absoluteString, "cached": cached?.path ?? "",
+            ]
+            guard
+                let result = try? await view.callAsyncJavaScript(
+                    SiteIcon.script, arguments: arguments, in: nil, contentWorld: .defaultClient) as? [String: Any],
+                let self, !Task.isCancelled, page === view, report != nil, !provisional, documentID == document,
+                status.failure == nil, case .web(let address, _) = status.location, address.url == view.url,
+                address.authority == site, source.url.scheme == address.url.scheme,
+                cache == nil || (canRequestIcon && storage?.siteIcons === cache)
+            else { return }
+            if result["hit"] as? Bool == true, let cached, cached.expires > .now {
+                status.decoration.reuse(cached.image)
+            } else if let data = result["data"] as? String {
+                let path = result["path"] as? String
+                let seconds = result["seconds"] as? Int
+                let badge = status.decoration
+                badge.display(data) { [weak self, weak cache, weak badge] image in
+                    guard let self, let cache, storage?.siteIcons === cache, documentID == document,
+                        canRequestIcon, let path, let seconds, seconds > 0
+                    else { return }
+                    cache.insert(image, for: site, path: path, seconds: seconds, now: start)
+                    badge?.markReusable(image)
+                }
+            }
         }
+    }
+
+    private var canRequestIcon: Bool {
+        guard simulated == nil, status.allowsSiteIcon, !status.previewOnly, status.finishAuthentication == nil,
+            status.runningScripts, let site = status.secureSite, let scripts = status.scripts, !scripts.saving
+        else { return false }
+        return scripts.allows(site)
     }
 
     private func observe(_ view: WKWebView) {
@@ -732,7 +1256,27 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         observations = [
             view.observe(\.title) { [weak self] view, _ in
-                MainActor.assumeIsolated { self?.updateTitle(view) }
+                MainActor.assumeIsolated {
+                    self?.updateTitle(view)
+                    if self?.status.extensionWindow != nil {
+                        self?.storage?.extensions?.windows.changed(.title, in: view)
+                    }
+                }
+            },
+            view.observe(\.isLoading) { [weak self] view, _ in
+                MainActor.assumeIsolated {
+                    if self?.status.extensionWindow != nil {
+                        self?.storage?.extensions?.windows.changed(.loading, in: view)
+                    }
+                }
+            },
+            view.observe(\.url) { [weak self] view, _ in
+                MainActor.assumeIsolated {
+                    self?.refresh(view)
+                    if self?.status.extensionWindow != nil {
+                        self?.storage?.extensions?.windows.changed(.URL, in: view)
+                    }
+                }
             },
             view.observe(\.fullscreenState) { [weak self] view, _ in
                 MainActor.assumeIsolated {
@@ -749,7 +1293,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             },
             watch(\.cameraCaptureState), watch(\.microphoneCaptureState),
             watch(\.serverTrust), watch(\.hasOnlySecureContent),
-            watch(\.url), watch(\.canGoBack), watch(\.canGoForward),
+            watch(\.canGoBack), watch(\.canGoForward),
         ]
     }
 
@@ -771,6 +1315,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     private func fail(_ view: WKWebView, reason: PageFailure = .unavailable) {
         guard view === page, report != nil else { return }
+        status.decoration.hue = nil
         if status.locationSite != nil {
             endLocationAccess(reason: reason, notify: report)
             return
@@ -788,6 +1333,56 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 }
 
 extension WebKitPage: WKUIDelegate {
+    /// Handles new windows delivered directly to the UI delegate without sharing an opener.
+    ///
+    /// - Parameters:
+    ///   - webView: The requesting view.
+    ///   - configuration: WebKit’s proposed shared configuration, unused for independent tabs.
+    ///   - navigationAction: The requested navigation and its source.
+    ///   - windowFeatures: Website window preferences, ignored by the native interface.
+    /// - Returns: Always nil. Plume owns the new tab and all its controls.
+    func webView(
+        _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        let document = documentID
+        Task { [weak self, weak webView] in
+            guard let self, let webView, documentID == document else { return }
+            await requestChild(webView, action: navigationAction)
+        }
+        return nil
+    }
+
+    private func requestChild(_ view: WKWebView, action: WKNavigationAction) async {
+        let frame = action.sourceFrame
+        guard action.targetFrame == nil, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
+            let site = childSource(view, frame), let address = NavigationPolicy.child(action.request)
+        else { return }
+        let document = documentID
+        let clicked = await edits?.takeClick(view, in: frame) == true
+        guard !Task.isCancelled, documentID == document, childSource(view, frame) == site else { return }
+        let target = storage?.links.cleans(site) == false ? address : LinkPrivacy.clean(address)
+        if clicked, action.navigationType == .linkActivated || action.navigationType == .other,
+            status.openClickedTab?(target) == true
+        {
+            return
+        }
+        // Never attribute an embedded request to the top site or offer it a persistent choice.
+        if frame.isMainFrame { status.panels.offer(from: site, url: target.url) }
+    }
+
+    private func childSource(_ view: WKWebView, _ frame: WKFrameInfo) -> String? {
+        guard view === page, frame.webView === view, !provisional, status.finishAuthentication == nil,
+            status.canAnswerDevice, !status.showingScripts, !status.showingAlerts, let site = status.secureSite
+        else { return nil }
+        if frame.isMainFrame { return source(view, frame) }
+        guard let origin = Self.authority(frame.securityOrigin), !origin.isEmpty,
+            let rules = status.scripts, status.runningScripts, !rules.saving,
+            rules.allows(site), rules.allows(origin)
+        else { return nil }
+        return site
+    }
+
     private func source(_ view: WKWebView, _ frame: WKFrameInfo) -> String? {
         guard view === page, frame.webView === view, frame.isMainFrame, status.exitWebsite == nil, status.canAnswer(),
             let site = status.secureSite, Self.authority(frame.securityOrigin) == site
@@ -828,7 +1423,11 @@ extension WebKitPage: WKUIDelegate {
     }
 
     private func mayLeave(_ view: WKWebView, address: WebAddress, document: UUID) async -> Bool {
-        if await canRuleOutEdits(view, forSleep: false) { return true }
+        if let edits {
+            if await edits.isClean(view) { return true }
+        } else if await canRuleOutEdits(view, forSleep: false) {
+            return true
+        }
         guard view === page, document == documentID, !provisional, report != nil,
             let content = NSApplication.shared.keyWindow?.contentView, view.isDescendant(of: content)
         else { return false }

@@ -1,0 +1,59 @@
+import SwiftUI
+
+/// Reviews saved exceptions without loading the sites or granting new access.
+struct SitePreferences: View {
+    /// The ordinary space’s device choices.
+    let model: SitePanelModel
+    /// The same list that site controls and the HTTP warning consult.
+    let exceptions: HTTPExceptions
+    /// The ordinary profile that owns these permissions.
+    let spaceName: String
+    @Environment(\.plumeTheme) private var theme
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.indent) {
+                HStack {
+                    Label("Privacy", systemImage: "hand.raised").font(Theme.heading)
+                    Spacer()
+                    SettingsSpace(name: spaceName)
+                }
+                Text("Use the lock beside an address to manage that site’s permissions and data.")
+                    .foregroundStyle(theme.muted)
+                if #available(macOS 27, *) {
+                    GroupBox { LocationAccess(model: model).padding(Theme.inset) }
+                }
+                GroupBox {
+                    VStack(alignment: .leading, spacing: Theme.space) {
+                        Label("HTTP exceptions", systemImage: "lock.open").font(Theme.questionTitle)
+                        if exceptions.failed {
+                            Text("Couldn’t update HTTP exceptions. No exceptions will be used until this is resolved.")
+                        } else if exceptions.busy {
+                            ProgressView().controlSize(.small)
+                        } else if exceptions.sites.isEmpty {
+                            Text("No HTTP exceptions in this space.").foregroundStyle(theme.muted)
+                        }
+                        ForEach(exceptions.sites.sorted(), id: \.self) { site in
+                            Divider()
+                            HStack {
+                                Text(verbatim: site).font(Theme.host).textSelection(.enabled)
+                                Spacer()
+                                Button("Remove") {
+                                    Task { await exceptions.change(site, allow: false) }
+                                }
+                                .disabled(exceptions.busy)
+                                .accessibilityHint(Text(verbatim: site))
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.inset)
+                }
+            }
+            .padding(Theme.margin)
+        }
+        .foregroundStyle(theme.ink)
+        .privacySensitive()
+        .task { await exceptions.prepare() }
+    }
+}

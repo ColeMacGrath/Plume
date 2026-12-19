@@ -21,6 +21,8 @@
             return makePage()
         }
 
+        func removal(for address: WebAddress) async -> WebsiteRemoval? { nil }
+
         func remove() async throws {
             removals += 1
             if let failure { throw failure }

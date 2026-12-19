@@ -2,6 +2,17 @@ import Foundation
 
 /// The schemes and destinations a web page can open within its own view.
 nonisolated enum NavigationPolicy {
+    /// Checks whether a separate tab can safely start from just the requested address.
+    ///
+    /// - Parameter request: The new window request supplied by WebKit.
+    /// - Returns: A validated HTTPS destination for a bodyless GET, or nil for an unsafe replay.
+    static func child(_ request: URLRequest) -> WebAddress? {
+        guard request.httpMethod == "GET", request.httpBody == nil, request.httpBodyStream == nil,
+            let url = request.url, url.scheme?.lowercased() == "https"
+        else { return nil }
+        return WebAddress(url)
+    }
+
     /// Checks the destination independently of page titles and script-provided values.
     ///
     /// - Parameters:

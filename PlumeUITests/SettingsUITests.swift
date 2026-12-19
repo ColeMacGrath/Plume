@@ -1,0 +1,90 @@
+import Testing
+import XCUIAutomation
+
+/// Exercises the menu bar and keyboard preferences with an offline article.
+@MainActor struct SettingsUITests {
+    @Test(arguments: Appearance.allCases)
+    func `Standard menus expose the browser commands`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        let groups = [
+            ("File", ["New tab", "Close tab", "Share clean link", "Save Full Page as PDF…", "Print…"]),
+            ("Edit", ["Undo Close Tab", "Redo Close Tab", "Find on page", "Next match", "Previous match"]),
+            ("View", ["Zoom In", "Zoom Out", "Actual Size", "Hide Sidebar"]),
+            ("Page", ["Edit address", "Back", "Forward", "Reload", "Stop", "Website JavaScript", "Full-screen video"]),
+            ("Tabs", ["Focus tabs", "Pin tab", "Keep awake"]),
+            ("Library", ["History", "Bookmarks", "Add bookmark"]),
+            ("Window", ["Downloads", "Extensions"]),
+        ]
+        for (name, titles) in groups {
+            app.menuBars.menuBarItems[name].click()
+            for title in titles { #expect(app.menuItems[title].firstMatch.waitForExistence(timeout: 2)) }
+            app.typeKey(.escape, modifierFlags: [])
+        }
+        app.typeKey(",", modifierFlags: .command)
+        let toolbar = app.windows["General"].toolbars.firstMatch
+        try #require(toolbar.waitForExistence(timeout: 5))
+        for pane in ["General", "Spaces", "Extensions", "Links", "Privacy", "Shortcuts"] {
+            #expect(toolbar.buttons[pane].exists)
+        }
+        toolbar.buttons["Shortcuts"].click()
+        let sidebar = app.descendants(matching: .any)["sidebar"].firstMatch
+        try #require(sidebar.waitForExistence(timeout: 4))
+        sidebar.click()
+        try #require(app.menuItems["⌃⌘S"].firstMatch.waitForExistence(timeout: 3))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        app.typeKey("w", modifierFlags: .command)
+        let address = app.textFields["address"]
+        try #require(address.waitForExistence(timeout: 4))
+        app.webViews.firstMatch.click()
+        app.typeKey("s", modifierFlags: [.control, .command])
+        try #require(address.waitForNonExistence(timeout: 4))
+        app.typeKey("s", modifierFlags: [.control, .command])
+        try #require(address.waitForExistence(timeout: 4))
+        app.typeKey(",", modifierFlags: .command)
+        let pin = app.descendants(matching: .any)["pin"].firstMatch
+        try #require(pin.waitForExistence(timeout: 4))
+        pin.click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        let reset = app.buttons["Restore Standard Shortcuts"]
+        #expect(reset.isEnabled)
+        reset.click()
+        #expect(!reset.isEnabled)
+        app.separateWindowsForAudit()
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Settings window, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("w", modifierFlags: .command)
+        app.typeKey(",", modifierFlags: .command)
+        try #require(app.windows["Shortcuts"].waitForExistence(timeout: 5))
+        app.typeKey("w", modifierFlags: .command)
+        app.webViews.firstMatch.click()
+        app.typeKey("s", modifierFlags: .command)
+        try #require(address.waitForNonExistence(timeout: 4))
+        app.typeKey("s", modifierFlags: .command)
+        try #require(address.waitForExistence(timeout: 4))
+        app.typeKey(",", modifierFlags: .command)
+        try #require(app.windows["Shortcuts"].waitForExistence(timeout: 5))
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Extensions"].firstMatch.click()
+        try #require(app.windows["Extensions"].buttons["Review access"].firstMatch.waitForExistence(timeout: 5))
+        #expect(!app.windows["Shortcuts"].exists)
+        #expect(app.windows.count == 2)
+        app.typeKey("w", modifierFlags: .command)
+        app.webViews.firstMatch.click()
+        app.typeKey("t", modifierFlags: .command)
+        try #require(app.buttons["tab-2"].waitForExistence(timeout: 4))
+        app.typeKey("k", modifierFlags: [.option, .command])
+        try #require(app.buttons["tab-2"].waitForNonExistence(timeout: 4))
+        app.typeKey("t", modifierFlags: [.shift, .command])
+        try #require(app.buttons["tab-2"].waitForExistence(timeout: 4))
+        app.webViews.firstMatch.click()
+        app.typeKey("w", modifierFlags: .command)
+        try #require(app.buttons["tab-2"].waitForNonExistence(timeout: 4))
+        #expect(app.buttons["tab-1"].isSelected)
+        #expect(app.windows.count == 1)
+    }
+}

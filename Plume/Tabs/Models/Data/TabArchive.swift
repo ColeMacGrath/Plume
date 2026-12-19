@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// The sandboxed record for one window, containing no pictures, page state or form data.
+/// The sandboxed record for one window, excluding page snapshots, interaction state and form data.
 @Model nonisolated final class TabArchive {
     /// The window owning this record.
     var window: UUID
@@ -25,8 +25,10 @@ nonisolated struct SavedTabs: Codable {
         let id: UUID
         let address: String?
         let pinned: Bool
+        let icon: Data?
         let keepAwake: Bool
         let closed: Bool
+        let inactiveSince: Date?
     }
 
     /// The record cannot be restored safely.
@@ -40,14 +42,28 @@ nonisolated struct SavedTabs: Codable {
 
     /// Copies ordinary tab metadata without the engine's interaction state.
     ///
-    /// - Parameter session: A regular window.
-    init(_ session: TabSession) {
+    /// - Parameters:
+    ///   - session: A regular window.
+    ///   - includingIcons: True only for local encrypted storage. Exports omit decorative images.
+    init(_ session: TabSession, includingIcons: Bool = false) {
         selection = session.selection
+        var remaining = includingIcons ? 512 * 1024 : 0
         entries = session.tabs.map {
-            Entry(
-                id: $0.id, address: $0.address?.url.absoluteString, pinned: $0.pinned,
-                keepAwake: $0.keepAwake, closed: $0.state == .closed)
+            let icon = Self.picture($0.pinIcon, pinned: $0.pinned, address: $0.address, remaining: &remaining)
+            return Entry(
+                id: $0.id,
+                address: $0.address?.url.scheme?.lowercased() == "http" ? nil : $0.address?.url.absoluteString,
+                pinned: $0.pinned, icon: icon,
+                keepAwake: $0.keepAwake, closed: $0.state == .closed, inactiveSince: $0.inactiveSince)
         }
+    }
+
+    private static func picture(_ data: Data?, pinned: Bool, address: WebAddress?, remaining: inout Int) -> Data? {
+        guard pinned, address?.url.scheme == "https", let data, data.count <= min(remaining, 4096),
+            data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10])
+        else { return nil }
+        remaining -= data.count
+        return data
     }
 
     /// Decodes a saved window and defers every background page.
@@ -61,6 +77,7 @@ nonisolated struct SavedTabs: Codable {
         guard saved.entries.count <= 1000 else { throw Failure.invalid }
         var ids = Set<UUID>()
         var tabs: [Tab] = []
+        var remaining = 512 * 1024
         for entry in saved.entries {
             guard ids.insert(entry.id).inserted, !entry.closed || (entry.pinned && entry.id != saved.selection)
             else { throw Failure.invalid }
@@ -74,7 +91,11 @@ nonisolated struct SavedTabs: Codable {
             }
             let state: Tab.State = entry.closed ? .closed : entry.id == saved.selection ? .open : .asleep
             tabs.append(
-                Tab(id: entry.id, address: address, pinned: entry.pinned, keepAwake: entry.keepAwake, state: state))
+                Tab(
+                    id: entry.id, address: address, pinned: entry.pinned,
+                    pinIcon: picture(entry.icon, pinned: entry.pinned, address: address, remaining: &remaining),
+                    keepAwake: entry.keepAwake, state: state,
+                    inactiveSince: entry.inactiveSince))
         }
         if let selected = saved.selection {
             guard ids.contains(selected) else { throw Failure.invalid }

@@ -2,7 +2,7 @@ import AppKit
 
 /// An in-memory handoff between two web views belonging to the same tab.
 struct PageRestoration {
-    /// The last committed destination, or nil for the built-in article.
+    /// The requested first destination or last committed address on wake, or nil for the built-in article.
     let address: WebAddress?
     /// The last finite viewport offset, used when reloading the same document.
     var offset: CGPoint?
@@ -10,6 +10,8 @@ struct PageRestoration {
     var interaction: Any?
     /// A temporary, noninteractive picture of a completed page.
     var picture: NSImage?
+    /// A single owner-authorized request used only to create a fresh, isolated view.
+    var httpVisit: HTTPDestination?
 }
 
 /// The conditions that make it unsafe to discard the page.

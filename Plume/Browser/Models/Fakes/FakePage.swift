@@ -39,13 +39,13 @@
         /// - Parameters:
         ///   - secure: Whether to show a secure site.
         ///   - long: Whether to fill the site label with a long host.
-        ///   - progress: The fraction loaded, or nil when idle.
+        ///   - progress: The fraction of the first load, or nil for a finished document.
         ///   - failed: Whether the latest navigation failed.
         /// - Returns: A preview model with no network access.
         static func website(secure: Bool = true, long: Bool = false, progress: Double? = nil, failed: Bool = false)
             -> BrowserModel
         {
-            let model = preview("Saved page")
+            let model = preview("Saved page", phase: progress == nil ? .ready : .loading)
             let prefix = long ? String(repeating: "subdomain.", count: 16) : ""
             if let address = AddressInput.destination(prefix + "birds.example") {
                 model.navigation.location = .web(address, secure: secure)

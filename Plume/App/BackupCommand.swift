@@ -6,20 +6,10 @@ import SwiftUI
     /// Opens the browser unless the owner supplied a single offline backup command.
     static func main() async {
         let arguments = CommandLine.arguments.dropFirst()
-        guard let option = arguments.first, option == "--export-backup" || option == "--restore-backup" else {
-            #if !DEBUG
-                if UserDefaults.standard.string(forKey: "initialWebsiteProfile") == nil
-                    || UserDefaults.standard.stringArray(forKey: "regularWindowIDs") == nil
-                {
-                    do {
-                        _ = try await BackupCommand.recover(database: LocalStorage())
-                    } catch {
-                        WindowSessions.recoveryFailed = true
-                    }
-                } else {
-                    WindowSessions.registrationPersisted = true
-                }
-            #endif
+        guard let option = arguments.first,
+            ["--export-backup", "--restore-backup", "--restore-legacy-backup"].contains(option)
+        else {
+            // Enter the event loop before this task ever suspends. BrowserLaunch handles recovery.
             PlumeApp.main()
             return
         }
@@ -29,7 +19,8 @@ import SwiftUI
                     $0.isEqual(NSRunningApplication.current)
                 })
             else { throw LocalStorage.Failure.occupied }
-            try await BackupCommand.run(restore: option == "--restore-backup")
+            try await BackupCommand.run(
+                restore: option != "--export-backup", legacy: option == "--restore-legacy-backup")
             let message = String(localized: "Backup operation completed.")
             try FileHandle.standardOutput.write(contentsOf: Data((message + "\n").utf8))
         } catch {
@@ -47,13 +38,15 @@ nonisolated enum BackupCommand {
     ///
     /// - Parameters:
     ///   - restore: Whether to initialize an empty installation.
+    ///   - legacy: Whether the owner explicitly selected a version-one plaintext import.
     ///   - database: An ordinary database or an isolated test store.
     ///   - directory: The app's support directory or a temporary test directory.
     ///   - registry: The window preference key, unique in tests.
     ///   - initial: The profile preference key, unique in tests.
     /// - Throws: A file, validation or storage error.
     @concurrent static func run(
-        restore: Bool, database: LocalStorage = LocalStorage(), directory: URL = .applicationSupportDirectory,
+        restore: Bool, legacy: Bool = false, database: LocalStorage = LocalStorage(),
+        directory: URL = .applicationSupportDirectory,
         registry: String = "regularWindowIDs", initial: String = "initialWebsiteProfile"
     ) async throws {
         let defaults = UserDefaults.standard
@@ -66,15 +59,15 @@ nonisolated enum BackupCommand {
                 throw LocalStorage.Failure.occupied
             }
             let data = try read(file)
-            let (windows, profile) = try await database.restoreBackup(data)
-            if let id = profile {
-                defaults.set(id.uuidString, forKey: initial)
-            }
-            defaults.set(windows.map(\.uuidString), forKey: registry)
+            _ = try await database.restoreBackup(data, legacy: legacy)
+            _ = try await recover(database: database, registry: registry, initial: initial)
         } else {
             let ids = WindowRegistry(values).available
             let profile = defaults.string(forKey: initial).flatMap(UUID.init(uuidString:))
-            let data = try await database.exportBackup(windows: ids, initial: profile)
+            let data = try await database.exportBackup(windows: ids, initial: profile) { owner in
+                WindowRegistry(UserDefaults.standard.stringArray(forKey: "spaceWindows." + owner.uuidString) ?? [])
+                    .available
+            }
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try write(data, to: file)
         }
@@ -100,6 +93,13 @@ nonisolated enum BackupCommand {
         }
         guard let saved = try await database.registration() else { return false }
         guard profile == nil || profile == saved.profile.uuidString else { throw LocalStorage.Failure.occupied }
+        for (owner, list) in saved.secondary {
+            let key = "spaceWindows." + owner.uuidString
+            let restored = list.map(\.uuidString)
+            guard defaults.object(forKey: key) == nil || defaults.stringArray(forKey: key) == restored
+            else { throw LocalStorage.Failure.occupied }
+            defaults.set(restored, forKey: key)
+        }
         if windows == nil { defaults.set(saved.windows.map(\.uuidString), forKey: registry) }
         if profile == nil { defaults.set(saved.profile.uuidString, forKey: initial) }
         return true
@@ -119,9 +119,16 @@ nonisolated enum BackupCommand {
             let id = UUID()
             mapping[space.id] = id
             return SpaceDetails(
-                id: id, name: space.name, position: space.position, blockedScripts: space.blockedScripts)
+                id: id, name: space.name, position: space.position, tint: space.tint,
+                blockedScripts: space.blockedScripts)
         }
         backup.initial = backup.initial.flatMap { mapping[$0] }
+        for index in backup.windows.indices {
+            if let owner = backup.windows[index].owner {
+                guard let fresh = mapping[owner] else { throw LocalStorage.Failure.invalid }
+                backup.windows[index].owner = fresh
+            }
+        }
         backup.groups = try backup.groups.map { group in
             guard let id = mapping[group.space] else { throw LocalStorage.Failure.invalid }
             return LocalBackup.Group(space: id, collection: group.collection, entries: group.entries)

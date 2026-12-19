@@ -1,20 +1,31 @@
 import SwiftUI
 
 /// Native navigation controls that keep the displayed site separate from typed input.
-struct AddressBar: View {
+struct AddressBar<Actions: View>: View {
     /// The browser receiving the user's commands.
     @Bindable var model: BrowserModel
+    /// Whether the window allows sharing a clean link with another app.
+    var sharing = true
+    /// Whether this site has a saved device choice in the current space.
+    var remembered = false
     /// Tells the window to keep the address visible during keyboard input.
     var onEdit: (Bool) -> Void = { _ in }
     /// Whether this field is being created by the address shortcut.
     var editOnAppearance = false
+    /// Identifies repeated menu requests while the bar remains on screen.
+    var editRequest = 0
+    /// Returns to the originating shelf only at the beginning of page history.
+    var returnToShelf: (() -> Void)?
+    /// Optional extension actions supplied by the window for this space.
+    @ViewBuilder let actions: () -> Actions
     @State private var selection: TextSelection?
+    @State private var originalAddress: String?
     @State private var rejected = false
     @Environment(\.plumeTheme) private var theme
     @FocusState private var editing: Bool
 
     private var showingSite: Bool {
-        guard !editing, model.draft.isEmpty, model.phase == .ready else { return false }
+        guard !editing, model.draft.isEmpty, model.phase != .failed else { return false }
         if case .web = model.navigation.location { return true }
         return false
     }
@@ -29,40 +40,47 @@ struct AddressBar: View {
     private func editAddress() {
         rejected = false
         if case .web(let address, _) = model.navigation.location {
-            model.draft = address.url.absoluteString
+            originalAddress = address.url.absoluteString
         } else {
-            model.draft = ""
+            originalAddress = nil
         }
+        model.draft = originalAddress ?? ""
         editing = true
         selection = TextSelection(range: model.draft.startIndex..<model.draft.endIndex)
     }
 
     var body: some View {
+        let opening = model.openingAuthority
         VStack(spacing: 0) {
             HStack(spacing: Theme.space) {
                 Rectangle().fill(.clear).contentShape(Rectangle())
                     .gesture(WindowDragGesture())
                     .accessibilityHidden(true)
-                Button("Back", systemImage: "chevron.backward") { model.perform(.back) }
-                    .disabled(!model.navigation.canGoBack)
-                    .keyboardShortcut(.leftArrow, modifiers: [.option, .command])
+                Button("Back", systemImage: "chevron.backward") {
+                    if model.navigation.canGoBack { model.perform(.back) } else { returnToShelf?() }
+                }
+                .disabled(!model.navigation.canGoBack && returnToShelf == nil)
                 Button("Forward", systemImage: "chevron.forward") { model.perform(.forward) }
                     .disabled(!model.navigation.canGoForward)
-                    .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
-                LoadControl(model: model)
-                if model.navigation.scriptSite != nil {
-                    Button("Website JavaScript", systemImage: "slider.horizontal.3") {
+                actions()
+                if model.navigation.scriptSite != nil && (remembered || model.navigation.showsDeviceAccess) {
+                    Button {
                         model.navigation.showingScripts.toggle()
+                    } label: {
+                        if model.navigation.showsDeviceAccess {
+                            HStack(spacing: Theme.compact) {
+                                if model.navigation.camera { Label("Camera on", systemImage: "video.fill") }
+                                if model.navigation.microphone { Label("Microphone on", systemImage: "mic.fill") }
+                                if model.navigation.locationSite != nil {
+                                    Label("Location allowed", systemImage: "location.fill")
+                                }
+                            }
+                            .foregroundStyle(theme.accent)
+                        } else {
+                            Label("Site permissions", systemImage: "hand.raised.fill")
+                        }
                     }
-                    .keyboardShortcut("j", modifiers: [.option, .command])
-                    .help("Website JavaScript")
-                }
-                if case .web = model.navigation.location {
-                    Button("Full-screen video", systemImage: "arrow.up.left.and.arrow.down.right") {
-                        model.navigation.video.begin()
-                    }
-                    .disabled(model.navigation.isLoading || model.navigation.failure != nil)
-                    .help("Full-screen video")
+                    .help("Site permissions")
                 }
             }
             .frame(height: Theme.header)
@@ -70,27 +88,52 @@ struct AddressBar: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             HStack(spacing: Theme.gap) {
-                Button("Edit address", systemImage: addressSymbol) {
-                    editAddress()
+                if opening != nil {
+                    Image(systemName: "globe")
+                        .accessibilityLabel("Opening page…")
+                } else if showingSite, model.navigation.scriptSite != nil {
+                    Button("Site information", systemImage: addressSymbol) {
+                        model.navigation.showingScripts.toggle()
+                    }
+                    .accessibilityIdentifier("siteInfo")
+                    .help("Site information")
+                } else {
+                    Button("Edit address", systemImage: addressSymbol) { editAddress() }
                 }
-                .keyboardShortcut("l")
                 TextField(
                     "Search Google or enter an address", text: $model.draft, selection: $selection,
-                    prompt: showingSite
+                    prompt: showingSite || model.phase == .loading
                         ? Text(verbatim: "") : Text("Search or enter address").foregroundStyle(theme.muted)
                 )
                 .textFieldStyle(.plain)
                 .focused($editing)
+                .onChange(of: editRequest) { editAddress() }
                 .task {
                     guard editOnAppearance else { return }
                     await Task.yield()
                     if !Task.isCancelled { editAddress() }
                 }
-                .onChange(of: editing) { onEdit(editing) }
+                .onChange(of: editing) {
+                    if editing {
+                        if model.draft.isEmpty { editAddress() }
+                    } else {
+                        if model.draft == originalAddress { model.draft = "" }
+                        originalAddress = nil
+                        selection = nil
+                    }
+                    onEdit(editing)
+                }
                 .accessibilityLabel("Search Google or enter an address")
                 .accessibilityIdentifier("address")
+                .allowsHitTesting(!showingSite)
                 .overlay(alignment: .leading) {
-                    if showingSite, case .web(let address, let secure) = model.navigation.location {
+                    if let opening {
+                        Text(verbatim: opening)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(theme.muted)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                    } else if showingSite, case .web(let address, let secure) = model.navigation.location {
                         HStack(spacing: Theme.compact) {
                             if !secure { Text("Not secure").fontWidth(.condensed).fixedSize() }
                             Text(verbatim: address.authority)
@@ -99,7 +142,16 @@ struct AddressBar: View {
                                 .lineLimit(1)
                                 .truncationMode(.head)
                         }
-                        .allowsHitTesting(false)
+                        .frame(maxWidth: .infinity, minHeight: Theme.address, alignment: .leading)
+                        .accessibilityElement(children: .contain)
+                        .overlay {
+                            // The button owns the first mouse-up. Keep the host and warning readable to VoiceOver.
+                            Button(action: editAddress) {
+                                Color.clear.contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityHidden(true)
+                        }
                     }
                 }
                 .onSubmit {
@@ -114,15 +166,24 @@ struct AddressBar: View {
                     model.draft = ""
                     editing = false
                 }
+                if sharing, showingSite, !model.navigation.isLoading, model.navigation.failure == nil,
+                    let link = PageOutput.link(model.navigation.location)
+                {
+                    ShareLink(item: link) {
+                        Label("Share clean link", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityIdentifier("sharePage")
+                    .help(Text(verbatim: link.absoluteString))
+                }
+                LoadControl(model: model)
             }
             .padding(.horizontal, Theme.inset)
             .frame(height: Theme.address)
             .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
-            .overlay(alignment: .bottom) { LoadProgress(status: model.navigation) }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
 
-            if model.phase != .failed && !showingSite {
+            if model.phase != .failed && model.navigation.location != .empty && !showingSite {
                 SiteIdentity(location: model.navigation.location)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(Theme.gap)
@@ -145,9 +206,9 @@ struct AddressBar: View {
 }
 
 #if DEBUG
-    #Preview { AddressBar(model: FakePage.preview()) }
-    #Preview("Website") { AddressBar(model: FakePage.website()) }
-    #Preview("Long site") { AddressBar(model: FakePage.website(secure: false, long: true)) }
-    #Preview("Failed") { AddressBar(model: FakePage.website(failed: true)) }
-    #Preview("Loading") { AddressBar(model: FakePage.website(progress: 0.45)) }
+    #Preview { AddressBar(model: FakePage.preview()) { EmptyView() } }
+    #Preview("Website") { AddressBar(model: FakePage.website()) { EmptyView() } }
+    #Preview("Long site") { AddressBar(model: FakePage.website(secure: false, long: true)) { EmptyView() } }
+    #Preview("Failed") { AddressBar(model: FakePage.website(failed: true)) { EmptyView() } }
+    #Preview("Loading") { AddressBar(model: FakePage.website(progress: 0.45)) { EmptyView() } }
 #endif

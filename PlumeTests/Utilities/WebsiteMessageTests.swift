@@ -4,7 +4,51 @@ import WebKit
 @testable import Plume
 
 /// Uses isolated scripts on simulated content to exercise WebKit's actual dialog callbacks.
+///
+/// Staggers WebKit launches while other suites run under the sanitizers.
+@Suite(.serialized)
 @MainActor struct WebsiteMessageTests {
+    @Test(arguments: [
+        "<p>Article</p>", "<input type=password>", "<textarea></textarea>",
+        "<div contenteditable></div>", "<iframe></iframe>", "<input autocomplete=cc-number>",
+        "<input type=hidden autocomplete='section-order billing cc-number'>",
+        "<input type=hidden autocomplete='section-signin one-time-code'>",
+        "<input type=hidden autocomplete='username webauthn'>",
+        "<input type=hidden autocomplete='USERNAME'>",
+        "<input type=search autocomplete='section-order billing cc-number'>",
+        "<input type=search autocomplete='section-signin one-time-code'>",
+        "<input type=search autocomplete='username webauthn'>",
+        "<input type=search autocomplete='USERNAME'>",
+        "<input autocomplete=one-time-code>", "<div><template shadowrootmode=open><input></template></div>",
+        "<div><template shadowrootmode=closed><input type=password></template></div>",
+        "<p>Notes</p><section><template shadowrootmode=closed>Private</template></section>",
+    ])
+    func `Only an unedited article may provide a visible card`(html: String) async throws {
+        let edits = PageEdits()
+        let configuration = WKWebViewConfiguration()
+        edits.install(in: configuration.userContentController)
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        edits.attach(view)
+        defer { edits.detach() }
+        view.loadHTMLString(html, baseURL: nil)
+        let deadline = ContinuousClock.now + .seconds(6)
+        while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(!view.isLoading)
+        if #available(macOS 27, *) {
+            #expect(await edits.allowsPicture(view) == (html == "<p>Article</p>"))
+        } else {
+            #expect(await !edits.allowsPicture(view))
+        }
+        edits.detach()
+        #expect(await !edits.allowsPicture(view))
+    }
+
+    @Test(arguments: ["login", "SIGN-IN", "oauth", "password", "checkout", "payment", "%73ignin"])
+    func `Common credential and payment paths are excluded`(path: String) throws {
+        let url = try #require(URL(string: "https://birds.example/" + path))
+        #expect(WebKitPage.signInAddress(url))
+    }
+
     @Test func `A file request requires the original secure main document and stops before redirects`() async throws {
         let address = try #require(AddressInput.destination("birds.example/"))
         let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: "<body>Test</body>")
@@ -100,6 +144,25 @@ import WebKit
         #expect(repeated == false)
     }
 
+    @Test func `A script in a child cannot manufacture a click or borrow the main frame`() async throws {
+        let edits = PageEdits()
+        let configuration = WKWebViewConfiguration()
+        edits.install(in: configuration.userContentController)
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        edits.attach(view)
+        defer { edits.detach() }
+        view.loadHTMLString("<body>Example</body>", baseURL: nil)
+        let deadline = ContinuousClock.now + .seconds(6)
+        while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        let (main, child) = try await DocumentFrames.capture(in: view)
+        _ = try await view.evaluateJavaScript("document.body.click()", in: child, contentWorld: .page)
+        #expect(await !edits.takeClick(view, in: child))
+        #expect(await !edits.takeClick(view, in: main))
+        _ = try await view.evaluateJavaScript(
+            "document.querySelector('iframe').remove()", in: main, contentWorld: .page)
+        #expect(await !edits.takeClick(view, in: child))
+    }
+
     @Test func `A new window link stays blocked until a native click`() async throws {
         let url = try #require(URL(string: "https://birds.example/"))
         let address = try #require(WebAddress(url))
@@ -116,11 +179,16 @@ import WebKit
         let page = engine.status
         page.location = .web(address, secure: true)
         page.canAnswer = { true }
+        var children = 0
+        page.openClickedTab = { _ in
+            children += 1; return true
+        }
         _ = try await view.evaluateJavaScript(
             "document.getElementById('related').click()", in: nil, contentWorld: .defaultClient)
         let popupDeadline = ContinuousClock.now + .seconds(6)
         while page.panels.popup == nil && .now < popupDeadline { try await Task.sleep(for: .milliseconds(10)) }
         let offer = try #require(page.panels.popup)
+        #expect(children == 0)
         #expect(offer.site == "birds.example")
         #expect(offer.destination.url.absoluteString == "https://notes.example/field")
         #expect(view.url == url)

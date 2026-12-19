@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// Shows WebKit protections for the next load of a verified site.
+struct ProtectionControls: View {
+    /// The currently visible document.
+    let page: PageNavigation
+    /// The current store's choices.
+    let policy: ProtectionPolicy
+    /// The exact normalized authority.
+    let site: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.gap) {
+            if page.fingerprintUnavailable {
+                Label("Fingerprint protection is unavailable on this Mac.", systemImage: "exclamationmark.shield")
+            } else {
+                HStack {
+                    Text("Fingerprint protection")
+                    Spacer()
+                    Toggle("Fingerprint protection", isOn: choice(\.fingerprinting))
+                        .labelsHidden().accessibilityIdentifier("fingerprinting")
+                }
+                Text("Makes this Mac harder to recognize across sites.")
+                    .font(.callout.weight(.medium))
+            }
+            if #available(macOS 26.4, *) {
+                HStack {
+                    Text("Hardened browsing")
+                    Spacer()
+                    Toggle("Hardened browsing", isOn: choice(\.hardened))
+                        .labelsHidden().accessibilityIdentifier("hardened")
+                }
+                Text("Extra isolation disables fast JavaScript and may slow this site.")
+                    .font(.callout.weight(.medium))
+            }
+            if page.activeProtection != policy.rules(site) {
+                Text("Reload to apply changes. These choices last for this session.").font(.callout.bold())
+            }
+        }
+        .toggleStyle(.switch)
+        .controlSize(.small)
+    }
+
+    private func choice(_ key: WritableKeyPath<DocumentProtection, Bool>) -> Binding<Bool> {
+        Binding {
+            policy.rules(site)[keyPath: key]
+        } set: { value in
+            guard page.scriptSite == site, page.showingScripts, page.privacyStore?.protection === policy else { return }
+            var rules = policy.rules(site)
+            rules[keyPath: key] = value
+            policy.set(site, to: rules)
+        }
+    }
+}

@@ -1,0 +1,189 @@
+import Foundation
+import Observation
+
+/// A direct HTTP request paired with its precise HTTPS attempt, never inferred from a failed secure URL.
+nonisolated struct HTTPDestination: Sendable, Equatable {
+    /// The approved target, without credentials, query parameters or fragments.
+    let plain: URL
+    /// The secure address that must be tried first.
+    let secure: URL
+    /// The exact ASCII host with an explicit port, including port 80.
+    let site: String
+    private let localDevelopment: Bool
+
+    /// Derives a visit candidate only for a checked explicit link after optional tracking removal.
+    ///
+    /// - Parameters:
+    ///   - original: The supplied HTTP URL.
+    ///   - upgraded: Its already cleaned HTTPS equivalent.
+    ///   - typed: Whether this came from an explicit submission in Plume’s own address controls.
+    init?(_ original: URL, upgraded: WebAddress, typed: Bool) {
+        guard original.scheme?.lowercased() == "http", WebAddress(original) != nil,
+            let source = URLComponents(url: original, resolvingAgainstBaseURL: false),
+            var parts = URLComponents(url: upgraded.url, resolvingAgainstBaseURL: false),
+            parts.scheme == "https", parts.encodedHost?.lowercased() == source.encodedHost?.lowercased(),
+            parts.port == (original.port == 80 ? nil : original.port),
+            parts.percentEncodedPath == source.percentEncodedPath,
+            parts.query == nil, parts.fragment == nil
+        else { return nil }
+        parts.scheme = "http"
+        guard let url = parts.url, let address = WebAddress(url) else { return nil }
+        localDevelopment =
+            typed && original.port != nil && original.port != 80 && original.port != 443
+            && ["localhost", "127.0.0.1", "[::1]"].contains(parts.encodedHost?.lowercased() ?? "")
+        plain = url
+        secure = upgraded.url
+        site = address.authority + (url.port == nil ? ":80" : "")
+    }
+
+    /// Checks the failure of the original direct request before offering a choice.
+    ///
+    /// - Parameter error: The pre-commit network error from WebKit.
+    /// - Returns: True for a refused connection or timeout, or a local protocol mismatch without trust evidence.
+    func permits(_ error: any Error) -> Bool {
+        guard let issue = error as? URLError, let failed = issue.failingURL, Self.same(failed, secure),
+            issue.code == .cannotConnectToHost || issue.code == .timedOut
+                || (localDevelopment && issue.code == .secureConnectionFailed)
+        else { return false }
+        // Foundation reports both a primary cause and parallel failures. A trust
+        // failure on any branch rules out HTTP. Keep the eight-error limit across the tree.
+        var pending = [error as NSError]
+        for remaining in (0..<8).reversed() {
+            guard let cause = pending.popLast() else { return true }
+            guard cause.userInfo[NSURLErrorFailingURLPeerTrustErrorKey] == nil else { return false }
+            switch URLError.Code(rawValue: cause.code) {
+            case .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateUntrusted,
+                .serverCertificateHasUnknownRoot, .clientCertificateRejected, .clientCertificateRequired,
+                .appTransportSecurityRequiresSecureConnection:
+                return false
+            default: break
+            }
+            let children = cause.underlyingErrors
+            guard children.count <= remaining - pending.count else { return false }
+            for child in children { pending.append(child as NSError) }
+        }
+        return pending.isEmpty
+    }
+
+    /// Matches only the initial credential-free GET in a fresh ephemeral page.
+    ///
+    /// - Parameter request: The navigation supplied by WebKit.
+    /// - Returns: Whether this request can consume the one-use authorization.
+    func matches(_ request: URLRequest) -> Bool {
+        guard let url = request.url, Self.same(url, plain), request.httpMethod == "GET",
+            request.httpBody == nil, request.httpBodyStream == nil
+        else { return false }
+        return ["Authorization", "Proxy-Authorization", "Cookie", "Referer"].allSatisfy {
+            request.value(forHTTPHeaderField: $0) == nil
+        }
+    }
+
+    /// Compares a response against the consented request, allowing only an implicit root slash.
+    ///
+    /// - Parameters:
+    ///   - url: The actual address WebKit supplied.
+    ///   - target: The original checked address.
+    /// - Returns: Whether both requests target exactly the same resource.
+    static func same(_ url: URL, _ target: URL) -> Bool {
+        guard let lhs = WebAddress(url), let rhs = WebAddress(target),
+            url.scheme?.lowercased() == target.scheme?.lowercased(), lhs.authority == rhs.authority,
+            url.query() == nil, url.fragment() == nil, target.query() == nil, target.fragment() == nil
+        else { return false }
+        return (url.path().isEmpty ? "/" : url.path()) == (target.path().isEmpty ? "/" : target.path())
+    }
+
+    /// Checks a saved exception without accepting implicit ports, wildcards or paths.
+    ///
+    /// - Parameter site: The normalized authority in a space record.
+    /// - Returns: True for one exact host and port.
+    static func valid(_ site: String) -> Bool {
+        guard let url = URL(string: "https://" + site, encodingInvalidCharacters: false), url.port != nil else {
+            return false
+        }
+        return WebAddress(url)?.authority == site
+    }
+}
+
+/// Explicit exceptions shared by one ordinary space, loaded only when needed.
+@Observable final class HTTPExceptions {
+    /// The last confirmed set.
+    ///
+    /// A failed or pending write never enables an exception.
+    private(set) var sites = Set<String>()
+    /// Whether changes must wait for the current store operation.
+    private(set) var busy = false
+    /// Whether the last read or update failed.
+    private(set) var failed = false
+    private var loaded = false
+    private let read: () async throws -> Set<String>
+    private let save: (Set<String>) async throws -> Void
+
+    /// Creates a space list, memory-only unless local storage is supplied.
+    ///
+    /// - Parameters:
+    ///   - read: Loads the local encrypted authorities.
+    ///   - save: Replaces only the list in that same space.
+    init(
+        read: @escaping () async throws -> Set<String> = { [] },
+        save: @escaping (Set<String>) async throws -> Void = { _ in }
+    ) {
+        self.read = read
+        self.save = save
+    }
+
+    /// Loads the bounded list without opening the database on ordinary navigation.
+    func prepare() async {
+        guard !loaded, !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let values = try await read()
+            guard values.count <= 256, values.allSatisfy(HTTPDestination.valid) else {
+                throw LocalStorage.Failure.invalid
+            }
+            sites = values
+            loaded = true
+            failed = false
+        } catch { failed = true }
+    }
+
+    /// Returns whether a failed explicit upgrade has an active exception.
+    ///
+    /// - Parameter site: A normalized authority including its port.
+    /// - Returns: False while loading, changing or recovering from an error.
+    func allows(_ site: String) -> Bool {
+        loaded && !busy && !failed && sites.contains(site)
+    }
+
+    /// Persists an owner decision before permitting a visit.
+    ///
+    /// - Parameters:
+    ///   - site: The exact authority, or nil to remove all entries.
+    ///   - allow: True to add a single site.
+    /// - Returns: Whether the change was stored successfully.
+    @discardableResult func change(_ site: String?, allow: Bool) async -> Bool {
+        await prepare()
+        guard loaded, !busy else { return false }
+        var next = sites
+        if let site {
+            guard HTTPDestination.valid(site) else { return false }
+            if allow { next.insert(site) } else { next.remove(site) }
+        } else if !allow {
+            next.removeAll()
+        } else {
+            return false
+        }
+        guard next.count <= 256 else { failed = true; return false }
+        busy = true
+        defer { busy = false }
+        do {
+            try await save(next)
+            sites = next
+            failed = false
+            return true
+        } catch {
+            failed = true
+            return false
+        }
+    }
+}

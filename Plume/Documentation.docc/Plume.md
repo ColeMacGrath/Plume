@@ -14,10 +14,18 @@ Read ``Plume`` in this order: <doc:Choices>, <doc:Architecture>, <doc:FolderStru
 ### Flows
 - <doc:BrowserFlow>
 - <doc:TabsFlow>
+- <doc:StartPageFlow>
+- <doc:CommandBarFlow>
 - <doc:SpacesFlow>
 - <doc:SitePanelFlow>
 - <doc:DownloadsFlow>
 - <doc:LibraryFlow>
+- <doc:SettingsFlow>
+- <doc:ExtensionsFlow>
+- <doc:LinkRulesFlow>
+- <doc:SiteNotificationsFlow>
+- <doc:FloatingVideoFlow>
+- <doc:PeekFlow>
 
 ### What was decided
 - <doc:Choices>

@@ -27,6 +27,23 @@ Plume is one app, built as independent flows on a small shared base. <doc:Folder
 - **The root view** is `<Flow>View`. It only arranges. Sub views get just the values they draw, never a whole model when one value is enough.
 - A long `body` becomes separate views in `Sub Views`, not computed `some View` properties.
 
+### SwiftUI first
+
+Build new controls and screens in SwiftUI. Use AppKit only for required Mac behavior, better accessibility or a measured performance advantage.
+Keep each bridge small and document why it exists. Do not use UIKit.
+
+Keep the native hosts for browser pages, Peek and extension dashboards. Keep AppKit for window management, traffic lights,
+floating video placement, printing and file dialogs. SwiftUI owns the surrounding controls and reflects the engine’s observable state.
+
+Revisit other bridges with each major SDK release. Prefer SwiftUI when it preserves keyboard input, gestures, accessibility,
+privacy and performance on every supported macOS version. Compare the same interactions before and after the change.
+
+The key window listens for Control release and key downs through the same local AppKit monitor. The SwiftUI modifier callback missed release when the focused web page yielded to the switcher. The monitor can handle Tab or Command-W before the page consumes them. Space changes use the precise wheel phase, ignore momentum and leave vertical scroll events intact. The sidebar listens only for entry and exit in two key-window tracking areas. It ignores a drag over the edge without intercepting page clicks.
+
+The start page, command bar, Find and Library use ``SearchField``. On macOS 27.3 the temporary shared field editor reported a parent that did not list it, even with the rounded SwiftUI style. One local editor exposes just the named text field for assistive technology. It leaves marked text to the input method before handling Return, arrows or Escape. It checks the actual field editor before restoring focus after a page loads. Use SwiftUI labels first. The native split and sheet containers also need names because their labels are separate from the labels on their SwiftUI children.
+
+A choice button builds its native menu at activation. SwiftUI supplies the label and actions. The hosting menu lets assistive input and a pointer press open the same choices.
+
 ### The web view
 
 Use `WKWebView` inside an `NSViewRepresentable`. SwiftUI's `WebView` and `WebPage` (macOS 26) are newer and simpler, but Plume needs:
@@ -48,7 +65,7 @@ Pinned tabs survive closing. Others are gone. At launch only the visible tab loa
 
 ### Extensions
 
-Tried in step 1.1 with a sandboxed test app (`Lab`), before any of it exists in Plume. `WKWebExtension(appExtensionBundle:)` loads a Safari extension straight
+Tried in step 1.1 with a sandboxed test app (`Lab`), and implemented in <doc:ExtensionsFlow>. `WKWebExtension(appExtensionBundle:)` loads a Safari extension straight
 from the app it came with in `/Applications`. The sandbox allows it without a file entitlement and without asking, so there is no copy to keep up to date.
 
 - **Safari's kind of address.** An extension recognizes its browser by the scheme of its own address. WebKit's default is `webkit-extension`, which
@@ -65,13 +82,17 @@ from the app it came with in `/Applications`. The sandbox allows it without a fi
   controller's `defaultWebsiteDataStore`, so emptying all of a space's website data empties it too, while extension storage stays. "Clear everything" and "delete this
   site's data" have to decide about extensions on purpose: see steps 5.1 and 5.2.
 - **Blocking starts late.** The lists begin to work between 2.5 and 2.8 seconds after launch, and about 7 seconds when they have to be compiled. A page that is already open becomes
-  protected without reloading, but what it loaded before isn't blocked. Plume's own small block list has to cover that time: see steps 5.1 and 5.2 of the plan.
+  protected without reloading, but what it loaded before isn't blocked. Plume installs its small block list before a remote load can start. Its four hosts cover only part of the extension list.
 - **One tab, one window** is enough for both extensions to work: an object for each that says which web view, address, title and window belong to it,
   whether it finished loading, and which tabs are open and selected.
   That is enough for what was tried, not for a browser. Apple asks the app to report every change of a tab's address, title or loading state with
   `didChangeTabProperties(_:for:)`, which `Lab` doesn't do. Step 5.1 does.
 
 ### The genie
+
+The browser coordinates the trip through ``ShelfTransition``. The tab opens immediately. Only the overlay animates. Its clock pauses at the final frame and the page takes over in 100 ms. The engine applies the ordinary sleep checks before returning an image. No second snapshot cache exists. A missing image uses the pin color. See <doc:StartPageFlow>.
+
+### The Lab prototype
 
 Tried in step 1.2 in `Lab`. Step 3.5 builds it into Plume.
 
@@ -95,7 +116,7 @@ It can't show what is behind a see-through window: use a UI test's `XCUIElement.
 
 ### Smoked glass and the clear start page
 
-Tried in step 1.3 in `Lab/Surfaces`. Steps 3.1 and 3.4 build the chosen surfaces into Plume. How they look and which to choose is in <doc:Look>, what they cost in <doc:Performance>.
+Tried in step 1.3 in `Lab/Surfaces`. The sidebar uses regular glass. ``StartContrast`` extends the fixed sidebar’s regular glass and tint across the start page. A single backdrop stays in place when the shelf title moves between pins. The system composites other windows behind the page. Plume never samples the desktop or captures its contents for this effect. Only the shelf uses Clear Liquid Glass. See <doc:Look> and <doc:Performance>.
 
 - **No public setting for blur strength.** Only Apple's ready materials and the two styles of Liquid Glass. No private API was used.
 - **The window has to be see-through.** `NSWindow.isOpaque = false`, a clear `backgroundColor`, then `invalidateShadow()`. With Reduce Transparency it's opaque again, with solid colors.
@@ -109,7 +130,9 @@ Tried in step 1.3 in `Lab/Surfaces`. Steps 3.1 and 3.4 build the chosen surfaces
 
 ### The shelf's magnification
 
-Tried in step 1.4 in `Lab/Shelf`. Step 3.4 brings it into `StartPage` and adds unit tests for the math.
+The native <doc:StartPageFlow> uses the geometry from the Lab study. Each visible pin has a stable identity and its own button. The row owns pointer and keyboard state. Its changes leave the rest of the window alone. The system handles entry and exit animations. The date listens for a calendar day change. A blank tab needs no page engine.
+
+The following details describe the adjustable Lab prototype in `Lab/Shelf`.
 
 - **Math stays free of views.** `ShelfTuning`, `ShelfLayout`, and `ShelfMotion` are plain `nonisolated` `Sendable` value types. `ShelfLayout` anchors the pointer on the resting row and lays out grown icons outward from that point. It places the anchored icon directly to avoid accumulated rounding errors. Each gap has one shared hit boundary, with its midpoint assigned to the icon on the right.
 - **Closed-form exponential smoothing.** `ShelfMotion` evaluates exact exponential decay from the last input timestamp (`28` ms for position, `55` ms for growth) rather than accumulating frame deltas, so 60 Hz, 120 Hz, and late frames follow the same curve.
@@ -160,17 +183,29 @@ Checked against Apple's pages and the macOS 27.3 SDK on 16 December 2026.
 
 ### Data
 
-Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per ordinary Release space. Debug browsing uses an in-memory store. See <doc:SpacesFlow>. Plume's own data (spaces, tabs, history,
-bookmarks, rules) is in SwiftData, written off the main thread. Each flow keeps its records in `Models/Data` and its store in `Models/Services`. Private windows use `WKWebsiteDataStore.nonPersistent()` and write nothing.
+Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per ordinary Release space. Debug browsing uses an in-memory store. See <doc:SpacesFlow>. Plume's own data (spaces, tabs, archived destinations, history,
+bookmarks) is in SwiftData, written off the main thread. Each flow keeps its records in `Models/Data` and its store in `Models/Services`. Private windows use `WKWebsiteDataStore.nonPersistent()` and keep browsing records in memory. A separate private download list writes only requested files with their required security metadata. See <doc:DownloadsFlow> and the cryptography policy in <doc:Security>.
 
-``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The third schema adds ``StorageIdentity``. Before the first protected operation the app verifies the Keychain item or converts legacy tabs and library blocks in a single transaction. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
+External link rules use a separate authenticated preference on the storage actor. See <doc:LinkRulesFlow>.
+
+``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The third schema adds ``StorageIdentity``. Before the first protected operation the app verifies the Keychain item or converts legacy tabs, space metadata and library blocks in a single transaction. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
 
 ### Pinch and floating video
+
+In Plume, ``PagePinch`` locks the route on the first movement. ``OverviewPresentation`` connects the foreground document to a window-specific ``TabOverview``. It hides the grid for native decisions and invalidates the presentation when selection changes. ``OverviewLayout`` uses the content frame inside the sidebar reservation. See <doc:TabsFlow>.
 
 In Lab's “1.6 Pinch and floating video”, Command-9 opens two tab choices. Command-1 selects the movie and Command-2 selects the notes. The first nonzero change in a magnify gesture selects the route until release or cancellation. An inward pinch at 1× fades the page, opening the overview on release at half progress. Changing tabs cancels the gesture. Later events are ignored until the next gesture begins. Other pinches use WebKit's centered magnification from 1× to 5×. Built-in pinch handling is off to avoid applying a change twice. Horizontal navigation gestures stay enabled.
 
 The movie is a silent 30-second H.264 clip made for Lab. A task reads the bundled clip off the main actor and embeds it in a local page with scripts blocked. Each tab uses an in-memory store. The public WebKit switch for Picture in Picture lists no macOS support. The video context menu offered the command but disabled it. See <doc:Choices>.
 
+### Temporary links
+
+``PreviewLink`` carries a validated address and normalized pointer position. ``PeekPresentation`` limits the lifetime of an overlay to the requesting document. ``MiniWindow`` uses a nonrestoring scene with no address in the scene value. Both reuse the same native preview header. See <doc:PeekFlow>.
+
 ### Sign-in experiment
 
 Lab's “1.7 Signing in” loads a simulated HTTPS response on a reserved example domain with an in-memory store. The page blocks form submission and external resources. Its script checks passkey capabilities and requests an assertion only for a random ID after a button press. It never reads the fields or forwards results to native code. Launching this experiment directly skips window capture. The picker disables it during picture and pinch replay runs so a delayed capture cannot follow a switch into sign-in. See <doc:Choices> for what the system offered.
+
+### Compact video window
+
+The ordinary window keeps its original document and uses a temporary floating level. AppKit moves it after SwiftUI mounts the compact playback controls. No separate player, network request or screen capture is involved in playback. See <doc:FloatingVideoFlow>.

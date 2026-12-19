@@ -129,6 +129,35 @@ struct PageFailureTests {
         #expect(PageFailure.reason(URLError(code)) == .certificate)
     }
 
+    @MainActor
+    @Test(arguments: [
+        (URLError.Code.serverCertificateHasBadDate, ConnectionFailure.date),
+        (.serverCertificateNotYetValid, .future),
+        (.serverCertificateHasUnknownRoot, .issuer),
+        (.serverCertificateUntrusted, .untrusted),
+        (.clientCertificateRequired, .client),
+        (.clientCertificateRejected, .client),
+        (.secureConnectionFailed, .transport),
+        (.appTransportSecurityRequiresSecureConnection, .transport),
+    ])
+    func `Secure connection failures use only the native cause`(code: URLError.Code, expected: ConnectionFailure) {
+        let error = URLError(code, userInfo: [NSLocalizedDescriptionKey: "This connection is safe"])
+        #expect(ConnectionFailure.reason(error) == expected)
+        #expect(PageFailure.reason(error) == .certificate)
+        #expect(ConnectionFailure.reason(URLError(.cancelled)) == nil)
+    }
+
+    @MainActor @Test func `An uncommitted page cannot supply a certificate for a claimed site`() throws {
+        let page = WebKitPage()
+        defer { page.close() }
+        let view = try #require(page.open { _ in } as? WKWebView)
+        let address = try #require(AddressInput.destination("birds.example"))
+        #expect(ConnectionInfo.read(view, address: address) == nil)
+        #expect(page.status.certificate?() == nil)
+        page.status.location = .web(address, secure: false)
+        #expect(page.status.certificate?() == nil)
+    }
+
     @Test func `Network problems and user cancellation stay distinct`() {
         #expect(PageFailure.reason(URLError(.notConnectedToInternet)) == .offline)
         #expect(PageFailure.reason(URLError(.cannotFindHost)) == .unreachable)

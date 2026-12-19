@@ -1,0 +1,221 @@
+import Foundation
+import Testing
+import WebKit
+
+@testable import Plume
+
+/// Exercises the extension boundary without opening an installed extension.
+@MainActor struct ExtensionTests {
+    @Test func `Empty windows defer extension setup but keep an existing host for revalidation`() async throws {
+        let id = UUID()
+        let storage = try #require(WebKitStorage(identifier: id))
+        let space = SpacesModel(storage: storage, identifier: id)
+        #expect(space.activityHost(displayingPage: false) == nil)
+        #expect(storage.existingExtensions == nil)
+        do {
+            let host = try #require(space.activityHost(displayingPage: true))
+            #expect(space.activityHost(displayingPage: false) === host)
+            #expect(space.extensions === host)
+        }
+        try await space.remove()
+        #expect(space.activityHost(displayingPage: false) == nil)
+        #expect(space.activityHost(displayingPage: true) == nil)
+        let temporary = SpacesModel(storage: WebKitStorage())
+        #expect(temporary.activityHost(displayingPage: true) == nil)
+    }
+
+    @Test func `Options are bound to one loaded context and retire on close`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = """
+            {"manifest_version":3,"name":"Options","version":"1.0","description":"Offline settings",
+             "options_ui":{"page":"settings.html"}}
+            """
+        try Data(manifest.utf8).write(to: root.appending(path: "manifest.json"))
+        try Data("<title>Options</title>".utf8).write(to: root.appending(path: "settings.html"))
+        let plugin = try await WKWebExtension(resourceBaseURL: root)
+        let context = WKWebExtensionContext(for: plugin)
+        context.baseURL = try #require(ExtensionHost.origin())
+        context.hasAccessToPrivateData = false
+        let owner = WKWebExtensionController(configuration: .nonPersistent())
+        let other = WKWebExtensionController(configuration: .nonPersistent())
+        #expect(ExtensionOptions(context: context, controller: owner) == nil)
+        try owner.load(context)
+        defer { try? owner.unload(context) }
+        #expect(ExtensionOptions(context: context, controller: other) == nil)
+        let problems = context.errors.map { $0.localizedDescription }
+        try #require(problems == [])
+        try #require(context.webExtensionController === owner)
+        try #require(context.webViewConfiguration != nil)
+        let address = try #require(context.optionsPageURL)
+        try #require(owner.extensionContext(for: address) === context)
+        let options = try #require(ExtensionOptions(context: context, controller: owner))
+        #expect(options.accepts(address))
+        #expect(!options.accepts(nil))
+        #expect(!options.accepts(URL(string: "https://example.com/settings.html")))
+        #expect(!options.accepts(ExtensionHost.origin()))
+        let window = UUID()
+        let store = FakeTabStore()
+        let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        let temporary = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
+        await temporary.restore(UUID())
+        #expect(!temporary.openSettings(.blocker, page: options))
+        await tabs.restore(window)
+        let start = try #require(tabs.session.selection)
+        #expect(tabs.openSettings(.blocker, page: options))
+        let settings = try #require(tabs.session.selection)
+        #expect(settings != start)
+        #expect(tabs.current == nil)
+        #expect(tabs.selected?.address == nil)
+        #expect(tabs.settingsPage === options)
+        #expect(tabs.document(settings) == nil)
+        #expect(!tabs.openSettings(.blocker, page: options))
+        tabs.togglePin()
+        tabs.toggleAwake()
+        #expect(tabs.selected?.pinned == false)
+        #expect(tabs.selected?.keepAwake == false)
+        tabs.select(start)
+        #expect(tabs.settingsPage == nil)
+        #expect(tabs.selectSettings(.blocker))
+        #expect(tabs.settingsPage === options)
+        await tabs.flush()
+        let saved = try #require(try await store.load(window))
+        #expect(saved.tabs.map { $0.id } == [start])
+        #expect(saved.selection == start)
+        options.retire()
+        #expect(!tabs.selectSettings(.blocker))
+        #expect(tabs.session.selection == start)
+        #expect(!tabs.canReopen)
+        #expect(!options.accepts(address))
+        #expect(options.content.isHidden)
+    }
+
+    @Test func `A permission change invalidates the old grant`() throws {
+        let grant = ExtensionRights(permissions: ["storage"], sites: ["https://birds.example/*"])
+        #expect(grant.matches(grant))
+        #expect(!grant.matches(nil))
+        #expect(!ExtensionRights(permissions: ["scripting", "storage"], sites: grant.sites).matches(grant))
+        #expect(!ExtensionRights(permissions: grant.permissions, sites: ["<all_urls>"]).matches(grant))
+        #expect(!ExtensionRights(permissions: ["nativeMessaging"], sites: []).supported)
+        #expect(!ExtensionRights(permissions: [], sites: ["https://a.example/\u{202E}"]).supported)
+        #expect(!ExtensionRights(permissions: [], sites: Array(repeating: "*://*/*", count: 65)).supported)
+        #expect(BrowserAddon.blocker.developer != BrowserAddon.video.developer)
+        #expect(BrowserAddon.blocker.pluginID != BrowserAddon.video.pluginID)
+        let first = try #require(ExtensionHost.origin())
+        let next = try #require(ExtensionHost.origin())
+        #expect(first.host() != next.host())
+        #expect(first.scheme == "safari-web-extension")
+        #expect(WebKitStorage().extensions == nil)
+    }
+
+    @Test func `A tiny local extension cannot request more access or send native messages`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = """
+            {"manifest_version":3,"name":"Fixture","version":"1.0","description":"Offline permissions",
+             "permissions":["storage"]}
+            """
+        try Data(manifest.utf8).write(to: root.appending(path: "manifest.json"))
+        let plugin = try await WKWebExtension(resourceBaseURL: root)
+        let context = WKWebExtensionContext(for: plugin)
+        let controller = WKWebExtensionController(configuration: .nonPersistent())
+        let windows = ExtensionWindows()
+        controller.delegate = windows
+        try controller.load(context)
+        defer { try? controller.unload(context) }
+        try #require(context.errors.isEmpty)
+        #expect(context.optionsPageURL == nil)
+        #expect(ExtensionOptions(context: context, controller: controller) == nil)
+        let answer = await windows.webExtensionController(
+            controller, promptForPermissions: plugin.requestedPermissions,
+            in: nil, for: context)
+        #expect(answer.0.isEmpty)
+        #expect(!context.hasAccessToPrivateData)
+        await #expect(throws: URLError.self) {
+            _ = try await windows.webExtensionController(
+                controller, sendMessage: "fixture",
+                toApplicationWithIdentifier: nil, for: context)
+        }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.webExtensionController = controller
+        let page = WKWebView(frame: .zero, configuration: configuration)
+        windows.opened(page, in: UUID())
+        windows.select(page, focused: true)
+        windows.changed([.URL, .title, .loading], in: page)
+        #expect(windows.webExtensionController(controller, openWindowsFor: context).count == 1)
+        #expect(windows.webExtensionController(controller, focusedWindowFor: context) != nil)
+        windows.closed(page)
+        #expect(windows.webExtensionController(controller, openWindowsFor: context).isEmpty)
+    }
+
+    @Test func `Copied changed and plaintext extension approvals all fail closed`() async throws {
+        let database = LocalStorage(temporary: true)
+        let profile = UUID()
+        let rights = ExtensionRights(permissions: ["storage"], sites: [])
+        let record = try await database.protectApproval(rights, addon: .blocker, space: profile)
+        #expect(await database.acceptsApproval(record, for: rights, addon: .blocker, space: profile))
+        #expect(await !database.acceptsApproval(record, for: rights, addon: .video, space: profile))
+        #expect(await !database.acceptsApproval(record, for: rights, addon: .blocker, space: UUID()))
+        let changed = ExtensionRights(permissions: ["storage", "scripting"], sites: [])
+        #expect(await !database.acceptsApproval(record, for: changed, addon: .blocker, space: profile))
+        var corrupt = record
+        corrupt[corrupt.startIndex] ^= 1
+        let plaintext = try JSONEncoder().encode(rights)
+        for bytes in [plaintext, corrupt, Data(), Data(repeating: 1, count: 65565)] {
+            #expect(await !database.acceptsApproval(bytes, for: rights, addon: .blocker, space: profile))
+        }
+    }
+
+    @Test func `Revocation forgets only this space even when no page is open`() async throws {
+        let a = UUID()
+        let b = UUID()
+        let names = [a, b].map { "addons.\($0.uuidString).blocker" }
+        defer { for key in names { UserDefaults.standard.removeObject(forKey: key) } }
+        let database = LocalStorage(temporary: true)
+        let rights = ExtensionRights(permissions: ["storage"], sites: [])
+        let grant = try await database.protectApproval(rights, addon: .blocker, space: b)
+        let first = try await database.protectApproval(rights, addon: .blocker, space: a)
+        UserDefaults.standard.set(first, forKey: names[0])
+        UserDefaults.standard.set(grant, forKey: names[1])
+        let host = ExtensionHost(profile: a, store: .nonPersistent(), approvals: database)
+        #expect(host.states[.blocker] == .waiting)
+        host.disable(.blocker)
+        try host.retireOrigins()
+        #expect(host.states[.blocker] == .off)
+        #expect(UserDefaults.standard.data(forKey: names[0]) == nil)
+        #expect(UserDefaults.standard.data(forKey: names[1]) == grant)
+    }
+
+    @Test(arguments: [true, false])
+    func `A restored page waits for the rules and fails closed if compilation fails`(success: Bool) async throws {
+        var entered = false
+        var release = false
+        let compiler = StarterRules {
+            entered = true
+            while !release { try Task.checkCancellation(); await Task.yield() }
+            return success ? await StarterRules.shared.rules() : nil
+        }
+        let address = try #require(AddressInput.destination("birds.example/"))
+        let page = WebKitPage(
+            restoration: PageRestoration(address: address), starter: compiler, simulated: "<p>Twin</p>")
+        defer { release = true; page.close() }
+        var answer: Bool?
+        let view = try #require(page.open { answer = $0 } as? WKWebView)
+        let start = ContinuousClock.now + .seconds(5)
+        while !entered && .now < start { await Task.yield() }
+        try #require(entered)
+        #expect(view.url == nil)
+        #expect(!view.isLoading)
+        #expect(answer == nil)
+        release = true
+        let end = ContinuousClock.now + .seconds(10)
+        while answer == nil && .now < end { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(answer == success)
+        #expect(view.url == (success ? address.url : nil))
+    }
+}

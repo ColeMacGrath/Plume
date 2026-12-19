@@ -1,5 +1,30 @@
 import WebKit
 
+/// A WebKit group offered for explicit removal alongside one site’s history.
+struct WebsiteRemoval {
+    /// The exact group label the user must see before choosing removal.
+    let domain: String
+    /// Whether this group includes cookies.
+    var cookies = false
+    /// Whether this group includes data beyond cookies.
+    var otherStorage = false
+    /// Deletes only the displayed records in the owning store.
+    let remove: () async throws -> Void
+
+    /// Checks a label against the requested host on a DNS boundary.
+    ///
+    /// - Parameters:
+    ///   - host: The ASCII host without its port.
+    ///   - domain: The group reported by the engine.
+    /// - Returns: Whether this group can be offered for this host.
+    static func matches(host: String, domain: String) -> Bool {
+        guard !domain.isEmpty, domain.utf8.count <= 253 else { return false }
+        if host == domain { return true }
+        return domain.contains(".") && host.hasSuffix("." + domain)
+            && !host.allSatisfy { $0.isNumber || $0 == "." }
+    }
+}
+
 /// One website data boundary shared by the pages of a space.
 protocol WebsiteStorage: AnyObject {
     /// Creates a page that uses this space's data when opened.
@@ -7,6 +32,12 @@ protocol WebsiteStorage: AnyObject {
     /// - Parameter restoration: The destination and state of a tab from this space.
     /// - Returns: An unopened engine.
     func page(restoring restoration: PageRestoration) -> any PageEngine
+
+    /// Looks up a removable group without clearing any data.
+    ///
+    /// - Parameter address: The site shown in the confirmation.
+    /// - Returns: A scoped group or nil when no data matches.
+    func removal(for address: WebAddress) async -> WebsiteRemoval?
 
     /// Retires this store after its pages have been released.
     ///
@@ -20,8 +51,42 @@ final class WebKitStorage: WebsiteStorage {
     enum Failure: Error {
         /// Release all pages and wait for any pending removal before trying again.
         case inUse
+        /// WebKit could not confirm both data stores were emptied.
+        case incomplete
     }
 
+    /// The ordinary storage actor that authenticates this profile’s extension approvals.
+    var approvalStorage: LocalStorage?
+
+    /// The existing controller, without opening website storage on an empty start page.
+    private(set) var existingExtensions: ExtensionHost?
+
+    /// Opens the space's extension controller on demand, never for temporary browsing.
+    var extensions: ExtensionHost? {
+        guard let identifier, !retired, !removing, !purged else { return nil }
+        if let existingExtensions { return existingExtensions }
+        let store = data ?? WKWebsiteDataStore(forIdentifier: identifier)
+        data = store
+        let host = ExtensionHost(profile: identifier, store: store, approvals: approvalStorage)
+        existingExtensions = host
+        return host
+    }
+
+    /// The icon collection is unavailable during removal.
+    ///
+    /// Old requests can only reach the retired collection.
+    var siteIcons: SiteIcon? { removing || retired || purged ? nil : icons }
+    private var icons = SiteIcon()
+
+    /// Temporary exceptions for outgoing link cleaning.
+    let links = LinkSettings()
+    /// Extra WebKit privacy choices scoped to this store.
+    let protection = ProtectionPolicy()
+
+    /// Layout preferences shared by views of this space.
+    let zoom: SiteZoom
+    /// Page color choices independent of other spaces.
+    let colors: SiteColors
     private let identifier: UUID?
     private let views = NSHashTable<WKWebView>.weakObjects()
     private var removing = false
@@ -35,41 +100,111 @@ final class WebKitStorage: WebsiteStorage {
     init?(identifier: UUID) {
         guard identifier.uuidString != "00000000-0000-0000-0000-000000000000" else { return nil }
         self.identifier = identifier
+        #if DEBUG
+            zoom = SiteZoom()
+            colors = SiteColors()
+        #else
+            zoom = SiteZoom(space: identifier, defaults: .standard)
+            colors = SiteColors(id: identifier, defaults: .standard)
+        #endif
     }
 
     /// Creates a distinct session that can only use memory.
     init() {
         identifier = nil
+        zoom = SiteZoom()
+        colors = SiteColors()
     }
 
     func page(restoring restoration: PageRestoration) -> any PageEngine {
         WebKitPage(storage: self, restoration: restoration)
     }
 
+    func removal(for address: WebAddress) async -> WebsiteRemoval? {
+        guard !retired, !removing, !purged, let host = address.url.host()?.lowercased() else { return nil }
+        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
+        data = store
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let records = await store.dataRecords(ofTypes: types)
+        guard !Task.isCancelled, !removing, data === store,
+            let domain = records.map({ $0.displayName.lowercased() })
+                .filter({ WebsiteRemoval.matches(host: host, domain: $0) })
+                .max(by: { $0.count < $1.count })
+        else { return nil }
+        let selected = records.filter { $0.displayName.lowercased() == domain }
+        let kinds = selected.reduce(into: Set<String>()) { $0.formUnion($1.dataTypes) }
+        return WebsiteRemoval(
+            domain: domain, cookies: kinds.contains(WKWebsiteDataTypeCookies),
+            otherStorage: !kinds.subtracting([WKWebsiteDataTypeCookies]).isEmpty
+        ) { [weak self, weak store] in
+            guard let self, let store, data === store, !retired, !removing, !purged else { throw Failure.inUse }
+            let host = extensions
+            try host?.beginClearing()
+            removing = true
+            defer { removing = false; host?.endClearing() }
+            icons = SiteIcon()
+            await store.removeData(ofTypes: types, for: selected)
+            let remaining = await store.dataRecords(ofTypes: types)
+            guard !remaining.contains(where: { $0.displayName.lowercased() == domain }) else { throw Failure.inUse }
+        }
+    }
+
     /// Creates a view with this session's store assigned before initialization.
     ///
-    /// - Parameter configuration: The caller's navigation and security settings.
+    /// - Parameters:
+    ///   - configuration: The caller's navigation and security settings.
+    ///   - window: An ordinary browser window, absent for sign-in and private pages.
+    ///   - pageColors: Preferences prepared before constructing the view.
     /// - Returns: A registered view, or nil once removal has begun.
-    func makeView(configuration: WKWebViewConfiguration) -> WKWebView? {
+    func makeView(configuration: WKWebViewConfiguration, window: UUID? = nil, pageColors: PageColors? = nil)
+        -> WKWebView?
+    {
         guard !retired, !removing, !purged else { return nil }
         let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
         data = store
         configuration.websiteDataStore = store
+        if window != nil { configuration.webExtensionController = extensions?.controller }
         let view = DocumentSurface(frame: .zero, configuration: configuration)
+        view.pageColors = pageColors
+        pageColors?.changed(view.effectiveAppearance)
         views.add(view)
+        if let window { extensions?.windows.opened(view, in: window) }
         return view
+    }
+
+    /// Clears this space's site and provider data while retaining its identity.
+    ///
+    /// - Throws: An error if either store remains nonempty or a competing operation is active.
+    func clearBrowsingData() async throws {
+        guard !retired, !removing, !purged else { throw Failure.inUse }
+        let host = extensions
+        try host?.beginClearing()
+        removing = true
+        defer { removing = false; host?.endClearing() }
+        icons = SiteIcon()
+        links.clear()
+        protection.clear()
+        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
+        data = store
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        let providersCleared = await host?.eraseProviderData() ?? (identifier == nil)
+        await store.removeData(ofTypes: types, modifiedSince: .distantPast)
+        let remaining = await store.dataRecords(ofTypes: types)
+        guard providersCleared, remaining.isEmpty else { throw Failure.incomplete }
     }
 
     func remove() async throws {
         guard !retired else { return }
         guard !removing, views.allObjects.isEmpty else { throw Failure.inUse }
+        if !purged { try await clearBrowsingData() }
         removing = true
         defer { removing = false }
         // On macOS 27.3, deletion alone left cookies on immediate reuse. Retest without
         // this purge when the two-space test finds an empty jar on all supported systems.
         if !purged {
-            if let identifier, data == nil { data = WKWebsiteDataStore(forIdentifier: identifier) }
-            await data?.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+            existingExtensions = nil
+            zoom.clear()
+            colors.erase()
             data = nil
             purged = true
         }
@@ -93,6 +228,8 @@ final class WebKitStorage: WebsiteStorage {
 
 /// A document that can defer accessible reading to a native decision.
 protocol ShieldedPage: AnyObject {
+    /// The native command owner for trackpad gestures.
+    var gestureOwner: PageNavigation? { get set }
     /// Whether to exclude the page’s children from assistive navigation.
     var shielded: Bool { get set }
     /// The left edge of the layout viewport inside the document view.
@@ -101,7 +238,52 @@ protocol ShieldedPage: AnyObject {
 
 /// Reports the web view’s live children again as soon as the native question is gone.
 private final class DocumentSurface: WKWebView, ShieldedPage {
+    var pageColors: PageColors?
+    weak var gestureOwner: PageNavigation?
+    private var pinch = PagePinch()
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        pinch = PagePinch()
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard let host = event.window, host.isKeyWindow, !isHidden, gestureOwner?.exitWebsite == nil else { return }
+        let update = pinch.change(
+            event.magnification, phase: event.phase, scale: magnification,
+            allowed: !shielded && gestureOwner?.onOverview != nil)
+        switch update {
+        case .none: break
+        case .overview(let progress, let ended):
+            gestureOwner?.onOverview?(progress, ended)
+        case .zoom(let amount):
+            guard !shielded else { return }
+            setMagnification(amount, centeredAt: convert(host.mouseLocationOutsideOfEventStream, from: nil))
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        pageColors?.changed(effectiveAppearance)
+    }
+
     var shielded = false
+
+    // A late page autofocus must not take input back from a native prompt or command bar.
+    override var acceptsFirstResponder: Bool { !shielded && super.acceptsFirstResponder }
+
+    override func becomeFirstResponder() -> Bool {
+        !shielded && super.becomeFirstResponder()
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard BrowserKeys.reserved(event.charactersIgnoringModifiers, event.modifierFlags) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        // A dimmed browser command must not fall through to the document.
+        _ = NSApplication.shared.mainMenu?.performKeyEquivalent(with: event)
+        return true
+    }
 
     var leadingInset: CGFloat {
         get { obscuredContentInsets.left }
@@ -109,6 +291,10 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
             guard newValue != obscuredContentInsets.left else { return }
             obscuredContentInsets.left = newValue
         }
+    }
+
+    override func isAccessibilityElement() -> Bool {
+        !shielded && super.isAccessibilityElement()
     }
 
     override func accessibilityChildren() -> [Any]? {

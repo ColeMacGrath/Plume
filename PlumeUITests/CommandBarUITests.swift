@@ -1,0 +1,105 @@
+import Testing
+import XCUIAutomation
+
+/// Exercises a synthetic command field in an offline window.
+@MainActor struct CommandBarUITests {
+    @Test(arguments: Appearance.allCases, [false, true])
+    func commandOverStart(appearance: Appearance, hidden: Bool) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-command", "YES"]
+        if hidden { app.launchArguments += ["-uitest-hidden", "YES"] }
+        app.launch()
+        defer { app.terminate() }
+        let start = app.textFields["startSearch"]
+        try #require(start.waitForExistence(timeout: 8))
+        #expect(!app.webViews.firstMatch.exists)
+        app.typeKey("t", modifierFlags: .command)
+        let field = app.textFields["commandSearch"]
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("sea star")
+        #expect(field.value as? String == "sea star")
+        #expect(!start.exists)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(start.waitForExistence(timeout: 4))
+    }
+
+    @Test func `Crowded command results include a saved page and a visit without changing the phrase`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES", "-preview-command-library", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.buttons["tab-7"].waitForExistence(timeout: 8))
+        app.typeKey("t", modifierFlags: .command)
+        let field = app.textFields["commandSearch"]
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("example")
+        let matches = app.buttons.matching(identifier: "commandMatch")
+        try #require(matches.element(boundBy: 4).waitForExistence(timeout: 4))
+        #expect(matches.element(boundBy: 3).label.contains("chart.example"))
+        #expect(matches.element(boundBy: 4).label.contains("cove.example"))
+        app.typeKey(.upArrow, modifierFlags: [])
+        #expect(field.value as? String == "example")
+        #expect(matches.element(boundBy: 4).isSelected)
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(field.waitForNonExistence(timeout: 4))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Switch between three tabs and find the original document`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 10))
+        app.buttons["tab-8"].click()
+        app.buttons["tab-9"].click()
+        app.typeKey(.tab, modifierFlags: .control)
+        #expect(app.buttons["tab-8"].isSelected)
+        app.typeKey(.tab, modifierFlags: .control)
+        #expect(app.buttons["tab-9"].isSelected)
+        app.typeKey("t", modifierFlags: .command)
+        let scope = app.buttons["textScope"]
+        try #require(scope.waitForExistence(timeout: 4))
+        scope.click()
+        app.textFields["commandSearch"].click()
+        app.typeText("anemones")
+        try #require(app.buttons["textMatch"].firstMatch.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Command window, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.return, modifierFlags: [])
+        try #require(scope.waitForNonExistence(timeout: 4))
+        #expect(app.buttons["tab-7"].isSelected)
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Choose a local destination without replacing the draft`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES", "-uitest-command", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.buttons["New tab"].waitForExistence(timeout: 8))
+        app.typeKey("t", modifierFlags: .command)
+        let field = app.textFields["commandSearch"]
+        try #require(field.waitForExistence(timeout: 5))
+        app.typeText("sea star")
+        #expect(field.value as? String == "sea star")
+        #expect(!app.buttons["tab-7"].exists)
+        let setting = app.descendants(matching: .any)["suggestions"]
+        try #require(setting.waitForExistence(timeout: 3))
+        setting.click()
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Command window, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        field.click()
+        app.typeKey(.downArrow, modifierFlags: [])
+        #expect(field.value as? String == "sea star")
+        app.typeKey(.return, modifierFlags: [])
+        try #require(field.waitForNonExistence(timeout: 3))
+        #expect(app.staticTexts["stars.example"].waitForExistence(timeout: 5))
+        app.typeKey("t", modifierFlags: .command)
+        try #require(field.waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(field.waitForNonExistence(timeout: 3))
+        #expect(app.buttons["tab-7"].waitForExistence(timeout: 4))
+    }
+}

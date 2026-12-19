@@ -5,6 +5,61 @@ import Testing
 
 /// Reference checks against the exact sRGB colors rendered by the system.
 @MainActor struct ThemeTests {
+    @Test func `The empty return fits inside the page shield and the lens opens continuously`() {
+        #expect(Theme.questionOpen > Theme.questionClose)
+        #expect(Theme.questionClose >= Theme.questionFade)
+        #expect(Theme.shieldDelay >= .milliseconds(180))
+        #expect(Theme.shieldDelay > .seconds(Theme.questionClose))
+        let rect = CGRect(x: 0, y: 0, width: Theme.question, height: Theme.picker + Theme.outer)
+        var width: CGFloat = 0
+        for sample in 0...20 {
+            let lens = QuestionLens(progress: CGFloat(sample) / 20, radius: Theme.cardRadius, margin: Theme.outer)
+            let bounds = lens.path(in: rect).boundingRect
+            #expect(bounds.width > width)
+            #expect(rect.contains(bounds))
+            if sample == 0 { #expect(bounds.minY == 0) }
+            if sample == 20 { #expect(bounds.minY == Theme.outer && bounds.width == rect.width) }
+            width = bounds.width
+        }
+    }
+
+    @Test func `Question wrapping never introduces printable punctuation`() {
+        let host = String(repeating: "subdomain.", count: 16) + "birds.example:8443"
+        let display = QuestionHeading.wrapped(host)
+        #expect(display.contains("\u{200B}"))
+        #expect(display.filter { $0 != "\u{200B}" } == host)
+        #expect(QuestionHeading.wrapped("birds.example") == "birds.example")
+    }
+
+    @Test(arguments: [true, false], [0xffffff, 0x000000, 0xff0000, 0xffff00, 0x00ff00, 0x0000ff])
+    func `Page accents keep sidebar ink readable on the reference surface`(dark: Bool, rgb: Int) throws {
+        let theme = Theme(dark: dark)
+        let hue = try #require(
+            PageHue(
+                red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+                blue: Double(rgb & 255) / 255, alpha: 1))
+        let wash = SidebarTint.color(hue, dark: dark)
+        let alpha = Double(wash.resolve(in: EnvironmentValues()).opacity)
+        #expect(abs(alpha - (dark ? 0.22 : 0.15)) < 0.001)
+        let background = luminance(wash) * alpha + luminance(theme.surface) * (1 - alpha)
+        for ink in [theme.ink, theme.muted, theme.inactive] {
+            let coverage = Double(ink.resolve(in: EnvironmentValues()).opacity)
+            let text = luminance(ink) * coverage + background * (1 - coverage)
+            #expect((max(text, background) + 0.05) / (min(text, background) + 0.05) >= 4.5)
+        }
+    }
+
+    @Test func `Page colors reject invalid input and expire with the document`() {
+        #expect(PageHue(red: .nan, green: 1, blue: 0, alpha: 1) == nil)
+        #expect(PageHue(red: 0, green: -1, blue: 0, alpha: 1) == nil)
+        #expect(PageHue(red: 0, green: 0, blue: 2, alpha: 1) == nil)
+        #expect(PageHue(red: 0, green: 1, blue: 0, alpha: 0.2) == nil)
+        let decoration = PageDecoration()
+        decoration.hue = PageHue(red: 0, green: 0, blue: 1, alpha: 1)
+        decoration.clear()
+        #expect(decoration.hue == nil)
+    }
+
     private func luminance(_ color: Color) -> Double {
         let value = color.resolve(in: EnvironmentValues())
         return 0.2126 * Double(value.linearRed) + 0.7152 * Double(value.linearGreen) + 0.0722 * Double(value.linearBlue)

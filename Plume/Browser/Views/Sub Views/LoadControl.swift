@@ -6,13 +6,22 @@ struct LoadControl: View {
     let model: BrowserModel
 
     var body: some View {
-        if model.navigation.isLoading {
-            Button("Stop", systemImage: "xmark") { model.perform(.stop) }
-                .keyboardShortcut(".")
-        } else {
-            Button("Reload", systemImage: "arrow.clockwise") { model.perform(.reload) }
-                .keyboardShortcut("r")
+        let loading = model.navigation.isLoading
+        Button {
+            model.perform(loading ? .stop : .reload)
+        } label: {
+            Group {
+                if loading {
+                    Label("Stop", systemImage: "xmark")
+                } else {
+                    Label("Reload", systemImage: "arrow.clockwise")
+                }
+            }
+            .labelStyle(.iconOnly)
+            .frame(width: Theme.icon, height: Theme.row)
+            .contentShape(Rectangle())
         }
+        .help(loading ? Text("Stop") : Text("Reload"))
     }
 }
 

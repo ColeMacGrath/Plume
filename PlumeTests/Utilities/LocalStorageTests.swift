@@ -6,6 +6,13 @@ import Testing
 
 /// Exercises migration and local exchange using fresh temporary stores.
 struct LocalStorageTests {
+    @MainActor @Test func `The first registration read cannot acknowledge an import early`() async {
+        let first = await BrowserLaunch.recover { await Task.yield() }
+        #expect(first == .pending)
+        let failed = await BrowserLaunch.recover { throw LocalStorage.Failure.invalid }
+        #expect(failed == .unavailable)
+    }
+
     private func directory() throws -> URL {
         let url = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -119,6 +126,22 @@ struct LocalStorageTests {
         #expect(try await next.load(window) == original)
     }
 
+    @Test func `A space keeps local HTTP exceptions but a backup cannot grant them`() async throws {
+        let space = SpaceDetails(id: UUID(), name: "Reading", position: 0)
+        let store = LocalStorage(temporary: true, initialSpace: space.id)
+        try await store.saveSpace(space)
+        try await store.updateHTTP(["birds.example:80"], in: space.id)
+        try await store.updateScripts(["other.example"], in: space.id)
+        let current = try await store.spaces()
+        #expect(current.first?.httpSites == ["birds.example:80"])
+        let data = try await store.exportBackup(windows: [], initial: space.id)
+        let copy = try JSONDecoder().decode(LocalBackup.self, from: LocalBackup.open(data, using: FakeStorageKeys()))
+        #expect(copy.spaces.first?.httpSites.isEmpty == true)
+        #expect(copy.spaces.first?.blockedScripts == ["other.example"])
+        let injected = LocalBackup(spaces: current, windows: [], groups: [])
+        #expect(throws: LocalStorage.Failure.invalid) { try injected.validate() }
+    }
+
     @Test func `A fresh database restores windows and library without reviving deleted pictures`() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -174,6 +197,31 @@ struct LocalStorageTests {
         #expect(try await restored.search("", in: .history, space: profile) == [visit])
     }
 
+    @Test func `Only explicit legacy restore accepts unencrypted version one`() async throws {
+        let store = LocalStorage(temporary: true)
+        let space = SpaceDetails(id: UUID(), name: "Reading", position: 0)
+        let other = SpaceDetails(id: UUID(), name: "Work", position: 1)
+        let legacy = LocalBackup(spaces: [space], windows: [], groups: [])
+        let json = try JSONEncoder().encode(legacy)
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(json) }
+        let window = LocalBackup.Window(
+            id: UUID(), tabs: try JSONEncoder().encode(SavedTabs(.initial)), owner: other.id)
+        let current = LocalBackup(
+            initial: space.id, version: 2, spaces: [space, other], windows: [window], groups: [])
+        try current.validate()
+        let plaintext = try JSONEncoder().encode(current)
+        for legacyMode in [false, true] {
+            await #expect(throws: LocalStorage.Failure.invalid) {
+                try await store.restoreBackup(plaintext, legacy: legacyMode)
+            }
+        }
+        #expect(try await store.spaces().isEmpty)
+        let imported = try await store.restoreBackup(json, legacy: true)
+        let newProfile = try #require(imported.initial)
+        #expect(newProfile != space.id)
+        #expect(try await store.spaces().map(\.id) == [newProfile])
+    }
+
     @Test func `Unsafe imports leave the entire destination empty`() async throws {
         let store = LocalStorage(temporary: true)
         let space = SpaceDetails(id: UUID(), name: "Reading", position: 0)
@@ -183,6 +231,7 @@ struct LocalStorageTests {
         for _ in 0..<2 {
             let data = try JSONEncoder().encode(backup)
             await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(data) }
+            await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(data, legacy: true) }
             backup.groups = []
             backup.version = 99
         }

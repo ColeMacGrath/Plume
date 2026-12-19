@@ -5,6 +5,252 @@ import XCUIAutomation
 /// Verifies that a local document reaches the window and closes from the keyboard.
 @MainActor struct BrowserUITests {
     @Test(arguments: Appearance.allCases)
+    func `Clicks preserve a pending split and a sidebar drop pairs a pin`(
+        appearance: Appearance
+    ) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let title = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
+        try #require(title.waitForExistence(timeout: 10))
+        #expect(app.buttons["New tab"].isHittable)
+        #expect(!app.buttons["Split view"].exists)
+        #expect(!app.buttons["rectangle.split.2x1"].exists)
+        let source = app.buttons["tab-7"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        source.click(
+            forDuration: 0.25, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.6)))
+        let leading = app.buttons["firstSide"]
+        let trailing = app.buttons["secondSide"]
+        try #require(leading.waitForExistence(timeout: 5))
+        #expect(!trailing.exists)
+        app.buttons["tab-8"].click()
+        try #require(leading.waitForNonExistence(timeout: 5))
+        try #require(app.webViews.firstMatch.staticTexts["How sea stars heal"].waitForExistence(timeout: 8))
+        #expect(!trailing.exists)
+        app.buttons["tab-4"].click(forDuration: 0.25, thenDragTo: app.buttons["tab-7"])
+        try #require(trailing.waitForExistence(timeout: 5))
+        try #require(app.buttons["tab-4"].isSelected)
+        #expect(trailing.isSelected)
+        app.buttons["swapSides"].click()
+        #expect(leading.isSelected)
+        #expect(app.buttons["tab-4"].isSelected)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.buttons["ungroupTabs"].click()
+        #expect(leading.waitForNonExistence(timeout: 5))
+        #expect(app.buttons["tab-7"].exists)
+        #expect(app.buttons["tab-8"].exists)
+    }
+
+    @Test(arguments: Appearance.allCases, [false, true])
+    func `Drop a second page and give the address to the active side`(
+        appearance: Appearance, onLeft: Bool
+    ) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let title = app.webViews.staticTexts["Winter in the tide pools"].firstMatch
+        try #require(title.waitForExistence(timeout: 10))
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let drop = window.coordinate(withNormalizedOffset: CGVector(dx: onLeft ? 0.41 : 0.8, dy: 0.6))
+        app.typeKey("2", modifierFlags: [.control, .command])
+        try #require(app.buttons["firstSide"].waitForExistence(timeout: 5))
+        #expect(!app.buttons["secondSide"].exists)
+        let incoming = app.buttons["tab-8"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        incoming.click(forDuration: 0.25, thenDragTo: drop)
+        let leading = app.buttons["firstSide"]
+        let trailing = app.buttons["secondSide"]
+        try #require(trailing.waitForExistence(timeout: 4))
+        try #require(app.webViews.staticTexts["How sea stars heal"].firstMatch.waitForExistence(timeout: 8))
+        let added = onLeft ? leading : trailing
+        let original = onLeft ? trailing : leading
+        #expect(added.isSelected)
+        #expect(!original.isSelected)
+        let pane = app.groups["rightPane"].firstMatch
+        try #require(pane.waitForExistence(timeout: 4))
+        let width = trailing.frame.width
+        let divider = pane.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: -0.5, dy: 0))
+        divider.click(forDuration: 0.2, thenDragTo: divider.withOffset(CGVector(dx: 36, dy: 0)))
+        #expect(trailing.frame.width < width)
+        #expect(app.groups["Left pane"].firstMatch.exists)
+        #expect(app.groups["Right pane"].firstMatch.exists)
+        original.click()
+        try #require(title.waitForExistence(timeout: 5))
+        #expect(original.isSelected)
+        let lastHeading = app.webViews.staticTexts["Colors of the shore"].firstMatch
+        try #require(lastHeading.waitForExistence(timeout: 5))
+        if lastHeading.frame.maxY > window.frame.maxY {
+            title.scroll(byDeltaX: 0, deltaY: -65)
+        }
+        #expect(window.frame.contains(title.frame))
+        #expect(window.frame.contains(lastHeading.frame))
+        Attachment.record(window.screenshot().image, named: "Resized split, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("1", modifierFlags: [.control, .command])
+        #expect(added.isSelected)
+        app.typeKey("k", modifierFlags: [.option, .command])
+        try #require(trailing.waitForNonExistence(timeout: 5))
+        #expect(title.waitForExistence(timeout: 5))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `The sign-in surface identifies the document and supports keyboard cancellation`(appearance: Appearance) throws
+    {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-login", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.staticTexts["tidewater.example"].firstMatch.waitForExistence(timeout: 8))
+        try #require(app.webViews.firstMatch.waitForExistence(timeout: 8))
+        #expect(!app.buttons["New tab"].exists)
+        #expect(app.buttons["Cancel"].isEnabled)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(app.windows.firstMatch.waitForNonExistence(timeout: 5))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `A share menu can be dismissed without sending a link`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-upload", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let share = app.buttons["sharePage"]
+        try #require(share.waitForExistence(timeout: 8))
+        share.click()
+        try #require(app.menus.firstMatch.waitForExistence(timeout: 4) || app.popovers.firstMatch.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(share.isHittable)
+    }
+
+    @Test(arguments: ["Print…", "Save Full Page as PDF…"])
+    func `Printing and PDF export require a user decision and respect cancellation`(name: String) throws {
+        let app = XCUIApplication.freshPlume()
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        app.menuBars.menuBarItems["File"].click()
+        let item = app.menuItems[name].firstMatch
+        try #require(item.waitForExistence(timeout: 3))
+        try #require(item.isEnabled)
+        item.click()
+        try #require(app.sheets.firstMatch.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.sheets.firstMatch.waitForNonExistence(timeout: 4))
+        #expect(app.webViews.firstMatch.staticTexts["Flight feathers"].exists)
+        app.typeKey("n", modifierFlags: [.command, .shift])
+        try #require(app.descendants(matching: .any)["privateWindow"].firstMatch.waitForExistence(timeout: 5))
+        app.menuBars.menuBarItems["File"].click()
+        try #require(item.waitForExistence(timeout: 3))
+        #expect(!item.isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(!app.sheets.firstMatch.exists)
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Find stays above the page and Escape clears the phrase`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launch()
+        defer { app.terminate() }
+        let article = app.webViews.firstMatch
+        try #require(article.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        app.typeKey("f", modifierFlags: .command)
+        let field = app.textFields["findOnPage"]
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("feathers")
+        try #require(field.value as? String == "feathers")
+        try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
+        #expect(field.frame.maxY <= article.frame.minY)
+        app.typeKey("g", modifierFlags: .command)
+        try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
+        // Exercise the complete heading as well as the partial selection.
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("Flight feathers")
+        try #require(field.value as? String == "Flight feathers")
+        try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Find match, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(field.waitForNonExistence(timeout: 4))
+        app.typeKey("f", modifierFlags: .command)
+        try #require(field.waitForExistence(timeout: 4))
+        #expect((field.value as? String ?? "").isEmpty)
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `One progress line stays above the document without a central message`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-preview-status", "loading"]
+        app.launch()
+        defer { app.terminate() }
+        let progress = app.progressIndicators["pageLoadProgress"]
+        try #require(progress.waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch.frame
+        #expect(app.progressIndicators.count == 1)
+        #expect(progress.frame.midY < window.minY + window.height / 3)
+        #expect(progress.frame.width > window.width * 0.9)
+        #expect(!app.staticTexts["Opening page…"].exists)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `The HTTP warning has a complete heading and a safe escape`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-status", "upgrade"]
+        app.launch()
+        defer { app.terminate() }
+        let heading = app.descendants(matching: .any)["recoveryHeading"].firstMatch
+        try #require(heading.waitForExistence(timeout: 5))
+        #expect(
+            heading.label == "This connection would be public"
+                || heading.value as? String == "This connection would be public")
+        #expect(app.buttons["visitHTTPOnce"].isHittable)
+        #expect(app.buttons["allowHTTPInSpace"].isHittable)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(heading.waitForNonExistence(timeout: 4))
+        #expect(!app.webViews.firstMatch.exists)
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `The long message scrolls between its site and its response`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-preview-status", "long"]
+        app.launch()
+        defer { app.terminate() }
+        let body = app.descendants(matching: .any)["messageScroll"].firstMatch
+        try #require(body.waitForExistence(timeout: 5))
+        let ok = app.buttons["OK"].firstMatch
+        let sentence = "Look for the small shorebirds beside the water. "
+        let message = String(String(repeating: sentence, count: 12).prefix(512))
+        #expect(body.label == message || body.value as? String == message)
+        #expect(body.frame.maxY <= ok.frame.minY)
+        #expect(ok.isHittable)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Long website message, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("o", modifierFlags: [.shift, .command])
+        #expect(body.waitForNonExistence(timeout: 3))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Escape restores a previous page after a failed navigation`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-preview-status", "previous"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.buttons["Return to previous page"].waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(app.staticTexts["Page restored"].waitForExistence(timeout: 3))
+    }
+
+    @Test(arguments: Appearance.allCases)
     func `A system sheet shares one test file only after confirmation`(appearance: Appearance) throws {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         let manager = FileManager.default
@@ -59,6 +305,8 @@ import XCUIAutomation
         let exit = app.buttons["Exit full screen (Esc)"]
         // The page enables this button only after WebKit rejects its request on load.
         try #require(enter.waitForExistence(timeout: 10))
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
         #expect(!exit.exists)
         enter.click()
         try #require(app.webViews.buttons["Expanded"].waitForExistence(timeout: 8))
@@ -76,7 +324,10 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
         try #require(exit.waitForNonExistence(timeout: 6))
-        try #require(app.webViews.buttons["Returned to page"].waitForExistence(timeout: 6))
+        let returned = app.webViews.buttons["Returned to page"].waitForExistence(timeout: 6)
+        try #require(app.buttons["Hide Sidebar"].waitForExistence(timeout: 4))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Gallery return, \(appearance)")
+        try #require(returned)
         #expect(!identity.exists)
     }
 
@@ -105,7 +356,7 @@ import XCUIAutomation
         try #require(page.buttons["Play"].waitForExistence(timeout: 5))
         page.buttons["Play"].click()
         try #require(page.buttons["Pause"].waitForExistence(timeout: 5))
-        let enter = app.buttons["Full-screen video"]
+        #expect(!app.buttons["Full-screen video"].exists)
         let window = app.windows.firstMatch
         let original = window.frame
         let field = app.textFields["address"]
@@ -114,7 +365,8 @@ import XCUIAutomation
         try #require(field.value as? String == "unsent search")
         let inline = try clipWidth(window.screenshot())
         try #require(inline > 0)
-        enter.click()
+        app.menuBars.menuBarItems["Page"].click()
+        app.menuItems["Full-screen video"].firstMatch.click()
         let exit = app.buttons["Exit full screen (Esc)"]
         try #require(exit.waitForExistence(timeout: 5))
         #expect(window.frame.height > original.height)
@@ -124,7 +376,8 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
         try #require(exit.waitForNonExistence(timeout: 5))
-        try #require(enter.waitForExistence(timeout: 5))
+        try #require(field.waitForExistence(timeout: 5))
+        #expect(!app.buttons["Full-screen video"].exists)
         #expect(window.frame.height == original.height)
         #expect(try clipWidth(window.screenshot()) == inline)
         #expect(field.value as? String == "unsent search")
@@ -134,6 +387,8 @@ import XCUIAutomation
     func `Recovery explains the safe next action`(appearance: Appearance) throws {
         for (reason, title) in [
             ("offline", "You’re offline."),
+            ("unavailable", "This page couldn’t open."),
+            ("locationEnded", "Location access ended."),
             ("unreachable", "This site couldn’t be reached."),
             ("certificate", "The connection isn’t secure."),
             ("terminated", "This page stopped responding."),
@@ -160,6 +415,10 @@ import XCUIAutomation
             if reason == "certificate" {
                 #expect(!app.buttons["Try again"].exists)
                 #expect(!app.buttons["Return to previous page"].exists)
+                let fresh = app.buttons["recoveryNewTab"]
+                try #require(fresh.exists)
+                fresh.click()
+                #expect(heading.waitForNonExistence(timeout: 4))
             } else {
                 try #require(app.buttons["Try again"].exists)
                 app.typeKey(.return, modifierFlags: [])
@@ -168,10 +427,11 @@ import XCUIAutomation
         }
     }
 
-    @Test(arguments: Appearance.allCases)
-    func `Answer a website message and protect a draft on navigation`(appearance: Appearance) throws {
+    @Test(arguments: Appearance.allCases, [false, true])
+    func `Answer a website message and protect a draft on navigation`(appearance: Appearance, embedded: Bool) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-panels")
+        if embedded { app.launchArguments.append("-uitest-embedded-form") }
         app.launch()
         let window = app.windows.firstMatch
         try #require(app.buttons["OK"].waitForExistence(timeout: 10))
@@ -248,6 +508,27 @@ import XCUIAutomation
         #expect(window.waitForNonExistence(timeout: 5))
     }
 
+    @Test(arguments: Appearance.allCases, [false, true])
+    func `First host stays inside the field before and after commit`(appearance: Appearance, committed: Bool) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments.append(committed ? "-uitest-loading-address" : "-uitest-opening-address")
+        app.launch()
+        defer { app.terminate() }
+        let field = app.textFields["address"]
+        let host = app.staticTexts.matching(NSPredicate(format: "value == %@", "birds.example"))
+        let stop = app.buttons["Stop"]
+        try #require(field.waitForExistence(timeout: 5))
+        try #require(stop.waitForExistence(timeout: 5))
+        try #require(host.firstMatch.waitForExistence(timeout: 5))
+        #expect(host.count == 1)
+        let bounds = field.frame
+        let site = host.firstMatch.frame
+        #expect(bounds.contains(CGPoint(x: site.midX, y: site.midY)))
+        #expect(site.maxX <= stop.frame.minX)
+        if !committed { #expect(!app.buttons["siteInfo"].exists) }
+        #expect(!app.buttons["sharePage"].exists)
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Keyboard navigation opens saved pages and traverses history`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
@@ -267,6 +548,12 @@ import XCUIAutomation
             field.typeKey(.return, modifierFlags: [])
             try #require(shows(name))
         }
+        field.click()
+        try #require(field.value as? String == "https://two.example")
+        field.typeText("replacement.example")
+        #expect(field.value as? String == "replacement.example")
+        field.typeKey(.escape, modifierFlags: [])
+        try #require(shows("two.example"))
         let picture = app.windows.firstMatch.screenshot()
         Attachment.record(picture.image, named: "Navigation, \(appearance)")
         #expect(appearance.matches(picture))

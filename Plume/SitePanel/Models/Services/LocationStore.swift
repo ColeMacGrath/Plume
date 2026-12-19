@@ -21,22 +21,43 @@ actor LocalLocationStore: LocationStore {
     private let file: URL
     private let space: UUID
 
-    /// Creates a lazy grant store scoped to a single profile.
+    private let protect: @Sendable (Data) async throws -> Data
+    private let verify: @Sendable (Data) async throws -> Data
+    private let prefix = Data("Plume.Location.1.".utf8)
+
+    /// Creates a grant store protected by the current installation's verified key.
     ///
     /// - Parameters:
     ///   - space: The current ordinary profile.
-    ///   - directory: Application Support or a disposable test directory.
-    init(space: UUID, directory: URL = .applicationSupportDirectory) {
+    ///   - storage: The actor that owns the verified encryption key.
+    init(space: UUID, storage: LocalStorage) {
         self.space = space
-        file = directory.appending(path: "Location-\(space.uuidString).json")
+        file = URL.applicationSupportDirectory.appending(path: "Location-\(space.uuidString).json")
+        protect = { try await storage.protectGrants($0, in: space) }
+        verify = { try await storage.openGrants($0, in: space) }
     }
+
+    #if DEBUG
+        /// Creates a disposable fixture that never uses the owner's Keychain.
+        ///
+        /// - Parameters:
+        ///   - space: A synthetic profile identity.
+        ///   - directory: The fixture's temporary location.
+        init(space: UUID, directory: URL) {
+            self.space = space
+            file = directory.appending(path: "Location-\(space.uuidString).json")
+            let purpose = "location." + space.uuidString
+            protect = { try FakeStorageKeys().existing(space).seal($0, for: purpose) }
+            verify = { try FakeStorageKeys().existing(space).open($0, for: purpose, limit: 262144) }
+        }
+    #endif
 
     private nonisolated struct Record: Codable {
         let space: UUID
         let grants: [String: LocationGrant]
     }
 
-    func read() throws -> [String: LocationGrant] {
+    func read() async throws -> [String: LocationGrant] {
         let handle: FileHandle
         do {
             let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
@@ -51,16 +72,32 @@ actor LocalLocationStore: LocationStore {
         guard let data = try handle.read(upToCount: 262145), data.count <= 262144 else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let record = try JSONDecoder().decode(Record.self, from: data)
+        // A valid old JSON file can never grant permission. Ask again on the next request.
+        if data.first == 0x7b, let legacy = try? JSONDecoder().decode(Record.self, from: data),
+            legacy.space == space, legacy.grants.count <= 1024
+        {
+            return [:]
+        }
+        guard data.starts(with: prefix),
+            let clear = try? await verify(Data(data.dropFirst(prefix.count)))
+        else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let record = try JSONDecoder().decode(Record.self, from: clear)
         guard record.space == space, record.grants.count <= 1024,
             record.grants.keys.allSatisfy({ Data(base64Encoded: $0)?.count == 32 })
         else { throw CocoaError(.fileReadCorruptFile) }
         return record.grants
     }
 
-    func save(_ grants: [String: LocationGrant]) throws {
+    func save(_ grants: [String: LocationGrant]) async throws {
         guard grants.count <= 1024 else { throw CocoaError(.fileWriteOutOfSpace) }
-        let data = try JSONEncoder().encode(Record(space: space, grants: grants))
+        guard grants.keys.allSatisfy({ Data(base64Encoded: $0)?.count == 32 }) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let clear = try JSONEncoder().encode(Record(space: space, grants: grants))
+        let encrypted = try await protect(clear)
+        let data = prefix + encrypted
         guard data.count <= 262144 else { throw CocoaError(.fileWriteOutOfSpace) }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: file, options: .atomic)
@@ -76,5 +113,29 @@ actor LocalLocationStore: LocationStore {
     /// - Returns: A base64 representation of the scoped SHA-256 digest.
     nonisolated static func key(_ site: String, space: UUID) -> String {
         Data(SHA256.hash(data: Data((space.uuidString + "|" + site).utf8))).base64EncodedString()
+    }
+}
+
+extension LocalStorage {
+    /// Seals the location decisions under their own purpose and space.
+    ///
+    /// - Parameters:
+    ///   - record: A bounded, encoded grant list.
+    ///   - id: The owning ordinary space.
+    /// - Returns: The authenticated ciphertext.
+    /// - Throws: A key or sealing error.
+    func protectGrants(_ record: Data, in id: UUID) throws -> Data {
+        try cipher().seal(record, for: "location." + id.uuidString)
+    }
+
+    /// Opens a location record for one ordinary space.
+    ///
+    /// - Parameters:
+    ///   - record: A bounded ciphertext with its nonce and tag.
+    ///   - id: The expected space.
+    /// - Returns: The authenticated encoded decisions.
+    /// - Throws: A key, size or authentication error.
+    func openGrants(_ record: Data, in id: UUID) throws -> Data {
+        try cipher().open(record, for: "location." + id.uuidString, limit: 262144)
     }
 }

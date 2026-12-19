@@ -1,7 +1,32 @@
+import AppKit
 import CoreGraphics
 import XCUIAutomation
+import Testing
 
 extension XCUIApplication {
+    /// Looks for the selected tab’s enabled command, then closes the menu.
+    ///
+    /// - Parameters:
+    ///   - title: The label appropriate to the current tab state.
+    ///   - timeout: How long each menu lookup may wait, in seconds.
+    /// - Returns: Whether the Tabs menu offers the command.
+    func offersTabCommand(_ title: String, timeout: Double = 5) -> Bool {
+        let menu = menuBars.menuBarItems["Tabs"]
+        guard menu.waitForExistence(timeout: timeout) else { return false }
+        menu.click()
+        defer { typeKey(.escape, modifierFlags: []) }
+        let item = menu.menuItems[title].firstMatch
+        return item.waitForExistence(timeout: timeout) && item.isEnabled
+    }
+
+    /// Checks a full site name without sending it to the runner as a query identifier.
+    ///
+    /// - Parameter site: The complete expected authority.
+    /// - Returns: Whether a static text element exposes the exact name.
+    func displaysAuthority(_ site: String) -> Bool {
+        staticTexts.allElementsBoundByIndex.contains { $0.label == site || ($0.value as? String) == site }
+    }
+
     /// Creates Plume Debug, ready to launch without the windows of an earlier run.
     ///
     /// Every UI test starts from here. Xcode 27.3 only connects the test runner to the window system when it records the
@@ -9,13 +34,74 @@ extension XCUIApplication {
     /// picture stops the runner with `CGS_REQUIRE_INIT`. Asking for the main display connects it. When the tests pass
     /// without that line, it can go.
     ///
-    /// - Parameter appearance: Light or dark, or `nil` to follow the Mac.
+    /// - Parameters:
+    ///   - appearance: Light or dark, or `nil` to follow the Mac.
+    ///   - article: Open the original offline document for document and tab fixtures.
     /// - Returns: The app, not launched yet.
-    static func freshPlume(in appearance: Appearance? = nil) -> XCUIApplication {
+    static func freshPlume(in appearance: Appearance? = nil, article: Bool = true) -> XCUIApplication {
         _ = CGMainDisplayID()
         let app = XCUIApplication()
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + (appearance?.launchArguments ?? [])
+        // Pair the fixture switch with a value so subsequent launch preferences keep their own arguments.
+        app.launchArguments += [article ? "-uitest-article" : "-uitest-native", "YES"]
         return app
+    }
+
+    /// Sizes an offline article with a real window drag and returns a closure to restore its previous size.
+    ///
+    /// A prior test can leave a small window behind. The sidebar or popover then covers
+    /// the article text whose contrast the system samples from the screen.
+    ///
+    /// - Parameter narrow: Whether to exercise the minimum window instead of the design size.
+    /// - Returns: The cleanup action for this window.
+    /// - Throws: When the window does not appear.
+    @MainActor func sizeDocumentForAudit(narrow: Bool = false) throws -> @MainActor () -> Void {
+        let window = windows.firstMatch
+        try #require(window.waitForExistence(timeout: 8))
+        let initial = window.frame.size
+        func resize(to size: CGSize) {
+            let actual = window.frame.size
+            let delta = CGVector(dx: size.width - actual.width, dy: size.height - actual.height)
+            guard abs(delta.dx) > 2 || abs(delta.dy) > 2 else { return }
+            let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
+                .withOffset(CGVector(dx: -2, dy: -2))
+            corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(delta))
+        }
+        let target = narrow ? CGSize(width: 760, height: 480) : CGSize(width: 1320, height: 816)
+        resize(to: narrow ? CGSize(width: target.width - 40, height: target.height - 40) : target)
+        if narrow {
+            #expect(window.frame.width <= target.width + 8)
+            // The frame includes the system title area. Verify the actual lower limit
+            // by attempting to shrink past it without assuming a title bar height.
+            let minimum = window.frame.size
+            resize(to: CGSize(width: target.width - 80, height: target.height - 80))
+            #expect(window.frame.size == minimum)
+        }
+        return {
+            if window.exists { resize(to: initial) }
+        }
+    }
+
+    /// Moves an auxiliary window to the right so the article behind it remains readable during the audit.
+    ///
+    /// The audit examines both windows but takes the contrast sample from the frontmost pixels.
+    @MainActor func separateWindowsForAudit() {
+        guard windows.count == 2 else { return }
+        let front = windows.element(boundBy: 0)
+        let back = windows.element(boundBy: 1)
+        let source = front.frame
+        let target = back.frame
+        guard let screen = NSScreen.main, screen.frame.contains(CGPoint(x: source.midX, y: screen.frame.midY)) else {
+            return
+        }
+        let right = screen.visibleFrame.maxX - source.width - 12
+        let destination = min(target.maxX + 12, right)
+        guard destination > target.midX, abs(destination - source.minX) > 1 else { return }
+        let handle = front.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: 6))
+        let move = CGVector(dx: destination - source.minX, dy: 0)
+        handle.click(forDuration: 0.2, thenDragTo: handle.withOffset(move))
+        front.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.96)).hover()
     }
 
     /// Returns whether an accessibility finding is only about the container SwiftUI puts around everything in a window.

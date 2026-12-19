@@ -4,6 +4,25 @@ import Testing
 
 /// Exercises the live document and the native question shield without controlling the desktop.
 @MainActor struct WindowLayoutTests {
+    @Test func `Only Reload stays available while inspecting the current site`() {
+        let browser = FakePage.website()
+        let tabs = TabsModel(store: nil) { _ in browser }
+        defer { browser.close() }
+        func commands(suspended: Bool) -> SidebarActions {
+            SidebarActions(
+                suspended: suspended, fixed: true, tabs: tabs, browser: browser, toggle: {}, edit: {}, browse: {})
+        }
+        let actions = commands(suspended: false)
+        #expect(!actions.blocked)
+        browser.navigation.scripts = ScriptPolicy()
+        browser.navigation.showingScripts = true
+        #expect(actions.blocked)
+        #expect(actions.reloadTarget === browser)
+        #expect(commands(suspended: true).reloadTarget == nil)
+        browser.navigation.location = .empty
+        #expect(actions.reloadTarget == nil)
+    }
+
     @Test func `Reattaching the header keeps three distinct system controls`() throws {
         let window = NSWindow()
         let host = NSView(frame: NSRect(x: 0, y: 0, width: Theme.trafficLights, height: Theme.header))
@@ -130,6 +149,7 @@ import Testing
 
         try #require(hitsPage())
         let original = document.frame
+        let accessible = document.isAccessibilityElement()
         let panels = model.navigation.panels
         var replies = [String?]()
         let start = ContinuousClock.now
@@ -141,6 +161,7 @@ import Testing
         #expect(document.frame.height > 0)
         #expect(document.frame == original)
         #expect(document.frame.size == host.bounds.size)
+        #expect(!document.isAccessibilityElement())
         #expect(document.accessibilityChildren()?.isEmpty == true)
         #expect(document.accessibilityChildrenInNavigationOrder()?.isEmpty == true)
         #expect(document.accessibilityVisibleChildren()?.isEmpty == true)
@@ -167,6 +188,7 @@ import Testing
             host.layoutSubtreeIfNeeded()
         }
         #expect(hitsPage())
+        #expect(document.isAccessibilityElement() == accessible)
         #expect(document.frame.size == host.bounds.size)
         #expect(replies == [nil])
     }

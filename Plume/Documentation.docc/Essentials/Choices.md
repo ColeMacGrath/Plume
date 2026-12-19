@@ -8,6 +8,9 @@ What the owner decided, what is only suggested, and what is still open.
 
 ### Chosen
 
+- Use post-quantum protection wherever possible for every encryption path. See <doc:Security> for the current inventory and the rules for new features.
+- Private windows allow JavaScript and explicit downloads. Forget the browsing session when the window closes. Keep the files the user chose to download and their quarantine.
+
 **The app**
 - Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
 - Pure WebKit. Native interface: no web view for any of it, and no web view inside another.
@@ -36,10 +39,11 @@ What the owner decided, what is only suggested, and what is still open.
 **The start page (the "shelf")**
 - The desktop shows through, with the space's name, the date, a search bar and one row of site icons.
 - The row magnifies under the pointer like the Dock. The name appears above the icon.
-- Opening a site from the shelf uses the genie effect.
+- A dot marks open pins. Command-1 through Command-8 count only open tabs in sidebar order, including open pins. Command-9 chooses the last open tab.
+- The genie opens a pin from the shelf and returns to the shelf with Back when the page has no earlier history.
 
 **The command bar**
-- Command-T. Words search Google, an address opens the page, and it finds open tabs, history and bookmarks.
+- Command-T. Words search Google, an address opens the page, and it finds open tabs, history and bookmarks. Ordinary windows can suggest multiword searches using Google. The command bar includes an off switch.
 
 **Features**
 - Tabs: spaces, pinned tabs, auto-archive, split view, recent tab switcher, nested tabs, search inside open tabs.
@@ -59,7 +63,6 @@ What the owner decided, what is only suggested, and what is still open.
 ### Suggested, not confirmed
 
 - The genie runs only when opening from the shelf and going back to it, about half a second. Sidebar tabs and Command-T are instant.
-- Command-1 to Command-8 open the shelf's icons. A dot marks the ones already open.
 - Dark mode for sites is on only when the Mac is dark, with a list of sites where it is off.
 - Nesting is limited to one level.
 - A privacy panel for each site. Only the visible tab loads at launch.
@@ -88,7 +91,7 @@ and the "grow" opening.
 ### Pinch and floating video in Lab
 
 - **Pinch to see tabs — yes, with a limit.** A replay at normal size starts fading the page on the first inward change. A pinch that starts zoomed in stays with page zoom. Lift and pinch again to see the tabs. Physical trackpad delivery and display timing still need a hands-on check.
-- **Floating video — no for the two local samples on macOS 27.3.** WebKit disabled Enter Picture in Picture while playing both a movie file and a video in a page. The result is limited to these samples. Step 6.10 needs another check before promising this feature.
+- **Floating video — no for the two local samples on macOS 27.3.** WebKit disabled Enter Picture in Picture while playing both a movie file and a video in a page. The result is limited to these samples. The compact window in <doc:FloatingVideoFlow> uses the original browser window. Streaming-site compatibility remains unverified.
 
 ### Signing in on a simulated site
 

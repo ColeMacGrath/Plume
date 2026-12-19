@@ -13,7 +13,7 @@ struct SavedPermissions: View {
                 if let allowed = model.decision(for: request) {
                     HStack {
                         if request.embedded { Text("Embedded") } else { Text("Main page") }
-                        Text(request.requester).font(Theme.body.monospaced())
+                        Text(verbatim: request.requester).font(Theme.body.monospaced().weight(.semibold))
                         switch request.resource {
                         case .camera: Text("Camera")
                         case .microphone: Text("Microphone")

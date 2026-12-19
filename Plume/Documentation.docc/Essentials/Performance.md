@@ -4,6 +4,14 @@ What "top tier" means here, in numbers, and how to measure it.
 
 ## Overview
 
+### Split view
+
+Only the lifted tab follows each pointer move. Visible sidebar blocks supply their bounds during a drag. The guide and the waiting document change sides only when the pointer crosses the divider. No screenshot is taken. Two visible documents remain awake. Hidden groups use the ordinary sleep checks and keep their window-local membership. A native split controls their widths independently of sidebar animation. Measure sustained divider dragging over two busy offline pages, then confirm that a background tab becomes eligible for sleep after separation.
+
+### Overview cards
+
+The tab grid lays out at most nine visible entries. It reuses the limited sleeping image set. For eligible live pages the visible cards share one capture at a time per window, with at most nine pending requests. Each image’s longest side is at most 360 points. A 400 millisecond dwell keeps short pointer passes from starting work. Movement changes card geometry. It never creates a web view per card. Measure interactive latency with 100 tabs, late images, cancellation and Reduce Motion before accepting this path.
+
 These are starting targets proposed during planning. The measurements are below, and step 8.2 records the final ones.
 If a target proves wrong, show the owner the measurement and propose a new one. Measure a Release build on the owner's Mac.
 
@@ -17,6 +25,16 @@ If a target proves wrong, show the owner the measurement and propose a new one. 
 | Idle, with a quiet page | Near 0% CPU from Plume itself, no repeating timers | Activity Monitor, `xctrace` |
 | Asleep tabs | No web process | Count processes |
 | Memory | Plume's own process stays flat after opening and closing 50 tabs | `xctrace` Allocations |
+
+### Start page launch
+
+The shelf never wakes a tab to load an icon. Compare launch with zero and eight stored icons, then a large pinned session. Count actual requests on a repeat navigation, with a different path, in a second space and after clearing. Measure save latency with a full pin image budget. The ordinary space reuses up to 64 small rasters. Thumbnail decode and pin encoding run outside the main actor. The figures below predate these changes.
+
+An empty ordinary window checks for an existing extension controller without opening the website store. Compare empty launches with time to the first protected document, which may now pay setup costs. Keep blocking rules in place before navigation.
+
+A blank tab needs no web view or inactivity task. It updates the date when the system announces a day change and computes geometry for at most eight icons at once. With an isolated Release profile on 18 December 2026, three warm App Launch traces took 324, 348 and 372 ms from process initialization to foreground. The first launch after changing builds took 564 ms. The Debug UI test measures a different interval under automation and cannot decide the Release target.
+
+Those figures predate the softened background. A separate Lab comparison with a moving window behind showed median WindowServer GPU time of 78 ms per second for tint alone and 131 for full-window SwiftUI Clear Liquid Glass. Three samples per style had overlapping ranges. Other windows contribute to this measurement. Repeat with the final material and live shelf before drawing conclusions about its cost.
 
 ### Measured so far
 
@@ -153,3 +171,36 @@ The 106 ms sample exceeded the 100 ms main-thread target. A follow-up used a dev
 On 17 December 2026 an optimized standalone arm64 harness saved 100,000 synthetic visits to a temporary database in 100 batches. The first query near the oldest record took 21.96 ms with a fresh storage actor and normal filesystem caches. Across 11 searches per term, the median was 19.19 ms near the oldest record, 16.59 ms for a miss and 4.14 ms for 20 common matches. These timings include validation of returned blocks and exclude drawing the results.
 
 With encrypted blocks and up to 512 short text entries per block, the same workload on 17 December 2026 took 24.90 ms for the first search near the oldest record. Medians across 11 runs were 22.78 ms near the oldest record, 17.05 ms for a miss, 5.51 ms for 20 common matches and 29.00 ms for a mixed-case query. Adding a single visit took 24.66 ms compared with 90.78 ms before optimizing authenticated identifier checks and block size. This optimized arm64 harness used a temporary database and an in-memory random key. It excludes Keychain access. The first search used a new storage actor without purging the filesystem cache.
+
+### Hardened browsing
+
+Measure a saved JavaScript-heavy document with normal and hardened process settings. Include time to content, CPU, process memory and changes of origin. Hardened mode disables just-in-time compilation. Measurements for Plume are pending.
+
+### Local page search
+
+Debounce typing for 160 milliseconds and limit each search to four concurrent evaluations on loaded pages. Each scan stops after 8,192 visited nodes or 262,144 UTF-16 units. Cancellation stops new work and discards late results. Already dispatched WebKit calls can finish. The recent switcher builds at most five cards and never captures a new picture.
+
+### Tab alerts
+
+A watched document remains awake. An isolated title observer has no timer or page-wide scan. Only its bounded prefix is parsed. The active count is visible during the choice and a bell marks watched tabs. Verify scheduling and memory under title mutation floods before using real sites.
+
+### Final measurement protocol
+
+Use the installed arm64 Release build and an isolated test profile. Record build, OS, refresh rate, power mode and thermal conditions. Label the first launch separately. Keep all five warm samples, the median and the full range per condition. Retain misses. Never substitute a Debug result or earlier prototype for a missing Release number.
+
+| Sequence | Record each time | Current Release baseline |
+|---|---|---|
+| Start with an empty window, then with 30 saved destinations | Process to usable start page, first new page, first restored page, cold and warm separately | Pending |
+| Switch two loaded tabs and invoke Command-T | Input to presented frame, longest main-thread interval, all stalls over 33 ms | Pending |
+| Toggle the sidebar, open a pin, use the shelf, overview and a permission card | Frame hitches, CPU and GPU at native refresh rate with normal and reduced effects | Pending |
+| Search 100,000 encrypted visits and 30 loaded offline pages | Rare, frequent and absent matches, query latency separately from debounce and display | Pending |
+| Leave one quiet page untouched, sleep the other tabs, then close 50 tabs | Idle CPU, wakeups, live views, WebKit process counts, steady and peak footprint | Pending |
+| Drag a split divider, switch spaces and use 100 overview cards | Layout and main-thread time, retained views, cancellation and memory after dismissal | Pending |
+| Load saved script-heavy content and vary title updates | Time to content, process growth, alerts, scheduling and origin changes under each supported protection | Pending |
+| Compare an hour in each browser on battery | Percentage points consumed, energy and thermal changes for each paired run | Pending |
+
+For battery trials use separate clean profiles and the same offline documents in Safari and Plume. Alternate browser order across five pairs. Start at comparable charge and temperature with identical brightness, refresh rate and networking. Repeat a ten-minute sequence six times per hour. Read for four minutes, scroll for two, switch among five pages for one and idle for three. Keep unrelated apps and extensions constant. Report interrupted trials separately. Never retire a protection to improve a result.
+
+### Question surfaces
+
+The shape uses one path and system glass, with no page snapshot, display link or repeating timer. The document keeps the resting rectangle for a 120 ms empty return during its existing 180 ms input shield. Profile this alongside the sidebar, shelf, genie and grid. Compare an immediate presentation with a long host, a busy backdrop and a stationary open card. Measure before drawing conclusions.

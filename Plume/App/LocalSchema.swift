@@ -65,7 +65,7 @@ extension LocalStorage {
             source = Self.storageKeys
         #endif
         self.init(
-            keys: keys ?? source,
+            keys: keys ?? source, initialOwner: initialSpace,
             open: {
                 let schema = Schema(versionedSchema: ProtectedSchema.self)
                 let config: ModelConfiguration
@@ -77,7 +77,6 @@ extension LocalStorage {
                 }
                 let database = try ModelContainer(
                     for: schema, migrationPlan: LocalMigration.self, configurations: [config])
-                if let initialSpace { try SpaceArchive.register(initialSpace, using: ModelContext(database)) }
                 if acknowledge { try RestoreRegistration.clear(in: ModelContext(database)) }
                 return database
             },
@@ -100,11 +99,16 @@ extension LocalStorage {
         query.fetchLimit = 2
         let rows = try context.fetch(query)
         let key: StorageCipher
+        let legacySpaces: [SpaceArchive]
         if let row = rows.first {
             guard rows.count == 1 else { throw Failure.invalid }
             key = try keys.existing(row.account)
-            _ = try key.open(row.check, for: "identity", limit: 0)
+            let version = try key.open(row.check, for: "identity", limit: 1)
+            guard version.isEmpty || version == Data([1]) else { throw Failure.invalid }
+            legacySpaces = version.isEmpty ? try verifiedLegacySpaces(in: context) : []
+            if version.isEmpty { row.check = try key.seal(Data([1]), for: "identity") }
         } else {
+            legacySpaces = try verifiedLegacySpaces(in: context)
             let windows = try context.fetch(FetchDescriptor<TabArchive>())
             let blocks = try context.fetch(FetchDescriptor<LibraryBlock>())
             for window in windows { _ = try SavedTabs.restore(window.payload) }
@@ -127,9 +131,25 @@ extension LocalStorage {
                 context.insert(replacement)
             }
             context.insert(try StorageIdentity(key))
-            try context.save()
         }
+        for record in legacySpaces {
+            try Task.checkCancellation()
+            record.payload = try key.seal(record.payload, for: "space." + record.id.uuidString)
+        }
+        if let initialOwner { try SpaceArchive.register(initialOwner, using: context, key: key) }
+        try Task.checkCancellation()
+        if context.hasChanges { try context.save() }
         verifiedCipher = key
         return key
+    }
+
+    private func verifiedLegacySpaces(in context: ModelContext) throws -> [SpaceArchive] {
+        // These profiles predate HTTP exceptions. Validate before creating a Keychain item.
+        let records = try context.fetch(FetchDescriptor<SpaceArchive>())
+        for record in records {
+            try Task.checkCancellation()
+            guard try record.read().httpSites.isEmpty else { throw Failure.invalid }
+        }
+        return records
     }
 }

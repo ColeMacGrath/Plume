@@ -2,42 +2,185 @@ import SwiftUI
 
 /// The SwiftUI application that opens the browser windows.
 ///
-/// The system restores browser windows using ``MainWindow``. The separate location inspector stays closed at launch.
+/// The system restores browser windows using ``MainWindow``. Settings routes preferences to the last ordinary space.
 struct PlumeApp: App {
-    @NSApplicationDelegateAdaptor private var sessions: WindowSessions
+    @NSApplicationDelegateAdaptor private var launch: BrowserLaunch
     #if DEBUG
+        @State private var preferences = SettingsModel()
         /// Creates the app, with what a UI test asks for.
         init() {
             UITestOptions.applyAppearance()
         }
+    #else
+        @State private var preferences = SettingsModel(defaults: .standard)
     #endif
 
-    var body: some Scene {
-        WindowGroup {
-            MainWindow(sessions: sessions)
-                .task(priority: .utility) {
-                    do {
-                        // Let the first window render before requesting optional WebKit capabilities.
-                        try await Task.sleep(for: .seconds(1))
-                    } catch {
-                        return
+    private func links(_ sessions: WindowSessions) -> some View {
+        let directory = sessions.directory
+        let model = sessions.linkRules
+        return LinkRulesView(model: model, spaces: directory.listings.map { .init(id: $0.id, name: $0.name) })
+            .task {
+                await directory.load()
+                #if DEBUG
+                    if CommandLine.arguments.contains("-preview-rules"), model.rows.isEmpty {
+                        await model.load()
+                        await model.replace([
+                            LinkRule(
+                                id: "meet.example", target: .space(directory.listings.last?.id ?? directory.initial)),
+                            LinkRule(id: "journal.example", target: .space(directory.initial)),
+                        ])
                     }
-                    _ = await PrivateWebKit.launchProbe.capabilities()
+                #endif
+            }
+    }
+
+    var body: some Scene {
+        WindowGroup(id: "ordinary") {
+            #if DEBUG
+                if CommandLine.arguments.contains("-preview-rules"), let sessions = launch.sessions {
+                    links(sessions)
+                        .background(.background, in: RoundedRectangle(cornerRadius: Theme.indent))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            LinearGradient(colors: Theme.shelfTiles, startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
+                } else if CommandLine.arguments.contains("-preview-extensions") {
+                    ExtensionsView(resolveHost: { nil }).frame(
+                        maxWidth: Theme.commandWidth, maxHeight: Theme.commandHeight + Theme.header
+                    )
+                    .background(.background, in: RoundedRectangle(cornerRadius: Theme.indent))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(
+                        LinearGradient(
+                            colors: [Theme.shelfTiles[3], Theme.shelfTiles[4]],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                } else if CommandLine.arguments.contains("-preview-login") {
+                    SignInPreview()
+                } else if CommandLine.arguments.contains("-preview-private"), let sessions = launch.sessions {
+                    PrivateWindow(sessions: sessions)
+                        .background(
+                            LinearGradient(colors: Theme.shelfTiles, startPoint: .topLeading, endPoint: .bottomTrailing)
+                        )
+                } else if let raw = UserDefaults.standard.string(forKey: "preview-status"),
+                    let screen = SampleScreen(rawValue: raw)
+                {
+                    TestScreens(initial: screen, appearance: CommandLine.arguments.contains("dark") ? .dark : .light)
+                } else {
+                    OrdinaryWindow(launch: launch).environment(preferences)
                 }
+            #else
+                OrdinaryWindow(launch: launch).environment(preferences)
+            #endif
         }
-        .commands { SidebarCommands() }
+        .commands {
+            SidebarCommands(preferences: preferences)
+            ReadingCommands()
+            #if DEBUG
+                TestScreenCommands()
+            #endif
+        }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)
+        .handlesExternalEvents(matching: ["*"])
         .restorationBehavior(.automatic)
         .defaultSize(width: Theme.window.width, height: Theme.window.height)
 
-        if #available(macOS 27, *) {
-            Window("Location Access", id: "location-access") {
-                LocationAccess(model: sessions.permissions)
+        WindowGroup("Private window", id: "private") {
+            ready { PrivateWindow(sessions: $0) }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .defaultSize(width: Theme.window.width, height: Theme.window.height + Theme.row)
+
+        #if DEBUG
+            Window("Test Screens", id: "test-screens") { TestScreens() }
+                .defaultLaunchBehavior(.suppressed)
+                .restorationBehavior(.disabled)
+                .windowResizability(.contentMinSize)
+        #endif
+
+        Settings {
+            SettingsView(model: preferences) {
+                DefaultBrowser()
+            } detail: { pane in
+                ready { sessions in
+                    settingsDetail(pane, sessions: sessions)
+                        .task { await sessions.directory.load() }
+                }
             }
-            .defaultLaunchBehavior(.suppressed)
-            .restorationBehavior(.disabled)
-            .windowResizability(.contentSize)
+        }
+        .windowResizability(.contentSize)
+
+        Window("Mini window", id: "mini") {
+            ready { sessions in
+                MiniWindow(queue: sessions.mini, directory: sessions.directory)
+            }
+        }
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: Theme.commandWidth, height: Theme.commandWidth)
+
+        Window("Downloads", id: "downloads") {
+            ready { sessions in
+                #if DEBUG
+                    if CommandLine.arguments.contains("-preview-transfers") {
+                        DownloadsView(model: DownloadsModel.example())
+                    } else {
+                        DownloadsView(model: (sessions.directory.focused ?? sessions).downloads)
+                    }
+                #else
+                    DownloadsView(model: (sessions.directory.focused ?? sessions).downloads)
+                #endif
+            }
+        }
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .defaultSize(width: Theme.commandWidth, height: Theme.commandHeight)
+        .windowResizability(.contentMinSize)
+
+    }
+
+    @ViewBuilder private func settingsDetail(_ pane: SettingsModel.Pane, sessions: WindowSessions) -> some View {
+        let directory = sessions.directory
+        let current = directory.focused ?? sessions
+        if directory.loaded, let profile = directory.settingsProfile {
+            switch pane {
+            case .extensions:
+                ExtensionsView(
+                    resolveHost: { current.space.extensions },
+                    openSettings: { addon, host in await directory.openSettings(addon, host: host) },
+                    spaceName: profile.name
+                )
+                .id(profile.id)
+            case .links:
+                links(sessions)
+            case .spaces:
+                SpacesView(
+                    items: directory.listings, selected: profile.id, initial: directory.initial,
+                    save: { await directory.save($0, removing: $1) }, choose: nil
+                )
+                .id(profile.id)
+            case .privacy:
+                SitePreferences(model: current.permissions, exceptions: current.httpExceptions, spaceName: profile.name)
+                    .id(profile.id)
+            case .general, .shortcuts:
+                EmptyView()
+            }
+        } else if directory.failed {
+            ContentUnavailableView("Spaces are unavailable.", systemImage: "exclamationmark.triangle")
+        } else {
+            ProgressView()
+        }
+    }
+
+    @ViewBuilder private func ready<Content: View>(@ViewBuilder _ content: (WindowSessions) -> Content) -> some View {
+        if let sessions = launch.sessions {
+            content(sessions)
+        } else {
+            ProgressView().controlSize(.small)
         }
     }
 }

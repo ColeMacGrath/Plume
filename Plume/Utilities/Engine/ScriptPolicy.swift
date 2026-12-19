@@ -1,10 +1,12 @@
 import Foundation
 import Observation
 
-/// The ordinary browsing rules shared by the live pages of one space.
+/// Site rules shared by an ordinary space or one private window.
 @Observable final class ScriptPolicy {
     private var blocked = Set<String>()
     private var changed = Set<String>()
+    /// A new identity after each tighter rule, including a block that failed to save.
+    @ObservationIgnored private(set) var frameRevision = UUID()
     private let read: () async throws -> Set<String>
     private let write: (Set<String>) async throws -> Void
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -20,7 +22,7 @@ import Observation
     /// Whether another rule would exceed the stored space's capacity.
     var full: Bool { blocked.count >= 10000 }
 
-    /// Creates ordinary rules with memory-only defaults for Debug browsing.
+    /// Creates site rules with memory-only defaults for private and Debug browsing.
     ///
     /// - Parameters:
     ///   - read: Loads previously blocked authorities from this space.
@@ -105,11 +107,13 @@ import Observation
                 guard proposed.count <= 10000 else { throw LocalStorage.Failure.invalid }
                 try await write(proposed)
                 blocked = proposed
+                if !allow { frameRevision = UUID() }
                 changed.insert(site)
                 unsavedBlocks.subtract(proposed)
                 failedSite = nil
             } catch {
                 if !allow {
+                    frameRevision = UUID()
                     changed.insert(site)
                     unsavedBlocks.insert(site)
                 }
@@ -136,11 +140,24 @@ import Observation
         }
     #endif
 
+    /// Resolves script permission for an embedded document against both HTTPS sites.
+    ///
+    /// - Parameters:
+    ///   - url: The embedded request or final response.
+    ///   - parent: The committed top-level location.
+    ///   - running: Whether the current main document actually received script permission.
+    ///   - policy: The owning space’s rules, or nil if unavailable.
+    /// - Returns: True only when both sites currently permit scripts.
+    static func allowsFrame(_ url: URL?, parent: PageLocation, running: Bool, using policy: ScriptPolicy?) -> Bool {
+        guard running, case .web(let top, _) = parent, let policy, !policy.saving else { return false }
+        return allows(top.url, using: policy) && allows(url, using: policy)
+    }
+
     /// Verifies that a response can use the preferences selected for its request.
     ///
     /// - Parameters:
     ///   - url: The final URL after any redirects.
-    ///   - policy: The ordinary space rules, absent for private browsing.
+    ///   - policy: The destination policy, absent when scripts must stay off.
     ///   - enabled: The permission sent to WebKit before loading.
     /// - Returns: Whether the original permission matches the final destination.
     static func accepts(_ url: URL?, using policy: ScriptPolicy?, enabled: Bool) -> Bool {
@@ -151,7 +168,7 @@ import Observation
     ///
     /// - Parameters:
     ///   - url: The requested or final URL.
-    ///   - policy: Ordinary rules, absent for private sessions.
+    ///   - policy: The destination rules, memory-only for a private session.
     /// - Returns: True only for a checked, allowed HTTPS site.
     static func allows(_ url: URL?, using policy: ScriptPolicy?) -> Bool {
         guard let policy, let url, url.scheme?.lowercased() == "https", let address = WebAddress(url) else {

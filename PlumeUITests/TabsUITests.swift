@@ -4,6 +4,62 @@ import XCUIAutomation
 
 /// Exercises pinning and reopening an offline page from the keyboard.
 @MainActor struct TabsUITests {
+    // SwiftUI localizes the US backslash shortcut to Ç on Spanish ISO.
+    // Read the layout without activating a text field or changing the input source.
+    private var overviewKey: String {
+        let client = NSTextView(frame: .zero)
+        let input = NSTextInputContext(client: client)
+        return input.selectedKeyboardInputSource == "com.apple.keylayout.Spanish-ISO" ? "ç" : "\\"
+    }
+
+    @Test func `Numbers switch open pins and articles from the keyboard without reopening closed pins`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.buttons["tab-7"].waitForExistence(timeout: 10))
+        for (key, row) in [("1", 1), ("2", 2), ("3", 3), ("9", 11), ("4", 7)] {
+            app.typeKey(key, modifierFlags: .command)
+            let tab = app.buttons["tab-\(row)"]
+            try #require(tab.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        }
+        for row in 4...6 { #expect(app.buttons["tab-\(row)"].label.contains("Closed")) }
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Choose another card by keyboard without exposing private page content`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 10))
+        let menu = app.menuBars.menuBarItems["Tabs"]
+        menu.click()
+        let overview = menu.menuItems["All tabs"].firstMatch
+        try #require(overview.waitForExistence(timeout: 4) && overview.isEnabled)
+        Attachment.record(overview.screenshot().image, named: "Localized All tabs shortcut, \(appearance)")
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(overviewKey, modifierFlags: [.command, .shift])
+        let selected = app.buttons["overview-card-7"]
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "All tabs shortcut, \(appearance)")
+        try #require(selected.waitForExistence(timeout: 4))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.rightArrow, modifierFlags: [])
+        app.typeKey(.return, modifierFlags: [])
+        try #require(selected.waitForNonExistence(timeout: 4))
+        #expect(app.buttons["tab-8"].isSelected)
+        app.typeKey("n", modifierFlags: [.command, .shift])
+        try #require(app.descendants(matching: .any)["privateWindow"].firstMatch.waitForExistence(timeout: 5))
+        app.typeKey(overviewKey, modifierFlags: [.command, .shift])
+        let card = app.buttons["private-card-7"]
+        try #require(card.waitForExistence(timeout: 4))
+        #expect(!card.label.contains("tidewater"))
+        #expect(!card.label.contains("Winter"))
+        #expect(!app.buttons["overview-card-7"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(card.waitForNonExistence(timeout: 4))
+    }
+
     @Test(arguments: Appearance.allCases)
     func returningWindow(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
@@ -16,7 +72,8 @@ import XCUIAutomation
         let other = app.windows.element(boundBy: 1)
         app.typeKey("n", modifierFlags: .command)
         try #require(other.waitForExistence(timeout: 5))
-        app.typeKey("w", modifierFlags: .command)
+        // Both fixture windows have multiple tabs. Return to the first window explicitly.
+        app.typeKey("w", modifierFlags: [.shift, .command])
         try #require(other.waitForNonExistence(timeout: 5))
         try #require(article.waitForExistence(timeout: 5))
         let toggle = window.buttons["Hide Sidebar"]
@@ -47,6 +104,8 @@ import XCUIAutomation
         let window = app.windows.firstMatch
         let article = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
         try #require(article.waitForExistence(timeout: 10))
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
         let viewport = window.scrollViews.containing(.webView, identifier: nil).firstMatch
         let fixed = viewport.frame
         let close = window.buttons[XCUIIdentifierCloseWindow]
@@ -68,7 +127,7 @@ import XCUIAutomation
             .withOffset(CGVector(dx: 9, dy: 0))
         let address = app.textFields["address"]
         center.hover()
-        app.typeKey("s", modifierFlags: [.control, .command])
+        app.typeKey("s", modifierFlags: .command)
         try #require(address.waitForNonExistence(timeout: 4))
         let wide = viewport.frame
         #expect(abs(wide.width - fixed.width - 248) < 2)
@@ -87,7 +146,7 @@ import XCUIAutomation
         center.hover()
         try #require(address.waitForNonExistence(timeout: 4))
         #expect(viewport.frame == wide)
-        app.typeKey("s", modifierFlags: [.control, .command])
+        app.typeKey("s", modifierFlags: .command)
         try #require(address.waitForExistence(timeout: 4))
         #expect(viewport.frame == fixed)
         try checkHeader("Hide Sidebar")
@@ -149,7 +208,7 @@ import XCUIAutomation
         #expect(deny.frame.minX < window.frame.minX + 90)
         let frame = choice.frame
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).hover()
-        app.typeKey("s", modifierFlags: [.control, .command])
+        app.typeKey("s", modifierFlags: .command)
         #expect(!app.textFields["address"].exists)
         #expect(choice.frame == frame)
         #expect(site.exists)
@@ -168,7 +227,7 @@ import XCUIAutomation
         let address = app.textFields["address"]
         try #require(address.waitForExistence(timeout: 8))
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
-        app.typeKey("s", modifierFlags: [.command, .control])
+        app.typeKey("s", modifierFlags: .command)
         try #require(address.waitForNonExistence(timeout: 4))
         for host in ["garden.example", "tidewater.example"] {
             app.typeKey("l", modifierFlags: .command)
@@ -195,17 +254,8 @@ import XCUIAutomation
         try #require(heading.waitForExistence(timeout: 10))
         try #require(current.exists)
         let window = app.windows.firstMatch
-        let initial = window.frame.size
-        func resize(to size: CGSize) {
-            let actual = window.frame.size
-            let delta = CGVector(dx: size.width - actual.width, dy: size.height - actual.height)
-            guard abs(delta.dx) > 2 || abs(delta.dy) > 2 else { return }
-            let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1))
-                .withOffset(CGVector(dx: -2, dy: -2))
-            corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(delta))
-        }
-        resize(to: CGSize(width: 1320, height: 816))
-        defer { resize(to: initial) }
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).click()
         try #require(app.helpTags.firstMatch.waitForNonExistence(timeout: 3))
         let photo = window.screenshot()
@@ -217,24 +267,38 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         let source = app.buttons["tab-8"]
         try #require(source.label.contains("How sea stars heal"))
-        source.click(forDuration: 0.3, thenDragTo: app.buttons["tab-2"])
+        let from = source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let edge = app.buttons["tab-2"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        from.click(forDuration: 0.3, thenDragTo: edge)
         let moved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "How sea stars heal")).firstMatch
         try #require(moved.waitForExistence(timeout: 5))
         #expect(moved.frame.minY < app.buttons["tab-5"].frame.minY)
         #expect(heading.exists)
         moved.click()
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
-        app.buttons["Unpin tab"].click()
-        try #require(app.buttons["Pin tab"].waitForExistence(timeout: 5))
-        app.buttons["Pin tab"].click()
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
+        for name in ["Pin tab", "Unpin tab", "Keep awake", "Allow sleep"] {
+            #expect(!app.buttons[name].exists)
+        }
+        #expect(app.offersTabCommand("Keep awake"))
+        moved.rightClick()
+        let unpin = app.menuItems["Unpin tab"].firstMatch
+        try #require(unpin.waitForExistence(timeout: 5))
+        unpin.click()
+        try #require(app.offersTabCommand("Pin tab", timeout: 5))
+        moved.rightClick()
+        let pin = app.menuItems["Pin tab"].firstMatch
+        try #require(pin.waitForExistence(timeout: 5))
+        pin.click()
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         app.buttons["New tab"].click()
-        try #require(app.buttons["Pin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Pin tab", timeout: 5))
         app.typeKey("k", modifierFlags: [.option, .command])
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         #expect(app.buttons["tab-8"].label.contains("Winter in the tide pools"))
         #expect(!app.buttons["tab-12"].exists)
-        app.buttons["Downloads"].click()
+        #expect(!app.buttons["Downloads"].exists)
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Downloads"].firstMatch.click()
         #expect(app.staticTexts["No downloads yet."].waitForExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).click()
@@ -246,7 +310,7 @@ import XCUIAutomation
         app.launch()
         defer { app.terminate() }
         try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 10))
-        app.typeKey("9", modifierFlags: .command)
+        app.typeKey("9", modifierFlags: [.control, .command])
         app.typeKey(.downArrow, modifierFlags: [])
         try #require(app.staticTexts["stars.example"].waitForExistence(timeout: 5))
         let long = app.buttons["tab-12"]
@@ -261,7 +325,7 @@ import XCUIAutomation
             String(describing: start.duration(to: .now)), named: "Ten sidebar scrolls including automation")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Long list")
         app.typeKey("p", modifierFlags: [.option, .command])
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         let pinned = app.buttons["tab-7"]
         try #require(pinned.waitForExistence(timeout: 5))
         #expect(pinned.label.contains("How sea stars heal"))
@@ -279,11 +343,11 @@ import XCUIAutomation
         app.launch()
         try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
         app.typeKey("p", modifierFlags: [.option, .command])
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         app.typeKey("q", modifierFlags: .command)
         try #require(app.wait(for: .notRunning, timeout: 8))
         app.launch()
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 8))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 8))
         try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
         app.typeKey("w", modifierFlags: .command)
         try #require(app.windows.firstMatch.waitForNonExistence(timeout: 5))
@@ -299,17 +363,17 @@ import XCUIAutomation
         let heading = app.webViews.firstMatch.staticTexts["Flight feathers"]
         try #require(heading.waitForExistence(timeout: 8))
         app.typeKey("p", modifierFlags: [.option, .command])
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         app.typeKey("t", modifierFlags: .command)
-        try #require(app.buttons["Pin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Pin tab", timeout: 5))
         try #require(heading.waitForExistence(timeout: 8))
-        app.typeKey("9", modifierFlags: .command)
+        app.typeKey("9", modifierFlags: [.control, .command])
         let sleeping = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Asleep")).firstMatch
         try #require(sleeping.waitForExistence(timeout: 8))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Asleep, \(appearance)")
         sleeping.click()
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Waking, \(appearance)")
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         try #require(heading.waitForExistence(timeout: 8))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Awake, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
@@ -322,7 +386,7 @@ import XCUIAutomation
         let page = app.webViews.firstMatch
         try #require(page.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
         app.typeKey("p", modifierFlags: [.option, .command])
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         app.buttons["Close tab"].click()
         try #require(page.waitForNonExistence(timeout: 5))
         try #require(app.buttons["Reopen pinned tab"].waitForExistence(timeout: 5))
@@ -332,16 +396,16 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey("t", modifierFlags: [.shift, .command])
         try #require(page.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
-        #expect(app.buttons["Unpin tab"].exists)
+        #expect(app.offersTabCommand("Unpin tab"))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Open pin, \(appearance)")
         app.typeKey("t", modifierFlags: .command)
-        try #require(app.buttons["Pin tab"].waitForExistence(timeout: 5))
-        app.typeKey("9", modifierFlags: .command)
+        try #require(app.offersTabCommand("Pin tab", timeout: 5))
+        app.typeKey("9", modifierFlags: [.control, .command])
         let first = app.buttons["tab-1"]
         try #require(first.waitForExistence(timeout: 5))
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         first.click()
-        try #require(app.buttons["Unpin tab"].waitForExistence(timeout: 5))
+        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         #expect(app.windows.count == 1)
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }

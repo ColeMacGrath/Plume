@@ -1,0 +1,36 @@
+import AppKit
+
+/// A return path from one pin to the tab that displayed its shelf.
+struct ShelfTrip {
+    /// Identity of the original start tab.
+    let home: UUID
+    /// Pin that opened, including its bounded fallback icon.
+    let pin: ShelfPin
+    /// Original icon frame relative to the page area.
+    var icon: CGRect
+    /// One reversible movement, absent while reading.
+    var flight: GenieFlight?
+    /// A guarded preview held only during movement.
+    var picture: NSImage?
+
+    /// Starts a journey or skips movement if reduced motion is enabled.
+    ///
+    /// - Parameters:
+    ///   - home: The source tab.
+    ///   - pin: The selected icon.
+    ///   - icon: Its rectangle inside the page.
+    ///   - still: Whether to switch without animation.
+    ///   - now: The start time.
+    init(home: UUID, pin: ShelfPin, icon: CGRect, still: Bool, now: Date = .now) {
+        self.home = home
+        self.pin = pin
+        self.icon = icon
+        if !still { flight = GenieFlight(from: 0, to: 1, start: now, seconds: Theme.genie) }
+    }
+
+    /// Discards every picture when motion ends.
+    mutating func settle() {
+        flight = nil
+        picture = nil
+    }
+}

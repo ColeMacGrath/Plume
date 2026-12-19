@@ -5,7 +5,65 @@ import WebKit
 @testable import Plume
 
 /// Exercises real pages without accessing the network.
+@Suite(.serialized)
 @MainActor struct PageEngineTests {
+    @Test func `Icon reads are bounded to a single credential free same origin request`() async throws {
+        let address = try #require(AddressInput.destination("garden.example"))
+        let page = WebKitPage(restoration: PageRestoration(address: address), simulated: "<title>Garden</title>")
+        defer { page.close() }
+        var ready = false
+        let view = try #require(page.open { ready = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !ready, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        let checks = try await view.callAsyncJavaScript(
+            """
+            const expected = 'https://garden.example';
+            const location = new URL(expected + '/?updated');
+            const isSecureContext = true;
+            const document = { baseURI: expected, head: { children: [] } };
+            const link = href => ({ localName: 'link', relList: { contains: () => true }, getAttribute: () => href });
+            document.head.children = [
+                link('https://garden.example:444/a.png'), link('https://other.example/a.ico'),
+                link('/a.png?tracking=1'), link('/icon.png'), link('/extra.ico')
+            ];
+            let requests = 0;
+            let optionsOK = true;
+            let control = 'max-age=60';
+            let vary = 'Accept-Encoding';
+            let size = 1;
+            let redirect = false;
+            const fetch = async (url, options) => {
+                ++requests;
+                optionsOK &&= url === expected + '/icon.png' && options.credentials === 'omit' &&
+                    options.mode === 'same-origin' && options.referrerPolicy === 'no-referrer' &&
+                    options.redirect === 'error' && options.cache === 'no-store';
+                const headers = new Headers({'Content-Type':'image/png','Cache-Control':control,'Age':'5','Vary':vary});
+                return {status: 200, redirected: redirect, url, headers, body: new Response(new Uint8Array(size)).body};
+            };
+            async function read(remote, cached) {
+                \(SiteIcon.script)
+            }
+            if (await read(false, '') || requests) return false;
+            if (!(await read(true, '/icon.png'))?.hit || requests) return false;
+            if ((await read(true, ''))?.seconds !== 55 || requests !== 1) return false;
+            control = 'no-store, max-age=600';
+            if ((await read(true, ''))?.seconds !== 0 || requests !== 2) return false;
+            redirect = true;
+            if (await read(true, '') || requests !== 3) return false;
+            redirect = false;
+            size = 49153;
+            if (await read(true, '') || requests !== 4) return false;
+            size = 1;
+            control = 'max-age=60';
+            vary = 'Cookie';
+            if ((await read(true, ''))?.seconds !== 0 || requests !== 5) return false;
+            location.hostname = 'other.example';
+            return !(await read(true, '')) && requests === 5 && optionsOK;
+            """, contentWorld: .defaultClient)
+        #expect(checks as? Bool == true)
+    }
+
     @Test(arguments: [false, true])
     func `History skips restoration and includes explicit new tabs and subsequent pages`(child: Bool) async throws {
         let initial = try #require(AddressInput.destination("example.com/start"))
@@ -119,7 +177,15 @@ import WebKit
         #expect(!settings.defaultWebpagePreferences.allowsContentJavaScript)
         #expect(!settings.allowsAirPlayForMediaPlayback)
         #expect(settings.mediaTypesRequiringUserActionForPlayback == .all)
-        #expect(settings.userContentController.userScripts.isEmpty)
+        let scripts = settings.userContentController.userScripts
+        try #require(scripts.count == 1)
+        let observer = try #require(scripts.first)
+        #expect(observer.injectionTime == .atDocumentStart)
+        #expect(!observer.isForMainFrameOnly)
+        #expect(observer.source.contains("Plume.edited"))
+        #expect(observer.source.contains("Plume.takeClick"))
+        #expect(observer.source.contains("!event.isTrusted"))
+        #expect(!observer.source.contains("target.value"))
         #expect(settings.webExtensionController == nil)
         #expect(!view.isInspectable)
         engine.close()

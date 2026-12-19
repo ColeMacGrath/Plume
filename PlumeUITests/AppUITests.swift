@@ -115,8 +115,12 @@ struct AppUITests {
         let window = app.windows.firstMatch
         Attachment.record(window.screenshot().image, named: "Spanish device question")
         app.typeKey(.escape, modifierFlags: [])
-        try #require(app.buttons["Restablecer permisos del sitio"].waitForExistence(timeout: 5))
+        try #require(grant.waitForNonExistence(timeout: 5))
         #expect(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+        let reset = app.buttons["Restablecer permisos del sitio"]
+        #expect(!reset.exists)
+        app.typeKey("j", modifierFlags: [.command, .option])
+        try #require(reset.waitForExistence(timeout: 5))
         #expect(app.staticTexts.matching(identifier: "Sin acceso").count == 2)
         #expect(!app.staticTexts["Cámara activa"].exists)
         #expect(!app.staticTexts["Micrófono activo"].exists)

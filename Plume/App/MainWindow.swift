@@ -4,19 +4,59 @@ extension BrowserModel: TabContent {}
 
 /// Connects the tab list to the selected page in one window.
 struct MainWindow: View {
-    private let sessions: WindowSessions
+    private let isPrivate: Bool
+    private let privateDownloads: DownloadsModel?
+    @State private var showingDownloads = false
+    @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
+    private var libraryAccess: LibraryAccess? { isPrivate ? nil : LibraryAccess.ordinary(sessions) }
+    private let original: WindowSessions
+    @State private var sessions: WindowSessions
+    @State private var currentProfile: UUID
+    @State private var spaceWindow = UUID()
+    @State private var editingSpaces = false
+    @State private var requestedSpace: UUID?
+    @State private var previous: [UUID: (WindowSessions, TabsModel)] = [:]
+    private var directory: SpaceDirectory? { isPrivate ? nil : original.directory }
+    private var listing: SpaceListing? { directory?.listings.first { $0.id == currentProfile } }
+    private var spaceName: String {
+        if let directory, directory.failed && !directory.loaded { return String(localized: "Spaces are unavailable.") }
+        return listing?.name ?? String(localized: "Personal")
+    }
     @SceneStorage("tabWindow") private var windowID = ""
     @State private var tabs: TabsModel
     @Environment(\.scenePhase) private var phase
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.appearsActive) private var active
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var still: Bool {
+        #if DEBUG
+            if CommandLine.arguments.contains("-uitest-still") { return true }
+        #endif
+        return reduceMotion
+    }
     #if DEBUG
         @State private var sidebar = SidebarPresentation(fixed: !CommandLine.arguments.contains("-uitest-hidden"))
     #else
         @State private var sidebar = SidebarPresentation()
     #endif
+    @Environment(\.openSettings) private var openSettings
+    @Environment(SettingsModel.self) private var preferences: SettingsModel?
+    #if DEBUG
+        @Environment(\.openWindow) private var openPreview
+    #endif
+    @State private var command = false
+    @State private var overview = TabOverview()
+    @State private var recent = RecentCycle()
+    @State private var floatingVideo = FloatingVideoModel()
+    @State private var splitFrame = CGRect.null
+    @State private var library: LibraryBrowser?
+    @State private var trip: ShelfTrip?
+    @State private var revealingPage = false
+    @State private var captureID: UUID?
+    @State private var searchRequest = 0
+    @State private var editRequest = 0
+    @State private var browseRequest = 0
     @State private var editingAddress = false
     @State private var notice: SidebarOrigin?
     @State private var updated = false
@@ -26,49 +66,133 @@ struct MainWindow: View {
     /// - Parameters:
     ///   - sessions: The registry for ordinary windows.
     ///   - browser: An optional page supplied by a preview.
-    init(sessions: WindowSessions, browser: BrowserModel? = nil) {
-        self.sessions = sessions
+    ///   - temporary: An isolated private session, with no ordinary page services.
+    init(sessions: WindowSessions, browser: BrowserModel? = nil, temporary: PrivateSession? = nil) {
+        original = sessions
+        _sessions = State(initialValue: sessions)
+        _currentProfile = State(initialValue: temporary == nil ? sessions.directory.initial : UUID())
+        isPrivate = temporary != nil
+        privateDownloads = temporary?.downloads
+        if let temporary {
+            _tabs = State(initialValue: temporary.tabs)
+            return
+        }
+        _tabs = State(initialValue: Self.makeTabs(sessions, browser: browser))
+    }
+
+    private static func makeTabs(_ sessions: WindowSessions, browser: BrowserModel? = nil) -> TabsModel {
         #if DEBUG
+            let fixture = CommandLine.arguments.contains {
+                $0.hasPrefix("-uitest-") && $0 != "-uitest-appearance" && $0 != "-uitest-hidden"
+            }
+            let start =
+                browser == nil
+                && (!fixture || CommandLine.arguments.contains("-uitest-start")
+                    || CommandLine.arguments.contains("-uitest-native"))
             var failOnce = CommandLine.arguments.contains("-uitest-page-failure")
             let delay: Duration = CommandLine.arguments.contains("-uitest-sleep") ? .seconds(1) : .seconds(300)
         #else
+            let start = true
             let delay: Duration = .seconds(300)
         #endif
-        _tabs = State(
-            initialValue: TabsModel(store: sessions.store, delay: delay) {
-                [
-                    space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts,
-                    history = sessions.history
-                ] restoration in
-                #if DEBUG
-                    if failOnce {
-                        failOnce = false
-                        let model = FakePage.preview(phase: .failed)
-                        model.navigation.failure = PageFailure.allCases.first {
-                            CommandLine.arguments.contains("-uitest-" + $0.rawValue)
-                        }
-                        return model
+        return TabsModel(store: sessions.windowStore, delay: delay, usesStartPage: start) {
+            [
+                space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts,
+                history = sessions.history, library = LibraryAccess.ordinary(sessions),
+                httpExceptions = sessions.httpExceptions
+            ] restoration in
+            #if DEBUG
+                if failOnce {
+                    failOnce = false
+                    let model = FakePage.preview(phase: .failed)
+                    model.navigation.failure = PageFailure.allCases.first {
+                        CommandLine.arguments.contains("-uitest-" + $0.rawValue)
                     }
-                #endif
-                let model = browser ?? Self.makeBrowser(restoration, in: space)
-                if let history, space.identifier != nil {
-                    model.navigation.onVisit = { [weak history, weak space] address, title in
-                        guard let space, !space.removing, !space.removed else { return }
-                        history?.record(address, title: title)
-                    }
+                    return model
                 }
-                model.navigation.scripts = scripts
-                model.navigation.downloads = downloads
-                model.navigation.pickFiles = UploadPicker.choose
-                return model
-            })
+            #endif
+            let model = browser ?? Self.makeBrowser(restoration, in: space)
+            if let history, space.identifier != nil {
+                model.navigation.onVisit = { [weak history, weak space] address, title in
+                    guard let space, !space.removing, !space.removed else { return }
+                    history?.record(address, title: title)
+                }
+            }
+            if let library, let history {
+                model.navigation.forgetVisits = { [weak history] authority in
+                    await history?.flush()
+                    try await library.store.eraseHistory(in: library.space, authority: authority, since: .distantPast)
+                }
+            }
+            model.navigation.scripts = scripts
+            model.navigation.httpExceptions = httpExceptions
+            model.navigation.downloads = downloads
+            model.navigation.pickFiles = UploadPicker.choose
+            return model
+        }
+    }
+
+    private func keepIncoming(_ address: WebAddress, space: UUID) async -> Bool {
+        guard !isPrivate, !Task.isCancelled, tabs.ready, !command, library == nil, !editingSpaces,
+            !showingDownloads, recent.items.isEmpty, overview.token == nil, !sessions.permissions.showingQuitWarning,
+            let directory, directory.loaded, !directory.busy,
+            directory.listings.contains(where: { $0.id == space })
+        else { return false }
+        if let page = tabs.current?.navigation {
+            guard page.peek == nil, !page.video.presenting, !page.showingScripts, !page.showingAlerts,
+                page.panels.question == nil,
+                page.panels.popup == nil, sessions.permissions.prompt(for: page) == nil
+            else { return false }
+        }
+        if space != currentProfile { await switchSpace(space) }
+        guard !Task.isCancelled, currentProfile == space, tabs.ready, tabs.session.tabs.count < 1000 else {
+            return false
+        }
+        tabs.add()
+        return tabs.visitFromStart(address)
+    }
+
+    private func advanceSpace(_ direction: Int) {
+        guard let list = directory?.listings, list.count > 1,
+            let index = list.firstIndex(where: { $0.id == currentProfile })
+        else { return }
+        requestedSpace = list[(index + direction + list.count) % list.count].id
+    }
+
+    private func switchSpace(_ id: UUID) async {
+        guard !isPrivate, id != currentProfile, tabs.ready, let directory,
+            let next = directory.select(id, in: spaceWindow)
+        else { return }
+        let outgoing = tabs.current?.navigation
+        outgoing?.dismissPanels()
+        outgoing?.extensionFocus?(false)
+        outgoing?.revoke()
+        outgoing?.revokeLocation()
+        previous[currentProfile] = (sessions, tabs)
+        let target = previous.removeValue(forKey: id)?.1 ?? Self.makeTabs(next)
+        currentProfile = id
+        sessions = next
+        tabs = target
+        trip = nil
+        captureID = nil
+        editingAddress = false
+        notice = nil
+        if !target.ready {
+            let window = next.attach(nil, tabs: target)
+            await target.restore(window)
+        }
     }
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
-            if CommandLine.arguments.contains("-uitest-sidebar") {
+            if CommandLine.arguments.contains("-uitest-start") || CommandLine.arguments.contains("-uitest-native")
+                || CommandLine.arguments.contains("-uitest-sidebar")
+            {
                 if restoration.address?.authority == "tidewater.example" {
                     return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.shore))
+                }
+                if restoration.address?.authority == "stars.example" {
+                    return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.stars))
                 }
                 let page = FakePage.preview("Saved page")
                 if let address = restoration.address { page.navigation.location = .web(address, secure: false) }
@@ -153,8 +277,9 @@ struct MainWindow: View {
                 let html = """
                     <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
                     <title>Field notebook</title>
-                    <style>body{font:18px system-ui;margin:12vh auto;padding:2em;max-width:30em}
-                    h1{font:42px Georgia}button{font:inherit;padding:.4em 1em}</style>
+                    <style>body{font:18px system-ui;margin:0;padding:2em;box-sizing:border-box;min-height:100vh;
+                    display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end}
+                    h1{font:42px Georgia;margin:0}button{font:inherit;padding:.4em 1em}</style>
                     <h1>Field notebook</h1><p id="state">Notebook is read-only</p>
                     <button disabled>Count a bird</button>
                     <script>
@@ -165,7 +290,9 @@ struct MainWindow: View {
                     button.onclick = () => { label.textContent = 'One bird recorded'; };
                     </script></html>
                     """
-                return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
+                return BrowserModel(
+                    engine: WebKitPage(
+                        storage: WebKitStorage(), restoration: PageRestoration(address: address), simulated: html))
             }
             if CommandLine.arguments.contains("-uitest-video"),
                 let encoded = ProcessInfo.processInfo.environment["PLUME_TEST_VIDEO"],
@@ -178,108 +305,266 @@ struct MainWindow: View {
                     """
                 return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
             }
-            if CommandLine.arguments.contains("-uitest-permission") { return FakePage.website() }
+            if CommandLine.arguments.contains("-preview-floating") { return FakePage.website() }
+            if CommandLine.arguments.contains("-preview-alerts") {
+                let sample = FakePage.website(long: CommandLine.arguments.contains("-preview-long-site"))
+                sample.navigation.runningScripts = true
+                sample.navigation.canAnswer = { true }
+                sample.navigation.installSignals = { _, _ in true }
+                sample.navigation.showingAlerts = true
+                return sample
+            }
+            if CommandLine.arguments.contains("-uitest-permission") {
+                let model = FakePage.website()
+                model.navigation.scripts = ScriptPolicy.preview(available: true, failure: nil)
+                return model
+            }
             if CommandLine.arguments.contains("-uitest-panels") {
                 let engine = WebKitPage()
                 engine.showFormExample = true
                 return BrowserModel(engine: engine)
             }
+            if CommandLine.arguments.contains("-uitest-opening-address"),
+                let address = AddressInput.destination("birds.example")
+            {
+                let model = BrowserModel(engine: FakePage(), restoration: PageRestoration(address: address))
+                model.navigation.progress = 0.1
+                return model
+            }
+            if CommandLine.arguments.contains("-uitest-loading-address") {
+                return FakePage.website(progress: 0.45)
+            }
             if CommandLine.arguments.contains("-uitest-navigation") {
                 return FakePage.preview("Offline navigation")
             }
         #endif
-        return BrowserModel(engine: space.page(restoring: restoration), restoration: restoration)
+        let browser = BrowserModel(engine: space.page(restoring: restoration), restoration: restoration)
+        browser.navigation.allowsSiteIcon = true
+        return browser
+    }
+
+    private var shelf: [ShelfPin] {
+        tabs.session.tabs.prefix(while: \.pinned).compactMap { tab in
+            guard let site = tab.address?.authority else { return nil }
+            let badge = tabs.decoration(for: tab.id)
+            return ShelfPin(id: tab.id, title: badge.title, site: site, image: badge.icon, open: tab.state != .closed)
+        }
+    }
+
+    private func focusSearch() {
+        if !sidebar.fixed { sidebar.reset() }
+        searchRequest += 1
+    }
+
+    private func openPin(_ pin: ShelfPin, icon: CGRect) {
+        guard let home = tabs.session.selection else { tabs.select(pin.id); return }
+        var route = ShelfTrip(home: home, pin: pin, icon: icon, still: still)
+        tabs.select(pin.id)
+        guard tabs.session.selection == pin.id else { return }
+        if !still && tabs.allowsPictures { route.picture = (tabs.current as? BrowserModel)?.picture }
+        trip = route
+    }
+
+    private func beginReturn(picture: NSImage? = nil) {
+        captureID = nil
+        guard var route = trip, tabs.session.selection == route.pin.id, tabs.current?.navigation.canGoBack == false,
+            tabs.session.tabs.contains(where: { $0.id == route.home && $0.address == nil })
+        else {
+            trip = nil
+            return
+        }
+        tabs.select(route.home)
+        guard tabs.session.selection == route.home, !still else { trip = nil; return }
+        route.picture = picture
+        route.flight = GenieFlight(from: 1, to: 0, start: .now, seconds: Theme.genie)
+        trip = route
+    }
+
+    private func returnToShelf() {
+        guard captureID == nil else { return }
+        if still || !tabs.allowsPictures { beginReturn() } else { captureID = UUID() }
+    }
+
+    private func reverseTrip() {
+        guard var route = trip, let flight = route.flight else { return }
+        revealingPage = false
+        let reversed = flight.reversed(at: .now)
+        let destination = reversed.to == 0 ? route.home : route.pin.id
+        tabs.select(destination)
+        guard tabs.session.selection == destination else { trip = nil; return }
+        route.flight = reversed
+        trip = route
+    }
+
+    private func showLibrary(_ collection: LibraryCollection, editing: Bool) {
+        guard library == nil, tabs.ready, let source = libraryAccess else { return }
+        let site: WebAddress?
+        if case .web(let address, true) = tabs.current?.navigation.location { site = address } else { site = nil }
+        let browser = LibraryBrowser(
+            store: source.store, space: source.space, recorder: sessions.history,
+            current: site, collection: collection, lookup: sessions.space.removal)
+        browser.restoreTab = { [weak tabs, $library] entry in
+            guard let tabs, let site = entry.destination, let id = tabs.restoreArchived(site) else { return false }
+            $library.wrappedValue = nil
+            Task {
+                await tabs.flush()
+                guard tabs.ready, !tabs.hasUnsavedChanges, tabs.session.tabs.contains(where: { $0.id == id }) else {
+                    return
+                }
+                // Keep the archive copy if the new tab could not be saved.
+                try? await source.store.deleteArchived(entry, space: source.space)
+            }
+            return true
+        }
+        if editing { browser.action = .edit(nil) }
+        library = browser
+    }
+
+    private func float(_ page: PageNavigation) {
+        guard !isPrivate, let site = page.secureSite, !page.paired else { return }
+        page.video.begin(site: site) { [floatingVideo, still] window in
+            guard floatingVideo.enter(window) else { return nil }
+            return { floatingVideo.restore(still: still) }
+        }
+    }
+
+    private func presentCommand() {
+        guard tabs.usesStartPage else { tabs.add(); return }
+        guard (tabs.current as? BrowserModel)?.relinquishInput() != false,
+            (tabs.companion as? BrowserModel)?.relinquishInput() != false
+        else { return }
+        captureID = nil
+        trip?.settle()
+        if !sidebar.fixed { sidebar.reset() }
+        command = true
+    }
+
+    private func performCommand(_ action: CommandMatch.Action) {
+        command = false
+        switch action {
+        case .tab(let id): tabs.select(id)
+        case .inside(let id, let token, let phrase):
+            guard tabs.document(id) == token else { return }
+            tabs.select(id)
+            guard let browser = tabs.current as? BrowserModel, browser.navigation.searchIdentity == token else {
+                return
+            }
+            browser.finder.show()
+            browser.finder.text = phrase
+        case .blank: tabs.add()
+        case .visit(let site):
+            guard tabs.session.tabs.count < 1000 else { return }
+            tabs.add()
+            _ = tabs.visitFromStart(site)
+        }
     }
 
     private func toggleSidebar() {
+        captureID = nil
+        trip?.settle()
         withAnimation(still ? nil : .timingCurve(0.3, 0.12, 0.7, 0.88, duration: Theme.slide)) {
             sidebar.toggle()
         }
     }
 
-    var body: some View {
-        let covered = sessions.permissions.showingQuitWarning
-        let opaque = solid || theme.increased || !active
-        let browser = tabs.current as? BrowserModel
-        let page = browser?.navigation
-        let prompt = page.flatMap { sessions.permissions.prompt(for: $0) }
-        let asking = prompt != nil || page?.panels.question != nil || page?.panels.popup != nil
-        let video = page?.video.presenting == true
-        let origin = SidebarOrigin(page?.location ?? .empty)
-        let shape = RoundedRectangle(cornerRadius: sidebar.fixed ? 0 : Theme.indent)
-        let revealSite = !sidebar.visible && !video && (asking || notice != nil && notice == origin)
-        ZStack {
+    private func sidebarContent(browser: BrowserModel?, back: (() -> Void)?, covered: Bool, blocked: Bool) -> some View
+    {
+        let manage: (() -> Void)? = isPrivate ? nil : { editingSpaces = true }
+        return VStack(spacing: 0) {
             if let browser {
-                BrowserView(
-                    model: browser, covered: covered, retry: tabs.retrySelected,
-                    openChild: { tabs.openChild($0, from: browser.navigation) },
-                    deviceQuestion: prompt?.id, questionInset: sidebar.floating ? Theme.sidebar + Theme.inset : 0
+                let page = browser.navigation
+                let remembered = !isPrivate && page.secureSite.map { sessions.permissions.hasChoices(for: $0) } == true
+                AddressBar(
+                    model: browser, sharing: !isPrivate, remembered: remembered,
+                    onEdit: { sidebar.focus($0 || page.showingScripts) },
+                    editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back
                 ) {
-                    SitePanelView(model: sessions.permissions, page: browser.navigation)
+                    if !isPrivate, let host = sessions.space.extensions {
+                        ExtensionButtons(host: host, window: tabs.extensionWindow) {
+                            preferences?.pane = .extensions
+                            openSettings()
+                        }
+                        .disabled(blocked || browser.phase != .ready)
+                    }
+                }
+                .disabled(browser.phase != .ready)
+                .popover(
+                    isPresented: Binding(
+                        get: { page.showingScripts && page.scriptSite != nil && !covered },
+                        set: { if !$0 && !sessions.permissions.showingQuitWarning { page.showingScripts = false } }),
+                    attachmentAnchor: .point(UnitPoint(x: 1, y: 0.75)), arrowEdge: .trailing
+                ) {
+                    if let rules = page.scripts, let site = page.scriptSite {
+                        ScriptControls(
+                            page: page, rules: rules, site: site, privateWindow: isPrivate,
+                            permissions: isPrivate ? nil : sessions.permissions)
+                    }
                 }
                 .id(ObjectIdentifier(browser))
+            } else if tabs.settingsPage != nil {
+                Label("Settings", systemImage: "puzzlepiece.extension")
+                    .frame(height: Theme.header)
+            } else if tabs.ready && tabs.usesStartPage {
+                StartHeader(focus: focusSearch)
             } else {
-                ZStack {
-                    Theme.canvas
-                    if tabs.ready { Text("Choose a pinned tab or open a new tab.") }
-                }
+                Spacer().frame(height: Theme.header)
             }
-        }
-        .modifier(SidebarViewport(width: !video && sidebar.fixed ? Theme.sidebar : 0))
-        .padding(.top, revealSite && asking ? Theme.header : 0)
-        .background(revealSite && asking ? Theme.canvas : .clear)
-        .overlay(alignment: .topLeading) {
-            if revealSite, let page {
-                SiteIdentity(location: page.location)
-                    .foregroundStyle(theme.ink)
-                    .padding(Theme.space)
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.indent))
-                    .padding(Theme.gap)
-                    .contentShape(Rectangle())
-                    .onTapGesture {}
-                    .accessibilityIdentifier("committedSite")
-            }
-        }
-        .overlay(alignment: .leading) {
-            ZStack(alignment: .leading) {
-                if !video && sidebar.visible {
-                    VStack(spacing: 0) {
-                        if let browser {
-                            AddressBar(
-                                model: browser, onEdit: { sidebar.focus($0) },
-                                editOnAppearance: sidebar.focused && editingAddress
-                            )
-                            .disabled(browser.phase != .ready)
-                            .id(ObjectIdentifier(browser))
-                        } else {
-                            Spacer().frame(height: Theme.header)
-                        }
-                        if covered {
-                            Spacer()
-                        } else {
-                            TabsView(
-                                model: tabs, onBrowse: { sidebar.focus($0) },
-                                browseOnAppearance: sidebar.focused && !editingAddress
-                            ) {
-                                DownloadsView(model: sessions.downloads)
-                            }
-                        }
-                        if sessions.history?.missedVisit == true {
-                            Label("Some visits couldn’t be saved to history.", systemImage: "exclamationmark.triangle")
-                                .padding(Theme.inset)
-                                .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
-                                .padding(Theme.inset)
-                        }
-                        if updated {
-                            Label(
-                                "WebKit was updated. Quit and reopen Plume when you’re ready.",
-                                systemImage: "arrow.clockwise"
-                            )
-                            .padding(Theme.inset)
-                            .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
-                            .padding(Theme.inset)
-                        }
+            if covered {
+                Spacer()
+            } else {
+                TabsView(
+                    model: tabs, privateWindow: isPrivate, spaceName: spaceName,
+                    manageSpaces: manage, onBrowse: { sidebar.focus($0) },
+                    browseOnAppearance: sidebar.focused && !editingAddress, browseRequest: browseRequest,
+                    newTab: presentCommand
+                ) {
+                    if let privateDownloads {
+                        DownloadButton(model: privateDownloads) { showingDownloads = true }
+                    } else {
+                        DownloadButton(model: sessions.downloads)
                     }
+                }
+                .id(currentProfile)
+                .transition(
+                    still
+                        ? .identity
+                        : .asymmetric(
+                            insertion: .offset(x: Theme.margin), removal: .identity)
+                )
+                .animation(still ? nil : .smooth(duration: Theme.slide), value: currentProfile)
+            }
+            if !isPrivate, tabs.archiveFailed {
+                Label("Couldn’t archive tabs. They’re still open.", systemImage: "exclamationmark.triangle")
+                    .padding(Theme.inset)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
+            }
+            if !isPrivate, sessions.history?.missedVisit == true {
+                Label("Some visits couldn’t be saved to history.", systemImage: "exclamationmark.triangle")
+                    .padding(Theme.inset)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
+                    .padding(Theme.inset)
+            }
+            if updated {
+                Label(
+                    "WebKit was updated. Quit and reopen Plume when you’re ready.",
+                    systemImage: "arrow.clockwise"
+                )
+                .padding(Theme.inset)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
+                .padding(Theme.inset)
+            }
+        }
+    }
+
+    private func sidebarLayer(
+        browser: BrowserModel?, back: (() -> Void)?, video: Bool, asking: Bool,
+        covered: Bool, blocked: Bool, moving: Bool, presenting: Bool
+    ) -> some View {
+        let opaque = solid || theme.increased || !active
+        let shape = RoundedRectangle(cornerRadius: sidebar.fixed ? 0 : Theme.indent)
+        return ZStack(alignment: .leading) {
+            if !video && sidebar.visible {
+                sidebarContent(browser: browser, back: back, covered: covered, blocked: blocked || moving)
                     .overlay(alignment: .topLeading) {
                         SidebarWindowButtons()
                             .frame(width: Theme.trafficLights, height: Theme.header)
@@ -304,105 +589,539 @@ struct MainWindow: View {
                     .foregroundStyle(theme.ink)
                     .frame(width: Theme.sidebar)
                     .frame(maxHeight: .infinity)
+                    .background {
+                        if !blocked, !presenting, !moving, tabs.ready, let directory, directory.listings.count > 1 {
+                            SidebarSwipe(advance: advanceSpace).accessibilityHidden(true)
+                        }
+                    }
+                    .background {
+                        if !opaque, !asking, !covered, browser?.phase == .ready {
+                            SidebarTint(decoration: browser?.navigation.decoration, shape: shape, still: still)
+                        }
+                    }
+                    .background {
+                        if !opaque, let item = listing {
+                            shape.fill(item.tint.color.opacity(item.tint == .lagoon ? 0 : (theme.dark ? 0.14 : 0.10)))
+                                .animation(still ? nil : .smooth(duration: Theme.slide), value: item.tint)
+                        }
+                    }
                     .background(opaque ? theme.surface : .clear, in: shape)
                     .glassEffect(
                         opaque ? .identity : .regular.tint(sidebar.fixed ? theme.tint : theme.floating), in: shape
                     )
-                    .overlay { shape.strokeBorder(sidebar.fixed ? .clear : theme.divider).allowsHitTesting(false) }
+                    .overlay { shape.strokeBorder(sidebar.fixed ? Color.clear : theme.divider).allowsHitTesting(false) }
                     .shadow(
                         color: sidebar.fixed || !sidebar.visible ? .clear : theme.shadow, radius: Theme.margin,
                         y: Theme.gap
                     )
                     .padding([.leading, .vertical], sidebar.fixed ? 0 : Theme.inset)
                     .transition(still ? .identity : .offset(x: -Theme.sidebar - (sidebar.fixed ? 0 : Theme.inset)))
-                }
             }
-            // Fixed toggles inherit the document’s animation. Only hover needs a separate one.
-            .frame(width: Theme.sidebar + Theme.inset, alignment: .leading)
-            .animation(still ? nil : .smooth(duration: Theme.slide), value: sidebar.floating)
         }
-        .focusedSceneValue(
-            \.sidebarActions,
-            SidebarActions(
-                blocked: asking || covered || video,
-                fixed: sidebar.fixed, visible: sidebar.visible, tabs: tabs, browser: browser,
-                toggle: toggleSidebar,
-                edit: {
-                    editingAddress = true
-                    sidebar.focus(true)
-                },
-                browse: {
-                    editingAddress = false
-                    sidebar.focus(true)
-                })
+        // Fixed toggles inherit the document’s animation. Only hover needs a separate one.
+        .frame(width: Theme.sidebar + Theme.inset, alignment: .leading)
+        .animation(still ? nil : .smooth(duration: Theme.slide), value: sidebar.floating)
+    }
+
+    @ViewBuilder private func pageControls(_ browser: BrowserModel, asking: Bool) -> some View {
+        if browser.navigation.fingerprintUnavailable, !browser.navigation.showingScripts {
+            Label("Fingerprint protection is unavailable on this Mac.", systemImage: "exclamationmark.shield")
+                .font(.callout).padding(Theme.inset)
+                .background(theme.surface, in: .rect(cornerRadius: Theme.group))
+        }
+        if !isPrivate {
+            SitePanelView(model: sessions.permissions, page: browser.navigation)
+            if browser.navigation.showingAlerts, !asking, let site = browser.navigation.secureSite {
+                SiteNotificationsView(model: sessions.siteNotifications, page: browser.navigation, site: site)
+            }
+        }
+    }
+
+    private func split(
+        _ browser: BrowserModel, peer: BrowserModel?, leading: Bool, prompt: UUID?,
+        asking: Bool, covered: Bool, blocked: Bool
+    ) -> some View {
+        BrowserSplit(
+            first: leading ? browser : peer, second: leading ? peer : browser, leading: leading,
+            covered: covered, blocked: blocked, prompt: prompt,
+            switchSide: {
+                if let id = tabs.session.selection, let other = tabs.pair?.other(id) { tabs.select(other) }
+            }, separate: tabs.separate, proposedLeft: { tabs.landing?.leading },
+            dividerMoved: { tabs.splitDivider = $0 }, retry: tabs.retrySelected
         )
-        .background {
-            SidebarTracking(
-                controls: video || covered,
-                edge: { entered in
-                    if !sidebar.fixed { sidebar.edge(entered && active && !asking && !covered && !video) }
-                },
-                panel: { entered in
-                    if !sidebar.fixed && !asking { sidebar.panel(entered) }
+        .overlay(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                pageControls(browser, asking: asking)
+                PagePanel(page: browser.navigation) { tabs.openChild($0, from: browser.navigation) }
+            }
+            .id(ObjectIdentifier(browser))
+            .padding(.leading, sidebar.floating ? Theme.sidebar + Theme.inset : 0)
+            .padding(.top, Theme.header)
+        }
+    }
+
+    var body: some View {
+        let covered = sessions.permissions.showingQuitWarning
+        let browser = tabs.current as? BrowserModel
+        let page = browser?.navigation
+        let prompt = isPrivate ? nil : page.flatMap { sessions.permissions.prompt(for: $0) }
+        let asking = prompt != nil || page?.panels.question != nil || page?.panels.popup != nil
+        let video = page?.video.presenting == true
+        let floating = page?.video.floatingSite
+        let size = floating == nil ? Theme.minimum : FloatingVideoModel.size
+        let floatAction: (() -> Void)? =
+            isPrivate || page?.secureSite == nil
+            ? nil
+            : {
+                if let page { float(page) }
+            }
+        let source = libraryAccess
+        let show: ((LibraryCollection, Bool) -> Void)? = source == nil ? nil : { showLibrary($0, editing: $1) }
+        let grid = overview.token != nil
+        let interrupted =
+            page?.showingAlerts == true || editingSpaces || showingDownloads || library != nil || asking || covered
+            || video || !active || page?.showingScripts == true
+        let peeking = page?.peek != nil
+        let cycling = !recent.items.isEmpty
+        let blocked = interrupted || grid || peeking || cycling
+        let presenting = command && !blocked
+        let moving = trip?.flight != nil && !blocked && !still && !presenting
+        let canReturn =
+            trip.map { route in
+                tabs.session.selection == route.pin.id && tabs.selected?.pinned == true
+                    && tabs.session.tabs.contains { $0.id == route.home && $0.address == nil }
+            } ?? false
+        let back: (() -> Void)? = canReturn && !blocked && !moving ? { returnToShelf() } : nil
+        let emptyTab: (() -> Void)? = tabs.session.tabs.count < 1000 ? { tabs.add() } : nil
+        let origin = SidebarOrigin(page?.location ?? .empty)
+        let revealSite = !sidebar.visible && !video && (asking || notice != nil && notice == origin)
+        let acceptsSplit = browser != nil && !blocked && !presenting && !moving && tabs.pair == nil
+        let viewport = ZStack {
+            if let browser, let id = tabs.session.selection, let left = tabs.leftSide(of: id) {
+                split(
+                    browser, peer: tabs.companion as? BrowserModel, leading: left, prompt: prompt?.id,
+                    asking: asking, covered: covered, blocked: blocked || presenting || moving)
+            } else if let browser {
+                BrowserView(
+                    model: browser, covered: covered, inTransit: moving || presenting || grid || peeking || cycling,
+                    retry: tabs.retrySelected,
+                    newTab: emptyTab,
+                    openChild: { tabs.openChild($0, from: browser.navigation) },
+                    deviceQuestion: prompt?.id, questionInset: sidebar.floating ? Theme.sidebar + Theme.inset : 0
+                ) {
+                    pageControls(browser, asking: asking)
                 }
-            )
-            .accessibilityHidden(true)
-        }
-        .task(id: sidebar.waiting) {
-            guard sidebar.waiting else { return }
-            do { try await Task.sleep(for: SidebarPresentation.dwell) } catch { return }
-            if !Task.isCancelled { sidebar.reveal() }
-        }
-        .onChange(of: active) { if !active && !asking { sidebar.reset() } }
-        .onChange(of: video) { if video { sidebar.reset() } }
-        .onChange(of: asking) {
-            sidebar.edge(false)
-            if !asking && !sidebar.fixed { sidebar.reset() }
-        }
-        .onChange(of: origin) {
-            notice = sidebar.fixed ? nil : origin
-        }
-        .task(id: notice) {
-            guard notice != nil else { return }
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
-            if !Task.isCancelled { notice = nil }
-        }
-        .font(Theme.body)
-        .background(Theme.canvas.opacity(covered ? 1 : 0))
-        .frame(minWidth: Theme.minimum.width, minHeight: Theme.minimum.height)
-        .ignoresSafeArea(.container, edges: .top)
-        .containerBackground(.clear, for: .window)
-        .disabled(covered)
-        .allowsHitTesting(!covered)
-        .accessibilityHidden(true, isEnabled: covered)
-        .opacity(covered ? 0 : 1)
-        .overlay {
-            if covered {
-                ScriptQuitWarning(
-                    cancel: { sessions.permissions.showingQuitWarning = false }, quit: sessions.quitWithoutSaving
+                .id(ObjectIdentifier(browser))
+                .opacity(moving && !revealingPage ? 0 : 1)
+                .disabled(moving)
+                .accessibilityHidden(true, isEnabled: moving)
+                .allowsHitTesting(!moving)
+            }
+            if !isPrivate, let addon = tabs.selected?.settings, let options = tabs.settingsPage {
+                ExtensionSettingsView(addon: addon, options: options, close: tabs.closeSelected)
+                    .id(ObjectIdentifier(options))
+                    .disabled(presenting || grid || cycling || covered)
+                    .accessibilityHidden(true, isEnabled: presenting || grid || cycling || covered)
+            } else if (browser == nil || (moving && !revealingPage)) && tabs.ready && tabs.usesStartPage {
+                let pins = shelf
+                let prepareFlight = !pins.isEmpty && !still && !moving
+                let shelfID = moving ? trip?.home : tabs.session.selection
+                StartPageView(
+                    name: isPrivate ? String(localized: "Private") : spaceName,
+                    privateWindow: isPrivate, pins: pins, focusRequest: searchRequest,
+                    submit: { input in
+                        guard let address = AddressInput.destination(input) else { return false }
+                        return tabs.visitFromStart(address)
+                    }, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
+                    locate: { rect in
+                        if trip?.flight?.to == 0 { trip?.icon = rect }
+                    }
                 )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.canvas)
+                .id(shelfID)
+                .disabled(moving)
+                .allowsHitTesting(!moving)
+                .accessibilityHidden(true, isEnabled: moving)
+                .task(id: prepareFlight) { if prepareFlight { await GenieSheet.prepare() } }
+            } else if browser == nil {
+                ZStack {
+                    Theme.canvas
+                    if tabs.ready { Text("Choose a pinned tab or open a new tab.") }
+                }
             }
         }
-        .task {
-            let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
-            windowID = id.uuidString
-            await tabs.restore(id)
+        .modifier(
+            ShelfTransition(
+                trip: $trip, revealingPage: $revealingPage, captureID: $captureID, tabs: tabs, blocked: blocked,
+                still: still, reverseTrip: reverseTrip, beginReturn: beginReturn, focusSearch: focusSearch)
+        )
+        .modifier(
+            ExtensionActivity(
+                host: isPrivate ? nil : sessions.space.activityHost(displayingPage: page != nil), page: page,
+                active: active, ready: tabs.ready && !blocked && !presenting && !moving && browser?.phase == .ready,
+                fixed: sidebar.fixed, floating: sidebar.floating)
+        )
+        .modifier(
+            OverviewPresentation(
+                tabs: tabs, overview: overview,
+                blocked: interrupted || moving || presenting || peeking || cycling, still: still)
+        )
+        .modifier(PeekPresentation(tabs: tabs, blocked: interrupted || moving || presenting || grid, still: still))
+        .overlay { SplitGuide(model: tabs).allowsHitTesting(false).accessibilityHidden(true) }
+        .onGeometryChange(for: CGRect.self) { geometry in
+            geometry.frame(in: .global)
+        } action: { frame in
+            splitFrame = frame
+            tabs.splitTarget = acceptsSplit ? frame : .null
         }
-        .task(id: phase, priority: .utility) {
-            if phase == .active { sessions.permissions.expireLocations() }
-            guard phase == .active, !updated else { return }
+        .onChange(of: ObjectIdentifier(tabs)) { tabs.splitTarget = acceptsSplit ? splitFrame : .null }
+        .onChange(of: acceptsSplit) {
+            tabs.splitTarget = acceptsSplit ? splitFrame : .null
+        }
+        .modifier(SidebarViewport(width: !video && sidebar.fixed ? Theme.sidebar : 0))
+        .padding(.top, revealSite && asking ? Theme.header : 0)
+        .background(revealSite && asking ? Theme.canvas : .clear)
+        .overlay(alignment: .topLeading) {
+            if revealSite, let page {
+                SiteIdentity(location: page.location)
+                    .foregroundStyle(theme.ink)
+                    .padding(Theme.space)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.indent))
+                    .padding(Theme.gap)
+                    .contentShape(Rectangle())
+                    .onTapGesture {}
+                    .accessibilityIdentifier("committedSite")
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if let page, let site = page.secureSite, page.showsDeviceAccess, !isPrivate, !asking,
+                !sidebar.visible || page.scriptSite == nil
+            {
+                PermissionIndicators(page: page, iconsOnly: true) { sessions.permissions.reset(site) }
+                    .font(.callout.weight(.semibold))
+                    .fixedSize()
+                    .padding(Theme.inset)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(Theme.gap)
+            }
+        }
+        .overlay(alignment: .leading) {
+            sidebarLayer(
+                browser: browser, back: back, video: video, asking: asking, covered: covered,
+                blocked: blocked, moving: moving, presenting: presenting
+            )
+            .disabled(
+                page?.showingAlerts == true || grid || peeking || asking || moving
+            )
+            .environment(\.tabListCovered, presenting || grid || peeking || cycling)
+            .accessibilityHidden(true, isEnabled: grid || peeking)
+        }
+        .overlay {
+            if !blocked, !moving, !presenting {
+                TabLift(model: tabs).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .overlayPreferenceValue(TabHover.Target.self) { target in
+            if let target, !isPrivate, !blocked, !moving, !presenting, sidebar.visible {
+                TabHover(model: tabs, row: target).id(target.id)
+            }
+        }
+        let manage: (() -> Void)? = isPrivate ? nil : { editingSpaces = true }
+        let advance: ((Int) -> Void)? = isPrivate ? nil : { direction in advanceSpace(direction) }
+        let showOverview: (() -> Void)? =
+            cycling || interrupted || peeking || moving || presenting || tabs.session.tabs.isEmpty || !tabs.ready
+            ? nil : { overview.toggle() }
+        let canCycle = !interrupted && !grid && !peeking && !moving && !command && tabs.ready
+        let presented =
+            viewport
+            .disabled(cycling)
+            .accessibilityHidden(true, isEnabled: cycling)
+            .background {
+                RecentKeys(tabs: tabs, cycle: recent, enabled: canCycle)
+                    .accessibilityHidden(true)
+            }
+            .overlay {
+                if cycling && canCycle {
+                    RecentSwitcher(tabs: tabs, cycle: recent).transition(.opacity)
+                }
+            }
+            .animation(still ? nil : .smooth(duration: Theme.questionFade), value: cycling)
+            .onChange(of: canCycle) { if !canCycle { recent.cancel() } }
+            .onChange(of: ObjectIdentifier(tabs)) { recent.cancel() }
+            .focusedSceneValue(
+                \.sidebarActions,
+                SidebarActions(
+                    suspended: page?.showingAlerts == true || cycling || grid || peeking
+                        || editingSpaces || showingDownloads || library != nil || asking || covered || video
+                        || presenting || moving || !tabs.ready,
+                    fixed: sidebar.fixed, tabs: tabs, browser: browser,
+                    toggle: toggleSidebar,
+                    edit: {
+                        if tabs.settingsPage != nil { presentCommand(); return }
+                        if browser == nil { focusSearch(); return }
+                        editRequest += 1
+                        editingAddress = true
+                        sidebar.focus(true)
+                    },
+                    browse: {
+                        browseRequest += 1
+                        editingAddress = false
+                        sidebar.focus(true)
+                    }, returnToShelf: back, newTab: presentCommand, library: show,
+                    spaces: manage, advanceSpace: advance, showOverview: showOverview, floatVideo: floatAction,
+                    privateTransfers: isPrivate ? { showingDownloads = true } : nil)
+            )
+            .background {
+                SidebarTracking(
+                    controls: video || covered,
+                    edge: { entered in
+                        if !sidebar.fixed { sidebar.edge(entered && !grid && active && !asking && !covered && !video) }
+                    },
+                    panel: { entered in
+                        if !sidebar.fixed && !asking { sidebar.panel(entered) }
+                    },
+                    register: { window in
+                        if active { directory?.rememberSettingsTarget(window: window, tabs: tabs, sessions: sessions) }
+                    }
+                )
+                .accessibilityHidden(true)
+            }
+            .modifier(
+                SpacePresentation(
+                    directory: directory, selected: currentProfile,
+                    editing: $editingSpaces, choose: { requestedSpace = $0 })
+            )
+            .task(id: requestedSpace) {
+                guard let id = requestedSpace else { return }
+                if !asking, !video, !presenting, !moving, !covered, library == nil { await switchSpace(id) }
+                if requestedSpace == id { requestedSpace = nil }
+            }
+            .task(id: sidebar.waiting) {
+                guard sidebar.waiting else { return }
+                do { try await Task.sleep(for: SidebarPresentation.dwell) } catch { return }
+                if !Task.isCancelled { sidebar.reveal() }
+            }
+            .onChange(of: active, initial: true) {
+                if active { directory?.focused = sessions }
+                if !active && !asking && page?.showingScripts != true { sidebar.reset() }
+            }
+            .onChange(of: page?.showingScripts == true) { _, showing in
+                if !sidebar.fixed { sidebar.focus(showing) }
+            }
+            .onChange(of: grid) { if grid { sidebar.reset() } }
+            .onChange(of: video) { if video { sidebar.reset() } }
+            .onChange(of: asking) {
+                if asking { page?.showingAlerts = false }
+                sidebar.edge(false)
+                if !asking && !sidebar.fixed { sidebar.reset() }
+            }
+            .onChange(of: origin) {
+                if trip?.flight?.to == 1 { trip?.picture = nil }
+                captureID = nil
+                notice = sidebar.fixed ? nil : origin
+            }
+            .task(id: notice) {
+                guard notice != nil else { return }
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                if !Task.isCancelled { notice = nil }
+            }
+        return presented.font(Theme.body)
+            .background(Theme.canvas.opacity(covered ? 1 : 0))
+            .frame(minWidth: size.width, minHeight: size.height)
+            .overlay(alignment: .top) {
+                if let floating, let page {
+                    FloatingVideoView(site: floating, player: page.video)
+                        .task {
+                            await Task.yield()
+                            if !Task.isCancelled { floatingVideo.position(still: still) }
+                        }
+                }
+            }
+            .ignoresSafeArea(.container, edges: .top)
+            .containerBackground(.clear, for: .window)
+            .modifier(
+                CommandPresentation(
+                    command: $command,
+                    source: WindowCommands(tabs: tabs, library: source?.store, space: source?.space),
+                    blocked: blocked, covered: covered, performCommand: performCommand)
+            )
+            .opacity(covered ? 0 : 1)
+            .overlay {
+                if covered {
+                    ScriptQuitWarning(
+                        cancel: { sessions.permissions.showingQuitWarning = false }, quit: sessions.quitWithoutSaving
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Theme.canvas)
+                }
+            }
+            .task { await openWindow() }
+            .task(
+                id: active && tabs.ready && archiveDays > 0 && library == nil && !isPrivate
+                    ? ArchiveTrigger(window: ObjectIdentifier(tabs), days: archiveDays) : nil
+            ) {
+                guard active, tabs.ready, library == nil, archiveDays > 0, let source else { return }
+                await archiveSleepingTabs(in: tabs, source: source, days: archiveDays)
+            }
+            .task(id: phase, priority: .utility) {
+                guard !isPrivate else { return }
+                if phase == .active { sessions.permissions.expireLocations() }
+                guard phase == .active, !updated else { return }
+                #if DEBUG
+                    if CommandLine.arguments.contains("-uitest-webkit-update") {
+                        updated = true
+                        return
+                    }
+                #endif
+                let changed = await EngineVersion.changed()
+                if !Task.isCancelled { updated = changed }
+            }
+            .sheet(isPresented: $showingDownloads) {
+                if let privateDownloads {
+                    DownloadsView(model: privateDownloads) { showingDownloads = false }
+                        .frame(width: Theme.commandWidth, height: Theme.commandHeight)
+                }
+            }
+            .modifier(
+                ExternalLinks(
+                    tabs: tabs, blocked: blocked || presenting || moving, mini: original.mini,
+                    rules: original.linkRules,
+                    owner: spaceWindow, scripts: sessions.scripts, join: keepIncoming)
+            )
+            .modifier(
+                LibraryPresentation(
+                    library: $library, ready: tabs.ready, blocked: asking || covered || video,
+                    tabs: tabs, show: show, visit: performCommand)
+            )
+            .onDisappear(perform: closeWindow)
+    }
+
+    private struct ArchiveTrigger: Equatable {
+        let window: ObjectIdentifier
+        let days: Int
+    }
+
+    private func archiveSleepingTabs(in model: TabsModel, source: LibraryAccess, days: Int) async {
+        await model.tidy(days: days) { batch in
+            let entries = try batch.map { tab in
+                guard let address = tab.address else { throw LocalStorage.Failure.invalid }
+                let candidate = model.decoration(for: tab.id).title ?? address.authority
+                let title =
+                    candidate.utf8.count <= 1024
+                        && candidate.rangeOfCharacter(
+                            from: .controlCharacters.union(.newlines)) == nil
+                    ? candidate : address.authority
+                return LibraryEntry(address: address.url.absoluteString, title: title)
+            }
+            try await source.store.append(entries, to: .archive, in: source.space)
+        }
+    }
+
+    private func openWindow() async {
+        if isPrivate {
+            if let privateDownloads { sessions.watch(privateDownloads) }
+            await tabs.restore(UUID())
             #if DEBUG
-                if CommandLine.arguments.contains("-uitest-webkit-update") {
-                    updated = true
-                    return
+                if CommandLine.arguments.contains("-preview-private-files") { showingDownloads = true }
+                if CommandLine.arguments.contains("-preview-overview") {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    overview.toggle()
                 }
             #endif
-            let changed = await EngineVersion.changed()
-            if !Task.isCancelled { updated = changed }
+            #if DEBUG
+                if CommandLine.arguments.contains("-preview-private-page"),
+                    CommandLine.arguments.contains("-uitest-native"),
+                    let address = AddressInput.destination("tidewater.example")
+                {
+                    _ = tabs.visitFromStart(address)
+                }
+            #endif
+            return
         }
-        .onDisappear { sessions.detach(tabs) }
+        let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
+        windowID = id.uuidString
+        await tabs.restore(id)
+        await directory?.load()
+        #if DEBUG
+            if CommandLine.arguments.contains("-preview-floating"), let page = tabs.current?.navigation,
+                page.secureSite == "birds.example", let window = NSApplication.shared.keyWindow
+            {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard window.isKeyWindow, let content = window.contentView,
+                    let browser = tabs.current as? BrowserModel, browser.isPresented(in: content),
+                    floatingVideo.enter(window)
+                else { return }
+                page.video.sample { [floatingVideo, still] in floatingVideo.restore(still: still) }
+            }
+            if CommandLine.arguments.contains("-preview-alerts-active"), let page = tabs.current?.navigation,
+                page.showingAlerts
+            {
+                await sessions.siteNotifications.allow(page)
+            }
+            if CommandLine.arguments.contains("-preview-recent") || CommandLine.arguments.contains("-preview-text") {
+                do { try await Task.sleep(for: .milliseconds(1250)) } catch { return }
+                if CommandLine.arguments.contains("-preview-recent") {
+                    recent.step(tabs, backward: false)
+                } else {
+                    command = true
+                }
+            }
+            if CommandLine.arguments.contains("-preview-peek") || CommandLine.arguments.contains("-preview-mini") {
+                do { try await Task.sleep(for: .milliseconds(1300)) } catch { return }
+                if let destination = AddressInput.destination("stars.example") {
+                    if CommandLine.arguments.contains("-preview-mini") {
+                        if original.mini.enqueue(
+                            destination, owner: spaceWindow, scripts: sessions.scripts, open: keepIncoming)
+                        {
+                            openPreview(id: "mini")
+                        }
+                    } else {
+                        tabs.current?.navigation.peek = PreviewLink(
+                            address: destination, point: CGPoint(x: 0.33, y: 0.58))
+                    }
+                }
+            }
+            if CommandLine.arguments.contains("-preview-split"), tabs.session.tabs.count >= 8 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                tabs.split(with: tabs.session.tabs[7].id)
+                if CommandLine.arguments.contains("-preview-sides") {
+                    do { try await Task.sleep(for: .milliseconds(1700)) } catch { return }
+                    if let id = tabs.pair?.first { tabs.select(id) }
+                    do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                    tabs.separate()
+                }
+            }
+            if CommandLine.arguments.contains("-preview-overview") {
+                do { try await Task.sleep(for: .milliseconds(1400)) } catch { return }
+                overview.toggle()
+                if CommandLine.arguments.contains("-preview-overview-motion") {
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    overview.choose(nil)
+                }
+            }
+            if CommandLine.arguments.contains("-preview-spaces") {
+                if CommandLine.arguments.contains("-preview-switch") {
+                    for _ in 0..<3 {
+                        do { try await Task.sleep(for: .milliseconds(1700)) } catch { return }
+                        advanceSpace(1)
+                    }
+                } else {
+                    editingSpaces = true
+                }
+            }
+            if CommandLine.arguments.contains("-preview-settings") { openSettings() }
+        #endif
+    }
+
+    private func closeWindow() {
+        if let privateDownloads {
+            tabs.shutdown()
+            sessions.finish(privateDownloads)
+            return
+        }
+        directory?.close(spaceWindow)
+        for (registry, cached) in previous.values { registry.detach(cached) }
+        previous.removeAll()
+        sessions.detach(tabs)
     }
 }
 

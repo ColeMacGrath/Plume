@@ -7,13 +7,15 @@ struct PagePanel: View {
     /// The window action for a confirmed destination.
     let open: (WebAddress) -> Void
 
+    @FocusState private var dismissing: Bool
+
     var body: some View {
         let panels = page.panels
         if let question = panels.question {
             WebsiteQuestion(item: question, panels: panels)
                 .id(question.id)
         } else if let item = panels.popup {
-            QuestionCard(inset: Theme.indent) {
+            QuestionCard(width: Theme.message) {
                 VStack(alignment: .leading, spacing: Theme.space) {
                     QuestionHeading(
                         title: "New tab requested by", symbol: "square.on.square", site: item.site, compact: true)
@@ -24,6 +26,7 @@ struct PagePanel: View {
                     HStack(spacing: Theme.gap) {
                         Button("Dismiss") { panels.dismissPopup() }
                             .keyboardShortcut(.cancelAction)
+                            .focused($dismissing)
                         if panels.permittedSite == item.site {
                             Button("Block this site’s pop-ups") { panels.permit(nil) }
                             Button("Open tab") {
@@ -34,6 +37,7 @@ struct PagePanel: View {
                         }
                     }
                 }
+                .defaultFocus($dismissing, true)
                 .buttonStyle(.glass)
                 .controlSize(.regular)
             }

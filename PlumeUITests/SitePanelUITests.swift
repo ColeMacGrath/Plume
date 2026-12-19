@@ -3,6 +3,54 @@ import XCUIAutomation
 
 /// Exercises the native permission question using a simulated embedded caller.
 @MainActor struct SitePanelUITests {
+    // A popover closes if the test clicks a control outside its visible viewport.
+    private func reveal(_ item: XCUIElement, in app: XCUIApplication) throws {
+        let panel = app.popovers.firstMatch
+        try #require(panel.waitForExistence(timeout: 4))
+        try #require(item.waitForExistence(timeout: 4))
+        for _ in 0..<6 {
+            let visible = panel.frame.insetBy(dx: 8, dy: 12)
+            if visible.contains(item.frame) && item.isHittable { return }
+            panel.scroll(byDeltaX: 0, deltaY: item.frame.midY > visible.midY ? -130 : 130)
+        }
+        try #require(panel.frame.contains(item.frame))
+        try #require(item.isHittable)
+    }
+
+    private func openDecisions(_ app: XCUIApplication) throws {
+        let info = app.buttons["siteInfo"]
+        try #require(info.waitForExistence(timeout: 5))
+        #expect(!app.staticTexts["Embedded"].exists)
+        #expect(!app.buttons["Reset site permissions"].exists)
+        info.click()
+        try #require(app.buttons["Reset site permissions"].waitForExistence(timeout: 5))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `A long embedded requester leaves the safe action available in a narrow window`(appearance: Appearance) throws
+    {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-permission", "YES", "-uitest-long-requester", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let deny = app.buttons["Don’t allow"]
+        try #require(deny.waitForExistence(timeout: 6))
+        let restoreSize = try app.sizeDocumentForAudit(narrow: true)
+        defer { restoreSize() }
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.92)).hover()
+        try #require(app.helpTags.firstMatch.waitForNonExistence(timeout: 3))
+        #expect(deny.isHittable)
+        Attachment.record(window.screenshot().image, named: "Narrow question, \(appearance)")
+        #expect(app.displaysAuthority(String(repeating: "calls.", count: 22) + "birds.example"))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(deny.waitForNonExistence(timeout: 4))
+        try openDecisions(app)
+        #expect(app.staticTexts.matching(identifier: "Blocked").count == 2)
+        #expect(!app.staticTexts["Camera on"].exists)
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Escape stays on the page when a leave warning supersedes location`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
@@ -28,21 +76,29 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-saved-location", "-uitest-permission"]
         app.launch()
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
         try #require(app.buttons["Don’t allow"].waitForExistence(timeout: 8))
         app.typeKey(.escape, modifierFlags: [])
-        try #require(app.buttons["Reset site permissions"].waitForExistence(timeout: 5))
+        try openDecisions(app)
+        app.typeKey(.escape, modifierFlags: [])
         app.menuBars.menuBarItems["Window"].click()
         app.menuItems["Location Access"].click()
-        let inspector = app.windows["Location Access"]
+        let inspector = app.windows["Privacy"]
         try #require(inspector.textFields["locationSite"].waitForExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)
         try #require(inspector.waitForNonExistence(timeout: 5))
+        try openDecisions(app)
         let duration = app.staticTexts["Until reset"]
         try #require(duration.waitForExistence(timeout: 5))
         #expect(app.staticTexts["Location"].exists)
         #expect(!app.staticTexts["Location allowed"].exists)
         let image = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(image))
+        // The window center is the ink of “Saved page” in this fixture.
+        #expect(appearance.matches(image, sampleLeadingPadding: true))
+        let panel = app.popovers.firstMatch.screenshot()
+        #expect(appearance.matches(panel, sampleLeadingPadding: true))
+        Attachment.record(panel.image, named: "Restored site controls, \(appearance)")
         Attachment.record(image.image, named: "Location restored, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.buttons["Reset site permissions"].click()
@@ -51,7 +107,7 @@ import XCUIAutomation
     }
 
     @available(macOS 27, *)
-    @Test func `A quit warning is reachable with only Location Access visible`() throws {
+    @Test func `A quit warning is reachable with only Settings visible`() throws {
         let app = XCUIApplication.freshPlume()
         app.launchArguments += ["-uitest-scripts", "-uitest-script-save-failure"]
         app.launch()
@@ -63,7 +119,7 @@ import XCUIAutomation
         app.typeKey("m", modifierFlags: .command)
         app.menuBars.menuBarItems["Window"].click()
         app.menuItems["Location Access"].click()
-        let inspector = app.windows["Location Access"]
+        let inspector = app.windows["Privacy"]
         try #require(inspector.textFields["locationSite"].waitForExistence(timeout: 5))
         app.typeKey("q", modifierFlags: .command)
         let quit = app.buttons["Quit Without Saving"]
@@ -84,7 +140,7 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-saved-location")
         app.launch()
-        let window = app.windows["Location Access"]
+        let window = app.windows["Privacy"]
         #expect(!window.exists)
         // Inspect the grant with no site open, including during the window-wide audit.
         let browser = app.windows.firstMatch
@@ -119,30 +175,46 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-permission", "-uitest-location"]
         app.launch()
-        let once = app.buttons["Allow This Time Only"]
-        try #require(once.waitForExistence(timeout: 8))
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let duration = app.descendants(matching: .any)["locationDuration"]
+        try #require(duration.waitForExistence(timeout: 8))
         #expect(app.buttons["Deny"].exists)
         #expect(
             app.staticTexts[
                 "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first."
             ].exists)
-        #expect(app.buttons["Allow for a Day"].exists)
-        #expect(app.buttons["Allow Forever"].exists)
+        #expect(!app.staticTexts["Location allowed"].exists)
         #expect(app.staticTexts["birds.example"].exists)
         let prompt = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(prompt))
         Attachment.record(prompt.image, named: "Location question, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        duration.click()
+        try #require(app.menuItems["Allow This Time Only"].waitForExistence(timeout: 3))
+        #expect(app.menuItems["Allow for a Day"].exists)
+        #expect(app.menuItems["Allow Forever"].exists)
+        #expect(!app.staticTexts["Location allowed"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.menuItems["Allow Forever"].waitForNonExistence(timeout: 3))
+        #expect(duration.exists)
+        #expect(!app.staticTexts["Location allowed"].exists)
         if appearance == .light {
             app.typeKey("a", modifierFlags: [.command, .shift])
         } else {
-            app.buttons["Allow Forever"].click()
-            try #require(app.staticTexts["Until reset"].waitForExistence(timeout: 5))
+            duration.click()
+            app.menuItems["Allow Forever"].click()
         }
+        try openDecisions(app)
+        if appearance == .dark { try #require(app.staticTexts["Until reset"].waitForExistence(timeout: 5)) }
         let active = app.staticTexts["Location allowed"]
         try #require(active.waitForExistence(timeout: 5))
         let granted = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(granted))
+        // The fixture centers “Saved page” under the site controls.
+        #expect(appearance.matches(granted, sampleLeadingPadding: true))
+        let details = app.popovers.firstMatch.screenshot()
+        #expect(appearance.matches(details, sampleLeadingPadding: true))
+        Attachment.record(details.image, named: "Granted permissions, \(appearance)")
         Attachment.record(granted.image, named: "Location answer, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         let content = app.staticTexts["Saved page"]
@@ -165,14 +237,100 @@ import XCUIAutomation
             app.buttons["Try again"].click()
         }
         // The reopened document requests location again. A reset must never authorize that request.
-        try #require(once.waitForExistence(timeout: 5))
+        try #require(duration.waitForExistence(timeout: 5))
         #expect(!active.exists)
         #expect(!content.exists)
+        duration.click()
+        let once = app.menuItems["Allow This Time Only"]
+        try #require(once.waitForExistence(timeout: 3))
         app.typeKey(.escape, modifierFlags: [])
-        try #require(once.waitForNonExistence(timeout: 5))
+        try #require(once.waitForNonExistence(timeout: 3))
+        #expect(duration.exists)
+        #expect(!active.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(duration.waitForNonExistence(timeout: 5))
         #expect(content.waitForExistence(timeout: 5))
         #expect(!title.exists)
         #expect(!active.exists)
+    }
+
+    @available(macOS 27, *)
+    @Test func `Link cleaning can pause on one simulated site and clearing requires confirmation`() throws {
+        let app = XCUIApplication.freshPlume()
+        app.launchArguments += ["-uitest-scripts", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        app.typeKey("j", modifierFlags: [.command, .option])
+        let hardened = app.descendants(matching: .any)["hardened"].firstMatch
+        try #require(hardened.waitForExistence(timeout: 4))
+        hardened.click()
+        #expect(app.staticTexts["Reload to apply changes. These choices last for this session."].firstMatch.exists)
+        let toggle = app.descendants(matching: .any)["cleanLinks"].firstMatch
+        try #require(toggle.waitForExistence(timeout: 4))
+        let previous = String(describing: toggle.value)
+        toggle.click()
+        #expect(String(describing: toggle.value) != previous)
+        let clear = app.buttons["Clear space data…"]
+        try reveal(clear, in: app)
+        clear.click()
+        try #require(app.buttons["Clear data"].waitForExistence(timeout: 3))
+        app.buttons["Cancel"].click()
+        #expect(!app.buttons["Clear data"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(toggle.waitForNonExistence(timeout: 3))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `The address control opens site settings and Escape dismisses the card`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-scripts", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        let info = app.buttons["siteInfo"]
+        try #require(info.waitForExistence(timeout: 4))
+        info.click()
+        let done = app.buttons["Done"].firstMatch
+        try #require(done.waitForExistence(timeout: 4))
+        #expect(app.buttons["Block JavaScript"].exists)
+        #expect(!app.buttons["Clear site data…"].isEnabled)
+        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Site panel, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(done.waitForNonExistence(timeout: 4))
+        app.typeKey("s", modifierFlags: .command)
+        try #require(info.waitForNonExistence(timeout: 4))
+        app.typeKey("j", modifierFlags: [.command, .option])
+        try #require(done.waitForExistence(timeout: 4))
+        app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.85)).click()
+        #expect(done.waitForNonExistence(timeout: 4))
+    }
+
+    @available(macOS 27.3, *)
+    @Test func `An exception can be changed independently from the space appearance`() throws {
+        let app = XCUIApplication.freshPlume(in: .dark)
+        app.launchArguments += ["-uitest-scripts", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        app.typeKey("j", modifierFlags: [.command, .option])
+        let master = app.descendants(matching: .any)["adaptivePages"].firstMatch
+        let site = app.descendants(matching: .any)["adaptiveSite"].firstMatch
+        try #require(site.waitForExistence(timeout: 5))
+        try reveal(site, in: app)
+        let initial = String(describing: site.value)
+        site.click()
+        #expect(String(describing: site.value) != initial)
+        try reveal(master, in: app)
+        master.click()
+        #expect(site.waitForNonExistence(timeout: 3))
+        try reveal(master, in: app)
+        master.click()
+        try #require(site.waitForExistence(timeout: 3))
+        #expect(String(describing: site.value) != initial)
     }
 
     @Test func `Quitting with a temporary block requires explicit confirmation`() throws {
@@ -199,6 +357,8 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-scripts", "-uitest-script-save-failure"]
         app.launch()
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
         let web = app.webViews.firstMatch
         try #require(web.staticTexts["Ready to count"].waitForExistence(timeout: 10))
         app.typeKey("j", modifierFlags: [.command, .option])
@@ -219,14 +379,18 @@ import XCUIAutomation
         try #require(quit.waitForExistence(timeout: 5))
         #expect(!app.buttons["tab-1"].exists)
         #expect(!app.buttons["Downloads"].exists)
+        #expect(!app.buttons["New tab"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Quit warning, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.buttons["Cancel"].click()
         try #require(quit.waitForNonExistence(timeout: 5))
         try #require(app.buttons["tab-1"].waitForExistence(timeout: 5))
-        #expect(app.buttons["Downloads"].exists)
-        try #require(notice.exists)
-        app.buttons["Retry Save"].click()
+        #expect(!app.buttons["Downloads"].exists)
+        #expect(app.buttons["New tab"].exists)
+        try #require(notice.waitForExistence(timeout: 5))
+        let retry = app.buttons["Retry Save"]
+        try reveal(retry, in: app)
+        retry.click()
         try #require(notice.waitForNonExistence(timeout: 5))
         #expect(app.buttons["Allow JavaScript"].exists)
         #expect(!web.buttons["Count a bird"].isEnabled)
@@ -237,6 +401,8 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-scripts")
         app.launch()
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
         let web = app.webViews.firstMatch
         let count = web.buttons["Count a bird"]
         try #require(count.waitForExistence(timeout: 10))
@@ -277,6 +443,8 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-permission")
         app.launch()
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
         let question = app.buttons["Allow"]
         try #require(question.waitForExistence(timeout: 6))
         #expect(app.staticTexts["calls.example"].exists)
@@ -290,6 +458,7 @@ import XCUIAutomation
         } else {
             app.typeKey(.escape, modifierFlags: [])
         }
+        try openDecisions(app)
         let reset = app.buttons["Reset site permissions"]
         try #require(reset.waitForExistence(timeout: 4))
         #expect(!question.exists)
@@ -304,7 +473,12 @@ import XCUIAutomation
         #expect(camera.exists == (appearance == .light))
         #expect(microphone.exists == (appearance == .light))
         let decisionPicture = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(decisionPicture))
+        // The centered document label crosses the sample on a narrow window.
+        // Check both the browser and the native permission surface.
+        #expect(appearance.matches(decisionPicture, sampleLeadingPadding: true))
+        let panel = app.popovers.firstMatch.screenshot()
+        #expect(appearance.matches(panel, sampleLeadingPadding: true))
+        Attachment.record(panel.image, named: "Permission decisions, \(appearance)")
         Attachment.record(decisionPicture.image, named: "Decision, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         reset.click()

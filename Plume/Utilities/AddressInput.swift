@@ -23,16 +23,24 @@ nonisolated enum AddressInput {
             || authority.lowercased() == "localhost" || lower.hasPrefix("localhost:")
 
         if explicit || (looksLikeHost && !words) {
-            guard var parts = URLComponents(string: explicit ? text : "https://" + text),
+            guard let parts = URLComponents(string: explicit ? text : "https://" + text),
                 let original = parts.url, WebAddress(original) != nil
             else { return nil }
-            parts.scheme = "https"
-            return parts.url.flatMap(WebAddress.init)
+            return WebAddress.submitted(original, typed: true)
         }
         // Don't send a malformed address, app link or possible credential to search.
-        guard !text.contains("://"), !authority.contains("@"),
+        guard !text.contains("//"), !authority.contains("@"),
             !text.prefix(while: { !$0.isWhitespace }).contains(":")
         else { return nil }
+        return googleSearch(text)
+    }
+
+    /// Builds a search without ever treating a suggestion as a URL.
+    ///
+    /// - Parameter text: The phrase confirmed by the user.
+    /// - Returns: A Google search URL, or nil if the phrase exceeds input limits.
+    static func googleSearch(_ text: String) -> WebAddress? {
+        guard !text.isEmpty, text.utf8.count <= WebAddress.limit else { return nil }
         var search = URLComponents()
         search.scheme = "https"
         search.host = "www.google.com"

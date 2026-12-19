@@ -1,9 +1,62 @@
-import Foundation
+import AppKit
 import Testing
 @testable import Plume
 
 /// Verifies that the overlay cannot appear after cancellation or replace verified site information.
 @MainActor struct SidebarPresentationTests {
+    @Test func `A pinch starting zoomed in cannot switch routes at one times`() {
+        var route = PagePinch()
+        #expect(route.change(-0.4, phase: .began, scale: 1.3, allowed: true) == .zoom(1))
+        #expect(route.change(-0.3, phase: .changed, scale: 1, allowed: true) == .zoom(1))
+        #expect(route.change(0, phase: .ended, scale: 1, allowed: true) == .none)
+        #expect(route.change(-0.35, phase: .began, scale: 1, allowed: true) == .overview(1, false))
+        #expect(route.change(0, phase: .cancelled, scale: 1, allowed: true) == .overview(0, true))
+        #expect(route.change(-0.1, phase: .changed, scale: 1, allowed: true) == .none)
+    }
+
+    @Test(arguments: [0.1, 0.5, 1.0])
+    func `A short pinch returns to the same document`(value: Double) {
+        let grid = TabOverview()
+        grid.pinch(value, ended: false)
+        #expect(grid.token != nil && grid.tracking == value)
+        grid.pinch(value, ended: true)
+        #expect(grid.expanding == (value >= 0.5))
+        grid.reset()
+        #expect(grid.tracking == nil && grid.token == nil && grid.destination == nil)
+    }
+
+    @Test(arguments: [
+        CGSize(width: 760, height: 480), CGSize(width: 512, height: 448), CGSize(width: 1072, height: 816),
+    ])
+    func `The visible grid stays bounded as the tab count grows`(size: CGSize) {
+        let layout = OverviewLayout(size: size)
+        #expect(layout.capacity <= 9)
+        let viewport = CGRect(origin: .zero, size: size)
+        for index in [0, 1, 99, 999] {
+            #expect(viewport.contains(layout.frame(at: index)))
+            #expect(layout.frame(at: index) == layout.frame(at: index + layout.capacity))
+        }
+    }
+
+    @Test func `A card choice survives a second dismissal during its return`() {
+        let grid = TabOverview()
+        let id = UUID()
+        grid.toggle()
+        grid.choose(id)
+        grid.choose(nil)
+        grid.choose(UUID())
+        #expect(grid.destination == id)
+        #expect(!grid.expanding)
+        grid.reset()
+        grid.choose(id)
+        #expect(grid.destination == nil)
+    }
+
+    @Test func `The document cannot consume the overview shortcut`() {
+        #expect(BrowserKeys.reserved("\\", [.command, .shift]))
+        #expect(!BrowserKeys.reserved("\\", []))
+    }
+
     @Test func `A pass across the edge or a switch to another window cancels the reveal`() {
         var state = SidebarPresentation()
         state.edge(true)

@@ -1,11 +1,87 @@
+import AppKit
 import Foundation
+import PDFKit
 import Testing
 import WebKit
 
 @testable import Plume
 
 /// Tests the boundary between navigation requests and committed content.
+///
+/// Launches one simulated page case at a time to keep sanitizer runs within the same deadlines.
+@Suite(.serialized)
 @MainActor struct NavigationTests {
+    @Test func `A child navigation cannot replay a body or downgrade transport`() throws {
+        let url = try #require(URL(string: "https://birds.example/field"))
+        var request = URLRequest(url: url)
+        #expect(NavigationPolicy.child(request)?.url == url)
+        request.httpMethod = "POST"
+        #expect(NavigationPolicy.child(request) == nil)
+        request.httpMethod = "GET"
+        request.httpBody = Data([1])
+        #expect(NavigationPolicy.child(request) == nil)
+        request.httpBodyStream = InputStream(data: Data([2]))
+        #expect(NavigationPolicy.child(request) == nil)
+        for value in ["about:blank", "http://birds.example/", "https://user@example.org/", "file:///tmp/"] {
+            let address = try #require(URL(string: value))
+            #expect(NavigationPolicy.child(URLRequest(url: address)) == nil)
+        }
+    }
+
+    @Test func `A second typed destination stays on the simulated page`() async throws {
+        let first = try #require(AddressInput.destination("shore.example/"))
+        let next = try #require(AddressInput.destination("marsh.example/path"))
+        let engine = WebKitPage(
+            restoration: PageRestoration(address: first), simulated: "<title>Offline marsh</title><p>Field notes</p>")
+        defer { engine.close() }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready && view.url == first.url)
+        ready = false
+        engine.perform(.visit(next))
+        let second = ContinuousClock.now + .seconds(10)
+        while !ready && .now < second { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        #expect(view.url == next.url)
+        #expect(view.title == "Offline marsh")
+    }
+
+    @Test func `A paginated thirty thousand point page keeps its last line`() async throws {
+        let source = try #require(AddressInput.destination("shore.example"))
+        let body = (0..<60).map { "<section style='height:500px'>Marker\($0)End</section>" }.joined()
+        let engine = WebKitPage(
+            restoration: PageRestoration(address: source),
+            simulated: "<!doctype html><body style='margin:0'>" + body + "</body>")
+        defer { engine.close() }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 640, height: 480), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        defer { window.close() }
+        let limit = ContinuousClock.now + .seconds(10)
+        while !ready && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        view.layoutSubtreeIfNeeded()
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString + ".pdf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let operation = try #require(PagePrinting.operation(view, file: file))
+        try #require(operation.printInfo.jobDisposition == .save && !operation.showsPrintPanel)
+        operation.showsProgressPanel = false
+        try #require(await PagePrinting.save(operation, in: window))
+        let pdf = try #require(PDFDocument(url: file))
+        #expect(pdf.pageCount > 1)
+        if pdf.string?.contains("Marker59End") != true {
+            Attachment.record(try Data(contentsOf: file), named: "Synthetic pagination.pdf")
+        }
+        let text = try #require(pdf.string)
+        for index in 0..<60 { #expect(text.contains("Marker\(index)End")) }
+    }
+
     private final class LeaveDecision: NSObject, WKNavigationDelegate {
         let engine: WebKitPage
         var decision: WKNavigationActionPolicy?
@@ -18,25 +94,27 @@ import WebKit
         }
     }
 
-    @Test(arguments: ["open", "closed", "oversized", "absent"])
-    func `Ordinary navigation and Instant Back respect drafts inside components`(mode: String) async throws {
+    @Test(arguments: ["open", "closed", "oversized", "absent", "embedded"], [false, true])
+    func `Untouched components are quiet except during conservative sign in`(mode: String, signIn: Bool) async throws {
         let address = try #require(AddressInput.destination("example.com/notes"))
         let html =
             switch mode {
             case "absent": "<title>Empty</title>"
             case "oversized": String(repeating: "<br>", count: 50_001)
+            case "embedded": "<iframe srcdoc='<textarea>Notes</textarea>'></iframe>"
             default: "<div><template shadowrootmode='\(mode)'><textarea>Draft</textarea></template></div>"
             }
         let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
         defer { engine.close() }
+        if signIn { engine.status.finishAuthentication = { _ in false } }
         var ready = false
         let view = try #require(engine.open { ready = $0 } as? WKWebView)
         let loadDeadline = ContinuousClock.now + .seconds(10)
         while !ready && .now < loadDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready)
         let item = try #require(view.backForwardList.currentItem)
-        // A detached page cannot present the question, so a possible draft must cancel the move.
-        let allowed = mode == "absent"
+        // The sign-in view has no edit observer. It must still cancel on an ambiguous detached form.
+        let allowed = !signIn || mode == "absent"
         #expect(await engine.webView(view, shouldGoTo: item, willUseInstantBack: true) == allowed)
         let decision = LeaveDecision(engine)
         view.navigationDelegate = decision
@@ -46,6 +124,17 @@ import WebKit
         while decision.decision == nil && .now < policyDeadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(decision.decision == (allowed ? .allow : .cancel))
         #expect(view.url == address.url)
+    }
+
+    @Test func `Missing or detached observers never certify a document as clean`() async {
+        let first = WKWebView()
+        let second = WKWebView()
+        let edits = PageEdits()
+        edits.attach(first)
+        #expect(await !edits.isClean(first))
+        #expect(await !edits.isClean(second))
+        edits.detach()
+        #expect(await !edits.isClean(first))
     }
 
     @Test func `A first document that fails after commit ends the loading screen`() throws {

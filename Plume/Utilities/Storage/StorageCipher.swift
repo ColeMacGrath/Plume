@@ -7,7 +7,7 @@ import SwiftData
 @Model nonisolated final class StorageIdentity {
     /// Random account name in the local Keychain.
     var account: UUID
-    /// Authenticated empty message, checked before accepting any writes.
+    /// The authenticated format byte, or an empty message for legacy stores.
     var check: Data
 
     /// Creates a reference for a newly protected store.
@@ -16,7 +16,7 @@ import SwiftData
     /// - Throws: An encryption error.
     init(_ cipher: StorageCipher) throws {
         account = cipher.account
-        check = try cipher.seal(Data(), for: "identity")
+        check = try cipher.seal(Data([1]), for: "identity")
     }
 }
 
@@ -31,7 +31,9 @@ nonisolated struct StorageCipher: Sendable {
     /// - Parameters:
     ///   - account: A unique key reference.
     ///   - key: The random 256-bit key.
-    init(account: UUID, key: SymmetricKey) {
+    /// - Throws: A key error if a source offers anything other than 256 bits.
+    init(account: UUID, key: SymmetricKey) throws {
+        guard key.bitCount == 256 else { throw LocalStorage.Failure.keyUnavailable }
         self.account = account
         self.key = key
     }
@@ -117,7 +119,7 @@ nonisolated struct MacStorageKeys: StorageKeys {
         guard SecItemAdd(fields as CFDictionary, nil) == errSecSuccess else {
             throw LocalStorage.Failure.keyUnavailable
         }
-        return StorageCipher(account: account, key: key)
+        return try StorageCipher(account: account, key: key)
     }
 
     func existing(_ account: UUID) throws -> StorageCipher {
@@ -129,7 +131,7 @@ nonisolated struct MacStorageKeys: StorageKeys {
         guard status == errSecSuccess, let data = item as? Data, data.count == 32 else {
             throw LocalStorage.Failure.keyUnavailable
         }
-        return StorageCipher(account: account, key: SymmetricKey(data: data))
+        return try StorageCipher(account: account, key: SymmetricKey(data: data))
     }
 }
 
@@ -138,9 +140,9 @@ nonisolated struct MacStorageKeys: StorageKeys {
     nonisolated struct FakeStorageKeys: StorageKeys {
         private static let key = SymmetricKey(size: .bits256)
 
-        func create() -> StorageCipher { existing(UUID()) }
+        func create() throws -> StorageCipher { try existing(UUID()) }
 
-        func existing(_ account: UUID) -> StorageCipher { StorageCipher(account: account, key: Self.key) }
+        func existing(_ account: UUID) throws -> StorageCipher { try StorageCipher(account: account, key: Self.key) }
     }
 #endif
 

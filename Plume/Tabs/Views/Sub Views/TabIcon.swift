@@ -14,8 +14,8 @@ struct TabIcon: View {
                 Image(decorative: image, scale: 1).resizable().scaledToFit()
             } else {
                 Theme.tiles[Int(seed.magnitude % UInt(Theme.tiles.count))]
-                if let initial = site?.first {
-                    Text(verbatim: String(initial).uppercased()).lineLimit(1)
+                if let initial = PageDecoration.initial(title: badge.title, site: site) {
+                    Text(verbatim: initial).lineLimit(1)
                 } else {
                     Image(systemName: "doc.text").imageScale(.small)
                 }

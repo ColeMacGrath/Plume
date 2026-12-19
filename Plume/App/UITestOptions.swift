@@ -5,12 +5,27 @@
     ///
     /// None of it is in the app for daily use.
     enum UITestOptions {
+        /// The offline companion article for two-page presentations.
+        static let stars = """
+            <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+            <title>How sea stars heal</title>
+            <style>body{margin:0;background:light-dark(#fbf7f2,#261e21);color:light-dark(#432925,#f7ece8);
+            font:18px/1.6 system-ui}section{padding:7%}header{height:31vh;display:grid;place-items:center;background:
+            radial-gradient(ellipse at 35% 50%,#fca665 0 15%,#da6752 16% 28%,#863b45 29% 47%,#492438 48%)}
+            h1{font-size:clamp(1.6em,6vw,2.2em);line-height:1.15;letter-spacing:-.04em}</style>
+            <header></header><section>FIELD NOTES · 02<h1>How sea stars heal</h1>
+            <p>Look for a short arm between two longer ones. Some sea stars can regrow a missing arm.</p>
+            <p>Watch from the shore and leave the animal in the water.</p></section></html>
+            """
+
         /// An offline layout workload with 8,000 decorative tiles and no network or scripts.
         static var shore: String {
             let tiles = String(repeating: "<i></i>", count: 8000)
             return """
                 <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
                 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+                <meta name="theme-color" content="#00888e">
                 <title>Winter in the tide pools</title>
                 <style>
                 body{margin:0;font:18px/1.55 system-ui;background:light-dark(white,#101b1f);color:light-dark(#12282c,#ecf4f4)}

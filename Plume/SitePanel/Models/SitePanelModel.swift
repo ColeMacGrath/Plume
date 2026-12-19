@@ -134,7 +134,7 @@ import Observation
     /// - Returns: The time limit or nil without a remembered grant.
     func grant(for site: String) -> LocationGrant? { grants[key(site)] }
 
-    /// The expiry shown in the page controls and the Location Access window.
+    /// The expiry shown in the page controls and the Privacy pane in Settings.
     enum LocationDuration: Equatable {
         /// The end of a timed grant on the Mac's clock.
         case until(Date)
@@ -504,7 +504,9 @@ import Observation
             guard
                 let example = DeviceRequest(
                     location: page.location, origin: "birds.example",
-                    frame: "calls.example", embedded: true, resource: active ? .microphone : .both)
+                    frame: CommandLine.arguments.contains("-uitest-long-requester")
+                        ? String(repeating: "calls.", count: 22) + "birds.example" : "calls.example",
+                    embedded: true, resource: active ? .microphone : .both)
             else { return }
             request(example, on: page) { [weak page] allowed in
                 if !active { page?.camera = allowed }

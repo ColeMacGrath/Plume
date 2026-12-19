@@ -9,9 +9,11 @@ struct DeviceQuestion: View {
     /// The exact question displayed to the person.
     let prompt: SitePanelModel.Prompt
 
+    @FocusState private var denying: Bool
+
     var body: some View {
         let request = prompt.request
-        VStack(alignment: .leading, spacing: Theme.indent) {
+        VStack(alignment: .leading, spacing: Theme.inset) {
             switch request.resource {
             case .camera: QuestionHeading(title: "Use your camera?", symbol: "video.fill", site: request.requester)
             case .microphone:
@@ -22,23 +24,28 @@ struct DeviceQuestion: View {
                 QuestionHeading(title: "Use your location?", symbol: "location.fill", site: request.requester)
             }
             if request.embedded {
-                Text("Embedded in \(request.site)")
+                Text("Embedded in \(QuestionHeading.wrapped(request.site))")
+                    .accessibilityLabel(Text("Embedded in \(request.site)"))
             }
             if request.resource == .location {
                 LocationChoices(model: model, page: page, prompt: prompt)
             } else {
                 Text("Plume remembers your choice in this space until you quit.")
+                    .font(Theme.body.weight(.medium))
                 HStack(spacing: Theme.space) {
                     Button("Don’t allow") { model.answer(prompt, on: page, allow: false) }
                         .keyboardShortcut(.cancelAction)
+                        .focused($denying)
                     Button("Allow") { model.answer(prompt, on: page, allow: true) }
                         .keyboardShortcut("a", modifiers: [.command, .shift])
                         .buttonStyle(.glass)
                 }
+                .defaultFocus($denying, true)
             }
         }
+        .font(.callout)
         .buttonStyle(.glass)
-        .controlSize(.large)
+        .controlSize(.regular)
         .fixedSize(horizontal: false, vertical: true)
     }
 }

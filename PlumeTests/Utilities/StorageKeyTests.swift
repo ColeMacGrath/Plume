@@ -8,6 +8,34 @@ import Testing
 
 /// Checks Keychain access with a disposable identifier and made-up bytes.
 struct StorageKeyTests {
+    @Test func `Location permissions cannot be opened as link rules or receipts`() throws {
+        let key = try StorageCipher(account: UUID(), key: SymmetricKey(size: .bits256))
+        let id = UUID().uuidString
+        let bytes = try key.seal(Data("fixture".utf8), for: "location." + id)
+        for purpose in ["downloads." + id, "location." + UUID().uuidString, "external.routes.v1", "backup.2"] {
+            #expect(throws: LocalStorage.Failure.invalid) { try key.open(bytes, for: purpose, limit: 1024) }
+        }
+    }
+
+    @Test func `All sources must supply a 256 bit local key`() throws {
+        for size in [SymmetricKeySize.bits128, .bits192] {
+            #expect(throws: LocalStorage.Failure.keyUnavailable) {
+                try StorageCipher(account: UUID(), key: SymmetricKey(size: size))
+            }
+        }
+        let cipher = try StorageCipher(account: UUID(), key: SymmetricKey(size: .bits256))
+        let value = Data("sample".utf8)
+        let first = try cipher.seal(value, for: "test")
+        let second = try cipher.seal(value, for: "test")
+        #expect(first != second)
+        #expect(try cipher.open(first, for: "test", limit: value.count) == value)
+        var changed = first
+        changed[changed.startIndex] ^= 1
+        #expect(throws: LocalStorage.Failure.invalid) {
+            try cipher.open(changed, for: "test", limit: value.count)
+        }
+    }
+
     @Test @concurrent func `A disposable Mac Keychain item survives reopening and is never recreated on read`()
         async throws
     {
@@ -32,8 +60,8 @@ struct StorageKeyTests {
     private nonisolated struct WrongKeys: StorageKeys {
         func create() throws -> StorageCipher { throw LocalStorage.Failure.keyUnavailable }
 
-        func existing(_ account: UUID) -> StorageCipher {
-            StorageCipher(account: account, key: SymmetricKey(size: .bits256))
+        func existing(_ account: UUID) throws -> StorageCipher {
+            try StorageCipher(account: account, key: SymmetricKey(size: .bits256))
         }
     }
 
@@ -88,7 +116,7 @@ struct StorageKeyTests {
 
     @Test func `Ciphertext belongs to one field collection position and space`() throws {
         let entry = LibraryEntry(address: "https://example.com/", title: "Estuary")
-        let key = FakeStorageKeys().create()
+        let key = try FakeStorageKeys().create()
         let space = UUID()
         let block = try LibraryBlock(space: space, collection: .history, position: 1, entries: [entry])
         try block.protect(using: key)
@@ -109,6 +137,27 @@ struct StorageKeyTests {
         block.kind = LibraryCollection.history.rawValue
         block.index[0] ^= 1
         #expect(throws: LocalStorage.Failure.invalid) { try block.mayContain(Data(), using: key) }
+    }
+
+    @Test func `A legacy profile cannot mint permission for cleartext visits`() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appending(path: "Earlier.store")
+        var untrusted = SpaceDetails(id: UUID(), name: "Lake", position: 0)
+        untrusted.httpSites = ["birds.example:80"]
+        do {
+            let schema = Schema(versionedSchema: LocalSchema.self)
+            let config = ModelConfiguration("Tabs", schema: schema, url: url, cloudKitDatabase: .none)
+            let database = try ModelContainer(for: schema, configurations: [config])
+            let context = ModelContext(database)
+            context.insert(try SpaceArchive(untrusted))
+            try context.save()
+        }
+        for _ in 0..<2 {
+            let reader = LocalStorage(location: url, keys: FakeStorageKeys())
+            await #expect(throws: LocalStorage.Failure.invalid) { try await reader.spaces() }
+        }
     }
 
     @Test func `A legacy index is rebuilt and a failed migration leaves the original intact`() async throws {

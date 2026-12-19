@@ -1,32 +1,81 @@
 import AppKit
 
 /// Coordinates ordinary window identities and waits for local saves before quitting.
-final class WindowSessions: NSObject, NSApplicationDelegate {
-    /// Whether startup could not recover an interrupted import.
-    static var recoveryFailed = false
-    /// Whether both preferences were already present before startup.
-    static var registrationPersisted = false
+final class WindowSessions: NSObject {
     private let key: String?
     /// Storage shared by this process's ordinary windows.
     let store: any TabStore
+    /// Per-space lookup shared by all ordinary windows of the initial session.
+    lazy var directory = SpaceDirectory(root: self)
+    /// The nonrestoring preview queue for external links.
+    lazy var mini = MiniLinks()
+    /// Per-space local notification grants, never restored.
+    let siteNotifications = SiteNotificationsModel()
+    /// The owner-selected destinations shared by ordinary windows.
+    lazy var linkRules = LinkRulesModel(storage: store as? LocalStorage)
+    /// The tab storage namespace for this particular registry.
+    private(set) lazy var windowStore: any TabStore = {
+        if let secondary, let database = store as? LocalStorage {
+            return SpaceTabs(owner: secondary, database: database)
+        }
+        return store
+    }()
+    private var secondary: UUID?
+    private var retiringWindows: [UUID]?
     /// The initial space for ordinary windows in this process.
     let space: SpacesModel
     /// Session choices shared only by windows using the initial space.
     let permissions: SitePanelModel
     /// Website script restrictions for ordinary tabs, absent on storage failure.
     let scripts: ScriptPolicy?
+    /// Local HTTPS-first exceptions, never supplied to private windows or sign-in pages.
+    private(set) var httpExceptions = HTTPExceptions()
     /// Completed visits for the ordinary Release profile only.
     let history: LibraryModel?
     /// Download ownership survives switching or closing the initiating tab.
-    let downloads = DownloadsModel()
+    let downloads: DownloadsModel = {
+        #if DEBUG
+            if CommandLine.arguments.contains("-uitest-transfers") {
+                return DownloadsModel.example()
+            }
+        #endif
+        return DownloadsModel()
+    }()
+    private var temporaryLists = [ObjectIdentifier: DownloadsModel]()
+    private var draining = [ObjectIdentifier: Task<Void, Never>]()
+
+    /// Includes a private transfer list in quit handling without registering a restorable window.
+    ///
+    /// - Parameter list: The temporary downloads for one window.
+    func watch(_ list: DownloadsModel) {
+        guard list.privateWindow, !list.closing else { return }
+        temporaryLists[ObjectIdentifier(list)] = list
+    }
+
+    /// Drains work after a private window closes, even if the app is about to quit.
+    ///
+    /// - Parameter list: The private downloads whose window was dismissed.
+    func finish(_ list: DownloadsModel) {
+        let id = ObjectIdentifier(list)
+        guard temporaryLists.removeValue(forKey: id) != nil else { return }
+        draining[id] = Task { [weak self] in
+            await list.end()
+            self?.draining[id] = nil
+        }
+    }
+
     private var available: [UUID] = []
     private var pendingDeletion = Set<UUID>()
     private var live: [UUID: TabsModel] = [:]
     private var closing: [UUID: Task<Void, Never>] = [:]
     private var termination: Task<Void, Never>?
+    private var preservingWindows = false
     private var approvedLoss = Set<String>()
 
     #if DEBUG
+        /// The disposable library shared by ordinary Debug windows.
+        let previewLibrary = LibraryAccess.disposable()
+
         /// Creates a registry for controlled settings and visit writes.
         ///
         /// - Parameters:
@@ -48,9 +97,9 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
         }
     #endif
 
-    /// Creates a registry containing only opaque window identifiers.
-    override convenience init() {
-        #if DEBUG
+    #if DEBUG
+        /// Creates an isolated preview or test registry.
+        override convenience init() {
             if let value = UserDefaults.standard.string(forKey: "uitest-session"), let id = UUID(uuidString: value) {
                 self.init(
                     key: "testWindows-" + id.uuidString,
@@ -60,8 +109,13 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
             } else {
                 self.init(key: nil, store: FakeTabStore())
             }
-        #else
-            if Self.recoveryFailed {
+        }
+    #else
+        /// Creates an ordinary registry after the startup decision.
+        ///
+        /// - Parameter registration: The state of the durable identifiers before window creation.
+        convenience init(registration: BrowserLaunch.Registration) {
+            if registration == .unavailable {
                 let unavailable = LocalStorage(
                     keys: LocalStorage.storageKeys,
                     open: { throw LocalStorage.Failure.invalid },
@@ -70,10 +124,10 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                 return
             }
             let initial = Self.regularSpace(key: "initialWebsiteProfile")
-            let database = LocalStorage(initialSpace: initial.identifier, acknowledge: Self.registrationPersisted)
+            let database = LocalStorage(initialSpace: initial.identifier, acknowledge: registration == .persisted)
             self.init(key: "regularWindowIDs", store: database, initial: initial)
-        #endif
-    }
+        }
+    #endif
 
     /// Creates a registry and retries incomplete deletions before reusing any window identity.
     ///
@@ -81,7 +135,9 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     ///   - key: The defaults key for window identities, or nil for an ephemeral registry.
     ///   - store: The database associated with these identities.
     ///   - initial: The website profile registered with this database.
-    init(key: String?, store: any TabStore, initial: SpacesModel? = nil) {
+    ///   - secondary: The namespace for additional spaces, absent in the initial registry.
+    init(key: String?, store: any TabStore, initial: SpacesModel? = nil, secondary: UUID? = nil) {
+        self.secondary = secondary
         #if DEBUG
             space = SpacesModel(storage: WebKitStorage())
             if CommandLine.arguments.contains("-uitest-history-failure") {
@@ -108,15 +164,25 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                         throw LocalStorage.Failure.invalid
                     }
                 })
+            } else if CommandLine.arguments.contains("-preview-overview-saved") {
+                scripts = ScriptPolicy(read: { ["tidewater.example"] })
             } else {
                 scripts = ScriptPolicy()
             }
         #else
             space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
             history = (store as? any LibraryStore).flatMap { LibraryModel(space: initial?.identifier, store: $0) }
-            if let id = space.identifier, let metadata = store as? any SpaceStore {
-                permissions = SitePanelModel(space: id, store: LocalLocationStore(space: id))
+            if let id = space.identifier, let metadata = store as? LocalStorage {
+                permissions = SitePanelModel(space: id, store: LocalLocationStore(space: id, storage: metadata))
                 scripts = Self.scriptPolicy(for: id, store: metadata)
+                httpExceptions = HTTPExceptions(
+                    read: {
+                        guard let value = try await metadata.spaces().first(where: { $0.id == id }) else {
+                            throw LocalStorage.Failure.invalid
+                        }
+                        return value.httpSites
+                    },
+                    save: { try await metadata.updateHTTP($0, in: id) })
             } else {
                 permissions = SitePanelModel()
                 scripts = nil
@@ -125,14 +191,21 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
         self.key = key
         self.store = store
         super.init()
+        #if !DEBUG
+            if let owner = space.identifier, let storage = store as? LocalStorage {
+                space.configureApprovals(storage)
+                downloads.archive = DownloadArchive(storage: storage, space: owner)
+            }
+        #endif
         guard let key else { return }
         let registry = WindowRegistry(UserDefaults.standard.stringArray(forKey: key) ?? [])
         available = registry.available
         pendingDeletion = registry.pendingDeletion
+        let registryStore = windowStore
         for id in pendingDeletion {
             closing[id] = Task { [weak self] in
                 do {
-                    try await store.save(TabSession(tabs: [], selection: nil), for: id)
+                    try await registryStore.save(TabSession(tabs: [], selection: nil), for: id)
                     self?.deleted(id)
                 } catch {
                     // Leave the marker in place for the next launch.
@@ -157,6 +230,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                 return details.blockedScripts
             },
             write: { sites in
+                if let local = store as? LocalStorage { return try await local.updateScripts(sites, in: id) }
                 guard var details = try await store.spaces().first(where: { $0.id == id }) else {
                     throw LocalStorage.Failure.invalid
                 }
@@ -217,7 +291,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     func detach(_ tabs: TabsModel) {
         guard let id = live.first(where: { $0.value === tabs })?.key else { return }
         live[id] = nil
-        if termination == nil {
+        if termination == nil && !preservingWindows {
             pendingDeletion.insert(id)
             remember()
             tabs.discardWindow()
@@ -254,11 +328,33 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
 
     /// Prevents restoring stale sessions and ends location access after the last chance to cancel.
     func confirmQuit() {
+        preservingWindows = true
         for (id, tabs) in live where tabs.hasUnsavedChanges {
             pendingDeletion.insert(id)
         }
         remember()
         permissions.endLocationSessions()
+    }
+
+    /// Drains and removes inactive website data before deleting its local records.
+    ///
+    /// - Returns: IDs requiring authenticated tab deletion in the same transaction as the directory.
+    /// - Throws: A storage error, including an unconfirmed website removal.
+    func retireProfile() async throws -> [UUID] {
+        await prepareToQuit()
+        if retiringWindows == nil { retiringWindows = Array(live.keys) + available + Array(pendingDeletion) }
+        for tabs in live.values { tabs.shutdown() }
+        live.removeAll()
+        permissions.endLocationSessions()
+        await permissions.flushLocation()
+        await downloads.end()
+        await downloads.clear()
+        #if !DEBUG
+            guard let secondary, let database = store as? LocalStorage else { throw LocalStorage.Failure.invalid }
+            try await LocalLocationStore(space: secondary, storage: database).save([:])
+        #endif
+        try await space.remove()
+        return retiringWindows ?? []
     }
 
     /// Requests quit again, consenting only to loss of the blocks currently in memory.
@@ -294,7 +390,26 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if termination == nil {
             let confirmed = approvedLoss
+            let permitted = Dictionary(
+                uniqueKeysWithValues: directory.others.map { (ObjectIdentifier($0), $0.approvedLoss) })
             termination = Task {
+                guard !directory.busy else {
+                    termination = nil
+                    sender.reply(toApplicationShouldTerminate: false)
+                    return
+                }
+                let extra = directory.others
+                for profile in extra {
+                    await profile.prepareToQuit()
+                    if let scripts = profile.scripts,
+                        !scripts.unsavedBlocks.isSubset(of: permitted[ObjectIdentifier(profile)] ?? []),
+                        !profile.confirmTemporaryBlocks()
+                    {
+                        termination = nil
+                        sender.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                }
                 await scripts?.flush()
                 if let scripts, !scripts.unsavedBlocks.isSubset(of: confirmed), !confirmTemporaryBlocks() {
                     termination = nil
@@ -302,7 +417,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                     return
                 }
                 await self.prepareToQuit()
-                if permissions.locationError {
+                if permissions.locationError || extra.contains(where: { $0.permissions.locationError }) {
                     let warning = NSAlert()
                     warning.messageText = String(localized: "Location settings unavailable")
                     warning.informativeText = String(
@@ -311,6 +426,7 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                     warning.addButton(withTitle: String(localized: "Quit Without Saving"))
                     if warning.runModal() != .alertSecondButtonReturn {
                         permissions.retryLocation()
+                        for profile in extra { profile.permissions.retryLocation() }
                         termination = nil
                         sender.reply(toApplicationShouldTerminate: false)
                         return
@@ -318,6 +434,30 @@ final class WindowSessions: NSObject, NSApplicationDelegate {
                     // The modal run loop may have delivered another navigation.
                     await self.prepareToQuit()
                 }
+                if downloads.unfinished || extra.contains(where: { $0.downloads.unfinished })
+                    || temporaryLists.values.contains(where: { $0.unfinished })
+                {
+                    let warning = NSAlert()
+                    warning.messageText = String(localized: "Stop unfinished downloads?")
+                    warning.informativeText = String(
+                        localized: "Partial downloads can’t resume after quitting. Saved files stay on disk.")
+                    warning.addButton(withTitle: String(localized: "Cancel"))
+                    warning.addButton(withTitle: String(localized: "Stop and Quit"))
+                    guard warning.runModal() == .alertSecondButtonReturn else {
+                        termination = nil
+                        sender.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                }
+                for list in Array(temporaryLists.values) { finish(list) }
+                while let task = draining.values.first { await task.value }
+                for profile in extra {
+                    await profile.downloads.end()
+                    await profile.prepareToQuit()
+                    profile.confirmQuit()
+                }
+                await downloads.end()
+                await self.prepareToQuit()
                 confirmQuit()
                 sender.reply(toApplicationShouldTerminate: true)
             }

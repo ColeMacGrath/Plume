@@ -19,7 +19,7 @@ nonisolated struct LocalBackup: Codable {
         return try prefix + Data(key.account.uuidString.utf8) + key.seal(data, for: "backup.2")
     }
 
-    /// Verifies an encrypted backup or passes original version-one JSON to the legacy validator.
+    /// Verifies an encrypted backup without inferring a plaintext format from untrusted bytes.
     ///
     /// - Parameters:
     ///   - data: The complete file.
@@ -28,7 +28,6 @@ nonisolated struct LocalBackup: Codable {
     /// - Throws: An error for missing keys, invalid headers or authentication failure.
     static func open(_ data: Data, using keys: any StorageKeys) throws -> Data {
         guard data.count <= limit else { throw LocalStorage.Failure.invalid }
-        if data.first == 0x7B { return data }
         let name = String(decoding: data.dropFirst(prefix.count).prefix(36), as: UTF8.self)
         guard data.starts(with: prefix), let id = UUID(uuidString: name), id.uuidString == name,
             data.count >= prefix.count + 36 + 28
@@ -43,13 +42,15 @@ nonisolated struct LocalBackup: Codable {
         let id: UUID
         /// The encoded tab archive.
         let tabs: Data
+        /// The secondary profile for this window, absent on legacy or primary records.
+        var owner: UUID? = nil
     }
 
     /// One collection within an ordinary space.
     struct Group: Codable {
         /// The owning space identifier.
         let space: UUID
-        /// Whether the records are visits or bookmarks.
+        /// Whether the records are visits, archived tabs or bookmarks.
         let collection: LibraryCollection
         /// Records in original insertion order.
         let entries: [LibraryEntry]
@@ -71,13 +72,21 @@ nonisolated struct LocalBackup: Codable {
     /// - Throws: A validation or decoding error.
     func validate() throws {
         let owners = Set(spaces.map(\.id))
-        guard version == 1, owners.count == spaces.count, spaces.count <= 1000,
+        let scoped = windows.contains { $0.owner != nil }
+        guard version == (scoped ? 2 : 1), !scoped || initial != nil, owners.count == spaces.count,
+            spaces.count <= 1000,
             windows.count <= 1000, Set(windows.map(\.id)).count == windows.count,
-            groups.count <= owners.count * 2
+            groups.count <= owners.count * 3
         else { throw LocalStorage.Failure.invalid }
         if let initial, !owners.contains(initial) { throw LocalStorage.Failure.invalid }
-        for space in spaces { try space.validate() }
-        for window in windows { _ = try SavedTabs.restore(window.tabs) }
+        for space in spaces {
+            guard space.httpSites.isEmpty else { throw LocalStorage.Failure.invalid }
+            try space.validate()
+        }
+        for window in windows {
+            if let id = window.owner, !owners.contains(id) || id == initial { throw LocalStorage.Failure.invalid }
+            _ = try SavedTabs.restore(window.tabs)
+        }
         var seen = Set<String>()
         for group in groups {
             guard owners.contains(group.space),
@@ -110,10 +119,17 @@ nonisolated struct LocalBackup: Codable {
     /// - Parameters:
     ///   - profile: The new local profile.
     ///   - windows: Restorable window identities.
+    ///   - secondary: Windows restored to additional spaces.
     /// - Throws: An encoding error.
-    init(profile: UUID, windows: [UUID]) throws {
+    init(profile: UUID, windows: [UUID], secondary: [UUID: [UUID]] = [:]) throws {
         self.profile = profile
-        self.windows = try JSONEncoder().encode(windows)
+        if secondary.isEmpty {
+            self.windows = try JSONEncoder().encode(windows)
+        } else {
+            var groups = secondary
+            groups[profile] = windows
+            self.windows = try JSONEncoder().encode(groups)
+        }
     }
 }
 
@@ -122,15 +138,29 @@ extension LocalStorage {
     ///
     /// - Returns: The restored identifiers or nil if there is no outstanding restore.
     /// - Throws: A storage or validation error.
-    func registration() throws -> (windows: [UUID], profile: UUID)? {
+    func registration() throws -> (windows: [UUID], profile: UUID, secondary: [UUID: [UUID]])? {
         let context = try context()
         let rows = try context.fetch(FetchDescriptor<RestoreRegistration>())
         guard let row = rows.first else { return nil }
-        guard rows.count == 1, row.windows.count <= 40000 else { throw Failure.invalid }
+        guard rows.count == 1, row.windows.count <= 90000 else { throw Failure.invalid }
         try verifyOwner(row.profile, context)
-        let windows = try JSONDecoder().decode([UUID].self, from: row.windows)
-        guard windows.count <= 1000, Set(windows).count == windows.count else { throw Failure.invalid }
-        return (windows, row.profile)
+        let decoder = JSONDecoder()
+        if let windows = try? decoder.decode([UUID].self, from: row.windows) {
+            guard windows.count <= 1000, Set(windows).count == windows.count else { throw Failure.invalid }
+            return (windows, row.profile, [:])
+        }
+        var groups = try decoder.decode([UUID: [UUID]].self, from: row.windows)
+        let ids = groups.values.flatMap { $0 }
+        guard ids.count <= 1000, Set(ids).count == ids.count, groups.count <= 1000,
+            let windows = groups.removeValue(forKey: row.profile)
+        else { throw Failure.invalid }
+        for (owner, list) in groups {
+            try verifyOwner(owner, context)
+            for id in list {
+                guard try readWindow(id, owner: owner) != nil else { throw Failure.invalid }
+            }
+        }
+        return (windows, row.profile, groups)
     }
 
     /// Retires recovery information after a later launch observed both preferences.
@@ -145,13 +175,21 @@ extension LocalStorage {
     /// - Parameters:
     ///   - windows: Window identities from the registry, excluding pending deletions.
     ///   - initial: The ordinary profile associated with these windows.
+    ///   - secondary: Resolves the restorable IDs of a secondary space, excluding deletion markers.
     /// - Returns: A bounded encoded backup.
     /// - Throws: Storage, encoding or validation errors.
-    func exportBackup(windows: [UUID], initial: UUID? = nil) throws -> Data {
+    func exportBackup(
+        windows: [UUID], initial: UUID? = nil,
+        secondary: @Sendable (UUID) -> [UUID] = { _ in [] }
+    ) throws -> Data {
         let context = try context()
         let key = try cipher()
-        if let initial { try SpaceArchive.register(initial, using: context) }
-        let spaces = try spaces()
+        if let initial {
+            try SpaceArchive.register(initial, using: context, key: key)
+            if context.hasChanges { try context.save() }
+        }
+        var spaces = try spaces()
+        for index in spaces.indices { spaces[index].httpSites = [] }
         var saved = LocalBackup(initial: initial, spaces: spaces, windows: [], groups: [])
         var remaining = LocalBackup.limit
         for id in windows {
@@ -163,7 +201,18 @@ extension LocalStorage {
             }
         }
         for space in spaces {
-            for collection in [LibraryCollection.history, .bookmarks] {
+            if let initial, space.id != initial {
+                for id in secondary(space.id) {
+                    try Task.checkCancellation()
+                    guard let session = try readWindow(id, owner: space.id) else { continue }
+                    let tabs = try JSONEncoder().encode(SavedTabs(session))
+                    guard tabs.count <= remaining, saved.windows.count < 1000 else { throw Failure.invalid }
+                    remaining -= tabs.count
+                    saved.version = 2
+                    saved.windows.append(.init(id: id, tabs: tabs, owner: space.id))
+                }
+            }
+            for collection in [LibraryCollection.history, .bookmarks, .archive] {
                 let id = space.id
                 let kind = collection.rawValue
                 var query = FetchDescriptor<LibraryBlock>(
@@ -191,11 +240,15 @@ extension LocalStorage {
 
     /// Restores validated data into empty storage in one save.
     ///
-    /// - Parameter data: The untrusted backup.
+    /// - Parameters:
+    ///   - data: The untrusted backup.
+    ///   - legacy: Whether to accept only explicitly requested version-one plaintext JSON.
     /// - Returns: Restored windows and the new profile for the first browser launch.
     /// - Throws: A validation or storage error without replacing any existing records.
-    func restoreBackup(_ data: Data) throws -> (windows: [UUID], initial: UUID?) {
-        let backup = try BackupCommand.freshProfiles(from: LocalBackup.open(data, using: keys))
+    func restoreBackup(_ data: Data, legacy: Bool = false) throws -> (windows: [UUID], initial: UUID?) {
+        let contents = try legacy ? data : LocalBackup.open(data, using: keys)
+        let backup = try BackupCommand.freshProfiles(from: contents)
+        guard !legacy || backup.version == 1 else { throw Failure.invalid }
         let context = try context()
         guard try context.fetchCount(FetchDescriptor<RestoreRegistration>()) == 0,
             try context.fetchCount(FetchDescriptor<TabArchive>()) == 0,
@@ -203,22 +256,32 @@ extension LocalStorage {
             try context.fetchCount(FetchDescriptor<LibraryBlock>()) == 0
         else { throw Failure.occupied }
         let key = try cipher()
-        for details in backup.spaces { context.insert(try SpaceArchive(details)) }
+        for details in backup.spaces { context.insert(try SpaceArchive(details, key: key)) }
         for window in backup.windows {
             let tabs = try SavedTabs.restore(window.tabs)
             let bytes = try JSONEncoder().encode(SavedTabs(tabs))
             context.insert(
-                TabArchive(window: window.id, payload: try key.seal(bytes, for: "window." + window.id.uuidString)))
+                TabArchive(
+                    window: window.id,
+                    payload: try key.seal(bytes, for: Self.windowPurpose(window.id, owner: window.owner))))
         }
         for group in backup.groups {
             try insert(group.entries, into: group.collection, space: group.space, after: 0, context: context)
         }
-        let windows = backup.windows.map(\.id)
+        var windows: [UUID] = []
+        var secondary: [UUID: [UUID]] = [:]
+        for window in backup.windows {
+            if let owner = window.owner {
+                secondary[owner, default: []].append(window.id)
+            } else {
+                windows.append(window.id)
+            }
+        }
         let profile = backup.initial ?? backup.spaces.first?.id ?? UUID()
         if backup.spaces.isEmpty {
-            context.insert(try SpaceArchive(SpaceDetails(id: profile, name: "Personal", position: 0)))
+            context.insert(try SpaceArchive(SpaceDetails(id: profile, name: "Personal", position: 0), key: key))
         }
-        context.insert(try RestoreRegistration(profile: profile, windows: windows))
+        context.insert(try RestoreRegistration(profile: profile, windows: windows, secondary: secondary))
         try Task.checkCancellation()
         if context.hasChanges { try context.save() }
         return (windows, profile)

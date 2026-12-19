@@ -9,6 +9,8 @@ struct SidebarTracking: NSViewRepresentable {
     let edge: (Bool) -> Void
     /// Changes to the larger panel area.
     let panel: (Bool) -> Void
+    /// Registers the hosting window for ordinary space actions.
+    var register: ((NSWindow) -> Void)? = nil
 
     /// Creates a transparent tracking surface.
     ///
@@ -29,7 +31,10 @@ struct SidebarTracking: NSViewRepresentable {
     final class Surface: NSView {
         /// The current callbacks, replaced on every SwiftUI update.
         var owner: SidebarTracking? {
-            didSet { if oldValue?.controls != owner?.controls { updateButtons() } }
+            didSet {
+                if oldValue?.controls != owner?.controls { updateButtons() }
+                if let host { owner?.register?(host) }
+            }
         }
         private weak var host: NSWindow?
         private var strip: NSTrackingArea?
@@ -54,6 +59,7 @@ struct SidebarTracking: NSViewRepresentable {
         /// Applies the current sidebar presentation to the new window's controls.
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            if let host { owner?.register?(host) }
             updateButtons()
         }
 

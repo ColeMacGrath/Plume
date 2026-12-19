@@ -1,10 +1,11 @@
+import CoreGraphics
 import Foundation
 
 /// The identity and current destination of a tab, independent of its page.
 nonisolated struct Tab: Identifiable, Equatable, Sendable {
     /// The lifetime of the page belonging to this tab.
     enum State: Equatable, Sendable {
-        /// The tab has a live page.
+        /// The tab is open, including a native start page.
         case open
         /// The page was released and can be restored.
         case asleep
@@ -14,16 +15,142 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
 
     /// A stable identifier scoped to one window.
     var id = UUID()
-    /// The last committed website, or nil for the offline article.
+    /// The last committed website, or nil for a new tab or local content.
     var address: WebAddress?
+    /// The provider of a transient settings tab, excluded from restorable sessions.
+    var settings: BrowserAddon?
     /// The root tab of a related group for this window session.
     var parent: UUID?
     /// Whether the tab survives an explicit close.
     var pinned = false
+    /// A redrawn icon for this ordinary HTTPS pin, absent for transient destinations.
+    var pinIcon: Data?
     /// Whether automatic sleep is disabled.
     var keepAwake = false
     /// The current lifetime of this tab.
     var state = State.open
+    /// When this page last left the foreground, or nil for older saved tabs.
+    var inactiveSince: Date?
+
+    /// Determines whether a dormant destination can leave the sidebar.
+    ///
+    /// - Parameters:
+    ///   - days: An explicit inactivity interval or zero to keep every tab.
+    ///   - now: The current activation time.
+    /// - Returns: True for an old, ordinary sleeping link without query or fragment.
+    func archivable(days: Int, now: Date) -> Bool {
+        guard [7, 14, 30, 90].contains(days), state == .asleep, !pinned, !keepAwake,
+            let inactiveSince, inactiveSince >= .distantPast,
+            now.timeIntervalSince(inactiveSince) >= Double(days) * 86400,
+            let url = address?.url, url.scheme == "https", url.query() == nil, url.fragment() == nil
+        else { return false }
+        return true
+    }
+}
+
+/// A temporary copy of a sidebar label that follows a local drag across its own window.
+nonisolated struct LiftedTab {
+    /// The source row.
+    let id: UUID
+    /// The row's display name, separate from website identity.
+    let caption: String
+    /// The host for the fallback icon, without a path or query.
+    let site: String?
+    /// The pointer in window coordinates.
+    let point: CGPoint
+    /// The final pane bounds once a drop succeeds.
+    var target: CGRect?
+}
+
+/// The proposed side of a local tab drop, valid only while the original page remains selected.
+nonisolated struct SplitLanding: Equatable {
+    /// The tab being dragged.
+    let source: UUID
+    /// The document that was active when the drag entered the page.
+    let base: UUID
+    /// The position where the pointer entered this half, in document coordinates.
+    let point: CGPoint
+    /// Whether the dragged page will take the left half.
+    let leading: Bool
+
+    /// Resolves a point over the document without exporting any tab data.
+    ///
+    /// - Parameters:
+    ///   - source: The tab in the sidebar.
+    ///   - base: The current document.
+    ///   - point: The current position in window coordinates.
+    ///   - frame: The visible document rectangle in the same coordinates.
+    ///   - divider: The measured divider position, or nil for the first drop.
+    init?(source: UUID, base: UUID, point: CGPoint, frame: CGRect, divider: CGFloat? = nil) {
+        guard !frame.isEmpty, frame.contains(point) else { return nil }
+        self.source = source
+        self.base = base
+        self.point = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        leading = point.x < (divider ?? frame.midX)
+    }
+}
+
+/// One sidebar block, positioned at its earliest member without rewriting the tab session.
+nonisolated struct SidebarBlock: Identifiable {
+    /// The first member in the underlying list.
+    let index: Int
+    /// The stable row used for scrolling and reordering.
+    let id: UUID
+    /// The second member’s original position, if both sides are occupied.
+    let other: Int?
+    /// The split layout, absent for a regular tab.
+    let group: TabGroup?
+}
+
+/// The insertion edge or group under a local drag.
+nonisolated struct SidebarDrop: Equatable {
+    /// The visible block receiving this drop.
+    let target: UUID
+    /// The position inside that block.
+    let zone: Zone
+
+    /// How a drop will affect the list.
+    enum Zone {
+        /// Insert above the block.
+        case before
+        /// Create or fill a split.
+        case join
+        /// Insert below the block.
+        case after
+    }
+}
+
+/// A window-local split that can wait for a second tab while other groups are in use.
+nonisolated struct TabGroup: Equatable {
+    /// The tab that owns the group until separation.
+    let anchor: UUID
+    /// The explicitly dropped second tab, absent while the other side is empty.
+    var partner: UUID?
+    /// Whether the original tab is on the left.
+    var anchorLeft: Bool
+
+    /// The two pages in visual order, or nil for an unfinished group.
+    var pair: TabPair? {
+        guard let partner else { return nil }
+        return anchorLeft ? TabPair(first: anchor, second: partner) : TabPair(first: partner, second: anchor)
+    }
+}
+
+/// Two stable tab identities, independent of which page currently owns the address.
+nonisolated struct TabPair: Equatable {
+    /// The leading document.
+    let first: UUID
+    /// The trailing document.
+    let second: UUID
+
+    /// Resolves the opposite pane without accepting identifiers from another window.
+    ///
+    /// - Parameter id: A candidate tab.
+    /// - Returns: The other tab or nil for an unrelated identity.
+    func other(_ id: UUID) -> UUID? {
+        if id == first { return second }
+        return id == second ? first : nil
+    }
 }
 
 /// The validated ordinary tabs and selection for a single window.
@@ -33,7 +160,14 @@ nonisolated struct TabSession: Sendable, Equatable {
     /// The tab to show, or nil when all pins are closed.
     var selection: UUID?
 
-    /// Creates a session containing only the initial article.
+    /// A snapshot without extension documents or their selection.
+    var withoutSettings: Self {
+        let retained = tabs.filter { $0.settings == nil }
+        let chosen = retained.first { $0.id == selection } ?? retained.first { $0.state != .closed }
+        return Self(tabs: retained, selection: chosen?.id)
+    }
+
+    /// Creates a session containing one new tab.
     static var initial: Self {
         let tab = Tab()
         return Self(tabs: [tab], selection: tab.id)

@@ -9,39 +9,67 @@ struct RecoveryPage: View {
     /// Restores the original page after a failed provisional request.
     var back: (() -> Void)?
 
+    /// Opens a blank tab without sending another request.
+    var newTab: (() -> Void)?
+    /// The last committed document, distinct from a failed destination.
+    var previous: PageLocation = .empty
+    /// The failed TLS operation if supplied by the system.
+    var connection: ConnectionFailure?
+    @Environment(\.plumeTheme) private var theme
+    @FocusState private var returning: Bool
+
     var body: some View {
-        ScrollView {
-            VStack(spacing: Theme.indent) {
-                Image(systemName: reason.symbol)
-                    .font(Theme.recoverySymbol)
-                    .accessibilityHidden(true)
-                    .frame(width: Theme.emblem, height: Theme.emblem)
-                    .background(.quaternary, in: Circle())
-                Text(reason.title)
-                    .font(Theme.heading)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("recoveryHeading")
-                Text(reason.detail)
-                    .foregroundStyle(.primary)
+        RecoveryLayout(title: reason.title, symbol: reason.symbol) {
+            Text(reason == .certificate ? connection?.detail ?? reason.detail : reason.detail)
+                .font(Theme.body)
+                .fixedSize(horizontal: false, vertical: true)
+            if back != nil, case .web = previous {
+                SiteIdentity(location: previous)
+                    .padding(Theme.gap)
+                    .background(theme.field, in: Capsule())
                     .frame(maxWidth: Theme.line)
-                HStack {
-                    if let back {
-                        Button("Return to previous page", action: back)
-                            .keyboardShortcut(.cancelAction)
-                    }
-                    if let retry, reason != .certificate {
-                        Button("Try again", action: retry)
-                            .keyboardShortcut(.defaultAction)
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
             }
-            .multilineTextAlignment(.center)
-            .padding(Theme.outer)
-            .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical) { length, _ in max(Theme.recovery, length * 0.9) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.space) { actions() }.fixedSize()
+                VStack(spacing: Theme.space) { actions() }
+            }
+            .controlSize(.large)
+            .buttonBorderShape(.capsule)
         }
-        .background(Theme.canvas)
+        .defaultFocus($returning, back != nil)
+    }
+
+    @ViewBuilder private func actions() -> some View {
+        if let back {
+            Button("Return to previous page", action: back)
+                .keyboardShortcut(.cancelAction)
+                .focused($returning)
+                .buttonStyle(.glass)
+        }
+        if let retry, reason != .certificate {
+            Button("Try again", action: retry)
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accent)
+                .foregroundStyle(theme.surface)
+        } else if back == nil, let newTab {
+            Button("Open new tab", action: newTab)
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("recoveryNewTab")
+        }
+    }
+}
+
+private extension ConnectionFailure {
+    var detail: LocalizedStringResource {
+        switch self {
+        case .date: "The certificate date is invalid. Check the date and time on your Mac."
+        case .future: "This certificate is not valid yet. Check the date and time on your Mac."
+        case .issuer: "Your Mac doesn’t recognize this certificate issuer."
+        case .untrusted: "Your Mac couldn’t verify the identity of this site."
+        case .client: "This site requires a valid client certificate."
+        case .transport: "Plume couldn’t establish an encrypted connection."
+        }
     }
 }
 

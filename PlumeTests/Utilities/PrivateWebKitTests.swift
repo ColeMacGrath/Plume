@@ -263,6 +263,73 @@ struct PrivateWebKitTests {
         #expect(webpagePreferences.integerValue == 0)
     }
 
+    @Test @MainActor func `The privacy policy preserves stronger modes and reports a missing switch`() {
+        let prefs = WKWebpagePreferences()
+        let unavailable = PrivateWebKit(selectors: .init(setNetworkConnectionIntegrityPolicy: "_missingPlumeSetter:"))
+        let defaultPolicy = DocumentProtection()
+        let hardened = DocumentProtection(hardened: true)
+        let relaxed = DocumentProtection(fingerprinting: false)
+        #expect(!defaultPolicy.apply(to: prefs, bridge: unavailable).isApplied)
+        #expect(!relaxed.meets(defaultPolicy))
+        #expect(!defaultPolicy.meets(hardened))
+        #expect(hardened.meets(defaultPolicy))
+        if #available(macOS 26.4, *) {
+            #expect(hardened.apply(to: prefs).isApplied)
+            #expect(prefs.securityRestrictionMode != .none)
+            #expect(defaultPolicy.apply(to: prefs).isApplied)
+            #expect(prefs.securityRestrictionMode != .none)
+        }
+        let store = ProtectionPolicy()
+        store.set("birds.example", to: hardened)
+        #expect(!store.canResume("birds.example"))
+        #expect(store.canResume("birds.example:8443"))
+        #expect(ProtectionPolicy().rules("birds.example") == defaultPolicy)
+        store.clear()
+        #expect(store.rules("birds.example") == defaultPolicy)
+        #expect(!store.canResume("birds.example"))
+    }
+
+    @Test @MainActor func `Audio and canvas output vary by top site and temporary session`() async throws {
+        let first = try #require(URL(string: "https://alpha.example/"))
+        let second = try #require(URL(string: "https://beta.example/"))
+        @MainActor func sample(_ url: URL, in harness: WebViewHarness) async throws -> [String] {
+            try await harness.load(.canvas, url: url)
+            let value = try await harness.webView.callAsyncJavaScript(
+                """
+                const audio = new OfflineAudioContext(1, 44100, 44100);
+                const source = audio.createOscillator();
+                source.type = "triangle";
+                source.frequency.value = 10000;
+                const limit = audio.createDynamicsCompressor();
+                source.connect(limit);
+                limit.connect(audio.destination);
+                source.start();
+                const output = await audio.startRendering();
+                const samples = output.getChannelData(0).slice(3500, 8000);
+                const art = document.createElement("canvas");
+                art.getContext("2d").fillText("Field notes", 15, 20);
+                return [samples.join(","), art.toDataURL()];
+                """, arguments: [:], in: nil, contentWorld: .defaultClient)
+            let readings = try #require(value as? [String])
+            try #require(readings.count == 2 && readings.allSatisfy { !$0.isEmpty })
+            return readings
+        }
+        @MainActor func fresh() throws -> WebViewHarness {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            try #require(DocumentProtection().apply(to: configuration.defaultWebpagePreferences).isApplied)
+            return WebViewHarness(configuration: configuration)
+        }
+        let session = try fresh()
+        let a = try await sample(first, in: session)
+        let b = try await sample(second, in: session)
+        let c = try await sample(first, in: fresh())
+        for i in a.indices {
+            #expect(a[i] != b[i])
+            #expect(a[i] != c[i])
+        }
+    }
+
     @Test @MainActor func `Two saved pages on different origins get different canvas fingerprints when protected`()
         async throws
     {

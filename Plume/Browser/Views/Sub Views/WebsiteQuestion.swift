@@ -6,11 +6,13 @@ struct WebsiteQuestion: View {
     let item: PageQuestion
     /// The receiver of the answer.
     let panels: PagePanels
+    @Environment(\.plumeTheme) private var theme
+    @FocusState private var refusing: Bool
     @State private var response = ""
 
     var body: some View {
-        QuestionCard(inset: Theme.indent) {
-            VStack(alignment: .leading, spacing: Theme.space) {
+        QuestionCard(width: item.kind == .leave ? Theme.question : Theme.message) {
+            VStack(alignment: .leading, spacing: Theme.inset) {
                 if item.kind == .leave {
                     QuestionHeading(
                         title: "Leave this page?", symbol: "square.and.pencil", site: item.site, compact: true)
@@ -19,13 +21,26 @@ struct WebsiteQuestion: View {
                         title: "Website message", symbol: "text.bubble.fill", site: item.site, compact: true)
                 }
                 if item.kind == .leave {
-                    Text("This page has a form or editor. Any unsent changes may be lost.")
+                    Text("Leaving may discard changes you haven’t sent.")
                 } else {
-                    Text(verbatim: item.message)
-                        .lineLimit(4)
-                        .padding(Theme.inset)
+                    let message = Text(verbatim: item.message)
+                        .font(Theme.body.weight(.medium))
+                        .foregroundStyle(theme.ink)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: Theme.inset))
+                        .padding(Theme.gap)
+                    ViewThatFits(in: .vertical) {
+                        message
+                        ScrollView { message.accessibilityHidden(true) }
+                            .scrollIndicators(.visible)
+                            .frame(height: Theme.messageHeight)
+                            .accessibilityLabel(Text(verbatim: item.message))
+                            .accessibilityIdentifier("messageScroll")
+                    }
+                    .frame(maxHeight: Theme.messageHeight)
+                    .clipped()
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                 }
                 if case .prompt(let suggested) = item.kind {
                     TextField("Reply to website", text: $response)
@@ -35,20 +50,23 @@ struct WebsiteQuestion: View {
                     if item.kind == .leave {
                         Button("Stay") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
+                            .focused($refusing)
                         Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
                             .keyboardShortcut("l", modifiers: [.command, .shift])
                     } else {
                         if item.kind != .alert {
                             Button("Cancel") { panels.finish(item, value: nil) }
                                 .keyboardShortcut(.cancelAction)
+                                .focused($refusing)
                         }
                         Button("OK") { panels.finish(item, value: response) }
                             .keyboardShortcut("o", modifiers: [.command, .shift])
                     }
                 }
             }
+            .defaultFocus($refusing, item.kind != .alert)
             .buttonStyle(.glass)
-            .controlSize(.large)
+            .controlSize(.regular)
         }
     }
 }

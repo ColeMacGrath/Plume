@@ -22,16 +22,49 @@ struct Theme {
     static let iconRadius: CGFloat = 5
     /// Width of the hidden sidebar's reveal area.
     static let edge: CGFloat = 18
+    /// Tracking for the large space heading.
+    static let nameTracking: CGFloat = -3
+    /// Space between the date and the search field.
+    static let searchGap: CGFloat = 38
+    /// Reserved height for the caption and the shelf.
+    static let shelfArea: CGFloat = 198
+    /// Height of the shelf glass.
+    static let plate: CGFloat = 76
+    /// The rounded type used on a pin without a site image.
+    static let pinLetter = Font.system(size: 25, weight: .semibold, design: .rounded)
+    /// Tile colors for the eight offline examples, also used for site initials.
+    static let shelfTiles: [Color] = [
+        Color(.sRGB, red: 0.18, green: 0.43, blue: 0.78),
+        Color(.sRGB, red: 0.80, green: 0.28, blue: 0.23),
+        Color(.sRGB, red: 0.71, green: 0.18, blue: 0.41),
+        Color(.sRGB, red: 0.10, green: 0.49, blue: 0.45),
+        Color(.sRGB, red: 0.51, green: 0.31, blue: 0.20),
+        Color(.sRGB, red: 0.19, green: 0.39, blue: 0.50),
+        Color(.sRGB, red: 0.35, green: 0.33, blue: 0.31),
+        Color(.sRGB, red: 0.60, green: 0.40, blue: 0.12),
+    ]
     /// Width of the start page column.
     static let column: CGFloat = 748
     /// Height of the start page search field.
     static let search: CGFloat = 56
     /// Width of a command palette.
     static let commandWidth: CGFloat = 640
+    /// Height of one result in the command bar.
+    static let commandRow: CGFloat = 44
+    /// Width reserved for the real site in a result.
+    static let commandHost: CGFloat = 182
+    /// Maximum space for the field, six matches and the suggestion setting.
+    static let commandHeight: CGFloat = 420
     /// Top inset for a command palette.
     static let commandInset: CGFloat = 168
     /// Width of a native question.
-    static let question: CGFloat = 460
+    static let question: CGFloat = 352
+    /// Maximum width of a message with a reply or a long explanation.
+    static let message: CGFloat = 400
+    /// Maximum height of untrusted message text before it scrolls independently.
+    static let messageHeight: CGFloat = 104
+    /// Compact heading for a question beside its verified origin.
+    static let questionTitle = Font.system(size: 15, weight: .semibold)
     /// Radius of a native question or command palette.
     static let cardRadius: CGFloat = 22
     /// Maximum height of the compact tab picker.
@@ -42,22 +75,28 @@ struct Theme {
     static let recoverySymbol = Font.largeTitle
     /// Width for detailed site settings.
     static let settings: CGFloat = 600
+    /// A stable content area for all six Mac settings panes, below the native toolbar.
+    static let settingsPane = CGSize(width: 704, height: 500)
     /// Height reserved for remembered permissions.
     static let decisions: CGFloat = 88
-    /// Preferred line length of a recovery detail or website identity.
+    /// Maximum width for a built-in browser recovery page before horizontal padding.
+    static let recoveryWidth: CGFloat = 520
+    /// Preferred line length for a compact website identity.
     static let line: CGFloat = 340
     /// Width of a compact application alert.
     static let alert: CGFloat = 360
-    /// Width range for the location inspector.
-    static let inspector: ClosedRange<CGFloat> = 400...640
-    /// Ideal size of the location inspector.
-    static let inspectorSize = CGSize(width: 440, height: 330)
     /// Minimum height of a recovery message.
-    static let recovery: CGFloat = 280
+    static let recovery: CGFloat = 360
+    /// Size of a sidebar preview image above the hovered page.
+    static let tabPreview = CGSize(width: 260, height: 156)
+    /// The browser illustration’s native artboard.
+    static let coast = CGSize(width: 256, height: 138)
+    /// A warm disk behind the folded wing.
+    static let sun = Color(.sRGB, red: 1, green: 0.68, blue: 0.35)
     /// Size of a recovery symbol plate.
     static let emblem: CGFloat = 68
     /// Side of a question's symbol plate.
-    static let badge: CGFloat = 44
+    static let badge: CGFloat = 32
     /// Radius of the full-screen notice.
     static let noticeRadius: CGFloat = 26
     /// Thickness of the line separating pinned and ordinary tabs.
@@ -105,11 +144,19 @@ struct Theme {
     /// The name on the start page.
     static let name = Font.system(size: 62, weight: .bold)
     /// The date on the start page.
-    static let date = Font.system(size: 16, weight: .medium)
+    static let date = Font.system(size: dateSize, weight: .medium)
+    /// Point size shared by the date and the native search field.
+    static let dateSize: CGFloat = 16
+    /// Time in seconds to catch up to the latest reported page progress.
+    static let loadStep = 0.12
     /// Duration of a tab or download list fade in seconds.
     static let fade = 0.16
     /// Duration of the question highlight and backdrop fade in seconds.
     static let questionFade = 0.10
+    /// Time for a shielded question to open before the controls accept input.
+    static let questionOpen = 0.17
+    /// Time for the empty glass to return inside the dismissal shield.
+    static let questionClose = 0.12
     /// Duration of the sidebar slide for pointer, button and keyboard changes in seconds.
     static let slide = 0.30
     /// Duration of the shelf expansion in seconds.
@@ -146,14 +193,10 @@ struct Theme {
             ? Color(.sRGB, red: 48 / 255, green: 60 / 255, blue: 69 / 255)
             : Color(.sRGB, red: 226 / 255, green: 233 / 255, blue: 235 / 255)
     }
-    /// The color over the sidebar material.
+    /// The tint shared by the fixed sidebar and start page.
     var tint: Color { surface.opacity(dark ? 0.66 : 0.64) }
     /// A stronger tint for an overlay sidebar.
     var floating: Color { surface.opacity(0.82) }
-    /// The readable tint selected for the start page.
-    var desktop: Color {
-        dark ? Color(.sRGB, red: 6 / 255, green: 18 / 255, blue: 24 / 255, opacity: 0.58) : Color.white.opacity(0.53)
-    }
     /// The backing of the selected row.
     var selected: Color { ink.opacity(dark ? 0.15 : 0.10) }
     /// A line between groups or around a floating surface.

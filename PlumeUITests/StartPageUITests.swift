@@ -1,0 +1,140 @@
+import AppKit
+import Testing
+import XCUIAutomation
+import XCTest
+
+/// Opens only offline sites from a native start page.
+@MainActor struct StartPageUITests {
+    @Test(arguments: Appearance.allCases)
+    func `Open a pin by click and by arrow keys with the sidebar hidden`(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments.append("-uitest-start")
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let search = app.textFields["startSearch"]
+        let maps = app.buttons["shelf-4"]
+        try #require(maps.waitForExistence(timeout: 8))
+        #expect(!app.webViews.firstMatch.exists)
+        #expect(maps.label == "Maps")
+        #expect(maps.value as? String == "Closed")
+        #expect(app.buttons["shelf-1"].value as? String == "Open")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        maps.hover()
+        // Capture the settled glass and label after the entry animation.
+        try await Task.sleep(for: .milliseconds(250))
+        Attachment.record(window.screenshot().image, named: "Start, \(appearance)")
+        // The placeholder fills the leading edge. The empty midpoint shows the actual field fill.
+        #expect(appearance.matches(search.screenshot()))
+        maps.click()
+        let site = app.staticTexts.matching(NSPredicate(format: "value == %@", "maps.example")).firstMatch
+        try #require(site.waitForExistence(timeout: 5))
+        app.typeKey("t", modifierFlags: .command)
+        try #require(app.textFields["commandSearch"].waitForExistence(timeout: 5))
+        app.typeKey(.return, modifierFlags: [])
+        try #require(search.waitForExistence(timeout: 5))
+        #expect(maps.value as? String == "Open")
+        app.typeKey("s", modifierFlags: .command)
+        try #require(app.buttons["New tab"].waitForNonExistence(timeout: 5))
+        app.typeKey("l", modifierFlags: .command)
+        search.hover()
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(.rightArrow, modifierFlags: [])
+        try await Task.sleep(for: .milliseconds(200))
+        Attachment.record(window.screenshot().image, named: "Start hidden, \(appearance)")
+        app.typeKey(.return, modifierFlags: [])
+        // Selection must finish while the sidebar is hidden. Reveal it only to read the persistent address.
+        try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+        try #require(app.buttons["New tab"].waitForNonExistence(timeout: 3))
+        app.typeKey("s", modifierFlags: .command)
+        let next = app.staticTexts.matching(NSPredicate(format: "value == %@", "calendar.example")).firstMatch
+        try #require(next.waitForExistence(timeout: 3))
+    }
+
+    @Test(arguments: [false, true])
+    func `Return from a pin with and without movement`(still: Bool) throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments.append("-uitest-start")
+        if still { app.launchArguments.append("-uitest-still") }
+        app.launch()
+        defer { app.terminate() }
+        let maps = app.buttons["shelf-4"]
+        try #require(maps.waitForExistence(timeout: 8))
+        maps.click()
+        let back = app.buttons["Back"].firstMatch
+        try #require(back.waitForExistence(timeout: 5))
+        try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))
+        try #require(back.isEnabled)
+        back.click()
+        try #require(app.textFields["startSearch"].waitForExistence(timeout: 5))
+        #expect(maps.value as? String == "Open")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test func `Empty shelf and local rejection of unsafe input`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launch()
+        defer { app.terminate() }
+        let search = app.textFields["startSearch"]
+        try #require(search.waitForExistence(timeout: 8))
+        #expect(!app.buttons["shelf-1"].exists)
+        search.click()
+        search.typeText("file///test")
+        try #require(search.value as? String == "file///test")
+        search.typeKey(.return, modifierFlags: [])
+        #expect(app.staticTexts["Check the address and try again."].waitForExistence(timeout: 4))
+        #expect(!app.webViews.firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start empty")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test func `Search and shelf remain accessible across changes of focus and sidebar visibility`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-hidden", "-uitest-start"]
+        app.launch()
+        defer { app.terminate() }
+        let search = app.textFields["startSearch"]
+        try #require(search.waitForExistence(timeout: 8))
+        try #require(search.isEnabled && search.isHittable)
+        #expect(search.label == "Search Google or enter an address")
+        app.typeText("shore")
+        try #require(search.value as? String == "shore")
+        app.typeKey(.escape, modifierFlags: [])
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.downArrow, modifierFlags: [])
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("s", modifierFlags: .command)
+        try #require(app.buttons["New tab"].waitForExistence(timeout: 4))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test func `Reach the last pin and submit a search`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-start", "-uitest-more-pins"]
+        app.launch()
+        defer { app.terminate() }
+        let next = app.buttons["Next pins"]
+        try #require(next.waitForExistence(timeout: 8))
+        for _ in 0..<5 where next.isEnabled { next.click() }
+        #expect(app.buttons["shelf-17"].exists)
+        app.buttons["Previous pins"].click()
+        #expect(!app.buttons["shelf-17"].exists)
+        let search = app.textFields["startSearch"]
+        search.click()
+        search.typeText("tide pools")
+        search.typeKey(.return, modifierFlags: [])
+        let site = app.staticTexts.matching(NSPredicate(format: "value == %@", "www.google.com")).firstMatch
+        #expect(site.waitForExistence(timeout: 4))
+    }
+}
+
+/// Measures a fresh start page using the system launch metric.
+// XCTest constructs cases outside the main actor. Only the launch itself requires the main actor.
+nonisolated final class StartPageLaunchTests: XCTestCase {
+    /// Records time to display the first frame and finish launch work.
+    @MainActor func testLaunch() {
+        measure(metrics: [XCTApplicationLaunchMetric()]) {
+            XCUIApplication.freshPlume(article: false).launch()
+        }
+    }
+}

@@ -1,9 +1,443 @@
+import AppKit
+import CoreGraphics
 import Foundation
 import Testing
 @testable import Plume
 
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
+    @Test(arguments: [false, true])
+    func `Temporary card requests reject private, edited and replaced documents`(privateWindow: Bool) async throws {
+        let store = privateWindow ? nil : FakeTabStore()
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let page = try #require(tabs.current)
+        let site = try #require(AddressInput.destination("birds.example"))
+        page.navigation.location = .web(site, secure: true)
+        page.navigation.runningScripts = true
+        let tab = try #require(tabs.selected)
+        var requests = 0
+        page.navigation.tabPicture = {
+            requests += 1
+            return NSImage(size: NSSize(width: 32, height: 24))
+        }
+        let id = page.navigation.searchIdentity
+        let result = await tabs.picture(tab, token: id)
+        #expect((result == nil) == privateWindow)
+        #expect(requests == (privateWindow ? 0 : 1))
+        page.draft = "edited"
+        #expect(tabs.pictureToken(tab) == nil)
+        page.draft = ""
+        page.navigation.camera = true
+        #expect(tabs.pictureToken(tab) == nil)
+        page.navigation.camera = false
+        page.navigation.microphone = true
+        #expect(tabs.pictureToken(tab) == nil)
+        page.navigation.microphone = false
+        page.navigation.previewOnly = true
+        #expect(tabs.pictureToken(tab) == nil)
+        page.navigation.previewOnly = false
+        page.navigation.finishAuthentication = { _ in false }
+        #expect(tabs.pictureToken(tab) == nil)
+        page.navigation.finishAuthentication = nil
+        page.navigation.tabPicture = { [weak page] in
+            page?.navigation.replacedDocument()
+            return NSImage(size: NSSize(width: 32, height: 24))
+        }
+        #expect(await tabs.picture(tab, token: id) == nil)
+        page.navigation.location = .web(site, secure: false)
+        #expect(tabs.pictureToken(tab) == nil)
+    }
+
+    @Test func `Numbers count open pins and sleeping tabs but skip closed pins even beyond nine`() async throws {
+        let store = FakeTabStore()
+        let window = UUID()
+        let pin = Tab(pinned: true, state: .closed)
+        let openPin = Tab(pinned: true, state: .asleep)
+        let others = (1...11).map { _ in Tab(state: .asleep) }
+        let open = [openPin] + others
+        try await store.save(TabSession(tabs: [pin] + open, selection: openPin.id), for: window)
+        let model = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        defer { model.shutdown() }
+        await model.restore(window)
+        for number in 1...8 {
+            model.selectOpenTab(number)
+            #expect(model.session.selection == open[number - 1].id)
+        }
+        model.selectOpenTab(9)
+        #expect(model.session.selection == open.last?.id)
+        for invalid in [0, 10, -1] {
+            model.selectOpenTab(invalid)
+            #expect(model.session.selection == open.last?.id)
+        }
+        #expect(model.session.tabs.first?.state == .closed)
+    }
+
+    @Test func `Close uses sleeping tabs but skips closed pins and leaves the last tab to the window`() async throws {
+        let store = FakeTabStore()
+        let window = UUID()
+        let pin = Tab(pinned: true, state: .closed)
+        let other = Tab(state: .asleep)
+        let chosen = Tab()
+        try await store.save(TabSession(tabs: [pin, other, chosen], selection: chosen.id), for: window)
+        let model = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        defer { model.shutdown() }
+        await model.restore(window)
+        model.selectOpenTab(3)
+        #expect(model.session.selection == chosen.id)
+        #expect(model.closeIfAnotherTabRemains())
+        #expect(model.session.selection == other.id)
+        #expect(!model.closeIfAnotherTabRemains())
+        #expect(model.session.selection == other.id)
+        #expect(model.session.tabs.first?.state == .closed)
+    }
+
+    @Test func `Archiving requires an old sleeping destination and a successful copy`() async throws {
+        let site = try #require(AddressInput.destination("shore.example"))
+        var tab = Tab(address: site, state: .asleep, inactiveSince: .distantPast)
+        #expect(tab.archivable(days: 7, now: .now))
+        #expect(!tab.archivable(days: 0, now: .now))
+        tab.keepAwake = true
+        #expect(!tab.archivable(days: 7, now: .now))
+        tab.keepAwake = false
+        tab.pinned = true
+        #expect(!tab.archivable(days: 7, now: .now))
+        tab.pinned = false
+        tab.state = .open
+        #expect(!tab.archivable(days: 7, now: .now))
+        tab.state = .asleep
+        let withQuery = try #require(AddressInput.destination("shore.example/?token=secret"))
+        tab.address = withQuery
+        #expect(!tab.archivable(days: 7, now: .now))
+
+        let store = FakeTabStore()
+        let window = UUID()
+        let active = Tab()
+        let old = Tab(address: site, state: .asleep, inactiveSince: .distantPast)
+        try await store.save(TabSession(tabs: [active, old], selection: active.id), for: window)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(window)
+        await tabs.tidy(days: 30) { _ in throw SavedTabs.Failure.invalid }
+        #expect(tabs.archiveFailed && tabs.session.tabs.count == 2)
+        await tabs.tidy(days: 30) { rows in #expect(rows == [old]) }
+        #expect(tabs.session.tabs.map(\.id) == [active.id])
+        let restored = try #require(tabs.restoreArchived(site))
+        #expect(tabs.selected?.id == restored && tabs.selected?.address == site)
+        let secret = TabsModel(store: nil) { _ in FakeTabPage() }
+        await secret.restore(UUID())
+        #expect(secret.restoreArchived(site) == nil)
+        secret.shutdown()
+    }
+
+    @Test func `Recent cycling waits for release and respects cancellation and closed tabs`() async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let first = try #require(tabs.session.selection)
+        tabs.add()
+        let second = try #require(tabs.session.selection)
+        tabs.add()
+        let third = try #require(tabs.session.selection)
+        let cycle = RecentCycle()
+        cycle.step(tabs, backward: false)
+        #expect(cycle.items.map(\.id) == [third, second, first])
+        #expect(tabs.session.selection == third)
+        cycle.cancel()
+        cycle.step(tabs, backward: true)
+        cycle.finish(tabs)
+        #expect(tabs.session.selection == first)
+        cycle.step(tabs, backward: false)
+        cycle.finish(tabs)
+        #expect(tabs.session.selection == third)
+        tabs.closeSelected()
+        #expect(!tabs.recentTabs.contains { $0.id == third })
+    }
+
+    @Test func `Search rejects replaced documents and cancelled work`() async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let page = try #require(tabs.current?.navigation)
+        page.containsText = { $0 == "sea star" }
+        #expect(await tabs.containing("sea star").count == 1)
+        #expect(await tabs.containing("other").isEmpty)
+        page.containsText = { [weak page] _ in
+            page?.replacedDocument()
+            return true
+        }
+        #expect(await tabs.containing("sea star").isEmpty)
+        page.containsText = { _ in true }
+        let search = Task { await tabs.containing("sea star") }
+        search.cancel()
+        #expect(await search.value.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func `A hover never wakes tabs or discloses a private destination`(privateWindow: Bool) async throws {
+        let store = privateWindow ? nil : FakeTabStore()
+        var created = 0
+        let model = TabsModel(store: store) { _ in
+            created += 1
+            return FakeTabPage()
+        }
+        await model.restore(UUID())
+        defer { model.shutdown() }
+        let id = try #require(model.session.selection)
+        let address = try #require(AddressInput.destination("shore.example"))
+        model.current?.navigation.location = .web(address, secure: true)
+        #expect(model.hoverTab(id) == nil)
+        model.add()
+        try #require(await model.sleep(id))
+        let before = created
+        #expect(model.hoverTab(id)?.address == (privateWindow ? nil : address))
+        #expect(model.hoverTab(UUID()) == nil)
+        #expect(created == before)
+        #expect(model.session.tabs.first?.state == .asleep)
+        model.split(with: id)
+        #expect(model.hoverTab(id) == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func `Clicks leave unfinished groups alone and pin groups remain independent`(left: Bool) async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let pinned = try #require(tabs.session.selection)
+        let address = try #require(AddressInput.destination("maps.example"))
+        tabs.current?.navigation.location = .web(address, secure: true)
+        tabs.togglePin(pinned)
+        tabs.add()
+        let other = try #require(tabs.session.selection)
+        tabs.add()
+        let source = try #require(tabs.selected)
+        let original = tabs.current
+        tabs.close(pinned)
+        let order = tabs.session.tabs.map(\.id)
+        let point = CGPoint(x: left ? 300 : 700, y: 150)
+        tabs.splitTarget = CGRect(x: 240, y: 0, width: 700, height: 500)
+        tabs.guideSplit(source, at: point)
+        try #require(tabs.finishSplit(source.id, at: point))
+        #expect(tabs.reservedLeft == left)
+        #expect(tabs.current === original)
+        #expect(tabs.companion == nil)
+        tabs.select(other)
+        #expect(tabs.session.selection == other)
+        #expect(!tabs.grouped)
+        #expect(tabs.leftSide(of: source.id) == left)
+        #expect(tabs.groups[source.id]?.partner == nil)
+        tabs.select(source.id)
+        try #require(tabs.join(other, to: source.id))
+        #expect(tabs.session.selection == other)
+        #expect(tabs.companion === original)
+        #expect(tabs.leftSide(of: source.id) == left)
+        tabs.swapSides()
+        #expect(tabs.leftSide(of: source.id) == !left)
+        #expect(tabs.session.selection == other)
+        let displaced = try #require(tabs.current)
+        let firstGroup = try #require(tabs.pair)
+        #expect(!tabs.join(pinned, to: source.id))
+        #expect(!tabs.join(source.id, to: pinned))
+        #expect(!tabs.join(UUID(), to: source.id))
+        tabs.select(pinned)
+        #expect(tabs.companion == nil)
+        #expect(tabs.leftSide(of: pinned) == nil)
+        #expect(tabs.session.selection == pinned)
+        #expect(tabs.selected?.pinned == true)
+        #expect(!displaced.navigation.paired)
+        #expect(displaced.navigation.passive)
+        #expect(tabs.session.tabs.map(\.id) == order)
+        tabs.beginSplit()
+        #expect(tabs.groups.count == 3)
+        tabs.add()
+        let fourth = try #require(tabs.session.selection)
+        try #require(tabs.join(fourth, to: pinned))
+        #expect(tabs.blocks.count == 2)
+        #expect(tabs.groups.count == 4)
+        #expect(tabs.leftSide(of: pinned) == true)
+        tabs.select(other)
+        #expect(tabs.pair == firstGroup)
+        #expect(tabs.current === displaced)
+        #expect(tabs.companion === original)
+        tabs.swapSides(of: fourth)
+        #expect(tabs.leftSide(of: pinned) == false)
+        #expect(tabs.pair == firstGroup)
+        tabs.selectOpenTab(1)
+        #expect(tabs.session.selection == fourth)
+        tabs.selectOpenTab(2)
+        #expect(tabs.session.selection == pinned)
+        tabs.selectOpenTab(9)
+        #expect(tabs.session.selection == firstGroup.second)
+        tabs.select(fourth)
+        tabs.advance(by: 1)
+        #expect(tabs.session.selection == pinned)
+        tabs.advance(by: 1)
+        #expect(tabs.session.selection == firstGroup.first)
+        tabs.ungroup(pinned)
+        #expect(tabs.pair == firstGroup)
+        tabs.close(fourth)
+        tabs.separate()
+        #expect(!tabs.grouped)
+        #expect(tabs.groups.isEmpty)
+        tabs.select(pinned)
+        #expect(tabs.session.selection == pinned)
+        #expect(tabs.session.tabs.map(\.id) == order)
+    }
+
+    @Test func `A split proposal changes sides without opening a page and cancels outside its window`() async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let source = try #require(tabs.selected)
+        tabs.add()
+        let base = try #require(tabs.session.selection)
+        tabs.splitTarget = CGRect(x: 250, y: 50, width: 800, height: 600)
+        let left = CGPoint(x: 420, y: 400)
+        let right = CGPoint(x: 930, y: 200)
+        tabs.guideSplit(source, at: left)
+        #expect(tabs.landing?.leading == true)
+        #expect(tabs.landing?.point == CGPoint(x: 170, y: 350))
+        let entry = tabs.landing
+        tabs.guideSplit(source, at: CGPoint(x: 450, y: 300))
+        #expect(tabs.landing == entry)
+        tabs.guideSplit(source, at: right)
+        #expect(tabs.landing?.leading == false)
+        #expect(tabs.session.selection == base)
+        #expect(tabs.pair == nil)
+        #expect(!tabs.finishSplit(source.id, at: .zero))
+        #expect(tabs.landing == nil)
+        tabs.guideSplit(source, at: right)
+        tabs.guideSplit(source, at: nil)
+        #expect(!tabs.finishSplit(source.id, at: right))
+        tabs.guideSplit(source, at: left)
+        #expect(tabs.finishSplit(source.id, at: left))
+        #expect(tabs.pair == nil)
+        #expect(tabs.reservedLeft == true)
+        #expect(tabs.session.selection == source.id)
+        #expect(tabs.landing == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func `A second drop follows the divider even over the occupied pane`(left: Bool) async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let source = try #require(tabs.selected)
+        tabs.add()
+        let first = try #require(tabs.session.selection)
+        tabs.beginSplit()
+        tabs.splitTarget = CGRect(x: 250, y: 0, width: 800, height: 600)
+        tabs.splitDivider = 725
+        let near = CGPoint(x: 700, y: 100)
+        let far = CGPoint(x: 760, y: 100)
+        tabs.guideSplit(source, at: near)
+        #expect(tabs.landing?.leading == true)
+        tabs.guideSplit(source, at: far)
+        #expect(tabs.landing?.leading == false)
+        #expect(tabs.leftSide(of: first) == true)
+        #expect(!tabs.finishSplit(source.id, at: .zero))
+        #expect(tabs.reservedLeft == true)
+        tabs.guideSplit(source, at: near)
+        try #require(tabs.finishSplit(source.id, at: left ? near : far))
+        #expect(tabs.leftSide(of: first) == !left)
+        #expect(tabs.leftSide(of: source.id) == left)
+        #expect(tabs.session.selection == source.id)
+        #expect(tabs.companion?.navigation.passive == true)
+        tabs.add()
+        let standalone = tabs.session.selection
+        #expect(await tabs.sleep(first))
+        #expect(await tabs.sleep(source.id))
+        #expect(tabs.session.selection == standalone)
+        tabs.select(first)
+        #expect(tabs.current?.navigation.passive == false)
+        #expect(tabs.companion?.navigation.passive == true)
+        #expect(tabs.companion?.navigation.paired == true)
+        #expect(tabs.leftSide(of: first) == !left)
+    }
+
+    @Test func `Split identity moves with selection and neither visible tab sleeps`() async throws {
+        let tabs = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let first = try #require(tabs.session.selection)
+        let shore = try #require(AddressInput.destination("tidewater.example"))
+        let other = try #require(AddressInput.destination("stars.example"))
+        tabs.current?.navigation.location = .web(shore, secure: true)
+        tabs.add()
+        let second = try #require(tabs.session.selection)
+        tabs.current?.navigation.location = .web(other, secure: true)
+        tabs.split(with: UUID())
+        #expect(tabs.pair == nil)
+        tabs.split(with: first)
+        #expect(tabs.groups[second]?.anchor == second)
+        #expect(tabs.session.selection == first)
+        #expect(tabs.current?.navigation.secureSite == "tidewater.example")
+        #expect(tabs.companion?.navigation.secureSite == "stars.example")
+        let peer = try #require(tabs.companion?.navigation)
+        peer.canAnswer = { true }
+        #expect(!peer.canAnswerDevice)
+        #expect(peer.fullScreenSite(at: other.url) == nil)
+        #expect(await tabs.sleep(second) == false)
+        tabs.select(second)
+        #expect(tabs.current?.navigation === peer)
+        #expect(tabs.current?.navigation.secureSite == "stars.example")
+        #expect(tabs.companion?.navigation.passive == true)
+        #expect(await tabs.sleep(first) == false)
+        tabs.closeSelected()
+        #expect(tabs.pair == nil && tabs.session.selection == first)
+        #expect(tabs.current?.navigation.passive == false)
+    }
+
+    @Test func `Only an ordinary window can undo and redo a closed tab`() async throws {
+        let model = TabsModel(store: FakeTabStore()) { _ in FakeTabPage() }
+        defer { model.shutdown() }
+        await model.restore(UUID())
+        model.add()
+        let id = try #require(model.session.selection)
+        model.current?.draft = "unsent"
+        model.closeSelected()
+        #expect(model.canReopen)
+        model.undoClose()
+        #expect(model.session.selection == id)
+        #expect(model.current?.draft == "")
+        #expect(model.canReclose)
+        model.redoClose()
+        #expect(!model.session.tabs.contains { $0.id == id })
+        model.undoClose()
+        model.current?.draft = "do not close"
+        model.redoClose()
+        #expect(model.session.selection == id)
+        let temporary = TabsModel(store: nil) { _ in FakeTabPage() }
+        defer { temporary.shutdown() }
+        await temporary.restore(UUID())
+        temporary.closeSelected()
+        #expect(!temporary.canReopen)
+    }
+
+    @Test func `A native start makes no page or timer and saves only a committed visit`() async throws {
+        var loads: [PageRestoration] = []
+        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+            loads.append(request)
+            return FakeTabPage()
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        tabs.add()
+        #expect(tabs.current == nil)
+        #expect(tabs.scheduledChecks == 0)
+        #expect(loads.isEmpty)
+        let address = try #require(AddressInput.destination("birds.example"))
+        #expect(tabs.visitFromStart(address))
+        #expect(!tabs.visitFromStart(address))
+        #expect(loads.count == 1)
+        #expect(loads.first?.address == address)
+        #expect(tabs.selected?.address == nil)
+        #expect(tabs.current?.navigation.recordInitialVisit == true)
+        tabs.current?.navigation.location = .web(address, secure: true)
+        #expect(tabs.selected?.address == address)
+    }
+
     @Test func `Only the foreground page can open a child and nesting stays one level deep`() async throws {
         let model = TabsModel(store: nil) { _ in FakeTabPage() }
         defer { model.shutdown() }
@@ -454,7 +888,14 @@ import Testing
         let unsafeTab = Tab(address: plain)
         let invalid = TabSession(tabs: [unsafeTab], selection: unsafeTab.id)
         let bytes = try JSONEncoder().encode(SavedTabs(invalid))
-        #expect(throws: SavedTabs.Failure.invalid) { try SavedTabs.restore(bytes) }
+        let sanitized = try SavedTabs.restore(bytes)
+        #expect(sanitized.tabs.count == 1)
+        #expect(sanitized.tabs.first?.address == nil)
+        let injected = """
+            {"entries":[{"id":"\(tab.id)","address":"\(url.absoluteString)","pinned":false,
+            "keepAwake":false,"closed":false}],"selection":"\(tab.id)"}
+            """
+        #expect(throws: SavedTabs.Failure.invalid) { try SavedTabs.restore(Data(injected.utf8)) }
         #expect(throws: SavedTabs.Failure.invalid) { try SavedTabs.restore(Data(count: 16 * 1024 * 1024 + 1)) }
     }
 

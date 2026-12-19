@@ -4,16 +4,23 @@ import SwiftUI
 struct TabsView<Transfers: View>: View {
     /// The tabs belonging to this window.
     let model: TabsModel
+    /// Whether to label the sidebar as temporary.
+    var privateWindow = false
+    /// The current ordinary space shown in the sidebar.
+    var spaceName = String(localized: "Personal")
+    /// The ordinary window's space chooser.
+    var manageSpaces: (() -> Void)?
     /// Tells the window when keyboard selection needs the sidebar.
     var onBrowse: (Bool) -> Void = { _ in }
     /// Whether the keyboard opened this list for selection.
     var browseOnAppearance = false
+    /// Identifies a fresh menu request while the list is already visible.
+    var browseRequest = 0
+    /// Presents the new-tab command bar in a normal browsing window.
+    var newTab: (() -> Void)?
     /// The download summary provided by the app for this space.
     @ViewBuilder let transfers: () -> Transfers
     @FocusState private var browsing: Bool
-    @FocusState private var summaryFocused: Bool
-    @State private var showingDownloads = false
-    @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.plumeTheme) private var theme
 
     var body: some View {
@@ -23,40 +30,29 @@ struct TabsView<Transfers: View>: View {
                     browsing.toggle()
                 } label: {
                     HStack(spacing: Theme.gap) {
-                        Text("Personal").font(Theme.heading)
-                        Image(systemName: "chevron.right").foregroundStyle(theme.muted)
+                        if privateWindow {
+                            Image(systemName: "theatermasks.fill")
+                                .font(Theme.body)
+                                .accessibilityHidden(true)
+                        }
+                        Text(verbatim: privateWindow ? String(localized: "Private") : spaceName)
+                            .font(privateWindow ? Theme.title.bold() : Theme.heading)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.78)
+                            .truncationMode(.tail)
+                        if manageSpaces == nil { Image(systemName: "chevron.right").foregroundStyle(theme.muted) }
                     }
                 }
-                .keyboardShortcut("9")
                 .help("Focus tabs")
-                Spacer()
-                if let selected = model.selected {
-                    Button {
-                        model.togglePin()
-                    } label: {
-                        if selected.pinned {
-                            Label("Unpin tab", systemImage: "pin.slash")
-                        } else {
-                            Label("Pin tab", systemImage: "pin")
-                        }
-                    }
-                    .help(selected.pinned ? Text("Unpin tab") : Text("Pin tab"))
-                    .labelStyle(.iconOnly)
-                    .keyboardShortcut("p", modifiers: [.option, .command])
+                if let manageSpaces {
+                    Button("Manage spaces", systemImage: "chevron.down", action: manageSpaces)
+                        .labelStyle(.iconOnly).foregroundStyle(theme.muted).help("Manage spaces")
+                }
+                Spacer(minLength: 0)
+                if model.selected != nil {
                     Button("Close tab", systemImage: "xmark") { model.closeSelected() }
                         .labelStyle(.iconOnly)
-                        .keyboardShortcut("k", modifiers: [.option, .command])
                         .help("Close tab")
-                    Button {
-                        model.toggleAwake()
-                    } label: {
-                        if selected.keepAwake {
-                            Label("Allow sleep", systemImage: "sun.max.fill")
-                        } else {
-                            Label("Keep awake", systemImage: "moon")
-                        }
-                    }.labelStyle(.iconOnly)
-                        .help(selected.keepAwake ? Text("Allow sleep") : Text("Keep awake"))
                 }
             }
             .padding(.horizontal, Theme.gap)
@@ -64,6 +60,7 @@ struct TabsView<Transfers: View>: View {
             TabList(model: model)
                 .focusable()
                 .focused($browsing)
+                .onChange(of: browseRequest) { browsing = true }
                 .task {
                     guard browseOnAppearance else { return }
                     await Task.yield()
@@ -77,46 +74,24 @@ struct TabsView<Transfers: View>: View {
                 .onExitCommand { browsing = false }
             if model.selected == nil && model.ready {
                 Button("Reopen pinned tab") { model.reopenPin() }
-                    .keyboardShortcut("t", modifiers: [.shift, .command])
             }
             if model.storageFailed {
                 Text("Tabs couldn’t be restored or saved. This window may lose changes when you quit.")
             }
-            if showingDownloads {
-                transfers()
-                    .focusable()
-                    .focused($summaryFocused)
-                    .onAppear { summaryFocused = true }
-                    .onExitCommand { showingDownloads = false }
-                    .transition(.opacity)
-            }
             HStack(spacing: Theme.indent) {
                 Button {
-                    model.add()
+                    if let newTab { newTab() } else { model.add() }
                 } label: {
-                    HStack(spacing: Theme.gap) {
-                        Label("New tab", systemImage: "plus")
-                        Spacer(minLength: 0)
-                        Text(verbatim: "⌘T").foregroundStyle(theme.muted).accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
+                    Label("New tab", systemImage: "plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
-                .keyboardShortcut("t")
                 .disabled(model.session.tabs.count >= 1000)
-                Button("Split view", systemImage: "rectangle.split.2x1") {}
-                    .disabled(true)
-                    .labelStyle(.iconOnly)
-                    .help("Split view is not available yet.")
-                Button("Downloads", systemImage: "arrow.down.to.line") {
-                    showingDownloads.toggle()
-                }
-                .labelStyle(.iconOnly)
-                .accessibilityAddTraits(showingDownloads ? .isSelected : [])
+                transfers()
             }
             .padding(.horizontal, Theme.gap)
             .frame(height: Theme.row)
         }
-        .animation(still ? nil : .easeOut(duration: Theme.fade), value: showingDownloads)
         .buttonStyle(.plain)
         .padding(.horizontal, Theme.inset)
         .padding(.bottom, Theme.inset)

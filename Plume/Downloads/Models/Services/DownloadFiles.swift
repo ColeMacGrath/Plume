@@ -28,6 +28,28 @@ nonisolated protocol DownloadStorage: Sendable {
 
 /// File operations confined to fresh directories in the app container.
 nonisolated struct DownloadFiles: DownloadStorage {
+    /// The only directory used for downloads outside isolated tests.
+    static var directory: URL {
+        URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
+    }
+
+    /// Flags disguised program extensions and any format outside the small set of recognized documents.
+    ///
+    /// - Parameters:
+    ///   - suggestion: The original name supplied by the website.
+    ///   - mime: The untrusted type claim.
+    /// - Returns: Whether to display a caution even after the safe rename.
+    static func caution(_ suggestion: String, mime: String?) -> Bool {
+        guard suggestion.utf8.count <= 256, let mime,
+            ["application/pdf", "image/jpeg", "image/png", "text/plain"].contains(mime.lowercased())
+        else { return true }
+        let dangerous: Set<String> = [
+            "app", "pkg", "command", "sh", "zsh", "bash", "dmg", "js", "scpt", "workflow",
+            "exe", "py", "jar", "bat", "com", "ps1", "tool", "applescript", "html",
+        ]
+        return suggestion.lowercased().split(separator: ".").dropFirst().contains { dangerous.contains(String($0)) }
+    }
+
     /// The app's download directory, replaced by a temporary directory in tests.
     let root: URL
 
@@ -53,6 +75,21 @@ nonisolated struct DownloadFiles: DownloadStorage {
         }
         let base = safe.isEmpty || safe.count != stem.count ? "Download" : String(String.UnicodeScalarView(safe))
         return base + "." + suffix
+    }
+
+    /// Checks a small header for common program and interpreter signatures.
+    ///
+    /// - Parameter url: A just-sealed file.
+    /// - Returns: Whether to flag a file with an unexpected format or unreadable signature.
+    @concurrent static func program(_ url: URL) async -> Bool {
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let bytes = try handle.read(upToCount: 4) ?? Data()
+            return bytes.starts(with: [35, 33]) || bytes.starts(with: [77, 90])
+                || bytes == Data([127, 69, 76, 70]) || bytes == Data([207, 250, 237, 254])
+                || bytes == Data([202, 254, 186, 190])
+        } catch { return true }
     }
 
     /// Prepares a private directory and leaves the destination absent for WebKit.

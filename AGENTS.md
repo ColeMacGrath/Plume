@@ -11,6 +11,9 @@ say so, follow these rules and the documentation, and don't recreate them.
 1. **Best practices and top performance.** Measure, don't assume. See `Plume/Documentation.docc/Essentials/Performance.md`.
 2. **Best look.** Match `Design/`, then check a real screenshot beside it. See `Plume/Documentation.docc/Essentials/Look.md`.
 3. **Security in every part.** Every website is hostile until shown otherwise. See `Plume/Documentation.docc/Essentials/Security.md`.
+   **Use post-quantum protection wherever possible for every encryption path.** Check current Apple CryptoKit guidance and deployment availability before changing storage, backups, networking, key exchange or sync.
+   Use authenticated AES-256-GCM with random keys for local data. For public-key encryption Plume controls, use supported post-quantum or hybrid key establishment with authenticated recipients. Never silently downgrade or design a custom scheme.
+   Record who controls each key exchange, any unsupported path, the reason, tests and migration plan. A feature that requires post-quantum security must fail closed if it cannot provide it. Never claim a negotiated algorithm without evidence.
 4. **Current Apple docs, every time.** Training data is older than the SDK. Use all three:
    - the online page as Markdown: `tools/apple-doc webkit/wkwebview`
    - Xcode's MCP server: `XcodeOpenWorkspace` first, then `DocumentationSearch`
@@ -87,6 +90,7 @@ Plume/App/                       start-up, windows, and what joins the flows
 - Name the flow before you write. Each step in `PLAN.md` has a **Where** line.
 - Code stays in its flow until a second flow really needs it. Then it moves to a shared folder in the same step.
 - Flows never call each other. They go through `App`.
+- Put every new browser preference in the single native Settings window (Command-comma). Use a related pane, match Plume’s design and keep shortcuts pointed at the same setting. Route controls through `App` and reuse the owning model. Never create a separate preferences window. Keep site actions bound to the verified page and provider dashboards in their isolated tabs. See `Plume/Documentation.docc/Flows/SettingsFlow.md`.
 - A new flow, or another order, needs the owner's yes.
 
 ## Tests
@@ -137,7 +141,8 @@ If one of these can't be met, say which and why. Compiling is the start, not the
 The full list is in `Code.md`. The ones broken most often:
 
 - Swift 6, warnings are errors, no outside packages without the owner's yes. Never scatter `nonisolated` or similar annotations just to make code compile: fix the real isolation design, and use `nonisolated` only where a type or method genuinely belongs off the main actor.
-- `Plume/Utilities/Engine/` is the only place that touches WebKit. The interface is SwiftUI and AppKit, never a web view.
+- **SwiftUI first.** Build controls and screens in SwiftUI. Use AppKit only for required Mac behavior, better accessibility or a measured performance advantage. Keep bridges small, document the reason and revisit them with each major SDK. Never use UIKit.
+- `Plume/Utilities/Engine/` is the only place that touches WebKit. Never build browser controls in a web view. Keep the native integrations listed under “SwiftUI first” in `Plume/Documentation.docc/Essentials/Architecture.md`.
 - `Plume/Utilities/Engine/PrivateWebKit.swift` is the only place with private switches. Each one checks that it exists and has a safe fallback.
 - Never use a deprecated or soft-deprecated API when a replacement exists for macOS 26.
   Newer APIs go behind `if #available`, with a sensible result on macOS 26.

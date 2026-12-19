@@ -35,7 +35,8 @@ struct AddressInputTests {
     }
 
     @Test(arguments: [
-        "", "  ", "https://", "https:///example.com", "about:blank", "file:///example", "//example.com",
+        "", "  ", "https://", "https:///example.com", "about:blank", "file:///example", "file///test", "https//birds",
+        "//example.com",
         "javascript:void(0)", "data:text/plain,example", "mailto:a@example.com", "app://example.com",
         "https://user:password@example.com", "user@example.com", "example.com:65536", "example.com:0",
         "https://example.com:", "https://example.com:00080", "https://%61.example", "127.1", "0177.0.0.1",

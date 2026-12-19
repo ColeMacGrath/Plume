@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Observation
+import Synchronization
 import Testing
 @testable import Plume
 
@@ -55,7 +56,102 @@ import Testing
     private static let small =
         "iVBORw0KGgoAAAANSUhEUgAAAGAAAAABCAIAAACuUjyQAAAAD0lEQVR4nGOQzK8YRXgQABCrYAEp87RfAAAAAElFTkSuQmCC"
 
-    @Test func `Only bounded PNG images can become site icons`() async throws {
+    @Test func `The sidebar and restored pin share a short name without changing their authority`() {
+        let site = "www.garden.example"
+        for title in [nil, site, "https://www.garden.example/path", "Garden"] {
+            let pin = ShelfPin(id: UUID(), title: title, site: site, image: nil, open: false)
+            #expect(pin.name == "Garden")
+            #expect(PageDecoration.caption(title: title, site: site) == pin.name)
+            #expect(pin.site == site)
+        }
+        #expect(PageDecoration.caption(title: "Notes", site: site) == "Notes")
+        #expect(PageDecoration.caption(title: nil, site: "garden.example.other") == "garden.example.other")
+    }
+
+    @Test func `An icon fallback uses the page name and skips www on untitled pages`() {
+        let site = "www.garden.example"
+        #expect(PageDecoration.initial(title: "(3) Érables", site: site) == "É")
+        #expect(PageDecoration.initial(title: "花", site: site) == "花")
+        #expect(PageDecoration.initial(title: nil, site: site) == "G")
+        #expect(PageDecoration.initial(title: site, site: site) == "G")
+        #expect(PageDecoration.initial(title: nil, site: nil) == nil)
+        let pin = ShelfPin(id: UUID(), title: "Notes", site: site, image: nil, open: true)
+        #expect(pin.initial == "N")
+    }
+
+    @Test func `Only an ordinary pin restores a local thumbnail and export omits it`() async throws {
+        let store = FakeTabStore()
+        let window = UUID()
+        let site = try #require(AddressInput.destination("garden.example"))
+        let pin = Tab(address: site, pinned: true, state: .closed)
+        let blank = Tab()
+        try await store.save(TabSession(tabs: [pin, blank], selection: blank.id), for: window)
+        let first = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        await first.restore(window)
+        let icon = try #require(await PageDecoration.thumbnail(Self.small))
+        first.decoration(for: pin.id).reuse(icon)
+        await first.flush()
+        let saved = try #require(try await store.load(window))
+        let png = try #require(saved.tabs.first?.pinIcon)
+        #expect(png.count <= 4096)
+        let export = try JSONEncoder().encode(SavedTabs(saved))
+        #expect(try SavedTabs.restore(export).tabs.first?.pinIcon == nil)
+        first.shutdown()
+        let second = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        await second.restore(window)
+        defer { second.shutdown() }
+        let badge = second.decoration(for: pin.id)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while badge.icon == nil, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(badge.icon != nil)
+        #expect(second.current == nil)
+        second.togglePin(pin.id)
+        await second.flush()
+        #expect(try await store.load(window)?.tabs.map(\.id) == [blank.id])
+        let temporary = TabsModel(store: nil) { _ in FakeTabPage() }
+        await temporary.restore(UUID())
+        defer { temporary.shutdown() }
+        let id = try #require(temporary.selected?.id)
+        temporary.togglePin(id)
+        temporary.decoration(for: id).reuse(icon)
+        await temporary.flush()
+        #expect(temporary.selected?.pinIcon == nil)
+    }
+
+    @Test func `A space reuses only fresh icons with the same authority`() async throws {
+        let cache = SiteIcon()
+        let now = ContinuousClock.now
+        let image = try #require(await PageDecoration.thumbnail(Self.small))
+        cache.insert(image, for: "a.example", path: "/favicon.ico", seconds: 86400, now: now)
+        #expect(cache.entry(for: "a.example", now: now)?.image === image)
+        #expect(cache.entry(for: "a.example:8443", now: now) == nil)
+        #expect(SiteIcon().entry(for: "a.example", now: now) == nil)
+        #expect(cache.entry(for: "a.example", now: now + .seconds(900)) == nil)
+        cache.insert(image, for: "a.example", path: "/favicon.ico", seconds: 0, now: now)
+        #expect(cache.entry(for: "a.example", now: now) == nil)
+        cache.insert(image, for: "a.example", path: "/favicon.ico", seconds: 1, now: now)
+        for index in 0..<64 {
+            cache.insert(image, for: String(index) + ".example", path: "/favicon.ico", seconds: 60, now: now)
+        }
+        #expect(cache.entry(for: "a.example", now: now) == nil)
+    }
+
+    @Test func `An icon container must describe its actual frames`() async throws {
+        // ImageIO expects a square icon. This is a 16 by 16 solid teal RGBA PNG.
+        let square =
+            "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGNQzS/4TwlmGDVg1IBRA4aLAQARywMf+RRT2AAAAABJRU5ErkJggg=="
+        let pixels = try #require(Data(base64Encoded: square))
+        var file = Data([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, UInt8(pixels.count), 0, 0, 0, 22, 0, 0, 0])
+        file.append(pixels)
+        let icon = try #require(await PageDecoration.thumbnail(file.base64EncodedString()))
+        #expect(icon.width <= 54 && icon.height <= 54)
+        for count: UInt8 in [0, 2, 9] {
+            file[4] = count
+            #expect(await PageDecoration.thumbnail(file.base64EncodedString()) == nil)
+        }
+    }
+
+    @Test func `Only bounded PNG and icon data can become site icons`() async throws {
         let small = Self.small
         // The same pattern at 513 pixels exceeds the dimension limit.
         let wide =
@@ -98,14 +194,17 @@ import Testing
         await model.restore(UUID())
         for _ in 1..<300 { model.add() }
         let labels = model.session.tabs.map { model.decoration(for: $0.id) }
+        let invalidated = Mutex(false)
         withObservationTracking {
             _ = model.session
             for label in labels.dropLast() { _ = label.title }
         } onChange: {
-            Issue.record("An unrelated label or the tab order changed")
+            invalidated.withLock { $0 = true }
         }
         model.current?.navigation.decoration.rename("New caption")
         #expect(labels.last?.title == "New caption")
+        // Closing a private model deliberately clears its session after this observation.
+        #expect(!invalidated.withLock { $0 }, "An unrelated label or the tab order changed")
     }
 
     @Test func `Measure ordering three hundred tabs`() async {

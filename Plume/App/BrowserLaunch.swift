@@ -1,0 +1,71 @@
+import AppKit
+import Observation
+
+/// Starts ordinary sessions once, after SwiftUI has entered its event loop.
+@Observable final class BrowserLaunch: NSObject, NSApplicationDelegate {
+    /// How the browser obtained its ordinary window identifiers.
+    enum Registration {
+        /// Both preferences survived a previous launch.
+        case persisted
+        /// A new installation or a recovered import needs a later acknowledgement.
+        case pending
+        /// Storage could not be verified. Keep the registry untouched.
+        case unavailable
+    }
+
+    /// The shared registry once the initial profile is safe to use.
+    private(set) var sessions: WindowSessions?
+    #if !DEBUG
+        private let authentication = BrowserAuthentication()
+    #endif
+
+    /// Creates the registry immediately when no recovery read is necessary.
+    override init() {
+        super.init()
+        #if DEBUG
+            sessions = WindowSessions()
+        #else
+            if UserDefaults.standard.string(forKey: "initialWebsiteProfile") != nil,
+                UserDefaults.standard.stringArray(forKey: "regularWindowIDs") != nil
+            {
+                sessions = WindowSessions(registration: .persisted)
+            }
+        #endif
+    }
+
+    #if !DEBUG
+        func applicationDidFinishLaunching(_ notification: Notification) {
+            if let sessions {
+                authentication.register(sessions)
+                return
+            }
+            Task {
+                let registration = await Self.recover { _ = try await BackupCommand.recover(database: LocalStorage()) }
+                let registry = WindowSessions(registration: registration)
+                sessions = registry
+                authentication.register(registry)
+            }
+        }
+
+        func applicationWillTerminate(_ notification: Notification) {
+            authentication.cancelCurrent()
+        }
+    #endif
+
+    /// Distinguishes a completed first read from a failed one without retiring an import early.
+    ///
+    /// - Parameter read: The isolated store operation restoring any missing preferences.
+    /// - Returns: A pending registration on success, or a temporary session on failure.
+    static func recover(_ read: () async throws -> Void) async -> Registration {
+        do {
+            try await read()
+            return .pending
+        } catch {
+            return .unavailable
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        sessions?.applicationShouldTerminate(sender) ?? .terminateNow
+    }
+}

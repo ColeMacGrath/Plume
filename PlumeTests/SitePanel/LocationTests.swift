@@ -406,6 +406,17 @@ import Testing
         let file = dir.appending(path: "Location-\(profile.uuidString).json")
         let data = try Data(contentsOf: file)
         #expect(data.range(of: Data(site.utf8)) == nil)
+        #expect(data.range(of: Data(key.utf8)) == nil)
+        #expect(data.range(of: Data("forever".utf8)) == nil)
+        var altered = data
+        altered[altered.endIndex - 1] ^= 1
+        try altered.write(to: file)
+        await #expect(throws: CocoaError.self) { try await first.read() }
+        let legacy = """
+            {"space":"\(profile.uuidString)","grants":{"\(key)":{"forever":{}}}}
+            """
+        try Data(legacy.utf8).write(to: file)
+        #expect(try await first.read().isEmpty)
         try data.write(to: dir.appending(path: "Location-\(other.uuidString).json"))
         await #expect(throws: CocoaError.self) { try await second.read() }
         try Data(repeating: 1, count: 262145).write(to: file)

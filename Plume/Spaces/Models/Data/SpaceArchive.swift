@@ -9,8 +9,13 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     var name: String
     /// The position among the owner's spaces.
     var position: Int
+    /// The selected tint, limited to the native palette.
+    var tint: SpaceTint = .lagoon
     /// Exact HTTPS authorities where ordinary page scripts should stay blocked.
     var blockedScripts: Set<String> = []
+
+    /// Exact owner-approved HTTP destinations stored only on this Mac.
+    var httpSites: Set<String> = []
 
     /// Checks bounds and refuses ambiguous or partial site rules.
     ///
@@ -20,6 +25,7 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
             (1...256).contains(name.utf8.count),
             name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
             (0..<1000).contains(position), blockedScripts.count <= 10000,
+            httpSites.count <= 256, httpSites.allSatisfy(HTTPDestination.valid),
             blockedScripts.allSatisfy({ site in
                 guard let url = URL(string: "https://" + site, encodingInvalidCharacters: false) else { return false }
                 return WebAddress(url)?.authority == site
@@ -33,11 +39,13 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     ///   - id: The ordinary profile identity.
     ///   - name: The visible name.
     ///   - position: The order in the list of spaces.
+    ///   - tint: One validated sidebar accent.
     ///   - blockedScripts: Authorities whose scripts are disabled.
-    init(id: UUID, name: String, position: Int, blockedScripts: Set<String> = []) {
+    init(id: UUID, name: String, position: Int, tint: SpaceTint = .lagoon, blockedScripts: Set<String> = []) {
         self.id = id
         self.name = name
         self.position = position
+        self.tint = tint
         self.blockedScripts = blockedScripts
     }
 
@@ -50,6 +58,15 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
         id = try fields.decode(UUID.self, forKey: .id)
         name = try fields.decode(String.self, forKey: .name)
         position = try fields.decode(Int.self, forKey: .position)
+        tint = try fields.decodeIfPresent(SpaceTint.self, forKey: .tint) ?? .lagoon
+        if fields.contains(.httpSites) {
+            var sites = try fields.nestedUnkeyedContainer(forKey: .httpSites)
+            while !sites.isAtEnd {
+                guard httpSites.count < 256, try httpSites.insert(sites.decode(String.self)).inserted else {
+                    throw LocalStorage.Failure.invalid
+                }
+            }
+        }
         var rules = try fields.nestedUnkeyedContainer(forKey: .blockedScripts)
         guard (rules.count ?? 0) <= 10000 else { throw LocalStorage.Failure.invalid }
         while !rules.isAtEnd {
@@ -67,28 +84,45 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
 
     /// The space identifier used for lookup.
     var id: UUID
-    /// Encoded metadata, with no WebKit storage or permission grants.
+    /// Authenticated profile rules, including local HTTP exceptions, separate from WebKit storage.
     var payload: Data
 
-    /// Creates a local space record.
+    #if DEBUG
+        /// Creates a plaintext legacy fixture solely for isolated migration tests.
+        ///
+        /// - Parameter details: The fixture's synthetic profile.
+        /// - Throws: A validation or encoding error.
+        init(_ details: SpaceDetails) throws {
+            try details.validate()
+            id = details.id
+            payload = try JSONEncoder().encode(details)
+            guard payload.count <= Self.byteLimit else { throw LocalStorage.Failure.invalid }
+        }
+    #endif
+
+    /// Creates an authenticated local space record.
     ///
-    /// - Parameter details: Metadata from the owner or a backup.
+    /// - Parameters:
+    ///   - details: Metadata from the owner or a backup.
+    ///   - key: The required, verified local database key.
     /// - Throws: Validation or encoding errors.
-    init(_ details: SpaceDetails) throws {
+    init(_ details: SpaceDetails, key: StorageCipher) throws {
         try details.validate()
         id = details.id
         let data = try JSONEncoder().encode(details)
         guard data.count <= Self.byteLimit else { throw LocalStorage.Failure.invalid }
-        payload = data
+        payload = try key.seal(data, for: "space." + details.id.uuidString)
     }
 
     /// Decodes a space while checking its identity.
     ///
+    /// - Parameter key: The verified key, omitted only during legacy migration.
     /// - Returns: Validated metadata.
     /// - Throws: An error for malformed or inconsistent data.
-    func read() throws -> SpaceDetails {
-        guard payload.count <= Self.byteLimit else { throw LocalStorage.Failure.invalid }
-        let details = try JSONDecoder().decode(SpaceDetails.self, from: payload)
+    func read(key: StorageCipher? = nil) throws -> SpaceDetails {
+        let data = try key?.open(payload, for: "space." + id.uuidString, limit: Self.byteLimit) ?? payload
+        guard data.count <= Self.byteLimit else { throw LocalStorage.Failure.invalid }
+        let details = try JSONDecoder().decode(SpaceDetails.self, from: data)
         try details.validate()
         guard details.id == id else { throw LocalStorage.Failure.invalid }
         return details

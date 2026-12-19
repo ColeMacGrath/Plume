@@ -12,6 +12,11 @@ protocol TabContent: AnyObject {
     /// - Returns: A safe handoff, or nil if the page must stay awake.
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration?
 
+    /// Yields keyboard input before another visible tab takes ownership of the address.
+    ///
+    /// - Returns: Whether the outgoing document can no longer receive typed characters.
+    func relinquishInput() -> Bool
+
     /// Releases the live document.
     func close()
 }

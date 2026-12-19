@@ -26,40 +26,14 @@ struct SitePanelView: View {
                     Button("Retry") { model.retryLocation() }
                 }.padding(Theme.gap).background(theme.surface, in: .rect(cornerRadius: Theme.indent))
             }
-            if page.showingScripts, let site = page.scriptSite, let rules = page.scripts,
-                model.prompt(for: page) == nil, page.panels.question == nil, page.panels.popup == nil
-            {
-                ScriptControls(page: page, rules: rules, site: site)
-                    .padding(.horizontal)
-                    .padding(.bottom, Theme.inset)
-            }
-            if let site = page.secureSite,
-                model.hasChoices(for: site) || page.camera || page.microphone || page.locationSite != nil
-            {
-                HStack(spacing: Theme.space) {
-                    if page.locationSite != nil { Label("Location allowed", systemImage: "location.fill") }
-                    if page.camera { Label("Camera on", systemImage: "video.fill") }
-                    if page.microphone { Label("Microphone on", systemImage: "mic.fill") }
-                    Button("Reset site permissions") { model.reset(site) }
-                }
-                .font(Theme.body.weight(.semibold))
-                .padding(.horizontal, Theme.indent)
-                .padding(.vertical, Theme.gap)
-                .background(theme.surface, in: .rect(cornerRadius: Theme.indent))
-                .padding(.bottom, Theme.space)
-                .layoutPriority(2)
-                .zIndex(1)
-            }
-            if model.prompt(for: page) == nil, let entries = model.savedEntries(for: page) {
-                ViewThatFits(in: .vertical) {
-                    SavedPermissions(model: model, entries: entries)
-                    ScrollView { SavedPermissions(model: model, entries: entries) }
-                }
-                .frame(maxHeight: Theme.decisions)
-                .padding(.horizontal)
-                .padding(Theme.gap)
-                .background(theme.surface, in: .rect(cornerRadius: Theme.indent))
-                .padding(.bottom, Theme.gap)
+            if let site = page.secureSite, page.showsDeviceAccess, model.prompt(for: page) != nil {
+                PermissionIndicators(page: page) { model.reset(site) }
+                    .font(Theme.body.weight(.semibold))
+                    .padding(.horizontal, Theme.inset)
+                    .padding(.vertical, Theme.compact)
+                    .background(theme.surface, in: Capsule())
+                    .padding(.bottom, Theme.gap)
+                    .layoutPriority(2)
             }
             if let prompt = model.prompt(for: page) {
                 QuestionCard {
@@ -76,6 +50,16 @@ struct SitePanelView: View {
                 model.simulatePermission(on: page)
             #endif
         }
+        #if DEBUG
+            .task {
+                guard CommandLine.arguments.contains("-uitest-narrow"),
+                    CommandLine.arguments.contains("-uitest-permission")
+                else { return }
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled else { return }
+                NSApplication.shared.keyWindow?.setContentSize(Theme.minimum)
+            }
+        #endif
         .onDisappear { model.detach(page) }
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// One visit or bookmark, including its optional small image.
+/// One visit, archived tab or bookmark, including its optional small image.
 nonisolated struct LibraryEntry: Codable, Equatable, Sendable {
     /// Stable identity within a collection.
     var id = UUID()
@@ -13,6 +13,15 @@ nonisolated struct LibraryEntry: Codable, Equatable, Sendable {
     var date = Date()
     /// Optional image bytes kept with the entry for deletion.
     var picture: Data?
+    /// An optional, searchable bookmark folder kept inside the protected record.
+    var folder: String?
+    /// The validated destination without treating a search phrase as an address.
+    var destination: WebAddress? {
+        guard let url = URL(string: address, encodingInvalidCharacters: false),
+            url.scheme?.lowercased() == "https"
+        else { return nil }
+        return WebAddress(url)
+    }
 
     /// Checks fields before accepting a record.
     ///
@@ -20,6 +29,8 @@ nonisolated struct LibraryEntry: Codable, Equatable, Sendable {
     func validate() throws {
         guard address.utf8.count <= WebAddress.limit, title.utf8.count <= 1024,
             title.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+            (folder?.utf8.count ?? 0) <= 128,
+            folder?.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
             (picture?.count ?? 0) <= 65536,
             let url = URL(string: address, encodingInvalidCharacters: false), url.scheme?.lowercased() == "https",
             WebAddress(url) != nil, date.timeIntervalSinceReferenceDate.isFinite,
@@ -28,15 +39,17 @@ nonisolated struct LibraryEntry: Codable, Equatable, Sendable {
     }
 
     /// The case-insensitive text searched by the library.
-    var searchable: String { (title + "\n" + address).lowercased() }
+    var searchable: String { (title + "\n" + address + (folder.map { "\n" + $0 } ?? "")).lowercased() }
 }
 
-/// The two independently managed collections within a space.
+/// The independently indexed collections within a space.
 nonisolated enum LibraryCollection: Int, Codable, Sendable {
     /// Visits in recording order.
     case history
     /// Explicitly saved destinations.
     case bookmarks
+    /// Dormant destinations cleared together with history.
+    case archive
 }
 
 /// A bounded group of entries with an independent text index for fast rejection.

@@ -4,10 +4,135 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
-- Slide the sidebar and page together with the sidebar button or Control-Command-S. Pause briefly at the left edge to reveal it without resizing the page. Window buttons stay aligned with navigation after switching windows. The live page reflows as the column moves.
+- Keep website colors from showing through the text in site controls.
+
+- Return from a full-screen gallery with the native Exit button and keep the original page visible.
+
+- Keep HTTP unavailable when a failed secure connection also reports a certificate problem in another underlying error.
+
+- Type directly after opening Find. Move between split panes with named controls, and use Escape to dismiss Downloads even when its list is empty.
+
+- Use File → Print or Save Full Page as PDF on a ready page in an ordinary window. Choose the printer or save destination in macOS.
+
+- Switch open tabs with Command-1 through Command-8. Command-9 goes to the last open tab. Use Control-Command-9 to focus the list.
+
+- Press Command-comma for General, Spaces, Extensions, Links, Privacy and Shortcuts. Existing menu commands lead to the same Settings window.
+
+- Right-click a tab to pin it. Keep awake stays in the Tabs menu. The space heading now has more room.
+- Keep the sidebar footer clear for New tab and active download lists. Use the Tabs menu, keyboard or dragging for split view.
+- Give recovery messages room to wrap and scroll in small windows.
+- Try HTTPS first on old links. For eligible failures, choose a single isolated HTTP visit or a removable site and port exception in this space.
+
+- On macOS 27, see temporary pictures of eligible pages in All Tabs, Control-Tab and sidebar hover without waking sleeping pages. Use a fallback tile for web components and sensitive autofill hints, including hidden fields. Apply the same checks before keeping a website picture for sleep.
+
+- Drag one tab onto another to group them, or place them on the page one at a time. Keep several splits open and swap or ungroup each pair from its heading.
+- Hover over floating video for play, pause and restore controls.
+
+- Show the requested site immediately in the address field, then the actual site and connection status as the page loads.
+- Share site icons between the sidebar and start page. Ordinary pins can restore a small encrypted thumbnail without visiting the site. Missing icons use a page initial.
+
+- Click the address to select the full URL for editing or copying.
+
+- Review site controls in a popover beside the address. Click outside or press Escape to close it.
+- Keep saved permissions and the space name in the sidebar. Private windows show the download warning only during transfers.
+
+- Let embedded HTTPS widgets run when the page and the widget site both allow JavaScript.
+
+- Open one secure nested tab from a click, including in an eligible embedded frame, while keeping automatic pop-ups blocked.
+- Close the selected tab with Command-W and the whole window with Shift-Command-W.
+- Find bookmarks and history in Command-T even when several open tabs match.
+- Choose Settings in Extensions to open a provider’s own controls in a full-size tab for this Plume space.
+
+- Keep New Tab and extension review responsive on the first launch while Plume checks for an interrupted restore.
+
+- Leave untouched search pages without a warning. Plume still asks before leaving a page where it detected an edit.
+
+- Keep long site settings within short windows and make permission and privacy details easier to read.
+
+- Use Command-R to apply a JavaScript change while site settings are open. Permission prompts and quit warnings still block Reload.
+
+- Start keyboard navigation at the first pin on each new tab. Keep the previous selection when returning to its original shelf.
+
+- Keep the command field in the active window. Fix blank pages when saving long documents in print-enabled builds.
+
+- Ask again before trusting an older extension approval. Saved access now belongs to one extension in one space.
+
+- Leave website storage and extension setup unopened when starting on an empty shelf.
+
+- Require an authenticated backup for normal restore. To import a trusted old plaintext archive, use `--restore-legacy-backup`.
+
+- Follow page loading along the top edge, even with the sidebar hidden.
+- Website questions and permission prompts open faster from the top edge in regular Liquid Glass. The empty surface folds back to the same edge. Long permission hosts wrap without added hyphens.
+
+- Read the full site name and available alert capacity before keeping a tab awake. VoiceOver announces watched tabs. Link rules look up installed browsers only on request.
+
+- Encrypt and authenticate saved location permissions. Sites previously allowed through the old plaintext list must ask again.
+
+- Feel a subtle system tap on compatible trackpads when a tab snaps into place or a pinch commits to the overview.
+
+- Use Float video window in Page to keep a playing document above other windows. Press Escape to restore it.
+
+- Opt in to unread-count alerts for one trusted tab. The Mac sees the verified site and a fixed message.
+
+- Pick an ordinary space or a signed browser for incoming links from an exact domain. Manage rules in Library.
+
+- Optionally archive sleeping tabs after 7, 14, 30 or 90 days. Search and reopen them in the Library. Clearing history also clears matching archived tabs.
+
+- Hold Control and tap Tab to switch by recency. Choose Page text in Command-T to search loaded tabs locally.
+
+- Shift-click a secure link to preview it. Links from other apps open in a temporary mini window with a choice of space.
+
+- Drop a tab on the current page to read two sites side by side. Control-Command-1 switches sides. Control-Command-2 changes the layout.
+
+- Pinch inward on an unzoomed page or press Shift-Command-Backslash to see tab cards. Use arrows and Return to switch. Private cards hide the page contents.
+
+- The sidebar picks up a subtle color from pages that declare a theme.
+
+- Give spaces distinct names and colors. Switch with the sidebar, swipe or keyboard. Keep separate logins, pins and library entries. Local backup includes tabs from every ordinary space.
+
+- On macOS 27.3 or newer, adapt light pages when the Mac is dark. Make exceptions from the site panel.
+
+- Open the lock for site settings, zoom, permissions and certificate details. Connection errors now distinguish dates, issuers and client certificates.
+
+- Plume requests fingerprint protection by default. Hardened browsing is available for individual sites on macOS 26.4 and later.
+
+- Plume cleans common tracking links and sends Global Privacy Control on macOS 27. Review which sites or extensions will lose data before clearing a space.
+
+- Review the access requested by supported Safari extensions in Window → Extensions. A small independent list blocks selected third-party trackers from the first page.
+
+- Require 256-bit keys for protected local data and TLS 1.3 for optional search suggestions.
+
+- Release offers to open web links in Settings. Sign-in requests from other apps use a separate window with a visible site and Cancel button.
+
+- Open a Private window with Shift-Command-N. Its pins, tabs and site data last only for that window. JavaScript and downloads work in private windows. Files stay on disk. The list and site rules are temporary.
+
+- Reject HTTP exceptions in older, unencrypted profiles before migration.
+- Change six shortcuts in Settings, including Command-S for the sidebar. Choose Control-Command-S to use the previous binding. Use Shift-Command-T to undo closing a tab in this window and Edit to redo it.
+
+- Share a verified link from the address field without the query or fragment.
+
+- Open Downloads from the sidebar to pause, resume, retry or reveal a file in Finder. A warning appears before quitting with unfinished transfers.
+
+- Command-F searches the current page. Use Command-G or Shift-Command-G to move between matches. Plume remembers explicit zoom changes for a site. Pinching magnifies the current view.
+
+- Search local history and bookmarks in Library. Group bookmarks by folder and clear visits by site or time. Removing the listed website data group is optional.
+
+- The first load shows progress when available. Connection errors offer safe next steps. Debug → Test Screens opens offline examples.
+
+- Smaller site questions keep Deny beside an Allow menu for location duration. Long website messages scroll above their buttons.
+
+- Permission questions prefer the safe choice. Active device names and Reset can wrap in narrow windows.
+
+- Press Command-T to find local tabs, bookmarks and history. Ordinary windows offer Google suggestions with an off switch.
+
+- Expand a pin from the shelf and use Back to fold it away. Click or press Escape midflight to reverse.
+
+- Press Return in an empty command bar to open a native start page. Search or enter an address, or choose a pinned site with the mouse or arrow keys. A dot marks each open site. The date follows the system calendar. The start page uses the same regular Liquid Glass as the fixed sidebar. Pin titles sit directly above the Liquid Glass shelf without individual backplates.
+
+- Slide the sidebar and page together with the sidebar button or Command-S. Pause briefly at the left edge to reveal it without resizing the page. Window buttons stay aligned with navigation after switching windows. The live page reflows as the column moves.
 - When the sidebar is hidden, see the committed site after a change and during a request. Permission and website questions open near the upper left, with the site on a solid background and the choices together on the left.
 
-- Drag tabs above the sidebar divider to pin them, or reorder them within the window. Closing a pin keeps its destination. Command-9 focuses the list for arrow-key navigation.
+- Drag tabs above the sidebar divider to pin them, or reorder them within the window. Closing a pin keeps its destination. Control-Command-9 focuses the list for arrow-key navigation.
 - The sidebar shows the committed site and a summary of downloads. History and update notices have a solid background to keep them readable. Site icons use embedded images or local symbols without extra requests.
 
 - The page reaches the window edges beside a glass sidebar. Website messages and permission requests show the requesting site on a solid card.
@@ -45,7 +170,7 @@ What changed for the person using Plume, newest first.
 
 - Ordinary Release tabs share site data in the same space. Sites can keep you signed in after quitting.
 
-- Create tabs with Command-T and choose one with Command-9. Pin a tab to keep its destination after closing it.
+- Use Command-T to search open tabs or start a new one. Pin a tab to keep its destination after closing it.
 - Unused pages can sleep after five minutes. Choose Keep awake to keep a page live. Release remembers ordinary tabs when you quit.
 
 - Press Command-L to open an HTTPS address or search Google. The current site stays visible while another page loads.

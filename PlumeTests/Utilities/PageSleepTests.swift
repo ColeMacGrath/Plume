@@ -4,6 +4,9 @@ import WebKit
 @testable import Plume
 
 /// Exercises sleep checks with real WebKit and simulated responses.
+///
+/// Launches one simulated page case at a time to keep sanitizer runs within the same deadlines.
+@Suite(.serialized)
 @MainActor struct PageSleepTests {
     @Test(arguments: [
         "<div><template shadowrootmode='open'><input></template></div>",
@@ -29,6 +32,9 @@ import WebKit
         if #available(macOS 27, *), html.hasPrefix("<p>") {
             #expect(transfer?.address?.url == url)
             #expect(transfer?.interaction != nil)
+            // Simulating a secure URL supplies no authenticated server.
+            #expect(view.serverTrust == nil)
+            #expect(transfer?.picture == nil)
         } else {
             #expect(transfer == nil)
         }

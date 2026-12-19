@@ -4,24 +4,40 @@ Each space keeps its website data separate.
 
 ## Overview
 
-The app gives each window a ``SpacesModel``. Its pages share cookies, caches and site storage. Ordinary windows currently use one initial space. Space management and private window controls are still to come.
+Use Settings → Spaces to edit the directory. Switch spaces from the sidebar. Both use the same directory and deletion checks.
+
+Saved HTTP exceptions belong to this Mac and space. A rename or script rule change keeps the current list. Backups never authorize a cleartext visit. Earlier plaintext profiles predate exceptions. Migration stops if one claims to have an exception. See <doc:Security>.
+
+The app gives each window a ``SpacesModel``. Its pages share cookies, caches and site storage. Ordinary windows start in the initial space. Choose Manage Spaces to switch to another one. Each private window has its own temporary space.
 
 ### Opening a page
 
-``WindowSessions`` keeps the initial Release profile identifier in app preferences. A missing, malformed or zero identifier starts a fresh profile. ``WebKitStorage`` opens only the requested store when creating a web view. The configuration selects the store before the view exists. A website cannot supply a profile identifier.
+On first launch, ``BrowserLaunch`` waits for the restore record before creating any ordinary sessions. This keeps recovery work out of the task that starts the event loop. ``WindowSessions`` keeps the initial Release profile identifier in app preferences. A missing, malformed or zero identifier starts a fresh profile. ``WebKitStorage`` opens only the requested store when creating a web view. The configuration selects the store before the view exists. A website cannot supply a profile identifier.
 
-Debug browsing uses one in-memory session. Each private window needs a separate in-memory session and no tab store. Keep tab state, pictures and interaction history inside the originating space. See <doc:TabsFlow>.
+Ordinary Debug browsing uses temporary stores per space. Each ``PrivateSession`` has a separate in-memory session and no tab store. Keep tab state, pictures and interaction history inside the originating space. See <doc:TabsFlow>.
 
 ### Local metadata
 
-The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order and exact authorities for script restrictions. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists blocks in the space metadata. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
+The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order, tint and exact authorities for script restrictions. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists blocks in the space metadata. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
+
+### Switching spaces
+
+Use Control-Command-M to create, rename, reorder or select a space. Choose one of five accents. With the pointer over the sidebar, swipe horizontally with two fingers. Control-Option-Command with Left or Right cycles in display order. The start page and sidebar fit the name on one line. Long names shrink first and then end with an ellipsis. The full name remains available to accessibility tools. Reveal the sidebar to check the space during compact browsing. Color alone never identifies a profile.
+
+``SpaceDirectory`` opens secondary registries on demand. Each window retains its separate tab lists. Selecting a different space dismisses the old page’s prompts and revokes its live grants. Returning uses the existing model. A registry saves only its own window IDs. Closing a window closes all of its lists. Quitting preserves recoverable lists.
 
 ### Removing a profile
 
 Close the space’s tabs and release every view before calling ``SpacesModel/remove()``. A live view blocks deletion. Once clearing starts, even a previously created engine cannot reopen the store. Plume clears all website data types, releases the store and asks WebKit to remove its identifier. WebKit can briefly keep the store in use. Plume retries three times, then reports failure so the caller can retry. Keep the space marked for removal until deletion succeeds.
 
-This removes website data through WebKit. It does not erase separate tab records or promise secure erasure of disk blocks.
+The directory retains the initial profile and refuses to delete a visible space or one with unfinished downloads. After WebKit removal, a single local save deletes the registered tabs, library blocks and space metadata. Already downloaded files remain. A failed removal may be partial. Retry before quitting. Disk blocks may still be recoverable.
 
 ### Metadata bounds
 
 Plume limits a saved space to 3 MiB before writing or decoding it. A space can hold up to 10,000 distinct site rules. Duplicate or malformed rules make the record invalid.
+
+### Private windows
+
+Use Shift-Command-N for a separate window. The sidebar shows Private with a mask. The window keeps its accessible identity with the sidebar hidden. The empty shelf reminds you that private pins last only for this window. A warning occupies the bottom edge only during unfinished downloads. Pins last until the window closes. The window group disables restoration. Closing cancels tab work, closes the views and clears the tab list. A second window starts with a different WebKit store and zoom table.
+
+The private page factory has no ordinary registry, history writer, device permissions, extensions or file picker. Website JavaScript is on by default for HTTPS. Each window owns temporary site controls and a separate list of explicit downloads. Completed files retain quarantine. See <doc:DownloadsFlow>. The browser withholds exports and live suggestions. The command bar searches open tabs in this window. Submitted searches still go to the search provider and websites still see network requests.

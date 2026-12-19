@@ -1,0 +1,37 @@
+# Start Page
+
+A new tab shows the current space, local date, search field and pinned sites.
+
+## Overview
+
+Press Command-T, then Return in the empty command bar for a fresh tab. Type an address or search, then press Return. Command-L or the sidebar's search button focuses the same field. Plume sends nothing as you type. Escape clears the draft. An invalid address stays in the field for correction.
+
+The native search field has its own AppKit field editor. The named text field exposes the editable value. Its temporary editor does not appear as a second input in the window's accessibility hierarchy. The field editor owns text and selection while editing. Result updates leave the active editor alone. Marked text stays with the input method until composition ends.
+
+### Window background
+
+The active start page uses the fixed sidebar’s regular Liquid Glass and tint to soften the desktop and other windows. The date, heading and pin titles share this background. The search field keeps a solid fill. The pins sit on a single Liquid Glass shelf. Inactive windows, Reduce Transparency and Increase Contrast use a solid background.
+
+### Open a pin
+
+Click a site icon or press Down from the search field. Left and Right move through the shelf, including pins on another page. Return or Space opens the selection. Up or Escape returns to search. A dot marks an open tab, including one asleep. Opening a closed pin reuses its tab. Command-1 through Command-8 switch open tabs in sidebar order. Command-9 selects the last one. These shortcuts never open a closed pin.
+
+The shelf centers each icon vertically on one shared glass plate, including as it grows. Hover grows the image from 42 to 56 points within the original 62 to 70 point target. Open dots stay at the same height. The outward and return animations use that same center. It follows the pinned order in this window. An empty shelf skips shader preparation. A new tab starts keyboard selection on the first pin. Only the original start page follows a returning pin. It fits up to eight icons at once, with arrows for the rest. Only pins with a committed site appear. Pin a site from the sidebar with Option-Command-P. A new window without pins shows a hint.
+
+### Moving between a pin and the page
+
+The pin starts loading when selected. Click the moving sheet or press Escape to reverse it. Once the site is open, Back visits earlier web history first. At the first page, Back returns to the original shelf. The pin remains open. Sidebar selections skip the animation. Reduce Motion switches instantly.
+
+``GenieSheet`` runs a single layer effect over a temporary image. The default sheet uses the pin color and thumbnail or initial. A waking page can supply its existing picture. On return the app allows the engine up to a quarter of a second for an eligible picture, then proceeds without one. The picture never handles input.
+
+### Privacy and cost
+
+``StartPageView`` uses a local draft and listens for the system's day change. The window validates a submitted draft with ``AddressInput`` and opens a browser page only after submission or site selection. An explicit visit becomes eligible for ordinary history. A restored address follows the existing restoration rules in <doc:TabsFlow>.
+
+``ShelfPin`` carries a tab identity, a single line of up to 64 Unicode scalars, a bounded authority, a small raster and the open state. The shelf never loads an icon from the network. An ordinary Release pin can show a locally saved thumbnail even before its page opens. It shares the sidebar’s decoded image and page-name initial during the flight. When the title is missing or an address, the shelf derives a short name locally for simple sites, dropping www and the suffix. It keeps more detail for ambiguous hosts, addresses with ports and numeric hosts. VoiceOver can still read the authority. The shelf saves no titles. Private pins have no persistent images. Captions and icons are untrusted. Activation uses only the tab identity.
+
+See <doc:Look> for the window treatment and <doc:Performance> for launch measurements.
+
+### Temporary pins
+
+The private shelf identifies its window and warns that pins end with it. It does not import ordinary pins. See <doc:SpacesFlow>.

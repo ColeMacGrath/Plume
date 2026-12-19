@@ -5,6 +5,75 @@ import Testing
 
 /// Checks that registering a returning profile preserves its restrictions.
 struct SpaceStoreTests {
+    @Test func `Changing order preserves the latest script blocks and rejects duplicate names`() async throws {
+        let initial = UUID()
+        let store = LocalStorage(temporary: true, initialSpace: initial)
+        let first = try #require(try await store.spaces().first)
+        let second = SpaceDetails(id: UUID(), name: "Studio", position: 1, tint: .iris)
+        let entries = [SpaceListing(first), SpaceListing(second)]
+        try await store.saveDirectory(entries, removing: nil, windows: [])
+        try await store.updateScripts(["example.com"], in: second.id)
+        try await store.saveDirectory(Array(entries.reversed()), removing: nil, windows: [])
+        let updated = try await store.spaces()
+        #expect(updated.map(\.id) == [second.id, initial])
+        #expect(updated.first?.blockedScripts == ["example.com"])
+        #expect(updated.first?.tint == .iris)
+        var copy = entries
+        copy[0].name = "STUDIO"
+        #expect(!SpaceListing.valid(copy))
+        copy[0].name = "Personal\u{202e}A"
+        #expect(!SpaceListing.valid(copy))
+        try await store.saveDirectory([entries[0]], removing: second.id, windows: [])
+        #expect(try await store.spaces() == [first])
+    }
+
+    @Test func `Secondary tabs require their own space before and after import`() async throws {
+        let first = UUID()
+        let second = UUID()
+        let window = UUID()
+        let source = LocalStorage(temporary: true, initialSpace: first)
+        try await source.saveSpace(SpaceDetails(id: second, name: "Studio", position: 1))
+        let original = TabSession.initial
+        try await source.writeWindow(original, window: window, owner: second)
+        await #expect(throws: (any Error).self) { try await source.load(window) }
+        await #expect(throws: (any Error).self) { try await source.save(.initial, for: window) }
+        let data = try await source.exportBackup(windows: [], initial: first) { $0 == second ? [window] : [] }
+        let target = LocalStorage(temporary: true)
+        let imported = try await target.restoreBackup(data)
+        #expect(imported.windows.isEmpty)
+        let pending = try #require(try await target.registration())
+        let owner = try #require(pending.secondary.keys.first)
+        #expect(owner != second && owner != imported.initial)
+        #expect(pending.secondary[owner] == [window])
+        #expect(try await target.readWindow(window, owner: owner) == original)
+        await #expect(throws: (any Error).self) { try await target.load(window) }
+    }
+
+    @Test func `Ciphertext cannot move between spaces or fall back to clear text`() async throws {
+        try await Self.verifySpaceEnvelope()
+    }
+
+    @concurrent private static func verifySpaceEnvelope() async throws {
+        let details = SpaceDetails(id: UUID(), name: "Reading", position: 0)
+        let key = try FakeStorageKeys().create()
+        let legacy = try SpaceArchive(details)
+        let row = try SpaceArchive(legacy.read(), key: key)
+        #expect(try row.read(key: key) == details)
+        row.id = UUID()
+        #expect(throws: (any Error).self) { try row.read(key: key) }
+        #expect(throws: (any Error).self) { try legacy.read(key: key) }
+    }
+
+    @Test func `Vertical scrolling stays in the list and one horizontal swipe moves once`() {
+        var vertical = SpaceSwipe()
+        #expect(vertical.advance(dx: 4, dy: 25) == 0)
+        #expect(vertical.advance(dx: 90, dy: 0) == 0)
+        var horizontal = SpaceSwipe()
+        #expect(horizontal.advance(dx: -30, dy: 2) == 0)
+        #expect(horizontal.advance(dx: -28, dy: 0) == 1)
+        #expect(horizontal.advance(dx: -63, dy: 1) == 0)
+    }
+
     @Test func `A space fits ten thousand maximum length authorities and rejects excess bytes`() async throws {
         try await Self.verifyMaximumSpace()
     }

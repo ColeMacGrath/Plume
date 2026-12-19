@@ -6,8 +6,13 @@ struct BrowserView<Panel: View>: View {
     let model: BrowserModel
     /// Whether an application decision covers the browser.
     var covered = false
+    /// Prevents interaction while the shelf sheet hands off to the document.
+    var inTransit = false
     /// The window action that replaces a failed page, absent in previews.
     var retry: (() -> Void)? = nil
+
+    /// Opens a fresh tab after an unrecoverable error.
+    var newTab: (() -> Void)? = nil
 
     /// A window action for a confirmed child destination.
     var openChild: ((WebAddress) -> Void)? = nil
@@ -21,7 +26,6 @@ struct BrowserView<Panel: View>: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var statusHeight: CGFloat = 0
     @State private var shielding = false
-
     /// Native site controls supplied by the window.
     @ViewBuilder let panel: () -> Panel
 
@@ -33,10 +37,30 @@ struct BrowserView<Panel: View>: View {
     }
 
     var body: some View {
+        let floating = model.navigation.video.floatingSite != nil
         let panels = model.navigation.panels
-        let asking = deviceQuestion != nil || panels.question != nil || panels.popup != nil
+        let inspecting = model.navigation.showingScripts && model.navigation.scriptSite != nil
+        let asking =
+            model.navigation.showingAlerts || deviceQuestion != nil || panels.question != nil || panels.popup != nil
+        let overlay = asking || inspecting
         VStack(spacing: 0) {
-            if model.navigation.video.presenting {
+            if model.outputFailed && !asking {
+                HStack {
+                    Text("Couldn’t finish printing or saving. Check the page and try again.")
+                    Button("Dismiss") { model.outputFailed = false }
+                }
+                .padding(.leading, Theme.trafficLights)
+                .padding(Theme.gap)
+                .background(theme.surface)
+            }
+            if model.finder.visible && visible && !asking && !covered && !inTransit
+                && !model.navigation.isLoading && !model.navigation.showingScripts
+                && !model.navigation.video.presenting && model.navigation.exitWebsite == nil
+            {
+                FindBar(finder: model.finder, page: model.navigation)
+                    .padding(.leading, documentInset == 0 ? Theme.trafficLights : 0)
+            }
+            if !floating && model.navigation.video.presenting {
                 HStack {
                     SiteIdentity(location: model.navigation.location)
                     Button("Exit full screen (Esc)") { model.navigation.video.end() }
@@ -51,16 +75,24 @@ struct BrowserView<Panel: View>: View {
                     Theme.page
                 } else {
                     // Keep the host still so WebKit paints the new origin and width together.
-                    PageView(model: model, covered: covered, shielded: asking || shielding, inset: documentInset)
-                        .padding(.leading, -documentInset)
+                    PageView(
+                        model: model, covered: covered, shielded: floating || asking || shielding || inTransit,
+                        inset: documentInset
+                    )
+                    .padding(.leading, -documentInset)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(visible ? 1 : 0)
-            .allowsHitTesting(visible && !asking && !shielding)
-            .disabled(asking || shielding)
-            .accessibilityHidden(!visible)
+            .allowsHitTesting(visible && !asking && !shielding && !floating)
+            .disabled(asking || shielding || floating)
+            .accessibilityHidden(true, isEnabled: !visible || floating || inTransit)
             .overlay {
+                #if DEBUG
+                    if floating && CommandLine.arguments.contains("-preview-floating") {
+                        Coast().accessibilityHidden(true)
+                    }
+                #endif
                 if let picture = model.picture {
                     Image(nsImage: picture)
                         .resizable()
@@ -68,15 +100,27 @@ struct BrowserView<Panel: View>: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                         .task { await model.expirePicture() }
+                } else if let offer = model.navigation.httpOffer, model.navigation.failure == .unreachable {
+                    HTTPWarning(page: model.navigation, cancel: model.returnToPage, offer: offer)
                 } else if model.phase == .failed {
-                    RecoveryPage(reason: model.navigation.failure ?? .unavailable, retry: retry)
+                    RecoveryPage(
+                        reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
+                        connection: model.navigation.connectionFailure)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
-                        back: { model.returnToPage() })
+                        back: { model.returnToPage() }, previous: model.navigation.location,
+                        connection: model.navigation.connectionFailure)
+                } else if model.phase == .loading {
+                    LoadingPage(status: model.navigation)
                 }
             }
             .background(Theme.page)
+            .overlay(alignment: .top) {
+                if (visible || model.picture != nil) && !floating {
+                    LoadProgress(status: model.navigation)
+                }
+            }
             .overlay {
                 if asking || shielding {
                     Rectangle()
@@ -88,7 +132,7 @@ struct BrowserView<Panel: View>: View {
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.top, asking ? 0 : statusHeight)
+            .padding(.top, overlay ? 0 : statusHeight)
             .overlay(alignment: .topLeading) {
                 VStack(spacing: 0) {
                     panel()
@@ -96,19 +140,24 @@ struct BrowserView<Panel: View>: View {
                         PagePanel(page: model.navigation, open: openChild)
                     }
                 }
-                .padding(.leading, asking ? questionInset : 0)
+                .padding(.leading, overlay ? questionInset : 0)
                 .padding(.top, asking || model.navigation.showingScripts ? Theme.outer : 0)
-                .frame(maxWidth: .infinity, alignment: asking ? .leading : .center)
-                .background(asking ? Color.clear : Theme.canvas)
+                .frame(maxWidth: .infinity, alignment: overlay ? .leading : .center)
+                .background(overlay ? Color.clear : Theme.canvas)
                 .onGeometryChange(for: CGFloat.self) { proxy in
-                    asking ? 0 : proxy.size.height
+                    overlay ? 0 : proxy.size.height
                 } action: { height in
                     statusHeight = height
                 }
             }
+            .modifier(QuestionStage(asking: asking))
         }
         #if DEBUG
             .onChange(of: visible, initial: true) {
+                if visible, CommandLine.arguments.contains("-preview-find") {
+                    model.finder.show()
+                    model.finder.text = "feathers"
+                }
                 if visible, CommandLine.arguments.contains("-uitest-sidebar"),
                     CommandLine.arguments.contains("-uitest-question"),
                     case .web(let address, _) = model.navigation.location,
@@ -118,6 +167,7 @@ struct BrowserView<Panel: View>: View {
                 }
             }
         #endif
+        .task(id: model.output) { await model.presentOutput() }
         .task(id: asking) {
             if asking {
                 shielding = true

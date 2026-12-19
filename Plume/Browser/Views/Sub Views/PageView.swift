@@ -22,10 +22,19 @@ struct PageView: NSViewRepresentable {
             notice.setAccessibilityLabel(String(localized: "Website full screen"))
             return notice
         }
-        return model.open()
+        // One host per presentation. Retiring a split slot must not detach the
+        // tab’s live document from the new single-page presentation.
+        let document = model.open()
+        let host = NSView(frame: document.bounds)
+        document.removeFromSuperview()
+        document.autoresizingMask = [.width, .height]
+        document.frame = host.bounds
+        host.addSubview(document)
+        return host
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
+    func updateNSView(_ host: NSView, context: Context) {
+        guard let nsView = host.subviews.first else { return }
         let document = nsView as? any ShieldedPage
         document?.shielded = shielded
         document?.leadingInset = inset

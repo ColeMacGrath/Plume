@@ -18,8 +18,8 @@ struct LocationAccess: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.group) {
-            Label("Remembered sites", systemImage: "location")
-                .font(Theme.heading)
+            Label("Location Access", systemImage: "location")
+                .font(Theme.questionTitle)
             Text("Check a site without visiting it. Include the port if the site uses one.")
             HStack {
                 TextField("Site name", text: $input)
@@ -57,13 +57,8 @@ struct LocationAccess: View {
             } else if !input.isEmpty && !editing {
                 Text("Enter a site name or an HTTPS address.")
             }
-            Spacer(minLength: 0)
         }
-        .padding(Theme.outer)
-        .frame(
-            minWidth: Theme.inspector.lowerBound, idealWidth: Theme.inspectorSize.width,
-            maxWidth: Theme.inspector.upperBound, minHeight: Theme.inspectorSize.height, alignment: .topLeading
-        )
+        .frame(maxWidth: .infinity, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         .task {
             if await model.prepareLocation() { model.expireLocations() }

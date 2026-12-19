@@ -7,6 +7,20 @@ What Plume defends, from whom, and how.
 A browser runs code written by strangers all day. WebKit already isolates each page in its own locked-down process, and Apple patches it.
 Plume's job is not to weaken that, and to be careful with everything that crosses from a page into the app.
 
+### New tabs
+
+The start page reads local pins without contacting sites. A pin opens its original tab by identity. Its title and thumbnail cannot supply a destination. Reject input that resembles a broken scheme with doubled slashes before it can become a search. The field sends nothing until Return. See <doc:StartPageFlow>.
+
+All Tabs, Control-Tab and sidebar hover may show a small image of an ordinary HTTPS page, including one with JavaScript. WebKit must have trust evidence and secure content. On macOS 27 a separate isolated check stops at any open or closed shadow host, without examining the component. Unknown results, more than 12,000 elements and macOS 26 all produce a fallback tile. The edit and click observers have no access to closed roots. A website’s sleep picture follows the same checks because the grid can reuse it. Plume’s bundled offline article has no network origin. Each request checks the document, capture state, playback, edits and detectable sensitive controls before and after the snapshot. A hidden or search field with a username, passkey, password, one-time code or card autofill hint also rules out a picture. The check matches hint tokens even after section or billing qualifiers. It never reads the field value. Dedicated sign-in and private windows, extension settings, embedded frames and pages with active media are excluded. Common sign-in and payment addresses also fall back to a tile. Custom interfaces can still display account information. These pictures live only in the visible interface. Plume drops them on a document change or dismissal and never writes them to its data store.
+
+A shelf transition can use only a picture eligible for the same window, from a waking browser or a guarded return. The browser drops the picture at the end of motion. Tab changes, a new site identity and a native decision interrupt picture display. Nothing is written to a preview file by the app.
+
+### Suggestion boundary
+
+Find uses only the current document. It does not use the suggestion service or copy its phrase to the clipboard. Explicit page zoom preferences use profile-scoped site digests. These are guessable, distinct from history and reset separately. See <doc:BrowserFlow>.
+
+Only <doc:CommandBarFlow> requests suggestions. The request contains a fixed output format and the eligible edited phrase. A single word may be an unfinished host and stays local. A suggestion can only create a search. Tab identity and verified hosts come from the window, independent of suggestion text.
+
 ### Who might attack
 
 1. **A hostile website**, through its address, title, icon, file names, pop-ups, dialogs, downloads and messages to the app.
@@ -22,6 +36,8 @@ memory bugs, so only these apply. `tools/step check` reads the entitlements from
 reads each entitlement and the signed pointers from the running app. From the app's signature on disk it reads the Hardened Runtime and the complete list
 of entitlements, and refuses any that isn't expected. The guard also verifies the Hardened Runtime and the signed entitlements of both Apple silicon slices of Plume Release and Lab Release.
 <doc:xcode-security-settings> records every decision and what the protections cost.
+
+For daily use, verify the signed executable on both Apple silicon slices. A development build can carry `com.apple.security.get-task-allow` even in Release. Follow [Apple’s distribution guidance](https://developer.apple.com/documentation/security/resolving-common-notarization-issues) and exclude this entitlement from the final signature. For a local daily build only, pass `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO` to `xcodebuild` and compare the other entitlements with the expected set. Keep development builds separate for debugging and Instruments.
 
 | Protection | Setting or entitlement |
 |---|---|
@@ -49,14 +65,16 @@ sandbox exception. If something seems to need one, that is the owner's decision,
   Show the real domain clearly. Show look-alike international names in their encoded form.
 - **Text from a page** (titles, dialogs, file names) is data: shortened, without control or direction-changing characters, and never
   shown so that it could pass for Plume's own interface. Dialogs always name the site.
-- **Tab captions and pictures** are decorative. Plume strips control characters, line breaks and directional overrides from the first 160 Unicode scalars. It never fetches a separate icon. An isolated main-frame check looks only for an inline PNG among the first 64 head children. Navigation invalidates outstanding reads. The decoder accepts at most 64 KiB of Base64 and one PNG frame up to 512 pixels on each side. The thumbnail is capped at 54 pixels and decoded off the main actor. Other sites get a local symbol or initial. Neither the icon nor the caption enters saved tab metadata. Ordinary history has separate rules.
+- **Tab captions and pictures** are decorative. Plume strips control characters, line breaks and directional overrides from the first 160 Unicode scalars. An isolated main-frame check prefers an inline PNG among the first 64 head children. An ordinary secure page with scripts allowed may make one credential-free request for a PNG or ICO at the same origin. It sends no referrer, follows no redirect and uses no lookup service. Sign-in, private windows, previews and simulated pages never initiate this request. The site may observe the extra request. Navigation invalidates stale results. The decoder accepts at most 48 KiB of bytes, up to eight icon representations or one PNG frame, with each dimension at most 512 pixels. It produces a thumbnail up to 54 pixels off the main actor.
+
+  Each ordinary space may reuse up to 64 fresh thumbnails in memory, matching the authority and icon path. Reuse ends after at most fifteen minutes. Site data removal retires that collection. A separate pin image belongs to the saved pin. Only a reusable site image can be redrawn as a bounded PNG for the authenticated window record. No source file, icon URL, page title or screenshot goes into the pin image. The local window budget is 512 KiB, at most 4 KiB per pin. Removing a pin removes its saved image. Backups omit icons. Ordinary history has separate rules.
 - **Permissions** name the site, are asked once per site, are off for insecure pages and can be seen and removed in one place.
 - **Downloads** start only from a person's click or after asking, keep the quarantine flag, can't choose a path, and never open themselves.
-  The only automatic opening is a clicked PDF after completion, a header check and quarantine readback. See <doc:DownloadsFlow>.
+  The only automatic opening is a clicked PDF after completion, a header check and quarantine readback. Saved file actions check the path and quarantine again. Only an explicit drag can export a copy. Download references are stored separately from browsing history. See <doc:DownloadsFlow>.
 - **What a script of ours reads in a page** is still the page's word. Running it in its own `WKContentWorld` stops the page from replacing the script's functions and
   variables, but the elements are shared, and a page can also clear its list of loaded resources. Tried in step 1.1: a hostile page made an extension look present that
   wasn't loaded. So no protection is shown as on, and nothing is allowed, because of something read in a page. Ask WebKit instead.
-- **Messages from pages to the app** are avoided. The only planned one is for notifications. It runs in its own `WKContentWorld`, accepts
+- **Messages from pages to the app** are avoided. The only channel is for a tab’s unread count. It runs in its own `WKContentWorld`, accepts
   one small fixed shape, checks the frame's real origin, and is rate limited.
 - **Certificate errors** are never bypassed. There is no "continue anyway".
 - **Fraud warnings** (`isFraudulentWebsiteWarningEnabled`) stay on.
@@ -66,12 +84,12 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - An extension loads only from the app it came with. WebKit then refuses files that don't match the bundle's signature, which a plain folder doesn't have. Changed
   copies were tried: with a changed manifest or no signature, the extension isn't created. With a changed background script it seems to load, nothing throws, and only the
   context's `errors` say so. So Plume reads `errors` after loading, and treats an extension with one as not protecting.
-- The signature shows a changed file, not who made the extension: another app in the same place, with a signature of its own, would still load. Step 5.1 has to check the maker too.
+- The signature shows a changed file, not who made the extension: another app in the same place, with a signature of its own, would still load. Plume checks the developer team and both identifiers in the signed code. See <doc:ExtensionsFlow>. Opening a new extension settings tab rechecks the signed identity and uses the loaded provider’s own configuration. Its navigation and response must belong to that same extension in the same space. An ordinary site cannot supply an options page.
 - It gets what its manifest requires and nothing else. Optional permissions are refused until the owner says yes. An update that wants more asks again.
 - It never reaches private windows unless the owner allows it.
 - A request to open a tab or window goes through Plume, which can refuse it.
 - WebKit passes an extension's messages for a native app to the app it came with, unless Plume answers them itself. Neither of the owner's two extensions asks for that
-  permission (`nativeMessaging`). One that does needs the owner's yes, like any other permission.
+  permission (`nativeMessaging`). Plume rejects native messaging in both the permission review and the message callbacks.
 - Its address has a random host, new at every launch and different in every space. Pages can read it, so one that stays the same would track the owner. Deleting a
   site's data has to renew it too.
 - uBlock's strict blocking, a warning before a known bad site opens, stays off, as in Safari. `isFraudulentWebsiteWarningEnabled` still warns about fraud.
@@ -84,12 +102,15 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - Anything read from disk, iCloud, a link from another app or an old version is checked like a website's data: size, type and range.
 - No passwords are stored or handled by Plume. Any other secret goes in the Keychain.
 - No address, title or content in logs, crash notes or file names. Use `Logger` with private values.
+- Shift-click previews require a main-frame link on an active verified site. Reject embedded senders, downloads, form bodies, credentials and unsupported destinations. The isolated preview cannot grant devices, present website windows, or start a file transfer. Keep only a freshly validated HTTPS address. See <doc:PeekFlow>.
 - No outside packages without the owner's yes.
 - Pictures used for the genie and the overview can show private pages. Keep them in the sandbox, skip private windows, and delete them
   with the site's data. An unfinished page gets no picture.
+- Tab overview uses the temporary picture rules above. Sleep still refuses pages running website scripts. Private cards drop the address, title, icon and picture. A native decision cancels the grid. Only a direct selection can activate another page.
 - A picture is only a picture: while one covers the page, clicks go nowhere, so nobody clicks on something they can't see. It leaves after a time limit, whatever the page does.
 - A page never stands in for another site, not even for a moment. Trying the genie with one web view for every site showed how it happens: when a page never finished loading,
   the last site's page was uncovered under the new site's name. So the old page goes first, and only the load that was asked for counts as finished.
+- A split uses only tabs already belonging to this window. Reject a third member, a provider settings tab or a tab already assigned to another group. Check the selection and drop bounds again at release. Only the active pane owns input and the address. When focus moves between panes, dismiss pending requests, resign web content focus and revoke device and location access. Refuse new downloads and full-screen requests on the inactive pane. Keep the active site visible beside native decisions.
 - Toggling the sidebar keeps the same live document. It takes no picture, evaluates no script and creates no second copy of the page. Native decisions still shield the page from input.
 - macOS takes pictures too: AppKit saves one of each window, to restore it at the next launch. A private window turns that off, with
   `restorationBehavior(_:)` in SwiftUI or `isRestorable` in AppKit, and a test proves it.
@@ -99,13 +120,19 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 
 ### Tab data
 
-Plume encrypts ordinary library records, search indexes, pictures, saved window contents and new offline backups before they reach storage. CryptoKit supplies fresh nonces. The additional authenticated data identifies the key, purpose and, for each library field, the space, collection and position. This limits disclosure from copied files. It cannot prevent deletion, rollback or access through an unlocked running app. Old files and freed pages may contain plaintext. Keep backups private.
+Plume encrypts ordinary profile names, colors, script blocks, saved location grants, link rules, download receipts, library records, search indexes, pictures, saved window contents and new offline backups before they reach storage. CryptoKit supplies fresh nonces. The additional authenticated data identifies the key, purpose and, for each library field, the space, collection and position. This limits disclosure from copied files. It cannot prevent deletion, rollback or access through an unlocked running app. Old files and freed pages may contain plaintext. Keep backups private.
+
+History deletion and WebKit record removal are separate decisions. The second requires the displayed group to match the host at a domain boundary. Neither option removes backups. Bookmark folders are encrypted alongside their entries. Explicit bookmarks preserve the URL you choose.
 
 The local Mac Keychain protects the random key under a separate random account name. This build has no provisioned access group for the data protection Keychain. The app uses the default macOS SecItem implementation without synchronization and holds the verified key in the storage actor for its lifetime. Losing the item can make existing data and backups inaccessible. Removing records does not update previously exported files. Restore accepts only bounded local files into empty storage and assigns fresh profile identifiers. No cookies or device grants are included. See <doc:LibraryFlow>.
 
 Only ordinary tabs can save destinations, including paths, queries and fragments. These can be sensitive. The local SwiftData store has cloud sync disabled. The scene holds a window identifier. Defaults also hold the initial Release website profile identifier. A minus sign marks an identifier awaiting deletion so a failed write can be retried at launch. Closing a tab removes its entry unless pinned. Removing an entry is a logical deletion and does not guarantee secure erasure of database pages.
 
-WebKit interaction state may contain form data. It stays in memory along with any temporary picture. Sleep and navigation share a check that asks an isolated script only whether editing may be possible. On macOS 27 the script can detect closed shadow roots. It stops at the host and reads no field values. A failed check or more than 50,000 elements blocks sleep and requires consent to leave. On macOS 26 websites stay awake. The navigation check treats custom elements and common empty containers as possible closed components, but cannot detect all closed roots. A separate script reads only finite, bounded scroll coordinates and restores them in the same tab on an exact URL match. Private sessions have no tab store and skip snapshots. See <doc:TabsFlow>.
+WebKit interaction state may contain form data. It stays in memory along with any temporary picture. Before sleep, an isolated script checks whether editing may be possible. On macOS 27 it detects closed shadow roots and stops at the host. A failed check or more than 50,000 elements blocks sleep. Websites stay awake on macOS 26. Sign-in navigation retains this conservative scan with a best-effort check for closed components on macOS 26.
+
+For ordinary and private browsing, ``PageEdits`` installs isolated listeners at document start. A trusted input or change event sets a temporary flag and removes the listeners. Media controls and range adjustments are excluded. A child frame can signal only that an edit occurred, including after a cached restoration. Plume checks the sending view, controller, frame and isolated world. A new main document resets the child flag. A failed main-document check requires a leave decision. No field values or keystrokes are read or saved. These flags do not authorize sleep.
+
+A separate script reads only finite, bounded scroll coordinates and restores them in the same tab on an exact URL match. Private sessions have no tab store and skip snapshots. See <doc:TabsFlow>.
 
 ### Navigation checks
 
@@ -118,6 +145,8 @@ Device prompts live in native controls. The app has camera, audio input and loca
 
 Plume declines external app requests and cancels new windows. A trusted top-level site can offer one checked HTTPS GET destination. The person must allow the site in this tab and click Open tab. No opener, request body, window features or custom headers transfer. See <doc:BrowserFlow>. It allows HTTPS navigations and restricts main-frame `about:blank` to initial loading, history and local reloads. Embedded frames may use `about:blank`. The HTTPS preference requests an error on failure. WebKit can ignore that preference, so the delegate checks schemes independently.
 
+The Plume sandbox allows printing and read-write access to user-selected files. This grants the app write access even when a picker was opened for an upload. The upload path reads only. Direct PDF export requires a distinct save panel, a PDF extension, the original document and window, and a location chosen by the person. Plume releases that access on completion. The printed or exported document can contain personal information. Private windows do not offer these commands.
+
 For uploads, ``WebKitPage`` matches the requesting view, top frame, HTTPS authority and current URL. ``PageNavigation`` accepts one selection at a time. Navigation cancels the task before redirects. The reply rechecks the active window, document, site and trust. A return to the same URL cannot revive a cancelled selection. ``UploadPicker`` asks the system for files with aliases unresolved. It checks fresh file metadata off the main actor and declines the whole batch on failure. Plume passes the original selection to WebKit, releases its sandbox access on every result and keeps no bookmark, copy or list of paths. WebKit manages files already shared with the page. Cancelling later cannot retract data the website has received.
 
 ``PageLocation`` changes sites on main-frame commit. A page loses the warning only for HTTPS with server trust present and all content secure. WebKit handles certificate validation. Plume grants no certificate exceptions. A recovery screen hides the document from input and cancels pending site questions. A failed committed document cannot be revealed through the return action. A secure connection does not establish a site's honesty.
@@ -126,10 +155,85 @@ For uploads, ``WebKitPage`` matches the requesting view, top frame, HTTPS author
 
 ``WebKitPage`` makes a fresh configuration on demand. On macOS its choices are:
 
-- Ordinary Release pages share cookies, caches and other stored data within their space. Sites may recognize you after quitting. Each private session has a distinct in-memory store. Debug browsing also uses memory. See <doc:SpacesFlow>. The default user content controller has no scripts, rules or message handlers. There is no extension controller or custom scheme handler.
+- Ordinary Release pages share cookies, caches and other stored data within their space. Sites may recognize you after quitting. Each private session has a distinct in-memory store. Debug browsing also uses memory. See <doc:SpacesFlow>. Remote pages require the starter list before navigation. Only ordinary profile documents receive that space’s extension controller. Private pages and sign-in windows have none.
 - Fraud warnings, automatic HTTPS upgrades for known hosts and the system Screen Time blocking view stay enabled. App-bound domains are off because this is a browser. The navigation delegate restricts the offline document more tightly.
-- Automatic popup windows remain off. Content JavaScript starts disabled in the configuration. Only a validated ordinary HTTPS main-frame action with available rules can enable it. A mismatched final response is cancelled before display. Private browsing and the built-in article keep scripts off. See <doc:SitePanelFlow>. Inspection stays off. The remaining preferences use WebKit's defaults for rendering and accessibility.
+- Automatic popup windows remain off. A trusted click in the focused document can start one separate HTTPS GET tab within half a second. In a frame, require an HTTPS security origin and current script approval for both sites. Consume the click in the exact source frame. An embedded advert can choose the destination of a click in that advert. Never grant the frame the main document’s other privileges. An isolated script holds a timestamp, clears it on blur or page hide and consumes it once. The page can choose an unexpected link during that interval. Recheck the selected view, document and secure source after waiting. Never attach an opener or replay a request body. Content JavaScript starts disabled in the configuration. The main document needs a validated HTTPS address and available rules. Embedded HTTPS documents can run scripts only under an already script-enabled main document and only when both site rules permit it. Plume rechecks embedded HTTPS responses when the parent runs scripts to prevent a redirect from inheriting script access. A mismatched final response is cancelled before display. Private windows have their own temporary rules. The built-in article and a missing policy keep scripts off. See <doc:SitePanelFlow>. Inspection stays off. The remaining preferences use WebKit's defaults for rendering and accessibility.
 - All media playback requires a gesture. Plume can enlarge a playing main-frame video from its own controls. Website element full screen is enabled only for views created with a native notice provider. WebKit checks user activation. Plume matches the web view to the active window and its URL to the committed HTTPS document. Native controls identify the top page, wrap the ASCII host without inserting visible hyphens, and provide an exit above the website. During presentation Plume declines new site questions and file requests. See <doc:BrowserFlow>. AirPlay is off for all pages. Inline playback, Picture in Picture, selection granularity, data detectors and viewport scaling switches are unavailable on macOS.
 - Incremental rendering stays enabled so WebKit can lay out the document normally. The native host covers the first load. Content sets its own direction. Inline predictions stay off. Adaptive image glyph and Writing Tools behavior follow system defaults. The sample has no editable fields. Immersive environments are specific to visionOS.
 - The user agent keeps WebKit's platform and engine tokens. The application suffix uses the system major version and a Safari compatibility token. It omits Plume's name and build number. It makes no claim about which Safari update is installed.
 - WebKit owns process reuse. No deprecated process pool, media or selection overrides are set.
+
+### Menus and shortcuts · 4.5
+
+``BrowserKeys`` sends protected shortcuts to the main menu before the website. Both sidebar bindings and the PDF shortcut stay reserved even when a page has focus. A disabled command stays consumed. Preferences hold action identifiers only. Temporary windows omit closed-tab history.
+
+### Private sessions
+
+A private window has a dedicated nonpersistent WebKit data store and no restore identity. Its window group disables restoration and it never supplies a snapshot, persistent permissions or stored script rules. A private window has an independent download list. User-requested files and system quarantine metadata survive closure. No receipt is archived and no PDF opens automatically. See <doc:SpacesFlow>. This does not hide requests from the network or prevent a system screen capture.
+
+### Links and identity
+
+A link from another app is an untrusted URL, never a search, file request or sign-in callback. The system session object owns the return channel. An ephemeral system sign-in request gets no shared store, device bridge, visits or downloads. Private browsing windows have their own download list. System sign-in windows disable restoration. See <doc:BrowserFlow>.
+
+### Cryptography and post-quantum protection
+
+Use post-quantum protection wherever possible. Inventory every new encryption path before coding. Identify the data, key owner, algorithm, trust boundary and minimum OS. Check [Apple’s quantum-secure workflows](https://developer.apple.com/documentation/cryptokit/enhancing-your-app-s-privacy-and-security-with-quantum-secure-workflows) against the current SDK.
+
+- Local data and backups use CryptoKit AES-256-GCM with fresh nonces, authenticated field labels and a random Keychain key. ``StorageCipher`` rejects other key sizes, including keys from alternate providers. No public-key exchange occurs here. The existing format remains readable. [NIST’s guidance on symmetric encryption](https://csrc.nist.gov/Projects/post-quantum-cryptography/faqs) supports keeping AES-256. A lookup hash alone provides no encryption.
+- If Plume needs to encrypt for another device, use the supported [CryptoKit hybrid HPKE suite](https://developer.apple.com/documentation/cryptokit/hpke/ciphersuite/xwingmlkem768x25519_sha256_aes_gcm_256) with X-Wing, which combines ML-KEM-768 and X25519. Authenticate recipients independently, bind the format and purpose, and plan rotation and recovery. Use supported quantum-secure signing for Plume-controlled signatures when needed. Avoid custom constructions and classical-only downgrades. Refuse a transfer if required protection is unavailable.
+- Optional suggestions require TLS 1.3 through URLSession. [Apple’s transport guidance](https://developer.apple.com/videos/play/wwdc2025/314/) describes platform support and the server requirement. TLS 1.3 alone does not prove a quantum-secure exchange. WebKit handles website and download transport. Preserve system trust and HTTPS. Record an unknown peer negotiation as unknown.
+- WebKit storage, downloaded files, system signing, Keychain internals and future CloudKit service encryption have separate owners. Never promise Plume encrypts a downloaded file or controls every system algorithm. Record unsupported cases, risk and a migration plan before adopting new services. Revisit each boundary in the security audit.
+
+### Tracking and encrypted navigation
+
+Typed links and external web addresses drop a short list of advertising parameters. On macOS 27, an activated top-level HTTPS GET link from a trusted page can use WebKit's alternate request. On macOS 26, in-page links stay intact. Plume skips form bodies, sign-in callbacks, recognized signed or redirect parameters and ambiguous field names. The encoded path, authority, fragment and remaining query fields stay intact. Sites may still use unknown parameters for signatures.
+
+Only an explicitly submitted HTTP address or a verified main-page HTTP link can start a secure upgrade with a possible exception. ``HTTPDestination`` pairs the exact origin and path with that one WebKit navigation. A refusal or timeout must match its failing URL. Check the primary cause and parallel errors together. A trust failure on any branch or more than eight errors in total rules out HTTP. For typed localhost, 127.0.0.1 or [::1] on a custom port only, a protocol mismatch can qualify if there is no reported trust failure. Any authentication challenge or redirect ends eligibility. Direct HTTPS, form data, queries left after cleaning, fragments, system transport blocks and certificate errors have no override.
+
+After a warning or a previously saved decision, the browser gives one GET a fresh in-memory store with no inherited login state or extension controller. It rejects credentials, navigation redirects, other document requests and scripts. The system can still insist on HTTPS. An HTTP page and its resources lack transport protection, including post-quantum protection. Network observers can read and change them. Never send secrets. Only the exact ASCII host and port can be remembered. The local encrypted space metadata contains at most 256 entries. Backup export leaves them out and import rejects grants. Private windows get no list.
+
+On macOS 27, WebKit sends Global Privacy Control for top-level browsing and subresources. The signal asks sites to respect a choice and does not establish compliance. Cookie storage policy alone cannot establish cross-site tracking prevention.
+
+### Navigation protections
+
+``DocumentProtection`` applies the runtime-checked engine policy at the top level. A rejected write with failed rollback cancels navigation. A redirect requiring stronger settings is refused before commit. Instant Back cannot resume an older policy after a site choice changes. Unavailable fingerprinting is disclosed. No script alters the website’s answers.
+
+### Appearance preferences
+
+The optional theme color carries no identity or trust. Plume accepts only opaque sRGB values, compresses the range toward the current appearance and leaves security text on independent backing. This decorative color never enters history.
+
+Site color exceptions use the same disclosure model as site zoom. The digest includes a separate purpose and space identifier. A digest is not encryption and does not prevent guessing likely hostnames. The settings contain no page content or URL paths. Private spaces do not read or write these preferences.
+
+### Text in open pages
+
+The Page text mode passes a bounded phrase as an argument into a named isolated world. The fixed script returns a Boolean and never writes into the page. It skips form and editor subtrees and does not enter frames. Plume checks the document identity before showing and using a result. It keeps neither a searchable copy of the page nor a history of the query.
+
+### Dormant links
+
+Automatic archiving never reads a live page. It requires a sleeping tab with a known inactivity date and a query-free, fragment-free HTTPS address. The archive is part of the space's authenticated library and backup. Site and date clearing cover both history and archive blocks. See <doc:TabsFlow>.
+
+### Incoming link rules
+
+Only an explicit rule can send an external address to a specific space or registered application. Match the checked HTTPS authority, never a website title or URL substring. Refuse a missing space or mismatched app identity without trying another app. Application verification uses system signatures. It does not establish a network key. The local record uses the existing AES-256-GCM key with a separate purpose. See <doc:LinkRulesFlow>.
+
+### Unread signals
+
+The isolated observer sends only the six-byte literal unread through a random document-specific channel. Check the controller, web view, content world, channel, main frame, HTTPS origin, current trust, active token and document identity. Reject all other messages. Treat the site's count as untrusted. It can invent activity but cannot provide the text of a Mac alert. The observer and receiver throttle events to one per 30 seconds. The space accepts one alert per site and four in total per rolling minute. Revoke before replacing the document. See <doc:SiteNotificationsFlow>.
+
+### Encryption inventory
+
+| Path | Protection and limits |
+|---|---|
+| Ordinary profiles, script blocks, tab sessions, history, archive and bookmarks | AES-256-GCM protects each payload, including search indexes and saved pictures. Structural identifiers, order and counts may remain visible. |
+| Location access | AES-256-GCM binds the saved decisions to the space and installation. Old plaintext grants never authorize access. They can remain readable until replaced. A valid old ciphertext can be replayed by someone with write access. |
+| Download receipts and exact link rules | Separate authenticated purposes protect locally saved records. A file deliberately saved to Downloads remains a normal file with system quarantine. |
+| Local backup | The full export uses AES-256-GCM and the original local key. Normal restore refuses plaintext. Only `--restore-legacy-backup` accepts unauthenticated version-one JSON, with all field and profile checks. No private sessions or device grants are exported. |
+| Key storage | macOS manages the Keychain, device storage and platform cryptography. The database stores a random account reference. No Plume key exchange is involved. |
+| Sites, extensions, transfers and suggestions | WebKit and URLSession handle TLS. The server also determines what can be negotiated. The browser does not attest to a post-quantum exchange on a given connection. |
+| Extension approvals | AES-256-GCM protects mandatory permissions and sites under the local key. Each record is bound to its provider and space. An old plaintext record cannot authorize activation. The preference key reveals the provider and profile. Authentication alone cannot detect replay of an earlier valid record for the same scope and rights. |
+| Settings and signatures | Zoom and color exceptions use guessable scoped hashes. System signatures verify code. Neither hashes nor signatures encrypt data. |
+| Future device sync | Disabled. Authenticate recipients, bind the encrypted format and key version, reject unsupported suites, rotate keys when a device leaves and define recovery before enrollment. No private history. |
+
+A legacy plaintext profile must have no HTTP exceptions. Check all legacy profiles before creating a key or sealing any of their rules. Reject an unexpected grant on every attempt, preserving the original data.
+
+When changing a format, authenticate the previous envelope before conversion. Keep old records intact on failure. Never convert a damaged protected permission into a grant. A migration must account for the consequences of losing the key.

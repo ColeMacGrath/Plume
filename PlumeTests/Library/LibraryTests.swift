@@ -6,6 +6,79 @@ import Testing
 
 /// Checks the boundary between ordinary spaces and private browsing.
 struct LibraryTests {
+    @Test func `Erasing history also clears matching archived tabs and leaves bookmarks`() async throws {
+        let store = FakeLibraryStore()
+        let space = UUID()
+        let entry = LibraryEntry(address: "https://shore.example/", title: "Tides")
+        try await store.append([entry], to: .archive, in: space)
+        try await store.append([entry], to: .bookmarks, in: space)
+        try await store.eraseHistory(in: space, authority: "shore.example", since: .distantPast)
+        #expect(await store.search("", in: .archive, space: space, limit: 1).isEmpty)
+        #expect(await store.search("", in: .bookmarks, space: space, limit: 1) == [entry])
+    }
+
+    @Test func `A stale edit cannot recreate a deleted bookmark or erase a new title`() async throws {
+        let space = UUID()
+        let store = LocalStorage(temporary: true, initialSpace: space)
+        let item = LibraryEntry(address: "https://birds.example/", title: "Swifts")
+        var changed = item
+        changed.folder = "Wetlands"
+        changed.title = "Herons"
+        try await store.append([item], to: .bookmarks, in: space)
+        try await store.revise(item, to: changed, space: space)
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.revise(item, to: nil, space: space) }
+        #expect(try await store.search("wetlands", in: .bookmarks, space: space) == [changed])
+        try await store.revise(changed, to: nil, space: space)
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.revise(changed, to: item, space: space) }
+        await #expect(throws: LocalStorage.Failure.privateSession) { try await store.revise(item, to: nil, space: nil) }
+        #expect(try await store.search("", in: .bookmarks, space: space).isEmpty)
+    }
+
+    @Test func `Invalid bookmark destinations and folder controls cannot be indexed`() {
+        let bad = LibraryEntry(address: "file:///tmp/blocked", title: "Local")
+        let spoof = LibraryEntry(address: "https://birds.example/", title: "Page", folder: "Notes\u{202e}evil")
+        #expect(throws: LocalStorage.Failure.invalid) { try bad.validate() }
+        #expect(throws: LocalStorage.Failure.invalid) { try spoof.validate() }
+    }
+
+    @MainActor @Test func `Website groups match domain boundaries and require explicit selection`() async throws {
+        #expect(WebsiteRemoval.matches(host: "docs.birds.example", domain: "birds.example"))
+        #expect(!WebsiteRemoval.matches(host: "notbirds.example", domain: "birds.example"))
+        #expect(!WebsiteRemoval.matches(host: "birds.example", domain: "example"))
+        #expect(!WebsiteRemoval.matches(host: "127.0.0.1", domain: "0.1"))
+        let store = FakeLibraryStore()
+        let space = UUID()
+        var clears = 0
+        let model = LibraryBrowser(store: store, space: space)
+        let site = try #require(AddressInput.destination("birds.example"))
+        let selected = WebsiteRemoval(domain: "birds.example") { clears += 1 }
+        try await model.apply(.erase(site, .distantPast), value: nil, group: nil)
+        try await model.apply(.erase(nil, .distantPast), value: nil, group: selected)
+        #expect(clears == 0)
+        try await model.apply(.erase(site, .distantPast), value: nil, group: selected)
+        #expect(clears == 1)
+    }
+
+    @MainActor @Test func `Paging and filtering restart from the newest matching visit`() async throws {
+        let store = FakeLibraryStore()
+        let space = UUID()
+        let entries = (0..<43).map { LibraryEntry(address: "https://birds.example/", title: "Page \($0)") }
+        try await store.append(entries, to: .history, in: space)
+        let model = LibraryBrowser(store: store, space: space)
+        await model.load()
+        #expect(model.more && model.items.count == 40)
+        model.turn(forward: true)
+        await model.load()
+        #expect(model.items == Array(entries.prefix(3).reversed()))
+        model.search = "Page 41"
+        await model.load()
+        #expect(model.offset == 0 && model.items == [entries[41]])
+        try await model.apply(.visit(entries[41]), value: nil, group: nil)
+        await model.load()
+        #expect(model.items.isEmpty)
+        #expect(await store.search("", in: .history, space: space, limit: 100).count == 42)
+    }
+
     @Test func `A compact text block splits safely when a picture arrives`() async throws {
         let space = UUID()
         let store = LocalStorage(temporary: true, initialSpace: space)
@@ -83,7 +156,7 @@ struct LibraryTests {
         let entry = LibraryEntry(address: "https://example.com/", title: "Page")
         let block = try LibraryBlock(space: UUID(), collection: .history, position: 1, entries: [entry])
         block.index = Data(repeating: 1, count: 4 * 1024 * 1024 + 1)
-        let key = FakeStorageKeys().create()
+        let key = try FakeStorageKeys().create()
         try block.protect(using: key)
         #expect(throws: LocalStorage.Failure.invalid) { try block.mayContain(Data("missing".utf8), using: key) }
     }
@@ -211,6 +284,10 @@ struct LibraryTests {
             times.append(start.duration(to: .now))
             #expect(matches.isEmpty)
         }
+        let ordered = times.sorted()
+        Attachment.record(
+            "Samples \(times), median \(ordered[3]), range \(ordered[0]) to \(ordered[6])",
+            named: "One hundred thousand encrypted visits")
         #expect(times.sorted()[3] < .milliseconds(50))
     }
 

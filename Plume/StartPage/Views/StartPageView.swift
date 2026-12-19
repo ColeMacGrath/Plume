@@ -1,0 +1,114 @@
+import SwiftUI
+
+/// A native search field and the current window's pins over the desktop.
+struct StartPageView: View {
+    /// The current space's display name.
+    let name: String
+    /// Whether pins disappear when this window closes.
+    var privateWindow = false
+    /// The ordered pins in this window.
+    let pins: [ShelfPin]
+    /// A request from the address shortcut or the sidebar.
+    let focusRequest: Int
+    /// Validates and starts an explicit visit.
+    let submit: (String) -> Bool
+    /// Selects an existing pin by identity.
+    let select: (ShelfPin, CGRect) -> Void
+    /// The pin to reveal when returning from a paged shelf.
+    var returning: UUID?
+    /// Updates the return destination when the shelf has moved.
+    let locate: (CGRect) -> Void
+    /// Stable name for measuring an icon in content coordinates.
+    static let coordinateSpace = "StartPage"
+
+    @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.appearsActive) private var active
+    @State private var draft = ""
+    @State private var rejected = false
+    @FocusState private var focus: StartFocus?
+
+    var body: some View {
+        let opaque = solid || theme.increased || !active
+        VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                Text(verbatim: name)
+                    .font(Theme.name)
+                    .tracking(Theme.nameTracking)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                    .truncationMode(.tail)
+                StartDate()
+            }
+            .padding(.bottom, Theme.searchGap)
+            HStack(spacing: Theme.group) {
+                Image(systemName: "magnifyingglass").accessibilityHidden(true)
+                SearchField(
+                    draft: $draft, send: { rejected = !submit(draft) },
+                    down: {
+                        guard !pins.isEmpty else { return false }
+                        focus = .shelf
+                        return true
+                    },
+                    cancel: {
+                        if draft.isEmpty { focus = nil }
+                        draft = ""
+                    }
+                )
+                .focused($focus, equals: .search)
+                .onChange(of: draft) { rejected = false }
+                Text(verbatim: "⌘T").foregroundStyle(theme.muted).accessibilityHidden(true)
+            }
+            .font(Theme.date)
+            .padding(.horizontal, Theme.outer)
+            .frame(height: Theme.search)
+            .background(theme.field, in: Capsule())
+            .overlay {
+                Capsule().strokeBorder(
+                    focus == .search ? theme.accent : theme.divider,
+                    lineWidth: focus == .search ? Theme.hair : Theme.rule
+                )
+                .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                if rejected {
+                    Text("Check the address and try again.")
+                        .offset(y: Theme.outer)
+                }
+            }
+            if pins.isEmpty {
+                Label {
+                    if privateWindow {
+                        Text("Pins last until this window closes.")
+                    } else {
+                        Text("Pin a tab to keep it here.")
+                    }
+                } icon: {
+                    Image(systemName: "pin")
+                }
+                .font(Theme.date)
+                .frame(height: Theme.shelfArea)
+            } else {
+                PinShelf(
+                    pins: pins, opaque: opaque, focus: $focus, select: select, returning: returning,
+                    locate: locate
+                )
+                .frame(height: Theme.shelfArea)
+            }
+        }
+        .foregroundStyle(theme.ink)
+        .padding(.bottom, Theme.gap)
+        .frame(maxWidth: Theme.column)
+        .padding(.horizontal, Theme.outer)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background {
+            if opaque {
+                theme.surface
+            } else {
+                StartContrast()
+            }
+        }
+        .coordinateSpace(.named(Self.coordinateSpace))
+        .onChange(of: focusRequest, initial: true) { focus = .search }
+    }
+}

@@ -6,6 +6,29 @@ import Observation
     /// The ordinary profile used for local metadata, absent for temporary spaces.
     let identifier: UUID?
     private let storage: any WebsiteStorage
+    /// The controller for ordinary documents in this space, if supported.
+    var extensions: ExtensionHost? {
+        guard identifier != nil, !removing, !removed else { return nil }
+        return (storage as? WebKitStorage)?.extensions
+    }
+
+    /// Connects an ordinary space to its grant store before any extension controller opens.
+    ///
+    /// - Parameter database: The ordinary installation’s encrypted metadata store.
+    func configureApprovals(_ database: LocalStorage) {
+        guard identifier != nil else { return }
+        (storage as? WebKitStorage)?.approvalStorage = database
+    }
+
+    /// Returns the host needed for activation checks without opening a store for an empty window.
+    ///
+    /// - Parameter displayingPage: Whether this window is presenting a web document.
+    /// - Returns: The ordinary host, or nil for a new start page, private window or retiring space.
+    func activityHost(displayingPage: Bool) -> ExtensionHost? {
+        guard identifier != nil, !removing, !removed else { return nil }
+        return displayingPage ? extensions : (storage as? WebKitStorage)?.existingExtensions
+    }
+
     /// Whether the space has finished deleting its data.
     private(set) var removed = false
     /// Whether deletion is in progress.
@@ -27,6 +50,15 @@ import Observation
     /// - Returns: An unopened page. Its store refuses to open views during or after deletion.
     func page(restoring restoration: PageRestoration) -> any PageEngine {
         storage.page(restoring: restoration)
+    }
+
+    /// Finds the website data group for an explicit history removal.
+    ///
+    /// - Parameter address: The selected site.
+    /// - Returns: The engine’s current group, absent in a private or retiring space.
+    func removal(for address: WebAddress) async -> WebsiteRemoval? {
+        guard identifier != nil, !removing, !removed else { return nil }
+        return await storage.removal(for: address)
     }
 
     /// Deletes website data after all the space's pages have closed.

@@ -1,6 +1,18 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Plume"
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
       "comment" : "System permission prompt, separate from the site decision.",
       "extractionState" : "manual",
@@ -15,6 +27,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plume permite que los sitios que autorices usen la cámara para videollamadas."
+          }
+        }
+      }
+    },
+    "NSHumanReadableCopyright" : {
+      "comment" : "Copyright (human-readable)",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Copyright © 2026 ColeMacGrath. MIT License."
           }
         }
       }

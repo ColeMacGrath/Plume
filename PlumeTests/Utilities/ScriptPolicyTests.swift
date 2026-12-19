@@ -5,6 +5,9 @@ import WebKit
 @testable import Plume
 
 /// Exercises real page scripts with local responses and isolated observations.
+///
+/// Stagger the simulated page launches so the sanitizer can observe each policy decision.
+@Suite(.serialized)
 @MainActor struct ScriptPolicyTests {
     private let document = """
         <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'none'">
@@ -19,7 +22,7 @@ import WebKit
         </script>
         """
 
-    @Test(arguments: ["ordinary", "blocked", "private", "local", "unavailable"])
+    @Test(arguments: ["ordinary", "blocked", "private", "missing", "local", "unavailable"])
     func `Restoration applies the destination rule before page code executes`(mode: String) async throws {
         let url = try #require(URL(string: "https://birds.example/"))
         let address = try #require(WebAddress(url))
@@ -28,7 +31,7 @@ import WebKit
             view.loadHTMLString(document, baseURL: nil)
         }
         defer { engine.close() }
-        if mode != "private" {
+        if mode != "missing" {
             engine.status.scripts = ScriptPolicy(read: {
                 if mode == "unavailable" { throw LocalStorage.Failure.invalid }
                 return mode == "blocked" ? ["birds.example"] : []
@@ -40,11 +43,11 @@ import WebKit
         while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready)
         let title = try await view.evaluateJavaScript("document.title", in: nil, contentWorld: .defaultClient)
-        try #require(title as? String == (mode == "ordinary" ? "Ready" : "Blocked"))
-        #expect(engine.status.runningScripts == (mode == "ordinary"))
+        try #require(title as? String == ((mode == "ordinary" || mode == "private") ? "Ready" : "Blocked"))
+        #expect(engine.status.runningScripts == (mode == "ordinary" || mode == "private"))
         let isolated = try await view.evaluateJavaScript("typeof privateDraft", in: nil, contentWorld: .defaultClient)
         #expect(isolated as? String == "undefined")
-        if mode == "ordinary" {
+        if mode == "ordinary" || mode == "private" {
             let result = try await view.evaluateJavaScript(
                 "document.querySelector('button').click(); document.title", in: nil, contentWorld: .defaultClient)
             #expect(result as? String == "Recorded")
@@ -79,11 +82,13 @@ import WebKit
         #expect(!engine.status.runningScripts)
     }
 
-    @Test func `Instant Back requires leave consent and a current rule`() async throws {
+    @Test(arguments: [false, true])
+    func `Instant Back checks the edit policy and the current script rule`(signIn: Bool) async throws {
         let url = try #require(URL(string: "https://birds.example/"))
         let address = try #require(WebAddress(url))
         let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: document)
         defer { engine.close() }
+        if signIn { engine.status.finishAuthentication = { _ in false } }
         let policy = ScriptPolicy()
         engine.status.scripts = policy
         var ready = false
@@ -91,9 +96,23 @@ import WebKit
         let deadline = ContinuousClock.now + .seconds(10)
         while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready)
+        if signIn {
+            #expect(view.configuration.userContentController.userScripts.isEmpty)
+        }
+        let hidden = try await view.evaluateJavaScript(
+            """
+            typeof globalThis[Symbol.for('Plume.edited')] === 'undefined' &&
+            typeof globalThis[Symbol.for('Plume.takeClick')] === 'undefined'
+            """, in: nil, contentWorld: .page)
+        #expect(hidden as? Bool == true)
         let item = try #require(view.backForwardList.currentItem)
-        // The detached form cannot present a leave question.
-        #expect(await !engine.webView(view, shouldGoTo: item, willUseInstantBack: true))
+        let synthetic = """
+            document.querySelector('input').dispatchEvent(new Event('input', { bubbles: true }));
+            document.querySelector('input').dispatchEvent(new Event('change', { bubbles: true }));
+            """
+        _ = try await view.evaluateJavaScript(synthetic, in: nil, contentWorld: .page)
+        let allowed = await engine.webView(view, shouldGoTo: item, willUseInstantBack: true)
+        #expect(allowed == !signIn)
         _ = try await view.evaluateJavaScript("document.body.replaceChildren()", in: nil, contentWorld: .defaultClient)
         #expect(await engine.webView(view, shouldGoTo: item, willUseInstantBack: true))
         policy.set("birds.example", allow: false)
@@ -120,9 +139,41 @@ import WebKit
         try #require(outcome == true)
         try #require(engine.status.runningScripts)
         // WebKit's simulated loads skip response policy, so supply the final response directly.
+        #expect(engine.responsePolicy(response, main: false, displayable: true) == .cancel)
+        #expect(!engine.status.failed)
         #expect(engine.responsePolicy(response, main: true, displayable: true) == .cancel)
         #expect(engine.status.failed)
         #expect(view.url == start)
+    }
+
+    @Test func `An embedded document needs both sites and a running parent`() async throws {
+        let url = try #require(URL(string: "https://nest.example/"))
+        let top = try #require(WebAddress(url))
+        let parent = PageLocation.web(top, secure: true)
+        let child = try #require(URL(string: "https://widget.example/"))
+        let rules = ScriptPolicy()
+        func permits(_ url: URL?, running: Bool = true) -> Bool {
+            ScriptPolicy.allowsFrame(url, parent: parent, running: running, using: rules)
+        }
+        #expect(!permits(child))
+        await rules.prepare()
+        #expect(permits(child))
+        #expect(permits(top.url))
+        #expect(!permits(child, running: false))
+        #expect(!permits(URL(string: "about:blank")))
+        #expect(!permits(URL(string: "http://widget.example/")))
+        #expect(!ScriptPolicy.allowsFrame(child, parent: .local, running: true, using: rules))
+        #expect(!ScriptPolicy.allowsFrame(child, parent: parent, running: true, using: nil))
+        let revision = rules.frameRevision
+        rules.set("widget.example", allow: false)
+        #expect(!permits(child))
+        await rules.flush()
+        #expect(!permits(child))
+        #expect(rules.frameRevision != revision)
+        #expect(permits(top.url))
+        rules.set("nest.example", allow: false)
+        await rules.flush()
+        #expect(!permits(URL(string: "https://another.example/")))
     }
 
     @Test func `A redirect cannot inherit a different site policy`() async throws {

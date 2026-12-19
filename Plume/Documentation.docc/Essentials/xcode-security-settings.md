@@ -74,7 +74,7 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 - `com.apple.security.app-sandbox`: only the minimum capabilities Plume needs. Each step adds only what it uses.
 - `com.apple.security.network.client` in Lab and both Plume builds. WebContent terminated during simulated loads on macOS 27.3 without it. Previously only Lab and Plume Debug loaded pages. Both Plume builds now host WebKit and share `Plume.entitlements` for hardening. Xcode adds the outgoing permission through `ENABLE_OUTGOING_NETWORK_CONNECTIONS`. The target keeps `ENABLE_APP_SANDBOX` on and incoming connections off.
 - Both Plume builds enable camera and audio input for calls through `ENABLE_RESOURCE_ACCESS_CAMERA` and `ENABLE_RESOURCE_ACCESS_AUDIO_INPUT`. The generated privacy descriptions explain each use.
-- Plume uses `ENABLE_USER_SELECTED_FILES` set to `readonly` for the Mac upload sheet. Both builds allow reading files selected by the user. No write or general folder permission is added. Lab stays unchanged. See <doc:BrowserFlow>.
+- Plume sets `ENABLE_RESOURCE_ACCESS_PRINTING` to `YES` and `ENABLE_USER_SELECTED_FILES` to `readwrite` for printing and user-selected PDF destinations. Both configurations can read and write files the user selects, including files chosen for upload. Plume only reads uploads. No general folder permission is added. Lab stays unchanged. See <doc:BrowserFlow>.
 - `ENABLE_RESOURCE_ACCESS_LOCATION` supplies the location entitlement to both Plume builds. `NSLocationUsageDescription` describes the reason. Site grants require macOS 27. The older delegate always refuses. Lab has no device permissions. See <doc:SitePanelFlow>.
 - `com.apple.security.hardened-process`
 - `com.apple.security.hardened-process.enhanced-security-version-string` to `2`: this also turns on guard objects, which catch the use of freed memory.
@@ -104,3 +104,7 @@ with them comes from Apple's pages: no Mac with those versions was there to test
   older, so it can't be tested. When the Mac changes: soft mode first, read the simulated crash reports, then enforce it.
 - Signing without `com.apple.security.get-task-allow`: development signing adds it, so a debugger and Instruments can attach to the app. That is right
   while building and measuring. The build for daily use must not have it.
+
+### Security settings during the encryption audit
+
+No new entitlement is needed for authenticated local records, title-count notifications or the compact video window. Local signing, platform restrictions, the app sandbox and outbound access remain unchanged. Xcode's target settings alone cannot verify the installed signature. Check both signed slices and the live process before accepting a release.

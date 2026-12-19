@@ -4,6 +4,130 @@ import Testing
 
 /// Checks the window's presentation independently of WebKit.
 @MainActor struct BrowserTests {
+    @Test func `Opening a first address reveals only its authority until a different site commits`() throws {
+        let target = try #require(AddressInput.destination("https://birds.example:8443/nest?q=red#egg"))
+        let redirected = try #require(AddressInput.destination("https://shore.example"))
+        let engine = FakePage()
+        let model = BrowserModel(engine: engine, restoration: PageRestoration(address: target))
+        _ = model.open()
+        #expect(model.openingAuthority == "birds.example:8443")
+        #expect(model.navigation.location == .empty)
+        #expect(model.navigation.secureSite == nil)
+        #expect(model.navigation.scriptSite == nil)
+        #expect(model.draft.isEmpty)
+        model.navigation.location = .web(redirected, secure: false)
+        #expect(model.openingAuthority == nil)
+        #expect(model.navigation.secureSite == nil)
+        engine.report?(true)
+        #expect(model.openingAuthority == nil)
+        model.close()
+        #expect(model.openingAuthority == nil)
+    }
+
+    @Test func `A failed first request never supplies a resting site`() throws {
+        let target = try #require(AddressInput.destination("birds.example"))
+        let engine = FakePage()
+        let model = BrowserModel(engine: engine, restoration: PageRestoration(address: target))
+        _ = model.open()
+        engine.report?(false)
+        #expect(model.openingAuthority == nil)
+        #expect(model.navigation.location == .empty)
+        #expect(model.navigation.secureSite == nil)
+        model.close()
+    }
+
+    @Test func `Only an active document load supplies progress and enables Stop`() {
+        let navigation = PageNavigation()
+        #expect(!navigation.isLoading)
+        for fraction in [0.0, 0.4, 1.0] {
+            navigation.progress = fraction
+            #expect(navigation.isLoading)
+            #expect(navigation.progress == fraction)
+        }
+        navigation.progress = nil
+        #expect(!navigation.isLoading)
+    }
+
+    @Test func `A shared link preserves the encoded path and drops secrets and drafts`() throws {
+        let address = try #require(AddressInput.destination("birds.example:9443/a%2Fb?secret=123#token"))
+        let link = PageOutput.link(.web(address, secure: true))
+        #expect(link?.absoluteString == "https://birds.example:9443/a%2Fb")
+        #expect(PageOutput.link(.web(address, secure: false)) == nil)
+        #expect(PageOutput.link(.empty) == nil)
+        #expect(PageOutput.link(.local) == nil)
+    }
+
+    @Test func `Zoom is bounded and shared only within the selected profile`() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let space = UUID()
+        let first = SiteZoom(space: space, defaults: defaults)
+        first.set(125, for: "birds.example")
+        first.set(999, for: "birds.example")
+        let next = SiteZoom(space: space, defaults: defaults)
+        #expect(next.percent(for: "birds.example") == 125)
+        #expect(next.percent(for: "birds.example:444") == 100)
+        #expect(SiteZoom(space: UUID(), defaults: defaults).percent(for: "birds.example") == 100)
+        let memory = SiteZoom(defaults: defaults)
+        memory.set(150, for: "birds.example")
+        #expect(SiteZoom(defaults: defaults).percent(for: "birds.example") == 100)
+        next.set(100, for: "birds.example")
+        #expect(SiteZoom(space: space, defaults: defaults).percent(for: "birds.example") == 100)
+    }
+
+    @Test func `Find coalesces edits and forgets pending matches on dismissal`() async throws {
+        let page = PageNavigation()
+        let find = FindModel()
+        var calls: [String] = []
+        var replies: [(Bool) -> Void] = []
+        page.find = { phrase, backwards, reply in
+            calls.append((backwards ? "-" : "+") + phrase)
+            replies.append(reply)
+        }
+        find.show()
+        await find.submit(on: page)
+        #expect(calls.isEmpty)
+        find.text = "old"
+        find.move(backwards: false)
+        await find.submit(on: page)
+        find.text = "new"
+        find.move(backwards: true)
+        await find.submit(on: page)
+        try #require(calls == ["+old"])
+        replies.removeFirst()(true)
+        #expect(find.matched == nil)
+        try #require(calls == ["+old", "-new"])
+        find.dismiss(on: page)
+        replies.removeFirst()(true)
+        #expect(calls.last == "+")
+        #expect(find.text.isEmpty && !find.visible && find.matched == nil)
+    }
+
+    @Test(arguments: PageFailure.allCases)
+    func `Each failure has an offline gallery entry`(reason: PageFailure) {
+        #expect(SampleScreen(rawValue: reason.rawValue) != nil)
+    }
+
+    @Test func `A certificate error never resubmits a stored request and Back clears the failure`() throws {
+        let browser = FakePage.website()
+        defer { browser.close() }
+        let page = browser.navigation
+        let previous = page.location
+        page.failure = .certificate
+        page.failed = true
+        let different = try #require(AddressInput.destination("different.example"))
+        page.retryAddress = different
+        browser.retryFailure()
+        #expect(page.location == previous)
+        #expect(page.failure == .certificate)
+        browser.returnToPage()
+        #expect(page.location == previous)
+        #expect(page.retryAddress == nil)
+        #expect(page.failure == nil)
+        #expect(!page.failed)
+    }
+
     @Test func `An unsent address prevents sleep and is forgotten on close`() async {
         let model = FakePage.preview()
         model.draft = "unsent search"

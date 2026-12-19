@@ -15,6 +15,12 @@ import Observation
 
     /// Unsubmitted input kept in memory while the address bar is temporarily hidden.
     var draft = ""
+    /// A pending native output request, true for a file and false for the print panel.
+    var output: Bool?
+    /// Whether the document changed or printing could not be completed.
+    var outputFailed = false
+    /// A transient search, isolated from the address field and command bar.
+    let finder = FindModel()
 
     /// The current presentation of the page.
     private(set) var phase = Phase.loading
@@ -28,7 +34,16 @@ import Observation
         }
     }
     private var snapshot: NSImage?
-    private let source: WebAddress?
+    private var source: WebAddress?
+
+    /// The initial destination's host and port while awaiting the first document, without any trust claim.
+    var openingAuthority: String? {
+        guard phase == .loading, draft.isEmpty, navigation.location == .empty, navigation.failure == nil else {
+            return nil
+        }
+        return source?.authority
+    }
+
     private let engine: any PageEngine
     @ObservationIgnored private weak var borrowedView: NSView?
 
@@ -53,6 +68,17 @@ import Observation
         }
         borrowedView = view
         return view
+    }
+
+    /// Yields the document’s first responder before a split changes sides or the command field opens.
+    ///
+    /// - Returns: False if the window refuses to move focus.
+    func relinquishInput() -> Bool {
+        guard let view = borrowedView, let window = NSApplication.shared.keyWindow,
+            let responder = window.firstResponder as? NSView,
+            responder === view || responder.isDescendant(of: view)
+        else { return true }
+        return window.makeFirstResponder(nil)
     }
 
     /// Checks whether a browser warning can be presented in this window.
@@ -84,6 +110,7 @@ import Observation
     func returnToPage() {
         guard phase == .ready else { return }
         navigation.failure = nil
+        navigation.httpOffer = nil
         navigation.retryAddress = nil
         navigation.failed = false
     }
@@ -96,6 +123,26 @@ import Observation
         guard phase == .ready, let address = AddressInput.destination(text) else { return false }
         perform(.visit(address))
         return true
+    }
+
+    /// Presents the requested native panel and refuses to act on a replacement document.
+    func presentOutput() async {
+        guard let saving = output else { return }
+        defer { output = nil }
+        outputFailed = false
+        guard phase == .ready, !navigation.isLoading, navigation.failure == nil,
+            saving ? PageOutput.saving : PageOutput.printing, let window = NSApplication.shared.keyWindow,
+            let content = window.contentView, isPresented(in: content),
+            let run = navigation.output?(window)
+        else { outputFailed = true; return }
+        if saving {
+            guard let url = await PageOutput.destination(in: window) else { return }
+            defer { url.stopAccessingSecurityScopedResource() }
+            guard !Task.isCancelled else { return }
+            outputFailed = await !run(url)
+        } else {
+            outputFailed = await !run(nil)
+        }
     }
 
     /// Drops the picture after two seconds or as soon as the visible wake is cancelled.
@@ -116,9 +163,13 @@ import Observation
 
     /// Stops the page and resets the tab for its next appearance.
     func close() {
+        output = nil
+        outputFailed = false
+        finder.dismiss(on: navigation)
         borrowedView = nil
         draft = ""
         snapshot = nil
+        source = nil
         engine.close()
         phase = .loading
     }

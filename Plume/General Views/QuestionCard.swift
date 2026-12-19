@@ -3,44 +3,62 @@ import SwiftUI
 /// A stable reading surface for a decision owned by the selected tab.
 struct QuestionCard<Content: View>: View {
     /// Inner spacing reserved for the question.
-    var inset: CGFloat = Theme.margin
+    var inset: CGFloat = Theme.group
+    /// Width limit for this family of questions.
+    var width: CGFloat = Theme.question
     /// The body shown inside the margins.
     @ViewBuilder let content: () -> Content
     @Environment(\.plumeTheme) private var theme
     @Environment(\.appearsActive) private var active
     @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(QuestionPlacement.self) private var placement: QuestionPlacement?
     @State private var presented = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
         let solid = opaque || theme.increased || !active
-        ScrollView {
-            content()
-                .font(Theme.body)
-                .foregroundStyle(theme.ink)
-                .buttonBorderShape(.capsule)
-                .padding(inset)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        let motion = placement != nil && !solid
+        let visible = !motion || presented
+        let question = content()
+            .font(Theme.body)
+            .foregroundStyle(theme.ink)
+            .buttonBorderShape(.capsule)
+            .padding(inset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+        ViewThatFits(in: .vertical) {
+            question
+            ScrollView { question }
+                .scrollBounceBehavior(.basedOnSize)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: Theme.question)
+        .frame(maxWidth: width)
         .clipShape(shape)
-        .background(solid ? theme.surface : .clear, in: shape)
-        .glassEffect(solid ? .identity : .regular.tint(theme.tint), in: shape)
-        .overlay { shape.strokeBorder(theme.divider).allowsHitTesting(false) }
-        .shadow(color: opaque || (!presented && !still) ? .clear : theme.shadow, radius: Theme.margin, y: Theme.gap)
+        .opacity(visible ? 1 : 0)
+        .disabled(!visible)
+        .allowsHitTesting(visible)
+        .accessibilityHidden(true, isEnabled: !visible)
+        .background {
+            if motion {
+                QuestionGlass(immediate: presented) { presented = true }
+            } else {
+                shape.fill(solid ? theme.surface : .clear)
+                    .glassEffect(solid ? .identity : .regular, in: shape)
+                    .overlay { shape.strokeBorder(theme.divider) }
+                    .shadow(color: opaque ? .clear : theme.shadow, radius: Theme.margin, y: Theme.gap)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .onChange(of: motion, initial: true) {
+            if !motion { presented = true }
+        }
+        .onGeometryChange(for: CGRect.self) { proxy in
+            proxy.frame(in: .named("questionDocument"))
+        } action: { rect in
+            if motion { placement?.bounds = rect }
+        }
         .padding(.horizontal, Theme.indent)
         .padding(.bottom, Theme.inset)
-        .overlay {
-            shape.strokeBorder(theme.accent.opacity(presented || still ? 0 : 0.65))
-                .padding(.horizontal, Theme.indent)
-                .padding(.bottom, Theme.inset)
-                .allowsHitTesting(false)
-        }
-        .animation(still ? nil : .easeOut(duration: Theme.questionFade), value: presented)
-        .onAppear { presented = true }
     }
 }
 

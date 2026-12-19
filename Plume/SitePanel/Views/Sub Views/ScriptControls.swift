@@ -9,72 +9,99 @@ struct ScriptControls: View {
     /// The normalized authority shown to the user.
     let site: String
 
+    /// Whether a change is limited to this window.
+    var privateWindow = false
+    /// The ordinary space’s device choices.
+    var permissions: SitePanelModel?
     @Environment(\.plumeTheme) private var theme
     var body: some View {
         let allowed = rules.allows(site)
         let temporary = rules.unsavedBlocks.contains(site)
-        VStack(alignment: .leading, spacing: Theme.space) {
-            VStack(alignment: .leading, spacing: Theme.compact) {
-                Text(verbatim: site)
-                    .font(Theme.body.bold())
-                    .lineLimit(1)
-                    .truncationMode(.head)
-                    .help(Text(verbatim: site))
-                if !rules.ready {
-                    Text("JavaScript is off. Site settings couldn’t load.")
-                } else if temporary && rules.full {
-                    Text("Site list full. This block lasts until you quit. Remove a saved block to make room.")
-                } else if temporary {
-                    Text("Couldn’t save. This block lasts until you quit.").fontWeight(.semibold)
-                } else if rules.failedSite == site {
-                    Text("Couldn’t save this change. Try again.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.space) {
+                SiteSummary(page: page, site: site, permissions: permissions)
+                if temporary && !rules.full && rules.ready {
+                    Text("Couldn’t save. This block lasts until you quit.")
+                        .fontWeight(.semibold)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                if rules.ready && allowed != page.runningScripts {
-                    if allowed {
-                        Text("Reload to allow JavaScript. It’s still off on this page.")
-                    } else {
-                        Text("Reload to block JavaScript. It’s still on for this page.")
+                HStack(alignment: .center, spacing: Theme.gap) {
+                    VStack(alignment: .leading, spacing: Theme.compact) {
+                        if !rules.ready {
+                            Text("JavaScript is off. Site settings couldn’t load.")
+                        } else if temporary && rules.full {
+                            Text("Site list full. This block lasts until you quit. Remove a saved block to make room.")
+                        } else if !temporary && rules.failedSite == site {
+                            Text("Couldn’t save this change. Try again.")
+                        }
+                        if rules.ready && allowed != page.runningScripts {
+                            if allowed {
+                                Text("Reload to allow JavaScript. It’s still off on this page.")
+                            } else {
+                                Text("Reload to block JavaScript. It’s still on for this page.")
+                            }
+                        } else if rules.ready && allowed {
+                            if privateWindow {
+                                Text("JavaScript is allowed in this private window.")
+                            } else {
+                                Text("JavaScript is allowed in this space.")
+                            }
+                        } else if rules.ready {
+                            if privateWindow {
+                                Text("JavaScript is blocked in this private window.")
+                            } else {
+                                Text("JavaScript is blocked in this space.")
+                            }
+                        }
                     }
-                } else if rules.ready && allowed {
-                    Text("JavaScript is allowed in this space.")
-                } else if rules.ready {
-                    Text("JavaScript is blocked in this space.")
+                    .font(Theme.body.weight(.medium))
+                    .foregroundStyle(theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    HStack(spacing: Theme.gap) {
+                        if temporary && !rules.full {
+                            Button("Retry Save") {
+                                guard page.scriptSite == site, page.showingScripts else { return }
+                                rules.set(site, allow: false)
+                            }
+                            .disabled(rules.saving)
+                        }
+                        if rules.ready {
+                            Button {
+                                guard page.scriptSite == site, page.showingScripts else { return }
+                                if allowed { page.endAlerts() }
+                                rules.set(site, allow: !allowed)
+                            } label: {
+                                if allowed { Text("Block JavaScript") } else { Text("Allow JavaScript") }
+                            }
+                            .keyboardShortcut("j", modifiers: [.command, .shift])
+                            .disabled(rules.saving)
+                        }
+                    }
+                    .controlSize(.small)
+                }
+                if let store = page.privacyStore {
+                    PrivacyControls(
+                        page: page, store: store, site: site, privateWindow: privateWindow, permissions: permissions
+                    )
+                    .id(site)
                 }
             }
-            .font(Theme.body.weight(.medium))
+            .font(Theme.body)
             .foregroundStyle(theme.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: Theme.gap) {
-                Spacer(minLength: 0)
-                if temporary && !rules.full {
-                    Button("Retry Save") {
-                        guard page.scriptSite == site, page.showingScripts else { return }
-                        rules.set(site, allow: false)
-                    }
-                    .disabled(rules.saving)
-                }
-                if rules.ready {
-                    Button {
-                        guard page.scriptSite == site, page.showingScripts else { return }
-                        rules.set(site, allow: !allowed)
-                    } label: {
-                        if allowed { Text("Block JavaScript") } else { Text("Allow JavaScript") }
-                    }
-                    .keyboardShortcut("j", modifiers: [.command, .shift])
-                    .disabled(rules.saving)
-                }
-                Button("Done") { page.showingScripts = false }
-                    .keyboardShortcut(.cancelAction)
-            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .padding(Theme.group)
         }
-        .buttonStyle(.glass)
-        .padding(Theme.space)
-        .frame(maxWidth: Theme.settings)
-        .background {
-            RoundedRectangle(cornerRadius: Theme.group)
-                .fill(theme.surface)
-                .shadow(color: theme.shadow, radius: Theme.space, y: Theme.compact)
-        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(width: Theme.message + Theme.header, height: Theme.minimum.height + Theme.header)
+        // Keep a changing page from tinting the trusted permission labels.
+        .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.group))
+        .background(PresentationLabel(name: String(localized: "Site information")))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Site information")
+        .accessibilityAddTraits(.isModal)
+        .id(site)
     }
 }
 

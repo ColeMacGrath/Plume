@@ -1,12 +1,433 @@
-import Foundation
+import AppKit
 import Observation
 
 /// Manages one window's tabs, retaining live pages only while open.
 @Observable final class TabsModel {
     /// The ordered tab list and selected identity.
     private(set) var session = TabSession.initial
-    /// The current page, absent when the window contains only closed pins.
+    @ObservationIgnored private var iconWrites: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var settingsPages: [UUID: ExtensionOptions] = [:]
+
+    /// The selected provider document, never a browsing or preview source.
+    var settingsPage: ExtensionOptions? {
+        guard let id = session.selection else { return nil }
+        return settingsPages[id]
+    }
+
+    /// Selects a provider’s existing settings without reloading its edits.
+    ///
+    /// - Parameter addon: The requested provider in this space.
+    /// - Returns: True if an existing settings tab became current.
+    func selectSettings(_ addon: BrowserAddon) -> Bool {
+        guard let tab = session.tabs.first(where: { $0.settings == addon }) else { return false }
+        select(tab.id)
+        return session.selection == tab.id
+    }
+
+    /// Adds a provider document to this ordinary window without giving it a web destination.
+    ///
+    /// - Parameters:
+    ///   - addon: The provider named by the trusted controls.
+    ///   - page: The verified options view for this window’s space.
+    /// - Returns: True if the new tab became current.
+    func openSettings(_ addon: BrowserAddon, page: ExtensionOptions) -> Bool {
+        guard !isPrivate, ready, !page.unavailable, session.tabs.count < 1000,
+            !session.tabs.contains(where: { $0.settings == addon })
+        else { return false }
+        let tab = Tab(settings: addon)
+        settingsPages[tab.id] = page
+        page.onRetire = { [weak self] in self?.close(tab.id) }
+        decoration(for: tab.id).rename(addon.name)
+        session.tabs.append(tab)
+        select(tab.id)
+        guard session.selection == tab.id else {
+            settingsPages[tab.id] = nil
+            remove(tab.id)
+            return false
+        }
+        return true
+    }
+
+    /// The selected website, absent for start and settings tabs or when only closed pins remain.
     private(set) var current: (any TabContent)?
+    @ObservationIgnored private var recent = RecentOrder()
+
+    /// Open tabs in switcher order, calculated only when starting a cycle.
+    var recentTabs: [Tab] { recent.ordered(session) }
+
+    /// Reads an existing document identity without waking the tab.
+    ///
+    /// - Parameter id: A window-local tab identifier.
+    /// - Returns: The current document identity or nil for a dormant or closed tab.
+    func document(_ id: UUID) -> UUID? { pages[id]?.navigation.searchIdentity }
+
+    /// Searches existing web documents with at most four evaluations outstanding.
+    ///
+    /// - Parameter phrase: Local command text.
+    /// - Returns: Matching tabs in sidebar order. Cancelled searches return no matches.
+    func containing(_ phrase: String) async -> [Tab] {
+        guard !Task.isCancelled, !phrase.isEmpty, phrase.utf8.count <= 512 else { return [] }
+        let candidates = session.tabs.filter { $0.state == .open && pages[$0.id]?.navigation.containsText != nil }
+        let documents = Dictionary(uniqueKeysWithValues: candidates.map { ($0.id, document($0.id)) })
+        let matches = await withTaskGroup(of: UUID?.self, returning: Set<UUID>.self) { group in
+            var found = Set<UUID>()
+            var source = candidates.makeIterator()
+            for _ in 0..<4 {
+                guard let candidate = source.next() else { break }
+                group.addTask { await self.match(candidate, phrase: phrase) }
+            }
+            while let result = await group.next() {
+                if Task.isCancelled { group.cancelAll(); break }
+                if let result { found.insert(result) }
+                if let candidate = source.next() {
+                    group.addTask { await self.match(candidate, phrase: phrase) }
+                }
+            }
+            return found
+        }
+        guard !Task.isCancelled else { return [] }
+        return session.tabs.filter {
+            guard matches.contains($0.id), $0.state == .open, let token = document($0.id) else { return false }
+            return documents[$0.id] == token
+        }
+    }
+
+    private func match(_ tab: Tab, phrase: String) async -> UUID? {
+        guard !Task.isCancelled, let page = pages[tab.id], let search = page.navigation.containsText,
+            await search(phrase), !Task.isCancelled, pages[tab.id] === page
+        else { return nil }
+        return tab.id
+    }
+
+    /// Each split is indexed by its members and lives only in this window.
+    private(set) var groups: [UUID: TabGroup] = [:]
+
+    private var activeGroup: TabGroup? { session.selection.flatMap { groups[$0] } }
+
+    /// The visible pair, absent for a single tab or a split waiting for a partner.
+    var pair: TabPair? { activeGroup?.pair }
+
+    /// The side already occupied in the visible unfinished split.
+    var reservedLeft: Bool? { pair == nil ? activeGroup?.anchorLeft : nil }
+
+    /// Whether this window is showing a split or waiting for another tab.
+    var grouped: Bool { activeGroup != nil }
+
+    /// Whether the active document can start a split.
+    var canStartGroup: Bool { ready && !grouped && current != nil }
+
+    /// Resolves the side of a sidebar row even while a different group is visible.
+    ///
+    /// - Parameter id: A local tab.
+    /// - Returns: True for the left, false for the right, or nil outside a group.
+    func leftSide(of id: UUID) -> Bool? {
+        guard let group = groups[id] else { return nil }
+        return group.anchor == id ? group.anchorLeft : !group.anchorLeft
+    }
+
+    private func storeGroup(_ group: TabGroup) {
+        groups[group.anchor] = group
+        if let partner = group.partner { groups[partner] = group }
+    }
+
+    /// Reverses a group without changing the selected document or pin order.
+    ///
+    /// - Parameter member: A member of the intended group, or nil for the active group.
+    func swapSides(of member: UUID? = nil) {
+        guard let id = member ?? session.selection, var group = groups[id] else { return }
+        group.anchorLeft.toggle()
+        storeGroup(group)
+    }
+
+    /// Opens the selected page on its own side and leaves the other side empty.
+    func beginSplit() {
+        guard canStartGroup, let id = session.selection else { return }
+        _ = reserve(id, left: true)
+    }
+
+    private func eligible(_ id: UUID) -> Bool {
+        guard let tab = session.tabs.first(where: { $0.id == id }) else { return false }
+        return tab.settings == nil && (tab.address != nil || pages[id] != nil || sleeping[id] != nil)
+    }
+
+    private func reserve(_ id: UUID, left: Bool) -> Bool {
+        guard ready, groups[id] == nil, eligible(id) else { return false }
+        select(id)
+        guard session.selection == id, let current else { return false }
+        splitDivider = nil
+        storeGroup(TabGroup(anchor: id, anchorLeft: left))
+        current.navigation.paired = true
+        return true
+    }
+
+    /// Joins a free row to a single page or an unfinished group by explicit drop.
+    ///
+    /// - Parameters:
+    ///   - source: The new partner in this window.
+    ///   - target: An ordinary tab or the occupied row of an incomplete split.
+    ///   - onLeft: The chosen side of a canvas drop, or nil to fill the empty sidebar slot.
+    /// - Returns: Whether the two pages were grouped and the dragged tab activated.
+    @discardableResult
+    func join(_ source: UUID, to target: UUID, onLeft: Bool? = nil) -> Bool {
+        guard ready, source != target, groups[source] == nil, groups[target]?.partner == nil,
+            eligible(source), eligible(target)
+        else { return false }
+        var group = groups[target] ?? TabGroup(anchor: target, anchorLeft: true)
+        if let onLeft { group.anchorLeft = !onLeft }
+        group.partner = source
+        let previous = groups[target]
+        storeGroup(group)
+        if session.selection == source {
+            current?.navigation.paired = true
+            showCompanion(for: source)
+            save()
+        } else {
+            select(source)
+        }
+        guard session.selection == source, current != nil, companion != nil else {
+            groups[source] = nil
+            groups[target] = previous
+            return false
+        }
+        return true
+    }
+
+    /// Visible block frames, collected only during a local drag.
+    @ObservationIgnored var rowFrames: [UUID: CGRect] = [:]
+    /// Whether the sidebar needs to report row geometry.
+    private(set) var draggingRow = false
+    /// The current insertion edge or pairing target.
+    private(set) var rowDrop: SidebarDrop?
+
+    /// Builds one block per single tab or group, with pins retaining priority.
+    var blocks: [SidebarBlock] {
+        let tabs = session.tabs
+        let positions = groups.isEmpty ? [:] : Dictionary(uniqueKeysWithValues: tabs.indices.map { (tabs[$0].id, $0) })
+        return tabs.indices.compactMap { index in
+            let id = tabs[index].id
+            let group = groups[id]
+            let other = group?.pair?.other(id).flatMap { positions[$0] }
+            if let other, other < index { return nil }
+            return SidebarBlock(index: index, id: id, other: other, group: group)
+        }
+    }
+
+    private func sidebarDrop(_ id: UUID, at point: CGPoint) -> SidebarDrop? {
+        guard let (target, frame) = rowFrames.first(where: { $0.value.contains(point) }),
+            id != target, groups[id] == nil
+        else { return nil }
+        let fraction = (point.y - frame.minY) / frame.height
+        if fraction < 0.24 { return SidebarDrop(target: target, zone: .before) }
+        if fraction > 0.76 && groups[target] == nil { return SidebarDrop(target: target, zone: .after) }
+        guard groups[target]?.partner == nil else { return nil }
+        return SidebarDrop(target: target, zone: .join)
+    }
+
+    /// Marks possible destinations without opening tabs while a pointer moves.
+    ///
+    /// - Parameters:
+    ///   - tab: The source row.
+    ///   - point: The pointer in window coordinates.
+    func dragRow(_ tab: Tab, at point: CGPoint) {
+        if !draggingRow { draggingRow = true }
+        let drop = sidebarDrop(tab.id, at: point)
+        if rowDrop != drop { rowDrop = drop }
+        guideSplit(tab, at: drop == nil && point.x > Theme.sidebar ? point : nil)
+    }
+
+    /// Commits a single local placement using the current layout.
+    ///
+    /// - Parameters:
+    ///   - id: The source identity.
+    ///   - point: The final pointer position.
+    /// - Returns: Whether the drop changed a group or the tab order.
+    func dropRow(_ id: UUID, at point: CGPoint) -> Bool {
+        guard draggingRow, lifted?.id == id else { return false }
+        defer { endRowDrag(id) }
+        guard let drop = sidebarDrop(id, at: point) else { return finishSplit(id, at: point) }
+        if drop.zone == .join { return join(id, to: drop.target) }
+        guard let index = session.tabs.firstIndex(where: { $0.id == drop.target }) else { return false }
+        let pinned = session.tabs[index].pinned
+        let next = index + (drop.zone == .after ? 1 : 0)
+        let target = next < session.tabs.count && session.tabs[next].pinned == pinned ? session.tabs[next].id : nil
+        return move(id, before: target, pinned: pinned)
+    }
+
+    /// Discards all local targets when the source disappears or the gesture ends.
+    ///
+    /// - Parameter id: The tab whose gesture ended.
+    func endRowDrag(_ id: UUID) {
+        guard lifted?.id == id else { return }
+        rowFrames.removeAll(keepingCapacity: true)
+        draggingRow = false
+        rowDrop = nil
+        landing = nil
+        if lifted?.target == nil { lifted = nil }
+    }
+
+    /// The local document drop target in this window’s coordinates.
+    @ObservationIgnored var splitTarget: CGRect = .null {
+        didSet { if splitTarget.isEmpty { landing = nil } }
+    }
+    /// The native split boundary in window coordinates, read only during placement.
+    @ObservationIgnored var splitDivider: CGFloat?
+
+    private var divider: CGFloat? {
+        guard reservedLeft != nil, let splitDivider, splitDivider > splitTarget.minX, splitDivider < splitTarget.maxX
+        else { return nil }
+        return splitDivider
+    }
+
+    /// The lifted row, read only by the drag overlay.
+    var lifted: LiftedTab?
+    /// The reversible proposal for a split, observed only by the document guide.
+    private(set) var landing: SplitLanding?
+
+    /// Updates the proposed side without selecting or waking either tab.
+    ///
+    /// - Parameters:
+    ///   - tab: The dragged row in this window.
+    ///   - point: The current window position, or nil on cancellation.
+    func guideSplit(_ tab: Tab, at point: CGPoint?) {
+        guard let point, ready, pair == nil, groups[tab.id] == nil, let base = session.selection, current != nil,
+            tab.settings == nil, tab.address != nil || pages[tab.id] != nil
+        else {
+            if landing?.source == tab.id { landing = nil }
+            return
+        }
+        let proposal = SplitLanding(
+            source: tab.id, base: base, point: point, frame: splitTarget, divider: divider)
+        guard
+            proposal?.source != landing?.source || proposal?.base != landing?.base
+                || proposal?.leading != landing?.leading
+        else { return }
+        landing = proposal
+    }
+
+    /// Ends the drag, rechecking the window, selection and final position before opening either side.
+    ///
+    /// - Parameters:
+    ///   - id: The dragged tab.
+    ///   - point: The release position in this window.
+    /// - Returns: Whether the window accepted the placement.
+    func finishSplit(_ id: UUID, at point: CGPoint) -> Bool {
+        defer { landing = nil }
+        guard let landing, landing.source == id, landing.base == session.selection, pair == nil,
+            groups[id] == nil,
+            let drop = SplitLanding(
+                source: id, base: landing.base, point: point, frame: splitTarget, divider: divider)
+        else { return false }
+        let frame = splitTarget
+        let boundary = divider ?? frame.midX
+        let accepted = grouped ? join(id, to: landing.base, onLeft: drop.leading) : reserve(id, left: drop.leading)
+        if accepted, lifted?.id == id {
+            lifted?.target = CGRect(
+                x: drop.leading ? frame.minX : boundary, y: frame.minY,
+                width: drop.leading ? boundary - frame.minX : frame.maxX - boundary, height: frame.height)
+        }
+        return accepted
+    }
+
+    /// The other visible document, absent when reading one page.
+    var companion: (any TabContent)? {
+        guard let pair, let id = session.selection, let opposite = pair.other(id) else { return nil }
+        return pages[opposite]
+    }
+
+    /// Pairs a specific tab with the active document after an explicit choice.
+    ///
+    /// - Parameters:
+    ///   - id: The tab to add.
+    ///   - leading: Whether to place the added tab on the left of a new group.
+    func split(with id: UUID, leading: Bool = false) {
+        guard let target = session.selection else { return }
+        let fresh = !grouped
+        if join(id, to: target), fresh && leading { swapSides() }
+    }
+
+    /// Leaves the active group and retains both pages as separate tabs.
+    func separate() {
+        if let id = session.selection { ungroup(id) }
+    }
+
+    /// Separates one group without selecting it or waking any background pages.
+    ///
+    /// - Parameter id: Either tab in the group.
+    func ungroup(_ id: UUID) {
+        guard let group = groups[id] else { return }
+        groups[group.anchor] = nil
+        if let partner = group.partner { groups[partner] = nil }
+        for member in [group.anchor, group.partner].compactMap({ $0 }) {
+            pages[member]?.navigation.paired = false
+            if member != session.selection { schedule(member) }
+        }
+    }
+
+    /// Whether an observer currently keeps this specific page awake.
+    ///
+    /// - Parameter id: A tab in this window.
+    /// - Returns: True only for a live observer.
+    func watching(_ id: UUID) -> Bool { pages[id]?.navigation.alertsActive == true }
+
+    /// Resolves a sidebar hover in the window that owns the row.
+    ///
+    /// - Parameter id: The row still under the pointer after a short pause.
+    /// - Returns: An ordinary background destination, or nil for protected, missing or already visible pages.
+    func hoverTab(_ id: UUID) -> Tab? {
+        guard ready, !isPrivate, id != session.selection, pair?.other(id) == nil, !draggingRow,
+            let tab = session.tabs.first(where: { $0.id == id }), tab.settings == nil, tab.address != nil
+        else { return nil }
+        return tab
+    }
+
+    @ObservationIgnored private var capturing = false
+    @ObservationIgnored private var waitingForPicture: [CheckedContinuation<Void, Never>] = []
+
+    /// Identifies a live ordinary document while a card can request a picture.
+    ///
+    /// - Parameter tab: The current tab snapshot in this window.
+    /// - Returns: A document identity, or nil for a missing, protected or stale tab.
+    func pictureToken(_ tab: Tab) -> UUID? {
+        guard allowsPictures, ready, tab.state == .open, tab.settings == nil, let page = pages[tab.id],
+            page.draft.isEmpty, case .web(let address, true) = page.navigation.location, address == tab.address
+        else { return nil }
+        return page.navigation.pictureIdentity
+    }
+
+    /// Serializes small, on-demand pictures for this window without waking background tabs.
+    ///
+    /// - Parameters:
+    ///   - tab: A visible card.
+    ///   - token: The document identity when its presentation began.
+    /// - Returns: A temporary picture, or nil if cancelled, ineligible or replaced during capture.
+    func picture(_ tab: Tab, token: UUID) async -> NSImage? {
+        guard !Task.isCancelled, token == pictureToken(tab), waitingForPicture.count < 9 else { return nil }
+        if capturing {
+            await withCheckedContinuation { waitingForPicture.append($0) }
+        } else {
+            capturing = true
+        }
+        defer {
+            if waitingForPicture.isEmpty { capturing = false } else { waitingForPicture.removeFirst().resume() }
+        }
+        guard !Task.isCancelled, token == pictureToken(tab), let page = pages[tab.id],
+            let capture = page.navigation.tabPicture, let image = await capture(), !Task.isCancelled,
+            token == pictureToken(tab), pages[tab.id] === page
+        else { return nil }
+        return image
+    }
+
+    /// Reads a saved picture without waking its page.
+    ///
+    /// - Parameter tab: A card from the current session.
+    /// - Returns: A thumbnail only for a matching ordinary sleeping document.
+    func sleepingPicture(_ tab: Tab) -> NSImage? {
+        guard allowsPictures, tab.state == .asleep, let saved = sleeping[tab.id],
+            saved.address == tab.address
+        else { return nil }
+        return saved.picture
+    }
+
     /// Whether restoration has completed.
     private(set) var ready = false
     /// Whether storage failed, leaving the window usable in memory.
@@ -18,11 +439,30 @@ import Observation
     /// The currently selected tab.
     var selected: Tab? { session.tabs.first { $0.id == session.selection } }
 
+    /// Ephemeral grouping for an ordinary window's extension events.
+    let extensionWindow = UUID()
+
+    /// Whether this window has no ordinary tab storage or export destinations.
+    var isPrivate: Bool { store == nil }
+
     /// Whether this ordinary window can hold a temporary picture of a page.
     var allowsPictures: Bool { store != nil }
 
+    /// Whether a recently closed destination can be recovered here.
+    private(set) var canReopen = false
+    /// Whether the last reopened destination can be closed again.
+    private(set) var canReclose = false
+    private let closures: UndoManager = {
+        let manager = UndoManager()
+        manager.groupsByEvent = false
+        manager.levelsOfUndo = 10
+        return manager
+    }()
+
     private let makePage: (PageRestoration) -> any TabContent
     private let store: (any TabStore)?
+    /// Whether a blank tab presents native content instead of a supplied test document.
+    let usesStartPage: Bool
     private let delay: Duration
     private var window: UUID?
     private var unreadable = false
@@ -38,12 +478,15 @@ import Observation
     /// - Parameters:
     ///   - store: Storage for ordinary tabs. Pass nil for private browsing.
     ///   - delay: How long an inactive page remains live before a sleep check.
+    ///   - usesStartPage: Leave an empty tab free of a page engine.
     ///   - makePage: Creates a page for a selected destination.
     init(
-        store: (any TabStore)?, delay: Duration = .seconds(300), makePage: @escaping (PageRestoration) -> any TabContent
+        store: (any TabStore)?, delay: Duration = .seconds(300), usesStartPage: Bool = false,
+        makePage: @escaping (PageRestoration) -> any TabContent
     ) {
         self.store = store
         self.delay = delay
+        self.usesStartPage = usesStartPage
         self.makePage = makePage
     }
 
@@ -59,6 +502,9 @@ import Observation
             if var saved {
                 saved.tabs = saved.tabs.filter(\.pinned) + saved.tabs.filter { !$0.pinned }
                 session = saved
+                for tab in saved.tabs where tab.pinned {
+                    if let data = tab.pinIcon { decoration(for: tab.id).display(data.base64EncodedString()) }
+                }
             }
         } catch {
             guard !Task.isCancelled, window == id else { return }
@@ -66,7 +512,9 @@ import Observation
             unreadable = true
         }
         #if DEBUG
-            if CommandLine.arguments.contains("-uitest-sidebar") {
+            if CommandLine.arguments.contains("-uitest-start") {
+                populateShelf()
+            } else if CommandLine.arguments.contains("-uitest-sidebar") {
                 populateSidebar(many: CommandLine.arguments.contains("-uitest-many-tabs"))
             }
         #endif
@@ -104,9 +552,58 @@ import Observation
     /// - Parameter offset: A single step forward or backward.
     func advance(by offset: Int) {
         guard offset == 1 || offset == -1 else { return }
-        let index = session.tabs.firstIndex { $0.id == session.selection } ?? (offset > 0 ? -1 : session.tabs.count)
+        if groups.isEmpty {
+            let index = session.tabs.firstIndex { $0.id == session.selection } ?? (offset > 0 ? -1 : session.tabs.count)
+            let next = index + offset
+            if session.tabs.indices.contains(next) { select(session.tabs[next].id) }
+            return
+        }
+        let visible = sidebarOrder(includingClosed: true)
+        let index = visible.firstIndex { $0 == session.selection } ?? (offset > 0 ? -1 : visible.count)
         let next = index + offset
-        if session.tabs.indices.contains(next) { select(session.tabs[next].id) }
+        if visible.indices.contains(next) { select(visible[next]) }
+    }
+
+    /// Selects an open tab in sidebar order without reopening a closed pin.
+    ///
+    /// - Parameter number: A one-based position from one to eight, or nine for the final open tab.
+    func selectOpenTab(_ number: Int) {
+        guard ready, (1...9).contains(number) else { return }
+        if groups.isEmpty {
+            if number == 9 {
+                if let tab = session.tabs.last(where: { $0.state != .closed }) { select(tab.id) }
+                return
+            }
+            var position = 0
+            for tab in session.tabs where tab.state != .closed {
+                position += 1
+                if position == number {
+                    select(tab.id)
+                    return
+                }
+            }
+        } else {
+            let order = sidebarOrder(includingClosed: false)
+            if number == 9 {
+                if let last = order.last { select(last) }
+            } else if number <= order.count {
+                select(order[number - 1])
+            }
+        }
+    }
+
+    private func sidebarOrder(includingClosed: Bool) -> [UUID] {
+        var visible: [UUID] = []
+        visible.reserveCapacity(session.tabs.count)
+        for block in blocks where includingClosed || session.tabs[block.index].state != .closed {
+            if let pair = block.group?.pair {
+                visible.append(pair.first)
+                visible.append(pair.second)
+            } else {
+                visible.append(block.id)
+            }
+        }
+        return visible
     }
 
     /// Brings an existing tab forward, waking it if needed.
@@ -116,24 +613,105 @@ import Observation
         guard ready, session.selection != id, let index = session.tabs.firstIndex(where: { $0.id == id }) else {
             return
         }
+        let previousPeer = session.selection.flatMap { pair?.other($0) }
+        if grouped || groups[id] != nil {
+            guard current?.relinquishInput() != false else { return }
+            current?.navigation.passive = true
+            if let outgoing = current?.navigation { outgoing.devices?.cancel(outgoing) }
+            current?.navigation.revoke()
+            current?.navigation.revokeLocation()
+            current?.navigation.extensionFocus?(false)
+            current?.navigation.paired = false
+        }
         current?.navigation.dismissPanels()
-        if let previous = session.selection { schedule(previous) }
+        let previous = session.selection
+        session.selection = id
+        if let previousPeer, previousPeer != id, pair?.other(id) != previousPeer {
+            pages[previousPeer]?.navigation.paired = false
+            schedule(previousPeer)
+        }
+        if let previous {
+            if let old = session.tabs.firstIndex(where: { $0.id == previous }) {
+                session.tabs[old].inactiveSince = .now
+            }
+            schedule(previous)
+        }
+        session.tabs[index].inactiveSince = nil
         timers.removeValue(forKey: id)?.cancel()
         session.tabs[index].state = .open
-        session.selection = id
         activate(session.tabs[index])
         save()
     }
 
+    /// Starts an explicit visit without saving the address until it commits.
+    ///
+    /// - Parameter address: The destination checked by the app for this submission.
+    /// - Returns: Whether there was room to start the visit.
+    func visitFromStart(_ address: WebAddress) -> Bool {
+        guard ready, usesStartPage, current == nil else { return false }
+        if selected == nil { add() }
+        guard var tab = selected, tab.address == nil, tab.settings == nil else { return false }
+        tab.address = address
+        activate(tab)
+        current?.navigation.recordInitialVisit = true
+        return current != nil
+    }
+
     private func activate(_ tab: Tab) {
-        if let page = pages[tab.id] {
-            current = page
+        recent.visit(tab.id)
+        current = pageForDisplay(tab)
+        current?.navigation.passive = false
+        current?.navigation.paired = grouped
+        showCompanion(for: tab.id)
+    }
+
+    private func showCompanion(for id: UUID) {
+        guard let other = pair?.other(id), let index = session.tabs.firstIndex(where: { $0.id == other }) else {
             return
         }
+        timers.removeValue(forKey: other)?.cancel()
+        session.tabs[index].state = .open
+        session.tabs[index].inactiveSince = nil
+        let peer = pageForDisplay(session.tabs[index])
+        peer?.navigation.passive = true
+        peer?.navigation.paired = true
+    }
+
+    private func pageForDisplay(_ tab: Tab) -> (any TabContent)? {
+        if tab.settings != nil { return nil }
+        if let page = pages[tab.id] { return page }
+        if usesStartPage && tab.address == nil && sleeping[tab.id] == nil { return nil }
         let id = tab.id
         pictures.removeAll { $0 == id }
-        let page = makePage(sleeping.removeValue(forKey: id) ?? PageRestoration(address: tab.address))
+        let restoration = sleeping.removeValue(forKey: id) ?? PageRestoration(address: tab.address)
+        let page = makePage(restoration)
         pages[id] = page
+        page.navigation.allowsTabPicture = allowsPictures
+        if !isPrivate, restoration.httpVisit == nil { page.navigation.extensionWindow = extensionWindow }
+        page.navigation.replacePage = {
+            [weak self, weak source = page.navigation, isolated = restoration.httpVisit != nil] next in
+            guard let self, let source, session.selection == id, let tab = selected,
+                current?.navigation === source, pages[id]?.navigation === source,
+                !source.passive, !source.isLoading, !source.previewOnly, source.finishAuthentication == nil
+            else { return }
+            if let visit = next.httpVisit {
+                guard source.httpOffer == visit, source.failure != nil, next.address?.url == visit.plain else { return }
+            } else {
+                guard isolated, next.address?.url.scheme == "https" else { return }
+            }
+            source.onLocation = nil
+            pages.removeValue(forKey: id)?.close()
+            sleeping[id] = next
+            activate(tab)
+            current?.navigation.recordInitialVisit = next.httpVisit == nil
+        }
+        page.navigation.openClickedTab = { [weak self] address in
+            guard let self, session.selection == id, let source = current?.navigation,
+                pages[id]?.navigation === source, source.canAnswerDevice
+            else { return false }
+            openChild(address, from: source)
+            return session.selection != id
+        }
         page.navigation.decoration = decoration(for: id)
         page.navigation.onLocation = { [weak self] location in
             guard let self, let index = self.session.tabs.firstIndex(where: { $0.id == id }) else { return }
@@ -144,11 +722,16 @@ import Observation
             case .web(let value, _): address = value
             }
             guard self.session.tabs[index].address != address else { return }
+            let prior = self.session.tabs[index].address
+            if prior?.authority != address?.authority || prior?.url.scheme != address?.url.scheme {
+                self.iconWrites.removeValue(forKey: id)?.cancel()
+                self.session.tabs[index].pinIcon = nil
+            }
             self.session.tabs[index].address = address
             if id != self.session.selection { self.schedule(id) }
             self.save()
         }
-        current = page
+        return page
     }
 
     /// Retains the current destination after close, or removes that preference.
@@ -167,15 +750,37 @@ import Observation
     func decoration(for id: UUID) -> PageDecoration {
         if let label = labels[id] { return label }
         let label = PageDecoration()
+        if store != nil {
+            label.onReusableIcon = { [weak self] image in self?.rememberIcon(image, for: id) }
+        }
         labels[id] = label
         return label
+    }
+
+    private func rememberIcon(_ image: CGImage, for id: UUID) {
+        guard store != nil, let tab = session.tabs.first(where: { $0.id == id }), tab.pinned,
+            let address = tab.address, address.url.scheme == "https"
+        else { return }
+        iconWrites[id]?.cancel()
+        iconWrites[id] = Task { [weak self] in
+            let bytes = await PageDecoration.savedIcon(image)
+            guard let self, !Task.isCancelled else { return }
+            iconWrites[id] = nil
+            guard let bytes, labels[id]?.reusableIcon === image,
+                let index = session.tabs.firstIndex(where: { $0.id == id && $0.pinned }),
+                session.tabs[index].address?.authority == address.authority,
+                session.tabs[index].address?.url.scheme == "https", session.tabs[index].pinIcon != bytes
+            else { return }
+            session.tabs[index].pinIcon = bytes
+            save()
+        }
     }
 
     /// Pins a destination at the end of the pinned group or returns it to the ordinary list.
     ///
     /// - Parameter id: The tab to move. Unpinning a closed destination removes it.
     func togglePin(_ id: UUID) {
-        guard let tab = session.tabs.first(where: { $0.id == id }) else { return }
+        guard let tab = session.tabs.first(where: { $0.id == id }), tab.settings == nil else { return }
         if tab.state == .closed {
             remove(id)
             if session.tabs.isEmpty { add() } else { save() }
@@ -190,28 +795,37 @@ import Observation
     ///   - id: The tab to move.
     ///   - target: The next tab in the destination group, or nil to append.
     ///   - pinned: Whether the destination is the pinned group.
-    func move(_ id: UUID, before target: UUID?, pinned: Bool) {
+    /// - Returns: Whether the tab actually moved.
+    @discardableResult
+    func move(_ id: UUID, before target: UUID?, pinned: Bool) -> Bool {
         guard ready, id != target, let source = session.tabs.firstIndex(where: { $0.id == id }),
+            !pinned || session.tabs[source].settings == nil,
             pinned || session.tabs[source].state != .closed
-        else { return }
+        else { return false }
         var rows = session.tabs
         var tab = rows.remove(at: source)
+        let newlyPinned = pinned && !tab.pinned
         tab.pinned = pinned
+        if !pinned { tab.pinIcon = nil }
         tab.parent = nil
         let offset: Int
         if let target {
-            guard let index = rows.firstIndex(where: { $0.id == target && $0.pinned == pinned }) else { return }
+            guard let index = rows.firstIndex(where: { $0.id == target && $0.pinned == pinned }) else { return false }
             offset = index
         } else {
             offset = pinned ? rows.prefix(while: \.pinned).count : rows.count
         }
         rows.insert(tab, at: offset)
-        guard session.tabs != rows else { return }
+        guard session.tabs != rows else { return false }
         session.tabs = rows
+        if !pinned { iconWrites.removeValue(forKey: id)?.cancel() }
+        if newlyPinned, let image = labels[id]?.reusableIcon { rememberIcon(image, for: id) }
         save()
+        return true
     }
 
     private func remove(_ id: UUID) {
+        iconWrites.removeValue(forKey: id)?.cancel()
         session.tabs.removeAll { $0.id == id }
         labels.removeValue(forKey: id)?.clear()
         for child in session.tabs.indices where session.tabs[child].parent == id {
@@ -222,6 +836,7 @@ import Observation
     /// Toggles the selected page's exemption from automatic sleep.
     func toggleAwake() {
         guard let index = session.tabs.firstIndex(where: { $0.id == session.selection }) else { return }
+        guard session.tabs[index].settings == nil else { return }
         session.tabs[index].keepAwake.toggle()
         save()
     }
@@ -236,6 +851,17 @@ import Observation
         current?.draft = draft
     }
 
+    /// Handles Command-W inside a window with another live or sleeping tab.
+    ///
+    /// - Returns: True if the command was handled here. Otherwise the window can close normally.
+    func closeIfAnotherTabRemains() -> Bool {
+        guard ready else { return true }
+        guard let id = session.selection, session.tabs.contains(where: { $0.id != id && $0.state != .closed })
+        else { return false }
+        close(id)
+        return true
+    }
+
     /// Closes the selected tab, retaining only a pinned destination.
     func closeSelected() {
         if let id = session.selection { close(id) }
@@ -248,6 +874,22 @@ import Observation
         guard ready, let index = session.tabs.firstIndex(where: { $0.id == id }) else { return }
         let tab = session.tabs[index]
         guard tab.state != .closed else { return }
+        recent.remove(id)
+        let sibling = groups[id]?.pair?.other(id)
+        ungroup(id)
+        if let page = settingsPages.removeValue(forKey: id) {
+            page.onRetire = nil
+            page.close()
+        }
+        if store != nil, tab.settings == nil {
+            let group = !closures.isRedoing
+            if group { closures.beginUndoGrouping() }
+            closures.registerUndo(withTarget: self) { model in model.reopen(tab, at: index) }
+            if group {
+                closures.endUndoGrouping()
+                refreshHistory()
+            }
+        }
         timers.removeValue(forKey: id)?.cancel()
         pictures.removeAll { $0 == id }
         sleeping[id] = nil
@@ -261,12 +903,51 @@ import Observation
         guard session.selection == id else { save(); return }
         current = nil
         session.selection = nil
-        if let next = session.tabs.first(where: { $0.state != .closed }) {
+        if let sibling, session.tabs.contains(where: { $0.id == sibling }) {
+            select(sibling)
+        } else if let next = session.tabs.first(where: { $0.state != .closed }) {
             select(next.id)
         } else if session.tabs.isEmpty {
             add()
         } else {
             save()
+        }
+    }
+
+    /// Restores one closed destination without recovering a document or an edit.
+    func undoClose() {
+        guard ready, closures.canUndo, session.tabs.count < 1000 else { return }
+        closures.undo()
+        refreshHistory()
+    }
+
+    /// Closes the same destination again only while it remains selected and unchanged.
+    func redoClose() {
+        guard ready, closures.canRedo else { return }
+        closures.redo()
+        refreshHistory()
+    }
+
+    private func refreshHistory() {
+        canReopen = closures.canUndo
+        canReclose = closures.canRedo
+    }
+
+    private func reopen(_ tab: Tab, at index: Int) {
+        if tab.pinned {
+            guard session.tabs.contains(where: { $0.id == tab.id && $0.state == .closed }) else { return }
+        } else {
+            guard !session.tabs.contains(where: { $0.id == tab.id }) else { return }
+            var row = tab
+            if !session.tabs.contains(where: { $0.id == row.parent && $0.parent == nil }) { row.parent = nil }
+            row.state = .open
+            session.tabs.insert(row, at: min(session.tabs.count, max(pinCount, index)))
+        }
+        select(tab.id)
+        guard let restored = selected, restored.id == tab.id else { return }
+        closures.registerUndo(withTarget: self) { model in
+            guard model.selected == restored, model.current?.draft.isEmpty != false else { return }
+            model.close(restored.id)
         }
     }
 
@@ -276,6 +957,23 @@ import Observation
     }
 
     #if DEBUG
+        private func populateShelf() {
+            let blank = Tab()
+            let names = ["Mail", "Calendar", "Music", "Maps", "Stays", "Trains", "Films", "Weather"]
+            let count = CommandLine.arguments.contains("-uitest-more-pins") ? 17 : names.count
+            var rows: [Tab] = []
+            for index in 0..<count {
+                let name = names.indices.contains(index) ? names[index] : "Pin\(index + 1)"
+                let url = URL(string: "https://\(name.lowercased()).example")
+                let row = Tab(
+                    address: url.flatMap { WebAddress($0) }, pinned: true,
+                    state: index == 0 || index == 2 ? .asleep : .closed)
+                decoration(for: row.id).rename(name)
+                rows.append(row)
+            }
+            session = TabSession(tabs: rows + [blank], selection: blank.id)
+        }
+
         private func populateSidebar(many: Bool) {
             let examples = [
                 "Mail", "Calendar", "Music", "Maps", "Stays", "Trains", "Winter in the tide pools",
@@ -328,7 +1026,9 @@ import Observation
 
     private func schedule(_ id: UUID) {
         timers.removeValue(forKey: id)?.cancel()
-        guard let tab = session.tabs.first(where: { $0.id == id }), !tab.keepAwake else { return }
+        guard pair?.other(id) == nil, pages[id] != nil, let tab = session.tabs.first(where: { $0.id == id }),
+            !tab.keepAwake
+        else { return }
         if #unavailable(macOS 27), tab.address != nil { return }
         timers[id] = Task { [weak self, delay] in
             do { try await Task.sleep(for: delay) } catch { return }
@@ -343,10 +1043,12 @@ import Observation
     /// - Parameter id: A background tab.
     /// - Returns: Whether its live page was released.
     func sleep(_ id: UUID) async -> Bool {
-        guard !Task.isCancelled, id != session.selection, let page = pages[id],
+        guard !Task.isCancelled, id != session.selection, pair?.other(id) == nil, let page = pages[id],
             session.tabs.contains(where: { $0.id == id && !$0.keepAwake }),
+            page.navigation.alertToken == nil,
             let transfer = await page.prepareForSleep(allowPicture: allowsPictures),
-            !Task.isCancelled, id != session.selection, pages[id] === page,
+            page.navigation.alertToken == nil,
+            !Task.isCancelled, id != session.selection, pair?.other(id) == nil, pages[id] === page,
             let index = session.tabs.firstIndex(where: { $0.id == id && !$0.keepAwake }),
             transfer.address == session.tabs[index].address, !page.navigation.isLoading
         else { return false }
@@ -363,16 +1065,85 @@ import Observation
         return true
     }
 
+    /// Whether a failed archive write left candidates in the sidebar.
+    private(set) var archiveFailed = false
+    @ObservationIgnored private var archiving = false
+
+    /// Copies sleeping destinations before dropping any matching rows from the window.
+    ///
+    /// - Parameters:
+    ///   - days: The chosen number of unused days.
+    ///   - now: The current activation time.
+    ///   - persist: The space's encrypted batch writer.
+    func tidy(days: Int, now: Date = .now, persist: ([Tab]) async throws -> Void) async {
+        guard ready, !isPrivate, !archiving, !unreadable, days > 0, !Task.isCancelled else { return }
+        let batch = session.tabs.filter {
+            $0.id != session.selection && groups[$0.id] == nil && pages[$0.id] == nil
+                && $0.archivable(days: days, now: now)
+        }
+        guard !batch.isEmpty else { return }
+        archiving = true
+        defer { archiving = false }
+        do {
+            try await persist(batch)
+            archiveFailed = false
+        } catch {
+            if !Task.isCancelled { archiveFailed = true }
+            return
+        }
+        guard !Task.isCancelled, ready else { return }
+        let saved = Dictionary(uniqueKeysWithValues: batch.map { ($0.id, $0) })
+        let removed = Set(
+            session.tabs.compactMap { tab -> UUID? in
+                guard saved[tab.id] == tab, tab.id != session.selection, pages[tab.id] == nil,
+                    groups[tab.id] == nil
+                else { return nil }
+                return tab.id
+            })
+        guard !removed.isEmpty else { return }
+        for id in removed {
+            labels.removeValue(forKey: id)?.clear()
+            sleeping[id] = nil
+            recent.remove(id)
+            timers.removeValue(forKey: id)?.cancel()
+        }
+        pictures.removeAll { removed.contains($0) }
+        session.tabs.removeAll { removed.contains($0.id) }
+        for i in session.tabs.indices where session.tabs[i].parent.map(removed.contains) == true {
+            session.tabs[i].parent = nil
+        }
+        save()
+    }
+
+    /// Restores a saved address into a fresh tab before consuming its archive record.
+    ///
+    /// - Parameter address: The validated address of an archived destination.
+    /// - Returns: The new tab identity, or nil when the window cannot accept it.
+    func restoreArchived(_ address: WebAddress) -> UUID? {
+        guard !isPrivate, ready, !unreadable, address.url.scheme == "https", session.tabs.count < 1000 else {
+            return nil
+        }
+        let tab = Tab(address: address)
+        session.tabs.append(tab)
+        select(tab.id)
+        guard session.selection == tab.id else {
+            session.tabs.removeAll { $0.id == tab.id }
+            return nil
+        }
+        return tab.id
+    }
+
     private func save(isRetry: Bool = false) {
         guard let store, let window, !unreadable || session.tabs.isEmpty else { return }
         hasUnsavedChanges = true
         let previous = write?.task
         previous?.cancel()
-        let task = Task { [weak self, session] in
+        let snapshot = settingsPages.isEmpty ? session : session.withoutSettings
+        let task = Task { [weak self, snapshot] in
             await previous?.value
             guard !Task.isCancelled else { return }
             do {
-                try await store.save(session, for: window)
+                try await store.save(snapshot, for: window)
                 if !Task.isCancelled { self?.storageFailed = false; self?.hasUnsavedChanges = false }
             } catch {
                 if !Task.isCancelled { self?.storageFailed = true }
@@ -383,6 +1154,7 @@ import Observation
 
     /// Waits for the latest write, retrying each failed nonempty snapshot at most once.
     func flush() async {
+        for task in iconWrites.values { await task.value }
         while let latest = write {
             await latest.task.value
             guard write?.task == latest.task else { continue }
@@ -401,6 +1173,17 @@ import Observation
 
     /// Cancels background work and releases all open and sleeping pages.
     func shutdown() {
+        recent = RecentOrder()
+        groups.removeAll()
+        landing = nil
+        lifted = nil
+        rowFrames.removeAll()
+        draggingRow = false
+        rowDrop = nil
+        splitTarget = .null
+        splitDivider = nil
+        closures.removeAllActions()
+        refreshHistory()
         for timer in timers.values { timer.cancel() }
         timers.removeAll()
         for page in pages.values {
@@ -408,10 +1191,18 @@ import Observation
             page.close()
         }
         pages.removeAll()
+        for page in settingsPages.values {
+            page.onRetire = nil
+            page.close()
+        }
+        settingsPages.removeAll()
+        for task in iconWrites.values { task.cancel() }
+        iconWrites.removeAll()
         labels.removeAll()
         sleeping.removeAll()
         pictures.removeAll()
         current = nil
+        if store == nil { session = .initial }
         window = nil
         unreadable = false
         ready = false

@@ -52,8 +52,58 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
+    /// Whether the ordinary browser factory allows a single same-origin icon request.
+    @ObservationIgnored var allowsSiteIcon = false
+
+    /// Whether the owning ordinary window allows on-demand card pictures.
+    @ObservationIgnored var allowsTabPicture = false
+    /// Requests one small image after the engine checks the current document.
+    @ObservationIgnored var tabPicture: (() async -> NSImage?)?
+
+    /// The document eligible for a card, absent for private surfaces and sensitive page states.
+    var pictureIdentity: UUID? {
+        guard allowsTabPicture, !previewOnly, finishAuthentication == nil, secureSite != nil,
+            !isLoading, !failed, failure == nil, !camera, !microphone, granted.isEmpty,
+            locationSite == nil, peek == nil, exitWebsite == nil, !video.presenting, video.floatingSite == nil,
+            panels.question == nil, panels.popup == nil, !showingAlerts, !showingScripts
+        else { return nil }
+        return searchIdentity
+    }
+
+    /// The page's store for tracking and scoped removal controls.
+    weak var privacyStore: WebKitStorage?
+    /// The last committed navigation's requested privacy level.
+    var activeProtection = DocumentProtection()
+    /// Whether this WebKit version could not verify fingerprint protection.
+    var fingerprintUnavailable = false
+    /// Session-only identity for an ordinary browser window.
+    var extensionWindow: UUID?
+    /// Updates selection as this page returns to the foreground.
+    @ObservationIgnored var extensionFocus: ((Bool) -> Void)?
+
+    /// Matches system callbacks only inside the dedicated sign-in window.
+    @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?
+
     /// In-memory metadata supplied by the owning tab and retained while asleep.
     @ObservationIgnored var decoration = PageDecoration()
+    /// Opens one verified child link only while this page remains selected.
+    @ObservationIgnored var openClickedTab: ((WebAddress) -> Bool)?
+    /// A checked link and its normalized source point for an in-window preview.
+    var peek: PreviewLink?
+    /// Whether the document must stay within an isolated preview surface.
+    var previewOnly = false
+    /// Whether a native preview may take focus without obscuring another decision.
+    var canPreview: Bool {
+        !passive && !previewOnly && !paired && !isLoading && !failed && failure == nil && !showingScripts
+            && !video.presenting && exitWebsite == nil && selection == nil && panels.question == nil
+            && panels.popup == nil
+    }
+    /// Whether this visible document is the inactive side of a split.
+    var passive = false
+    /// Whether full-screen presentation must wait for the pair to separate.
+    var paired = false
+    /// Receives normalized inward progress and a release flag from the active document.
+    @ObservationIgnored var onOverview: ((CGFloat, Bool) -> Void)?
 
     /// Creates a page where a single native interaction owns Escape.
     init() {
@@ -73,7 +123,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Whether a permission decision can take keyboard focus on this page.
     var canAnswerDevice: Bool {
-        exitWebsite == nil && panels.question == nil && panels.popup == nil && !video.presenting && failure == nil
+        !previewOnly && !passive && exitWebsite == nil && panels.question == nil && panels.popup == nil
+            && !video.presenting && failure == nil
             && selection == nil && canAnswer()
     }
 
@@ -87,7 +138,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// - Parameter url: The web view’s current address.
     /// - Returns: The host and explicit port, or nil if another document or native interaction may be present.
     func fullScreenSite(at url: URL?) -> String? {
-        guard case .web(let address, _) = location, address.url == url, address.url.scheme?.lowercased() == "https",
+        guard !previewOnly, !paired, !passive, case .web(let address, _) = location, address.url == url,
+            address.url.scheme?.lowercased() == "https",
             !isLoading, failure == nil, !video.presenting, selection == nil, panels.question == nil,
             panels.popup == nil, granted.isEmpty, !camera, !microphone, locationSite == nil
         else { return nil }
@@ -99,7 +151,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// The first load is an explicit new tab request instead of a restored destination.
     @ObservationIgnored var recordInitialVisit = false
 
-    /// Ordinary script rules installed by the app before opening a page.
+    /// Per-space or private window script rules installed by the app before opening a page.
     var scripts: ScriptPolicy?
     /// Whether the site controls are expanded.
     var showingScripts = false
@@ -110,7 +162,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         var simulatedScripts = false
     #endif
 
-    /// The committed authority eligible for an ordinary script setting.
+    /// The committed authority eligible for a site script setting.
     var scriptSite: String? {
         guard scripts != nil, !isLoading, failure == nil, !video.presenting else { return nil }
         #if DEBUG
@@ -121,7 +173,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         return secureSite
     }
 
-    /// The ordinary space that accepts user-initiated downloads.
+    /// The current window’s receiver for user-initiated downloads.
     @ObservationIgnored weak var downloads: (any TransferReceiver)?
     /// A file picker supplied only when sandbox access is enabled.
     @ObservationIgnored var pickFiles: ((NSWindow, String, Bool) async -> [URL]?)?
@@ -173,6 +225,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
+        showingAlerts = false
+        peek = nil
         exitWebsite?()
         cancelSelection()
         panels.cancel()
@@ -200,6 +254,11 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Forgets document-only access after a different document replaces this one.
     func replacedDocument() {
+        endAlerts()
+        showingAlerts = false
+        alertsDenied = false
+        searchIdentity = UUID()
+        peek = nil
         locationSite = nil
     }
 
@@ -235,6 +294,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
         }
     }
 
+    /// Whether an active device or location grant needs a visible indicator.
+    var showsDeviceAccess: Bool { camera || microphone || locationSite != nil }
+
     /// Whether WebKit reports active video capture.
     var camera = false
     /// Whether WebKit reports active audio capture.
@@ -249,6 +311,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var location = PageLocation.empty {
         didSet {
             if oldValue != location {
+                if video.floatingSite != nil { video.end() }
+                endAlerts()
+                showingAlerts = false
                 dismissPanels()
                 devices?.cancel(self)
                 if let locationSite, secureSite != locationSite { revokeLocation() }
@@ -267,6 +332,52 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Whether the forward command is available.
     var canGoForward = false
 
+    /// Captures a print action bound to this particular document and key window.
+    @ObservationIgnored var output: ((NSWindow) -> ((URL?) async -> Bool)?)?
+
+    /// Whether the native notification choice is open for this page.
+    var showingAlerts = false
+    /// Whether this document has an active unread observer.
+    var alertsActive = false
+    /// Whether the last attempt failed.
+    var alertsDenied = false
+    /// A pending or active document-scoped grant.
+    var alertToken: UUID?
+    /// Installs an isolated observer on the current, trusted view.
+    @ObservationIgnored var installSignals: ((String, @escaping () -> Void) async -> Bool)?
+    /// Removes the document's native message handler.
+    @ObservationIgnored var cancelSignals: (() -> Void)?
+    /// Removes all pending OS requests for this document.
+    @ObservationIgnored var stopAlerts: (() -> Void)?
+
+    /// Whether the current trusted page can receive an explicit grant.
+    var canStartAlerts: Bool {
+        alertToken == nil && canAnswerDevice && !isLoading && secureSite != nil && runningScripts
+            && finishAuthentication == nil && installSignals != nil
+    }
+
+    /// Invalidates a pending request or a live channel before the page changes.
+    func endAlerts() {
+        alertToken = nil
+        alertsActive = false
+        cancelSignals?()
+        cancelSignals = nil
+        stopAlerts?()
+        stopAlerts = nil
+    }
+
+    /// The identity used to reject a stale search selection after a navigation.
+    private(set) var searchIdentity = UUID()
+    /// A bounded, isolated membership query that returns no page text.
+    @ObservationIgnored var containsText: ((String) async -> Bool)?
+
+    /// The engine’s transient in-page search, cleared when the page closes.
+    @ObservationIgnored var find: ((String, Bool, @escaping (Bool) -> Void) -> Void)?
+    /// The current page scale expressed as a percentage.
+    var zoom = 100
+    /// Changes the current page scale by one step, or resets it for zero.
+    @ObservationIgnored var changeZoom: ((Int) -> Void)?
+
     /// The fraction loaded, or nil when idle.
     var progress: Double? {
         didSet { isLoading = progress != nil }
@@ -278,8 +389,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Native video controls for this page.
     let video = VideoPresentation()
 
+    /// Reads only the current document’s evaluated certificate on demand.
+    @ObservationIgnored var certificate: (() -> ConnectionInfo?)?
+    /// Removes recorded visits for a verified authority from the owning space.
+    @ObservationIgnored var forgetVisits: ((String) async throws -> Void)?
+    /// The system's reason for declining a connection, without remote diagnostic text.
+    var connectionFailure: ConnectionFailure?
     /// The native failure surface, separate from an invalid input warning.
     var failure: PageFailure?
+    /// The exact failed upgrade currently offered by native recovery controls.
+    var httpOffer: HTTPDestination?
+    /// Ordinary local exceptions, absent from private and authentication windows.
+    @ObservationIgnored var httpExceptions: HTTPExceptions?
+    /// Replaces the selected document with a one-use, isolated HTTP visit or a fresh secure request.
+    @ObservationIgnored var replacePage: ((PageRestoration) -> Void)?
     /// A checked destination safe to retry as a GET.
     var retryAddress: WebAddress?
 
@@ -288,6 +411,22 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Clears evidence, history controls and loading state on close.
     func reset() {
+        endAlerts()
+        showingAlerts = false
+        alertsDenied = false
+        installSignals = nil
+        searchIdentity = UUID()
+        peek = nil
+        onOverview = nil
+        certificate = nil
+        connectionFailure = nil
+        forgetVisits = nil
+        output = nil
+        find = nil
+        tabPicture = nil
+        containsText = nil
+        changeZoom = nil
+        zoom = 100
         onVisit = nil
         recordInitialVisit = false
         locationSite = nil
@@ -309,6 +448,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         progress = nil
         failed = false
         failure = nil
+        httpOffer = nil
         retryAddress = nil
     }
 }

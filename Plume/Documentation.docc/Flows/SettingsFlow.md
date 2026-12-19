@@ -1,0 +1,40 @@
+# Settings
+
+Manage Plume in one native Mac Settings window.
+
+## Overview
+
+Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
+
+- **General** has the default browser, Google suggestions and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces.
+- **Spaces** manages names, colors, ordering and removal. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
+- **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
+- **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
+- **Privacy** lists HTTP exceptions for the named ordinary space. On macOS 27, Window → Location Access opens this pane for local lookup and removal. A site’s lock keeps per-page controls attached to the verified document. See <doc:SitePanelFlow>.
+- **Shortcuts** changes the keyboard commands listed below.
+
+### Adding preferences
+
+Put every new browser preference in this window. Start with the most closely related pane and keep the native toolbar stable. Use the shared theme, platform controls and a visible space label for scoped changes. Route other flows through the app and use the same model or preference key for every entrance. Show the same value in a contextual control. Open a space’s sensitive controls only when selected. Exercise direct menu routes, reopening, keyboard navigation and both appearances. Check that switching spaces clears drafts and stale permission decisions.
+
+### Shortcuts
+
+Choose between two assignments each for History, Bookmarks, Focus tabs, Show or hide sidebar, Pin tab and Close tab. Restore Standard Shortcuts resets just those six. Changes apply to all windows. ``SettingsModel`` reads only recognized action identifiers from preferences. Debug keeps the choices in memory.
+
+The archive interval uses a compact picker with radio choices for assistive activation here and in Library. The two controls share one preference. Shortcut buttons expose the selected binding and present the same native menu for keyboard, pointer and assistive activation.
+
+### Keys and focus
+
+Command-S toggles the sidebar. To use Control-Command-S instead, choose it under Show or hide sidebar. Shift-Command-S always means Save Full Page as PDF in an eligible window.
+
+Tabs → Switch to tab uses Command-1 through Command-8 for the first eight open tabs and Command-9 for the last. Control-Command-9 focuses the list by default. Choose Option-Command-9 in Shortcuts for the alternate binding.
+
+File includes a customizable Close tab command alongside Close. Command-W closes the selected tab or closes the window when no other tab remains open. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` reserves the main menu's window, address, new tab, sidebar, PDF, settings, close and quit shortcuts before WebKit processes equivalents.
+
+### Undo
+
+Use Shift-Command-T for Undo Close Tab. Edit also offers Redo Close Tab. The selected destination must still match the restored one and the address draft must be empty. Command-Z stays available for text editing. See <doc:TabsFlow>.
+
+### Default browser
+
+Release offers Make Default in Settings. Plume checks the app currently assigned to HTTPS and HTTP and asks macOS only for missing assignments. Cancellation stops further requests. If one scheme still points elsewhere, review System Settings. Debug has no registered web schemes or sign-in service.

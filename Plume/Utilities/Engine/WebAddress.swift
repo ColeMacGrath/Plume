@@ -12,6 +12,26 @@ nonisolated struct WebAddress: Sendable, Equatable {
     /// The ASCII host and explicit port, without a path or user information.
     let authority: String
 
+    /// An explicit HTTP source retained for this submission only, never for a committed or decoded page.
+    private(set) var upgrade: HTTPDestination?
+
+    /// Prepares a secure visit and preserves the source only for an explicit HTTP submission.
+    ///
+    /// - Parameters:
+    ///   - url: The original address, before a scheme change.
+    ///   - clean: Whether to remove recognized tracking fields.
+    ///   - typed: True only for a direct submission from a browser field.
+    /// - Returns: A checked HTTPS address, or nil for invalid input.
+    static func submitted(_ url: URL, clean: Bool = true, typed: Bool = false) -> Self? {
+        guard Self(url) != nil, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        if parts.scheme?.lowercased() == "http", parts.port == 80 { parts.port = nil }
+        parts.scheme = "https"
+        guard let secure = parts.url.flatMap(Self.init) else { return nil }
+        var result = clean ? LinkPrivacy.clean(secure) : secure
+        result.upgrade = HTTPDestination(url, upgraded: result, typed: typed)
+        return result
+    }
+
     /// Checks a web URL before it crosses the engine boundary.
     ///
     /// Fails for a non-web scheme, ambiguous host, invalid port or oversized input.

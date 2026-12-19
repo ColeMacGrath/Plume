@@ -53,7 +53,8 @@
                 throw SavedTabs.Failure.invalid
             }
             saves += 1
-            data[window] = session.tabs.isEmpty ? nil : try JSONEncoder().encode(SavedTabs(session))
+            data[window] =
+                session.tabs.isEmpty ? nil : try JSONEncoder().encode(SavedTabs(session, includingIcons: true))
         }
     }
 #endif

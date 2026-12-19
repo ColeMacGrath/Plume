@@ -7,6 +7,8 @@ actor LocalStorage {
     let keys: any StorageKeys
     /// Verified once on the storage actor, never persisted here.
     var verifiedCipher: StorageCipher?
+    /// The profile to register only after the storage key is verified.
+    let initialOwner: UUID?
     private var container: ModelContainer?
     private let open: @Sendable () throws -> ModelContainer
     /// Checks that a data owner exists in the current database.
@@ -16,13 +18,15 @@ actor LocalStorage {
     ///
     /// - Parameters:
     ///   - keys: The key source, kept independent of the database.
+    ///   - initialOwner: A first ordinary space when opening this store.
     ///   - open: Builds the persistent container on first use.
     ///   - verifyOwner: Validates a reference before accepting dependent records.
     init(
-        keys: any StorageKeys,
+        keys: any StorageKeys, initialOwner: UUID? = nil,
         open: @escaping @Sendable () throws -> ModelContainer,
         verifyOwner: @escaping @Sendable (UUID, ModelContext) throws -> Void
     ) {
+        self.initialOwner = initialOwner
         self.keys = keys
         self.open = open
         self.verifyOwner = verifyOwner

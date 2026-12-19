@@ -18,6 +18,8 @@
             return PageRestoration(address: nil)
         }
 
+        func relinquishInput() -> Bool { true }
+
         func close() {
             draft = ""
             closed = true

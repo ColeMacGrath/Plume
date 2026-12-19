@@ -1,0 +1,120 @@
+import SwiftUI
+
+/// The native Settings scene with a stable toolbar and one active detail.
+struct SettingsView<Browser: View, Detail: View>: View {
+    /// Preferences shared by all windows and commands.
+    @Bindable var model: SettingsModel
+    /// The app’s default browser preference.
+    @ViewBuilder let browser: () -> Browser
+    /// Routes space-specific controls through the app.
+    @ViewBuilder let detail: (SettingsModel.Pane) -> Detail
+    @Environment(\.plumeTheme) private var theme
+    @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
+    #if !DEBUG
+        @AppStorage("googlePhraseSuggestions") private var suggestions = true
+    #endif
+
+    var body: some View {
+        TabView(selection: $model.pane) {
+            SwiftUI.Tab("General", systemImage: "gearshape", value: SettingsModel.Pane.general) { general }
+            SwiftUI.Tab("Spaces", systemImage: "square.stack.3d.up", value: SettingsModel.Pane.spaces) { page(.spaces) }
+            SwiftUI.Tab("Extensions", systemImage: "puzzlepiece.extension", value: SettingsModel.Pane.extensions) {
+                page(.extensions)
+            }
+            SwiftUI.Tab("Links", systemImage: "link", value: SettingsModel.Pane.links) { page(.links) }
+            SwiftUI.Tab("Privacy", systemImage: "hand.raised", value: SettingsModel.Pane.privacy) { page(.privacy) }
+            SwiftUI.Tab("Shortcuts", systemImage: "keyboard", value: SettingsModel.Pane.shortcuts) { shortcuts }
+        }
+        .frame(width: Theme.settingsPane.width, height: Theme.settingsPane.height)
+        .tint(theme.accent)
+        .toolbar(removing: .title)
+    }
+
+    @ViewBuilder private func page(_ pane: SettingsModel.Pane) -> some View {
+        if model.pane == pane {
+            detail(pane)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(theme.surface)
+        }
+    }
+
+    private var general: some View {
+        Form {
+            HStack {
+                Text("Plume")
+                    .font(Theme.name)
+                    .tracking(Theme.nameTracking)
+                    .foregroundStyle(theme.ink)
+                Spacer()
+                Coast()
+            }
+            .padding(.horizontal, Theme.outer)
+            .background(
+                LinearGradient(
+                    colors: [theme.surface, theme.accent.opacity(theme.dark ? 0.15 : 0.12)],
+                    startPoint: .bottomLeading, endPoint: .topTrailing),
+                in: .rect(cornerRadius: Theme.cardRadius)
+            )
+            .listRowBackground(Color.clear)
+            browser()
+            Section {
+                #if DEBUG
+                    LabeledContent("Google suggestions", value: String(localized: "Available in Release"))
+                #else
+                    Toggle("Google suggestions", isOn: $suggestions).toggleStyle(.switch)
+                #endif
+            } footer: {
+                Text("Sends search phrases of two or more words to Google while you type.")
+            }
+            Section {
+                let choices = Picker("Archive sleeping tabs after", selection: $archiveDays) {
+                    Text("Never").tag(0)
+                    ForEach([7, 14, 30, 90], id: \.self) { days in Text("\(days) days").tag(days) }
+                }
+                choices.accessibilityRepresentation { choices.pickerStyle(.radioGroup) }
+            } footer: {
+                Text("Applies to all ordinary spaces. Restore tabs from Library → Archived tabs.")
+            }
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(theme.surface)
+    }
+
+    private var shortcuts: some View {
+        Form {
+            Section {
+                ForEach(Shortcut.allCases, id: \.self) { command in
+                    LabeledContent(command.label) {
+                        ChoiceMenu(selected: model[command] ? 1 : 0) {
+                            ForEach([false, true], id: \.self) { alternative in
+                                Button {
+                                    model[command] = alternative
+                                } label: {
+                                    Text(verbatim: command.binding(alternative).title)
+                                }
+                            }
+                        } label: {
+                            Text(verbatim: command.binding(model[command]).title)
+                        }
+                        .accessibilityLabel(Text(command.label))
+                        .accessibilityValue(Text(verbatim: command.binding(model[command]).title))
+                        .accessibilityIdentifier(command.rawValue)
+                    }
+                }
+            } header: {
+                Label("Keyboard shortcuts", systemImage: "keyboard")
+            } footer: {
+                Text(
+                    "Command-W closes the current tab. The window closes with its last tab. Shift-Command-W closes the whole window."
+                )
+                .foregroundStyle(theme.muted)
+            }
+            Button("Restore Standard Shortcuts", action: model.reset)
+                .disabled(!model.customized)
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .background(theme.surface)
+    }
+}

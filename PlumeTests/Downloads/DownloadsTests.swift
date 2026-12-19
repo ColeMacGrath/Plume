@@ -3,7 +3,82 @@ import Testing
 @testable import Plume
 
 /// Exercises simulated transfers in unique temporary folders without opening another app.
+@Suite(.serialized)
 @MainActor struct DownloadsTests {
+    @Test func `The transfer target follows the list even after a failed transfer`() async throws {
+        let model = DownloadsModel(privateWindow: true)
+        #expect(!model.hasEntries)
+        let transfer = try transport()
+        model.receive(transfer)
+        #expect(model.hasEntries)
+        transfer.observer?.failed(resume: nil)
+        #expect(model.hasEntries)
+        await model.end()
+        #expect(!model.hasEntries)
+    }
+
+    @Test(arguments: [true, false])
+    func `Private transfers keep quarantined completions without receipts or Preview`(finish: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(privateWindow: true, files: DownloadFiles(root: root)) { _ in
+            Issue.record("Unexpected automatic preview")
+        }
+        let transfer = try transport()
+        model.receive(transfer)
+        let target = await transfer.observer?.destination(name: "sample.pdf", mime: "application/pdf")
+        let file = try #require(target)
+        try Data("%PDF-1.4".utf8).write(to: file, options: .withoutOverwriting)
+        if finish {
+            transfer.observer?.finished()
+            let deadline = ContinuousClock.now + .seconds(4)
+            while model.items.first?.phase == .checking && .now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(model.items.first?.phase == .saved(file))
+            #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        }
+        await model.end()
+        #expect(model.items.isEmpty && model.previous.isEmpty)
+        #expect(model.archive == nil)
+        #expect(FileManager.default.fileExists(atPath: file.path()) == finish)
+    }
+
+    @Test(arguments: ["tool.command", "receipt.pdf.app", "run.PY", "setup.pkg", "shell.sh.txt"])
+    func `A risky proposed name still warns after a safe rename`(name: String) {
+        #expect(DownloadFiles.caution(name, mime: "text/plain"))
+        #expect(DownloadFiles.name(name, mime: "text/plain").hasSuffix(".txt"))
+    }
+
+    @Test func `Only one window consumes a flight and quit stops three transfers`() async throws {
+        let model = DownloadsModel()
+        for _ in 0..<3 {
+            let source = try transport()
+            source.cancellation = Data([1])
+            model.receive(source)
+        }
+        let arrival = try #require(model.arrival)
+        #expect(model.consume(arrival))
+        #expect(!model.consume(arrival))
+        #expect(model.unfinished)
+        #expect(model.items.count == 3)
+        await model.end()
+        #expect(!model.unfinished)
+        #expect(model.items.allSatisfy { !$0.canResume && $0.phase == .failed })
+        model.receive(try transport())
+        #expect(model.items.count == 3)
+    }
+
+    @Test func `A completed file reference cannot point outside the private download folder`() async throws {
+        let id = UUID().uuidString
+        let wrong = root.appending(path: id).appending(path: "untrusted.txt")
+        #expect(DownloadReceipt(url: wrong, site: "birds.example", caution: true) == nil)
+        let folder = DownloadFiles.directory.appending(path: id, directoryHint: .isDirectory)
+        let sample = folder.appending(path: "notes.txt", directoryHint: .notDirectory)
+        let receipt = try #require(DownloadReceipt(url: sample, site: "birds.example", caution: false))
+        await #expect(throws: (any Error).self) { try await receipt.verified() }
+        #expect(DownloadReceipt(url: sample, site: "birds.example/path", caution: false) == nil)
+    }
+
     private let root = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
     private func transport() throws -> FakeFileTransfer {

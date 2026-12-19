@@ -20,6 +20,17 @@ import WebKit
         return view.configuration.websiteDataStore
     }
 
+    @Test func `A covered page refuses focus without disabling it after dismissal`() throws {
+        let storage = WebKitStorage()
+        let view = try #require(storage.makeView(configuration: WKWebViewConfiguration()))
+        let page = try #require(view as? any ShieldedPage)
+        let original = view.acceptsFirstResponder
+        page.shielded = true
+        #expect(!view.acceptsFirstResponder)
+        page.shielded = false
+        #expect(view.acceptsFirstResponder == original)
+    }
+
     @Test func `Zero cannot select a WebKit profile`() throws {
         let zero = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
         #expect(WebKitStorage(identifier: zero) == nil)
@@ -95,6 +106,36 @@ import WebKit
             #expect(try await data(other).httpCookieStore.allCookies().count == 1)
             try await replacement.remove()
             try await other.remove()
+        }
+    }
+
+    @Test func `Site and space clearing have different scopes after reopening`() async throws {
+        let a = UUID()
+        let b = UUID()
+        try await withCleanup([a, b]) {
+            let first = try #require(WebKitStorage(identifier: a))
+            let neighbor = try #require(WebKitStorage(identifier: b))
+            do {
+                let jar = try data(SpacesModel(storage: first))
+                let other = try data(SpacesModel(storage: neighbor))
+                let second = try #require(
+                    HTTPCookie(properties: [
+                        .domain: "example.org", .path: "/", .name: "second", .value: "kept",
+                        .expires: Date(timeIntervalSinceNow: 3600), .secure: "TRUE",
+                    ]))
+                await jar.httpCookieStore.setCookies([try cookie(), second])
+                await other.httpCookieStore.setCookies([try cookie()])
+                let address = try #require(AddressInput.destination("www.example.com"))
+                let group = try #require(await first.removal(for: address))
+                try await group.remove()
+                #expect(await jar.httpCookieStore.allCookies().map(\.name) == ["second"])
+                try await first.clearBrowsingData()
+                let reopened = try #require(WebKitStorage(identifier: a))
+                #expect(try await data(SpacesModel(storage: reopened)).httpCookieStore.allCookies().isEmpty)
+                #expect(await other.httpCookieStore.allCookies().count == 1)
+            }
+            try await first.remove()
+            try await neighbor.remove()
         }
     }
 

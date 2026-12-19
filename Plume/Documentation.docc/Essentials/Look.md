@@ -26,9 +26,8 @@ In code these live only in `General Views/Theme.swift`.
 | Text | white | `#0D2229` |
 | Secondary text | white 76% | `#0D2229` 76% |
 | Pinned, not open | white 62% | `#0D2229` 64% |
-| Active sidebar glass tint | `#11171E` 66% | `#F6F9F9` 64% |
+| Active fixed sidebar and start page glass tint | `#11171E` 66% | `#F6F9F9` 64% |
 | Sidebar tint when it floats | at least 80% | at least 80% |
-| Start page tint over the desktop | `#061218` 30% | white 26% |
 | Selected row | white 15% | `#0D2229` 10% |
 | Thin line | white 20% | `#0D2229` 16% |
 | Command bar | `#0F161C` 84% | `#FAFDFD` 88% |
@@ -36,7 +35,7 @@ In code these live only in `General Views/Theme.swift`.
 - **Window:** corner radius 18. **Sidebar:** 248 wide. Floating: 10 from the edges, radius 16.
 - **Rows:** 32 high, radius 8, text 14. Medium weight when open, semibold when selected, regular when not open. Nested rows start 16 further in.
 - **Site icons in rows:** 18, radius 5. **Address field:** 36 high, radius 10. **Space name:** 22 bold.
-- **Page color in the sidebar:** the site's color over the tint, 22% in dark and 15% in light.
+- **Page color in the sidebar:** the site's bounded theme color over the tint, 22% in dark and 15% in light. Omit it while answering a question, with increased contrast or reduced transparency, and in inactive windows. Use steady colors with Reduce Motion.
 - **Start page:** column 748 wide, name 62 bold, date 16 medium, search bar 56 high with radius 28.
 - **Edge zone for the hidden sidebar:** 18 points wide with a 35 ms pause. The overlay has a stronger 82% tint.
 - **Command bar:** 640 wide, 168 from the top, radius 22. Text 14 or larger everywhere.
@@ -70,9 +69,12 @@ Tried in step 1.3: open `Lab` and choose "1.3 Smoked glass & start page". The ta
   the back of a window, which is what the start page does. `.fullScreenUI` is meant for full-screen modal interfaces, so using it here goes against its purpose.
 - **Readable tint** in Lab keeps the desktop visible. On the bare surface, tint alone gave 4.70 in dark and 4.75 in light. AppKit clear glass gave 4.68 and 5.66, and SwiftUI clear glass gave 4.68 and 5.86.
 - **Search field.** With that tint alone, the design’s translucent field still fell to 3.82 in dark and 4.41 in light. Readable tint now gives the field a solid fill. Samples inside the field gave 14.74 in dark and 13.74 in light across all six options and three wallpapers.
-- **Sidebar shortcut.** On SwiftUI regular glass, the faint ⌘T beside New tab fell to 3.92 in dark and 2.99 in light. At 70% and 90% ink, the same backgrounds would give at least 5.13 and 5.06.
-- **Suggestion:** SwiftUI regular glass for the sidebar, with at least 70% ink in dark and 90% in light for muted labels and shortcuts. Lab keeps the original sidebar values for comparison. Try a clear window with Readable tint for the start page. For more separation from the desktop, compare the sidebar and under-window materials.
-- **Chosen surfaces.** Regular Liquid Glass for the sidebar, with muted ink at 70% or above in dark and 90% in light. Use Readable tint on the start page.
+- **Settings.** Use a stable, labeled Mac toolbar, the shared coast artwork on General, grouped controls and a glass space label where permissions depend on the profile. Keep that label opaque with reduced transparency or increased contrast.
+- **Sidebar header.** Keep the space name and Close tab. Pinning belongs in the row menu and Tabs menu. Keep awake stays in Tabs.
+- **Sidebar footer.** Show New tab without the shortcut hint. Keep split actions in the Tabs menu, tab menus and group headers. Leave the Downloads button out until the list has an entry.
+- **Chosen surfaces.** The sidebar uses regular Liquid Glass with muted ink at 70% or above in dark and 90% in light. The waves in the designs represent whatever is behind the window. Never draw them into the app.
+- **Start page.** The start controls use the same regular Liquid Glass, tint and square edges as the fixed sidebar. This larger surface is specific to the start page. Keep the website area free of glass while browsing. The title above the shelf sits directly on the same frosted surface as the date. Check its contrast over both dark and bright patterns while moving across the pins. A single plate of Clear Liquid Glass holds the shelf below a solid search field. Narrow windows page the pins in smaller groups.
+- **Accessibility.** Increase Contrast and Reduce Transparency give the start page a solid background. The start page, shelf and sidebar also go solid in inactive windows.
 
 ### Checking the glass
 
@@ -82,9 +84,11 @@ Compare the running window over a patterned background and a plain one. A screen
 
 ### Native windows and questions
 
+A standard question has up to 352 points for its content and margins. Website messages get up to 400 points. Only the untrusted message scrolls beyond 104 points at ordinary window sizes. Its source and the response buttons stay in view. Narrow windows can scroll the whole question as a fallback. Use a system button menu for location duration, with no default grant. macOS renders its menu surface.
+
 ``Theme`` supplies dimensions, colors and typography. The ordinary window starts at 1320 by 816 points when the system has no saved placement. A 760 by 480 minimum leaves room for a 248-point sidebar and the current question. macOS owns the corner shape. In both sidebar modes, ``SidebarWindowButtons`` centers AppKit’s standard window buttons on the same line as Back, Forward and the sidebar toggle. The buttons target the window they belong to. Drag the space beside them to move the window.
 
-``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses regular tinted glass, a fine rim and capsule buttons aligned to the leading edge. The verified host keeps solid backing. An inactive window, Reduce Transparency or increased contrast makes the entire card solid. The optional edge, shadow and backdrop settle in 100 ms. The input shield remains for 180 ms after dismissal. The controls do not travel. The address field and the sidebar notices for missed history and WebKit updates have solid fills for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
+``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses untinted regular Liquid Glass, a fine rim and capsule buttons aligned to the leading edge. The verified host keeps solid backing. Permission explanations and website messages use medium-weight body text. Short cards fit their contents. A tall card scrolls within the available height, keeping its controls reachable. An inactive window, Reduce Transparency or increased contrast makes the entire card solid. A shielded question opens from a narrow lip into a single rounded surface over 170 ms. The backdrop fades for 100 ms. The buttons stay in their final positions and become available after opening. Dismissal removes the contents immediately and contracts empty glass for 120 ms. The input shield remains for 180 ms after dismissal. VoiceOver, reduced effects, higher contrast and inactive windows skip the movement. The address field and the sidebar notices for missed history and WebKit updates have solid fills for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
 
 In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint or Option-Command-T for Reduce Transparency. Each shortcut works when its switch is visible.
 
@@ -100,18 +104,19 @@ In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint
 ### Motion
 
 - **Shelf:** icons rest at 62 points with gaps of 14 and grow to 70 by default under the pointer or keyboard focus. The growth falls off as cosine squared over 176 points.
-  Position follows the pointer with a 28 ms time constant, size with 55 ms. The icon under the pointer stays under it, so clicks go to the
-  icon under the pointer on release. Corner radius is 28% of the size. With Reduce Motion on, icons stay at 62 points. The label clears both the icon and the plate by at least 10 points.
+  The browser follows the local pointer with a short animation on entry and exit. In Lab, position follows the pointer with a 28 ms time constant, size with 55 ms. The icon under the pointer stays under it, so clicks go to the
+  icon under the pointer on release. Draw the site image or initial directly over the common 76-point-high glass plate. Each logo fits a 42-point square at rest and up to 50 points on hover. Keep the full target and a separate keyboard focus ring. With Reduce Motion on, icons stay at 62 points. The label clears both the icon and the plate by at least 10 points.
   In Lab’s interactive shelf, Largest icon ranges from 62 to 140 points. Reset returns it to 70. The original 108-point peak remains available for comparison with the static material samples.
 - **Genie:** 520 ms. The top edge travels during the first 62% and the bottom edge during the last 70%, both easing. The sides narrow
   toward the icon. The icon fades into the sheet at the start. Going back plays it in reverse. At any moment it can turn around from where it is.
-  A bounce on arrival is possible and off. These are the approved numbers from the picture. The owner hasn't tuned them by hand yet: `Lab` has the sliders.
-- **Genie, the parts nobody should notice:** the sheet stands ready for 50 ms before it moves. The live page takes over with a fade of 0.12 s, which shows nothing when
-  the page still looks like its picture, and softens it when it doesn't.
-- **Genie without a picture:** the sheet has the site's color with its icon in the middle, and waits for the page after arriving, for at most 3 seconds.
-- **Genie with Reduce Motion:** nothing travels. The page fades in and out in 0.2 s.
-- **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Control-Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. Reduce Motion applies the final width immediately.
+  The optional bounce is confined to Lab. These are the approved numbers from the picture. The app uses the approved defaults. Lab has the sliders.
+- **Handoff to a page.** The browser starts the load with the flight. The last sheet fades for 100 ms. If there is no eligible image the sheet uses the pin’s color and icon. Reduce Motion skips the sheet.
+- **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. Reduce Motion applies the final width immediately.
 - Motion explains where things come from and go. It can be interrupted, never blocks input, and never runs at rest.
+
+### Reading decisions
+
+The requester and embedding site each have their own line. Long requesting domains wrap inside the question without adding visible hyphens. VoiceOver receives the original host. Tab alert questions also wrap the full authority in the shared heading and use stable-width digits for their budget. Put the safest response first with preferred initial focus. The control for revoking access stays beside the indicators or wraps below them. When New tab needs more room in another language, its visible shortcut yields to the full label. The keyboard shortcut remains active.
 
 ### Always check
 
@@ -121,3 +126,7 @@ In Lab, press Option-Command-R for Readable tint, Option-Command-P for Page tint
 - Small window, very large window, full screen, and a long tab title.
 - Compare with the picture side by side. "Close enough" is not a result: name the differences.
 - Haptics and sounds support an action. They never decorate.
+
+### Tactile feedback
+
+An accepted tab drop gets one system alignment tap. A pinch into the grid can tap once when it first reaches halfway. Reversing and crossing again within that gesture stays quiet. Spreading out on the grid taps when the chosen card opens. Keyboard switching, page changes and programmatic layout changes never request feedback. Hardware and system settings decide whether a tap is felt.

@@ -1,0 +1,111 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Plume
+
+/// Checks the row's hit boundaries, space limits and untrusted display data.
+struct StartPageTests {
+    @Test func `The compact plate fits one full target per pin without changing the hover curve`() {
+        for count in 1...8 {
+            let layout = ShelfLayout(count: count, pointer: 400, growth: 0, width: 800, tuning: .compact)
+            #expect(layout.plateWidth == Double(count * 76))
+            #expect(layout.index(at: layout.plateLeft) == 0)
+            #expect(layout.index(at: (layout.plateLeft + layout.plateWidth).nextDown) == count - 1)
+            let hover = ShelfLayout(count: count, pointer: 400, growth: 1, width: 800, tuning: .compact)
+            let reference = ShelfLayout(count: count, pointer: 400, growth: 1, width: 800, tuning: ShelfTuning())
+            #expect(hover.icons == reference.icons)
+        }
+    }
+
+    @Test func `Only the shelf image grows faster inside the original target`() {
+        let tuning = ShelfTuning.compact
+        #expect(tuning.rest - 2 * tuning.imageInset(for: tuning.rest) == 42)
+        #expect(tuning.largest - 2 * tuning.imageInset(for: tuning.largest) == 56)
+        #expect(tuning.imageInset(for: 66) == 8.5)
+    }
+
+    @Test func `Every exact midpoint belongs to the next icon throughout growth`() {
+        var tuning = ShelfTuning()
+        #expect(tuning.largest == 70)
+        #expect(tuning.rest == 62)
+        let rest = ShelfLayout(count: 8, pointer: 336, growth: 0, width: 748, tuning: tuning)
+        #expect(rest.index(at: 678) == nil)
+        #expect(rest.index(at: 70) == 0)
+        var mismatches = 0
+        for size in 62...140 {
+            tuning.largest = Double(size)
+            for percent in 0...100 {
+                for index in 1...7 {
+                    let x = Double(70 + index * 76)
+                    let layout = ShelfLayout(
+                        count: 8, pointer: x, growth: Double(percent) / 100, width: 748, tuning: tuning)
+                    if layout.pointed != index || layout.index(at: x) != index
+                        || layout.index(at: x.nextDown) != index - 1 || layout.index(at: x.nextUp) != index
+                    {
+                        mismatches += 1
+                    }
+                }
+            }
+        }
+        #expect(mismatches == 0)
+    }
+
+    @Test func `Magnification leaves room for both paging controls`() {
+        let tuning = ShelfTuning()
+        for width in [464.0, 512, 600, 748] {
+            let count = ShelfLayout.capacity(width: width, count: 1000, tuning: tuning)
+            #expect((1...8).contains(count))
+            for index in 0..<count {
+                let x = ShelfLayout.center(of: index, count: count, width: width, tuning: tuning)
+                let layout = ShelfLayout(count: count, pointer: x, growth: 1, width: width, tuning: tuning)
+                #expect(layout.icons[index].side == 70)
+                #expect(layout.index(at: x) == index)
+                #expect(layout.plateLeft >= 34)
+                #expect(layout.plateLeft + layout.plateWidth <= width - 34)
+            }
+        }
+        #expect(ShelfLayout(count: 0, pointer: .nan, growth: 1, width: 748, tuning: tuning).pointed == nil)
+    }
+
+    @Test func `Restored pins use a short local name without changing the site`() {
+        let site = "www.birds.example"
+        for title in [nil, "", site, "https://www.birds.example/path"] {
+            let pin = ShelfPin(id: UUID(), title: title, site: site, image: nil, open: false)
+            #expect(pin.name == "Birds")
+            #expect(pin.initial == "B")
+            #expect(pin.site == site)
+        }
+        let live = ShelfPin(id: UUID(), title: "Bird Atlas", site: site, image: nil, open: true)
+        #expect(live.name == "Bird Atlas")
+        for host in ["127.0.0.1", "[::1]:8888", "birds.example:8443", "birds.example.other"] {
+            let pin = ShelfPin(id: UUID(), title: nil, site: host, image: nil, open: false)
+            #expect(pin.name == host)
+        }
+    }
+
+    @Test func `Untrusted captions cannot grow without limit or change the destination`() {
+        let id = UUID()
+        let title = "A\u{202e}B\u{0000}\nC" + String(repeating: "\u{301}", count: 5000)
+        let pin = ShelfPin(id: id, title: title, site: "birds.example", image: nil, open: true)
+        #expect(pin.name.unicodeScalars.count <= 64)
+        #expect(pin.name.unicodeScalars.prefix(3).elementsEqual("ABC".unicodeScalars))
+        #expect(pin.id == id)
+        #expect(pin.site == "birds.example")
+        let fallback = ShelfPin(
+            id: id, title: "\r\n", site: String(repeating: "a", count: 9000), image: nil, open: false)
+        #expect(fallback.name.count == 64)
+        #expect(fallback.site.count == 255)
+    }
+
+    @Test(arguments: [54, 55])
+    func `Only thumbnails within the pixel limit reach the shelf`(side: Int) throws {
+        // Passing nil asks Core Graphics to own the buffer. No caller memory is borrowed.
+        let bitmap = unsafe CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let context = try #require(bitmap)
+        let image = try #require(context.makeImage())
+        let pin = ShelfPin(id: UUID(), title: nil, site: "birds.example", image: image, open: true)
+        #expect((pin.image != nil) == (side == 54))
+    }
+}

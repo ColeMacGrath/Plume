@@ -1,0 +1,25 @@
+# Command Bar
+
+Search, enter a site or switch tabs with Command-T.
+
+## Overview
+
+Up and Down change the highlighted row without replacing your text. Press Return to activate that row. An empty field opens the start page. Escape cancels. The title, source and site appear separately. The typed action comes first, then matching tabs in this window, bookmarks, history and optional search phrases.
+
+The native field editor keeps its text and selection as results arrive. Four local rows share the space below the typed action. When tabs, bookmarks and history each have distinct matches, you see up to two open tabs, one bookmark and one visit. A category without matches leaves room for the others. The command bar checks the first eight matches in each library collection and shows each destination once. Open tabs take priority over a duplicate bookmark or visit. Private windows only match their own tabs.
+
+### Search suggestions
+
+The Google suggestions switch appears below the results in ordinary browsing. When enabled, Google may receive the phrase before Return. Plume waits 250 milliseconds after typing and allows short searches containing at least two words, with letters and spaces only. These words can still be sensitive. Turn the switch off to keep edits local. The start page and address fields send nothing as you type.
+
+The isolated session requires TLS 1.3. The system and peer choose the key exchange. See <doc:Security>. The session refuses redirects and has no cookie, credential or cache store. A service reply must echo the phrase. Plume reads at most 32 KiB and offers up to three search completions. A suggestion always performs a Google search when confirmed. The provider gets no local results. Private windows have no provider.
+
+### Keyboard and appearance
+
+The current document gives up keyboard input before the command field opens. The field requests focus inside its own window. If a covered load ends with focus on the window itself, the field requests it again. Another editor or button keeps focus. The shielded web view declines first responder even if loading finishes behind the command field. The covered document and its descendants leave the accessible reading order until dismissal. The search field stays at the same height as results change. Native questions dismiss the command bar. Increased contrast or reduced transparency supplies a solid surface.
+
+### Search loaded tabs
+
+Choose Page text in Command-T to search just this window. Switching modes clears the field. This mode has no web submission, history lookup or remote suggestions. Arrow keys move through matches six at a time. Return opens Find on the selected document if its identity still matches. Sleeping pages stay asleep.
+
+A match means the phrase appeared in the scanned main document. Hidden styling and spacing can differ from native Find. The search skips embedded frames, forms, editors and content beyond the scan limit.
