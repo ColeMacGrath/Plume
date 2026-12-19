@@ -12,6 +12,8 @@ struct PageRestoration {
     var picture: NSImage?
     /// A single owner-authorized request used only to create a fresh, isolated view.
     var httpVisit: HTTPDestination?
+    /// The engine the person picked for this tab with the swap command, overriding the space's rules.
+    var engine: EngineKind?
 }
 
 /// The conditions that make it unsafe to discard the page.

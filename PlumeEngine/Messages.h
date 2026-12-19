@@ -1,0 +1,76 @@
+// The messages between Plume and its Chromium engine, and the limits every value must respect.
+//
+// Plume.app is the only client. Both sides check the other's signature (same team, exact identifier),
+// but the engine still treats every value as untrusted input, and Plume treats everything the engine
+// reports as the page's word. Keep this file in step with ChromiumMessage.swift.
+
+#ifndef PLUME_ENGINE_MESSAGES_H_
+#define PLUME_ENGINE_MESSAGES_H_
+
+#ifdef __cplusplus
+
+#include <cstddef>
+
+namespace plume::message {
+
+// Every message is an XPC dictionary with an operation and, for page messages, a page identifier.
+inline constexpr char kOperation[] = "op";
+inline constexpr char kPage[] = "page";
+
+// Plume → engine.
+inline constexpr char kHello[] = "hello";          // reply: version, ready
+inline constexpr char kCreate[] = "create";        // space, private, url, width, height, scale, visible
+inline constexpr char kClose[] = "close";
+inline constexpr char kNavigate[] = "navigate";    // url, http (one exact origin allowed over HTTP)
+inline constexpr char kBack[] = "back";
+inline constexpr char kForward[] = "forward";
+inline constexpr char kReload[] = "reload";
+inline constexpr char kStop[] = "stop";
+inline constexpr char kResize[] = "resize";        // width, height, scale
+inline constexpr char kVisible[] = "visible";      // value
+inline constexpr char kFocus[] = "focus";          // value
+inline constexpr char kMouse[] = "mouse";          // kind, x, y, button, clicks, modifiers, dx, dy
+inline constexpr char kKey[] = "key";              // kind, code, character, unmodified, modifiers
+inline constexpr char kIme[] = "ime";              // kind, text, from, to, selectionFrom, selectionTo
+inline constexpr char kEdit[] = "edit";            // command
+inline constexpr char kZoom[] = "zoom";            // level
+inline constexpr char kScripts[] = "scripts";      // site, value
+inline constexpr char kProxy[] = "proxy";          // space, private, mode, pacUrl, pacMandatory, webrtcPolicy, dohMode, builtInDns, blockMode, credentials
+inline constexpr char kDialogReply[] = "dialogReply";  // accept, text
+inline constexpr char kFind[] = "find";            // text, forward, next
+inline constexpr char kRemoveSpace[] = "removeSpace";  // space
+inline constexpr char kQuit[] = "quit";
+
+// Engine → Plume.
+inline constexpr char kFrame[] = "frame";          // slot, surface (first use of a slot), width, height, scale
+inline constexpr char kPopup[] = "popup";          // show, x, y, width, height, slot, surface
+inline constexpr char kState[] = "state";          // url, title, loading, back, forward, progress
+inline constexpr char kSecurity[] = "security";    // url, secure
+inline constexpr char kFailure[] = "failure";      // code, url
+inline constexpr char kBlocked[] = "blocked";      // url, reason
+inline constexpr char kCursor[] = "cursor";        // type
+inline constexpr char kOpenTab[] = "openTab";      // url, background
+inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
+inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags
+inline constexpr char kFindResult[] = "findResult";  // found
+inline constexpr char kComposition[] = "composition";  // x, y, width, height
+inline constexpr char kCrashed[] = "crashed";
+inline constexpr char kClosed[] = "closed";
+
+// Limits shared with Plume. Anything larger is refused, never truncated silently.
+inline constexpr size_t kMaxAddressBytes = 8192;
+inline constexpr size_t kMaxTitleBytes = 1024;
+inline constexpr size_t kMaxTextBytes = 16384;
+inline constexpr size_t kMaxIdentifierBytes = 64;
+inline constexpr size_t kMaxPacBytes = 262144;
+inline constexpr size_t kMaxCredentialBytes = 256;
+inline constexpr size_t kMaxCredentials = 64;
+inline constexpr int kMaxViewPoints = 16384;
+inline constexpr double kMaxScale = 4.0;
+inline constexpr size_t kMaxPages = 256;
+
+}  // namespace plume::message
+
+#endif  // __cplusplus
+
+#endif  // PLUME_ENGINE_MESSAGES_H_

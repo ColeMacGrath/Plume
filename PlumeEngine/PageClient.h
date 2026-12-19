@@ -1,0 +1,260 @@
+// One Chromium page drawn off screen for Plume, with Plume's rules applied to everything it asks for.
+
+#ifndef PLUME_ENGINE_PAGE_CLIENT_H_
+#define PLUME_ENGINE_PAGE_CLIENT_H_
+
+#ifdef __cplusplus
+
+#include <xpc/xpc.h>
+
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "FrameRing.h"
+#include "include/cef_client.h"
+
+namespace plume {
+
+struct ProxyGuard;
+
+class PageClient : public CefClient,
+                   public CefRenderHandler,
+                   public CefLoadHandler,
+                   public CefDisplayHandler,
+                   public CefLifeSpanHandler,
+                   public CefRequestHandler,
+                   public CefResourceRequestHandler,
+                   public CefDownloadHandler,
+                   public CefPermissionHandler,
+                   public CefJSDialogHandler,
+                   public CefContextMenuHandler,
+                   public CefFocusHandler {
+ public:
+  PageClient(std::string identifier,
+             int width,
+             int height,
+             double scale,
+             bool visible,
+             std::shared_ptr<ProxyGuard> proxy_guard);
+
+  /// Starts Chromium for this page. Returns false if CEF refuses.
+  bool Start(const std::string& url, CefRefPtr<CefRequestContext> context);
+
+  /// Handles a message addressed to this page.
+  void Receive(const std::string& operation, xpc_object_t message);
+
+  /// Closes the browser. The engine is told through PageClosed once Chromium lets go.
+  void Close();
+
+  /// Whether Plume has already asked to close this page.
+  bool IsClosing() const { return closing_; }
+
+  // CefClient
+  CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
+  CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+  CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
+  CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
+  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+  // CefRenderHandler
+  void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override;
+  bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo& info) override;
+  void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) override;
+  void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect& rect) override;
+  void OnPaint(CefRefPtr<CefBrowser> browser,
+               PaintElementType type,
+               const RectList& dirty,
+               const void* buffer,
+               int width,
+               int height) override {}
+  void OnAcceleratedPaint(CefRefPtr<CefBrowser> browser,
+                          PaintElementType type,
+                          const RectList& dirty,
+                          const CefAcceleratedPaintInfo& info) override;
+  void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
+                                    const CefRange& range,
+                                    const RectList& bounds) override;
+
+  // CefLoadHandler
+  void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override;
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override;
+  void OnLoadError(CefRefPtr<CefBrowser> browser,
+                   CefRefPtr<CefFrame> frame,
+                   ErrorCode code,
+                   const CefString& text,
+                   const CefString& url) override;
+
+  // CefDisplayHandler
+  void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override;
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+  void OnLoadingProgressChange(CefRefPtr<CefBrowser> browser, double progress) override;
+  bool OnCursorChange(CefRefPtr<CefBrowser> browser,
+                      CefCursorHandle cursor,
+                      cef_cursor_type_t type,
+                      const CefCursorInfo& custom) override;
+  void OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) override;
+  bool OnConsoleMessage(CefRefPtr<CefBrowser> browser,
+                        cef_log_severity_t level,
+                        const CefString& message,
+                        const CefString& source,
+                        int line) override {
+    return true;  // Page console output never reaches a log.
+  }
+
+  // CefLifeSpanHandler
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser,
+                     CefRefPtr<CefFrame> frame,
+                     int popup_id,
+                     const CefString& target_url,
+                     const CefString& target_frame_name,
+                     WindowOpenDisposition disposition,
+                     bool user_gesture,
+                     const CefPopupFeatures& features,
+                     CefWindowInfo& window_info,
+                     CefRefPtr<CefClient>& client,
+                     CefBrowserSettings& settings,
+                     CefRefPtr<CefDictionaryValue>& extra_info,
+                     bool* no_javascript_access) override;
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override;
+
+  // CefRequestHandler
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
+                      CefRefPtr<CefFrame> frame,
+                      CefRefPtr<CefRequest> request,
+                      bool user_gesture,
+                      bool is_redirect) override;
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser> browser,
+                        CefRefPtr<CefFrame> frame,
+                        const CefString& target_url,
+                        WindowOpenDisposition disposition,
+                        bool user_gesture) override;
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser> browser,
+                                                                 CefRefPtr<CefFrame> frame,
+                                                                 CefRefPtr<CefRequest> request,
+                                                                 bool is_navigation,
+                                                                 bool is_download,
+                                                                 const CefString& request_initiator,
+                                                                 bool& disable_default_handling) override {
+    return this;
+  }
+  bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
+                          const CefString& origin_url,
+                          bool is_proxy,
+                          const CefString& host,
+                          int port,
+                          const CefString& realm,
+                          const CefString& scheme,
+                          CefRefPtr<CefAuthCallback> callback) override;
+  bool OnCertificateError(CefRefPtr<CefBrowser> browser,
+                          cef_errorcode_t error,
+                          const CefString& url,
+                          CefRefPtr<CefSSLInfo> info,
+                          CefRefPtr<CefCallback> callback) override {
+    return false;  // Plume never continues past a certificate error.
+  }
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
+                                 TerminationStatus status,
+                                 int error_code,
+                                 const CefString& error_string) override;
+
+  // CefResourceRequestHandler (IO thread)
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
+                                   CefRefPtr<CefFrame> frame,
+                                   CefRefPtr<CefRequest> request,
+                                   CefRefPtr<CefCallback> callback) override;
+  void OnProtocolExecution(CefRefPtr<CefBrowser> browser,
+                           CefRefPtr<CefFrame> frame,
+                           CefRefPtr<CefRequest> request,
+                           bool& allow_os_execution) override {
+    allow_os_execution = false;  // Plume declines requests to open other apps.
+  }
+
+  // CefDownloadHandler
+  bool CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url, const CefString& method) override;
+  bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,
+                        CefRefPtr<CefDownloadItem> item,
+                        const CefString& suggested_name,
+                        CefRefPtr<CefBeforeDownloadCallback> callback) override {
+    return false;
+  }
+
+  // CefPermissionHandler
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
+                                      CefRefPtr<CefFrame> frame,
+                                      const CefString& origin,
+                                      uint32_t requested,
+                                      CefRefPtr<CefMediaAccessCallback> callback) override;
+  bool OnShowPermissionPrompt(CefRefPtr<CefBrowser> browser,
+                              uint64_t prompt_id,
+                              const CefString& origin,
+                              uint32_t requested,
+                              CefRefPtr<CefPermissionPromptCallback> callback) override;
+
+  // CefJSDialogHandler
+  bool OnJSDialog(CefRefPtr<CefBrowser> browser,
+                  const CefString& origin,
+                  JSDialogType type,
+                  const CefString& message,
+                  const CefString& prompt,
+                  CefRefPtr<CefJSDialogCallback> callback,
+                  bool& suppress) override;
+  bool OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser,
+                            const CefString& message,
+                            bool is_reload,
+                            CefRefPtr<CefJSDialogCallback> callback) override;
+  void OnResetDialogState(CefRefPtr<CefBrowser> browser) override;
+
+  // CefContextMenuHandler
+  void OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
+                           CefRefPtr<CefFrame> frame,
+                           CefRefPtr<CefContextMenuParams> params,
+                           CefRefPtr<CefMenuModel> model) override;
+
+  // CefFocusHandler
+  void OnTakeFocus(CefRefPtr<CefBrowser> browser, bool next) override {}
+
+ private:
+  xpc_object_t Message(const char* operation) const;
+  void SendSecurity();
+  void Navigate(xpc_object_t message);
+  void Mouse(xpc_object_t message);
+  void Key(xpc_object_t message);
+  void Ime(xpc_object_t message);
+  void Edit(xpc_object_t message);
+  void Resize(xpc_object_t message);
+  void Blocked(const std::string& url, const char* reason);
+
+  const std::string identifier_;
+  CefRefPtr<CefBrowser> browser_;
+  int width_;
+  int height_;
+  double scale_;
+  bool visible_;
+  bool started_ = false;
+  bool closing_ = false;
+  std::shared_ptr<ProxyGuard> proxy_guard_;
+  std::string last_proxy_auth_key_;  // IO thread only: prevents infinite 407 loops on wrong credentials.
+  std::string http_origin_;  // The one origin Plume allowed over HTTP for the current visit.
+  FrameRing view_;
+  FrameRing popup_;
+  CefRect popup_rect_;
+  CefRefPtr<CefJSDialogCallback> dialog_;
+  // Messages that arrived before Chromium finished creating the browser, replayed in order.
+  std::vector<std::pair<std::string, xpc_object_t>> pending_;
+
+  IMPLEMENT_REFCOUNTING(PageClient);
+};
+
+}  // namespace plume
+
+#endif  // __cplusplus
+
+#endif  // PLUME_ENGINE_PAGE_CLIENT_H_

@@ -80,6 +80,9 @@ final class WebKitStorage: WebsiteStorage {
                 await proxy.syncSubresourceRules(on: view)
             }
         }
+        for page in chromiumPages.allObjects {
+            page.proxyRulesChanged()
+        }
     }
 
     /// The existing controller, without opening website storage on an empty start page.
@@ -110,10 +113,15 @@ final class WebKitStorage: WebsiteStorage {
 
     /// Layout preferences shared by views of this space.
     let zoom: SiteZoom
+    /// Which engine draws this space's pages, by default and per site.
+    let engines: EngineChoice
+    /// The memory-only Chromium profile shared by a private session's pages.
+    let chromiumSession: String?
     /// Page color choices independent of other spaces.
     let colors: SiteColors
     private let identifier: UUID?
     private let views = NSHashTable<WKWebView>.weakObjects()
+    private let chromiumPages = NSHashTable<ChromiumPage>.weakObjects()
     private var removing = false
     private var retired = false
     private var purged = false
@@ -128,21 +136,54 @@ final class WebKitStorage: WebsiteStorage {
         #if DEBUG
             zoom = SiteZoom()
             colors = SiteColors()
+            engines = EngineChoice(space: identifier, defaults: Self.debugEngineDefaults)
         #else
             zoom = SiteZoom(space: identifier, defaults: .standard)
             colors = SiteColors(id: identifier, defaults: .standard)
+            engines = EngineChoice(space: identifier, defaults: .standard)
         #endif
+        chromiumSession = nil
     }
+
+    #if DEBUG
+        /// Debug keeps engine choices for its own spaces, apart from the installed browser's.
+        private static var debugEngineDefaults: UserDefaults? {
+            CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) ? nil : .standard
+        }
+    #endif
 
     /// Creates a distinct session that can only use memory.
     init() {
         identifier = nil
         zoom = SiteZoom()
         colors = SiteColors()
+        engines = EngineChoice()
+        chromiumSession = UUID().uuidString
+    }
+
+    /// Registers an open Chromium page so the space can't be removed under it.
+    ///
+    /// - Parameter page: The page being opened.
+    /// - Returns: False once removal has begun.
+    func opened(_ page: ChromiumPage) -> Bool {
+        guard !retired, !removing, !purged else { return false }
+        chromiumPages.add(page)
+        return true
+    }
+
+    /// Forgets a closed Chromium page.
+    ///
+    /// - Parameter page: The page that closed.
+    func closed(_ page: ChromiumPage) {
+        chromiumPages.remove(page)
     }
 
     func page(restoring restoration: PageRestoration) -> any PageEngine {
-        WebKitPage(storage: self, restoration: restoration)
+        let kind = restoration.engine ?? engines.engine(for: restoration.address)
+        guard kind == .chromium, engines.available, !retired, !removing, !purged else {
+            return WebKitPage(storage: self, restoration: restoration)
+        }
+        return ChromiumPage(storage: self, space: identifier, restoration: restoration)
     }
 
     func removal(for address: WebAddress) async -> WebsiteRemoval? {
@@ -221,7 +262,7 @@ final class WebKitStorage: WebsiteStorage {
 
     func remove() async throws {
         guard !retired else { return }
-        guard !removing, views.allObjects.isEmpty else { throw Failure.inUse }
+        guard !removing, views.allObjects.isEmpty, chromiumPages.allObjects.isEmpty else { throw Failure.inUse }
         if !purged { try await clearBrowsingData() }
         removing = true
         defer { removing = false }
@@ -231,6 +272,8 @@ final class WebKitStorage: WebsiteStorage {
             existingExtensions = nil
             zoom.clear()
             colors.erase()
+            engines.clear()
+            if let identifier, ChromiumEngine.installed { ChromiumEngine.shared.removeSpace(identifier) }
             data = nil
             purged = true
         }

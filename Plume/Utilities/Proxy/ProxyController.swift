@@ -180,6 +180,19 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         ChromiumProxyConfig.build(engine: engine, spaceID: spaceID)
     }
 
+    /// Returns active in-memory proxy credentials keyed by endpoint host and port for team-signed engines.
+    ///
+    /// - Returns: Validated endpoint host, port, and Keychain credentials.
+    func activeEndpointCredentials() -> [(host: String, port: UInt16, credential: ProxyCredential)] {
+        let map = currentCredentials()
+        var list: [(host: String, port: UInt16, credential: ProxyCredential)] = []
+        for endpoint in configuration.endpoints {
+            guard endpoint.isValid, let cred = map[endpoint.id] else { continue }
+            list.append((host: endpoint.host, port: endpoint.port, credential: cred))
+        }
+        return list
+    }
+
     /// Adds a validated proxy server endpoint with optional Keychain credentials.
     ///
     /// - Parameters:

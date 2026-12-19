@@ -392,6 +392,11 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// The engine’s transient in-page search, cleared when the page closes.
     @ObservationIgnored var find: ((String, Bool, @escaping (Bool) -> Void) -> Void)?
+    /// The engine drawing this page, fixed for the life of the page.
+    var engine = EngineKind.webKit
+    /// The owning space's engine rules, absent outside ordinary and private browsing.
+    var engines: EngineChoice? { privacyStore?.engines }
+
     /// The current page scale expressed as a percentage.
     var zoom = 100
     /// Changes the current page scale by one step, or resets it for zero.

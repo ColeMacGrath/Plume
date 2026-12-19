@@ -381,4 +381,80 @@ struct ProxyRuleTests {
         let stored = await MainActor.run { controller.configuration.globalRules.map(\.pattern) }
         #expect(stored == ["192.0.2.0/24"])
     }
+
+    @Test
+    func `All-traffic PAC respects bypassLocalhost false and ChromiumProxyConfig sets blockMode`() throws {
+        let space = UUID()
+        let server = ProxyEndpoint(name: "Corp", scheme: .http, host: "198.51.100.10", port: 9090)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [server]
+        cfg.spaces[space] = SpaceProxyConfig(
+            mode: .allTraffic, defaultEndpointID: server.id, rules: [], bypassLocalhost: false
+        )
+
+        let engine = ProxyRuleEngine(configuration: cfg)
+        let pac = ProxyPACGenerator.script(engine: engine, spaceID: space)
+
+        let context = try #require(JSContext())
+        context.evaluateScript(
+            """
+            function dnsDomainIs(h, d) { return h.length >= d.length && h.substring(h.length - d.length) == d; }
+            function shExpMatch(s, p) {
+                var r = "^" + p.replace(/[.+^${}()|[\\]\\\\]/g, "\\\\$&").replace(/\\*/g, ".*").replace(/\\?/g, ".") + "$";
+                return new RegExp(r).test(s);
+            }
+            """)
+        context.evaluateScript(pac)
+
+        func eval(_ url: String, _ host: String) -> String {
+            context.objectForKeyedSubscript("FindProxyForURL")?.call(withArguments: [url, host])?.toString() ?? ""
+        }
+
+        // With bypassLocalhost = false in allTraffic mode, even localhost routes to the space proxy.
+        #expect(eval("http://localhost:8080/", "localhost") == "PROXY 198.51.100.10:9090")
+        #expect(eval("http://127.0.0.1:8080/", "127.0.0.1") == "PROXY 198.51.100.10:9090")
+        // Proxy server's own host still bypasses to avoid a routing loop.
+        #expect(eval("https://198.51.100.10:9090/", "198.51.100.10") == "DIRECT")
+
+        // Verify ChromiumProxyConfig blockMode transitions.
+        let normal = ChromiumProxyConfig.build(engine: engine, spaceID: space)
+        #expect(normal.blockMode == 0)
+        #expect(normal.pacMandatory == true)
+
+        var panicCfg = cfg
+        panicCfg.manualKillSwitch = true
+        let panic = ChromiumProxyConfig.build(engine: ProxyRuleEngine(configuration: panicCfg), spaceID: space)
+        #expect(panic.blockMode == 1)
+        #expect(panic.mode == "pac_script")
+        #expect(panic.pacMandatory == true)
+
+        let locked = ChromiumProxyConfig.build(
+            engine: ProxyRuleEngine(configuration: cfg, lockedOut: true), spaceID: space
+        )
+        #expect(locked.blockMode == 2)
+        #expect(locked.mode == "pac_script")
+        #expect(locked.pacMandatory == true)
+
+        let direct = ChromiumProxyConfig.build(engine: ProxyRuleEngine(configuration: .empty), spaceID: nil)
+        #expect(direct.mode == "direct")
+        #expect(direct.pacMandatory == false)
+        #expect(direct.blockMode == 0)
+    }
+
+    @Test
+    func `ChromiumPage maps every Chromium proxy and PAC error code to proxyBlocked`() {
+        let proxyCodes: [Int64] = [
+            -111, -115, -120, -121, -127, -130, -131, -136, -170, -186, -187, -188, -323, -327, -364, -366, -367,
+        ]
+        for code in proxyCodes {
+            #expect(ChromiumPage.isProxyError(code) == true)
+            #expect(ChromiumPage.reason(code) == .proxyBlocked)
+        }
+        // Non-proxy codes retain their native classification.
+        #expect(ChromiumPage.isProxyError(-3) == false)
+        #expect(ChromiumPage.reason(-3) == nil)
+        #expect(ChromiumPage.reason(-106) == .offline)
+        #expect(ChromiumPage.reason(-202) == .certificate)
+        #expect(ChromiumPage.reason(-102) == .unreachable)
+    }
 }

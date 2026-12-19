@@ -4,7 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
-- Configure HTTP, HTTPS, and SOCKS5 proxies per space, per site, or globally with domains, segment tokens, host globs, URL subpaths, and static CIDR ranges. Every forced rule enforces a hard fail-closed kill switch so zero traffic leaves the Mac when the proxy is unreachable.
+- Configure HTTP, HTTPS, and SOCKS5 proxies per space, per site, or globally with domains, segment tokens, host globs, URL subpaths, and static CIDR ranges across both WebKit and Chromium pages. Every forced rule enforces a hard fail-closed kill switch so zero traffic leaves the Mac when the proxy is unreachable.
 
 - All Tabs now requests trackpad feedback while your fingers are still moving in either direction.
 

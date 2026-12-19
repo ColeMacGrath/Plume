@@ -1,0 +1,538 @@
+import AppKit
+import IOSurface
+import QuartzCore
+import XPC
+
+/// Shows a Chromium page's frames and passes input back to the engine.
+///
+/// The engine draws each page into a ring of shared GPU surfaces. This view only swaps which surface
+/// its layer shows, so a frame costs one layer update and no copy in Plume. Keyboard text goes
+/// through AppKit's input system first, so dead keys, input methods and the emoji picker work.
+final class ChromiumView: NSView, NSTextInputClient {
+    /// Sends one input or state message for this page.
+    var send: (String, (inout XPCDictionary) -> Void) -> Void = { _, _ in }
+    /// Runs when the first frame of a page is on screen.
+    var onFirstFrame: (() -> Void)?
+    /// Opens Plume's menu for a right click, with what the engine reported.
+    var onMenu: ((ChromiumMenu) -> Void)?
+
+    private let page = CALayer()
+    private let popup = CALayer()
+    private var surfaces = [IOSurfaceRef?](repeating: nil, count: ChromiumMessage.surfaceSlots)
+    private var popupSurfaces = [IOSurfaceRef?](repeating: nil, count: ChromiumMessage.surfaceSlots)
+    private var sentSize = CGSize.zero
+    private var sentScale = 0.0
+    private var sentVisible: Bool?
+    private var marked = ""
+    private var handlingKey = false
+    private var inserted: String?
+    private var composition = NSRect.zero
+    private var scrollRemainder = CGPoint.zero
+    private var tracking: NSTrackingArea?
+    private var cursor = NSCursor.arrow
+
+    /// Creates an empty page surface.
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        layerContentsRedrawPolicy = .never
+        for item in [page, popup] {
+            item.anchorPoint = .zero
+            item.contentsGravity = .topLeft
+            item.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
+        }
+        popup.isHidden = true
+        setAccessibilityRole(.group)
+        setAccessibilityLabel(String(localized: "Web page"))
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    /// The window showing this page.
+    ///
+    /// AppKit declares `NSView.window` as an unowned reference, valid while the view is in a window,
+    /// which is the only time Plume reads it.
+    var host: NSWindow? { unsafe window }
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var wantsUpdateLayer: Bool { true }
+
+    override func makeBackingLayer() -> CALayer {
+        let root = CALayer()
+        root.isGeometryFlipped = true
+        root.addSublayer(page)
+        root.addSublayer(popup)
+        return root
+    }
+
+    // MARK: Frames
+
+    /// Shows a frame the engine finished drawing.
+    ///
+    /// - Parameters:
+    ///   - message: A frame or popup message.
+    ///   - popupFrame: Whether it belongs to a drop-down list rather than the page.
+    func show(_ message: ChromiumEvent, popupFrame: Bool) {
+        if popupFrame, message.flag("show") == false {
+            popup.isHidden = true
+            popup.contents = nil
+            popupSurfaces = popupSurfaces.map { _ in nil }
+            return
+        }
+        guard let slot = message.integer("slot", in: 0...Int64(ChromiumMessage.surfaceSlots - 1)),
+            let width = message.integer("width", in: 1...Int64(ChromiumMessage.viewPoints * 4)),
+            let height = message.integer("height", in: 1...Int64(ChromiumMessage.viewPoints * 4)),
+            let scale = message.number("scale", in: 1...ChromiumMessage.maximumScale)
+        else { return }
+        let index = Int(slot)
+        if let surface = message.surface {
+            if popupFrame { popupSurfaces[index] = surface } else { surfaces[index] = surface }
+        }
+        guard let surface = popupFrame ? popupSurfaces[index] : surfaces[index],
+            IOSurfaceGetWidth(surface) == Int(width), IOSurfaceGetHeight(surface) == Int(height)
+        else { return }
+        let target = popupFrame ? popup : page
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        target.contents = surface
+        target.contentsScale = scale
+        let size = CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+        if popupFrame {
+            let bound = Double(ChromiumMessage.viewPoints)
+            let x = message.number("x", in: -bound...bound) ?? 0
+            let y = message.number("y", in: -bound...bound) ?? 0
+            popup.frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+            popup.isHidden = false
+        } else {
+            page.frame = CGRect(origin: .zero, size: size)
+        }
+        CATransaction.commit()
+        if !popupFrame, let first = onFirstFrame {
+            onFirstFrame = nil
+            first()
+        }
+    }
+
+    /// Drops every surface after the engine ended or the page closed.
+    func clear() {
+        page.contents = nil
+        popup.contents = nil
+        popup.isHidden = true
+        surfaces = surfaces.map { _ in nil }
+        popupSurfaces = popupSurfaces.map { _ in nil }
+        marked = ""
+        sentSize = .zero
+        sentScale = 0
+        sentVisible = nil
+    }
+
+    /// Takes a picture of the last frame for a sleeping tab's card.
+    ///
+    /// - Parameter maximumSide: The largest side of the picture, in pixels.
+    /// - Returns: A copy of the frame, or nil before the first one.
+    func picture(maximumSide: CGFloat) -> NSImage? {
+        guard let surface = page.contents.map({ $0 as AnyObject }) as? IOSurface else { return nil }
+        let image = CIImage(ioSurface: surface)
+        let extent = image.extent
+        guard extent.width > 0, extent.height > 0 else { return nil }
+        let factor = min(1, maximumSide / max(extent.width, extent.height))
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
+        let context = CIContext(options: [.cacheIntermediates: false])
+        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
+        return NSImage(cgImage: cgImage, size: NSSize(width: scaled.extent.width, height: scaled.extent.height))
+    }
+
+    /// Changes the pointer the page asked for.
+    ///
+    /// - Parameter type: A Chromium cursor number.
+    func setCursor(_ type: Int64) {
+        cursor = Self.cursor(type)
+        host?.invalidateCursorRects(for: self)
+        if let window = host, window.isKeyWindow, let point = window.mouseLocationOutsideOfEventStream as NSPoint?,
+            bounds.contains(convert(point, from: nil))
+        {
+            cursor.set()
+        }
+    }
+
+    /// Records where the page's text insertion point is, for the input method window.
+    ///
+    /// - Parameter rect: The composition's first character box, in view points.
+    func setComposition(_ rect: NSRect) {
+        composition = rect
+    }
+
+    private static func cursor(_ type: Int64) -> NSCursor {
+        // Chromium's cursor numbers, from cef_cursor_type_t.
+        switch type {
+        case 1: .crosshair
+        case 2: .pointingHand
+        case 3: .iBeam
+        case 6: .frameResize(position: .right, directions: .all)
+        case 7: .frameResize(position: .top, directions: .all)
+        case 8: .frameResize(position: .topRight, directions: .all)
+        case 9: .frameResize(position: .topLeft, directions: .all)
+        case 10: .frameResize(position: .bottom, directions: .all)
+        case 11: .frameResize(position: .bottomRight, directions: .all)
+        case 12: .frameResize(position: .bottomLeft, directions: .all)
+        case 13: .frameResize(position: .left, directions: .all)
+        case 14, 19: .rowResize
+        case 15, 18: .columnResize
+        case 16: .frameResize(position: .topRight, directions: .all)
+        case 17: .frameResize(position: .topLeft, directions: .all)
+        case 30: .iBeamCursorForVerticalLayout
+        case 33: .dragLink
+        case 35, 38: .operationNotAllowed
+        case 36: .dragCopy
+        case 39: .zoomIn
+        case 40: .zoomOut
+        case 41: .openHand
+        case 42: .closedHand
+        default: .arrow
+        }
+    }
+
+    // MARK: Size and visibility
+
+    override func layout() {
+        super.layout()
+        reportSize()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        reportSize()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        reportSize()
+        reportVisibility()
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        reportVisibility()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        reportVisibility()
+    }
+
+    private func reportSize() {
+        guard let window = host else { return }
+        let size = bounds.size
+        let scale = window.backingScaleFactor
+        guard size.width >= 1, size.height >= 1, size.width <= CGFloat(ChromiumMessage.viewPoints),
+            size.height <= CGFloat(ChromiumMessage.viewPoints), size != sentSize || scale != sentScale
+        else { return }
+        sentSize = size
+        sentScale = scale
+        send(ChromiumMessage.resize) {
+            $0["width"] = Int64(size.width.rounded())
+            $0["height"] = Int64(size.height.rounded())
+            $0["scale"] = Double(scale)
+        }
+    }
+
+    private func reportVisibility() {
+        let visible = host != nil && !isHiddenOrHasHiddenAncestor
+        guard visible != sentVisible else { return }
+        sentVisible = visible
+        send(ChromiumMessage.visible) { $0["value"] = visible }
+    }
+
+    /// Tells the engine whether the page can be seen, as when its window is hidden behind others.
+    ///
+    /// - Parameter occluded: Whether the page's window is completely hidden behind other windows.
+    func setOccluded(_ occluded: Bool) {
+        let visible = !occluded && host != nil && !isHiddenOrHasHiddenAncestor
+        guard visible != sentVisible else { return }
+        sentVisible = visible
+        send(ChromiumMessage.visible) { $0["value"] = visible }
+    }
+
+    // MARK: Focus
+
+    override func becomeFirstResponder() -> Bool {
+        send(ChromiumMessage.focus) { $0["value"] = true }
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        send(ChromiumMessage.focus) { $0["value"] = false }
+        if !marked.isEmpty {
+            marked = ""
+            send(ChromiumMessage.ime) { $0["kind"] = "finish" }
+        }
+        return true
+    }
+
+    // MARK: Mouse
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: cursor)
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        host?.makeFirstResponder(self)
+        click(event, button: 0, up: false)
+    }
+
+    override func mouseUp(with event: NSEvent) { click(event, button: 0, up: true) }
+    override func rightMouseDown(with event: NSEvent) {
+        host?.makeFirstResponder(self)
+        click(event, button: 2, up: false)
+    }
+
+    override func rightMouseUp(with event: NSEvent) { click(event, button: 2, up: true) }
+    override func otherMouseDown(with event: NSEvent) { click(event, button: 1, up: false) }
+    override func otherMouseUp(with event: NSEvent) { click(event, button: 1, up: true) }
+    override func mouseMoved(with event: NSEvent) { move(event, leaving: false) }
+    override func mouseDragged(with event: NSEvent) { move(event, leaving: false) }
+    override func rightMouseDragged(with event: NSEvent) { move(event, leaving: false) }
+    override func otherMouseDragged(with event: NSEvent) { move(event, leaving: false) }
+    override func mouseEntered(with event: NSEvent) { move(event, leaving: false) }
+    override func mouseExited(with event: NSEvent) { move(event, leaving: true) }
+
+    override func menu(for event: NSEvent) -> NSMenu? { nil }
+
+    private func point(_ event: NSEvent) -> CGPoint {
+        convert(event.locationInWindow, from: nil)
+    }
+
+    private func click(_ event: NSEvent, button: Int64, up: Bool) {
+        let location = point(event)
+        let flags = Self.modifiers(event) | Self.buttons()
+        send(ChromiumMessage.mouse) {
+            $0["kind"] = up ? "up" : "down"
+            $0["x"] = Double(location.x)
+            $0["y"] = Double(location.y)
+            $0["button"] = button
+            $0["clicks"] = Int64(min(max(event.clickCount, 1), 3))
+            $0["modifiers"] = flags
+        }
+    }
+
+    private func move(_ event: NSEvent, leaving: Bool) {
+        let location = point(event)
+        let flags = Self.modifiers(event) | Self.buttons()
+        send(ChromiumMessage.mouse) {
+            $0["kind"] = leaving ? "leave" : "move"
+            $0["x"] = Double(location.x)
+            $0["y"] = Double(location.y)
+            $0["modifiers"] = flags
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let location = point(event)
+        let precise = event.hasPreciseScrollingDeltas
+        // Line-based wheels report lines; Chromium's Mac wheel step is 40 points a line.
+        let factor: CGFloat = precise ? 1 : 40
+        let dx = event.scrollingDeltaX * factor + scrollRemainder.x
+        let dy = event.scrollingDeltaY * factor + scrollRemainder.y
+        let whole = CGPoint(x: dx.rounded(.towardZero), y: dy.rounded(.towardZero))
+        scrollRemainder = CGPoint(x: dx - whole.x, y: dy - whole.y)
+        guard whole != .zero else { return }
+        let flags = Self.modifiers(event) | (precise ? 1 << 14 : 0)
+        send(ChromiumMessage.mouse) {
+            $0["kind"] = "wheel"
+            $0["x"] = Double(location.x)
+            $0["y"] = Double(location.y)
+            $0["dx"] = Double(whole.x)
+            $0["dy"] = Double(whole.y)
+            $0["modifiers"] = flags
+        }
+    }
+
+    private static func buttons() -> UInt64 {
+        let pressed = NSEvent.pressedMouseButtons
+        var flags: UInt64 = 0
+        if pressed & 1 != 0 { flags |= 1 << 4 }
+        if pressed & 4 != 0 { flags |= 1 << 5 }
+        if pressed & 2 != 0 { flags |= 1 << 6 }
+        return flags
+    }
+
+    private static func modifiers(_ event: NSEvent) -> UInt64 {
+        let flags = event.modifierFlags
+        var result: UInt64 = 0
+        if flags.contains(.capsLock) { result |= 1 << 0 }
+        if flags.contains(.shift) { result |= 1 << 1 }
+        if flags.contains(.control) { result |= 1 << 2 }
+        if flags.contains(.option) { result |= 1 << 3 }
+        if flags.contains(.command) { result |= 1 << 7 }
+        if flags.contains(.numericPad) { result |= 1 << 9 }
+        if event.type == .keyDown, event.isARepeat { result |= 1 << 13 }
+        return result
+    }
+
+    // MARK: Keyboard
+
+    override func keyDown(with event: NSEvent) {
+        let wasComposing = !marked.isEmpty
+        handlingKey = true
+        inserted = nil
+        interpretKeyEvents([event])
+        handlingKey = false
+        let text = inserted ?? ""
+        inserted = nil
+        if !wasComposing, marked.isEmpty, text.utf16.count <= 1 {
+            key(event, kind: "down")
+            // The keypad's Clear key has no character.
+            if !(event.modifierFlags.contains(.numericPad) && event.keyCode == 71) {
+                key(event, kind: "char", character: text.utf16.first)
+            }
+        } else if !text.isEmpty {
+            send(ChromiumMessage.ime) {
+                $0["kind"] = "commit"
+                $0["text"] = text
+            }
+        }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        key(event, kind: "up")
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        let flag: NSEvent.ModifierFlags? =
+            switch event.keyCode {
+            case 56, 60: .shift
+            case 59, 62: .control
+            case 58, 61: .option
+            case 54, 55: .command
+            case 57: .capsLock
+            default: nil
+            }
+        guard let flag else { return }
+        key(event, kind: event.modifierFlags.contains(flag) ? "rawdown" : "up", modifierKey: true)
+    }
+
+    private func key(_ event: NSEvent, kind: String, character: UInt16? = nil, modifierKey: Bool = false) {
+        let code = Int64(event.keyCode)
+        let flags = Self.modifiers(event)
+        let typed = modifierKey ? 0 : character ?? event.characters?.utf16.first ?? 0
+        let plain = modifierKey ? 0 : event.charactersIgnoringModifiers?.utf16.first ?? 0
+        send(ChromiumMessage.key) {
+            $0["kind"] = kind
+            $0["code"] = code
+            $0["character"] = UInt64(typed)
+            $0["unmodified"] = UInt64(plain)
+            $0["modifiers"] = flags
+        }
+    }
+
+    // MARK: Editing commands from the menu bar
+
+    @IBAction func copy(_ sender: Any?) { edit("copy") }
+    @IBAction func cut(_ sender: Any?) { edit("cut") }
+    @IBAction func paste(_ sender: Any?) { edit("paste") }
+    @IBAction func pasteAsPlainText(_ sender: Any?) { edit("pasteAndMatchStyle") }
+    @IBAction override func selectAll(_ sender: Any?) { edit("selectAll") }
+    @IBAction func delete(_ sender: Any?) { edit("delete") }
+    @IBAction func undo(_ sender: Any?) { edit("undo") }
+    @IBAction func redo(_ sender: Any?) { edit("redo") }
+
+    private func edit(_ command: String) {
+        send(ChromiumMessage.edit) { $0["command"] = command }
+    }
+
+    override func doCommand(by selector: Selector) {
+        // Chromium handles arrows, deletion and Return from the key event itself.
+    }
+
+    // MARK: NSTextInputClient
+
+    func insertText(_ string: Any, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        let wasComposing = !marked.isEmpty
+        marked = ""
+        if handlingKey {
+            inserted = (inserted ?? "") + text
+            return
+        }
+        guard !text.isEmpty || wasComposing else { return }
+        send(ChromiumMessage.ime) {
+            $0["kind"] = "commit"
+            $0["text"] = text
+        }
+    }
+
+    func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        guard text.utf8.count <= ChromiumMessage.text else { return }
+        marked = text
+        if text.isEmpty {
+            send(ChromiumMessage.ime) { $0["kind"] = "cancel" }
+            return
+        }
+        let length = text.utf16.count
+        let from = min(selectedRange.location, length)
+        let to = min(from + selectedRange.length, length)
+        send(ChromiumMessage.ime) {
+            $0["kind"] = "set"
+            $0["text"] = text
+            $0["selectionFrom"] = Int64(from)
+            $0["selectionTo"] = Int64(to)
+        }
+    }
+
+    func unmarkText() {
+        guard !marked.isEmpty else { return }
+        marked = ""
+        send(ChromiumMessage.ime) { $0["kind"] = "finish" }
+    }
+
+    func selectedRange() -> NSRange {
+        NSRange(location: marked.isEmpty ? NSNotFound : marked.utf16.count, length: 0)
+    }
+
+    func markedRange() -> NSRange {
+        marked.isEmpty ? NSRange(location: NSNotFound, length: 0) : NSRange(location: 0, length: marked.utf16.count)
+    }
+
+    func hasMarkedText() -> Bool { !marked.isEmpty }
+
+    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
+        nil
+    }
+
+    func validAttributesForMarkedText() -> [NSAttributedString.Key] { [.underlineStyle] }
+
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+        guard let window = host else { return .zero }
+        let box = composition == .zero ? NSRect(x: 0, y: 0, width: 1, height: 16) : composition
+        return window.convertToScreen(convert(box, to: nil))
+    }
+
+    func characterIndex(for point: NSPoint) -> Int { NSNotFound }
+}
+
+/// What the person right-clicked in a Chromium page, as the engine reported it.
+struct ChromiumMenu {
+    /// Where the click was, in view points.
+    let point: CGPoint
+    /// The link under the pointer, if it is a web address.
+    let link: WebAddress?
+    /// The selected text, if any.
+    let selection: String
+    /// Whether the click was in an editable field.
+    let editable: Bool
+}

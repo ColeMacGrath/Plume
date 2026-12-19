@@ -1,0 +1,205 @@
+import Foundation
+import XPC
+
+/// Receives one page's messages from the Chromium engine.
+protocol ChromiumReceiver: AnyObject {
+    /// Handles a message the engine addressed to this page. Every value is untrusted.
+    ///
+    /// - Parameters:
+    ///   - operation: The message's operation name.
+    ///   - message: The whole message, read through its bounded accessors.
+    func receive(_ operation: String, _ message: ChromiumEvent)
+
+    /// Learns that the engine process ended, so the page's content is gone.
+    func engineEnded()
+}
+
+/// Plume's single connection to its Chromium engine process.
+///
+/// The engine is an XPC service embedded in Plume. It starts on the first Chromium page and quits
+/// half a minute after the last one closes, so a person who never uses Chromium never runs it.
+/// Both sides check the other's code signature: same team and the exact signing identifier.
+final class ChromiumEngine {
+    /// The app's engine connection.
+    static let shared = ChromiumEngine()
+
+    /// Whether this copy of Plume carries the engine and its runtime.
+    static let installed: Bool = {
+        let service = Bundle.main.bundleURL.appending(path: "Contents/XPCServices/PlumeEngine.xpc")
+        let framework = service.appending(
+            path: "Contents/Helpers/Plume Engine.app/Contents/Frameworks/Chromium Embedded Framework.framework")
+        return FileManager.default.fileExists(atPath: framework.path(percentEncoded: false))
+    }()
+
+    /// The engine's version once it has answered, for Settings and diagnostics.
+    private(set) var version: String?
+
+    private var session: XPCSession?
+    private var receivers: [String: Weak] = [:]
+    private var idle: Task<Void, Never>?
+    private let service: String?
+    private let peer: String?
+
+    private struct Weak {
+        weak var value: (any ChromiumReceiver)?
+    }
+
+    private init() {
+        let identifier = Bundle.main.bundleIdentifier
+        service = identifier.map { $0 + ".Engine" }
+        peer = identifier.map { $0 + ".Engine.Browser" }
+    }
+
+    /// Registers a page and starts the engine if needed.
+    ///
+    /// - Parameters:
+    ///   - receiver: The page that owns `page`.
+    ///   - page: A fresh identifier for this page.
+    /// - Returns: False if the engine is missing or the connection was refused.
+    func attach(_ receiver: any ChromiumReceiver, page: String) -> Bool {
+        guard Self.installed, receivers.count < ChromiumMessage.maximumPages, connect() else { return false }
+        idle?.cancel()
+        idle = nil
+        receivers[page] = Weak(value: receiver)
+        return true
+    }
+
+    /// Unregisters a page after asking the engine to close it.
+    ///
+    /// - Parameter page: The identifier passed to ``attach(_:page:)``.
+    func detach(page: String) {
+        guard receivers.removeValue(forKey: page) != nil else { return }
+        send(ChromiumMessage.close, page: page)
+        scheduleQuit()
+    }
+
+    /// Sends a page message if the connection is still active.
+    ///
+    /// - Parameters:
+    ///   - operation: One of the ``ChromiumMessage`` operations.
+    ///   - page: The page identifier, or nil for an engine message.
+    ///   - fill: Adds the message's values.
+    func send(_ operation: String, page: String? = nil, _ fill: (inout XPCDictionary) -> Void = { _ in }) {
+        guard let session else { return }
+        var message = XPCDictionary()
+        message[ChromiumMessage.operation] = operation
+        if let page { message[ChromiumMessage.page] = page }
+        fill(&message)
+        do { try session.send(message: message) } catch { end() }
+    }
+
+    /// Sends the current fail-closed proxy configuration for a Chromium request context.
+    ///
+    /// Does nothing if the engine process is not currently running.
+    ///
+    /// - Parameters:
+    ///   - space: Chromium profile identifier (ordinary space UUID or ephemeral session UUID).
+    ///   - isPrivate: Whether the context is memory-only (private window or isolated HTTP visit).
+    ///   - config: Validated Chromium proxy and leak-prevention configuration.
+    ///   - credentials: Optional in-memory credentials for configured proxy endpoints.
+    func sendProxy(
+        space: String,
+        isPrivate: Bool,
+        config: ChromiumProxyConfig,
+        credentials: [(host: String, port: UInt16, credential: ProxyCredential)] = []
+    ) {
+        guard session != nil else { return }
+        send(ChromiumMessage.proxy) { message in
+            message["space"] = space
+            message["private"] = isPrivate
+            message["mode"] = config.mode
+            if let pac = config.pacDataURL {
+                message["pacUrl"] = pac
+            }
+            message["pacMandatory"] = config.pacMandatory
+            message["webrtcPolicy"] = config.webRTCIPHandlingPolicy
+            message["dohMode"] = config.dnsOverHTTPSMode
+            message["builtInDns"] = config.builtInDNSClientEnabled
+            message["blockMode"] = config.blockMode
+            if !credentials.isEmpty {
+                let list = xpc_array_create_empty()
+                for item in credentials.prefix(64) {
+                    var entry = XPCDictionary()
+                    entry["host"] = item.host
+                    entry["port"] = Int64(item.port)
+                    entry["username"] = item.credential.username
+                    entry["password"] = item.credential.password
+                    entry.withUnsafeUnderlyingDictionary { xpc_array_append_value(list, $0) }
+                }
+                message["credentials"] = XPCArray(list)
+            }
+        }
+    }
+
+    /// Deletes a removed space's Chromium data, starting the engine only if it has some.
+    ///
+    /// - Parameter space: The removed ordinary space.
+    func removeSpace(_ space: UUID) {
+        guard Self.installed, connect() else { return }
+        send(ChromiumMessage.removeSpace) { $0["space"] = space.uuidString }
+        scheduleQuit()
+    }
+
+    private func connect() -> Bool {
+        if session != nil { return true }
+        guard let service, let peer else { return false }
+        do {
+            let connection = try XPCSession(
+                xpcService: service, targetQueue: .main, options: .inactive,
+                requirement: .isFromSameTeam(andMatchesSigningIdentifier: peer),
+                incomingMessageHandler: { (message: XPCDictionary) -> XPCDictionary? in
+                    // The session delivers on the main queue. Copy the message into Sendable values first.
+                    let snapshot = ChromiumSnapshot(message)
+                    MainActor.assumeIsolated { ChromiumEngine.shared.receive(ChromiumEvent(snapshot)) }
+                    return nil
+                },
+                cancellationHandler: { _ in
+                    DispatchQueue.main.async { ChromiumEngine.shared.end() }
+                })
+            try connection.activate()
+            session = connection
+        } catch {
+            return false
+        }
+        send(ChromiumMessage.hello)
+        return true
+    }
+
+    private func receive(_ message: ChromiumEvent) {
+        guard let operation = message.string(ChromiumMessage.operation, limit: 32) else { return }
+        if operation == ChromiumMessage.hello {
+            version = message.string("version", limit: 128)
+            return
+        }
+        guard let page = message.string(ChromiumMessage.page, limit: ChromiumMessage.identifier),
+            let receiver = receivers[page]?.value
+        else { return }
+        receiver.receive(operation, message)
+    }
+
+    private func end() {
+        guard let ended = session else { return }
+        session = nil
+        version = nil
+        idle?.cancel()
+        idle = nil
+        ended.cancel(reason: "Plume closed its engine connection")
+        let pages = receivers.values.compactMap(\.value)
+        receivers.removeAll()
+        for page in pages { page.engineEnded() }
+    }
+
+    private func scheduleQuit() {
+        receivers = receivers.filter { $0.value.value != nil }
+        guard receivers.isEmpty, idle == nil, session != nil else { return }
+        idle = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            guard let self, receivers.isEmpty, idle != nil else { return }
+            idle = nil
+            send(ChromiumMessage.quit)
+            session?.cancel(reason: "No Chromium pages are open")
+            session = nil
+            version = nil
+        }
+    }
+}

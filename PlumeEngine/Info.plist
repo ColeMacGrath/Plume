@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PlumeClientIdentifier</key>
+	<string>$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX)</string>
+	<key>PlumeKeychainService</key>
+	<string>$(PLUME_APP_NAME) Engine Storage Key</string>
+	<key>PlumeServiceIdentifier</key>
+	<string>$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Engine</string>
+</dict>
+</plist>

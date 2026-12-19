@@ -1,0 +1,840 @@
+import AppKit
+import XPC
+
+/// A browser page drawn by Plume's Chromium engine.
+///
+/// Chromium runs in its own process (see ``ChromiumEngine``). This page keeps the same promises as
+/// ``WebKitPage`` where the engine lets it: HTTPS only, with a one-use HTTP visit after the person
+/// agrees; per-site scripts; no pop-up windows; links opened as Plume tabs; native dialogs and
+/// menus. Everything the engine reports is treated as the page's word and checked again here.
+final class ChromiumPage: PageEngine, ChromiumReceiver {
+    let status = PageNavigation()
+
+    private let identifier = UUID().uuidString
+    private let storage: WebKitStorage?
+    private let proxySpaceID: UUID?
+    private let space: String
+    private let persistent: Bool
+    private let isolatedVisit: HTTPDestination?
+    private let chosenEngine: EngineKind?
+    private var restoration: PageRestoration?
+    private var view: ChromiumView?
+    private var unavailable: NSView?
+    private var report: ((Bool) -> Void)?
+    private var created = false
+    private var attached = false
+    private var hasDisplayedPage = false
+    private var hasFrame = false
+    private var loading = false
+    private var committed: URL?
+    private var upgrade: HTTPDestination?
+    private var secureAttempt: URL?
+    private var pendingAddress: WebAddress?
+    private var finding: ((Bool) -> Void)?
+    private var dialogOpen = false
+    private var scriptRules: [String: Bool] = [:]
+    private var startFailure: Task<Void, Never>?
+    private var navigationTask: Task<Void, Never>?
+    private var lastProxyRevision: UInt64?
+    private var skipNextVisit = false
+    private var title: String?
+
+    /// Creates an unopened Chromium page.
+    ///
+    /// - Parameters:
+    ///   - storage: The space whose Chromium profile, zoom and link settings the page shares.
+    ///   - space: The ordinary space, or nil for a private session's memory-only profile.
+    ///   - restoration: The first destination and state from the same tab.
+    init(storage: WebKitStorage?, space: UUID?, restoration: PageRestoration?) {
+        isolatedVisit = restoration?.httpVisit
+        chosenEngine = restoration?.engine
+        self.storage = storage
+        // Keep the owning space's proxy policy even during an isolated one-time HTTP visit.
+        proxySpaceID = space
+        // An HTTP visit always gets its own memory-only profile, as in WebKit pages.
+        if let space, isolatedVisit == nil {
+            self.space = space.uuidString
+            persistent = true
+        } else {
+            self.space = (isolatedVisit == nil ? storage?.chromiumSession : nil) ?? UUID().uuidString
+            persistent = false
+        }
+        self.restoration = restoration
+        status.engine = .chromium
+    }
+
+    // MARK: PageEngine
+
+    func open(report: @escaping (Bool) -> Void) -> NSView {
+        if let view { return view }
+        if let unavailable { return unavailable }
+        guard storage?.opened(self) != false, ChromiumEngine.shared.attach(self, page: identifier) else {
+            let placeholder = NSView()
+            unavailable = placeholder
+            startFailure = Task { [weak self] in
+                guard !Task.isCancelled else { return }
+                self?.status.failure = .unavailable
+                report(false)
+            }
+            return placeholder
+        }
+        attached = true
+        self.report = report
+        let page = ChromiumView()
+        page.send = { [weak self] operation, fill in self?.fromView(operation, fill) }
+        page.onFirstFrame = { [weak self] in self?.firstFrame() }
+        page.onMenu = { [weak self] menu in self?.showMenu(menu) }
+        view = page
+        status.privacyStore = storage
+        status.find = { [weak self] text, backwards, completion in
+            guard let self, created, status.failure == nil, text.utf8.count <= 2048 else {
+                completion(false)
+                return
+            }
+            finding?(false)
+            finding = completion
+            ChromiumEngine.shared.send(ChromiumMessage.find, page: identifier) {
+                $0["text"] = text
+                $0["forward"] = !backwards
+                $0["next"] = true
+            }
+        }
+        status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
+        status.tabPicture = { [weak self] _ in self?.view?.picture(maximumSide: 360) }
+        return page
+    }
+
+    func perform(_ command: PageCommand) {
+        guard created, report != nil else { return }
+        upgrade = nil
+        secureAttempt = nil
+        if let isolatedVisit {
+            switch command {
+            case .visit(let address): status.replacePage?(PageRestoration(address: address))
+            case .reload:
+                if let address = WebAddress.submitted(isolatedVisit.plain) {
+                    status.replacePage?(PageRestoration(address: address))
+                }
+            case .stop: ChromiumEngine.shared.send(ChromiumMessage.stop, page: identifier)
+            case .back, .forward: break
+            }
+            return
+        }
+        switch command {
+        case .visit(let address):
+            guard NavigationPolicy.allows(address.url, mainFrame: true, allowsLocal: false) else {
+                status.failed = true
+                return
+            }
+            visit(address)
+        case .back: ChromiumEngine.shared.send(ChromiumMessage.back, page: identifier)
+        case .forward: ChromiumEngine.shared.send(ChromiumMessage.forward, page: identifier)
+        case .reload: reloadWithProxyCheck()
+        case .stop:
+            navigationTask?.cancel()
+            navigationTask = nil
+            ChromiumEngine.shared.send(ChromiumMessage.stop, page: identifier)
+            status.progress = nil
+        }
+    }
+
+    func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
+        guard isolatedVisit == nil, let view, hasDisplayedPage, report != nil, !loading, !status.isLoading,
+            !status.failed, status.failure == nil, !dialogOpen, case .web(let address, _) = status.location
+        else { return nil }
+        // Chromium can't yet tell Plume about unsaved form text or playing media, so a page the
+        // person has typed into could lose it. Only pages without focus sleep.
+        guard view.host?.firstResponder !== view else { return nil }
+        return PageRestoration(
+            address: address, picture: allowPicture ? view.picture(maximumSide: 1024) : nil, engine: chosenEngine)
+    }
+
+    func close() {
+        startFailure?.cancel()
+        startFailure = nil
+        navigationTask?.cancel()
+        navigationTask = nil
+        lastProxyRevision = nil
+        finding?(false)
+        finding = nil
+        if attached { ChromiumEngine.shared.detach(page: identifier) }
+        storage?.closed(self)
+        attached = false
+        created = false
+        view?.clear()
+        view = nil
+        unavailable = nil
+        report = nil
+        hasDisplayedPage = false
+        hasFrame = false
+        loading = false
+        committed = nil
+        title = nil
+        upgrade = nil
+        secureAttempt = nil
+        pendingAddress = nil
+        dialogOpen = false
+        skipNextVisit = false
+        scriptRules.removeAll()
+        status.reset()
+    }
+
+    // MARK: Messages to the engine
+
+    private func fromView(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
+        guard attached else { return }
+        if created {
+            ChromiumEngine.shared.send(operation, page: identifier, fill)
+            return
+        }
+        // The page is created once the view knows its size.
+        guard operation == ChromiumMessage.resize else { return }
+        var size = XPCDictionary()
+        fill(&size)
+        create(size)
+    }
+
+    private func create(_ size: XPCDictionary) {
+        guard let width: Int64 = size["width"], let height: Int64 = size["height"], let scale: Double = size["scale"]
+        else { return }
+        let address = restoration?.address
+        let first: URL?
+        var plain = false
+        if let isolatedVisit, address?.url == isolatedVisit.plain {
+            first = isolatedVisit.plain
+            plain = true
+        } else if let address, NavigationPolicy.allows(address.url, mainFrame: true, allowsLocal: false) {
+            first = address.url
+        } else {
+            first = nil
+        }
+        restoration = nil
+        guard let first else {
+            startFailure = Task { [weak self] in self?.fail(.unavailable) }
+            return
+        }
+        if let address { pendingAddress = address }
+        skipNextVisit = address != nil && !status.recordInitialVisit
+        if let address, !plain { trackUpgrade(address) }
+        loading = true
+        status.progress = 0
+        navigationTask?.cancel()
+        navigationTask = Task { [weak self] in
+            guard let self else { return }
+            if let bridge = storage?.proxy {
+                if !bridge.controller.ready {
+                    await bridge.controller.load()
+                }
+                guard !Task.isCancelled, attached else { return }
+                let decision = bridge.controller.decision(for: first, spaceID: proxySpaceID)
+                status.proxyDecision = decision
+                if case .blocked = decision {
+                    applyProxyBlock(decision)
+                    return
+                }
+                if case .proxy(let endpoint, _) = decision {
+                    let reachable = await bridge.checkReachability(of: endpoint)
+                    guard !Task.isCancelled, attached else { return }
+                    guard reachable else {
+                        let blocked = ProxyDecision.blocked(.proxyUnreachable(endpoint.displayAddress))
+                        status.proxyDecision = blocked
+                        applyProxyBlock(blocked)
+                        return
+                    }
+                }
+            }
+            guard !Task.isCancelled, attached else { return }
+            created = true
+            // Push fail-closed proxy configuration before creating the Chromium context or starting any load.
+            sendProxyConfig(force: true)
+            ChromiumEngine.shared.send(ChromiumMessage.create, page: identifier) {
+                $0["space"] = self.space
+                $0["private"] = !self.persistent
+                $0["url"] = "about:blank"
+                $0["width"] = width
+                $0["height"] = height
+                $0["scale"] = scale
+                $0["visible"] = true
+            }
+            applyScripts(for: first)
+            ChromiumEngine.shared.send(ChromiumMessage.navigate, page: identifier) {
+                $0["url"] = first.absoluteString
+                $0["http"] = plain
+            }
+        }
+    }
+
+    private func visit(_ address: WebAddress) {
+        status.httpOffer = nil
+        status.failure = nil
+        status.failed = false
+        status.retryAddress = nil
+        status.connectionFailure = nil
+        pendingAddress = address
+        trackUpgrade(address)
+        loading = true
+        status.progress = 0
+        startNavigation(to: address.url, plain: false)
+    }
+
+    /// Reapplies updated proxy rules immediately to this page's Chromium context and status indicator.
+    func proxyRulesChanged() {
+        guard attached else { return }
+        sendProxyConfig()
+        guard let controller = storage?.proxy?.controller else { return }
+        if controller.lockedOut || controller.configuration.manualKillSwitch {
+            navigationTask?.cancel()
+            navigationTask = nil
+            if created {
+                ChromiumEngine.shared.send(ChromiumMessage.stop, page: identifier)
+            }
+        }
+        if let activeURL = committed ?? pendingAddress?.url {
+            status.proxyDecision = controller.decision(for: activeURL, spaceID: proxySpaceID)
+        } else if controller.lockedOut {
+            status.proxyDecision = .blocked(.storageUnavailable)
+        } else if controller.configuration.manualKillSwitch {
+            status.proxyDecision = .blocked(.manualKillSwitch)
+        }
+    }
+
+    private func sendProxyConfig(force: Bool = false) {
+        guard attached else { return }
+        if let controller = storage?.proxy?.controller {
+            if !force && lastProxyRevision == controller.revision { return }
+            lastProxyRevision = controller.revision
+            ChromiumEngine.shared.sendProxy(
+                space: space,
+                isPrivate: !persistent,
+                config: controller.chromiumConfig(for: proxySpaceID),
+                credentials: controller.activeEndpointCredentials()
+            )
+        } else if force || lastProxyRevision == nil {
+            lastProxyRevision = 0
+            let direct = ChromiumProxyConfig.build(engine: ProxyRuleEngine(configuration: .empty), spaceID: nil)
+            ChromiumEngine.shared.sendProxy(space: space, isPrivate: !persistent, config: direct)
+        }
+    }
+
+    private func startNavigation(to url: URL, plain: Bool) {
+        navigationTask?.cancel()
+        navigationTask = Task { [weak self] in
+            guard let self else { return }
+            if let bridge = storage?.proxy {
+                if !bridge.controller.ready {
+                    await bridge.controller.load()
+                }
+                guard !Task.isCancelled, created, attached else { return }
+                sendProxyConfig()
+                let decision = bridge.controller.decision(for: url, spaceID: proxySpaceID)
+                status.proxyDecision = decision
+                if case .blocked = decision {
+                    applyProxyBlock(decision)
+                    return
+                }
+                if case .proxy(let endpoint, _) = decision {
+                    let reachable = await bridge.checkReachability(of: endpoint)
+                    guard !Task.isCancelled, created, attached else { return }
+                    guard reachable else {
+                        let blocked = ProxyDecision.blocked(.proxyUnreachable(endpoint.displayAddress))
+                        status.proxyDecision = blocked
+                        applyProxyBlock(blocked)
+                        return
+                    }
+                }
+            }
+            guard !Task.isCancelled, created, attached else { return }
+            applyScripts(for: url)
+            ChromiumEngine.shared.send(ChromiumMessage.navigate, page: identifier) {
+                $0["url"] = url.absoluteString
+                $0["http"] = plain
+            }
+        }
+    }
+
+    private func reloadWithProxyCheck() {
+        guard let target = committed ?? pendingAddress?.url, let bridge = storage?.proxy else {
+            ChromiumEngine.shared.send(ChromiumMessage.reload, page: identifier)
+            return
+        }
+        navigationTask?.cancel()
+        navigationTask = Task { [weak self] in
+            guard let self else { return }
+            if !bridge.controller.ready {
+                await bridge.controller.load()
+            }
+            guard !Task.isCancelled, created, attached else { return }
+            sendProxyConfig()
+            let decision = bridge.controller.decision(for: target, spaceID: proxySpaceID)
+            status.proxyDecision = decision
+            if case .blocked = decision {
+                applyProxyBlock(decision)
+                return
+            }
+            if case .proxy(let endpoint, _) = decision {
+                let reachable = await bridge.checkReachability(of: endpoint)
+                guard !Task.isCancelled, created, attached else { return }
+                guard reachable else {
+                    let blocked = ProxyDecision.blocked(.proxyUnreachable(endpoint.displayAddress))
+                    status.proxyDecision = blocked
+                    applyProxyBlock(blocked)
+                    return
+                }
+            }
+            guard !Task.isCancelled, created, attached else { return }
+            ChromiumEngine.shared.send(ChromiumMessage.reload, page: identifier)
+        }
+    }
+
+    private func applyProxyBlock(_ decision: ProxyDecision) {
+        upgrade = nil
+        secureAttempt = nil
+        status.httpOffer = nil
+        status.connectionFailure = nil
+        status.progress = nil
+        loading = false
+        status.proxyDecision = decision
+        if !hasDisplayedPage {
+            fail(.proxyBlocked)
+        } else {
+            status.failed = true
+            status.failure = .proxyBlocked
+            status.retryAddress = pendingAddress
+        }
+        pendingAddress = nil
+    }
+
+    private func trackUpgrade(_ address: WebAddress) {
+        guard !status.previewOnly, status.finishAuthentication == nil, let request = address.upgrade else { return }
+        upgrade = request
+        secureAttempt = address.url
+    }
+
+    /// Sends the space's script rule for a site before the page loads it.
+    private func applyScripts(for url: URL) {
+        guard url.scheme?.lowercased() == "https", let address = WebAddress(url) else { return }
+        let site = DeviceRequest.authority(address)
+        let allow = ScriptPolicy.allows(url, using: status.scripts)
+        guard scriptRules[site] != allow else { return }
+        scriptRules[site] = allow
+        ChromiumEngine.shared.send(ChromiumMessage.scripts, page: identifier) {
+            $0["site"] = "https://" + site + "/"
+            $0["value"] = allow
+        }
+    }
+
+    private func changeZoom(_ direction: Int) {
+        guard created, status.failure == nil, let index = SiteZoom.levels.firstIndex(of: status.zoom) else { return }
+        let target = index + direction.signum()
+        guard direction == 0 || SiteZoom.levels.indices.contains(target) else { return }
+        status.zoom = direction == 0 ? 100 : SiteZoom.levels[target]
+        sendZoom()
+        if let site = zoomSite { storage?.zoom.set(status.zoom, for: site) }
+    }
+
+    private func sendZoom() {
+        // Chromium's zoom level is a power of 1.2.
+        let level = log(Double(status.zoom) / 100) / log(1.2)
+        ChromiumEngine.shared.send(ChromiumMessage.zoom, page: identifier) { $0["level"] = level }
+    }
+
+    private var zoomSite: String? {
+        guard case .web(let address, _) = status.location, address.url.scheme?.lowercased() == "https" else {
+            return nil
+        }
+        return DeviceRequest.authority(address)
+    }
+
+    // MARK: Messages from the engine
+
+    func receive(_ operation: String, _ message: ChromiumEvent) {
+        guard report != nil || operation == ChromiumMessage.closed else { return }
+        switch operation {
+        case ChromiumMessage.frame: view?.show(message, popupFrame: false)
+        case ChromiumMessage.popup: view?.show(message, popupFrame: true)
+        case ChromiumMessage.state: state(message)
+        case ChromiumMessage.security: security(message)
+        case ChromiumMessage.failure: failure(message)
+        case ChromiumMessage.blocked: blocked(message)
+        case ChromiumMessage.cursor:
+            if let type = message.integer("type", in: 0...100) { view?.setCursor(type) }
+        case ChromiumMessage.composition:
+            let bound = Double(ChromiumMessage.viewPoints)
+            if let x = message.number("x", in: -bound...bound),
+                let y = message.number("y", in: -bound...bound),
+                let width = message.number("width", in: 0...bound),
+                let height = message.number("height", in: 0...bound)
+            {
+                view?.setComposition(NSRect(x: x, y: y, width: width, height: height))
+            }
+        case ChromiumMessage.openTab: openTab(message)
+        case ChromiumMessage.dialog: dialog(message)
+        case ChromiumMessage.dialogReply: status.panels.cancel()
+        case ChromiumMessage.menu: menu(message)
+        case ChromiumMessage.findResult:
+            finding?(message.flag("found") == true)
+            finding = nil
+        case ChromiumMessage.crashed: fail(.terminated)
+        case ChromiumMessage.closed: fail(.unavailable)
+        default: break
+        }
+    }
+
+    func engineEnded() {
+        attached = false
+        created = false
+        fail(.terminated)
+    }
+
+    private func state(_ message: ChromiumEvent) {
+        if let back = message.flag("back") { status.canGoBack = back }
+        if let forward = message.flag("forward") { status.canGoForward = forward }
+        if let busy = message.flag("loading") {
+            loading = busy
+            if busy {
+                if status.progress == nil { status.progress = 0.1 }
+                status.failed = false
+            } else {
+                finishLoad()
+            }
+        }
+        if loading, let progress = message.number("progress", in: 0...1) {
+            status.progress = max(progress, 0.1)
+        }
+        if let url = message.url() { commit(url) }
+        if let title = message.string("title", limit: ChromiumMessage.title),
+            committed != nil, status.failure == nil
+        {
+            self.title = title
+            status.decoration.rename(title)
+        }
+    }
+
+    private func commit(_ url: URL) {
+        guard url != committed else { return }
+        let location = PageLocation.committed(url, trusted: false, encrypted: false)
+        guard location != .empty else { return }
+        if location == .local, committed == nil { return }
+        committed = url
+        title = nil
+        upgrade = nil
+        secureAttempt = nil
+        status.decoration.clear()
+        status.replacedDocument()
+        status.showingScripts = false
+        status.runningScripts = ScriptPolicy.allows(url, using: status.scripts)
+        if let controller = storage?.proxy?.controller {
+            status.proxyDecision = controller.decision(for: url, spaceID: proxySpaceID)
+        }
+        status.location = location
+        status.zoom = storage?.zoom.percent(for: zoomSite) ?? 100
+        if status.zoom != 100 { sendZoom() }
+        if case .web(let address, _) = location, let rules = status.scripts {
+            let site = DeviceRequest.authority(address)
+            status.showingScripts = rules.unsavedBlocks.contains(site) || rules.failedSite == site
+        }
+    }
+
+    private func security(_ message: ChromiumEvent) {
+        guard let url = message.url(), url == committed,
+            case .web(let address, _) = status.location, address.url == url
+        else { return }
+        let secure = message.flag("secure") == true
+        status.location = .committed(address, trusted: secure, encrypted: secure)
+        presentIfReady()
+    }
+
+    private func finishLoad() {
+        status.progress = nil
+        guard committed != nil else { return }
+        presentIfReady()
+        guard hasDisplayedPage else { return }
+        if skipNextVisit {
+            skipNextVisit = false
+        } else if let visit = status.onVisit, case .web(let address, _) = status.location,
+            address.url.scheme?.lowercased() == "https", status.failure == nil
+        {
+            visit(address, title)
+        }
+        pendingAddress = nil
+    }
+
+    private func firstFrame() {
+        hasFrame = true
+        presentIfReady()
+    }
+
+    private func presentIfReady() {
+        guard !hasDisplayedPage, hasFrame, committed != nil, status.failure == nil else { return }
+        if case .web = status.location, status.secureSite == nil, isolatedVisit == nil { return }
+        hasDisplayedPage = true
+        status.onFirstPresentation?()
+        status.onFirstPresentation = nil
+        report?(true)
+    }
+
+    private func failure(_ message: ChromiumEvent) {
+        guard let code = message.integer("code", in: -10_000...0) else { return }
+        let url = message.url()
+        var reason = Self.reason(code)
+        let proxyDecision: ProxyDecision? =
+            if let controller = storage?.proxy?.controller {
+                if controller.lockedOut {
+                    .blocked(.storageUnavailable)
+                } else if controller.configuration.manualKillSwitch {
+                    .blocked(.manualKillSwitch)
+                } else if let target = url ?? pendingAddress?.url {
+                    controller.decision(for: target, spaceID: proxySpaceID)
+                } else {
+                    nil
+                }
+            } else {
+                nil
+            }
+        let proxyFailure =
+            Self.isProxyError(code)
+            || (reason != nil && reason != .certificate && proxyDecision?.isFailClosed == true)
+        if proxyFailure {
+            reason = .proxyBlocked
+            if case .proxy(let endpoint, _) = proxyDecision {
+                status.proxyDecision = .blocked(.proxyUnreachable(endpoint.displayAddress))
+            } else if let proxyDecision {
+                status.proxyDecision = proxyDecision
+            }
+        }
+        let offer =
+            !proxyFailure && url != nil && url == secureAttempt && Self.permitsHTTP(code)
+                && !status.passive && !status.previewOnly && status.replacePage != nil ? upgrade : nil
+        upgrade = nil
+        secureAttempt = nil
+        status.progress = nil
+        loading = false
+        guard let reason else { return }
+        if !hasDisplayedPage {
+            fail(reason)
+        } else {
+            status.failed = true
+            status.failure = reason
+            status.retryAddress = reason == .certificate ? nil : pendingAddress
+        }
+        status.connectionFailure = proxyFailure ? nil : Self.connection(code)
+        if let offer {
+            status.failure = .unreachable
+            status.connectionFailure = nil
+            status.httpOffer = offer
+        }
+        pendingAddress = nil
+    }
+
+    private func blocked(_ message: ChromiumEvent) {
+        guard let reason = message.string("reason", limit: 32) else { return }
+        switch reason {
+        case "insecure":
+            // A plain HTTP link: try it over HTTPS first, as WebKit pages do.
+            if let url = message.url(), let address = WebAddress.submitted(url, typed: false),
+                status.failure == nil
+            {
+                visit(address)
+            }
+        case "proxy":
+            let decision: ProxyDecision =
+                if status.proxyDecision.isFailClosed {
+                    status.proxyDecision
+                } else if storage?.proxy?.controller.configuration.manualKillSwitch == true {
+                    .blocked(.manualKillSwitch)
+                } else {
+                    .blocked(.storageUnavailable)
+                }
+            applyProxyBlock(decision)
+        case "download":
+            status.failed = true
+        default:
+            status.failed = true
+        }
+    }
+
+    private func openTab(_ message: ChromiumEvent) {
+        guard let url = message.url(), status.canAnswerDevice, status.secureSite != nil,
+            let link = WebAddress(url).flatMap({ $0.url.scheme == "https" ? $0 : WebAddress.submitted(url) })
+        else { return }
+        let target = storage?.links.cleans(status.secureSite ?? "") == false ? link : LinkPrivacy.clean(link)
+        if message.flag("background") == true {
+            _ = status.openBackgroundTab?(target)
+        } else if status.openClickedTab?(target) != true {
+            _ = status.openBackgroundTab?(target)
+        }
+    }
+
+    private func dialog(_ message: ChromiumEvent) {
+        let decline: () -> Void = { [identifier] in
+            ChromiumEngine.shared.send(ChromiumMessage.dialogReply, page: identifier) { $0["accept"] = false }
+        }
+        guard let kindName = message.string("kind", limit: 16),
+            let text = message.string("message", limit: ChromiumMessage.text),
+            let origin = message.url("site"), let source = WebAddress(origin),
+            let site = status.secureSite, DeviceRequest.authority(source) == site, status.canAnswerDevice,
+            !status.previewOnly
+        else { return decline() }
+        let kind: PageQuestion.Kind
+        switch kindName {
+        case "alert": kind = .alert
+        case "confirm": kind = .confirm
+        case "prompt":
+            kind = .prompt(PageQuestion.clean(message.string("text", limit: ChromiumMessage.text) ?? ""))
+        default: return decline()
+        }
+        dialogOpen = true
+        status.panels.ask(site: site, kind: kind, message: text) { [weak self, identifier] answer in
+            self?.dialogOpen = false
+            ChromiumEngine.shared.send(ChromiumMessage.dialogReply, page: identifier) {
+                $0["accept"] = answer != nil
+                $0["text"] = answer ?? ""
+            }
+        }
+    }
+
+    private func menu(_ message: ChromiumEvent) {
+        let bound = Double(ChromiumMessage.viewPoints)
+        guard let x = message.number("x", in: 0...bound),
+            let y = message.number("y", in: 0...bound)
+        else { return }
+        let link = message.url("link").flatMap(WebAddress.init)
+        let selection = message.string("selection", limit: ChromiumMessage.text) ?? ""
+        showMenu(
+            ChromiumMenu(
+                point: CGPoint(x: x, y: y), link: link, selection: selection,
+                editable: message.flag("editable") == true))
+    }
+
+    private func showMenu(_ item: ChromiumMenu) {
+        guard let view, view.host != nil else { return }
+        let menu = NSMenu()
+        if let link = item.link, status.secureSite != nil {
+            let open = ChromiumMenuAction(String(localized: "Open Link in New Tab")) { [weak self] in
+                guard let self else { return }
+                let target = storage?.links.cleans(status.secureSite ?? "") == false ? link : LinkPrivacy.clean(link)
+                _ = status.openBackgroundTab?(target)
+            }
+            menu.addItem(open.item)
+            let copy = ChromiumMenuAction(String(localized: "Copy Link")) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(LinkPrivacy.clean(link).url.absoluteString, forType: .string)
+            }
+            menu.addItem(copy.item)
+        }
+        if item.editable {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            menu.addItem(
+                withTitle: String(localized: "Cut"), action: #selector(ChromiumView.cut(_:)), keyEquivalent: "")
+            menu.addItem(
+                withTitle: String(localized: "Copy"), action: #selector(ChromiumView.copy(_:)), keyEquivalent: "")
+            menu.addItem(
+                withTitle: String(localized: "Paste"), action: #selector(ChromiumView.paste(_:)), keyEquivalent: "")
+        } else if !item.selection.isEmpty {
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            menu.addItem(
+                withTitle: String(localized: "Copy"), action: #selector(ChromiumView.copy(_:)), keyEquivalent: "")
+        }
+        guard !menu.items.isEmpty else { return }
+        for entry in menu.items where entry.target == nil && entry.action != nil {
+            entry.target = view
+        }
+        menu.popUp(positioning: nil, at: item.point, in: view)
+    }
+
+    private func fail(_ reason: PageFailure) {
+        guard report != nil || !hasDisplayedPage else { return }
+        let preservedProxy = reason == .proxyBlocked ? status.proxyDecision : .direct
+        navigationTask?.cancel()
+        navigationTask = nil
+        lastProxyRevision = nil
+        status.decoration.hue = nil
+        if attached { ChromiumEngine.shared.detach(page: identifier) }
+        attached = false
+        created = false
+        view?.clear()
+        status.reset()
+        status.proxyDecision = preservedProxy
+        status.failure = reason
+        let notify = report
+        report = nil
+        notify?(false)
+    }
+
+    // MARK: Chromium's network errors
+
+    /// Whether a Chromium network error code (`net_error_list.h`) reports a proxy, tunnel, or PAC failure.
+    ///
+    /// - Parameter code: The negative error number.
+    /// - Returns: True when the error originated from proxy routing or mandatory PAC enforcement.
+    static func isProxyError(_ code: Int64) -> Bool {
+        switch code {
+        case -111, -115, -120, -121, -127, -130, -131, -136, -170, -186, -187, -188, -323, -327, -364, -366, -367:
+            true
+        default:
+            false
+        }
+    }
+
+    /// Classifies a Chromium network error code (`net_error_list.h`) as a Plume failure.
+    ///
+    /// - Parameter code: The negative error number.
+    /// - Returns: A failure to show, or nil for a cancelled load.
+    static func reason(_ code: Int64) -> PageFailure? {
+        if isProxyError(code) { return .proxyBlocked }
+        return switch code {
+        case -3: nil
+        case -106, -21: .offline
+        case -105, -137, -102, -104, -109, -118, -7, -15, -100, -101: .unreachable
+        case -299 ... -200, -107, -113, -110, -150, -117, -123, -125, -126, -129, -134, -141, -153: .certificate
+        default: .unavailable
+        }
+    }
+
+    /// Whether an HTTPS failure leaves room to offer the plain HTTP address: a refused or timed-out
+    /// connection, never a certificate problem.
+    ///
+    /// - Parameter code: The failed HTTPS attempt's error number.
+    /// - Returns: True only for a refused connection or timeout.
+    static func permitsHTTP(_ code: Int64) -> Bool {
+        code == -102 || code == -118 || code == -7
+    }
+
+    /// Names a certificate problem in Plume's words.
+    ///
+    /// - Parameter code: The error number.
+    /// - Returns: The known cause, or nil.
+    static func connection(_ code: Int64) -> ConnectionFailure? {
+        switch code {
+        case -201: .date
+        case -202: .issuer
+        case -200, -203, -205, -206, -207, -208, -210, -211, -212, -213: .untrusted
+        case -110, -117, -123: .client
+        case -107, -113, -125, -126, -129, -134, -141, -153: .transport
+        default: nil
+        }
+    }
+}
+
+/// A closure-backed menu item for the Chromium page's context menu.
+final class ChromiumMenuAction: NSObject {
+    /// The menu item that retains this action while installed.
+    let item: NSMenuItem
+    private let action: () -> Void
+
+    /// Creates a menu item that runs a closure.
+    ///
+    /// - Parameters:
+    ///   - title: The item's localized title.
+    ///   - run: What the item does.
+    init(_ title: String, run: @escaping () -> Void) {
+        self.action = run
+        item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        super.init()
+        item.target = self
+        item.action = #selector(ChromiumMenuAction.run)
+        item.representedObject = self
+    }
+
+    @objc private func run() { action() }
+}

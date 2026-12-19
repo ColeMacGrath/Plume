@@ -12,6 +12,8 @@ struct SitePreferences: View {
     let proxy: ProxyController
     /// The ordinary profile identifier owning space-scoped proxy rules.
     let spaceID: UUID
+    /// The active space’s default engine, absent where only WebKit is offered.
+    var engines: EngineChoice? = nil
     /// The ordinary profile that owns these permissions.
     let spaceName: String
     @Environment(\.plumeTheme) private var theme
@@ -26,6 +28,9 @@ struct SitePreferences: View {
                 }
                 Text("Use the lock beside an address to manage that site’s permissions and data.")
                     .foregroundStyle(theme.muted)
+                if let engines {
+                    GroupBox { EngineSettings(choice: engines).padding(Theme.inset) }
+                }
                 if #available(macOS 27, *) {
                     GroupBox { LocationAccess(model: model).padding(Theme.inset) }
                 }

@@ -80,6 +80,19 @@ final class WebKitProxyBridge {
         store.proxyConfigurations = configs
     }
 
+    /// Verifies TCP reachability of a forced proxy server before allowing navigation.
+    ///
+    /// - Parameter endpoint: Required proxy server endpoint.
+    /// - Returns: True only if the proxy server accepted a TCP connection.
+    func checkReachability(of endpoint: ProxyEndpoint) async -> Bool {
+        if let checkProxyReachability {
+            return await checkProxyReachability(endpoint)
+        }
+        let probe = await ProxyController.checkTCPReachability(host: endpoint.host, port: endpoint.port)
+        if case .reachable = probe { return true }
+        return false
+    }
+
     /// Evaluates a navigation URL, promotes dynamic hosts into `proxyConfigurations`, installs any required
     /// subresource kill-switch `WKContentRuleList`, and fails closed on any block or compilation error.
     ///
@@ -103,13 +116,7 @@ final class WebKitProxyBridge {
             return .block(decision)
         }
         if case .proxy(let endpoint, _) = decision {
-            let reachable: Bool
-            if let checkProxyReachability {
-                reachable = await checkProxyReachability(endpoint)
-            } else {
-                let probe = await ProxyController.checkTCPReachability(host: endpoint.host, port: endpoint.port)
-                if case .reachable = probe { reachable = true } else { reachable = false }
-            }
+            let reachable = await checkReachability(of: endpoint)
             guard reachable else {
                 apply(to: store)
                 _ = await syncSubresourceRules(on: view)

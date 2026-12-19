@@ -108,6 +108,41 @@ import Observation
         engine.perform(command)
     }
 
+    /// Whether the committed secure page can reopen in the other engine.
+    var canSwapEngine: Bool {
+        phase == .ready && !navigation.isLoading && navigation.failure == nil && navigation.secureSite != nil
+            && navigation.engines?.available == true && navigation.replacePage != nil && !navigation.passive
+    }
+
+    /// Reopens the committed page in the other engine, for this tab only.
+    ///
+    /// The tab keeps the choice while it sleeps. A site rule or the space default applies again
+    /// once the tab closes or Plume quits.
+    func swapEngine() {
+        guard canSwapEngine, case .web(let address, _) = navigation.location else { return }
+        navigation.replacePage?(PageRestoration(address: address, engine: navigation.engine.other))
+    }
+
+    /// The current site's own engine rule, or nil when it follows the space.
+    var siteEngine: EngineKind? {
+        guard let site = navigation.secureSite else { return nil }
+        return navigation.engines?.rule(for: site)
+    }
+
+    /// Saves the current site's engine rule and reopens the page if its engine changes.
+    ///
+    /// - Parameter engine: The site's engine, or nil to follow the space.
+    func setSiteEngine(_ engine: EngineKind?) {
+        guard let site = navigation.secureSite, let engines = navigation.engines,
+            case .web(let address, _) = navigation.location
+        else { return }
+        engines.set(engine, for: site)
+        let wanted = engines.engine(for: address)
+        if wanted != navigation.engine, canSwapEngine {
+            navigation.replacePage?(PageRestoration(address: address, engine: wanted))
+        }
+    }
+
     /// Repeats only the checked GET that failed, with normal trust validation.
     func retryFailure() {
         guard navigation.failure != .certificate, let address = navigation.retryAddress else { return }

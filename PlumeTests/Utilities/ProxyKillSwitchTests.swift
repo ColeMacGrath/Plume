@@ -1,8 +1,10 @@
+import AppKit
 import Foundation
 import Network
 import Synchronization
 import Testing
 import WebKit
+import XPC
 
 @testable import Plume
 
@@ -326,6 +328,212 @@ struct ProxyKillSwitchTests {
             authority: "override.example:8443", action: nil, in: spacePersonal)
         #expect(cleared == true)
         #expect(controller.decision(forAuthority: "override.example:8443", spaceID: spacePersonal) == .direct)
+    }
+
+    @Test @MainActor
+    func `Chromium page blocks before network start when required proxy is unreachable`() async throws {
+        guard ChromiumEngine.installed else { return }
+        let deadEndpoint = ProxyEndpoint(name: "Offline Proxy", scheme: .http, host: "127.0.0.1", port: 9)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [deadEndpoint]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "chromium-offline-proxy.invalid", action: .proxy(deadEndpoint.id)))
+        ]
+
+        let controller = ProxyController(initial: cfg)
+        let storage = WebKitStorage()
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: nil)
+
+        let targetURL = try #require(URL(string: "https://chromium-offline-proxy.invalid/dashboard"))
+        let address = try #require(WebAddress(targetURL))
+        let page = ChromiumPage(
+            storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium)
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        defer {
+            page.close()
+            window.contentView = nil
+        }
+
+        let succeeded = await withCheckedContinuation { continuation in
+            let resumed = Atomic<Bool>(false)
+            let view = page.open { ok in
+                if resumed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged {
+                    continuation.resume(returning: ok)
+                }
+            }
+            view.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+        }
+
+        #expect(succeeded == false)
+        #expect(page.status.failure == .proxyBlocked)
+        #expect(page.status.proxyDecision == .blocked(.proxyUnreachable("127.0.0.1:9")))
+        #expect(page.status.httpOffer == nil)
+    }
+
+    @Test @MainActor
+    func `Chromium mandatory PAC fails closed inside PlumeEngine when proxy drops mid-flight`() async throws {
+        guard ChromiumEngine.installed else { return }
+        let deadEndpoint = ProxyEndpoint(name: "Midflight Drop", scheme: .http, host: "127.0.0.1", port: 9)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [deadEndpoint]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "chromium-midflight.invalid", action: .proxy(deadEndpoint.id)))
+        ]
+
+        let controller = ProxyController(initial: cfg)
+        let storage = WebKitStorage()
+        // Bypass Swift pre-flight so the request crosses XPC into real PlumeEngine + Chromium 156,
+        // proving Chromium's mandatory PAC (`pac_mandatory: true`) fails closed with zero fallback.
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: nil) { _ in true }
+
+        let targetURL = try #require(URL(string: "https://chromium-midflight.invalid/secret"))
+        let address = try #require(WebAddress(targetURL))
+        let page = ChromiumPage(
+            storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium)
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        defer {
+            page.close()
+            window.contentView = nil
+        }
+
+        let succeeded = await withCheckedContinuation { continuation in
+            let resumed = Atomic<Bool>(false)
+            let view = page.open { ok in
+                if resumed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged {
+                    continuation.resume(returning: ok)
+                }
+            }
+            view.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+        }
+
+        #expect(succeeded == false)
+        #expect(page.status.failure == .proxyBlocked)
+        #expect(page.status.proxyDecision == .blocked(.proxyUnreachable("127.0.0.1:9")))
+        #expect(page.status.httpOffer == nil)
+    }
+
+    @Test @MainActor
+    func `Chromium IO-thread ProxyGuard cancels network loads directly when lockout is enforced`() async throws {
+        guard ChromiumEngine.installed else { return }
+        let pageID = UUID().uuidString
+        let sessionID = UUID().uuidString
+        let receiver = FakeChromiumProxyReceiver()
+        guard ChromiumEngine.shared.attach(receiver, page: pageID) else {
+            Issue.record("Failed to attach to PlumeEngine for ProxyGuard verification.")
+            return
+        }
+        defer { ChromiumEngine.shared.detach(page: pageID) }
+
+        let lockoutConfig = ChromiumProxyConfig.build(
+            engine: ProxyRuleEngine(configuration: .empty, lockedOut: true), spaceID: nil
+        )
+        #expect(lockoutConfig.blockMode == 2)
+        ChromiumEngine.shared.sendProxy(space: sessionID, isPrivate: true, config: lockoutConfig)
+        ChromiumEngine.shared.send(ChromiumMessage.create, page: pageID) {
+            $0["space"] = sessionID
+            $0["private"] = true
+            $0["url"] = "about:blank"
+            $0["width"] = Int64(640)
+            $0["height"] = Int64(480)
+            $0["scale"] = 1.0
+            $0["visible"] = true
+        }
+        ChromiumEngine.shared.send(ChromiumMessage.navigate, page: pageID) {
+            $0["url"] = "https://lockout-io-proof.invalid/"
+            $0["http"] = false
+        }
+
+        let outcome = await receiver.waitForBlock(timeout: .seconds(10))
+        #expect(outcome == "proxy")
+    }
+
+    @Test @MainActor
+    func `Manual kill switch cancels Chromium navigation immediately with proxyBlocked`() async throws {
+        guard ChromiumEngine.installed else { return }
+        var cfg = ProxyConfigurationSet()
+        cfg.manualKillSwitch = true
+        let controller = ProxyController(initial: cfg)
+        let storage = WebKitStorage()
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: nil)
+
+        let panicURL = try #require(URL(string: "https://chromium-panic-block.invalid/"))
+        let address = try #require(WebAddress(panicURL))
+        let page = ChromiumPage(
+            storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium)
+        )
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
+            styleMask: .borderless, backing: .buffered, defer: false
+        )
+        defer {
+            page.close()
+            window.contentView = nil
+        }
+
+        let succeeded = await withCheckedContinuation { continuation in
+            let resumed = Atomic<Bool>(false)
+            let view = page.open { ok in
+                if resumed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged {
+                    continuation.resume(returning: ok)
+                }
+            }
+            view.frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+            window.contentView = view
+            view.layoutSubtreeIfNeeded()
+        }
+
+        #expect(succeeded == false)
+        #expect(page.status.failure == .proxyBlocked)
+        #expect(page.status.proxyDecision == .blocked(.manualKillSwitch))
+        #expect(page.status.httpOffer == nil)
+    }
+}
+
+/// Minimal receiver observing raw engine `blocked` events to verify PlumeEngine's IO-thread ProxyGuard directly.
+private final class FakeChromiumProxyReceiver: ChromiumReceiver {
+    private var blockedReason: String?
+    private var continuation: CheckedContinuation<String?, Never>?
+    private var timeoutTask: Task<Void, Never>?
+
+    func receive(_ operation: String, _ message: ChromiumEvent) {
+        if operation == ChromiumMessage.blocked, let reason = message.string("reason", limit: 32) {
+            finish(with: reason)
+        }
+    }
+
+    func engineEnded() {
+        finish(with: nil)
+    }
+
+    private func finish(with reason: String?) {
+        blockedReason = reason
+        timeoutTask?.cancel()
+        timeoutTask = nil
+        continuation?.resume(returning: reason)
+        continuation = nil
+    }
+
+    func waitForBlock(timeout: Duration) async -> String? {
+        if let blockedReason { return blockedReason }
+        return await withCheckedContinuation { cont in
+            self.continuation = cont
+            self.timeoutTask = Task { [weak self] in
+                try? await Task.sleep(for: timeout)
+                self?.finish(with: nil)
+            }
+        }
     }
 }
 

@@ -1,0 +1,187 @@
+import Darwin
+import Foundation
+import IOSurface
+import XPC
+
+/// The messages between Plume and its Chromium engine, and the limits every value must respect.
+///
+/// Keep in step with `PlumeEngine/Messages.h`. Values from the engine are the page's word, so every
+/// read is bounded and anything out of range is ignored rather than clamped.
+nonisolated enum ChromiumMessage {
+    static let operation = "op"
+    static let page = "page"
+
+    // Plume → engine.
+    static let hello = "hello"
+    static let create = "create"
+    static let close = "close"
+    static let navigate = "navigate"
+    static let back = "back"
+    static let forward = "forward"
+    static let reload = "reload"
+    static let stop = "stop"
+    static let resize = "resize"
+    static let visible = "visible"
+    static let focus = "focus"
+    static let mouse = "mouse"
+    static let key = "key"
+    static let ime = "ime"
+    static let edit = "edit"
+    static let zoom = "zoom"
+    static let scripts = "scripts"
+    static let proxy = "proxy"
+    static let dialogReply = "dialogReply"
+    static let find = "find"
+    static let removeSpace = "removeSpace"
+    static let quit = "quit"
+
+    // Engine → Plume.
+    static let frame = "frame"
+    static let popup = "popup"
+    static let state = "state"
+    static let security = "security"
+    static let failure = "failure"
+    static let blocked = "blocked"
+    static let cursor = "cursor"
+    static let openTab = "openTab"
+    static let dialog = "dialog"
+    static let menu = "menu"
+    static let findResult = "findResult"
+    static let composition = "composition"
+    static let crashed = "crashed"
+    static let closed = "closed"
+
+    // Limits shared with the engine.
+    static let address = 8192
+    static let title = 1024
+    static let text = 16384
+    static let identifier = 64
+    static let viewPoints = 16384
+    static let maximumScale = 4.0
+    static let maximumPages = 256
+    static let surfaceSlots = 3
+
+}
+
+/// One message from the engine, copied out of XPC so it can cross to the main actor.
+///
+/// A shared surface travels as a Mach send right, the only Sendable form of an `IOSurface`.
+nonisolated struct ChromiumSnapshot: Sendable {
+    /// One value of a known XPC type.
+    enum Value: Sendable {
+        case string(String)
+        case integer(Int64)
+        case unsigned(UInt64)
+        case number(Double)
+        case flag(Bool)
+        case surface(mach_port_t)
+    }
+
+    /// The message's values by key, dropping unsupported types.
+    let values: [String: Value]
+
+    /// Copies a message, keeping at most 32 values.
+    ///
+    /// - Parameter message: The message as XPC delivered it.
+    init(_ message: XPCDictionary) {
+        var values: [String: Value] = [:]
+        message.forEach { (key: String, object: xpc_object_t) in
+            guard values.count < 32, key.utf8.count <= 32 else { return }
+            if key == "surface" {
+                if let surface = IOSurfaceLookupFromXPCObject(object) {
+                    values[key] = .surface(IOSurfaceCreateMachPort(surface))
+                }
+            } else if let text: String = message[key] {
+                values[key] = .string(text)
+            } else if let flag: Bool = message[key] {
+                values[key] = .flag(flag)
+            } else if let whole: Int64 = message[key] {
+                values[key] = .integer(whole)
+            } else if let whole: UInt64 = message[key] {
+                values[key] = .unsigned(whole)
+            } else if let fraction: Double = message[key] {
+                values[key] = .number(fraction)
+            }
+        }
+        self.values = values
+    }
+}
+
+/// An engine message on the main actor, with its surface, if any, turned back into an `IOSurface`.
+struct ChromiumEvent {
+    private let values: [String: ChromiumSnapshot.Value]
+    /// The shared surface carried by a frame message.
+    let surface: IOSurfaceRef?
+
+    /// Takes ownership of a snapshot's Mach send rights.
+    ///
+    /// - Parameter snapshot: The copied message.
+    init(_ snapshot: ChromiumSnapshot) {
+        var surface: IOSurfaceRef?
+        for value in snapshot.values.values {
+            guard case .surface(let port) = value else { continue }
+            if surface == nil { surface = IOSurfaceLookupFromMachPort(port) }
+            // The lookup holds its own reference. Release the right the copy carried.
+            _ = unsafe mach_port_deallocate(mach_task_self_, port)
+        }
+        values = snapshot.values
+        self.surface = surface
+    }
+
+    /// Reads a bounded string.
+    ///
+    /// - Parameters:
+    ///   - key: The value's name.
+    ///   - limit: The most UTF-8 bytes accepted.
+    /// - Returns: The string, or nil if missing or too long.
+    func string(_ key: String, limit: Int) -> String? {
+        guard case .string(let value) = values[key], value.utf8.count <= limit else { return nil }
+        return value
+    }
+
+    /// Reads a finite number (or whole integer) within a closed range.
+    ///
+    /// - Parameters:
+    ///   - key: The value's name.
+    ///   - range: The accepted values.
+    /// - Returns: The number, or nil if missing or outside the range.
+    func number(_ key: String, in range: ClosedRange<Double>) -> Double? {
+        let value: Double
+        switch values[key] {
+        case .number(let fraction): value = fraction
+        case .integer(let whole): value = Double(whole)
+        default: return nil
+        }
+        guard value.isFinite, range.contains(value) else { return nil }
+        return value
+    }
+
+    /// Reads an integer within a closed range.
+    ///
+    /// - Parameters:
+    ///   - key: The value's name.
+    ///   - range: The accepted values.
+    /// - Returns: The integer, or nil if missing or outside the range.
+    func integer(_ key: String, in range: ClosedRange<Int64>) -> Int64? {
+        guard case .integer(let value) = values[key], range.contains(value) else { return nil }
+        return value
+    }
+
+    /// Reads a Boolean.
+    ///
+    /// - Parameter key: The value's name.
+    /// - Returns: The value, or nil if missing.
+    func flag(_ key: String) -> Bool? {
+        guard case .flag(let value) = values[key] else { return nil }
+        return value
+    }
+
+    /// Reads a URL the engine reported, which Plume checks again before trusting it.
+    ///
+    /// - Parameter key: The value's name.
+    /// - Returns: The URL, or nil if missing, empty or too long.
+    func url(_ key: String = "url") -> URL? {
+        guard let text = string(key, limit: ChromiumMessage.address), !text.isEmpty else { return nil }
+        return URL(string: text, encodingInvalidCharacters: false)
+    }
+}

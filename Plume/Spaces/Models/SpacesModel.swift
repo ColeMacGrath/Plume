@@ -36,6 +36,9 @@ import Observation
         (storage as? WebKitStorage)?.proxy
     }
 
+    /// The space's engine rules, absent for storage that only offers WebKit.
+    var engines: EngineChoice? { (storage as? WebKitStorage)?.engines }
+
     /// Returns the host needed for activation checks without opening a store for an empty window.
     ///
     /// - Parameter displayingPage: Whether this window is presenting a web document.

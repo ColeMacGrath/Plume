@@ -124,6 +124,24 @@ struct SidebarCommands: Commands {
             Button("Stop") { page?.perform(.stop) }
                 .keyboardShortcut(".").disabled(page?.navigation.isLoading != true)
             Divider()
+            Button {
+                page?.swapEngine()
+            } label: {
+                if page?.navigation.engine == .chromium { Text("Open in WebKit") } else { Text("Open in Chromium") }
+            }
+            .keyboardShortcut("e", modifiers: [.option, .command])
+            .disabled(page?.canSwapEngine != true)
+            Picker(
+                "Engine for This Site",
+                selection: Binding(get: { page?.siteEngine }, set: { page?.setSiteEngine($0) })
+            ) {
+                Text("Same as Space").tag(EngineKind?.none)
+                ForEach(EngineKind.allCases, id: \.self) { kind in
+                    Text(kind.title).tag(EngineKind?.some(kind))
+                }
+            }
+            .disabled(page?.navigation.secureSite == nil || page?.navigation.engines?.available != true)
+            Divider()
             Button("Website JavaScript") { page?.navigation.showingScripts.toggle() }
                 .keyboardShortcut("j", modifiers: [.option, .command])
                 .disabled(page?.navigation.scriptSite == nil)

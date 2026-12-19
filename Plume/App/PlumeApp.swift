@@ -169,7 +169,7 @@ struct PlumeApp: App {
             case .privacy:
                 SitePreferences(
                     model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
-                    proxy: sessions.proxy, spaceID: profile.id, spaceName: profile.name
+                    proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines, spaceName: profile.name
                 )
                 .id(profile.id)
             case .general, .shortcuts:

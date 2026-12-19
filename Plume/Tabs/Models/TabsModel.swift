@@ -766,6 +766,11 @@ import Observation
             else { return }
             if let visit = next.httpVisit {
                 guard source.httpOffer == visit, source.failure != nil, next.address?.url == visit.plain else { return }
+            } else if next.engine != nil {
+                // An engine swap reopens exactly the committed secure page.
+                guard case .web(let committed, _) = source.location, next.address == committed,
+                    committed.url.scheme == "https", !isolated
+                else { return }
             } else {
                 guard isolated, next.address?.url.scheme == "https" else { return }
             }

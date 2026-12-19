@@ -194,7 +194,7 @@ nonisolated struct ProxyRuleEngine: Equatable, Sendable {
         }
         let host = ProxyEndpoint.cleanHost(rawHost)
         let path = url.path().isEmpty ? "/" : url.path().lowercased()
-        return decision(host: host, path: path, spaceID: spaceID)
+        return decision(host: host, port: url.port, path: path, spaceID: spaceID)
     }
 
     /// Evaluates the routing decision for a normalized host and path.
@@ -209,10 +209,11 @@ nonisolated struct ProxyRuleEngine: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - host: Normalized lowercase hostname or IP literal.
+    ///   - port: Optional destination TCP port.
     ///   - path: Lowercase URL path beginning with `/`.
     ///   - spaceID: Owning ordinary space identifier, or `nil` for private/isolated sessions.
     /// - Returns: Deterministic routing decision.
-    func decision(host: String, path: String = "/", spaceID: UUID?) -> ProxyDecision {
+    func decision(host: String, port: Int? = nil, path: String = "/", spaceID: UUID?) -> ProxyDecision {
         let normalizedHost = ProxyEndpoint.cleanHost(host)
         let normalizedPath = path.isEmpty ? "/" : path.lowercased()
 
@@ -224,7 +225,13 @@ nonisolated struct ProxyRuleEngine: Equatable, Sendable {
         }
 
         // Never route a proxy server's own address through itself.
-        if configuration.endpoints.contains(where: { $0.host == normalizedHost }) {
+        if configuration.endpoints.contains(where: { endpoint in
+            guard endpoint.host == normalizedHost else { return false }
+            if ProxyEndpoint.isLoopbackHost(normalizedHost), let port {
+                return Int(endpoint.port) == port
+            }
+            return true
+        }) {
             return .direct
         }
 

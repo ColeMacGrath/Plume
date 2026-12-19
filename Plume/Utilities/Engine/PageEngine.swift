@@ -61,6 +61,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var upgrade: HTTPDestination?
     private weak var secureAttempt: WKNavigation?
     private let isolatedVisit: HTTPDestination?
+    private let chosenEngine: EngineKind?
     private var permittedRequest: HTTPDestination?
     private var permittedResponse: HTTPDestination?
     private var exitControl: NSView?
@@ -105,6 +106,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         start: @escaping (WKWebView, String) -> WKNavigation? = { $0.loadHTMLString($1, baseURL: nil) }
     ) {
         isolatedVisit = restoration?.httpVisit
+        chosenEngine = restoration?.engine
         if restoration?.httpVisit != nil {
             let isolated = WebKitStorage()
             isolated.proxy = storage?.proxy
@@ -500,7 +502,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         else { return nil }
         return PageRestoration(
             address: address, offset: point, interaction: status.scripts == nil ? page.interactionState : nil,
-            picture: picture)
+            picture: picture, engine: chosenEngine)
     }
 
     func close() {

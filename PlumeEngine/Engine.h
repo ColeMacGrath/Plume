@@ -1,0 +1,135 @@
+// The engine process: one XPC session with Plume, one Chromium profile per space and the open pages.
+//
+// Everything here runs on the main thread, which is also CEF's UI thread on macOS.
+
+#ifndef PLUME_ENGINE_ENGINE_H_
+#define PLUME_ENGINE_ENGINE_H_
+
+#ifdef __cplusplus
+
+#include <xpc/xpc.h>
+
+#include <atomic>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "include/cef_app.h"
+#include "include/cef_request_context.h"
+#include "include/cef_request_context_handler.h"
+#include "include/cef_resource_request_handler.h"
+
+namespace plume {
+
+class PageClient;
+
+/// IO-thread-safe proxy kill-switch state shared between a request context and its pages.
+struct ProxyGuard {
+  enum BlockMode : int {
+    kNormal = 0,
+    kBlockNonLoopback = 1,
+    kBlockAll = 2,
+  };
+
+  /// Active fail-closed block mode checked on Chromium's IO thread before any socket opens.
+  std::atomic<int> block_mode{kBlockAll};
+  /// Becomes true only after proxy preferences have been applied to the CefRequestContext.
+  std::atomic<bool> ready{false};
+  /// Protects in-memory proxy credentials read on the IO thread during GetAuthCredentials.
+  std::mutex auth_mutex;
+  /// Lowercase "host:port" -> (username, password). Kept strictly in RAM and wiped on update or quit.
+  std::map<std::string, std::pair<std::string, std::string>> credentials;
+};
+
+/// Returns true when the IO thread must immediately cancel a request to enforce the proxy kill switch.
+bool ShouldCancelForProxy(const CefString& url, const ProxyGuard& guard);
+
+/// Validated proxy settings for one Chromium request context, defaulting to fail-closed.
+struct ProxySettings {
+  std::string mode = "pac_script";
+  std::string pac_url;
+  bool pac_mandatory = true;
+  std::string webrtc_policy = "disable_non_proxied_udp";
+  std::string doh_mode = "off";
+  bool built_in_dns = false;
+  int block_mode = ProxyGuard::kBlockAll;
+  std::map<std::string, std::pair<std::string, std::string>> credentials;
+
+  bool operator==(const ProxySettings& other) const = default;
+};
+
+/// Reads a bounded UTF-8 string from a message, or nothing when it is missing or too long.
+std::optional<std::string> ReadString(xpc_object_t message, const char* key, size_t limit);
+
+/// Chromium switches, the default client and the process-wide settings.
+class EngineApp : public CefApp, public CefBrowserProcessHandler {
+ public:
+  explicit EngineApp(std::string extensions);
+
+  CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+  void OnBeforeCommandLineProcessing(const CefString& process_type,
+                                     CefRefPtr<CefCommandLine> command_line) override;
+
+ private:
+  const std::string extensions_;
+  IMPLEMENT_REFCOUNTING(EngineApp);
+};
+
+class Engine {
+ public:
+  static Engine& Shared();
+
+  /// Starts listening for Plume. Returns false when the listener can't be created.
+  bool Listen(const std::string& service, const std::string& client, const std::string& profiles);
+
+  /// Sends a message to Plume if it is still connected.
+  void Send(xpc_object_t message);
+
+  /// Called by a page after Chromium has released its browser.
+  void PageClosed(const std::string& page);
+
+  /// Called on the UI thread as soon as a space's request context finishes initializing.
+  void ContextInitialized(const std::string& key, CefRefPtr<CefRequestContext> context);
+
+ private:
+  struct PendingPage {
+    std::string page;
+    std::string url;
+    CefRefPtr<PageClient> client;
+  };
+
+  struct ContextEntry {
+    CefRefPtr<CefRequestContext> context;
+    std::shared_ptr<ProxyGuard> guard;
+    bool initialized = false;
+    std::vector<PendingPage> waiting;
+  };
+
+  Engine() = default;
+  void Receive(xpc_object_t message);
+  void Create(const std::string& page, xpc_object_t message);
+  void UpdateProxy(xpc_object_t message);
+  void ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_auth_cache);
+  void ApplyGlobalDnsPreferences();
+  void RemoveSpace(xpc_object_t message);
+  void Quit();
+  ContextEntry& Context(const std::string& space, bool in_memory);
+
+  xpc_listener_t listener_ = nullptr;
+  xpc_session_t session_ = nullptr;
+  std::string profiles_;
+  std::map<std::string, CefRefPtr<PageClient>> pages_;
+  std::map<std::string, ContextEntry> contexts_;
+  std::map<std::string, ProxySettings> proxy_settings_;
+  bool quitting_ = false;
+};
+
+}  // namespace plume
+
+#endif  // __cplusplus
+
+#endif  // PLUME_ENGINE_ENGINE_H_
