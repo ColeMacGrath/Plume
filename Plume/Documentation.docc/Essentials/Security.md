@@ -8,7 +8,7 @@ What Plume defends, from whom, and how.
 
 Autoplay requires an exact HTTPS top-level grant, a successful authenticated settings read and a verified signed WebKit setter and getter. The normal configuration still requires a gesture. Reject a response that would carry an exception to another authority. Older builds and backups cannot introduce grants. A private window keeps its own rules.
 
-The local HTML viewer uses a separate nonpersistent store. The main page is confined to a regular HTML document. Only the owner can widen file read access by choosing its containing folder. Local scripts can use HTTPS, so treat the folder's contents as available to the page. Local documents never enter ordinary history or extension contexts.
+Each local HTML tab uses a separate nonpersistent store. Its file and optional folder access end on tab or window close. The main page is confined to a regular HTML document. Only the owner can widen file read access by choosing its containing folder. Local scripts can use HTTPS, so treat the folder's contents as available to the page. Local documents never enter ordinary history or extension contexts.
 
 A browser runs code written by strangers all day. WebKit already isolates each page in its own locked-down process, and Apple patches it.
 Plume's job is not to weaken that, and to be careful with everything that crosses from a page into the app.

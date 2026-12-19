@@ -2,8 +2,15 @@ import SwiftUI
 
 /// Holds only checked links delivered to a single ordinary window, including during recovery.
 @Observable final class IncomingLinks {
-    /// The bounded queue awaiting a ready document.
-    var pending: [WebAddress] = []
+    /// A system event waiting for its ordinary window.
+    enum Destination {
+        /// A validated website.
+        case web(WebAddress)
+        /// A file whose read scope must be checked before display.
+        case file(LocalHTML)
+    }
+    /// The bounded queue awaiting a ready window.
+    var pending: [Destination] = []
     /// Whether an invalid or excessive incoming request needs an explanation.
     var rejected = false
 
@@ -11,11 +18,14 @@ import SwiftUI
     ///
     /// - Parameter url: The untrusted URL delivered by the system.
     func receive(_ url: URL) {
-        guard pending.count < 16, let address = ExternalLinks.destination(url) else {
+        guard pending.count < 16 else { rejected = true; return }
+        if let file = LocalHTML(url) {
+            pending.append(.file(file))
+        } else if let address = ExternalLinks.destination(url) {
+            pending.append(.web(address))
+        } else {
             rejected = true
-            return
         }
-        pending.append(address)
     }
 }
 
@@ -60,7 +70,7 @@ struct ExternalLinks: ViewModifier {
         guard !tabs.isPrivate, tabs.ready, tabs.usesStartPage, address.url.scheme?.lowercased() == "https",
             tabs.session.tabs.count < 1000
         else { return false }
-        if tabs.current != nil || tabs.selected?.settings != nil || tabs.selected?.pinned == true {
+        if tabs.current != nil || tabs.selected?.transient == true || tabs.selected?.pinned == true {
             tabs.add()
         }
         return tabs.visitFromStart(address)
@@ -71,9 +81,17 @@ struct ExternalLinks: ViewModifier {
             content
                 .onChange(of: tabs.ready && !blocked && !links.pending.isEmpty && routing == nil, initial: true) {
                     guard tabs.ready, !blocked, !links.pending.isEmpty, routing == nil else { return }
-                    let address = links.pending.removeFirst()
+                    let destination = links.pending.removeFirst()
                     routing = Task {
                         defer { routing = nil }
+                        guard !Task.isCancelled else { return }
+                        let address: WebAddress
+                        switch destination {
+                        case .file(let file):
+                            if !tabs.openFile(file, open: links.receive) { links.rejected = true }
+                            return
+                        case .web(let site): address = site
+                        }
                         await rules.load()
                         guard !Task.isCancelled else { return }
                         guard rules.ready, !rules.busy else { links.rejected = true; return }

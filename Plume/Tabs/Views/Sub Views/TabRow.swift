@@ -47,8 +47,8 @@ struct TabRow: View {
                 model.select(tab.id)
             } label: {
                 HStack(spacing: Theme.gap) {
-                    if tab.settings != nil {
-                        Image(systemName: "puzzlepiece.extension")
+                    if tab.transient {
+                        Image(systemName: tab.localFile ? "doc.richtext" : "puzzlepiece.extension")
                             .frame(width: Theme.icon, height: Theme.icon)
                             .accessibilityHidden(true)
                     } else {
@@ -112,14 +112,14 @@ struct TabRow: View {
             .onDisappear { cancelGuide() }
             .contextMenu {
                 if let address = tab.address { Text(verbatim: address.authority) }
-                if left == nil, tab.settings == nil, let selected = model.session.selection,
+                if left == nil, !tab.transient, let selected = model.session.selection,
                     selected != tab.id, model.current != nil, model.pair == nil
                 {
                     Button("Add to split view", systemImage: "rectangle.split.2x1") { model.split(with: tab.id) }
                 }
                 if tab.pinned {
                     Button("Unpin tab") { model.togglePin(tab.id) }
-                } else if tab.settings == nil {
+                } else if !tab.transient {
                     Button("Pin tab") { model.togglePin(tab.id) }
                 }
                 if !closed { Button("Close tab") { model.close(tab.id) } }

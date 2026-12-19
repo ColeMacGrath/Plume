@@ -5,7 +5,6 @@ struct OrdinaryWindow: View {
     /// Coordinates one profile recovery for every scene.
     let launch: BrowserLaunch
     @State private var links = IncomingLinks()
-    @State private var documentFile: LocalHTML?
     #if DEBUG
         @State private var exampleFile: URL?
     #endif
@@ -29,28 +28,14 @@ struct OrdinaryWindow: View {
                     try "<!doctype html><h1>Offline</h1><button onclick=\"this.innerText='Ready'\">Run example</button>"
                     .write(to: url, atomically: true, encoding: .utf8)
                     exampleFile = url
-                    documentFile = LocalHTML(url)
+                    links.receive(url)
                 } catch { links.rejected = true }
             }
-        #endif
-        .onOpenURL { url in
-            if let file = LocalHTML(url), documentFile == nil {
-                documentFile = file
-            } else {
-                links.receive(url)
+            .onDisappear {
+                if let exampleFile { try? FileManager.default.removeItem(at: exampleFile) }
             }
-        }
-        .sheet(item: $documentFile) { file in
-            HTMLSheet(file: file, open: links.receive)
-                #if DEBUG
-                    .onDisappear {
-                        if file.url == exampleFile {
-                            exampleFile = nil
-                            try? FileManager.default.removeItem(at: file.url)
-                        }
-                    }
-                #endif
-        }
+        #endif
+        .onOpenURL(perform: links.receive)
     }
 
     private func document(_ sessions: WindowSessions) -> some View {

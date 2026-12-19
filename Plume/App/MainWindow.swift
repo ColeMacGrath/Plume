@@ -515,6 +515,29 @@ struct MainWindow: View {
                     }
                 }
                 .id(ObjectIdentifier(browser))
+            } else if let file = tabs.localPage {
+                Rectangle().fill(.clear).contentShape(Rectangle()).gesture(WindowDragGesture())
+                    .frame(height: Theme.header)
+                    .accessibilityHidden(true)
+                HStack(spacing: Theme.space) {
+                    Label("Local HTML", systemImage: "doc.richtext").lineLimit(1)
+                        .accessibilityIdentifier("localFileLabel")
+                    Spacer(minLength: 0)
+                    if file.folder == nil {
+                        Button("Choose asset folder…", systemImage: "folder.badge.plus") { file.choosing = true }
+                            .labelStyle(.iconOnly).help("Choose asset folder…")
+                    } else {
+                        Button("Disconnect folder", systemImage: "folder.badge.minus") { file.load(folder: nil) }
+                            .labelStyle(.iconOnly).help("Disconnect folder")
+                    }
+                    Button("Reload", systemImage: "arrow.clockwise") { file.reload() }
+                        .labelStyle(.iconOnly).help("Reload")
+                }
+                .buttonStyle(.borderless)
+                .padding(.horizontal, Theme.inset)
+                .frame(height: Theme.address)
+                .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
+                .padding(.horizontal, Theme.inset)
             } else if tabs.settingsPage != nil {
                 Label("Settings", systemImage: "puzzlepiece.extension")
                     .frame(height: Theme.header)
@@ -731,7 +754,12 @@ struct MainWindow: View {
                 .accessibilityHidden(true, isEnabled: moving)
                 .allowsHitTesting(!moving)
             }
-            if !isPrivate, let addon = tabs.selected?.settings, let options = tabs.settingsPage {
+            if !isPrivate, let file = tabs.localPage {
+                HTMLTab(page: file)
+                    .id(ObjectIdentifier(file))
+                    .disabled(presenting || grid || cycling || covered)
+                    .accessibilityHidden(true, isEnabled: presenting || grid || cycling || covered)
+            } else if !isPrivate, let addon = tabs.selected?.settings, let options = tabs.settingsPage {
                 ExtensionSettingsView(addon: addon, options: options, close: tabs.closeSelected)
                     .id(ObjectIdentifier(options))
                     .disabled(presenting || grid || cycling || covered)
@@ -870,7 +898,7 @@ struct MainWindow: View {
                     fixed: sidebar.fixed, tabs: tabs, browser: browser,
                     toggle: toggleSidebar,
                     edit: {
-                        if tabs.settingsPage != nil { presentCommand(); return }
+                        if tabs.selected?.transient == true { presentCommand(); return }
                         if browser == nil { focusSearch(); return }
                         editRequest += 1
                         editingAddress = true

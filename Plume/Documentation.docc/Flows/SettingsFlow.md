@@ -41,7 +41,7 @@ Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default 
 
 ### Local HTML
 
-A local HTML or HTM file opens separately in a temporary WebKit view. JavaScript and HTTPS assets work without the space’s cookies or extensions. Only open files you trust. Choose asset folder gives that page read access to its containing folder, including files it could send over the network. Disconnect folder reloads with access to the document alone. Downloads, device requests, file uploads and automatic top-level web navigation are unavailable in this viewer. A direct HTTPS link goes through ordinary external link handling. Regular files up to 32 MiB are accepted.
+Each HTML or HTM file opened from Finder appears in a full tab in the receiving window. Use the folder button beside Local HTML in the sidebar to manage access to related files. Command-R reloads the file and Command-W closes its tab. JavaScript and HTTPS assets work without the space’s cookies or extensions. Only open files you trust. Choose asset folder gives that page read access to its containing folder, including files it could send over the network. Disconnect folder reloads with access to the document alone. Downloads, device requests, file uploads and automatic top-level web navigation are unavailable in this viewer. A direct HTTPS link goes through ordinary external link handling. Regular files up to 32 MiB are accepted.
 
 ### Autoplay
 

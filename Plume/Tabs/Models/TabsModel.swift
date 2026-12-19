@@ -8,6 +8,37 @@ import Observation
     @ObservationIgnored private var iconWrites: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var settingsPages: [UUID: ExtensionOptions] = [:]
 
+    @ObservationIgnored private var files: [UUID: LocalHTMLPage] = [:]
+
+    /// The isolated file in the active tab, if any.
+    var localPage: LocalHTMLPage? {
+        guard let id = session.selection else { return nil }
+        return files[id]
+    }
+
+    /// Adds one system-opened file to this ordinary window.
+    ///
+    /// - Parameters:
+    ///   - file: A local HTML document supplied by the system.
+    ///   - open: Routes a direct link from the selected file.
+    /// - Returns: Whether the new tab became active.
+    func openFile(_ file: LocalHTML, open: @escaping (URL) -> Void) -> Bool {
+        guard ready, !isPrivate, session.tabs.count < 1000 else { return false }
+        let tab = Tab(localFile: true)
+        let id = tab.id
+        files[id] = LocalHTMLPage(file: file) { [weak self] url in
+            if self?.session.selection == id { open(url) }
+        }
+        decoration(for: id).rename(file.url.lastPathComponent)
+        session.tabs.append(tab)
+        select(id)
+        guard session.selection == id else {
+            remove(id)
+            return false
+        }
+        return true
+    }
+
     /// The selected provider document, never a browsing or preview source.
     var settingsPage: ExtensionOptions? {
         guard let id = session.selection else { return nil }
@@ -48,7 +79,7 @@ import Observation
         return true
     }
 
-    /// The selected website, absent for start and settings tabs or when only closed pins remain.
+    /// The selected website, absent for start and temporary tabs or when only closed pins remain.
     private(set) var current: (any TabContent)?
     @ObservationIgnored private var recent = RecentOrder()
 
@@ -147,7 +178,7 @@ import Observation
 
     private func eligible(_ id: UUID) -> Bool {
         guard let tab = session.tabs.first(where: { $0.id == id }) else { return false }
-        return tab.settings == nil && (tab.address != nil || pages[id] != nil || sleeping[id] != nil)
+        return !tab.transient && (tab.address != nil || pages[id] != nil || sleeping[id] != nil)
     }
 
     private func reserve(_ id: UUID, left: Bool) -> Bool {
@@ -290,7 +321,7 @@ import Observation
     ///   - point: The current window position, or nil on cancellation.
     func guideSplit(_ tab: Tab, at point: CGPoint?) {
         guard let point, ready, pair == nil, groups[tab.id] == nil, let base = session.selection, current != nil,
-            tab.settings == nil, tab.address != nil || pages[tab.id] != nil
+            !tab.transient, tab.address != nil || pages[tab.id] != nil
         else {
             if landing?.source == tab.id { landing = nil }
             return
@@ -375,7 +406,7 @@ import Observation
     /// - Returns: An ordinary background destination, or nil for protected, missing or already visible pages.
     func hoverTab(_ id: UUID) -> Tab? {
         guard ready, !isPrivate, id != session.selection, pair?.other(id) == nil, !draggingRow,
-            let tab = session.tabs.first(where: { $0.id == id }), tab.settings == nil, tab.address != nil
+            let tab = session.tabs.first(where: { $0.id == id }), !tab.transient, tab.address != nil
         else { return nil }
         return tab
     }
@@ -388,7 +419,7 @@ import Observation
     /// - Parameter tab: The current tab snapshot in this window.
     /// - Returns: A document identity, or nil for a missing, protected or stale tab.
     func pictureToken(_ tab: Tab) -> UUID? {
-        guard allowsPictures, ready, tab.state == .open, tab.settings == nil, let page = pages[tab.id],
+        guard allowsPictures, ready, tab.state == .open, !tab.transient, let page = pages[tab.id],
             page.draft.isEmpty, case .web(let address, true) = page.navigation.location, address == tab.address
         else { return nil }
         return page.navigation.pictureIdentity
@@ -663,7 +694,7 @@ import Observation
     func visitFromStart(_ address: WebAddress) -> Bool {
         guard ready, usesStartPage, current == nil else { return false }
         if selected == nil { add() }
-        guard var tab = selected, tab.address == nil, tab.settings == nil else { return false }
+        guard var tab = selected, tab.address == nil, !tab.transient else { return false }
         tab.address = address
         activate(tab)
         current?.navigation.recordInitialVisit = true
@@ -691,7 +722,7 @@ import Observation
     }
 
     private func pageForDisplay(_ tab: Tab) -> (any TabContent)? {
-        if tab.settings != nil { return nil }
+        if tab.transient { return nil }
         if let page = pages[tab.id] { return page }
         if usesStartPage && tab.address == nil && sleeping[tab.id] == nil { return nil }
         let id = tab.id
@@ -805,7 +836,7 @@ import Observation
     ///
     /// - Parameter id: The tab to move. Unpinning a closed destination removes it.
     func togglePin(_ id: UUID) {
-        guard let tab = session.tabs.first(where: { $0.id == id }), tab.settings == nil else { return }
+        guard let tab = session.tabs.first(where: { $0.id == id }), !tab.transient else { return }
         if tab.state == .closed {
             remove(id)
             if session.tabs.isEmpty { add() } else { save() }
@@ -825,7 +856,7 @@ import Observation
     @discardableResult
     func move(_ id: UUID, before target: UUID?, pinned: Bool) -> Bool {
         guard ready, id != target, let source = session.tabs.firstIndex(where: { $0.id == id }),
-            !pinned || session.tabs[source].settings == nil,
+            !pinned || !session.tabs[source].transient,
             pinned || session.tabs[source].state != .closed
         else { return false }
         var rows = session.tabs
@@ -856,6 +887,7 @@ import Observation
     }
 
     private func remove(_ id: UUID) {
+        files.removeValue(forKey: id)?.close()
         iconWrites.removeValue(forKey: id)?.cancel()
         session.tabs.removeAll { $0.id == id }
         labels.removeValue(forKey: id)?.clear()
@@ -867,7 +899,7 @@ import Observation
     /// Toggles the selected page's exemption from automatic sleep.
     func toggleAwake() {
         guard let index = session.tabs.firstIndex(where: { $0.id == session.selection }) else { return }
-        guard session.tabs[index].settings == nil else { return }
+        guard !session.tabs[index].transient else { return }
         session.tabs[index].keepAwake.toggle()
         save()
     }
@@ -888,7 +920,7 @@ import Observation
     func closeForShortcut() -> Bool {
         guard ready else { return true }
         guard let tab = selected,
-            tab.address != nil || tab.settings != nil || (usesStartPage && current != nil)
+            tab.address != nil || tab.transient || (usesStartPage && current != nil)
                 || session.tabs.contains(where: { $0.id != tab.id && $0.state != .closed })
         else { return false }
         close(tab.id)
@@ -915,7 +947,7 @@ import Observation
             page.onRetire = nil
             page.close()
         }
-        if store != nil, tab.settings == nil {
+        if store != nil, !tab.transient {
             let group = !closures.isRedoing
             if group { closures.beginUndoGrouping() }
             closures.registerUndo(withTarget: self) { model in model.reopen(tab, at: index) }
@@ -1178,7 +1210,7 @@ import Observation
         hasUnsavedChanges = true
         let previous = write?.task
         previous?.cancel()
-        let snapshot = settingsPages.isEmpty ? session : session.withoutSettings
+        let snapshot = settingsPages.isEmpty && files.isEmpty ? session : session.restorable
         let task = Task { [weak self, snapshot] in
             await previous?.value
             guard !Task.isCancelled else { return }
@@ -1269,7 +1301,7 @@ import Observation
 
     private func closedPins() -> [Tab] {
         session.tabs.compactMap { tab -> Tab? in
-            guard tab.pinned, tab.settings == nil, let address = tab.savedAddress,
+            guard tab.pinned, !tab.transient, let address = tab.savedAddress,
                 address.url.scheme == "https"
             else { return nil }
             return Tab(
@@ -1310,6 +1342,8 @@ import Observation
             page.close()
         }
         settingsPages.removeAll()
+        for file in files.values { file.close() }
+        files.removeAll()
         for task in iconWrites.values { task.cancel() }
         iconWrites.removeAll()
         labels.removeAll()

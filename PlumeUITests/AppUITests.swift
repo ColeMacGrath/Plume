@@ -5,19 +5,46 @@ import XCUIAutomation
 /// What a person sees when Plume opens, and the window commands every Mac app has.
 @MainActor
 struct AppUITests {
-    @Test func localHTML() throws {
-        let app = XCUIApplication.freshPlume(article: false)
+    @Test(arguments: Appearance.allCases)
+    func localHTML(_ appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
         app.launchArguments += ["-uitest-local-html", "YES"]
         app.launch()
         defer { app.terminate() }
-        let button = app.webViews.firstMatch.buttons["Run example"]
+        let window = app.windows.firstMatch
+        let button = window.webViews.firstMatch.buttons["Run example"]
         try #require(button.waitForExistence(timeout: 10))
+        let file = window.buttons["tab-2"]
+        try #require(file.waitForExistence(timeout: 4))
+        #expect(window.sheets.count == 0 && app.windows.count == 1)
+        #expect(window.webViews.firstMatch.frame.height > window.frame.height * 0.9)
+        let folder = window.buttons["Choose asset folder…"]
+        let toggle = window.buttons["Hide Sidebar"]
+        try #require(folder.isHittable && toggle.isHittable)
+        let label = window.descendants(matching: .any)["localFileLabel"].firstMatch
+        #expect(label.frame.minY > toggle.frame.maxY)
+        #expect(folder.frame.minY > toggle.frame.maxY)
+        #expect(window.buttons["Reload"].firstMatch.isHittable)
         button.click()
-        #expect(app.webViews.firstMatch.buttons["Ready"].waitForExistence(timeout: 5))
-        #expect(app.buttons["Choose asset folder…"].exists)
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local HTML")
-        app.buttons["Done"].firstMatch.click()
-        #expect(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+        let ready = window.webViews.firstMatch.buttons["Ready"]
+        try #require(ready.waitForExistence(timeout: 5))
+        let width = window.webViews.firstMatch.frame.width
+        app.typeKey("s", modifierFlags: .command)
+        try #require(toggle.waitForNonExistence(timeout: 4))
+        #expect(window.webViews.firstMatch.frame.width > width)
+        app.typeKey("s", modifierFlags: .command)
+        try #require(toggle.waitForExistence(timeout: 4))
+        window.buttons["tab-1"].click()
+        try #require(ready.waitForNonExistence(timeout: 4))
+        file.click()
+        try #require(ready.waitForExistence(timeout: 4))
+        Attachment.record(window.screenshot().image, named: "Local HTML \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("r", modifierFlags: .command)
+        try #require(button.waitForExistence(timeout: 5))
+        app.typeKey("w", modifierFlags: .command)
+        #expect(file.waitForNonExistence(timeout: 5))
+        #expect(window.buttons["tab-1"].exists && !window.webViews.firstMatch.exists)
     }
 
     @Test func `Opening the app shows one window`() {

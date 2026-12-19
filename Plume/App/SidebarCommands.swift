@@ -117,8 +117,10 @@ struct SidebarCommands: Commands {
             Button("Forward") { page?.perform(.forward) }
                 .keyboardShortcut(.rightArrow, modifiers: [.option, .command])
                 .disabled(page?.navigation.canGoForward != true)
-            Button("Reload") { actions?.reloadTarget?.perform(.reload) }
-                .keyboardShortcut("r").disabled(actions?.reloadTarget == nil)
+            Button("Reload") {
+                if let file = tabs?.localPage { file.reload() } else { actions?.reloadTarget?.perform(.reload) }
+            }
+            .keyboardShortcut("r").disabled(actions?.reloadTarget == nil && tabs?.localPage == nil)
             Button("Stop") { page?.perform(.stop) }
                 .keyboardShortcut(".").disabled(page?.navigation.isLoading != true)
             Divider()
@@ -181,13 +183,13 @@ struct SidebarCommands: Commands {
                 if tabs?.selected?.pinned == true { Text("Unpin tab") } else { Text("Pin tab") }
             }
             .keyboardShortcut(preferences.keys(.pin))
-            .disabled(tabs?.session.selection == nil || tabs?.settingsPage != nil)
+            .disabled(tabs?.session.selection == nil || tabs?.selected?.transient == true)
             Button {
                 tabs?.toggleAwake()
             } label: {
                 if tabs?.selected?.keepAwake == true { Text("Allow sleep") } else { Text("Keep awake") }
             }
-            .disabled(tabs?.session.selection == nil || tabs?.settingsPage != nil)
+            .disabled(tabs?.session.selection == nil || tabs?.selected?.transient == true)
         }
         CommandMenu("Library") {
             Button("History") { actions?.library?(.history, false) }

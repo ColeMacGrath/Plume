@@ -42,113 +42,172 @@ struct LocalHTML: Identifiable {
     }
 }
 
-/// Hosts a local document without browser cookies, permissions, extensions or history.
-struct LocalHTMLView: NSViewRepresentable {
-    /// The file to display.
-    let file: LocalHTML
-    /// The validated read scope.
-    let scope: URL
-    /// Reports a failed document load.
-    let failed: () -> Void
-    /// Hands a directly activated HTTPS link back to the browser.
-    let open: (URL) -> Void
+/// Retains one isolated local document and its read grants for the life of a tab.
+@Observable final class LocalHTMLPage: NSObject, WKNavigationDelegate, WKUIDelegate {
+    private let file: LocalHTML
+    private let open: (URL) -> Void
+    private var accessingFile = false
+    private var accessingFolder = false
+    private var closed = false
+    private var visible = false
+    private var loading: Task<Void, Never>?
+    /// The mounted document, kept alive while another tab is selected.
+    private(set) var content: NSView?
+    /// The direct parent explicitly chosen for this document.
+    private(set) var folder: URL?
+    /// Whether the folder picker should be presented.
+    var choosing = false
+    /// Whether the last folder selection failed validation.
+    private(set) var wrongFolder = false
+    /// Whether the file could not be opened.
+    private(set) var failed = false
 
-    /// Creates a delegate limited to this document.
-    ///
-    /// - Returns: A new navigation owner.
-    func makeCoordinator() -> Delegate { Delegate(owner: self) }
-
-    /// Loads a single file using a nonpersistent website data store.
-    ///
-    /// - Parameter context: The current SwiftUI host.
-    /// - Returns: A fresh isolated document view.
-    func makeNSView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
-        configuration.mediaTypesRequiringUserActionForPlayback = .all
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.navigationDelegate = context.coordinator
-        view.uiDelegate = context.coordinator
-        if view.loadFileURL(file.url, allowingReadAccessTo: scope) == nil {
-            Task { @MainActor in failed() }
-        }
-        return view
-    }
-
-    /// Keeps the original document mounted through unrelated SwiftUI updates.
+    /// Defers read access until the tab appears.
     ///
     /// - Parameters:
-    ///   - view: The current document.
-    ///   - context: Its SwiftUI host.
-    func updateNSView(_ view: WKWebView, context: Context) {}
-
-    /// Ends playback and detaches the file before returning to the browser.
-    ///
-    /// - Parameters:
-    ///   - view: The departing view.
-    ///   - coordinator: Its navigation owner.
-    static func dismantleNSView(_ view: WKWebView, coordinator: Delegate) {
-        view.navigationDelegate = nil
-        view.uiDelegate = nil
-        view.stopLoading()
-        view.pauseAllMediaPlayback()
+    ///   - file: The document provided by macOS.
+    ///   - open: Routes a user-activated HTTPS link from this tab.
+    init(file: LocalHTML, open: @escaping (URL) -> Void) {
+        self.file = file
+        self.open = open
     }
 
-    /// Keeps external navigation and device access outside the local page.
-    final class Delegate: NSObject, WKNavigationDelegate, WKUIDelegate {
-        private let owner: LocalHTMLView
+    /// Opens the document on first display without resetting a returning tab.
+    func display() {
+        visible = true
+        if content == nil && loading == nil && !failed { reload() }
+    }
 
-        /// Binds document callbacks to their original host.
-        ///
-        /// - Parameter owner: The local viewer.
-        init(owner: LocalHTMLView) { self.owner = owner }
+    /// Prevents link activation after a space or tab switch.
+    func hide() { visible = false }
 
-        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy
-        {
-            guard let url = action.request.url, !action.shouldPerformDownload else { return .cancel }
-            if let frame = action.targetFrame {
-                if url.isFileURL, url.standardizedFileURL == owner.file.url.standardizedFileURL { return .allow }
-                if !frame.isMainFrame && (url.scheme == "https" || url.absoluteString == "about:blank") {
-                    return .allow
+    /// Rechecks the active grant before reloading from disk.
+    func reload() { load(folder: folder) }
+
+    /// Replaces any previous grant, including when disconnecting a folder.
+    ///
+    /// - Parameter choice: A user-selected parent directory or nil for file-only access.
+    func load(folder choice: URL?) {
+        guard !closed else { return }
+        loading?.cancel()
+        releaseView()
+        if !accessingFile { accessingFile = file.url.startAccessingSecurityScopedResource() }
+        failed = false
+        wrongFolder = false
+        folder = choice
+        accessingFolder = choice?.startAccessingSecurityScopedResource() == true
+        loading = Task { [weak self, file] in
+            let scope = await file.scope(folder: choice)
+            guard let self, !Task.isCancelled, !closed else { return }
+            loading = nil
+            guard let scope else {
+                if choice != nil {
+                    load(folder: nil)
+                    wrongFolder = true
+                } else {
+                    failed = true
                 }
+                return
             }
-            if action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
-                url.scheme == "https", WebAddress(url) != nil
-            {
-                owner.open(url)
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+            configuration.mediaTypesRequiringUserActionForPlayback = .all
+            let view = WKWebView(frame: .zero, configuration: configuration)
+            view.navigationDelegate = self
+            view.uiDelegate = self
+            content = view
+            if view.loadFileURL(file.url, allowingReadAccessTo: scope) == nil { fail(view) }
+        }
+    }
+
+    /// Stops the document and balances security-scoped access when the tab or window closes.
+    func close() {
+        closed = true
+        loading?.cancel()
+        loading = nil
+        releaseView()
+        if accessingFile { file.url.stopAccessingSecurityScopedResource() }
+        accessingFile = false
+    }
+
+    private func releaseView() {
+        if let view = content as? WKWebView {
+            view.navigationDelegate = nil
+            view.uiDelegate = nil
+            view.stopLoading()
+            view.pauseAllMediaPlayback()
+        }
+        content = nil
+        if accessingFolder { folder?.stopAccessingSecurityScopedResource() }
+        accessingFolder = false
+        folder = nil
+    }
+
+    private func fail(_ view: WKWebView) {
+        guard content === view else { return }
+        releaseView()
+        failed = true
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard webView === content,
+            let url = action.request.url, !action.shouldPerformDownload
+        else { return .cancel }
+        if let frame = action.targetFrame {
+            if url.isFileURL, url.standardizedFileURL == file.url.standardizedFileURL { return .allow }
+            if !frame.isMainFrame && (url.scheme == "https" || url.absoluteString == "about:blank") {
+                return .allow
             }
-            return .cancel
         }
-
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: any Error) {
-            if (error as? URLError)?.code != .cancelled { owner.failed() }
+        if visible, action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+            url.scheme == "https", WebAddress(url) != nil
+        {
+            open(url)
         }
+        return .cancel
+    }
 
-        func webView(
-            _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: any Error
-        ) {
-            if (error as? URLError)?.code != .cancelled { owner.failed() }
-        }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation?, withError error: any Error) {
+        if (error as? URLError)?.code != .cancelled { fail(webView) }
+    }
 
-        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { owner.failed() }
+    func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: any Error
+    ) {
+        if (error as? URLError)?.code != .cancelled { fail(webView) }
+    }
 
-        func webView(
-            _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
-            initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
-            decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
-        ) { decisionHandler(.deny) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { fail(webView) }
 
-        @available(macOS 27, *)
-        func webView(
-            _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
-            initiatedBy frame: WKFrameInfo
-        ) async -> WKPermissionDecision { .deny }
+    func webView(
+        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+        decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void
+    ) { decisionHandler(.deny) }
 
-        func webView(
-            _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-            initiatedByFrame frame: WKFrameInfo,
-            completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
-        ) { completionHandler(nil) }
+    @available(macOS 27, *)
+    func webView(
+        _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
+        initiatedBy frame: WKFrameInfo
+    ) async -> WKPermissionDecision { .deny }
+
+    func webView(
+        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+    ) { completionHandler(nil) }
+}
+
+/// Attaches the tab’s existing isolated document to the active viewport.
+struct LocalHTMLView: NSViewRepresentable {
+    /// The validated document owned by the tab.
+    let content: NSView
+
+    func makeNSView(context: Context) -> NSView { content }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    static func dismantleNSView(_ view: NSView, coordinator: ()) {
+        (view as? WKWebView)?.pauseAllMediaPlayback()
     }
 }

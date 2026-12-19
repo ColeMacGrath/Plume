@@ -28,6 +28,50 @@ import Testing
         #expect(tabs.session.tabs.count == 2)
     }
 
+    @Test func localFilesAreWindowOnlyTabs() async throws {
+        let window = UUID()
+        let store = FakeTabStore()
+        let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        let secret = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown(); secret.shutdown() }
+        let url = URL(filePath: "/tmp/Example.htm")
+        let file = try #require(LocalHTML(url))
+        let links = IncomingLinks()
+        links.receive(url)
+        guard case .file(let queued) = links.pending.first else {
+            Issue.record("File did not queue during launch")
+            return
+        }
+        #expect(!tabs.openFile(file, open: links.receive))
+        await secret.restore(UUID())
+        #expect(!secret.openFile(file, open: links.receive))
+        await tabs.restore(window)
+        let original = tabs.session
+        try #require(tabs.openFile(queued, open: links.receive))
+        let first = try #require(tabs.selected)
+        let page = try #require(tabs.localPage)
+        #expect(first.localFile && first.address == nil && tabs.current == nil)
+        #expect(tabs.decoration(for: first.id).title == "Example.htm")
+        tabs.togglePin(first.id)
+        #expect(!tabs.move(first.id, before: nil, pinned: true))
+        #expect(tabs.pinCount == 0 && !tabs.canStartGroup)
+        try #require(tabs.openFile(file, open: links.receive))
+        #expect(tabs.localPage !== page && tabs.session.tabs.count == 3)
+        tabs.select(first.id)
+        #expect(tabs.localPage === page)
+        await tabs.flush()
+        let saved = try await store.load(window)
+        #expect(saved?.tabs.map(\.id) == original.tabs.map(\.id))
+        #expect(saved?.selection == original.selection)
+        let link = try #require(AddressInput.destination("birds.example"))
+        #expect(!tabs.visitFromStart(link))
+        #expect(ExternalLinks.openTab(link, in: tabs))
+        #expect(tabs.session.tabs.count == 4 && tabs.current != nil)
+        tabs.select(first.id)
+        #expect(tabs.closeForShortcut())
+        #expect(!tabs.canReopen && !tabs.session.tabs.contains(where: { $0.id == first.id }))
+    }
+
     @Test func localHTMLScope() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString, directoryHint: .isDirectory)

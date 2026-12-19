@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Open local HTML files in full tabs. Switch away and back without losing your place. The folder button beside Local HTML in the sidebar controls access to related files.
+
 - Keep iCloud test and production sync separate. After an upgrade, Plume starts a fresh comparison of saved items without asking which database you used. An interrupted sync no longer always says you are offline.
 
 - Type directly into the start page as soon as it appears, including when you return from the command bar.
