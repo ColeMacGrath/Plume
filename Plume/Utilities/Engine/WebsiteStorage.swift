@@ -58,6 +58,30 @@ final class WebKitStorage: WebsiteStorage {
     /// The ordinary storage actor that authenticates this profile’s extension approvals.
     var approvalStorage: LocalStorage?
 
+    /// Live proxy bridge applying fail-closed `proxyConfigurations` and subresource rules to this store.
+    var proxy: WebKitProxyBridge? {
+        didSet {
+            proxy?.observeUpdates { [weak self] in
+                self?.reapplyProxy()
+            }
+            if let data { proxy?.apply(to: data) }
+        }
+    }
+
+    /// Reapplies updated proxy rules immediately to the active data store and every live view.
+    func reapplyProxy() {
+        guard !retired, !removing, !purged, let proxy else { return }
+        if let store = data {
+            proxy.apply(to: store)
+        }
+        for view in views.allObjects {
+            Task { @MainActor [weak view] in
+                guard let view else { return }
+                await proxy.syncSubresourceRules(on: view)
+            }
+        }
+    }
+
     /// The existing controller, without opening website storage on an empty start page.
     private(set) var existingExtensions: ExtensionHost?
 
@@ -66,6 +90,7 @@ final class WebKitStorage: WebsiteStorage {
         guard let identifier, !retired, !removing, !purged else { return nil }
         if let existingExtensions { return existingExtensions }
         let store = data ?? WKWebsiteDataStore(forIdentifier: identifier)
+        proxy?.apply(to: store)
         data = store
         let host = ExtensionHost(profile: identifier, store: store, approvals: approvalStorage)
         existingExtensions = host
@@ -161,6 +186,7 @@ final class WebKitStorage: WebsiteStorage {
     {
         guard !retired, !removing, !purged else { return nil }
         let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
+        proxy?.apply(to: store)
         data = store
         configuration.websiteDataStore = store
         if window != nil { configuration.webExtensionController = extensions?.controller }

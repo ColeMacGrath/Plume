@@ -20,19 +20,34 @@ import Observation
         private let injected: Bool
     #endif
 
-    /// Creates a temporary page applying the originating window’s script restrictions.
+    /// Creates a temporary page applying the originating window’s script and proxy restrictions.
     ///
     /// - Parameters:
     ///   - link: The checked link.
     ///   - scripts: The source's script policy, or nil to block scripts.
+    ///   - proxy: Optional shared proxy controller from the owning window.
+    ///   - spaceID: Owning space identifier for per-space proxy rules.
     ///   - engine: A substitute for isolated tests and offline previews.
-    init(link: PreviewLink, scripts: ScriptPolicy?, engine: (any PageEngine)? = nil) {
+    init(
+        link: PreviewLink,
+        scripts: ScriptPolicy?,
+        proxy: ProxyController? = nil,
+        spaceID: UUID? = nil,
+        engine: (any PageEngine)? = nil
+    ) {
         self.link = link
         #if DEBUG
             injected = engine != nil
         #endif
-        self.engine =
-            engine ?? WebKitPage(storage: WebKitStorage(), restoration: PageRestoration(address: link.address))
+        if let engine {
+            self.engine = engine
+        } else {
+            let storage = WebKitStorage()
+            if let proxy {
+                storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: spaceID)
+            }
+            self.engine = WebKitPage(storage: storage, restoration: PageRestoration(address: link.address))
+        }
         page.previewOnly = true
         page.scripts = scripts
     }

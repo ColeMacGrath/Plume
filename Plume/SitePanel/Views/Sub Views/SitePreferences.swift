@@ -8,6 +8,10 @@ struct SitePreferences: View {
     let exceptions: HTTPExceptions
     /// The active space’s playback exceptions.
     let rules: ScriptPolicy?
+    /// Shared proxy controller for per-space and global kill-switch rules.
+    let proxy: ProxyController
+    /// The ordinary profile identifier owning space-scoped proxy rules.
+    let spaceID: UUID
     /// The ordinary profile that owns these permissions.
     let spaceName: String
     @Environment(\.plumeTheme) private var theme
@@ -25,6 +29,7 @@ struct SitePreferences: View {
                 if #available(macOS 27, *) {
                     GroupBox { LocationAccess(model: model).padding(Theme.inset) }
                 }
+                ProxyPreferences(controller: proxy, spaceID: spaceID, spaceName: spaceName)
                 if let rules, rules.ready {
                     GroupBox {
                         VStack(alignment: .leading, spacing: Theme.space) {

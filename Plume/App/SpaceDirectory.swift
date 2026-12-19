@@ -145,12 +145,12 @@ import Observation
         if id == initial { return root }
         if let existing = cached[id] { return existing }
         #if DEBUG
-            let child = WindowSessions(key: nil, store: FakeTabStore())
+            let child = WindowSessions(key: nil, store: FakeTabStore(), secondary: id, proxy: root.proxy)
         #else
             guard let storage = WebKitStorage(identifier: id) else { return nil }
             let child = WindowSessions(
                 key: "spaceWindows." + id.uuidString, store: root.store,
-                initial: SpacesModel(storage: storage, identifier: id), secondary: id)
+                initial: SpacesModel(storage: storage, identifier: id), secondary: id, proxy: root.proxy)
         #endif
         child.pinUpdate = { [weak root] in root?.pinUpdate?() }
         cached[id] = child
@@ -260,6 +260,7 @@ import Observation
                 try await database.saveDirectory(proposed, removing: removed, windows: windows)
             #endif
             if let removed {
+                await root?.proxy.removeSpace(removed)
                 cached[removed] = nil
                 #if !DEBUG
                     UserDefaults.standard.removeObject(forKey: "spaceWindows." + removed.uuidString)

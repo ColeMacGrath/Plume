@@ -2,10 +2,18 @@ import SwiftUI
 
 /// Scopes a private session to a single nonrestoring scene.
 struct PrivateWindow: View {
-    /// The session registry for shared quit decisions only.
+    /// The session registry for shared quit decisions and global proxy kill switch only.
     let sessions: WindowSessions
-    @State private var temporary = PrivateSession()
+    @State private var temporary: PrivateSession
     @Environment(\.plumeTheme) private var theme
+
+    /// Creates a private window bound to global proxy kill-switch enforcement without persistent storage.
+    ///
+    /// - Parameter sessions: Ordinary registry supplying quit coordination and global proxy rules.
+    init(sessions: WindowSessions) {
+        self.sessions = sessions
+        _temporary = State(initialValue: PrivateSession(proxy: sessions.proxy))
+    }
 
     var body: some View {
         VStack(spacing: 0) {

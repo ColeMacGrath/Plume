@@ -43,7 +43,14 @@ final class BrowserAuthentication: NSObject, ASWebAuthenticationSessionWebBrowse
         }
         pending = request
         let ephemeral = request.shouldUseEphemeralSession
-        let space = ephemeral ? SpacesModel(storage: WebKitStorage()) : sessions.space
+        let space: SpacesModel
+        if ephemeral {
+            let ephemeralStorage = WebKitStorage()
+            ephemeralStorage.proxy = WebKitProxyBridge(controller: sessions.proxy, spaceID: nil)
+            space = SpacesModel(storage: ephemeralStorage)
+        } else {
+            space = sessions.space
+        }
         let restoration = PageRestoration(address: address)
         let browser = BrowserModel(engine: space.page(restoring: restoration), restoration: restoration)
         page = browser

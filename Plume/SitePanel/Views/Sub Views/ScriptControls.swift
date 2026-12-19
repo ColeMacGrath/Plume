@@ -20,6 +20,13 @@ struct ScriptControls: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space) {
                 SiteSummary(page: page, site: site, permissions: permissions)
+                if let proxy = page.proxyController {
+                    SiteProxyControls(
+                        page: page, controller: proxy, site: site,
+                        spaceID: privateWindow ? nil : page.proxySpaceID
+                    )
+                    Divider()
+                }
                 if rules.ready && page.secureSite == site {
                     VStack(alignment: .leading, spacing: Theme.gap) {
                         Toggle(

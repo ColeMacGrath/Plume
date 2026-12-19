@@ -37,6 +37,8 @@ struct ExternalLinks: ViewModifier {
     let blocked: Bool
     /// The explicit rules to apply before opening an incoming link.
     let rules: LinkRulesModel
+    /// Optional proxy bridge so opened local HTML files obey global and space kill-switch rules.
+    var proxyBridge: WebKitProxyBridge? = nil
     @State private var routing: Task<Void, Never>?
     /// Opens an incoming link in the space named by an explicit rule.
     let join: (WebAddress, UUID) async -> Bool
@@ -88,7 +90,7 @@ struct ExternalLinks: ViewModifier {
                         let address: WebAddress
                         switch destination {
                         case .file(let file):
-                            if !tabs.openFile(file, open: links.receive) { links.rejected = true }
+                            if !tabs.openFile(file, proxy: proxyBridge, open: links.receive) { links.rejected = true }
                             return
                         case .web(let site): address = site
                         }

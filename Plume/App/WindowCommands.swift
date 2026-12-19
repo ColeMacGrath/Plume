@@ -8,6 +8,8 @@ struct WindowCommands {
     let library: (any LibraryStore)?
     /// The ordinary profile, absent when the window cannot use persistent data.
     let space: UUID?
+    /// Shared proxy controller enforcing fail-closed routing on suggestion requests.
+    var proxy: ProxyController? = nil
 
     /// Searches loaded top-level documents in this window only.
     ///
@@ -32,7 +34,7 @@ struct WindowCommands {
             return !tabs.isPrivate && space != nil && CommandLine.arguments.contains("-uitest-command")
                 ? FakeSuggestions() : nil
         #else
-            return tabs.isPrivate || space == nil ? nil : GoogleSuggestions()
+            return tabs.isPrivate || space == nil ? nil : GoogleSuggestions(proxyEngine: proxy?.engine, spaceID: space)
         #endif
     }
 

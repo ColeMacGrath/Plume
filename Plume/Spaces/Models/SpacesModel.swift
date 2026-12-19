@@ -20,6 +20,22 @@ import Observation
         (storage as? WebKitStorage)?.approvalStorage = database
     }
 
+    /// Connects this space's website storage to the shared proxy controller before any web view opens.
+    ///
+    /// - Parameters:
+    ///   - controller: Shared proxy rule controller.
+    ///   - spaceID: Owning ordinary space identifier, or `nil` for private/isolated sessions.
+    func configureProxy(_ controller: ProxyController, spaceID: UUID? = nil) {
+        (storage as? WebKitStorage)?.proxy = WebKitProxyBridge(
+            controller: controller, spaceID: spaceID ?? identifier
+        )
+    }
+
+    /// The active WebKit proxy bridge bound to this space, if backed by WebKit.
+    var proxyBridge: WebKitProxyBridge? {
+        (storage as? WebKitStorage)?.proxy
+    }
+
     /// Returns the host needed for activation checks without opening a store for an empty window.
     ///
     /// - Parameter displayingPage: Whether this window is presenting a web document.

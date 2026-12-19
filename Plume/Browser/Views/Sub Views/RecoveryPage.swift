@@ -11,6 +11,8 @@ struct RecoveryPage: View {
 
     /// Opens a blank tab without sending another request.
     var newTab: (() -> Void)?
+    /// Opens Proxy & Kill Switch settings when a proxy failure blocks loading.
+    var openProxySettings: (() -> Void)?
     /// The last committed document, distinct from a failed destination.
     var previous: PageLocation = .empty
     /// The failed TLS operation if supplied by the system.
@@ -57,6 +59,11 @@ struct RecoveryPage: View {
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("recoveryNewTab")
         }
+        if reason == .proxyBlocked, let openProxySettings {
+            Button("Proxy settings", action: openProxySettings)
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("recoveryProxySettings")
+        }
     }
 }
 
@@ -82,6 +89,7 @@ extension PageFailure {
         case .certificate: "lock.trianglebadge.exclamationmark"
         case .terminated: "arrow.clockwise.circle"
         case .locationEnded: "location.slash"
+        case .proxyBlocked: "shield.slash"
         case .unavailable: "doc.questionmark"
         }
     }
@@ -94,6 +102,7 @@ extension PageFailure {
         case .certificate: "The connection isn’t secure."
         case .terminated: "This page stopped responding."
         case .locationEnded: "Location access ended."
+        case .proxyBlocked: "Blocked by Proxy Kill Switch."
         case .unavailable: "This page couldn’t open."
         }
     }
@@ -106,6 +115,7 @@ extension PageFailure {
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .terminated: "Your other tabs are still open. Reload this page when you’re ready."
         case .locationEnded: "Plume closed this page to stop sharing your location. Reopen it when you’re ready."
+        case .proxyBlocked: "The required proxy couldn’t be reached. Zero traffic left this Mac."
         case .unavailable: "Try again in a moment or open a new tab."
         }
     }

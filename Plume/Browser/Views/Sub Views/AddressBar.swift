@@ -22,6 +22,7 @@ struct AddressBar<Actions: View>: View {
     @State private var originalAddress: String?
     @State private var rejected = false
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
     @FocusState private var editing: Bool
 
     private var showingSite: Bool {
@@ -35,6 +36,38 @@ struct AddressBar<Actions: View>: View {
             return secure ? "lock" : "exclamationmark.triangle"
         }
         return "magnifyingglass"
+    }
+
+    private var proxyBadgeSymbol: String {
+        if case .blocked = model.navigation.proxyDecision { return "shield.slash.fill" }
+        return "network.badge.shield.half.filled"
+    }
+
+    private var proxyBadgeColor: Color {
+        if case .blocked = model.navigation.proxyDecision {
+            return theme.dark
+                ? Color(.sRGB, red: 1.0, green: 0.48, blue: 0.48)
+                : Color(.sRGB, red: 0.68, green: 0.08, blue: 0.08)
+        }
+        return theme.accent
+    }
+
+    private var proxyBadgeLabel: LocalizedStringResource {
+        if case .blocked = model.navigation.proxyDecision { return "Blocked by Proxy Kill Switch" }
+        return "Proxied · Kill switch armed"
+    }
+
+    private var proxyBadgeHelp: String {
+        switch model.navigation.proxyDecision {
+        case .proxy(let endpoint, _):
+            return String(localized: "Proxied via \(endpoint.name) (\(endpoint.displayAddress)) · Fail-closed")
+        case .blocked:
+            return String(localized: "Blocked by Proxy Kill Switch")
+        case .localIntercept(let endpoint):
+            return String(localized: "Local intercept via \(endpoint.name)")
+        case .direct:
+            return String(localized: "Direct connection")
+        }
     }
 
     private func editAddress() {
@@ -165,6 +198,24 @@ struct AddressBar<Actions: View>: View {
                     rejected = false
                     model.draft = ""
                     editing = false
+                }
+                if showingSite, model.navigation.proxyDecision.isFailClosed {
+                    Button {
+                        if model.navigation.scriptSite != nil {
+                            model.navigation.showingScripts.toggle()
+                        } else {
+                            model.navigation.openProxySettings?()
+                        }
+                    } label: {
+                        Label(
+                            proxyBadgeLabel,
+                            systemImage: proxyBadgeSymbol
+                        )
+                        .foregroundStyle(proxyBadgeColor)
+                    }
+                    .accessibilityIdentifier("proxyStatusBadge")
+                    .help(Text(verbatim: proxyBadgeHelp))
+                    .transition(.opacity)
                 }
                 if sharing, showingSite, !model.navigation.isLoading, model.navigation.failure == nil,
                     let link = PageOutput.link(model.navigation.location)

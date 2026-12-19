@@ -599,4 +599,103 @@ import XCUIAutomation
         #expect(allow.waitForNonExistence(timeout: 4))
         #expect(!camera.exists)
     }
+
+    @Test(arguments: Appearance.allCases)
+    func proxySettings(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-proxy", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+        app.menuBars.menuBarItems["Window"].click()
+        let menuItem = app.menuItems["Proxy & Kill Switch"].firstMatch
+        try #require(menuItem.waitForExistence(timeout: 4))
+        menuItem.click()
+        let privacyWindow = app.windows["Privacy"]
+        try #require(privacyWindow.waitForExistence(timeout: 6))
+        try #require(privacyWindow.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 4))
+
+        let scroll = privacyWindow.scrollViews.firstMatch
+        let serversToggle = privacyWindow.disclosureTriangles["Proxy servers"].firstMatch
+        try #require(serversToggle.waitForExistence(timeout: 4))
+        for _ in 0..<4 where !serversToggle.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        serversToggle.click()
+        try #require(privacyWindow.staticTexts["Corp Proxy"].waitForExistence(timeout: 4))
+
+        let nameField = privacyWindow.textFields["proxyServerName"].firstMatch
+        let addressField = privacyWindow.textFields["proxyServerAddress"].firstMatch
+        try #require(nameField.waitForExistence(timeout: 4))
+        for _ in 0..<4 where !addressField.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        nameField.click()
+        nameField.typeText("Lab Proxy")
+        addressField.click()
+        // Some keyboard layouts drop a synthesized colon inside typeText.
+        addressField.typeText("127.0.0.1")
+        addressField.typeKey(":", modifierFlags: [])
+        addressField.typeText("8888")
+        try #require(addressField.value as? String == "127.0.0.1:8888")
+        privacyWindow.buttons["addProxyServer"].firstMatch.click()
+        try #require(privacyWindow.staticTexts["Lab Proxy"].waitForExistence(timeout: 4))
+        serversToggle.click()
+
+        let rulesToggle = privacyWindow.disclosureTriangles["Routing & kill-switch rules"].firstMatch
+        try #require(rulesToggle.waitForExistence(timeout: 4))
+        for _ in 0..<4 where !rulesToggle.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        rulesToggle.click()
+        let patternField = privacyWindow.textFields["proxyRulePatternInput"].firstMatch
+        try #require(patternField.waitForExistence(timeout: 4))
+        for _ in 0..<4 where !patternField.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        patternField.click()
+        patternField.typeText(".internal, 192.0.2.0")
+        patternField.typeKey("/", modifierFlags: [])
+        patternField.typeText("24")
+        let addRules = privacyWindow.buttons["addProxyRules"].firstMatch
+        for _ in 0..<4 where !addRules.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        addRules.click()
+        try #require(privacyWindow.staticTexts[".internal"].waitForExistence(timeout: 4))
+        #expect(privacyWindow.staticTexts["192.0.2.0/24"].exists)
+        rulesToggle.click()
+
+        let killToggle = privacyWindow.descendants(matching: .any)["manualKillSwitchToggle"].firstMatch
+        try #require(killToggle.waitForExistence(timeout: 4))
+        for _ in 0..<6 where !killToggle.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: 200)
+        }
+        killToggle.click()
+        try #require(privacyWindow.staticTexts["Kill Switch Armed · Zero Traffic Out"].waitForExistence(timeout: 4))
+        Attachment.record(privacyWindow.screenshot().image, named: "Proxy settings, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        killToggle.click()
+        try #require(privacyWindow.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 4))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func proxyKillSwitchRecovery(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-page-failure", "YES", "-uitest-proxyBlocked", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.staticTexts["Blocked by Proxy Kill Switch."].waitForExistence(timeout: 8))
+        #expect(app.staticTexts["The required proxy couldn’t be reached. Zero traffic left this Mac."].exists)
+        let openSettings = app.buttons["recoveryProxySettings"]
+        try #require(openSettings.waitForExistence(timeout: 4))
+        let picture = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(picture))
+        Attachment.record(picture.image, named: "Proxy kill switch recovery, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        openSettings.click()
+        try #require(app.windows["Privacy"].waitForExistence(timeout: 6))
+    }
 }

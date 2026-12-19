@@ -760,12 +760,22 @@ struct MainWindow: View {
                     model: browser, covered: covered, inTransit: moving || presenting || grid || peeking || cycling,
                     retry: tabs.retrySelected,
                     newTab: emptyTab,
+                    openProxySettings: {
+                        preferences?.pane = .privacy
+                        openSettings()
+                    },
                     openChild: { tabs.openChild($0, from: browser.navigation) },
                     deviceQuestion: prompt?.id, questionInset: sidebar.floating ? Theme.sidebar + Theme.inset : 0
                 ) {
                     pageControls(browser, asking: asking)
                 }
                 .id(ObjectIdentifier(browser))
+                .onAppear {
+                    browser.navigation.openProxySettings = {
+                        preferences?.pane = .privacy
+                        openSettings()
+                    }
+                }
                 .opacity(moving && !revealingPage ? 0 : 1)
                 .disabled(moving)
                 .accessibilityHidden(true, isEnabled: moving)
@@ -995,7 +1005,8 @@ struct MainWindow: View {
             .modifier(
                 CommandPresentation(
                     command: $command,
-                    source: WindowCommands(tabs: tabs, library: source?.store, space: source?.space),
+                    source: WindowCommands(
+                        tabs: tabs, library: source?.store, space: source?.space, proxy: sessions.proxy),
                     blocked: blocked, covered: covered, performCommand: performCommand)
             )
             .opacity(covered ? 0 : 1)
@@ -1043,7 +1054,7 @@ struct MainWindow: View {
             .modifier(
                 ExternalLinks(
                     tabs: tabs, blocked: blocked || presenting || moving,
-                    rules: original.linkRules, join: keepIncoming)
+                    rules: original.linkRules, proxyBridge: sessions.space.proxyBridge, join: keepIncoming)
             )
             .modifier(
                 LibraryPresentation(

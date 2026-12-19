@@ -43,6 +43,17 @@
         }
       }
     },
+    "%lld ms" : {
+      "comment" : "Proxy reachability probe latency in milliseconds.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ms"
+          }
+        }
+      }
+    },
     "%lld of %lld" : {
       "comment" : "Tab overview, navigation and private card labels.",
       "localizations" : {
@@ -144,6 +155,17 @@
         }
       }
     },
+    "Add an HTTP, HTTPS, or SOCKS5 proxy server to assign to spaces or rules." : {
+      "comment" : "Empty state in Proxy servers settings section.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agrega un servidor proxy HTTP, HTTPS o SOCKS5 para asignarlo a espacios o reglas."
+          }
+        }
+      }
+    },
     "Add bookmark" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -162,6 +184,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añadir regla"
+          }
+        }
+      }
+    },
+    "Add rules" : {
+      "comment" : "Button to add parsed proxy rules.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregar reglas"
+          }
+        }
+      }
+    },
+    "Add server" : {
+      "comment" : "Button to add a new proxy server.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregar servidor"
           }
         }
       }
@@ -188,6 +232,34 @@
         }
       }
     },
+    "Added %lld rule(s)." : {
+      "comment" : "Feedback after adding proxy rules.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se agregaron %lld regla(s)."
+          }
+        }
+      }
+    },
+    "Added %lld rule(s). Skipped: %@" : {
+      "comment" : "Feedback when some proxy rules were skipped.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Added %1$lld rule(s). Skipped: %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se agregaron %lld regla(s). Omitidas: %@"
+          }
+        }
+      }
+    },
     "All sites in this space since" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -195,6 +267,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todos los sitios de este espacio desde"
+          }
+        }
+      }
+    },
+    "All Spaces & Private" : {
+      "comment" : "Segmented control scope for global proxy rules.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los espacios y privadas"
           }
         }
       }
@@ -474,6 +557,28 @@
         }
       }
     },
+    "Authenticated" : {
+      "comment" : "Accessibility label for a proxy server with stored Keychain credentials.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autenticado"
+          }
+        }
+      }
+    },
+    "Authentication (Keychain)" : {
+      "comment" : "Disclosure group for optional proxy credentials stored in Keychain.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autenticación (Llavero)"
+          }
+        }
+      }
+    },
     "Autoplay is off for all sites." : {
       "localizations" : {
         "es" : {
@@ -551,6 +656,17 @@
         }
       }
     },
+    "Block all traffic" : {
+      "comment" : "Toggle for the manual proxy kill switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear todo el tráfico"
+          }
+        }
+      }
+    },
     "Block JavaScript" : {
       "comment" : "Disable page scripts on the next load in this space.",
       "localizations" : {
@@ -558,6 +674,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bloquear JavaScript"
+          }
+        }
+      }
+    },
+    "Block locally" : {
+      "comment" : "Rule action that blocks matching traffic locally.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear localmente"
+          }
+        }
+      }
+    },
+    "Block locally · Zero traffic out" : {
+      "comment" : "Summary for a local block rule.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear localmente · Cero tráfico saliente"
           }
         }
       }
@@ -595,6 +733,39 @@
         }
       }
     },
+    "Blocked by Proxy Kill Switch" : {
+      "comment" : "Short status title when proxy kill switch blocks traffic.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqueado por el interruptor de corte del proxy"
+          }
+        }
+      }
+    },
+    "Blocked by Proxy Kill Switch." : {
+      "comment" : "Recovery screen heading when a required proxy is unreachable.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqueado por el interruptor de corte del proxy."
+          }
+        }
+      }
+    },
+    "Blocked locally by rule %@." : {
+      "comment" : "Site panel explanation for an explicit block rule.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloqueado localmente por la regla %@."
+          }
+        }
+      }
+    },
     "Bookmark" : {
       "comment" : "Saved site in the results.",
       "localizations" : {
@@ -613,6 +784,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marcadores"
+          }
+        }
+      }
+    },
+    "Bypass localhost and single-label hosts" : {
+      "comment" : "Toggle to let local hosts bypass the space default proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Omitir localhost y hosts locales simples"
           }
         }
       }
@@ -1107,6 +1289,17 @@
         }
       }
     },
+    "corp.example, .internal, *-api.example.com, 192.0.2.0/24" : {
+      "comment" : "Placeholder showing supported proxy pattern formats.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "corp.example, .internal, *-api.example.com, 192.0.2.0/24"
+          }
+        }
+      }
+    },
     "Couldn’t archive tabs. They’re still open." : {
       "comment" : "Search and restore saved sleeping tabs.",
       "localizations" : {
@@ -1200,6 +1393,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudieron guardar o leer las reglas. Vuelve a abrir la ventana."
+          }
+        }
+      }
+    },
+    "Couldn’t save proxy settings. Previous verified rules remain active." : {
+      "comment" : "Error message when saving proxy configuration fails.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron guardar los ajustes del proxy. Las reglas verificadas anteriores siguen activas."
           }
         }
       }
@@ -1306,6 +1510,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo verificar o iniciar la extensión. Revisa la app en Aplicaciones."
+          }
+        }
+      }
+    },
+    "Credentials stored in Keychain" : {
+      "comment" : "Tooltip for authenticated proxy icon.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credenciales guardadas en el Llavero"
           }
         }
       }
@@ -1506,6 +1721,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Denegar o pulsar Esc cierra otras páginas con acceso de una sola vez. Las páginas afectadas también se cierran al restablecer o vencer el permiso. Guarda tus cambios primero."
+          }
+        }
+      }
+    },
+    "Direct (bypass proxy)" : {
+      "comment" : "Rule action to bypass the proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Directo (sin proxy)"
+          }
+        }
+      }
+    },
+    "Direct (no proxy)" : {
+      "comment" : "Per-site proxy choice for direct connection.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Directo (sin proxy)"
+          }
+        }
+      }
+    },
+    "Direct connection" : {
+      "comment" : "Status title when no proxy applies to a site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión directa"
           }
         }
       }
@@ -1717,6 +1965,17 @@
         }
       }
     },
+    "Enable %@" : {
+      "comment" : "Accessibility label for rule toggle switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar %@"
+          }
+        }
+      }
+    },
     "Encrypted connection" : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -1724,6 +1983,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conexión cifrada"
+          }
+        }
+      }
+    },
+    "Encrypted proxy settings couldn’t be verified. All remote traffic is blocked so nothing leaks directly." : {
+      "comment" : "Fail-closed lockout warning when encrypted proxy storage cannot be decrypted.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron verificar los ajustes cifrados del proxy. Todo el tráfico remoto está bloqueado para evitar fugas directas."
           }
         }
       }
@@ -1750,6 +2020,17 @@
         }
       }
     },
+    "Enter a valid host and port such as 127.0.0.1:9090 or proxy.example:8080." : {
+      "comment" : "Validation error for proxy server address input.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingresa un host y puerto válidos, como 127.0.0.1:9090 o proxy.example:8080."
+          }
+        }
+      }
+    },
     "Enter just the domain, without a path or port." : {
       "comment" : "Rules for web links sent to Plume by other apps.",
       "localizations" : {
@@ -1757,6 +2038,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escribe solo el dominio, sin ruta ni puerto."
+          }
+        }
+      }
+    },
+    "Every forced proxy rule fails closed with zero fallback to direct connections. If a proxy is unreachable, no traffic leaves this Mac." : {
+      "comment" : "Explanation of hard fail-closed proxy kill switch in Settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada regla de proxy forzado falla de forma cerrada sin respaldo directo. Si el proxy no responde, no sale tráfico de esta Mac."
+          }
+        }
+      }
+    },
+    "Every non-local connection across all spaces and private windows is blocked locally." : {
+      "comment" : "Explanation shown while the manual kill switch is armed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas las conexiones no locales en todos los espacios y ventanas privadas están bloqueadas localmente."
           }
         }
       }
@@ -1938,6 +2241,45 @@
         }
       }
     },
+    "Follow space rules" : {
+      "comment" : "Per-site proxy menu option to remove a site override.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguir reglas del espacio"
+          }
+        }
+      }
+    },
+    "Force via %@" : {
+      "comment" : "Menu option to force traffic through a named proxy server.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forzar por %@"
+          }
+        }
+      }
+    },
+    "Force via %@ (%@) · Fail-closed" : {
+      "comment" : "Summary for a forced proxy rule.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Force via %1$@ (%2$@) · Fail-closed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forzar por %@ (%@) · Corte estricto"
+          }
+        }
+      }
+    },
     "Forget access" : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -1988,6 +2330,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "General"
+          }
+        }
+      }
+    },
+    "Global rules apply to every space, private window, preview, and local HTML file." : {
+      "comment" : "Description of global proxy rule scope.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las reglas globales se aplican a todos los espacios, ventanas privadas, vistas previas y archivos HTML locales."
           }
         }
       }
@@ -2043,6 +2396,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Historial eliminado. Pueden quedar datos del sitio."
+          }
+        }
+      }
+    },
+    "Host:port (e.g. 127.0.0.1:9090)" : {
+      "comment" : "Placeholder for proxy host and port field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host:puerto (ej. 127.0.0.1:9090)"
           }
         }
       }
@@ -2220,6 +2584,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atajos de teclado"
+          }
+        }
+      }
+    },
+    "Kill Switch Armed · Zero Traffic Out" : {
+      "comment" : "Banner title when kill switch or lockout is active.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interruptor de corte armado · Cero tráfico saliente"
           }
         }
       }
@@ -2466,6 +2841,39 @@
         }
       }
     },
+    "Local intercept for non-forced traffic" : {
+      "comment" : "Label for optional local debugging proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intercepción local para tráfico no forzado"
+          }
+        }
+      }
+    },
+    "Local intercept proxy" : {
+      "comment" : "Accessibility label for local intercept proxy menu.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy de intercepción local"
+          }
+        }
+      }
+    },
+    "Local intercept via %@" : {
+      "comment" : "Tooltip when non-forced traffic uses local intercept proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intercepción local por %@"
+          }
+        }
+      }
+    },
     "Location" : {
       "comment" : "Saved site permission in the address area.",
       "localizations" : {
@@ -2604,6 +3012,7 @@
     },
     "Make Default…" : {
       "comment" : "Requests system consent for web links",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2631,6 +3040,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Administrar espacios"
+          }
+        }
+      }
+    },
+    "Manual kill switch is armed. Zero traffic leaves this Mac." : {
+      "comment" : "Site panel detail when manual kill switch is active.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El interruptor de corte manual está armado. No sale tráfico de esta Mac."
           }
         }
       }
@@ -2712,6 +3132,39 @@
         }
       }
     },
+    "Missing proxy server · Blocking all matching traffic" : {
+      "comment" : "Rule summary when its target proxy server was removed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el servidor proxy · Bloqueando tráfico coincidente"
+          }
+        }
+      }
+    },
+    "Missing proxy server for %@. Traffic fails closed." : {
+      "comment" : "Site panel detail when a rule references a deleted proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falta el servidor proxy para %@. El tráfico se bloquea de forma cerrada."
+          }
+        }
+      }
+    },
+    "Missing server (Blocked)" : {
+      "comment" : "Site override label when its proxy server was removed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor ausente (Bloqueado)"
+          }
+        }
+      }
+    },
     "Move down" : {
       "comment" : "Spaces manager and theme palette.",
       "localizations" : {
@@ -2741,6 +3194,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre"
+          }
+        }
+      }
+    },
+    "Name (e.g. Work Proxy)" : {
+      "comment" : "Placeholder for proxy server display name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre (ej. Proxy Trabajo)"
           }
         }
       }
@@ -2953,6 +3417,28 @@
         }
       }
     },
+    "No proxy rule matches this site." : {
+      "comment" : "Site panel detail for a direct site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna regla de proxy coincide con este sitio."
+          }
+        }
+      }
+    },
+    "No proxy server selected. All non-local traffic in this space is blocked until you choose one." : {
+      "comment" : "Warning when All Traffic mode has no proxy selected.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay ningún servidor proxy seleccionado. Todo el tráfico no local de este espacio está bloqueado hasta que elijas uno."
+          }
+        }
+      }
+    },
     "No remembered location access for this site." : {
       "comment" : "The site has no day or permanent permission.",
       "localizations" : {
@@ -2960,6 +3446,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este sitio no tiene permisos de ubicación guardados."
+          }
+        }
+      }
+    },
+    "No rules in this scope." : {
+      "comment" : "Empty state for proxy rules list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay reglas en este ámbito."
           }
         }
       }
@@ -2982,6 +3479,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se encontraron datos de este sitio."
+          }
+        }
+      }
+    },
+    "Non-forced traffic routed via %@ when available." : {
+      "comment" : "Site panel detail for local intercept proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El tráfico no forzado pasa por %@ cuando está disponible."
+          }
+        }
+      }
+    },
+    "None (Direct)" : {
+      "comment" : "Option disabling optional local intercept proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno (Directo)"
+          }
+        }
+      }
+    },
+    "None (Fail closed)" : {
+      "comment" : "Option indicating no default proxy in All Traffic mode.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguno (Bloqueo cerrado)"
           }
         }
       }
@@ -3198,6 +3728,17 @@
         }
       }
     },
+    "Optional debugging proxy (direct when closed). Forced rules never use it." : {
+      "comment" : "Footer explaining optional local intercept proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy de depuración opcional (directo al cerrarse). Las reglas forzadas nunca lo usan."
+          }
+        }
+      }
+    },
     "Page" : {
       "comment" : "Main menu for the active page",
       "localizations" : {
@@ -3273,6 +3814,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pueden reanudar descargas parciales al salir. Los archivos guardados se conservan."
+          }
+        }
+      }
+    },
+    "Password" : {
+      "comment" : "Placeholder for optional proxy password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseña"
           }
         }
       }
@@ -3624,6 +4176,143 @@
         }
       }
     },
+    "Protocol" : {
+      "comment" : "Label for proxy scheme picker.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protocolo"
+          }
+        }
+      }
+    },
+    "Proxied · Kill switch armed" : {
+      "comment" : "Status label when a site is routed through a forced proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Con proxy · Corte armado"
+          }
+        }
+      }
+    },
+    "Proxied via %@ (%@) · Fail-closed" : {
+      "comment" : "Tooltip for active proxied page badge.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Proxied via %1$@ (%2$@) · Fail-closed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por proxy %@ (%@) · Corte estricto"
+          }
+        }
+      }
+    },
+    "Proxy & Hard Kill Switch" : {
+      "comment" : "Section title in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy e interruptor de corte estricto"
+          }
+        }
+      }
+    },
+    "Proxy & Kill Switch" : {
+      "comment" : "Window menu item opening Proxy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy e interruptor de corte"
+          }
+        }
+      }
+    },
+    "Proxy override for %@" : {
+      "comment" : "Accessibility label for per-site proxy picker.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anulación de proxy para %@"
+          }
+        }
+      }
+    },
+    "Proxy protocol" : {
+      "comment" : "Accessibility label for proxy protocol picker.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Protocolo del proxy"
+          }
+        }
+      }
+    },
+    "Proxy rule patterns" : {
+
+    },
+    "Proxy rules failed verification. Traffic fails closed." : {
+      "comment" : "Site panel detail during storage lockout.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falló la verificación de reglas de proxy. El tráfico se bloquea."
+          }
+        }
+      }
+    },
+    "Proxy server address" : {
+
+    },
+    "Proxy server name" : {
+
+    },
+    "Proxy servers" : {
+      "comment" : "Heading for configured proxy servers list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidores proxy"
+          }
+        }
+      }
+    },
+    "Proxy settings" : {
+      "comment" : "Button on recovery screen opening Proxy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes de proxy"
+          }
+        }
+      }
+    },
+    "Proxy settings…" : {
+      "comment" : "Button in site popover opening Proxy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes de proxy…"
+          }
+        }
+      }
+    },
     "Quit Plume now. The extension may still be running." : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -3899,6 +4588,17 @@
         }
       }
     },
+    "Required proxy %@ is unreachable. Zero traffic left this Mac." : {
+      "comment" : "Site panel detail when required proxy failed reachability check.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El proxy requerido %@ no responde. No salió tráfico de esta Mac."
+          }
+        }
+      }
+    },
     "Requires a Plume build signed for iCloud." : {
       "localizations" : {
         "es" : {
@@ -3926,6 +4626,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restablece el permiso de ubicación de otro sitio para guardar más."
+          }
+        }
+      }
+    },
+    "Reset Proxy Settings" : {
+      "comment" : "Destructive confirmation button to clear corrupted proxy storage.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer ajustes de proxy"
+          }
+        }
+      }
+    },
+    "Reset Proxy Settings…" : {
+      "comment" : "Button starting lockout recovery confirmation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer ajustes de proxy…"
           }
         }
       }
@@ -4047,6 +4769,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rosa"
+          }
+        }
+      }
+    },
+    "Routing & kill-switch rules" : {
+      "comment" : "Heading for proxy routing rules section.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reglas de enrutamiento y corte"
+          }
+        }
+      }
+    },
+    "Rule action" : {
+      "comment" : "Accessibility label for new rule action picker.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acción de la regla"
+          }
+        }
+      }
+    },
+    "Rule scope" : {
+      "comment" : "Accessibility label for space vs global rules picker.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ámbito de reglas"
+          }
+        }
+      }
+    },
+    "Rules here apply to %@. Paste domains, URLs, .tokens, *-globs, subpaths, or CIDRs." : {
+      "comment" : "Description of space-scoped proxy rules input.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las reglas aquí aplican a %@. Pega dominios, URL, .tokens, *-comodines, subrutas o CIDR."
           }
         }
       }
@@ -4463,6 +5229,17 @@
         }
       }
     },
+    "Skipped invalid or self-blocking patterns: %@" : {
+      "comment" : "Feedback when all pasted proxy patterns were rejected.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patrones inválidos o autobloqueantes omitidos: %@"
+          }
+        }
+      }
+    },
     "Some completed files couldn’t be listed." : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -4474,16 +5251,6 @@
         }
       }
     },
-    "Some protections are off" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Algunas protecciones están desactivadas"
-          }
-        }
-      }
-    },
     "Some data may remain. Close other tabs and try again." : {
       "comment" : "Site privacy and data removal.",
       "localizations" : {
@@ -4491,6 +5258,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Podrían quedar datos. Cierra las demás pestañas e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Some protections are off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunas protecciones están desactivadas"
           }
         }
       }
@@ -4517,6 +5294,28 @@
         }
       }
     },
+    "Space default proxy" : {
+      "comment" : "Accessibility label for space default proxy picker.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy predeterminado del espacio"
+          }
+        }
+      }
+    },
+    "Space mode" : {
+      "comment" : "Label for space proxy routing mode.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo del espacio"
+          }
+        }
+      }
+    },
     "Space name" : {
       "comment" : "Spaces manager and theme palette.",
       "localizations" : {
@@ -4524,6 +5323,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nombre del espacio"
+          }
+        }
+      }
+    },
+    "Space proxy mode" : {
+      "comment" : "Accessibility label for space proxy mode menu.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modo de proxy del espacio"
+          }
+        }
+      }
+    },
+    "Space proxy server" : {
+      "comment" : "Label for space default proxy server.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor proxy del espacio"
           }
         }
       }
@@ -4837,6 +5658,17 @@
         }
       }
     },
+    "Test" : {
+      "comment" : "Button to test TCP reachability to a proxy server.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probar"
+          }
+        }
+      }
+    },
     "Test Screens" : {
       "comment" : "Offline Debug screen gallery.",
       "extractionState" : "stale",
@@ -4845,6 +5677,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pantallas de prueba"
+          }
+        }
+      }
+    },
+    "Testing proxy connection" : {
+      "comment" : "Accessibility label while testing proxy reachability.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probando conexión del proxy"
           }
         }
       }
@@ -4893,8 +5736,20 @@
         }
       }
     },
+    "The required proxy couldn’t be reached. Zero traffic left this Mac." : {
+      "comment" : "Recovery page explanation when proxy kill switch blocks loading.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo conectar al proxy requerido. No salió tráfico de esta Mac."
+          }
+        }
+      }
+    },
     "The unread count increased in your open tab." : {
       "comment" : "Opt-in Mac alerts from a verified ordinary tab.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5024,6 +5879,17 @@
         }
       }
     },
+    "This site" : {
+      "comment" : "Label for per-site proxy override menu.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio"
+          }
+        }
+      }
+    },
     "This site couldn’t be reached." : {
       "comment" : "Explanation on a browser recovery page.",
       "localizations" : {
@@ -5053,6 +5919,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Solo este sitio y esta sesión. El control global de privacidad sigue activo."
+          }
+        }
+      }
+    },
+    "Those rules are already configured." : {
+      "comment" : "Feedback when pasted rules already exist.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esas reglas ya están configuradas."
           }
         }
       }
@@ -5191,6 +6068,17 @@
         }
       }
     },
+    "Unreachable · Kill switch" : {
+      "comment" : "Probe status when proxy server is down.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inalcanzable · Corte activo"
+          }
+        }
+      }
+    },
     "Unsupported permission" : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -5298,6 +6186,17 @@
         }
       }
     },
+    "Username" : {
+      "comment" : "Placeholder for optional proxy username.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usuario"
+          }
+        }
+      }
+    },
     "Valid until %@" : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -5305,6 +6204,51 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Válido hasta %@"
+          }
+        }
+      }
+    },
+    "Via %@ · Global rule %@. Reload after changing." : {
+      "comment" : "Site panel detail for a global proxy rule match.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Via %1$@ · Global rule %2$@. Reload after changing."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %@ · Regla global %@. Recarga tras cambiar."
+          }
+        }
+      }
+    },
+    "Via %@ · Space all-traffic proxy." : {
+      "comment" : "Site panel detail for a space all-traffic proxy match.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %@ · Proxy de todo el tráfico del espacio."
+          }
+        }
+      }
+    },
+    "Via %@ · Space rule %@. Reload after changing." : {
+      "comment" : "Site panel detail for a space-scoped proxy rule match.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Via %1$@ · Space rule %2$@. Reload after changing."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %@ · Regla del espacio %@. Recarga tras cambiar."
           }
         }
       }

@@ -212,6 +212,7 @@ struct SidebarCommands: Commands {
         }
         CommandGroup(after: .windowArrangement) {
             Button("Extensions") { show(.extensions) }
+            Button("Proxy & Kill Switch") { show(.privacy) }
             if #available(macOS 27, *) {
                 Button("Location Access") { show(.privacy) }
             }

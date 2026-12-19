@@ -10,11 +10,16 @@ final class PrivateSession {
     /// Only completed, quarantined files survive this window.
     let downloads = DownloadsModel(privateWindow: true)
 
-    /// Creates a separate website data store for this window.
+    /// Creates a separate website data store for this window, enforcing global proxy rules and kill switch.
     ///
-    /// - Parameter offlineDocument: Synthetic page used only in a Debug build.
-    init(offlineDocument: String? = nil) {
+    /// - Parameters:
+    ///   - proxy: Shared proxy controller enforcing global rules and manual kill switch.
+    ///   - offlineDocument: Synthetic page used only in a Debug build.
+    init(proxy: ProxyController? = nil, offlineDocument: String? = nil) {
         let storage = WebKitStorage()
+        if let proxy {
+            storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
+        }
         let space = SpacesModel(storage: storage)
         tabs = TabsModel(store: nil, usesStartPage: true) { [scripts, downloads] restoration in
             let engine: any PageEngine

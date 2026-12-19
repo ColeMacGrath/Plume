@@ -20,13 +20,14 @@ import Observation
     ///
     /// - Parameters:
     ///   - file: A local HTML document supplied by the system.
+    ///   - proxy: Optional proxy bridge so embedded HTTPS assets obey global and space kill-switch rules.
     ///   - open: Routes a direct link from the selected file.
     /// - Returns: Whether the new tab became active.
-    func openFile(_ file: LocalHTML, open: @escaping (URL) -> Void) -> Bool {
+    func openFile(_ file: LocalHTML, proxy: WebKitProxyBridge? = nil, open: @escaping (URL) -> Void) -> Bool {
         guard ready, !isPrivate, session.tabs.count < 1000 else { return false }
         let tab = Tab(localFile: true)
         let id = tab.id
-        files[id] = LocalHTMLPage(file: file) { [weak self] url in
+        files[id] = LocalHTMLPage(file: file, proxy: proxy) { [weak self] url in
             if self?.session.selection == id { open(url) }
         }
         decoration(for: id).rename(file.url.lastPathComponent)

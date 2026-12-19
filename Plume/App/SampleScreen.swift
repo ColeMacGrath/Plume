@@ -13,6 +13,8 @@
         case terminated
         /// Location ended.
         case locationEnded
+        /// Blocked by proxy kill switch.
+        case proxyBlocked
         /// Certificate rejected.
         case certificate
         /// Back after a failure.
@@ -62,6 +64,7 @@
             case .unavailable: "Load failed"
             case .terminated: "Page stopped"
             case .locationEnded: "Location ended"
+            case .proxyBlocked: "Proxy kill switch"
             case .certificate: "Certificate rejected"
             case .previous: "Back after a failure"
             case .insecure: "Insecure connection"

@@ -77,6 +77,8 @@ Plume asks WebKit to limit cross-site fingerprinting by default. An unavailable 
 
 ### Connection and site details
 
+``SiteProxyControls`` inside the address lock popover shows the live proxy decision for the committed site (direct, local intercept, proxied with kill switch armed, or blocked) and lets an ordinary space apply a one-click per-site proxy override or open Proxy settings. See <doc:SettingsFlow> and <doc:Security>.
+
 In an ordinary space, expand HTTP exceptions on a secure page to remove a remembered host and port. Clearing the whole space also removes these exceptions. See <doc:Security>.
 
 Open the lock in the address bar or press Option-Command-J. The native popover stays attached to the address, including when the sidebar appears temporarily. A solid surface behind the site controls keeps the page’s colors out of the permission rows. Click outside or press Escape to dismiss. Plume checks the Mac’s current camera and microphone restrictions when the ordinary popover opens without asking for new access. The site is the committed HTTPS authority. Expand Encrypted connection to inspect the leaf certificate subject and expiration when macOS provides an evaluated chain. A certificate subject is supplied by the certificate and cannot rename the site. The control never initiates a new trust evaluation.

@@ -1,0 +1,224 @@
+import CryptoKit
+import Foundation
+import Network
+import WebKit
+
+/// Connects a space's ``ProxyController`` to WebKit's `WKWebsiteDataStore.proxyConfigurations`
+/// and pre-network `WKContentRuleList` subresource kill switch.
+///
+/// This bridge is the only proxy component that imports `WebKit`. Every forced proxy configuration
+/// is applied with `allowFailover = false` before any navigation is allowed to start.
+final class WebKitProxyBridge {
+    /// Result of preparing a `WKWebView` and its `WKWebsiteDataStore` for a navigation target.
+    enum NavigationPreparation: Equatable {
+        /// The navigation may proceed under the evaluated routing decision.
+        case allow(ProxyDecision)
+        /// The navigation must be cancelled locally so zero traffic leaves this Mac.
+        case block(ProxyDecision)
+    }
+
+    /// Shared proxy controller observed for live rule updates.
+    let controller: ProxyController
+    /// Owning ordinary space identifier, or `nil` for private, preview, sign-in, or local HTML sessions.
+    let spaceID: UUID?
+
+    private var promotedHosts: [UUID: Set<String>] = [:]
+    private var compiledRules: [String: WKContentRuleList] = [:]
+    private var activeRuleLists: [ObjectIdentifier: WKContentRuleList] = [:]
+    private var observerToken: UUID?
+    private var onUpdate: (() -> Void)?
+
+    /// Optional reachability verifier invoked before allowing a forced proxy navigation.
+    ///
+    /// Defaults to a live TCP check against the proxy server only (never contacts destination hosts).
+    /// Tests can override this to exercise both reachable and unreachable proxies offline.
+    var checkProxyReachability: (@Sendable (ProxyEndpoint) async -> Bool)?
+
+    /// Creates a WebKit proxy bridge bound to one space (or isolated session) and controller.
+    ///
+    /// - Parameters:
+    ///   - controller: Shared proxy rule controller.
+    ///   - spaceID: Owning ordinary space identifier, or `nil` for private/isolated sessions.
+    ///   - checkProxyReachability: Optional pre-flight reachability probe for forced proxy endpoints.
+    init(
+        controller: ProxyController,
+        spaceID: UUID?,
+        checkProxyReachability: (@Sendable (ProxyEndpoint) async -> Bool)? = nil
+    ) {
+        self.controller = controller
+        self.spaceID = spaceID
+        self.checkProxyReachability = checkProxyReachability
+    }
+
+    deinit {
+        if let token = observerToken {
+            let controller = self.controller
+            Task { @MainActor in controller.removeObserver(token) }
+        }
+    }
+
+    /// Current policy revision used to invalidate Instant Back caches when proxy rules change.
+    var revision: UInt64 { controller.revision }
+
+    /// Starts forwarding live policy changes to a storage owner (such as ``WebKitStorage``).
+    ///
+    /// - Parameter handler: Main-actor callback invoked whenever effective proxy rules change.
+    func observeUpdates(_ handler: @escaping () -> Void) {
+        onUpdate = handler
+        if let token = observerToken { controller.removeObserver(token) }
+        observerToken = controller.addObserver { [weak self] in
+            self?.promotedHosts.removeAll()
+            self?.onUpdate?()
+        }
+    }
+
+    /// Synchronously applies the current fail-closed `[Network.ProxyConfiguration]` to a `WKWebsiteDataStore`.
+    ///
+    /// - Parameter store: The WebKit data store to configure before creating views or starting loads.
+    func apply(to store: WKWebsiteDataStore) {
+        let configs = controller.networkConfigurations(for: spaceID, promotedHosts: promotedHosts)
+        store.proxyConfigurations = configs
+    }
+
+    /// Evaluates a navigation URL, promotes dynamic hosts into `proxyConfigurations`, installs any required
+    /// subresource kill-switch `WKContentRuleList`, and fails closed on any block or compilation error.
+    ///
+    /// - Parameters:
+    ///   - url: Candidate destination URL.
+    ///   - store: The view's `WKWebsiteDataStore`.
+    ///   - view: The requesting `WKWebView`.
+    /// - Returns: Whether navigation may proceed or must be cancelled locally.
+    func prepareNavigation(
+        to url: URL,
+        store: WKWebsiteDataStore,
+        view: WKWebView
+    ) async -> NavigationPreparation {
+        if !controller.ready {
+            await controller.load()
+        }
+        let decision = controller.decision(for: url, spaceID: spaceID)
+        if case .blocked = decision {
+            apply(to: store)
+            _ = await syncSubresourceRules(on: view)
+            return .block(decision)
+        }
+        if case .proxy(let endpoint, _) = decision {
+            let reachable: Bool
+            if let checkProxyReachability {
+                reachable = await checkProxyReachability(endpoint)
+            } else {
+                let probe = await ProxyController.checkTCPReachability(host: endpoint.host, port: endpoint.port)
+                if case .reachable = probe { reachable = true } else { reachable = false }
+            }
+            guard reachable else {
+                apply(to: store)
+                _ = await syncSubresourceRules(on: view)
+                return .block(.blocked(.proxyUnreachable(endpoint.displayAddress)))
+            }
+            if let rawHost = url.host() {
+                let host = ProxyEndpoint.cleanHost(rawHost)
+                if !host.isEmpty {
+                    promotedHosts[endpoint.id, default: []].insert(host)
+                }
+            }
+        }
+        apply(to: store)
+        let rulesInstalled = await syncSubresourceRules(on: view)
+        guard rulesInstalled else {
+            // Fail closed: if required subresource kill-switch rules could not compile, never allow the load.
+            return .block(.blocked(.storageUnavailable))
+        }
+        return .allow(decision)
+    }
+
+    /// Compiles and installs (or removes) the subresource kill-switch `WKContentRuleList` on a `WKWebView`.
+    ///
+    /// - Parameter view: Target `WKWebView`.
+    /// - Returns: True if the required rule state is in place, or `false` if compilation failed.
+    @discardableResult
+    func syncSubresourceRules(on view: WKWebView) async -> Bool {
+        let promoted = Set(promotedHosts.values.flatMap { $0 })
+        let key = ObjectIdentifier(view)
+        guard let json = controller.subresourceBlockListJSON(for: spaceID, promotedHosts: promoted) else {
+            if let existing = activeRuleLists.removeValue(forKey: key) {
+                view.configuration.userContentController.remove(existing)
+            }
+            return true
+        }
+        let digest = Self.digest(for: json)
+        let ruleList: WKContentRuleList
+        if let cached = compiledRules[digest] {
+            ruleList = cached
+        } else {
+            let identifier = "plume.proxy.sub.\(digest)"
+            guard
+                let compiled = try? await WKContentRuleListStore.default().compileContentRuleList(
+                    forIdentifier: identifier,
+                    encodedContentRuleList: json
+                )
+            else {
+                return false
+            }
+            if compiledRules.count >= 32 { compiledRules.removeAll() }
+            compiledRules[digest] = compiled
+            ruleList = compiled
+        }
+        if let previous = activeRuleLists[key], previous !== ruleList {
+            view.configuration.userContentController.remove(previous)
+        }
+        if activeRuleLists[key] !== ruleList {
+            view.configuration.userContentController.add(ruleList)
+            activeRuleLists[key] = ruleList
+        }
+        return true
+    }
+
+    /// Releases cached per-view rule list references when a view closes.
+    ///
+    /// - Parameter view: Closing `WKWebView`.
+    func detach(_ view: WKWebView) {
+        let key = ObjectIdentifier(view)
+        if let existing = activeRuleLists.removeValue(forKey: key) {
+            view.configuration.userContentController.remove(existing)
+        }
+    }
+
+    /// Classifies a navigation error when the target URL was governed by a fail-closed proxy decision.
+    ///
+    /// Preserves certificate errors and user cancellations while surfacing unreachable/refused proxy failures
+    /// as ``PageFailure/proxyBlocked``.
+    ///
+    /// - Parameters:
+    ///   - url: The failing request URL.
+    ///   - error: The error reported by WebKit.
+    /// - Returns: ``PageFailure/proxyBlocked`` if a required proxy blocked or failed the connection, else `nil`.
+    func classifyFailure(for url: URL?, error: any Error) -> PageFailure? {
+        if (error as? URLError)?.code == .cancelled { return nil }
+        if (error as? WKError)?.code == .webContentProcessTerminated { return nil }
+        if PageFailure.reason(error) == .certificate { return nil }
+        if controller.lockedOut || controller.configuration.manualKillSwitch {
+            return .proxyBlocked
+        }
+        guard let url else { return nil }
+        let decision = controller.decision(for: url, spaceID: spaceID)
+        guard decision.isFailClosed else { return nil }
+        let nsError = error as NSError
+        if nsError.domain == NSURLErrorDomain || nsError.domain == "kCFErrorDomainCFNetwork"
+            || nsError.domain == WKErrorDomain
+        {
+            return .proxyBlocked
+        }
+        return nil
+    }
+
+    private static func digest(for text: String) -> String {
+        let hex = Array("0123456789abcdef")
+        var out = ""
+        out.reserveCapacity(16)
+        for byte in SHA256.hash(data: Data(text.utf8)).prefix(8) {
+            out.append(hex[Int(byte >> 4)])
+            out.append(hex[Int(byte & 0x0F)])
+        }
+        return out
+    }
+}

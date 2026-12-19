@@ -72,6 +72,14 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// The page's store for tracking and scoped removal controls.
     weak var privacyStore: WebKitStorage?
+    /// Active proxy routing decision for the current document or failed request.
+    var proxyDecision: ProxyDecision = .direct
+    /// Shared proxy controller exposed to site controls for per-site overrides.
+    weak var proxyController: ProxyController?
+    /// Owning space identifier for per-site proxy overrides, absent in private windows.
+    var proxySpaceID: UUID?
+    /// Opens proxy settings from the recovery page or site lock popover.
+    @ObservationIgnored var openProxySettings: (() -> Void)?
     /// The last committed navigation's requested privacy level.
     var activeProtection = DocumentProtection()
     /// Whether this WebKit version could not verify fingerprint protection.
@@ -460,6 +468,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         progress = nil
         failed = false
         failure = nil
+        proxyDecision = .direct
         httpOffer = nil
         retryAddress = nil
     }

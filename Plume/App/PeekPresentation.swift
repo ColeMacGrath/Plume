@@ -63,7 +63,8 @@ struct PeekPresentation: ViewModifier {
                     source.peek = nil
                     return
                 }
-                model = Self.make(link, scripts: source.scripts)
+                model = Self.make(
+                    link, scripts: source.scripts, proxy: source.proxyController, spaceID: source.proxySpaceID)
             }
             #if DEBUG
                 .task(id: model?.id) {
@@ -83,17 +84,23 @@ struct PeekPresentation: ViewModifier {
     /// - Parameters:
     ///   - link: The checked destination and source point.
     ///   - scripts: The applicable script restrictions.
+    ///   - proxy: Optional shared proxy controller enforcing fail-closed rules.
+    ///   - spaceID: Owning space identifier.
     /// - Returns: A page whose state ends when the preview closes.
-    static func make(_ link: PreviewLink, scripts: ScriptPolicy?) -> PeekModel {
+    static func make(
+        _ link: PreviewLink, scripts: ScriptPolicy?, proxy: ProxyController? = nil, spaceID: UUID? = nil
+    ) -> PeekModel {
         #if DEBUG
             if CommandLine.arguments.contains("-preview-peek") || CommandLine.arguments.contains("-preview-mini") {
+                let storage = WebKitStorage()
+                if let proxy { storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: spaceID) }
                 let engine = WebKitPage(
-                    storage: WebKitStorage(), restoration: PageRestoration(address: link.address),
+                    storage: storage, restoration: PageRestoration(address: link.address),
                     simulated: UITestOptions.stars)
-                return PeekModel(link: link, scripts: scripts, engine: engine)
+                return PeekModel(link: link, scripts: scripts, proxy: proxy, spaceID: spaceID, engine: engine)
             }
         #endif
-        return PeekModel(link: link, scripts: scripts)
+        return PeekModel(link: link, scripts: scripts, proxy: proxy, spaceID: spaceID)
     }
 
     private func reset() {

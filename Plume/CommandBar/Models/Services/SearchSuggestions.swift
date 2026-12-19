@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Security
 
 /// Supplies completions for an approved search phrase without any local result data.
@@ -12,6 +13,26 @@ protocol SearchSuggestions: Sendable {
 
 /// An isolated transport that never follows the service to another URL.
 nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessionTaskDelegate {
+    private let proxyEngine: ProxyRuleEngine?
+    private let spaceID: UUID?
+    private let credentials: [UUID: ProxyCredential]
+
+    /// Creates a suggestions client bound to an optional proxy rule engine.
+    ///
+    /// - Parameters:
+    ///   - proxyEngine: Active proxy policy snapshot for the owning space.
+    ///   - spaceID: Owning ordinary space identifier.
+    ///   - credentials: Keychain credentials keyed by endpoint identifier.
+    init(
+        proxyEngine: ProxyRuleEngine? = nil,
+        spaceID: UUID? = nil,
+        credentials: [UUID: ProxyCredential] = [:]
+    ) {
+        self.proxyEngine = proxyEngine
+        self.spaceID = spaceID
+        self.credentials = credentials
+        super.init()
+    }
     /// Restricts suggestions to short multiword phrases, excluding address syntax and numeric identifiers.
     ///
     /// - Parameter phrase: The current field contents.
@@ -58,7 +79,55 @@ nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessi
 
     /// Creates a credential-free transport that cannot fall back below TLS 1.3.
     ///
-    /// - Returns: A fresh session policy. The peer and system negotiate the key exchange.
+    /// When a proxy policy applies to the suggestion endpoint, attaches fail-closed `proxyConfigurations`.
+    /// Returns `nil` when the kill switch blocks the request so no connection is attempted.
+    ///
+    /// - Parameters:
+    ///   - proxyEngine: Optional proxy policy governing this space.
+    ///   - spaceID: Owning space identifier.
+    ///   - credentials: Keychain proxy credentials.
+    ///   - url: Target suggestion URL.
+    /// - Returns: A fresh session policy, or `nil` when blocked locally.
+    static func configuration(
+        proxyEngine: ProxyRuleEngine? = nil,
+        spaceID: UUID? = nil,
+        credentials: [UUID: ProxyCredential] = [:],
+        url: URL? = nil
+    ) -> URLSessionConfiguration? {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.urlCredentialStorage = nil
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.timeoutIntervalForResource = 4
+        configuration.tlsMinimumSupportedProtocolVersion = .TLSv13
+        if let proxyEngine {
+            let checkURL = url ?? URL(string: "https://www.google.com/complete/search")
+            if let checkURL {
+                let decision = proxyEngine.decision(for: checkURL, spaceID: spaceID)
+                if case .blocked = decision { return nil }
+                var promoted: [UUID: Set<String>] = [:]
+                if case .proxy(let endpoint, _) = decision, let host = checkURL.host() {
+                    promoted[endpoint.id] = [ProxyEndpoint.cleanHost(host)]
+                }
+                let configs = ProxyNetworkConfig.configurations(
+                    engine: proxyEngine,
+                    spaceID: spaceID,
+                    promotedHosts: promoted,
+                    credentials: credentials
+                )
+                if !configs.isEmpty {
+                    configuration.proxyConfigurations = configs
+                }
+            }
+        }
+        return configuration
+    }
+
+    /// Creates a credential-free transport without proxy overrides.
+    ///
+    /// - Returns: A fresh session policy requiring TLS 1.3.
     static func configuration() -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
@@ -74,10 +143,13 @@ nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessi
     /// Reads a small response over a new session with no shared cookies or credentials.
     ///
     /// - Parameter phrase: A candidate phrase from the command field.
-    /// - Returns: Validated search terms, or no matches on cancellation or failure.
+    /// - Returns: Validated search terms, or no matches on cancellation, kill-switch block, or failure.
     @concurrent func suggestions(for phrase: String) async -> [String] {
-        guard !Task.isCancelled, let request = Self.request(phrase) else { return [] }
-        let configuration = Self.configuration()
+        guard !Task.isCancelled, let request = Self.request(phrase),
+            let configuration = Self.configuration(
+                proxyEngine: proxyEngine, spaceID: spaceID, credentials: credentials, url: request.url
+            )
+        else { return [] }
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         do {

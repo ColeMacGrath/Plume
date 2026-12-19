@@ -17,6 +17,8 @@ final class WindowSessions: NSObject {
     let siteNotifications = SiteNotificationsModel()
     /// The owner-selected destinations shared by ordinary windows.
     lazy var linkRules = LinkRulesModel(storage: store as? LocalStorage)
+    /// Shared proxy rules, per-space routing, and hard kill switch across all windows.
+    let proxy: ProxyController
     /// The tab storage namespace for this particular registry.
     private(set) lazy var windowStore: any TabStore = {
         if let secondary, let database = store as? LocalStorage {
@@ -95,9 +97,11 @@ final class WindowSessions: NSObject {
             self.key = key
             store = FakeTabStore()
             space = SpacesModel(storage: WebKitStorage())
+            proxy = ProxyController()
             self.scripts = scripts
             self.history = history
             super.init()
+            space.configureProxy(proxy, spaceID: space.identifier)
         }
     #endif
 
@@ -140,9 +144,26 @@ final class WindowSessions: NSObject {
     ///   - store: The database associated with these identities.
     ///   - initial: The website profile registered with this database.
     ///   - secondary: The namespace for additional spaces, absent in the initial registry.
-    init(key: String?, store: any TabStore, initial: SpacesModel? = nil, secondary: UUID? = nil) {
+    ///   - proxy: Shared proxy controller reused by secondary spaces.
+    init(
+        key: String?, store: any TabStore, initial: SpacesModel? = nil, secondary: UUID? = nil,
+        proxy: ProxyController? = nil
+    ) {
         self.secondary = secondary
         #if DEBUG
+            if let proxy {
+                self.proxy = proxy
+            } else if CommandLine.arguments.contains("-uitest-proxy") {
+                let server = ProxyEndpoint(name: "Corp Proxy", scheme: .http, host: "127.0.0.1", port: 9090)
+                var sample = ProxyConfigurationSet()
+                sample.endpoints = [server]
+                if let rule = ProxyRule(rawPattern: "corp.example", action: .proxy(server.id)) {
+                    sample.globalRules = [rule]
+                }
+                self.proxy = ProxyController(initial: sample)
+            } else {
+                self.proxy = ProxyController()
+            }
             space = SpacesModel(storage: WebKitStorage())
             if CommandLine.arguments.contains("-uitest-history-failure") {
                 let unavailable = LocalStorage(
@@ -175,6 +196,16 @@ final class WindowSessions: NSObject {
             }
         #else
             space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
+            if let proxy {
+                self.proxy = proxy
+            } else if let database = store as? LocalStorage {
+                self.proxy = ProxyController(
+                    store: LocalProxyStore(storage: database),
+                    credentials: KeychainProxyCredentials()
+                )
+            } else {
+                self.proxy = ProxyController()
+            }
             history = (store as? any LibraryStore).flatMap { LibraryModel(space: initial?.identifier, store: $0) }
             if let id = space.identifier, let metadata = store as? LocalStorage {
                 permissions = SitePanelModel(space: id, store: LocalLocationStore(space: id, storage: metadata))
@@ -195,11 +226,13 @@ final class WindowSessions: NSObject {
         self.key = key
         self.store = store
         super.init()
+        space.configureProxy(self.proxy, spaceID: secondary ?? space.identifier)
         #if !DEBUG
             if let owner = space.identifier, let storage = store as? LocalStorage {
                 space.configureApprovals(storage)
                 downloads.archive = DownloadArchive(storage: storage, space: owner)
             }
+            Task { [proxy = self.proxy] in await proxy.load() }
         #endif
         guard let key else { return }
         let registry = WindowRegistry(UserDefaults.standard.stringArray(forKey: key) ?? [])

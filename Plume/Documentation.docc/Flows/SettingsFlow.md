@@ -10,7 +10,7 @@ Press Command-Comma to return to the last pane. Release remembers only the pane 
 - **Spaces** manages names, colors, ordering and removal. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
-- **Privacy** lists HTTP exceptions for the named ordinary space. On macOS 27, Window → Location Access opens this pane for local lookup and removal. A site’s lock keeps per-page controls attached to the verified document. See <doc:SitePanelFlow>.
+- **Privacy** manages proxy servers, per-space routing modes, global and space kill-switch rules, and the manual panic kill switch via ``ProxyPreferences``, alongside HTTP exceptions, autoplay grants, and macOS 27 location lookup. Window → Proxy & Kill Switch and Window → Location Access open this pane. A site’s lock keeps per-page controls attached to the verified document. See <doc:SitePanelFlow>.
 - **Shortcuts** changes the keyboard commands listed below.
 
 ### Adding preferences

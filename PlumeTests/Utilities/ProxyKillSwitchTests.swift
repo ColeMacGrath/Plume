@@ -1,0 +1,339 @@
+import Foundation
+import Network
+import Synchronization
+import Testing
+import WebKit
+
+@testable import Plume
+
+/// End-to-end sandboxed kill-switch tests proving zero failover when a forced proxy is off, unreachable, or locked out.
+@Suite(.serialized)
+struct ProxyKillSwitchTests {
+    @Test
+    func `URLSession fails closed immediately when forced proxy on discard port is unreachable`() async throws {
+        // RFC 863 port 9 has no listener on macOS and immediately refuses TCP locally.
+        let deadEndpoint = ProxyEndpoint(name: "Offline Proxy", scheme: .http, host: "127.0.0.1", port: 9)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [deadEndpoint]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "killswitch-offline.invalid", action: .proxy(deadEndpoint.id)))
+        ]
+
+        let engine = ProxyRuleEngine(configuration: cfg)
+        let configs = ProxyNetworkConfig.configurations(engine: engine, spaceID: nil)
+        #expect(configs.count == 1)
+        #expect(configs[0].allowFailover == false)
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.timeoutIntervalForRequest = 3
+        sessionConfig.proxyConfigurations = configs
+        let session = URLSession(configuration: sessionConfig)
+        defer { session.invalidateAndCancel() }
+
+        let target = try #require(URL(string: "https://app.killswitch-offline.invalid/secret"))
+        do {
+            _ = try await session.data(from: target)
+            Issue.record("Request unexpectedly succeeded while required proxy was down.")
+        } catch {
+            let nsError = error as NSError
+            #expect(nsError.domain == NSURLErrorDomain)
+        }
+    }
+
+    @Test @MainActor
+    func `WebKit page blocks before network start when required proxy is unreachable`() async throws {
+        let deadEndpoint = ProxyEndpoint(name: "Offline Proxy", scheme: .http, host: "127.0.0.1", port: 9)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [deadEndpoint]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "offline-proxy.invalid", action: .proxy(deadEndpoint.id)))
+        ]
+
+        let controller = ProxyController(initial: cfg)
+        let storage = WebKitStorage()
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: nil)
+
+        let targetURL = try #require(URL(string: "https://offline-proxy.invalid/dashboard"))
+        let address = try #require(WebAddress(targetURL))
+        let page = WebKitPage(
+            storage: storage,
+            restoration: PageRestoration(address: address),
+            starter: StarterRules()
+        )
+        defer { page.close() }
+
+        let succeeded = await withCheckedContinuation { continuation in
+            let resumed = Atomic<Bool>(false)
+            _ = page.open { ok in
+                if resumed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged {
+                    continuation.resume(returning: ok)
+                }
+            }
+        }
+
+        #expect(succeeded == false)
+        #expect(page.status.failure == .proxyBlocked)
+        #expect(page.status.proxyDecision == .blocked(.proxyUnreachable("127.0.0.1:9")))
+        #expect(page.status.httpOffer == nil)
+    }
+
+    @Test @MainActor
+    func `WebKit transport layer still fails closed with proxyBlocked if proxy drops mid-flight`() async throws {
+        let deadEndpoint = ProxyEndpoint(name: "Midflight Drop", scheme: .http, host: "127.0.0.1", port: 9)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [deadEndpoint]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "midflight-drop.invalid", action: .proxy(deadEndpoint.id)))
+        ]
+
+        let controller = ProxyController(initial: cfg)
+        let storage = WebKitStorage()
+        // Simulate pre-flight passing just before the proxy dies so WKWebsiteDataStore.proxyConfigurations
+        // (`allowFailover = false`) must enforce the kill switch at the transport layer.
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: nil) { _ in true }
+
+        let targetURL = try #require(URL(string: "https://midflight-drop.invalid/dashboard"))
+        let address = try #require(WebAddress(targetURL))
+        let page = WebKitPage(
+            storage: storage,
+            restoration: PageRestoration(address: address),
+            starter: StarterRules()
+        )
+        defer { page.close() }
+
+        let succeeded = await withCheckedContinuation { continuation in
+            let resumed = Atomic<Bool>(false)
+            _ = page.open { ok in
+                if resumed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged {
+                    continuation.resume(returning: ok)
+                }
+            }
+        }
+
+        #expect(succeeded == false)
+        #expect(page.status.failure == .proxyBlocked)
+        #expect(page.status.httpOffer == nil)
+    }
+
+    @Test @MainActor
+    func `Manual kill switch cancels WebKit navigation immediately with proxyBlocked`() async throws {
+        var cfg = ProxyConfigurationSet()
+        cfg.manualKillSwitch = true
+        let controller = ProxyController(initial: cfg)
+        let storage = WebKitStorage()
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: nil)
+
+        let panicURL = try #require(URL(string: "https://blocked-by-panic.invalid/"))
+        let address = try #require(WebAddress(panicURL))
+        let page = WebKitPage(
+            storage: storage,
+            restoration: PageRestoration(address: address),
+            starter: StarterRules()
+        )
+        defer { page.close() }
+
+        let succeeded = await withCheckedContinuation { continuation in
+            let resumed = Atomic<Bool>(false)
+            _ = page.open { ok in
+                if resumed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged {
+                    continuation.resume(returning: ok)
+                }
+            }
+        }
+
+        #expect(succeeded == false)
+        #expect(page.status.failure == .proxyBlocked)
+        #expect(page.status.proxyDecision == .blocked(.manualKillSwitch))
+    }
+
+    @Test @MainActor
+    func `Corrupted or tampered proxy storage engages automatic fail-closed lockout`() async throws {
+        let failingStore = FakeFailingProxyStore()
+        let controller = ProxyController(store: failingStore)
+        await controller.load()
+
+        #expect(controller.ready == true)
+        #expect(controller.lockedOut == true)
+        #expect(controller.decision(forAuthority: "example.com", spaceID: nil) == .blocked(.storageUnavailable))
+
+        let configs = controller.networkConfigurations(for: nil)
+        #expect(configs.count == 1)
+        #expect(configs[0].allowFailover == false)
+        #expect(configs[0].matchDomains.isEmpty)
+        #expect(ProxyNetworkConfig.excludedDomains(of: configs[0]).isEmpty)
+
+        // Explicit owner reset recovers cleanly from lockout.
+        let reset = await controller.resetAfterLockout()
+        #expect(reset == true)
+        #expect(controller.lockedOut == false)
+        #expect(controller.decision(forAuthority: "example.com", spaceID: nil) == .direct)
+    }
+
+    @Test
+    func `Encrypted ProxyStore protects policy with AES-256-GCM and rejects tampering or cross-purpose replay`()
+        async throws
+    {
+        let storage = LocalStorage(temporary: true, keys: FakeStorageKeys())
+        let server = ProxyEndpoint(name: "Secret Corp Gateway", scheme: .socks5, host: "198.51.100.77", port: 1080)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [server]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "secret-internal.example", action: .proxy(server.id))),
+            try #require(ProxyRule(rawPattern: ".internal", action: .proxy(server.id))),
+        ]
+
+        let savedKey = "proxy.policy.v1"
+        let previous = UserDefaults.standard.object(forKey: savedKey)
+        defer {
+            if let previous {
+                UserDefaults.standard.set(previous, forKey: savedKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: savedKey)
+            }
+        }
+
+        try await storage.saveProxyConfiguration(cfg)
+        let rawCiphertext = try #require(UserDefaults.standard.data(forKey: savedKey))
+        // Plaintext domain, proxy name, and IP must NEVER appear in the stored preference bytes.
+        let rawText = String(decoding: rawCiphertext, as: UTF8.self)
+        #expect(!rawText.contains("secret-internal.example"))
+        #expect(!rawText.contains("Secret Corp Gateway"))
+        #expect(!rawText.contains("198.51.100.77"))
+
+        // Authenticated round-trip succeeds.
+        let loaded = try await storage.proxyConfiguration()
+        #expect(loaded == cfg)
+
+        // Tampering a single byte must fail decryption (fail closed).
+        var tampered = rawCiphertext
+        tampered[tampered.count - 1] ^= 0xFF
+        UserDefaults.standard.set(tampered, forKey: savedKey)
+        await #expect(throws: (any Error).self) {
+            _ = try await storage.proxyConfiguration()
+        }
+
+        // Cross-purpose replay (sealing valid JSON under another purpose such as external.routes.v1) must fail.
+        let plaintext = try JSONEncoder().encode(cfg)
+        let wrongPurpose = try await storage.cipher().seal(plaintext, for: "external.routes.v1")
+        UserDefaults.standard.set(wrongPurpose, forKey: savedKey)
+        await #expect(throws: (any Error).self) {
+            _ = try await storage.proxyConfiguration()
+        }
+    }
+
+    @Test
+    func `GoogleSuggestions obeys proxy kill switch and attaches fail-closed proxy configurations`() throws {
+        let server = ProxyEndpoint(name: "Corp Proxy", host: "198.51.100.10", port: 9090)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [server]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "google.com", action: .proxy(server.id)))
+        ]
+        let engine = ProxyRuleEngine(configuration: cfg)
+        let sessionConfig = try #require(GoogleSuggestions.configuration(proxyEngine: engine, spaceID: nil))
+        #expect(sessionConfig.proxyConfigurations.count == 1)
+        #expect(sessionConfig.proxyConfigurations[0].allowFailover == false)
+
+        // Lockout or manual kill switch must prevent creating any session configuration.
+        let lockedConfig = GoogleSuggestions.configuration(
+            proxyEngine: ProxyRuleEngine(configuration: cfg, lockedOut: true), spaceID: nil
+        )
+        #expect(lockedConfig == nil)
+
+        var panicCfg = cfg
+        panicCfg.manualKillSwitch = true
+        let panicConfig = GoogleSuggestions.configuration(
+            proxyEngine: ProxyRuleEngine(configuration: panicCfg), spaceID: nil
+        )
+        #expect(panicConfig == nil)
+    }
+
+    @Test @MainActor
+    func `Dynamic host promotion promotes token-matched hosts into store proxyConfigurations before navigation`()
+        async throws
+    {
+        let server = ProxyEndpoint(name: "Corp Proxy", host: "198.51.100.10", port: 9090)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [server]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: ".internal", action: .proxy(server.id)))
+        ]
+        let controller = ProxyController(initial: cfg)
+        let bridge = WebKitProxyBridge(controller: controller, spaceID: nil) { _ in true }
+        let store = WKWebsiteDataStore.nonPersistent()
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = store
+        let webView = WKWebView(frame: .zero, configuration: config)
+
+        let url = try #require(URL(string: "https://api.internal.example/v1"))
+        let prep = await bridge.prepareNavigation(to: url, store: store, view: webView)
+
+        #expect(prep == .allow(.proxy(server, source: .globalRule(".internal"))))
+        #expect(store.proxyConfigurations.count == 1)
+        #expect(store.proxyConfigurations[0].allowFailover == false)
+        #expect(store.proxyConfigurations[0].matchDomains.contains("api.internal.example"))
+    }
+
+    @Test @MainActor
+    func `Space rules isolate between spaces while global rules protect private windows`() async throws {
+        let spaceWork = UUID()
+        let spacePersonal = UUID()
+        let corpProxy = ProxyEndpoint(name: "Corp", host: "198.51.100.10", port: 9090)
+        let personalProxy = ProxyEndpoint(name: "Home", host: "198.51.100.20", port: 8080)
+        var cfg = ProxyConfigurationSet()
+        cfg.endpoints = [corpProxy, personalProxy]
+        cfg.globalRules = [
+            try #require(ProxyRule(rawPattern: "global-secret.example", action: .proxy(corpProxy.id)))
+        ]
+        cfg.spaces[spaceWork] = SpaceProxyConfig(
+            mode: .allTraffic, defaultEndpointID: corpProxy.id, rules: [], bypassLocalhost: true
+        )
+        cfg.spaces[spacePersonal] = SpaceProxyConfig(
+            mode: .rules,
+            defaultEndpointID: personalProxy.id,
+            rules: [try #require(ProxyRule(rawPattern: "home-only.example", action: .proxy(personalProxy.id)))],
+            bypassLocalhost: true
+        )
+
+        let controller = ProxyController(initial: cfg)
+        // Space Work proxies everything through Corp.
+        #expect(
+            controller.decision(forAuthority: "news.example", spaceID: spaceWork)
+                == .proxy(corpProxy, source: .spaceAllTraffic))
+        // Space Personal goes direct for news.example and proxies home-only.example through Home.
+        #expect(controller.decision(forAuthority: "news.example", spaceID: spacePersonal) == .direct)
+        #expect(
+            controller.decision(forAuthority: "home-only.example", spaceID: spacePersonal)
+                == .proxy(personalProxy, source: .spaceRule("home-only.example"))
+        )
+        // Private window (spaceID == nil) enforces global rules and never inherits Personal's space rules.
+        #expect(
+            controller.decision(forAuthority: "global-secret.example", spaceID: nil)
+                == .proxy(corpProxy, source: .globalRule("global-secret.example"))
+        )
+        #expect(controller.decision(forAuthority: "home-only.example", spaceID: nil) == .direct)
+
+        // One-click per-site override in Personal space takes immediate effect and clears cleanly.
+        let saved = await controller.setSiteOverride(
+            authority: "override.example:8443", action: .proxy(corpProxy.id), in: spacePersonal
+        )
+        #expect(saved == true)
+        #expect(
+            controller.decision(forAuthority: "override.example:8443", spaceID: spacePersonal)
+                == .proxy(corpProxy, source: .spaceRule("override.example"))
+        )
+        let cleared = await controller.setSiteOverride(
+            authority: "override.example:8443", action: nil, in: spacePersonal)
+        #expect(cleared == true)
+        #expect(controller.decision(forAuthority: "override.example:8443", spaceID: spacePersonal) == .direct)
+    }
+}
+
+/// Test double whose read always throws to verify automatic fail-closed lockout.
+private nonisolated struct FakeFailingProxyStore: ProxyStore {
+    func load() async throws -> ProxyConfigurationSet? {
+        throw LocalStorage.Failure.invalid
+    }
+
+    func save(_ configuration: ProxyConfigurationSet) async throws {}
+}

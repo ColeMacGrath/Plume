@@ -46,6 +46,7 @@ struct LocalHTML: Identifiable {
 @Observable final class LocalHTMLPage: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let file: LocalHTML
     private let open: (URL) -> Void
+    private let proxy: WebKitProxyBridge?
     private var accessingFile = false
     private var accessingFolder = false
     private var closed = false
@@ -66,9 +67,11 @@ struct LocalHTML: Identifiable {
     ///
     /// - Parameters:
     ///   - file: The document provided by macOS.
+    ///   - proxy: Optional proxy bridge ensuring embedded HTTPS assets obey global/space kill-switch rules.
     ///   - open: Routes a user-activated HTTPS link from this tab.
-    init(file: LocalHTML, open: @escaping (URL) -> Void) {
+    init(file: LocalHTML, proxy: WebKitProxyBridge? = nil, open: @escaping (URL) -> Void) {
         self.file = file
+        self.proxy = proxy
         self.open = open
     }
 
@@ -110,10 +113,19 @@ struct LocalHTML: Identifiable {
                 return
             }
             let configuration = WKWebViewConfiguration()
-            configuration.websiteDataStore = .nonPersistent()
+            let store = WKWebsiteDataStore.nonPersistent()
+            proxy?.apply(to: store)
+            configuration.websiteDataStore = store
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.mediaTypesRequiringUserActionForPlayback = .all
             let view = WKWebView(frame: .zero, configuration: configuration)
+            if let proxy {
+                let installed = await proxy.syncSubresourceRules(on: view)
+                guard installed, !Task.isCancelled, !closed else {
+                    failed = true
+                    return
+                }
+            }
             view.navigationDelegate = self
             view.uiDelegate = self
             content = view
@@ -133,6 +145,7 @@ struct LocalHTML: Identifiable {
 
     private func releaseView() {
         if let view = content as? WKWebView {
+            proxy?.detach(view)
             view.navigationDelegate = nil
             view.uiDelegate = nil
             view.stopLoading()

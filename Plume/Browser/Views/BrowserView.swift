@@ -14,6 +14,9 @@ struct BrowserView<Panel: View>: View {
     /// Opens a fresh tab after an unrecoverable error.
     var newTab: (() -> Void)? = nil
 
+    /// Opens Proxy & Kill Switch settings when a proxy block occurs.
+    var openProxySettings: (() -> Void)? = nil
+
     /// A window action for a confirmed child destination.
     var openChild: ((WebAddress) -> Void)? = nil
 
@@ -105,11 +108,14 @@ struct BrowserView<Panel: View>: View {
                 } else if model.phase == .failed {
                     RecoveryPage(
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
+                        openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
                         connection: model.navigation.connectionFailure)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
-                        back: { model.returnToPage() }, previous: model.navigation.location,
+                        back: { model.returnToPage() },
+                        openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
+                        previous: model.navigation.location,
                         connection: model.navigation.connectionFailure)
                 } else if model.phase == .loading {
                     LoadingPage(status: model.navigation)

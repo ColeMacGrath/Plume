@@ -52,6 +52,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var pendingAutoplay: String?
     private var firstFrameRevision: UUID?
     private var pendingProtection = DocumentProtection()
+    private var proxyRevision: UInt64 = 0
+    private var pendingProxyDecision: ProxyDecision = .direct
+    private var failingURL: URL?
     private var missingScriptRules = false
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
@@ -102,7 +105,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         start: @escaping (WKWebView, String) -> WKNavigation? = { $0.loadHTMLString($1, baseURL: nil) }
     ) {
         isolatedVisit = restoration?.httpVisit
-        self.storage = restoration?.httpVisit == nil ? storage : WebKitStorage()
+        if restoration?.httpVisit != nil {
+            let isolated = WebKitStorage()
+            isolated.proxy = storage?.proxy
+            self.storage = isolated
+        } else {
+            self.storage = storage
+        }
         self.restoration = restoration
         self.starter = starter
         #if DEBUG
@@ -157,6 +166,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             configuration.defaultWebpagePreferences.globalPrivacyControlEnabled = true
         }
         status.privacyStore = storage
+        status.proxyController = storage?.proxy?.controller
+        status.proxySpaceID = storage?.proxy?.spaceID
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.applicationNameForUserAgent =
@@ -510,6 +521,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         observations.removeAll()
         showExit(false, on: page)
         pendingAddress = nil
+        failingURL = nil
+        pendingProxyDecision = .direct
+        proxyRevision = 0
         upgrade = nil
         secureAttempt = nil
         permittedRequest = nil
@@ -519,6 +533,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         permitsLocalResponse = false
         clickedResource = nil
         provisional = false
+        if let page { storage?.proxy?.detach(page) }
         if let page, status.extensionWindow != nil { storage?.extensions?.windows.closed(page) }
         status.extensionFocus = nil
         status.reset()
@@ -623,6 +638,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             guard !provisional, await mayLeave(webView, address: current, document: document),
                 webView === page, report != nil, !provisional, documentID == document
             else { return false }
+        }
+        if let proxy = storage?.proxy, proxy.revision != proxyRevision {
+            status.failed = true
+            return false
         }
         if let target = WebAddress(item.url), let policy = storage?.protection,
             !policy.canResume(DeviceRequest.authority(target))
@@ -803,6 +822,35 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard NavigationPolicy.allows(action.request.url, mainFrame: main, allowsLocal: local) else {
             if main == true { status.failed = true }
             return .cancel
+        }
+        if let proxy = storage?.proxy, simulated == nil, let url = action.request.url,
+            let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
+        {
+            let sourceDocument = documentID
+            let prep = await proxy.prepareNavigation(
+                to: url, store: webView.configuration.websiteDataStore, view: webView)
+            guard webView === page, report != nil, documentID == sourceDocument else { return .cancel }
+            switch prep {
+            case .block(let decision):
+                if main == true {
+                    status.proxyDecision = decision
+                    let retry = TransferPolicy.address(action.request)
+                    if !hasDisplayedPage {
+                        fail(webView, reason: .proxyBlocked)
+                    } else {
+                        status.failed = true
+                        status.failure = .proxyBlocked
+                        status.retryAddress = retry
+                    }
+                }
+                return .cancel
+            case .allow(let decision):
+                if main == true {
+                    pendingProxyDecision = decision
+                    failingURL = url
+                    proxyRevision = proxy.revision
+                }
+            }
         }
         if main == true {
             if !installedRules, action.request.url?.scheme?.lowercased() == "https" {
@@ -996,6 +1044,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.simulatedScripts = simulated != nil && CommandLine.arguments.contains("-uitest-scripts")
         #endif
         status.location = .committed(webView.url, trusted: false, encrypted: false)
+        if let proxy = storage?.proxy, let url = webView.url,
+            let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http"
+        {
+            status.proxyDecision = proxy.controller.decision(for: url, spaceID: proxy.spaceID)
+        } else {
+            status.proxyDecision = pendingProxyDecision
+        }
+        failingURL = nil
         pageColors?.select(webView.url.flatMap(WebAddress.init))
         status.zoom = storage?.zoom.percent(for: zoomSite) ?? 100
         let scale = CGFloat(status.zoom) / 100
@@ -1137,7 +1193,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     private func navigationFailed(_ view: WKWebView, error: any Error, beforeCommit: Bool) {
-        let offer = beforeCommit && active != nil && active === secureAttempt ? upgrade : nil
+        let failedTarget = failingURL ?? pendingAddress?.url ?? view.url
+        let proxyReason = storage?.proxy?.classifyFailure(for: failedTarget, error: error)
+        let offer =
+            proxyReason == nil && beforeCommit && active != nil && active === secureAttempt ? upgrade : nil
         upgrade = nil
         secureAttempt = nil
         defer {
@@ -1153,7 +1212,27 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         provisional = false
         if beforeCommit, case .web(let old, _) = status.location { pageColors?.select(old) }
         status.progress = nil
-        defer { pendingAddress = nil }
+        defer {
+            pendingAddress = nil
+            failingURL = nil
+        }
+        if let proxyReason {
+            if let proxy = storage?.proxy, let failedTarget {
+                status.proxyDecision = proxy.controller.decision(for: failedTarget, spaceID: proxy.spaceID)
+            }
+            if !beforeCommit || !hasDisplayedPage {
+                fail(view, reason: proxyReason)
+                return
+            }
+            status.video.end()
+            status.dismissPanels()
+            status.devices?.cancel(status)
+            status.revoke()
+            status.failed = true
+            status.failure = proxyReason
+            status.retryAddress = pendingAddress
+            return
+        }
         guard let reason = PageFailure.reason(error) else {
             guard !hasDisplayedPage else { return }
             // A replacement load can cancel the first request before its own start callback arrives.
@@ -1397,11 +1476,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             endLocationAccess(reason: reason, notify: report)
             return
         }
+        let savedProxy = status.proxyDecision
         status.exitWebsite?()
         showExit(false, on: view)
         awaitingInitialRequest = false
         active = nil
         status.reset()
+        if reason == .proxyBlocked { status.proxyDecision = savedProxy }
         status.failure = reason
         let notify = report
         report = nil
