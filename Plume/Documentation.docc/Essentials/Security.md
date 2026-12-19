@@ -38,9 +38,7 @@ Only <doc:CommandBarFlow> requests suggestions. The request contains a fixed out
 ### Hardening the app
 
 From Apple's `audit-xcode-security-settings` skill. It is written for C and C++ too. Plume is pure Swift, which already prevents most
-memory bugs, so only these apply. `tools/step check` reads the entitlements from the **built Plume Debug**, not just from the project file, and `ProtectionTests`
-reads each entitlement and the signed pointers from the running app. From the app's signature on disk it reads the Hardened Runtime and the complete list
-of entitlements, and refuses any that isn't expected. The guard also verifies the Hardened Runtime and the signed entitlements of both Apple silicon slices of Plume Release and Lab Release.
+memory bugs, so only these apply. `AgentTools/plume check` inspects staged protection settings. Run `ProtectionTests` to inspect the signed Debug app, including sandbox restrictions, Hardened Runtime, expected entitlements and signed pointers. Sensitive paths add this suite automatically. For signing or distribution changes verify both signed Apple silicon slices separately. Never infer Release entitlements from Debug results.
 <doc:xcode-security-settings> records every decision and what the protections cost.
 
 For daily use, verify the signed executable on both Apple silicon slices. A development build can carry `com.apple.security.get-task-allow` even in Release. Follow [Apple’s distribution guidance](https://developer.apple.com/documentation/security/resolving-common-notarization-issues) and exclude this entitlement from the final signature. For a local daily build only, pass `CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO` to `xcodebuild` and compare the other entitlements with the expected set. Keep development builds separate for debugging and Instruments.

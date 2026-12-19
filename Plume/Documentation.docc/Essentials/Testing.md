@@ -11,27 +11,27 @@ A feature is finished when its tests would notice it breaking. Plume has two kin
 | Folder | `PlumeTests/<Flow>/` | `PlumeUITests/<Flow>UITests.swift` |
 | Test | Models, data, services, rules, and WebKit behavior | What a person does: click, type, use the keyboard, see the result |
 | Uses | `@testable import Plume`, the flow's fakes | `XCUIAutomation`, the running app |
-| Run with | `tools/step check`, as often as you like | `tools/step check-ui`, once the step is ready |
+| Run with | `AgentTools/plume check --unit SuiteName` | Add `--ui SuiteName` to the same command |
 
 Apple now supports UI tests in Swift Testing: `@MainActor` suites with `@Test`, `#expect` and `XCUIApplication`. Don't write new `XCTestCase`
 classes. The one exception is performance tests that need `measure`, such as `XCTApplicationLaunchMetric`: those stay in XCTest.
 Read Apple's `modernize-tests` skill before writing the first test of a session.
 
-### What the guard requires
+### Minimum coverage
 
 - A flow with code in `Models` has tests in `PlumeTests/<Flow>/`. Code in `Utilities` has tests in `PlumeTests/Utilities/`.
 - A flow with a main view has `PlumeUITests/<Flow>UITests.swift`, and that file runs `performAccessibilityAudit`.
-- Verify every result against the current step, source tree and selected suites. An empty run or a missing selected UI suite fails.
+- Verify every result against the staged source tree, current toolchain and selected suites. An empty run or a missing selected UI suite fails.
 
-### Test schedule
+### Select by risk
 
-Run all unit tests every step, including tests for relevant security changes. Run affected UI suites with keyboard and accessibility coverage. Count from the start of each phase in plan order, including inserted steps. Every fourth step and phase close require the full UI suite.
+Follow <doc:Maintenance> for new work. Reproduce the failure and choose the smallest offline test that would catch it. Run the owning suites, including affected security cases. For visible behavior include keyboard operation, both appearances and an accessibility audit. Warn the owner before UI automation takes the pointer and keyboard.
 
-The guard can select complete suites for mapped local view changes. It includes the app suite and related flows. Shared UI, security boundaries, build or test infrastructure, missing mappings and uncertain impact require all UI tests. An interrupted or failed run requires a complete pass, even after edits. Deferred automation also needs a full pass. A blocked run cannot erase a failure or grant visual approval.
+Expand to callers, other spaces, negative cases and regression tests when touching shared code, build settings, storage, permissions or navigation. Shared and sensitive paths require at least two relevant unit suites and include `ProtectionTests`. Use complete targets for broad impact when needed. Never omit a failing test on a retry. Explain the selected scope, any unavailable automation and any unresolved failure.
 
-Keep signing settings, privacy checks, folder checks and lint on every step. Build both Release apps and check their signed protections for security changes, uncertain scope and phase close. Build DocC with warnings as errors when documentation or documented declarations change and at phase close. The guard treats source changes as potential declaration changes. Follow any stricter step requirements. Record what actually ran. Reopen references for each step and after a summary. Search Xcode documentation every step.
+`AgentTools/plume check` uses a fresh copy of staged files and an isolated Debug bundle. Test arguments accept suites or exact method identifiers. A quoted asterisk selects a target. Empty, failed, skipped and unmatched selections fail. The same command runs privacy and layout checks, lints staged Swift files and builds strict DocC for catalog or runtime changes. Tool changes run the offline Python checks. See `AgentTools/README.md` for examples.
 
-The guard can't tell a good test from an empty one. The reviewer does.
+Review actual signed entitlements whenever signing, build or security boundaries change. Debug evidence does not establish Release behavior. Arrange separate authorized checks for Release-only changes. Never archive or export as a side effect of testing.
 
 ### Unit tests
 
@@ -114,8 +114,7 @@ Open Settings with Command-comma. Verify that the six toolbar choices share a wi
 
 ### Deep checks
 
-`tools/step check-deep` runs the unit tests twice more, with the Thread Sanitizer and the Address Sanitizer. It is slower, so it's required at the last step
-of each phase, and wise after any work on concurrency.
+For memory safety and concurrency changes, run the affected offline suites separately with `-enableAddressSanitizer YES` and `-enableThreadSanitizer YES` as appropriate. Inspect failures and leaks. Record results alongside the regular tests.
 
 ### Keep real browsing out of tests
 

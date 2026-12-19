@@ -90,9 +90,7 @@ func open(_ address: URL) throws(AddressError) -> Navigation?
 4. New flow, shared system or decision: add or extend its article and link it from its group.
 5. Build the documentation with no warnings. A warning usually means a link to something that was renamed or removed.
 
-`tools/step check` does the last one for you. It builds the documentation with warnings as errors, and lists every declaration in the app that isn't
-`private` and has no comment. It skips what the compiler adds by itself, a view's `body`, and members that fulfill a protocol requirement. It can't tell
-whether a comment is true or useful: the review judges that.
+`AgentTools/plume check` builds the documentation with warnings as errors for runtime or catalog changes. Review every non-private declaration against the rules above. The compiler cannot judge whether a comment explains the right thing.
 
 ### Privacy
 

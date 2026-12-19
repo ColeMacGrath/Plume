@@ -4,8 +4,9 @@ What Plume looks like, with the exact values from the approved designs.
 
 ## Overview
 
-The pictures in `Design/` are approved. They were made as web pages at 1440 by 900 points, with a 1320 by 816 window, so treat the values as
-the starting point and real glass as the goal. Sites, names and wallpaper in them are made up. Design/measurements has every other value.
+Use the running app and its theme values as the reference. The original designs used a 1320 by 816 point window on a 1440 by 900 point display. Their scene numbers below identify what to reproduce with offline fixtures. No private mockups are required.
+
+For a visible change, capture the same scene before and after in light and dark. Compare the alignment of text baselines, spacing, hierarchy, contrast over busy backgrounds, focus ring, hover and pressed states. Check a narrow window and longer Spanish labels. Preserve the native materials and continuity of movement. With reduced motion or transparency, check the end state, legibility and keyboard path. Keep the captures in the private task folder described in <doc:Maintenance>.
 
 | Picture | Shows |
 |---|---|

@@ -1,151 +1,50 @@
-# Plume: rules for every agent
+# Plume maintenance instructions
 
-Plume is a personal macOS browser: the system's WebKit engine inside a fully native app. macOS 26 or newer.
-One person owns it and uses it. Write to them in short, plain words.
+Plume is an existing personal macOS browser for Apple silicon, macOS 26 and later. Keep it small, fast, private and unmistakably native. Explain changes in plain language. Work on the requested fix or feature. No numbered plan, private folder, particular assistant or prior chat is required.
 
-`PLAN.md`, `START-HERE.md`, `Steps/`, `Design/`, `tools/` and `.claude/` exist only on the owner's Mac. If they're missing, this is a plain copy from GitHub:
-say so, follow these rules and the documentation, and don't recreate them.
+## Start here
 
-## The four rules, on every step
+1. Read this file, [the shared workflow](AgentTools/README.md) and the relevant articles below. Run `AgentTools/plume status`, `git diff` and `git diff --cached`. Preserve other work, including untracked files. Read the last task's private notes when resuming it. A question alone needs no setup, build or edits.
+2. In a trusted clone, inspect the scripts and enable the repository's local commit checks once with `AgentTools/plume install`. Never replace other hooks without permission. Use the same terminal commands in any agent. Never skip checks with Git flags or fabricate evidence.
+3. Name the owning flow, reproduction or acceptance criteria, risks and affected tests. Run `AgentTools/plume start short-task-name` for new work. Use the private task folder it prints for notes and captures. Resume an existing task instead of overwriting its evidence.
+4. Check current sources before editing. For any possible runtime change, record `AgentTools/plume profile before` with a representative offline workload. Add a failing regression test for a bug when feasible. Keep changes focused and avoid unrelated rewrites.
 
-1. **Best practices and top performance.** Measure, don't assume. See `Plume/Documentation.docc/Essentials/Performance.md`.
-2. **Best look.** Match `Design/`, then check a real screenshot beside it. See `Plume/Documentation.docc/Essentials/Look.md`.
-3. **Security in every part.** Every website is hostile until shown otherwise. See `Plume/Documentation.docc/Essentials/Security.md`.
-   **Use post-quantum protection wherever possible for every encryption path.** Check current Apple CryptoKit guidance and deployment availability before changing storage, backups, networking, key exchange or sync.
-   Use authenticated AES-256-GCM with random keys for local data. For public-key encryption Plume controls, use supported post-quantum or hybrid key establishment with authenticated recipients. Never silently downgrade or design a custom scheme.
-   Record who controls each key exchange, any unsupported path, the reason, tests and migration plan. A feature that requires post-quantum security must fail closed if it cannot provide it. Never claim a negotiated algorithm without evidence.
-4. **Current Apple docs, every time.** Training data is older than the SDK. Use all three:
-   - the online page as Markdown: `tools/apple-doc webkit/wkwebview`
-   - Xcode's MCP server: `XcodeOpenWorkspace` first, then `DocumentationSearch`
-   - Xcode's own skills: `tools/xcode-skills`, then read the `SKILL.md` and the references for what you touch
+## Four requirements for every change
 
-No step is too small for them. A rule that doesn't seem to apply gets a sentence in the step card saying why.
+- **Lightweight by measurement.** Choose a budget from `Performance.md`. Profile both revisions with Instruments using the same Mac, SDK, workload, duration and template. Examine the trace, count and compare the relevant work, and report units and run count. Check main-thread time, memory, wakeups, frames and binary growth as relevant. Investigate regressions and repeat noisy runs. Fix a missed budget or obtain the owner's decision. No recurring timer, extra web process or new dependency for convenience. For docs, tests or tools alone, time the checks and explain why the app is unaffected.
+- **Native craft.** Follow `Look.md`, `MacApp.md` and current Apple HIG. Compare real before and after screenshots against the running app and design tokens. Check both appearances, small windows, long localized text, keyboard, VoiceOver, contrast, Reduce Motion and Reduce Transparency. Cover loading, empty, offline, error and denied states. Run an accessibility audit. Explain any untested state. Show substantial visual choices to the owner. Preserve unrelated approved UI.
+- **Security.** Treat pages, files, extensions, sync records and external links as untrusted. Define the trust boundary and test denied, malformed, stale and cross-space cases. Preserve sandbox, hardening, isolation and consent. Never log page data, credentials or browsing activity. No telemetry. Use only offline fixtures for testing. Never use the owner's browsing profile or enterprise team. Keep local signing in ignored `Local.xcconfig`. No account changes, uploads or new permissions without explicit authorization.
+- **Current Apple APIs.** Try Xcode MCP first, opening the project with `XcodeOpenWorkspace` before `DocumentationSearch`. Also read current Apple Markdown with `AgentTools/plume apple <topic>`, inspect the installed SDK and use `AgentTools/plume skills` to read relevant Xcode skills and references. If MCP is unavailable, record why and use the terminal sources. Recheck on a new session or SDK. Prefer the newest stable API compatible with macOS 26. Guard newer APIs with availability checks and a tested fallback. Avoid deprecated or soft-deprecated calls. The SDK and compiler decide availability. Correct outdated guidance when you find it.
 
-**What wins when sources disagree:** the compiler and the SDK, then Apple's current docs and skills, then `Plume/Documentation.docc`, then this file,
-then your memory. Fix the one that lost, in the same step.
+**Apple Markdown shortcut.** Append `.md` to the Apple documentation page path, for example [SwiftUI in Markdown](https://developer.apple.com/documentation/swiftui.md). Use it to supplement Xcode search and find details the index misses. Follow relevant links and read the full page. Use `AgentTools/plume apple swiftui --links` to find topics, then open the relevant pages without `--links`. Follow the [worked example](AgentTools/AppleDocs.md) for nested articles, overloads, design guidance and SDK availability.
 
-## Read before you touch
+For encryption, read the inventory in `Security.md` and current CryptoKit guidance. Use authenticated AES-256-GCM with random keys for local data. Prefer supported post-quantum or hybrid key establishment with authenticated recipients where Plume controls public-key encryption. Never invent a scheme or silently downgrade. Record key ownership, unsupported paths, migration and tests. Fail closed where post-quantum protection is required. Never claim a negotiated algorithm without evidence.
 
-All in `Plume/Documentation.docc/Essentials/`:
+## Where to read and write
 
-| You touch | Read |
+The catalog is [Plume/Documentation.docc](Plume/Documentation.docc/Plume.md). Read the matching `Flows/<Flow>Flow.md` and these `Essentials/` articles.
+
+| Scope | Articles |
 |---|---|
-| Anything, the first time in a session | `Choices.md`, `Architecture.md`, `FolderStructure.md`, `Code.md` |
-| Anything a person sees or uses | `Look.md`, `MacApp.md` |
-| Anything that comes from a website, a file or another app | `Security.md` |
-| Anything that runs often, animates, loads or saves | `Performance.md` |
-| Any code or any article | `Documenting.md` |
-| Tests | `Testing.md` |
-| A commit, a fixture, a screenshot, the README | `Repository.md` |
+| First change in a session | Choices, Architecture, FolderStructure, Code, Maintenance |
+| User interaction | Look, MacApp |
+| Data or external input | Security, xcode-security-settings |
+| Runtime behavior | Performance |
+| Code and documentation | Documenting, Testing |
+| Fixtures, screenshots and commits | Repository |
 
-## How every step goes
+- Keep feature code in `Plume/<Flow>/Models/` and `Views/`. Use `Models/Data`, `Models/Services`, `Models/Fakes` and `Views/Sub Views` as documented. One view per file. Flows communicate through `App`. Share through `General Views` or `Utilities` only after a second flow needs it. Ask before adding a flow, changing the layout or bringing in packages.
+- Swift 6 with warnings as errors. Respect actor isolation. Use `nonisolated` only for work genuinely safe outside the main actor. SwiftUI first, never UIKit. Keep AppKit bridges small and documented for native behavior, accessibility or measured performance. Revisit with each major SDK.
+- Only `Plume/Utilities/Engine/` uses WebKit. Keep browser controls native. Put private switches only in `PrivateWebKit.swift` with capability checks and safe fallbacks. Review every `// plume-allow: <reason>` exception.
+- Put every preference in the central native Settings window (⌘,). Reuse its model and point shortcuts to the same setting. Bind per-site actions to the verified page. Keep provider dashboards isolated.
+- Use Swift Testing in `PlumeTests/<Flow>/` and `PlumeUITests/<Flow>UITests.swift`. Add XCUIAutomation for UI. Reserve XCTest for performance metrics requiring `measure`. Never weaken or skip tests to get a pass.
+- Document non-private declarations with `///` per `Documenting.md`. Include parameters, results, failure modes and side effects as appropriate. Update all affected DocC articles, links and string catalogs. Add a plain changelog entry for user-visible changes.
 
-1. Read `PLAN.md` and pick the first open step. Run `tools/step start <number>`.
-2. Open every skill and Apple doc the step names, search Xcode's docs, and open whatever else the work needs.
-   Read to the end: `tools/apple-doc` prints long pages in parts.
-3. Fill in `Steps/<number>.md`: what each rule means for this step, and what the sources say today.
-   Code stays locked until this is done.
-4. Build it with its unit tests, and UI tests if it has interface. Keep the step small.
-5. Run `tools/step check` for every step. Fix everything it reports. Record scope and results in the card.
-   All unit tests run each time, including relevant security tests. Build both Release apps and verify signatures
-   for security changes and phase close. Build DocC when documentation or documented declarations change and at phase close.
-   The guard treats source edits conservatively and honors stricter step requirements.
-6. Tell the owner that UI tests will use the pointer for a moment, then run `tools/step check-ui`. Look at the running app. Save screenshots as `Steps/<number>-<name>.png`, next to the matching picture in `Design/`.
-   Run all affected UI suites, including keyboard and accessibility checks. Run the full suite every fourth step
-   within a phase and at phase close. Shared UI, security boundaries, build or test infrastructure, uncertain scope,
-   missing mappings, pending automation or unresolved failures also require a full run.
-   For `[You look]` steps, show the owner and wait. Only after their yes, run `tools/step look-ok`.
-7. Fill in `Results` in the step card with real numbers and what you saw.
-8. Run `plume-reviewer` only when closing a phase, after the deep checks. Ask only for a review of the whole phase.
-   Include the prior commits, current changes and every step card in that phase. Never suggest a verdict.
-   Fix findings, then check and review again. A reopened phase needs a fresh review when it closes.
-   Keep every step's checks, visual approvals and local commit separate.
-9. Run `tools/step finish`. Read the whole staged change as a stranger on the internet would, then commit that step locally. Never push.
-10. Tell the owner what changed, what you measured, and which sources you opened.
+## Finish one change
 
-Open sources again for each step and after a summary, session change, phase change or SDK change.
-Use a fresh Xcode workspace opening and documentation search for every step. No cross-step source cache is active.
+1. Review and stage only intended paths. No automatic staging, resetting, cleaning, or bundling unrelated work. The tools build a private copy of the Git index. Run `AgentTools/plume profile after` with the baseline options for runtime changes. A test duration alone is insufficient.
+2. Warn before UI automation uses the keyboard and pointer. Run `AgentTools/plume check` with relevant `--unit` and `--ui` selections. Widen coverage for shared code, security, uncertain impact and prior failures. Follow `Testing.md`. Any capable agent may review the exact diff. No calendar-based full runs or mandatory second agent.
+3. Read `git diff --cached` as a public change, including binary provenance. Complete the private `review.json` with actual evidence, limitations and decisions. Run `AgentTools/plume finish` and `AgentTools/plume verify`. Recheck after changes. Git hooks are a backstop, never a substitute for judgment.
+4. Make a separate local commit per completed change unless the owner asks otherwise. Never push. Compiling, running and testing are allowed. Never archive, package, export an app, notarize or distribute unless explicitly requested. Report the result, evidence and remaining risks.
 
-## When something is in the way
-
-- A source won't open, a tool needs approval, or a decision is the owner's: stop and ask.
-  Start that line with `NOT FINISHED:` so it can't be missed. Never skip it quietly, never work around the guard.
-- The guard, these rules, `PLAN.md` and `tools/` change only with the owner's yes.
-- If the guard is wrong, show the owner its exact message and propose the fix. Don't find a way around it.
-- If Apple's docs contradict this folder, Apple's docs win. Say so and propose the correction.
-
-## Where code goes
-
-The owner chose this order. Read `Plume/Documentation.docc/Essentials/FolderStructure.md` before creating any file. The guard refuses files in the wrong place.
-
-```
-Plume/<Flow>/Models/             <Flow>Model.swift, Data/, Services/, Fakes/
-Plume/<Flow>/Views/              <Flow>View.swift
-Plume/<Flow>/Views/Sub Views/    one view per file
-Plume/General Views/             views two or more flows use
-Plume/Utilities/                 code two or more flows use, and Engine/
-Plume/App/                       start-up, windows, and what joins the flows
-```
-
-- Name the flow before you write. Each step in `PLAN.md` has a **Where** line.
-- Code stays in its flow until a second flow really needs it. Then it moves to a shared folder in the same step.
-- Flows never call each other. They go through `App`.
-- Put every new browser preference in the single native Settings window (Command-comma). Use a related pane, match Plume’s design and keep shortcuts pointed at the same setting. Route controls through `App` and reuse the owning model. Never create a separate preferences window. Keep site actions bound to the verified page and provider dashboards in their isolated tabs. See `Plume/Documentation.docc/Flows/SettingsFlow.md`.
-- A new flow, or another order, needs the owner's yes.
-
-## Tests
-
-Read `Plume/Documentation.docc/Essentials/Testing.md` before writing tests. Each step in `PLAN.md` has a **Tests** line.
-
-- **Unit tests** in `PlumeTests/<Flow>/`: models, services, and every attack in the step's Security line.
-- **UI tests** in `PlumeUITests/<Flow>UITests.swift`: what a person does, with the keyboard too, plus Apple's accessibility audit.
-- Both use Swift Testing (`@Test`, `#expect`). UI tests add `XCUIAutomation`. XCTest only for `measure`.
-- Tests use fakes and saved pages. Never a live website, a real account or the owner's browsing data.
-- Never delete, skip or weaken a test to make a check pass. If a test is wrong, say why in the step card.
-
-## Documentation: part of every change, never optional
-
-Code and documentation change together, in the same step. Work whose comments or articles still describe the old behavior isn't finished.
-Read `Plume/Documentation.docc/Essentials/Documenting.md` before writing code. It holds what Apple and Swift ask for, with examples.
-
-**In the code**
-- `///` on every type, property, method, initializer, enum case and protocol requirement that isn't `private`. `Documenting.md` lists the few exceptions.
-- The first line is a summary: one plain sentence fragment, ending with a period, ideally 150 characters or fewer. A method says what it does and returns,
-  an initializer what it creates, everything else what it is.
-- Then, where they exist: a discussion (why, limits, side effects, cost), `- Parameters:`, `- Returns:` (and when it is `nil`), `- Throws:`.
-- Other Plume symbols are named with double backticks, so DocC links them. `//` is only for notes about the implementation.
-
-**In `Plume/Documentation.docc`**
-- Before finishing, search the catalog for every symbol and behavior you changed, and update every article that mentions it. Remove what is no longer true.
-- Every flow has `Flows/<Flow>Flow.md`. A new flow, shared system or decision gets an article or a section, linked from a group in `Plume.md`.
-- An article has a title, a summary of one sentence, `## Overview`, then `###` headers.
-- The documentation builds without warnings.
-
-## Finished means
-
-- [ ] It does what the step says, and every state is designed: empty, loading, long, offline, error, denied.
-- [ ] `tools/step check` and `tools/step check-ui` are green. The last step of a phase also needs `tools/step check-deep`.
-- [ ] Looked at in light and dark, with the keyboard, VoiceOver, Reduce Motion and Reduce Transparency.
-- [ ] Performance was measured, and the number is in the step card.
-- [ ] Each attack in the step's Security line has a test.
-- [ ] Every Apple API was checked today: it exists, isn't deprecated, and works on macOS 26 or has a fallback.
-- [ ] Every declaration that isn't `private` is documented, every affected article is updated, and the documentation builds without warnings.
-- [ ] Text catalog and changelog match the code.
-- [ ] Nothing private is in the change. This repository is public.
-- [ ] At phase close, the reviewer passed the entire phase on this exact code.
-
-If one of these can't be met, say which and why. Compiling is the start, not the end.
-
-## Code rules
-
-The full list is in `Code.md`. The ones broken most often:
-
-- Swift 6, warnings are errors, no outside packages without the owner's yes. Never scatter `nonisolated` or similar annotations just to make code compile: fix the real isolation design, and use `nonisolated` only where a type or method genuinely belongs off the main actor.
-- **SwiftUI first.** Build controls and screens in SwiftUI. Use AppKit only for required Mac behavior, better accessibility or a measured performance advantage. Keep bridges small, document the reason and revisit them with each major SDK. Never use UIKit.
-- `Plume/Utilities/Engine/` is the only place that touches WebKit. Never build browser controls in a web view. Keep the native integrations listed under “SwiftUI first” in `Plume/Documentation.docc/Essentials/Architecture.md`.
-- `Plume/Utilities/Engine/PrivateWebKit.swift` is the only place with private switches. Each one checks that it exists and has a safe fallback.
-- Never use a deprecated or soft-deprecated API when a replacement exists for macOS 26.
-  Newer APIs go behind `if #available`, with a sensible result on macOS 26.
-- No telemetry, no analytics, no network calls the owner didn't cause. Never log addresses, titles or page content.
-- An exception to a check needs `// plume-allow: <reason>` on that line or the one above. The reviewer judges the reason.
-- Document it as you write it. See "Documentation" above.
+Ask before changing these rules, enforcement or security policy. When a required check is blocked, preserve the work, explain the exact blocker with `NOT FINISHED:` and continue independent checks. Never mark unverified work complete.

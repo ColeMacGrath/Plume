@@ -17,7 +17,7 @@ What the owner decided, what is only suggested, and what is still open.
 - Apple silicon only, macOS 26 or newer. Personal use, not the App Store.
 - Apple's Enhanced Security hardening is on.
 - Code is sorted by flow, the way the owner organizes their own apps: `Models`, `Views/Sub Views`, `General Views`, `Utilities`. See <doc:FolderStructure>.
-- Unit tests and UI tests are part of every step. See <doc:Testing>.
+- Use the shared workflow in <doc:Maintenance>. Run focused tests and widen coverage for shared behavior, security or uncertainty. See <doc:Testing>.
 - Documentation, in the code and in this catalog, is part of every change and never optional. See <doc:Documenting>.
 - The repository is public. Nothing private goes in it. See <doc:Repository>.
 - Commits carry the name ColeMacGrath. The license is MIT.

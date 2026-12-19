@@ -14,7 +14,7 @@ Plume is one app, built as independent flows on a small shared base. <doc:Folder
 | `Utilities` | Shared code without interface. Never knows a flow | Apple frameworks |
 | `Utilities/Engine` | Everything that touches WebKit, behind protocols | WebKit |
 
-`tools/step check` refuses WebKit outside `Plume/Utilities/Engine`.
+`AgentTools/plume check` checks staged app code for WebKit outside `Plume/Utilities/Engine`. See <doc:Maintenance>.
 
 ### The shape of a flow
 

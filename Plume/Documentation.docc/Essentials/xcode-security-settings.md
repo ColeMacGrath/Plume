@@ -5,7 +5,7 @@ Every security setting that was considered for Plume, what was decided, and why.
 ## Overview
 
 This is the decision record that Apple's `audit-xcode-security-settings` skill asks for. <doc:Security> explains the threats. Entries are added or
-moved, never deleted. `tools/step check` checks Plume Debug and both signed Apple silicon variants of Plume Release and Lab. `ProtectionTests` reads
+moved, never deleted. Use <doc:Maintenance> for the shared checks. Inspect the signed variants of Plume Release and Lab separately when their protections change. `ProtectionTests` reads
 each entitlement and the signed pointers from the running app, and the complete list and the Hardened Runtime from its signature on disk.
 
 ### Why a pure Swift app turns on Enhanced Security

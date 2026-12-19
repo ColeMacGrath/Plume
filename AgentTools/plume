@@ -1,0 +1,228 @@
+#!/usr/bin/python3 -I
+"""Run the same maintenance workflow from any shell or coding assistant."""
+import argparse
+import os
+from pathlib import Path
+from datetime import date
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checks import check
+from instruments import FIXTURES, TEMPLATES, profile
+from policy import scope
+from project import changed, fingerprint, git, identity, output, private_dir, read, require, save, session
+
+HOOKS = "AgentTools/hooks"
+FIELDS = ("change", "apple", "security", "performance", "design", "tests", "diff")
+
+
+def start(name):
+    require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name), "Use a new short lowercase task name.")
+    root = private_dir()
+    path = root / name
+    require(not path.exists(), "Task exists. Check status or use another name.")
+    path.mkdir()
+    save(path / "base.json", git("rev-parse", "HEAD"))
+    save(path / "review.json", dict.fromkeys(FIELDS, ""))
+    save(root / "active.json", name)
+    print("Task folder:", path)
+    print("Record the change and current sources in review.json. Profile before editing runtime code.")
+
+
+def status():
+    print(output("xcodebuild", "-version"), "· macOS SDK", output("xcrun", "--sdk", "macosx", "--show-sdk-version"))
+    print("Git gate:", "active" if installed() else "inactive — review AgentTools/hooks then run install")
+    subprocess.run(["git", "status", "--short"], check=True)
+    root = private_dir()
+    if (root / "active.json").exists():
+        name = read(root / "active.json")
+        print("Last task:", name)
+        if isinstance(name, str) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
+            path = root / name
+            if read(path / "base.json") == git("rev-parse", "HEAD"):
+                print("Local evidence:", path)
+                print("Recorded:", ", ".join(sorted(p.stem for p in path.glob("*.json"))))
+            else:
+                print("HEAD moved. Start a new task.")
+    if changed():
+        print("Staged scope:", scope(changed()))
+
+
+def installed():
+    value = subprocess.run(["git", "config", "--get", "core.hooksPath"], capture_output=True, text=True)
+    return value.stdout.strip() == HOOKS and all(os.access(Path(HOOKS) / h, os.X_OK)
+                                                 for h in ("pre-commit", "commit-msg"))
+
+
+def install():
+    if installed():
+        return
+    previous = subprocess.run(["git", "config", "--get", "core.hooksPath"], capture_output=True)
+    require(previous.returncode == 1, "Existing core.hooksPath. Review with the owner before switching.")
+    default = Path(git("rev-parse", "--git-path", "hooks"))
+    require(not any(p.is_file() and not p.name.endswith(".sample") and os.access(p, os.X_OK)
+                    for p in default.glob("*")), "Existing Git hooks. Ask before replacing them.")
+    require(all(os.access(Path(HOOKS) / h, os.X_OK) for h in ("pre-commit", "commit-msg")),
+            "Check the executable modes in AgentTools/hooks.")
+    git("config", "--local", "core.hooksPath", HOOKS)
+    require(installed(), "Check the local Git hooks configuration.")
+    print("Maintenance hooks active for this repository.")
+
+
+def source_tag():
+    return [date.today().isoformat(), output("xcodebuild", "-version"),
+            output("xcrun", "--sdk", "macosx", "--show-sdk-version")]
+
+
+def record_source(kind, name):
+    root = private_dir()
+    if (root / "active.json").exists():
+        folder = root / read(root / "active.json")
+        if (folder / "base.json").exists() and read(folder / "base.json") == git("rev-parse", "HEAD"):
+            save(folder / (kind + ".json"), dict(tag=source_tag(), item=name))
+
+
+def apple_url(topic):
+    """Normalize Apple web, DocC and root-relative links without contacting other hosts."""
+    base = "https://developer.apple.com/"
+    topic = topic.removeprefix("<").removesuffix(">").split("#", 1)[0]
+    for host in (base, "doc://com.apple.documentation/", "/"):
+        if topic.startswith(host):
+            topic = topic[len(host):]
+            require(topic.startswith(("documentation/", "design/")), "Use an Apple documentation or design URL.")
+            break
+    topic = topic.rstrip("/").removesuffix(".md")
+    require(re.fullmatch(r"[A-Za-z0-9_()/:.-]+", topic) and "://" not in topic and all(
+        part not in ("", ".", "..") for part in topic.split("/")), "Supply an Apple documentation path only.")
+    if topic.lower().startswith("design/human-interface-guidelines/"):
+        topic = topic.lower()
+    prefix = "" if topic.startswith(("design/", "documentation/")) else "documentation/"
+    return base + prefix + topic + ".md"
+
+
+def apple_links(text):
+    """List only Apple's linked documentation. Preserve the parentheses in Swift signatures."""
+    prefix = r"(?:(?:https://developer\.apple\.com|doc://com\.apple\.documentation)?/(?:documentation|design)/)"
+    link = re.compile(r"(?:\]\(|<)(" + prefix + r"[A-Za-z0-9_/:.-]+(?:\([A-Za-z0-9_:.-]*\))?[/A-Za-z0-9_.:-]*)(?:#[^)> ]*)?[)>]")
+    seen = set()
+    for number, line in enumerate(text.splitlines(), 1):
+        for match in link.finditer(line):
+            if match[0].startswith("]") and re.search(r"!\[[^\]]*$", line[:match.start()]):
+                continue
+            try:
+                url = apple_url(match[1])
+            except ValueError:
+                continue
+            if url not in seen:
+                seen.add(url)
+                yield number, url
+
+
+def apple(topic, links):
+    text = output("curl", "-q", "--fail", "--silent", "--show-error", "--proto", "=https", "--max-time", "45",
+                  "--max-filesize", "2000000", apple_url(topic))
+    require(re.search(r"(?m)^# ", text), "Expected an Apple Markdown page.")
+    if links:
+        for number, url in apple_links(text):
+            print(f"{number:5}  {url}")
+    else:
+        print(text)
+        record_source("apple", apple_url(topic))
+
+
+def validate(folder):
+    stamp = identity()
+    checks = read(folder / "checks.json")
+    require(stamp == checks["stamp"], "Index, toolchain, signing configuration or HEAD changed. Repeat checks.")
+    impact = scope(changed())
+    require(impact == checks["impact"], "Review changed scope.")
+    details = read(folder / "review.json")
+    for key in FIELDS:
+        value = details.get(key)
+        require(isinstance(value, str) and len(value.strip()) >= 16, f"Complete review.json field {key}.")
+    if impact["runtime"]:
+        current = source_tag()
+        for kind in ("apple", "skills"):
+            require(read(folder / (kind + ".json"))["tag"] == current,
+                    "Refresh Apple documentation and Xcode skills for this task and SDK.")
+        before, after = (read(folder / (side + ".json")) for side in ("before", "after"))
+        require(before["tree"] == git("rev-parse", "HEAD^{tree}") and after["tree"] == stamp["tree"]
+                and before["recipe"] == after["recipe"] and after["recipe"][:2] == [stamp["base"], stamp["sdk"]],
+                "Missing matching before and after profiles for the staged version.")
+        for item in (before, after):
+            directory = folder / item["trace"]
+            require((directory / "run.trace").exists() and (directory / "toc.xml").is_file(),
+                    "Instruments evidence missing.")
+        require(len(re.findall(r"\d+(?:\.\d+)?", details["performance"])) >= 2,
+                "Record actual before and after numbers, units and budget.")
+    evidence = {}
+    if impact["ui"] or any(s.startswith("PlumeUITests") for s in checks["tests"]):
+        for mode in ("light", "dark"):
+            image = folder / (mode + ".png")
+            require(image.is_file() and not image.is_symlink() and image.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n",
+                    f"Review and save {mode}.png in the task folder.")
+            evidence[mode] = fingerprint(image)
+        require(evidence["light"] != evidence["dark"], "Provide both appearances.")
+    return {"stamp": stamp, "images": evidence, "review": fingerprint(folder / "review.json"),
+            "checks": fingerprint(folder / "checks.json")}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("status", "install", "skills", "finish", "verify"):
+        commands.add_parser(name)
+    docs = commands.add_parser("apple", help="Read a current Apple Markdown page or list its child links")
+    docs.add_argument("topic")
+    docs.add_argument("--links", action="store_true", help="Show candidate URLs with line numbers, without following links")
+    commands.add_parser("start").add_argument("name")
+    trace = commands.add_parser("profile")
+    trace.add_argument("side", choices=["before", "after"])
+    trace.add_argument("--fixture", choices=FIXTURES, default="start")
+    trace.add_argument("--template", choices=TEMPLATES, default="Time Profiler")
+    trace.add_argument("--seconds", type=int, default=10)
+    tests = commands.add_parser("check")
+    tests.add_argument("--unit", nargs="+", default=[])
+    tests.add_argument("--ui", nargs="+", default=[])
+    args = parser.parse_args()
+    os.umask(0o077)
+    os.chdir(Path(__file__).resolve().parent.parent)
+    require(Path(git("rev-parse", "--show-toplevel")).resolve() == Path.cwd(), "Use the repository root.")
+    if args.cmd == "status":
+        status()
+    elif args.cmd == "install":
+        install()
+    elif args.cmd == "start":
+        start(args.name)
+    elif args.cmd == "apple":
+        apple(args.topic, args.links)
+    elif args.cmd == "skills":
+        path = tempfile.mkdtemp(prefix="skills-", dir=private_dir())
+        subprocess.run(["xcrun", "mcpbridge", "run-agent", "skills", "export", path], check=True)
+        require(any(Path(path).glob("*/SKILL.md")), "No Xcode skills exported.")
+        print("Read the relevant SKILL.md files and references in", path)
+        record_source("skills", Path(path).name)
+    elif args.cmd == "profile":
+        profile(session(), args.side, args.fixture, args.template, args.seconds)
+    elif args.cmd == "check":
+        check(session(), args.unit, args.ui)
+    else:
+        folder = session()
+        receipt = validate(folder)
+        if args.cmd == "finish":
+            save(folder / "verified.json", receipt)
+            print("Ready for a local commit. No files staged or committed by this command.")
+        else:
+            require(read(folder / "verified.json") == receipt, "Review changed. Repeat finish.")
+            print("Staged change matches the maintenance checks.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        sys.exit(f"NOT FINISHED: {error}")

@@ -5,7 +5,7 @@ What makes Plume feel at home on the Mac, beyond looking good.
 ## Overview
 
 Plume has its own look, but it behaves like a Mac app. Read the matching page of Apple's Human Interface Guidelines before building any of this:
-`tools/apple-doc design/human-interface-guidelines/<page>`.
+`AgentTools/plume apple design/human-interface-guidelines/<page>`.
 
 ### Windows
 

@@ -1,0 +1,145 @@
+#!/usr/bin/python3 -I
+"""Offline checks for the maintenance workflow, including actual Git hooks in a disposable repo."""
+import json
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from checks import results, selected
+from policy import privacy, scope
+from project import save
+
+cli = runpy.run_path(str(HERE / "plume"))
+
+
+class Rules(unittest.TestCase):
+    def test_markdown_urls(self):
+        resolve = cli["apple_url"]
+        url = "https://developer.apple.com/documentation/swiftui.md"
+        for item in ("swiftui", "swiftui.md", "documentation/swiftui/", url, url[:-3]):
+            self.assertEqual(resolve(item), url)
+        self.assertEqual(resolve("design/human-interface-guidelines/accessibility"),
+                         "https://developer.apple.com/design/human-interface-guidelines/accessibility.md")
+        for bad in ("../file", "https://example.org/documentation/swiftui", "file:///private",
+                    "https://developer.apple.com.example.org/", "swiftui?data", "--output /file"):
+            self.assertRaises(ValueError, resolve, bad)
+
+    def test_nested_apple_links(self):
+        method = "/documentation/SwiftUI/View/defaultFocus(_:_:priority:)"
+        doc = "doc://com.apple.documentation/design/Human-Interface-Guidelines/focus-and-selection"
+        text = f"[symbol]({method})\n<{doc}>\n[again]({method}#discussion)\n![Ignore](/documentation/images/s.png)"
+        self.assertEqual(list(cli["apple_links"](text)), [
+            (1, "https://developer.apple.com" + method + ".md"),
+            (2, "https://developer.apple.com/design/human-interface-guidelines/focus-and-selection.md")])
+        self.assertEqual(cli["apple_url"](f"<{doc}>"), cli["apple_url"](doc))
+        self.assertEqual(cli["apple_url"](method + "#discussion"), cli["apple_url"](method))
+
+    def test_risk(self):
+        for name in ["Plume/Tabs/Models/Data/Tab.swift", "Plume.xcconfig", "Plume/App/MainWindow.swift",
+                     "Lab/Lab.swift", "Plume/Resources/Localizable.xcstrings", "new-path"]:
+            self.assertTrue(scope([name])["runtime"])
+        for name in ["README.md", "Plume/Documentation.docc/Essentials/Look.md", "AgentTools/plume"]:
+            self.assertFalse(scope([name])["runtime"])
+        impact = scope(["Plume/App/MainWindow.swift"])
+        self.assertRaises(ValueError, selected, [], [], impact)
+        self.assertRaises(ValueError, selected, ["One", "Two"], [], impact)
+        self.assertRaises(ValueError, selected, ["One"], ["Screen"], impact)
+        self.assertIn("PlumeTests/ProtectionTests", selected(["One", "Two"], ["Screen"], impact))
+
+    def test_private_material(self):
+        for name in ("Local.xcconfig", "Steps/demo.png", ".codex/settings", ".env", "run.trace/file",
+                     "export.p12", "new.key", "private.log", "db.sqlite-wal"):
+            self.assertRaises(ValueError, privacy, name, b"")
+        for data in ("DEVELOPMENT_TEAM = " + "Z" * 10, "/Users/" + "private/test",
+                     "person" + "@mail.invalid", "-----BEGIN " + "PRIVATE KEY-----"):
+            self.assertRaises(ValueError, privacy, "hello.md", data.encode())
+        privacy("hello.md", b"person@example.org")
+
+    def test_xcode_missing_skipped_or_failed(self):
+        summary = dict(result="Passed", passedTests=1, failedTests=0, skippedTests=0)
+        case = dict(nodeType="Test Case", nodeIdentifier="Birds/fly()", result="Passed")
+        tests = dict(testNodes=[dict(nodeType="Unit test bundle", name="PlumeTests", children=[case])])
+        picks = ["PlumeTests/Birds"]
+        self.assertEqual(results(summary, tests, picks), 1)
+        for override in (dict(passedTests=0), dict(skippedTests=1), dict(result="Failed")):
+            self.assertRaises(ValueError, results, {**summary, **override}, tests, picks)
+        self.assertRaises(ValueError, results, summary, tests, ["PlumeUITests/Birds"])
+        self.assertRaises(ValueError, results, summary, tests, ["PlumeTests/Birds/other()"])
+
+    def test_profiles_must_match(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            stamp = dict(tree="new", base="base", sdk="test")
+            save(path / "checks.json", dict(stamp=stamp, impact=scope(["file.swift"]), tests=[]))
+            save(path / "review.json", dict.fromkeys(cli["FIELDS"], "Before 42 and after 43 samples"))
+            for kind in ("skills", "apple"):
+                save(path / (kind + ".json"), dict(tag="current"))
+            validate = cli["validate"]
+            with mock.patch.dict(validate.__globals__, identity=lambda: stamp, source_tag=lambda: "current", changed=lambda: ["file.swift"],
+                                 git=lambda *args: "old"):
+                self.assertRaises(ValueError, validate, path)
+                for side, tree in (("before", "old"), ("after", "new")):
+                    (path / side).mkdir()
+                    (path / side / "run.trace").mkdir()
+                    (path / side / "toc.xml").touch()
+                    save(path / (side + ".json"), dict(tree=tree, recipe=["base", "test"], trace=side))
+                validate(path)
+                save(path / "after.json", dict(tree="other", recipe=["base", "test"], trace="after"))
+                self.assertRaises(ValueError, validate, path)
+
+    def test_commit_gate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+            env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+            def call(*args, ok=True):
+                result = subprocess.run(args, cwd=root, env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+
+            call("git", "init", "-q")
+            call("git", "config", "user.name", "Fixture")
+            call("git", "config", "user.email", "fixture@example.org")
+            shutil.copytree(HERE, root / "AgentTools")
+            shutil.copyfile(HERE.parent / "Plume.xcconfig", root / "Plume.xcconfig")
+            flow = root / "Plume/Documentation.docc/Essentials/FolderStructure.md"
+            flow.parent.mkdir(parents=True)
+            flow.write_text("### The flows\n")
+            call("git", "add", ".")
+            call("git", "commit", "-qm", "Fixture")
+            tool = "./AgentTools/plume"
+            call("git", "config", "core.hooksPath", "custom")
+            call(tool, "install", ok=False)
+            call("git", "config", "--unset", "core.hooksPath")
+            call(tool, "install")
+            call(tool, "start", "../outside", ok=False)
+            call(tool, "start", "example")
+            readme = root / "README.md"
+            readme.write_text("One\n")
+            call("git", "add", "README.md")
+            call("git", "commit", "-qm", "Unverified", ok=False)
+            call(tool, "check")
+            call(tool, "finish", ok=False)
+            save(root / ".git/plume-maintenance/example/review.json",
+                 dict.fromkeys(cli["FIELDS"], "Offline fixture for a documentation change"))
+            call(tool, "finish")
+            call(tool, "verify")
+            readme.write_text("Two\n")
+            call("git", "add", "README.md")
+            call("git", "commit", "-qm", "Stale", ok=False)
+            call(tool, "check")
+            call(tool, "finish")
+            call("git", "commit", "-qm", "Update the readme")
+            call(tool, "verify", ok=False)
+
+
+if __name__ == "__main__":
+    unittest.main()

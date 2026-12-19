@@ -9,7 +9,7 @@ swift.org. When they change, they win.
 
 ### Compiler settings
 
-These live in `Plume.xcconfig`, beside the project, and `tools/step check` reads them back. Settings every target shares go there, not in the project file.
+These live in `Plume.xcconfig`, beside the project, and `AgentTools/plume check` checks the required protection settings. Settings every target shares go there, not in the project file.
 
 | Setting | Why |
 |---|---|
@@ -20,7 +20,7 @@ These live in `Plume.xcconfig`, beside the project, and `tools/step check` reads
 | `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` | No warning is "for later" |
 | `ENABLE_USER_SCRIPT_SANDBOXING = YES` | Build scripts can't touch files they didn't declare |
 
-`.swift-format` sets the style, checked with the formatter inside Xcode. `tools/step format` applies it.
+`.swift-format` sets the style, checked with the formatter inside Xcode. Use `xcrun swift-format format --configuration .swift-format --in-place` with explicit paths.
 
 ### Swift
 

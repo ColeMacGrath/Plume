@@ -6,13 +6,17 @@ Plume uses the same engine as Safari, so its security patches arrive with macOS 
 
 **This is a personal project.** It is built for one person, in the open. It comes without support, releases or promises, and it isn't on the App Store.
 
+## Work on Plume
+
+Start with [AGENTS.md](AGENTS.md) and the [maintenance commands](AgentTools/README.md). Run `AgentTools/plume status` from the project root. Inspect the scripts and run `AgentTools/plume install` once per trusted clone. The same commands work from a terminal or any coding assistant. If your assistant does not discover instructions, tell it to read `AGENTS.md` first.
+
 ## Get around
 
 Press Command-S to show or hide the sidebar. Choose Control-Command-S in Shortcuts if you prefer. Press Command-comma for Settings. General, Spaces, Extensions, Links, Privacy and Shortcuts share one window.
 
 Press Command-T to search or switch tabs. In ordinary browsing, Google suggestions can send multiword searches while you type. Use Settings → General or the switch in the command bar to turn them off. Press Return with no text to open the start page. Press Down from search and use Left, Right and Return to open a pin. Command-1 through Command-8 switch open tabs in sidebar order, skipping closed pins. Command-9 selects the last open tab. Control-Command-9 focuses the tab list.
 
-Release restores the selected tab when you reopen Plume. Sites can remember you across launches in Release. Debug keeps tabs and website data in memory during ordinary browsing. Press Command-L to enter a web address or search Google. Plume tries HTTPS first. For eligible failures, it offers a warning before an isolated HTTP visit. Ordinary spaces can remember an exception for the exact site and port. Remove these in Settings → Privacy. Ordinary websites can run JavaScript. Press Option-Command-J for site controls, Shift-Command-J to change the setting, then Command-R to reload.
+Release starts on the start page with closed pins. Opening a pin uses its original destination. Sites can remember you across launches in Release. Debug keeps tabs and website data in memory during ordinary browsing. Press Command-L to enter a web address or search Google. Plume tries HTTPS first. For eligible failures, it offers a warning before an isolated HTTP visit. Ordinary spaces can remember an exception for the exact site and port. Remove these in Settings → Privacy. Ordinary websites can run JavaScript. Press Option-Command-J for site controls, Shift-Command-J to change the setting, then Command-R to reload.
 
 ## What it needs
 
@@ -29,7 +33,7 @@ Release restores the selected tab when you reopen Plume. Sites can remember you 
    PLUME_BUNDLE_ID = com.example.Plume
    ```
 
-   A free Apple account is enough.
+   Use your own individual signing team. Optional Release iCloud sync needs a provisioned CloudKit container. See [Sync](Plume/Documentation.docc/Flows/SyncFlow.md).
 
 2. Open `Plume.xcodeproj` and run the `Plume` scheme.
 

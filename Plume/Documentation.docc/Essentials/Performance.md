@@ -12,7 +12,17 @@ Only the lifted tab follows each pointer move. Visible sidebar blocks supply the
 
 The tab grid lays out at most nine visible entries. It reuses the limited sleeping image set. For eligible live pages the visible cards share one capture at a time per window, with at most nine pending requests. Each image’s longest side is at most 360 points. A 400 millisecond dwell keeps short pointer passes from starting work. Movement changes card geometry. It never creates a web view per card. Measure interactive latency with 100 tabs, late images, cancellation and Reduce Motion before accepting this path.
 
-These are starting targets proposed during planning. The measurements are below, and step 8.2 records the final ones.
+### Maintenance measurements
+
+Each runtime change needs two real Instruments recordings. Use `AgentTools/plume profile before` on the current commit and `AgentTools/plume profile after` on staged changes. Match the template, action, hardware, input size, energy mode and recording length. Both recordings use isolated optimized Debug fixtures for a repeatable comparison. Verify Release-only claims separately.
+
+Choose the metric that answers the question. Inspect main-thread stacks for work, allocations and lifetime for leaks, frame hitches for movement and launch intervals for startup. Count extra processes, wakeups, network requests and executable bytes where relevant. Profile enough repetitions to separate noise from a regression. A trace duration is the recording window. Sample counts alone cannot establish user-visible latency or battery life.
+
+Record the numbers, workload, units, repetitions, budget and any tradeoff. No trace means the runtime change is still unverified. For tools, tests and documentation alone measure their own check time and explain why the app is unaffected. See <doc:Maintenance>.
+
+### Budgets
+
+These targets guide new work. Historical results below give context.
 If a target proves wrong, show the owner the measurement and propose a new one. Measure a Release build on the owner's Mac.
 
 | What | Target | How |
@@ -106,8 +116,7 @@ The cost of Apple's Enhanced Security was measured on its own: see <doc:xcode-se
 - Resize the live page continuously only for window resizing and the fixed sidebar button or shortcut. Leave the document untouched for a hover reveal. For other animations use an eligible snapshot, then swap the page in. Never blur over a playing video.
 - Use `GlassEffectContainer` when several glass pieces are on screen: Apple recommends it for rendering speed.
 - Respect Low Power Mode and the visible state of the window.
-- `tools/step check-deep` runs the tests with Apple's Thread and Address Sanitizers, which find races and memory errors. Check for leaks with Instruments
-  when a step creates web views, windows or long tasks.
+- Use the sanitizer checks in <doc:Testing> for races and memory errors. Check for leaks with Instruments when a change creates web views, windows or long tasks.
 - A claim needs a number: what was measured, how, how many runs, and the result before and after.
 
 ### Sidebar movement

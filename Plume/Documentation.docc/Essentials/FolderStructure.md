@@ -5,9 +5,10 @@ Where every file goes, and when code becomes shared.
 ## Overview
 
 Code is grouped by **flow**, not by kind. A flow is one feature: its state, its data, its services and its views live together in one folder.
-The owner chose this order, and it follows the way they organize their own apps. The guard refuses a code file in the wrong place.
+The owner chose this order, and it follows the way they organize their own apps. The shared checks validate flow boundaries and view placement. Keep maintenance scripts in the top-level `AgentTools` folder outside the app targets.
 
 ```
+AgentTools/                     shared maintenance commands, hooks and offline tests
 Plume.xcodeproj
 Plume/                          the app
 ├── App/                        start-up, windows, menus, and what joins the flows together

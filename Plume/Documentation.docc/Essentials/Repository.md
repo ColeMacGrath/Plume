@@ -16,7 +16,7 @@ Anyone can read this repository, forever. Deleting something later doesn't help:
 - Screenshots with real tabs, names or notifications in them.
 - Other people's code, icons, fonts or pictures without a license that allows it.
 
-The guard checks every commit for these. It can't recognize everything, so read the whole staged change before committing.
+`AgentTools/plume check` scans staged files for common secret formats, private paths and signing data. It cannot recognize every secret or inspect the content of binary fixtures. Inspect the complete staged diff and the origins of media. Use `AgentTools/plume install` in a trusted clone to enable the local pre-commit check. See <doc:Maintenance>.
 If something private was committed, stop and tell the owner **before** anything is pushed. If it was a secret, it must be replaced, not just removed.
 
 ### What the source reveals
@@ -26,7 +26,7 @@ and tell the owner.
 
 ### Commits
 
-- One finished step, one commit. It builds and passes its tests by itself.
+- One finished change, one local commit. It builds and passes its tests by itself.
 - The first line says what changed for the person using Plume, in under 70 characters. Below it, why, if that isn't obvious.
 - Look at `git status` and the full staged diff first. Never force-add an ignored file.
 - The project file and the shared scheme are committed. Personal Xcode files are not.

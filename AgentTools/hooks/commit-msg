@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+if grep -Eiq '^(co-authored-by:|generated (by|with) )' "$1"; then
+    echo "Keep the commit message in the author's own voice. Remove tool credits."
+    exit 1
+fi

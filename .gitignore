@@ -6,6 +6,8 @@
 /Steps/
 /Design/
 /.claude/
+/.codex/
+/AgentTools/__pycache__/
 /.agents/
 /.mcp.json
 /tools/
