@@ -31,6 +31,13 @@ import Testing
         #expect(again.progress(at: later.addingTimeInterval(1)) == 1)
     }
 
+    @Test func `A shelf without a start tab flies unless motion is reduced`() {
+        let pin = ShelfPin(id: UUID(), title: nil, site: "maps.example", image: nil, open: false)
+        let trip = ShelfTrip(home: nil, pin: pin, icon: .zero, still: false)
+        #expect(trip.flight?.from == 0 && trip.flight?.to == 1)
+        #expect(ShelfTrip(home: nil, pin: pin, icon: .zero, still: true).flight == nil)
+    }
+
     @Test func `No page pixels remain in a resting route`() {
         let pin = ShelfPin(id: UUID(), title: nil, site: "maps.example", image: nil, open: true)
         var trip = ShelfTrip(home: UUID(), pin: pin, icon: .zero, still: false)

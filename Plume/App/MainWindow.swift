@@ -366,13 +366,12 @@ struct MainWindow: View {
     }
 
     private func openPin(_ pin: ShelfPin, icon: CGRect) {
-        guard let home = tabs.session.selection else { tabs.select(pin.id); return }
         #if DEBUG
             if pin.site == "maps.example", CommandLine.arguments.contains("-uitest-heavy-pin") {
                 OSSignposter(subsystem: "Plume", category: .pointsOfInterest).emitEvent("Offline pin selected")
             }
         #endif
-        var route = ShelfTrip(home: home, pin: pin, icon: icon, still: still)
+        var route = ShelfTrip(home: tabs.session.selection, pin: pin, icon: icon, still: still)
         tabs.select(pin.id)
         guard tabs.session.selection == pin.id else { return }
         if !still && tabs.allowsPictures { route.picture = (tabs.current as? BrowserModel)?.picture }
@@ -382,13 +381,13 @@ struct MainWindow: View {
     private func beginReturn(picture: NSImage? = nil) {
         captureID = nil
         guard var route = trip, tabs.session.selection == route.pin.id, tabs.current?.navigation.canGoBack == false,
-            tabs.session.tabs.contains(where: { $0.id == route.home && $0.address == nil })
+            let home = tabs.returnToShelf(route.home)
         else {
             trip = nil
             return
         }
-        tabs.select(route.home)
-        guard tabs.session.selection == route.home, !still else { trip = nil; return }
+        route.home = home
+        guard !still else { trip = nil; return }
         route.picture = picture
         route.flight = GenieFlight(from: 1, to: 0, start: .now, seconds: Theme.genie)
         trip = route
@@ -403,9 +402,13 @@ struct MainWindow: View {
         guard var route = trip, let flight = route.flight else { return }
         revealingPage = false
         let reversed = flight.reversed(at: .now)
-        let destination = reversed.to == 0 ? route.home : route.pin.id
-        tabs.select(destination)
-        guard tabs.session.selection == destination else { trip = nil; return }
+        if reversed.to == 0 {
+            guard let home = tabs.returnToShelf(route.home) else { trip = nil; return }
+            route.home = home
+        } else {
+            tabs.select(route.pin.id)
+            guard tabs.session.selection == route.pin.id else { trip = nil; return }
+        }
         route.flight = reversed
         trip = route
     }
@@ -726,7 +729,7 @@ struct MainWindow: View {
         let canReturn =
             trip.map { route in
                 tabs.session.selection == route.pin.id && tabs.selected?.pinned == true
-                    && tabs.session.tabs.contains { $0.id == route.home && $0.address == nil }
+                    && tabs.canReturnToShelf(route.home)
             } ?? false
         let back: (() -> Void)? = canReturn && !blocked && !moving ? { returnToShelf() } : nil
         let emptyTab: (() -> Void)? = tabs.session.tabs.count < 1000 ? { tabs.add() } : nil

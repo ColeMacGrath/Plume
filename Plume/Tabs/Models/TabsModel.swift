@@ -687,6 +687,27 @@ import Observation
         save()
     }
 
+    /// Checks whether a pin can return without replacing a page.
+    ///
+    /// - Parameter home: The original start tab, or nil for a fresh window.
+    /// - Returns: Whether the shelf still exists or a fresh one fits.
+    func canReturnToShelf(_ home: UUID?) -> Bool {
+        guard ready, usesStartPage, selected?.pinned == true else { return false }
+        guard let home else { return session.tabs.count < 1000 }
+        return session.tabs.contains { $0.id == home && !$0.transient && !$0.pinned && $0.address == nil }
+    }
+
+    /// Restores the shelf, creating a start tab only on the first return from a fresh window.
+    ///
+    /// - Parameter home: The previous start tab if one existed.
+    /// - Returns: The selected shelf identity for further reversals, or nil if unavailable.
+    func returnToShelf(_ home: UUID?) -> UUID? {
+        guard canReturnToShelf(home) else { return nil }
+        if let home { select(home) } else { add() }
+        guard current == nil, selected?.transient == false else { return nil }
+        return session.selection
+    }
+
     /// Starts an explicit visit without saving the address until it commits.
     ///
     /// - Parameter address: The destination checked by the app for this submission.
@@ -1044,6 +1065,9 @@ import Observation
                 rows.append(row)
             }
             session = TabSession(tabs: rows + [blank], selection: blank.id)
+            if CommandLine.arguments.contains("-uitest-closed-pins") {
+                session = TabSession(tabs: closedPins(), selection: nil)
+            }
         }
 
         private func populateSidebar(many: Bool) {

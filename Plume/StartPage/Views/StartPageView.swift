@@ -110,7 +110,6 @@ struct StartPageView: View {
             }
         }
         .coordinateSpace(.named(Self.coordinateSpace))
-        .defaultFocus($focus, .search)
         .onChange(of: enabled ? focusRequest : nil, initial: true) {
             focus = enabled ? .search : nil
         }

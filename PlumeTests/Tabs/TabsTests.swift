@@ -761,6 +761,27 @@ import Testing
         #expect(!restored.closeForShortcut())
     }
 
+    @Test func `The launch shelf gets one start tab only on return and rejects a stale home`() async throws {
+        let store = FakeTabStore()
+        let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        let id = UUID()
+        let address = try #require(AddressInput.destination("garden.example"))
+        let pin = Tab(address: address, pinned: true)
+        try await store.save(TabSession(tabs: [pin], selection: pin.id), for: id)
+        await tabs.restore(id, fresh: true)
+        #expect(tabs.session.selection == nil)
+        tabs.select(pin.id)
+        #expect(tabs.session.tabs.count == 1)
+        #expect(tabs.returnToShelf(UUID()) == nil)
+        #expect(tabs.returnToShelf(pin.id) == nil)
+        let home = try #require(tabs.returnToShelf(nil))
+        #expect(tabs.current == nil)
+        tabs.select(pin.id)
+        #expect(tabs.returnToShelf(home) == home)
+        #expect(tabs.session.tabs.count == 2)
+    }
+
     @Test func `Closing the last website leaves the start page before the window closes`() async throws {
         let model = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
         defer { model.shutdown() }

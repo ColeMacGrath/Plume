@@ -2,8 +2,8 @@ import AppKit
 
 /// A return path from one pin to the tab that displayed its shelf.
 struct ShelfTrip {
-    /// Identity of the original start tab.
-    let home: UUID
+    /// Original start tab, absent on a fresh shelf until the first return.
+    var home: UUID?
     /// Pin that opened, including its bounded fallback icon.
     let pin: ShelfPin
     /// Original icon frame relative to the page area.
@@ -16,12 +16,12 @@ struct ShelfTrip {
     /// Starts a journey or skips movement if reduced motion is enabled.
     ///
     /// - Parameters:
-    ///   - home: The source tab.
+    ///   - home: The source tab, or nil when only closed pins were restored.
     ///   - pin: The selected icon.
     ///   - icon: Its rectangle inside the page.
     ///   - still: Whether to switch without animation.
     ///   - now: The start time.
-    init(home: UUID, pin: ShelfPin, icon: CGRect, still: Bool, now: Date = .now) {
+    init(home: UUID?, pin: ShelfPin, icon: CGRect, still: Bool, now: Date = .now) {
         self.home = home
         self.pin = pin
         self.icon = icon

@@ -20,7 +20,7 @@ The shelf centers each icon vertically on one shared glass plate, including as i
 
 ### Moving between a pin and the page
 
-The pin starts loading when selected. Click the moving sheet or press Escape to reverse it. Once the site is open, Back visits earlier web history first. At the first page, Back returns to the original shelf. The pin remains open. Sidebar selections skip the animation. Reduce Motion switches instantly.
+The pin starts loading when selected. The first pin after launch animates even when there is no selected start tab. Back or a reversal creates that tab only when returning to the shelf. Click the moving sheet or press Escape to reverse it. Once the site is open, Back visits earlier web history first. At the first page, Back returns to the original shelf. The pin remains open. Sidebar selections skip the animation. Reduce Motion switches instantly.
 
 ``GenieSheet`` runs a single layer effect over a temporary image. The default sheet uses the pin color and thumbnail or initial. A waking page can supply its existing picture. On return the app allows the engine up to a quarter of a second for an eligible picture, then proceeds without one. The picture never handles input.
 

@@ -87,6 +87,27 @@ import XCTest
         try #require(next.waitForExistence(timeout: 3))
     }
 
+    @Test(arguments: Appearance.allCases)
+    func freshPins(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-closed-pins", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let maps = app.buttons["shelf-4"]
+        try #require(maps.waitForExistence(timeout: 8))
+        #expect(maps.value as? String == "Closed")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Closed pins \(appearance)")
+        maps.click()
+        try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+        let back = app.buttons["Back"].firstMatch
+        try #require(back.isEnabled)
+        back.click()
+        try #require(app.textFields["startSearch"].waitForExistence(timeout: 5))
+        #expect(maps.value as? String == "Open")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Returned shelf \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
     @Test(arguments: [false, true])
     func `Return from a pin with and without movement`(still: Bool) throws {
         let app = XCUIApplication.freshPlume(article: false)
