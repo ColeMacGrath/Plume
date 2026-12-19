@@ -73,6 +73,9 @@ final class SiteIcon {
             } catch { continue; }
         }
         if (!remote || location.protocol !== 'https:' || !isSecureContext) return null;
+        const sensitive = 'input[type="password" i],[autocomplete*="password" i],[autocomplete*="cc-" i],' +
+            '[autocomplete~="one-time-code" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
+        if (document.querySelector(sensitive)) return null;
         const target = candidate || new URL('/favicon.ico', origin).href;
         const path = new URL(target).pathname;
         if (path === cached) return { hit: true };
@@ -98,7 +101,7 @@ final class SiteIcon {
                 if (chunk.value.length > limit - bytes.length) return null;
                 bytes += String.fromCharCode(...chunk.value);
             }
-            if (!bytes.length || location.origin !== origin) return null;
+            if (!bytes.length || location.origin !== origin || document.querySelector(sensitive)) return null;
             const policy = (response.headers.get('cache-control') || '').toLowerCase().split(',').map(s => s.trim());
             const ages = policy.filter(s => s.startsWith('max-age='));
             const age = Number(response.headers.get('age') || 0);

@@ -1,4 +1,7 @@
 import SwiftUI
+#if DEBUG
+    import os
+#endif
 
 extension BrowserModel: TabContent {}
 
@@ -188,7 +191,10 @@ struct MainWindow: View {
             if CommandLine.arguments.contains("-uitest-start") || CommandLine.arguments.contains("-uitest-native")
                 || CommandLine.arguments.contains("-uitest-sidebar")
             {
-                if restoration.address?.authority == "tidewater.example" {
+                let heavyPin =
+                    restoration.address?.authority == "maps.example"
+                    && CommandLine.arguments.contains("-uitest-heavy-pin")
+                if restoration.address?.authority == "tidewater.example" || heavyPin {
                     return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.shore))
                 }
                 if restoration.address?.authority == "stars.example" {
@@ -358,6 +364,11 @@ struct MainWindow: View {
 
     private func openPin(_ pin: ShelfPin, icon: CGRect) {
         guard let home = tabs.session.selection else { tabs.select(pin.id); return }
+        #if DEBUG
+            if pin.site == "maps.example", CommandLine.arguments.contains("-uitest-heavy-pin") {
+                OSSignposter(subsystem: "Plume", category: .pointsOfInterest).emitEvent("Offline pin selected")
+            }
+        #endif
         var route = ShelfTrip(home: home, pin: pin, icon: icon, still: still)
         tabs.select(pin.id)
         guard tabs.session.selection == pin.id else { return }

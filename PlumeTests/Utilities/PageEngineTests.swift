@@ -7,6 +7,15 @@ import WebKit
 /// Exercises real pages without accessing the network.
 @Suite(.serialized)
 @MainActor struct PageEngineTests {
+    @Test func `Icon lookup omits paths and rejects sensitive routes`() throws {
+        let ordinary = try #require(AddressInput.destination("https://garden.example:8443/path?q=rose#bloom"))
+        #expect(WebKitPage.iconOrigin(for: ordinary) == "https://garden.example:8443")
+        for route in ["log%69n", "checkout", "account?token=sample", "start#sign-in"] {
+            let sensitive = try #require(AddressInput.destination("https://garden.example/\(route)"))
+            #expect(WebKitPage.iconOrigin(for: sensitive) == nil)
+        }
+    }
+
     @Test func `Icon reads are bounded to a single credential free same origin request`() async throws {
         let address = try #require(AddressInput.destination("garden.example"))
         let page = WebKitPage(restoration: PageRestoration(address: address), simulated: "<title>Garden</title>")
@@ -21,7 +30,8 @@ import WebKit
             const expected = 'https://garden.example';
             const location = new URL(expected + '/?updated');
             const isSecureContext = true;
-            const document = { baseURI: expected, head: { children: [] } };
+            const fields = window.document.createElement('form');
+            const document = { baseURI: expected, head: { children: [] }, querySelector: s => fields.querySelector(s) };
             const link = href => ({ localName: 'link', relList: { contains: () => true }, getAttribute: () => href });
             document.head.children = [
                 link('https://garden.example:444/a.png'), link('https://other.example/a.ico'),
@@ -45,6 +55,16 @@ import WebKit
                 \(SiteIcon.script)
             }
             if (await read(false, '') || requests) return false;
+            const field = window.document.createElement('input');
+            fields.append(field);
+            for (const hint of ['username', 'section-order billing cc-number', 'one-time-code', 'current-password']) {
+                field.autocomplete = hint;
+                if (await read(true, '') || await read(true, '/icon.png') || requests) return false;
+            }
+            field.removeAttribute('autocomplete');
+            field.type = 'password';
+            if (await read(true, '') || requests) return false;
+            field.remove();
             if (!(await read(true, '/icon.png'))?.hit || requests) return false;
             if ((await read(true, ''))?.seconds !== 55 || requests !== 1) return false;
             control = 'no-store, max-age=600';

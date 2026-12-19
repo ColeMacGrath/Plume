@@ -55,6 +55,8 @@ In Debug, combine `-preview-command-library` with `-uitest-sidebar` and enter �
 
 Use the offline pins to open Maps and choose Back. Repeat with `-uitest-still` to exercise instant transitions in Debug. Also reverse midflight with Escape and a click. Try a narrow shelf, switch windows during capture, and confirm that a permission request takes priority. Measure page readiness with and without motion using the same offline response.
 
+Run Debug with `-uitest-native YES -uitest-start YES -uitest-heavy-pin YES`. The fourth pin, Maps, opens an offline WebKit article with 8,000 decorative tiles. Each trial starts with that pin closed. Use Animation Hitches and Points of Interest to compare the same launch with `-uitest-still YES`. Time from “Offline pin selected” to “Offline pin loaded” measures the selection through WebKit’s completion callback. Measure visible frames separately. Neither event carries page details or runs in Release.
+
 ### Command bar checks
 
 Use `-uitest-native YES -uitest-sidebar YES -uitest-command YES` in Debug for a local article with an offline suggestion provider. Type “sea star” and move down to the open tab. Toggle suggestions and confirm the draft remains unchanged. Check cancellation, rejection of address-like edits and the exact outgoing request with an offline fake.

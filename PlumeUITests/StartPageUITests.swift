@@ -71,6 +71,33 @@ import XCTest
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 
+    @Test(arguments: [false, true])
+    func `The shelf opens a heavy offline document and returns to its pin`(still: Bool) throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-heavy-pin", "YES"]
+        if still { app.launchArguments.append("-uitest-still") }
+        app.launch()
+        defer { app.terminate() }
+        let pin = app.buttons["shelf-4"]
+        try #require(pin.waitForExistence(timeout: 8))
+        #expect(pin.value as? String == "Closed")
+        #expect(!app.webViews.firstMatch.exists)
+        pin.click()
+        let title = app.webViews.firstMatch.staticTexts["Winter in the tide pools"].firstMatch
+        try #require(title.waitForExistence(timeout: 10))
+        try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: still ? "Still article" : "Shelf article")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        let back = app.buttons["Back"].firstMatch
+        try #require(back.isEnabled)
+        back.click()
+        try #require(pin.waitForExistence(timeout: 5))
+        try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))
+        #expect(pin.value as? String == "Open")
+        #expect(!title.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: still ? "Still return" : "Shelf return")
+    }
+
     @Test func `Empty shelf and local rejection of unsafe input`() throws {
         let app = XCUIApplication.freshPlume(article: false)
         app.launch()

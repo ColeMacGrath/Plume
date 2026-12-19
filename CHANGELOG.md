@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Avoid extra icon requests on recognized sign-in and payment pages.
+
 - Keep website colors from showing through the text in site controls.
 
 - Return from a full-screen gallery with the native Exit button and keep the original page visible.

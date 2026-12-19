@@ -1,5 +1,8 @@
 import AppKit
 import WebKit
+#if DEBUG
+    import os
+#endif
 
 /// The lifetime of one page and the native view a window borrows to display it.
 protocol PageEngine: AnyObject {
@@ -391,10 +394,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return image
     }
 
+    /// Limits icon lookup to the origin of a page outside known sensitive routes.
+    ///
+    /// - Parameter address: The committed web address.
+    /// - Returns: The scheme and authority, or nil when the page should use a fallback.
+    static func iconOrigin(for address: WebAddress) -> String? {
+        guard let scheme = address.url.scheme, !signInAddress(address.url) else { return nil }
+        return "\(scheme)://\(address.authority)"
+    }
+
     /// Excludes common sign-in, payment and credential routes even before a form appears.
     ///
     /// - Parameter url: The current committed destination.
-    /// - Returns: Whether a preview must be withheld.
+    /// - Returns: Whether previews and icon lookups must be withheld.
     static func signInAddress(_ url: URL) -> Bool {
         guard let decoded = url.absoluteString.removingPercentEncoding else { return true }
         let lower = decoded.lowercased()
@@ -1008,6 +1020,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         hasDisplayedPage = true
         report?(true)
         #if DEBUG
+            if simulated != nil, CommandLine.arguments.contains("-uitest-heavy-pin"),
+                case .web(let destination, _) = status.location, destination.authority == "maps.example"
+            {
+                OSSignposter(subsystem: "Plume", category: .pointsOfInterest).emitEvent("Offline pin loaded")
+            }
             if let address = uploadExample, simulated != nil,
                 webView.url == address.url, address.authority == "upload.example"
             {
@@ -1201,26 +1218,26 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     private func readSiteIcon(_ view: WKWebView, document: UUID) {
         guard iconDocument != document, !provisional, case .web(let source, _) = status.location,
-            view.url == source.url
+            view.url == source.url, let origin = Self.iconOrigin(for: source)
         else { return }
         iconDocument = document
         Task { [weak self, weak view] in
             guard let view, self?.page === view, self?.documentID == document,
-                self?.provisional == false, self?.report != nil
+                self?.provisional == false, self?.report != nil, view.url == source.url
             else { return }
             let cache = self?.canRequestIcon == true ? self?.storage?.siteIcons : nil
             let start = ContinuousClock.now
             let site = source.authority
             let cached = cache?.entry(for: site, now: start)
             let arguments: [String: Any] = [
-                "remote": cache != nil, "expected": source.url.absoluteString, "cached": cached?.path ?? "",
+                "remote": cache != nil, "expected": origin, "cached": cached?.path ?? "",
             ]
             guard
                 let result = try? await view.callAsyncJavaScript(
                     SiteIcon.script, arguments: arguments, in: nil, contentWorld: .defaultClient) as? [String: Any],
                 let self, !Task.isCancelled, page === view, report != nil, !provisional, documentID == document,
                 status.failure == nil, case .web(let address, _) = status.location, address.url == view.url,
-                address.authority == site, source.url.scheme == address.url.scheme,
+                address.url == source.url,
                 cache == nil || (canRequestIcon && storage?.siteIcons === cache)
             else { return }
             if result["hit"] as? Bool == true, let cached, cached.expires > .now {
@@ -1231,7 +1248,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 let badge = status.decoration
                 badge.display(data) { [weak self, weak cache, weak badge] image in
                     guard let self, let cache, storage?.siteIcons === cache, documentID == document,
-                        canRequestIcon, let path, let seconds, seconds > 0
+                        page?.url == source.url, !provisional, canRequestIcon, let path, let seconds, seconds > 0
                     else { return }
                     cache.insert(image, for: site, path: path, seconds: seconds, now: start)
                     badge?.markReusable(image)
