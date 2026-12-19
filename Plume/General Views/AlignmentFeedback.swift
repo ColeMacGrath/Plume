@@ -12,7 +12,23 @@ struct AlignmentFeedback {
     /// - Returns: True once at the first crossing, even if the gesture reverses.
     mutating func crossing(_ value: CGFloat, ended: Bool) -> Bool {
         defer { if ended { crossed = false } }
-        guard !crossed, value.isFinite, value >= 0.5 else { return false }
+        return firstCrossing(value.isFinite && value >= 0.5)
+    }
+
+    /// Whether releasing at this magnification opens the highlighted card.
+    static func opensCard(_ magnification: CGFloat) -> Bool {
+        magnification.isFinite && magnification > 1.12
+    }
+
+    /// Returns true on the first outward crossing while the fingers are still down.
+    ///
+    /// The grid owns a fresh gesture state for each spread.
+    mutating func spreading(_ magnification: CGFloat) -> Bool {
+        firstCrossing(Self.opensCard(magnification))
+    }
+
+    private mutating func firstCrossing(_ reached: Bool) -> Bool {
+        guard reached, !crossed else { return false }
         crossed = true
         return true
     }

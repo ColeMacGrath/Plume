@@ -130,4 +130,4 @@ The requester and embedding site each have their own line. Long requesting domai
 
 ### Tactile feedback
 
-An accepted tab drop gets one system alignment tap. A pinch into the grid can tap once when it first reaches halfway. Reversing and crossing again within that gesture stays quiet. Spreading out on the grid taps when the chosen card opens. Keyboard switching, page changes and programmatic layout changes never request feedback. Hardware and system settings decide whether a tap is felt.
+An accepted tab drop gets one system alignment tap. A pinch into the grid can tap once when it first reaches halfway. Spreading out can tap as soon as the highlighted card would open on release. Reversing and crossing again within either gesture stays quiet. Keyboard switching, page changes and programmatic layout changes never request feedback. Hardware and system settings decide whether a tap is felt.

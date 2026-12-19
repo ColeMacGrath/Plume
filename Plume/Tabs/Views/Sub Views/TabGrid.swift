@@ -14,6 +14,7 @@ struct TabGrid: View {
     @State private var cursor = 0
     @State private var anchor = 0
     @State private var ready = false
+    @GestureState private var spread = AlignmentFeedback()
     @FocusState private var focused: Bool
     @Environment(\.plumeTheme) private var theme
 
@@ -90,12 +91,18 @@ struct TabGrid: View {
             }
             .onExitCommand { overview.choose(nil) }
             .simultaneousGesture(
-                MagnifyGesture().onEnded { value in
-                    if ready, value.magnification > 1.12, items.indices.contains(cursor) {
-                        AlignmentFeedback.pinch()
-                        overview.choose(items[cursor].id)
+                MagnifyGesture()
+                    .updating($spread) { value, feedback, _ in
+                        // AppKit can suppress feedback after contact ends.
+                        if ready, items.indices.contains(cursor), feedback.spreading(value.magnification) {
+                            AlignmentFeedback.pinch()
+                        }
                     }
-                }
+                    .onEnded { value in
+                        if ready, items.indices.contains(cursor), AlignmentFeedback.opensCard(value.magnification) {
+                            overview.choose(items[cursor].id)
+                        }
+                    }
             )
         }
         .onAppear {

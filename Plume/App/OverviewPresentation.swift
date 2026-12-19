@@ -30,9 +30,10 @@ struct OverviewPresentation: ViewModifier {
                     var feedback = AlignmentFeedback()
                     page.onOverview = { [weak page, weak tabs, weak overview] value, ended in
                         guard let page, tabs?.current?.navigation === page else { return }
-                        let interactive = overview?.token == nil || overview?.tracking != nil
-                        overview?.pinch(value, ended: ended)
-                        if interactive && feedback.crossing(value, ended: ended) { AlignmentFeedback.pinch() }
+                        guard let overview, overview.token == nil || overview.tracking != nil else { return }
+                        if overview.token == nil { feedback = AlignmentFeedback() }
+                        if feedback.crossing(value, ended: ended) { AlignmentFeedback.pinch() }
+                        overview.pinch(value, ended: ended)
                     }
                 } else {
                     page?.onOverview = nil
