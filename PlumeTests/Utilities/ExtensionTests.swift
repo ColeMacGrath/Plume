@@ -92,6 +92,23 @@ import WebKit
         #expect(options.content.isHidden)
     }
 
+    @Test func `Popup uses the exposed document even when its leading edge is clipped`() throws {
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 400))
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        let page = WKWebView(
+            frame: NSRect(x: -120, y: 0, width: 840, height: 400), configuration: configuration)
+        content.addSubview(page)
+        let clipped = try #require(ExtensionWindows.popupAnchor(for: page, in: content))
+        #expect(content.bounds.contains(clipped))
+        page.obscuredContentInsets = NSEdgeInsets(top: 0, left: 250, bottom: 0, right: 0)
+        let anchor = try #require(ExtensionWindows.popupAnchor(for: page, in: content))
+        #expect(anchor.minX > 130)
+        #expect(content.bounds.contains(anchor))
+        page.frame.origin.x = -900
+        #expect(ExtensionWindows.popupAnchor(for: page, in: content) == nil)
+    }
+
     @Test func `A permission change invalidates the old grant`() throws {
         let grant = ExtensionRights(permissions: ["storage"], sites: ["https://birds.example/*"])
         #expect(grant.matches(grant))

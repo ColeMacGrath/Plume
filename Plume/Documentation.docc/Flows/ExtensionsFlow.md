@@ -20,6 +20,6 @@ After allowing access, choose Settings beside Turn off. The button appears when 
 
 ### Page access
 
-``ExtensionWindows`` reports live tabs and their observed address, title and loading changes. A popup needs an action on the visible document in the key window.
+``ExtensionWindows`` reports live tabs and their observed address, title and loading changes. A popup needs an action on the visible document in the key window. Plume checks the provider and page belong to the same controller before dispatch and again before presentation. The popup points into the visible document beside the sidebar, including in split view.
 ``StarterRules`` compiles one small third-party list before the first remote page. A compilation failure stops the request.
 An empty start page leaves a new controller unopened. The first ordinary document or the Extensions pane can open it. A window that returns to the start page still checks an existing host on activation. Automatic extension startup waits for a ready web document and runs serially. A loaded extension can still be preparing its rules. No page report proves it has begun filtering.

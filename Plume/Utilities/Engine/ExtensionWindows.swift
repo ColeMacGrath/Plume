@@ -90,7 +90,8 @@ final class ExtensionWindows: NSObject, WKWebExtensionControllerDelegate {
     func perform(_ context: WKWebExtensionContext, in id: UUID) {
         guard let window = windows[id], let tab = window.current, let view = tab.view,
             let content = NSApplication.shared.keyWindow?.contentView, view.isDescendant(of: content),
-            !view.isHiddenOrHasHiddenAncestor, context.isLoaded, context.errors.isEmpty
+            !view.isHiddenOrHasHiddenAncestor, context.isLoaded, context.errors.isEmpty,
+            let owner = context.webExtensionController, view.configuration.webExtensionController === owner
         else { return }
         dismiss()
         requested = context
@@ -115,12 +116,37 @@ final class ExtensionWindows: NSObject, WKWebExtensionControllerDelegate {
             let view = source.view, let content = NSApplication.shared.keyWindow?.contentView,
             view.isDescendant(of: content), !view.isHiddenOrHasHiddenAncestor, context.errors.isEmpty,
             action.associatedTab == nil || action.associatedTab === source,
-            action.presentsPopup, let panel = action.popupPopover
+            context.isLoaded, context.webExtensionController === controller,
+            view.configuration.webExtensionController === controller, action.webExtensionContext === context,
+            action.presentsPopup, let anchor = Self.popupAnchor(for: view, in: content),
+            let panel = action.popupPopover
         else { throw URLError(.cancelled) }
         requested = nil
         popup = panel
-        panel.show(
-            relativeTo: NSRect(x: 0, y: view.bounds.height / 2, width: 1, height: 1), of: view, preferredEdge: .maxX)
+        panel.show(relativeTo: anchor, of: content, preferredEdge: .maxX)
+        guard panel.isShown else {
+            dismiss()
+            throw URLError(.cancelled)
+        }
+    }
+
+    /// Places the popup just inside the document, clear of the sidebar and any clipped split edge.
+    ///
+    /// - Parameters:
+    ///   - view: The selected web view, which can extend beneath the sidebar.
+    ///   - content: Its browser window’s content view.
+    /// - Returns: A visible anchor in window content coordinates, or nil when fully obscured.
+    static func popupAnchor(for view: WKWebView, in content: NSView) -> NSRect? {
+        let viewport = view.bounds
+        let left = viewport.minX + view.obscuredContentInsets.left
+        let exposed = NSRect(
+            x: left, y: viewport.minY, width: max(0, viewport.maxX - left), height: viewport.height)
+        let document = view.convert(view.visibleRect.intersection(exposed), to: content)
+        let visible = document.intersection(content.visibleRect).intersection(content.bounds)
+        guard visible.width >= 2, visible.height >= 2 else { return nil }
+        let offset = min(24, visible.height / 2)
+        let y = content.isFlipped ? visible.minY + offset : visible.maxY - offset
+        return NSRect(x: visible.minX + 1, y: y, width: 1, height: 1)
     }
 
     func webExtensionController(
