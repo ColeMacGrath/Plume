@@ -55,6 +55,10 @@ Ordinary sites can run JavaScript by default. Embedded HTTPS frames need permiss
 
 ``ScriptPolicy`` reads stored restrictions before the first website navigation. If the read fails, scripts remain off. Plume checks the final main-frame response and cancels a redirect if its required permission differs from the one WebKit received. It never silently resubmits a form. Instant Back can bypass normal loading. Plume checks the current document for possible edits before resuming a suspended page. It declines the return if the destination’s rule has changed during this session or the site loaded while its settings were unavailable. After a new block, a tab that allowed scripted frames also declines Instant Back because the suspended frame list is unavailable. Open the address directly to load it with the current rule.
 
+### Privacy and security
+
+Open the lock and expand Privacy and security for tracking protection, fingerprint protection, hardened browsing, HTTP exceptions, link cleaning and website data. The group starts collapsed each time. A warning remains visible if protections are off. Opening the group checks storage for the current site. Collapsing it cancels an unanswered request to clear data. Site identity, active permissions, playback, pop-ups, JavaScript and appearance remain outside the group.
+
 ### Link privacy and site storage
 
 The controls display the current trusted authority. On macOS 27, cleaning can be paused for outgoing links from that exact site until this store closes. Global Privacy Control stays on. The built-in block list remains active in every space.
@@ -63,7 +67,7 @@ Clear site data shows the group WebKit selected. The removal covers its cookies 
 
 ### Extra tracking protection
 
-Open the lock beside the address. Extra tracking protection starts on for every site. It asks WebKit to limit tracker access to form fields, cookies and site storage. If a form treats a completed field as empty, turn this switch off and reload before entering anything again. Reloading can discard edits.
+Open the lock beside the address and expand Privacy and security. Extra tracking protection starts on for every site. It asks WebKit to limit tracker access to form fields, cookies and site storage. If a form treats a completed field as empty, turn this switch off and reload before entering anything again. Reloading can discard edits.
 
 This leaves WebKit’s own protections in place. The choice covers all pages on that HTTPS host and port for this session in the current space or private window. It stays off until you turn it back on, clear the space’s website data or end the session. It does not sync. Turn it back on and reload to restore Plume’s extra protection. Fingerprint protection is a separate switch.
 

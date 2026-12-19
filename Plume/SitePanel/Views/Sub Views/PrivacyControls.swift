@@ -12,6 +12,7 @@ struct PrivacyControls: View {
     let privateWindow: Bool
     /// The space’s device choices.
     let permissions: SitePanelModel?
+    @State private var expanded = false
     @State private var group: WebsiteRemoval?
     @State private var scope: Scope?
     @State private var clearing = false
@@ -26,6 +27,39 @@ struct PrivacyControls: View {
                 SiteColorControls(page: page, colors: store.colors, site: site)
                 Divider()
             }
+            DisclosureGroup(isExpanded: $expanded) {
+                details.padding(.top, Theme.gap)
+            } label: {
+                Text("Privacy and security")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture { expanded.toggle() }
+            }
+            .disabled(clearing)
+            .onChange(of: expanded) {
+                if !expanded {
+                    scope = nil
+                    group = nil
+                    lookup = true
+                }
+            }
+            if !expanded {
+                let rules = store.protection.rules(site)
+                if page.fingerprintUnavailable || !rules.extraTracking || !rules.fingerprinting
+                    || !store.links.cleans(site)
+                {
+                    Label("Some protections are off", systemImage: "exclamationmark.shield")
+                        .font(.callout.weight(.medium))
+                }
+                if page.activeProtection != rules {
+                    Text("Reload to apply changes. These choices last for this session.").font(.callout.bold())
+                }
+            }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: Theme.gap) {
             ProtectionControls(page: page, policy: store.protection, site: site)
             if !privateWindow, let list = page.httpExceptions {
                 if !list.sites.isEmpty {
@@ -109,7 +143,9 @@ struct PrivacyControls: View {
                 }
             }
         }
-        .task(id: site) {
+        .task(id: expanded) {
+            guard expanded, current else { return }
+            lookup = true
             if !privateWindow { await page.httpExceptions?.prepare() }
             await refresh()
         }

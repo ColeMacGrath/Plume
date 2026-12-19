@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Expand Privacy and security in the site panel to review tracking protections and clear website data.
+
 - Open extension popups beside the sidebar, even when part of the page extends behind it.
 
 - Open local HTML files in full tabs. Switch away and back without losing your place. The folder button beside Local HTML in the sidebar controls access to related files.

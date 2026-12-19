@@ -10,11 +10,21 @@ import XCUIAutomation
         try #require(item.waitForExistence(timeout: 4))
         for _ in 0..<6 {
             let visible = panel.frame.insetBy(dx: 8, dy: 12)
-            if visible.contains(item.frame) && item.isHittable { return }
+            if visible.minY <= item.frame.minY, visible.maxY >= item.frame.maxY,
+                panel.frame.contains(item.frame), item.isHittable
+            {
+                return
+            }
             panel.scroll(byDeltaX: 0, deltaY: item.frame.midY > visible.midY ? -130 : 130)
         }
         try #require(panel.frame.contains(item.frame))
         try #require(item.isHittable)
+    }
+
+    private func togglePrivacy(in app: XCUIApplication) throws {
+        let section = app.popovers.firstMatch.disclosureTriangles["Privacy and security"].firstMatch
+        try reveal(section, in: app)
+        section.click()
     }
 
     @Test(arguments: Appearance.allCases)
@@ -27,6 +37,7 @@ import XCUIAutomation
         app.typeKey("j", modifierFlags: [.command, .option])
         let extra = app.descendants(matching: .any)["extra-tracking"].firstMatch
         let fingerprint = app.descendants(matching: .any)["fingerprinting"].firstMatch
+        try togglePrivacy(in: app)
         try reveal(extra, in: app)
         #expect(extra.value as? Int == 1)
         extra.click()
@@ -38,6 +49,9 @@ import XCUIAutomation
         app.typeKey(.escape, modifierFlags: [])
         try #require(app.popovers.firstMatch.waitForNonExistence(timeout: 3))
         app.buttons["siteInfo"].click()
+        try #require(app.staticTexts["Some protections are off"].firstMatch.waitForExistence(timeout: 4))
+        #expect(!extra.exists)
+        try togglePrivacy(in: app)
         try reveal(extra, in: app)
         #expect(extra.value as? Int == 0)
         Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Tracking choice \(appearance)")
@@ -315,19 +329,21 @@ import XCUIAutomation
     }
 
     @available(macOS 27, *)
-    @Test func `Link cleaning can pause on one simulated site and clearing requires confirmation`() throws {
+    @Test("Link cleaning can pause on one simulated site and clearing requires confirmation")
+    func linkPrivacy() throws {
         let app = XCUIApplication.freshPlume()
         app.launchArguments += ["-uitest-scripts", "YES"]
         app.launch()
         defer { app.terminate() }
         try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
         app.typeKey("j", modifierFlags: [.command, .option])
+        try togglePrivacy(in: app)
         let hardened = app.descendants(matching: .any)["hardened"].firstMatch
-        try #require(hardened.waitForExistence(timeout: 4))
+        try reveal(hardened, in: app)
         hardened.click()
         #expect(app.staticTexts["Reload to apply changes. These choices last for this session."].firstMatch.exists)
         let toggle = app.descendants(matching: .any)["cleanLinks"].firstMatch
-        try #require(toggle.waitForExistence(timeout: 4))
+        try reveal(toggle, in: app)
         let previous = String(describing: toggle.value)
         toggle.click()
         #expect(String(describing: toggle.value) != previous)
@@ -335,14 +351,23 @@ import XCUIAutomation
         try reveal(clear, in: app)
         clear.click()
         try #require(app.buttons["Clear data"].waitForExistence(timeout: 3))
+        try reveal(app.buttons["Cancel"], in: app)
         app.buttons["Cancel"].click()
+        #expect(!app.buttons["Clear data"].exists)
+        try reveal(clear, in: app)
+        clear.click()
+        try #require(app.buttons["Clear data"].waitForExistence(timeout: 3))
+        try togglePrivacy(in: app)
+        try #require(app.buttons["Clear data"].waitForNonExistence(timeout: 3))
+        try togglePrivacy(in: app)
+        try reveal(clear, in: app)
         #expect(!app.buttons["Clear data"].exists)
         app.typeKey(.escape, modifierFlags: [])
         #expect(toggle.waitForNonExistence(timeout: 3))
     }
 
-    @Test(arguments: Appearance.allCases)
-    func `The address control opens site settings and Escape dismisses the card`(appearance: Appearance) throws {
+    @Test("The address control opens site settings and Escape dismisses the card", arguments: Appearance.allCases)
+    func siteInformation(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-scripts", "YES"]
         app.launch()
@@ -356,9 +381,14 @@ import XCUIAutomation
         let done = app.buttons["Done"].firstMatch
         try #require(done.waitForExistence(timeout: 4))
         #expect(app.buttons["Block JavaScript"].exists)
-        #expect(!app.buttons["Clear site data…"].isEnabled)
+        #expect(!app.buttons["Clear site data…"].exists)
+        #expect(!app.descendants(matching: .any)["extra-tracking"].firstMatch.exists)
         Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Site panel, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try togglePrivacy(in: app)
+        let clear = app.buttons["Clear site data…"]
+        try #require(clear.waitForExistence(timeout: 4))
+        #expect(!clear.isEnabled)
         app.typeKey(.escape, modifierFlags: [])
         #expect(done.waitForNonExistence(timeout: 4))
         app.typeKey("s", modifierFlags: .command)
@@ -370,7 +400,8 @@ import XCUIAutomation
     }
 
     @available(macOS 27.3, *)
-    @Test func `An exception can be changed independently from the space appearance`() throws {
+    @Test("An exception can be changed independently from the space appearance")
+    func siteAppearance() throws {
         let app = XCUIApplication.freshPlume(in: .dark)
         app.launchArguments += ["-uitest-scripts", "YES"]
         app.launch()

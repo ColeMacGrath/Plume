@@ -130,7 +130,9 @@ struct ScriptControls: View {
             .padding(Theme.group)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: Theme.message + Theme.header, height: Theme.minimum.height + Theme.header)
+        .frame(width: Theme.message + Theme.header)
+        .frame(maxHeight: Theme.minimum.height + Theme.header)
+        .fixedSize(horizontal: false, vertical: true)
         // Keep a changing page from tinting the trusted permission labels.
         .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.group))
         .background(PresentationLabel(name: String(localized: "Site information")))

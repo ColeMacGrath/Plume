@@ -3498,6 +3498,16 @@
         }
       }
     },
+    "Privacy and security" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privacidad y seguridad"
+          }
+        }
+      }
+    },
     "Private" : {
       "comment" : "Private window label",
       "localizations" : {
@@ -4400,6 +4410,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudieron mostrar todos los archivos."
+          }
+        }
+      }
+    },
+    "Some protections are off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunas protecciones están desactivadas"
           }
         }
       }
