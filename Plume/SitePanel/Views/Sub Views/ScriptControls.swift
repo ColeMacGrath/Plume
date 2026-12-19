@@ -20,6 +20,42 @@ struct ScriptControls: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space) {
                 SiteSummary(page: page, site: site, permissions: permissions)
+                if rules.ready && page.secureSite == site {
+                    VStack(alignment: .leading, spacing: Theme.gap) {
+                        Toggle(
+                            "Allow autoplay",
+                            isOn: Binding(
+                                get: { rules.allowsAutoplay(site) },
+                                set: { allow in
+                                    guard page.secureSite == site, page.showingScripts else { return }
+                                    rules.setAutoplay(site, allow: allow)
+                                })
+                        )
+                        .accessibilityIdentifier("site-autoplay")
+                        .disabled(rules.saving)
+                        if rules.playbackFailure == site {
+                            Text("Couldn’t save autoplay. Check this setting before quitting.")
+                        } else if rules.allowsAutoplay(site) && page.autoplayUnavailable {
+                            Text("Autoplay is unavailable on this Mac.")
+                        } else if rules.allowsAutoplay(site) != page.runningAutoplay {
+                            Text("Reload to apply autoplay changes.")
+                        }
+                        Toggle(
+                            "Allow pop-ups in this tab",
+                            isOn: Binding(
+                                get: { page.panels.permittedSite == site },
+                                set: { allow in
+                                    guard page.secureSite == site, page.showingScripts else { return }
+                                    page.panels.permit(allow ? site : nil)
+                                })
+                        )
+                        .accessibilityIdentifier("site-popups")
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .font(Theme.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 if temporary && !rules.full && rules.ready {
                     Text("Couldn’t save. This block lasts until you quit.")
                         .fontWeight(.semibold)

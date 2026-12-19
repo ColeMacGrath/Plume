@@ -4,6 +4,10 @@ Plume asks before letting a website use your camera, microphone or location.
 
 ## Overview
 
+### Playback and pop-ups
+
+Open the lock for a secure page. Allow autoplay applies to the exact HTTPS site and port in this space, including media in its page. Reload to apply it. The site still decides when to start playback. Private choices last only in that window. Allow pop-ups in this tab lets the site offer an Open action. Opening an unverified destination still requires confirmation. Both controls live in site information. Device questions and active indicators stay visible. Forget site clears the local playback exception and this tab’s pop-up choice.
+
 The safe response comes first. Device and location questions prefer keyboard focus on the denial button. Escape denies the request. For a leave warning, Escape stays on the page. When several resources are active the indicators and reset action can wrap onto separate lines. Each device symbol has a spoken name. The popover and questions include the text alongside the symbols.
 
 The site icon at the address opens the panel. Option-Command-J also works with the sidebar hidden. The script panel groups status and any save warning beside the actions inside the scrolling popover. This keeps the current page state separate from the next-load setting even in a narrow window.

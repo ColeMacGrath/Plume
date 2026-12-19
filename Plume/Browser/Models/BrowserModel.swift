@@ -7,7 +7,7 @@ import Observation
     enum Phase {
         /// The window background while WebKit prepares the first document.
         case loading
-        /// The finished document.
+        /// A verified committed document or a completed load.
         case ready
         /// A native message if the document could not be shown.
         case failed
@@ -24,7 +24,7 @@ import Observation
 
     /// The current presentation of the page.
     private(set) var phase = Phase.loading
-    /// The last picture of this tab during wake, removed at completion or timeout.
+    /// The last picture of this tab during wake, removed at presentation or timeout.
     var picture: NSImage? {
         guard let snapshot else { return nil }
         switch navigation.location {
@@ -62,7 +62,15 @@ import Observation
     ///
     /// - Returns: The page view, created only when first displayed.
     func open() -> NSView {
+        if phase == .loading {
+            navigation.onFirstPresentation = { [weak self] in
+                guard let self, phase == .loading else { return }
+                snapshot = nil
+                phase = .ready
+            }
+        }
         let view = engine.open { [weak self] success in
+            self?.navigation.onFirstPresentation = nil
             self?.snapshot = nil
             self?.phase = success ? .ready : .failed
         }
@@ -170,6 +178,7 @@ import Observation
         draft = ""
         snapshot = nil
         source = nil
+        navigation.onFirstPresentation = nil
         engine.close()
         phase = .loading
     }

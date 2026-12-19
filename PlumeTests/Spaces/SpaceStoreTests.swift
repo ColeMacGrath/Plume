@@ -12,11 +12,14 @@ struct SpaceStoreTests {
         let second = SpaceDetails(id: UUID(), name: "Studio", position: 1, tint: .iris)
         let entries = [SpaceListing(first), SpaceListing(second)]
         try await store.saveDirectory(entries, removing: nil, windows: [])
+        try await store.updateAutoplay(["media.example"], in: second.id)
         try await store.updateScripts(["example.com"], in: second.id)
         try await store.saveDirectory(Array(entries.reversed()), removing: nil, windows: [])
         let updated = try await store.spaces()
         #expect(updated.map(\.id) == [second.id, initial])
         #expect(updated.first?.blockedScripts == ["example.com"])
+        #expect(updated.first?.autoplaySites == ["media.example"])
+        #expect(updated.last?.autoplaySites.isEmpty == true)
         #expect(updated.first?.tint == .iris)
         var copy = entries
         copy[0].name = "STUDIO"

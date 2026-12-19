@@ -14,6 +14,9 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     /// Exact HTTPS authorities where ordinary page scripts should stay blocked.
     var blockedScripts: Set<String> = []
 
+    /// Local HTTPS authorities where the owner enabled autoplay.
+    var autoplaySites: Set<String> = []
+
     /// Exact owner-approved HTTP destinations stored only on this Mac.
     var httpSites: Set<String> = []
 
@@ -26,6 +29,13 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
             name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
             (0..<1000).contains(position), blockedScripts.count <= 10000,
             httpSites.count <= 256, httpSites.allSatisfy(HTTPDestination.valid),
+            autoplaySites.count <= 256,
+            autoplaySites.allSatisfy({ site in
+                guard let url = URL(string: "https://" + site, encodingInvalidCharacters: false),
+                    let address = WebAddress(url)
+                else { return false }
+                return address.authority == site && !site.hasSuffix(":443")
+            }),
             blockedScripts.allSatisfy({ site in
                 guard let url = URL(string: "https://" + site, encodingInvalidCharacters: false) else { return false }
                 return WebAddress(url)?.authority == site
@@ -59,6 +69,14 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
         name = try fields.decode(String.self, forKey: .name)
         position = try fields.decode(Int.self, forKey: .position)
         tint = try fields.decodeIfPresent(SpaceTint.self, forKey: .tint) ?? .lagoon
+        if fields.contains(.autoplaySites) {
+            var sites = try fields.nestedUnkeyedContainer(forKey: .autoplaySites)
+            while !sites.isAtEnd {
+                guard autoplaySites.count < 256, try autoplaySites.insert(sites.decode(String.self)).inserted else {
+                    throw LocalStorage.Failure.invalid
+                }
+            }
+        }
         if fields.contains(.httpSites) {
             var sites = try fields.nestedUnkeyedContainer(forKey: .httpSites)
             while !sites.isAtEnd {

@@ -5,6 +5,29 @@ import Testing
 
 /// Checks outside link handling without registering a scheme or using a real account.
 @MainActor struct ExternalLinksTests {
+    @Test func localHTMLScope() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "index.HTML")
+        try "<p>Example</p>".write(to: url, atomically: true, encoding: .utf8)
+        let file = try #require(LocalHTML(url))
+        #expect(await file.scope(folder: nil) == url)
+        #expect(await file.scope(folder: folder) == folder)
+        #expect(await file.scope(folder: folder.deletingLastPathComponent()) == nil)
+        let link = folder.appending(path: "alias.html")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: url)
+        let alias = try #require(LocalHTML(link))
+        #expect(await alias.scope(folder: nil) == nil)
+        for input in [
+            "file://server/share/example.html", "file:///tmp/page.html?other", "file:///tmp/file.js",
+            "https://birds.example/page.html", "file:///tmp/file%00.html",
+        ] {
+            #expect(URL(string: input).flatMap(LocalHTML.init) == nil)
+        }
+    }
+
     @Test func `A recovering window keeps at most sixteen checked links to itself`() throws {
         let receiving = IncomingLinks()
         let other = IncomingLinks()

@@ -106,7 +106,7 @@ struct SettingsView<Browser: View, Detail: View>: View {
                 Label("Keyboard shortcuts", systemImage: "keyboard")
             } footer: {
                 Text(
-                    "Command-W closes the current tab. The window closes with its last tab. Shift-Command-W closes the whole window."
+                    "Command-W closes the current tab. After the last page, press it again on Start to close the window. Shift-Command-W closes the whole window."
                 )
                 .foregroundStyle(theme.muted)
             }

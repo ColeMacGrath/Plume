@@ -86,9 +86,9 @@ import Testing
         await model.restore(window)
         model.selectOpenTab(3)
         #expect(model.session.selection == chosen.id)
-        #expect(model.closeIfAnotherTabRemains())
+        #expect(model.closeForShortcut())
         #expect(model.session.selection == other.id)
-        #expect(!model.closeIfAnotherTabRemains())
+        #expect(!model.closeForShortcut())
         #expect(model.session.selection == other.id)
         #expect(model.session.tabs.first?.state == .closed)
     }
@@ -438,6 +438,31 @@ import Testing
         #expect(tabs.selected?.address == address)
     }
 
+    @Test func `An explicit background link stays dormant and its opener keeps focus`() async throws {
+        var made = 0
+        let model = TabsModel(store: nil) { _ in
+            made += 1
+            return FakeTabPage()
+        }
+        defer { model.shutdown() }
+        await model.restore(UUID())
+        let parent = try #require(model.selected)
+        let source = try #require(model.current?.navigation)
+        let address = try #require(AddressInput.destination("birds.example"))
+        let open = try #require(source.openBackgroundTab)
+        #expect(!open(address))
+        source.canAnswer = { true }
+        try #require(open(address))
+        #expect(model.session.selection == parent.id)
+        let child = try #require(model.session.tabs.last)
+        #expect(child.parent == parent.id && child.address == address && child.state == .asleep)
+        #expect(made == 1)
+        model.select(child.id)
+        #expect(made == 2)
+        #expect(model.current?.navigation.recordInitialVisit == true)
+        #expect(!open(address))
+    }
+
     @Test func `Only the foreground page can open a child and nesting stays one level deep`() async throws {
         let model = TabsModel(store: nil) { _ in FakeTabPage() }
         defer { model.shutdown() }
@@ -552,7 +577,7 @@ import Testing
         #expect(try await store.load(window) == saved)
     }
 
-    @Test func `A new database connection restores pins and explicit window close deletes them`() async throws {
+    @Test func `A new database connection restores pins and explicit discard deletes them`() async throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -616,6 +641,54 @@ import Testing
         #expect(![deleted, live, remaining, fallback, stale].contains(duplicate))
         #expect(attach(remaining) == remaining)
         #expect(attach(nil) == fallback)
+    }
+
+    @Test(arguments: [false, true])
+    func `Closing and quitting restore only pins without starting a page`(quit: Bool) async throws {
+        let key = "test-pins-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let store = FakeTabStore()
+        let registry = WindowSessions(key: key, store: store)
+        let model = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        let id = registry.attach(nil, tabs: model)
+        let address = try #require(AddressInput.destination("garden.example"))
+        let pin = Tab(address: address, pinned: true, keepAwake: true)
+        let other = Tab(address: address)
+        try await store.save(TabSession(tabs: [pin, other], selection: other.id), for: id)
+        await model.restore(id)
+        await store.failWrites(1)
+        if quit {
+            await registry.closeForQuit()
+        } else {
+            registry.detach(model)
+            await registry.finishClosing()
+        }
+        let next = WindowSessions(key: key, store: store)
+        let restored = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        defer { restored.shutdown() }
+        let restoredID = next.attach(nil, tabs: restored)
+        #expect(restoredID == id)
+        await restored.restore(restoredID)
+        #expect(restored.current == nil)
+        #expect(restored.session.selection == nil)
+        #expect(restored.session.tabs == [Tab(id: pin.id, address: address, pinned: true, state: .closed)])
+        restored.select(pin.id)
+        #expect(restored.closeForShortcut())
+        #expect(restored.current == nil)
+        #expect(!restored.closeForShortcut())
+    }
+
+    @Test func `Closing the last website leaves the start page before the window closes`() async throws {
+        let model = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
+        defer { model.shutdown() }
+        await model.restore(UUID())
+        let address = try #require(AddressInput.destination("garden.example"))
+        try #require(model.visitFromStart(address))
+        #expect(model.closeForShortcut())
+        #expect(model.current == nil)
+        #expect(model.selected?.address == nil)
+        #expect(!model.closeForShortcut())
+        #expect(!model.retainPinsOnClose())
     }
 
     @Test func `A failed deletion is retried on launch and never restored`() async throws {

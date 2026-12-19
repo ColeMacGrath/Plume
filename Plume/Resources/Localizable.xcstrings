@@ -354,6 +354,16 @@
         }
       }
     },
+    "Allow autoplay" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir reproducción automática"
+          }
+        }
+      }
+    },
     "Allow for a Day" : {
       "comment" : "Remember location for 24 hours.",
       "localizations" : {
@@ -550,6 +560,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En reposo"
+          }
+        }
+      }
+    },
+    "Autoplay is off for all sites." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La reproducción automática está desactivada en todos los sitios."
+          }
+        }
+      }
+    },
+    "Autoplay is unavailable on this Mac." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La reproducción automática no está disponible en esta Mac."
           }
         }
       }
@@ -818,13 +848,13 @@
         }
       }
     },
-    "Command-W closes the current tab. The window closes with its last tab. Shift-Command-W closes the whole window." : {
+    "Command-W closes the current tab. After the last page, press it again on Start to close the window. Shift-Command-W closes the whole window." : {
       "comment" : "Footer explaining the scope of keyboard settings",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Comando-W cierra la pestaña actual. Al cerrar la última pestaña se cierra la ventana. Mayúsculas-Comando-W cierra toda la ventana."
+            "value" : "Comando-W cierra la pestaña actual. Después de cerrar la última página, vuelve a pulsarlo en Inicio para cerrar la ventana. Mayúsculas-Comando-W cierra toda la ventana."
           }
         }
       }
@@ -939,6 +969,16 @@
         }
       }
     },
+    "Choose asset folder…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir carpeta de recursos…"
+          }
+        }
+      }
+    },
     "Choose how long to share your location." : {
       "comment" : "Location duration menu.",
       "localizations" : {
@@ -946,6 +986,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige por cuánto tiempo compartir tu ubicación."
+          }
+        }
+      }
+    },
+    "Choose the folder that contains this HTML file." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige la carpeta que contiene este archivo HTML."
           }
         }
       }
@@ -1215,6 +1265,16 @@
         }
       }
     },
+    "Couldn’t open this HTML file" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir este archivo HTML"
+          }
+        }
+      }
+    },
     "Couldn’t remove the incomplete file." : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -1222,6 +1282,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo eliminar el archivo incompleto."
+          }
+        }
+      }
+    },
+    "Couldn’t save autoplay. Check this setting before quitting." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se guardó la reproducción automática. Revisa este ajuste antes de salir."
           }
         }
       }
@@ -1499,6 +1569,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Denegar o pulsar Esc cierra otras páginas con acceso de una sola vez. Las páginas afectadas también se cierran al restablecer o vencer el permiso. Guarda tus cambios primero."
+          }
+        }
+      }
+    },
+    "Disconnect folder" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desconectar carpeta"
           }
         }
       }
@@ -2343,6 +2423,16 @@
         }
       }
     },
+    "Local HTML" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTML local"
+          }
+        }
+      }
+    },
     "Location" : {
       "comment" : "Saved site permission in the address area.",
       "localizations" : {
@@ -3017,6 +3107,17 @@
         }
       }
     },
+    "Open Link in New Tab" : {
+      "comment" : "Web link menu command that keeps the current page selected.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir enlace en una pestaña nueva"
+          }
+        }
+      }
+    },
     "Open in tab" : {
       "comment" : "Native temporary link preview and mini window.",
       "localizations" : {
@@ -3589,6 +3690,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recarga para permitir JavaScript. Sigue desactivado en esta página."
+          }
+        }
+      }
+    },
+    "Reload to apply autoplay changes." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recarga para aplicar los cambios de reproducción automática."
           }
         }
       }

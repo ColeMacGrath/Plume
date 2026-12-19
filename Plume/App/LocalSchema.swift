@@ -148,7 +148,8 @@ extension LocalStorage {
         let records = try context.fetch(FetchDescriptor<SpaceArchive>())
         for record in records {
             try Task.checkCancellation()
-            guard try record.read().httpSites.isEmpty else { throw Failure.invalid }
+            let details = try record.read()
+            guard details.httpSites.isEmpty, details.autoplaySites.isEmpty else { throw Failure.invalid }
         }
         return records
     }

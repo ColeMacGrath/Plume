@@ -464,6 +464,7 @@ import Observation
     /// Whether a blank tab presents native content instead of a supplied test document.
     let usesStartPage: Bool
     private let delay: Duration
+    private var pendingVisits = Set<UUID>()
     private var window: UUID?
     private var unreadable = false
     @ObservationIgnored private var pages: [UUID: any TabContent] = [:]
@@ -471,7 +472,7 @@ import Observation
     @ObservationIgnored private var pictures: [UUID] = []
     @ObservationIgnored private var sleeping: [UUID: PageRestoration] = [:]
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored private var write: (task: Task<Void, Never>, isRetry: Bool)?
+    @ObservationIgnored private var write: (task: Task<Void, Never>, isRetry: Bool, window: UUID)?
 
     /// Creates an unloaded tab list with a page factory supplied by the app.
     ///
@@ -490,10 +491,12 @@ import Observation
         self.makePage = makePage
     }
 
-    /// Restores only the selected page, leaving background tabs dormant.
+    /// Restores a session or starts with its closed pins before creating any website.
     ///
-    /// - Parameter id: The window whose tabs should be loaded.
-    func restore(_ id: UUID) async {
+    /// - Parameters:
+    ///   - id: The window whose tabs should be loaded.
+    ///   - fresh: Keep only closed pins when opening an ordinary browser window.
+    func restore(_ id: UUID, fresh: Bool = false) async {
         guard !ready, window == nil else { return }
         window = id
         do {
@@ -502,7 +505,12 @@ import Observation
             if var saved {
                 saved.tabs = saved.tabs.filter(\.pinned) + saved.tabs.filter { !$0.pinned }
                 session = saved
-                for tab in saved.tabs where tab.pinned {
+                if fresh {
+                    let pins = closedPins()
+                    session = pins.isEmpty ? .initial : TabSession(tabs: pins, selection: nil)
+                    if session != saved { save() }
+                }
+                for tab in session.tabs where tab.pinned {
                     if let data = tab.pinIcon { decoration(for: tab.id).display(data.base64EncodedString()) }
                 }
             }
@@ -536,15 +544,20 @@ import Observation
     ///   - address: The destination confirmed in browser controls.
     ///   - source: The selected page offering the link.
     func openChild(_ address: WebAddress, from source: PageNavigation) {
+        guard let id = insertChild(address, from: source) else { return }
+        select(id)
+    }
+
+    private func insertChild(_ address: WebAddress, from source: PageNavigation) -> UUID? {
         guard ready, session.tabs.count < 1000, address.url.scheme?.lowercased() == "https",
             current?.navigation === source, let tab = selected
-        else { return }
+        else { return nil }
         let root = tab.parent ?? tab.id
-        guard let last = session.tabs.lastIndex(where: { $0.id == root || $0.parent == root }) else { return }
-        let child = Tab(address: address, parent: root)
+        guard let last = session.tabs.lastIndex(where: { $0.id == root || $0.parent == root }) else { return nil }
+        let child = Tab(address: address, parent: root, state: .asleep)
         session.tabs.insert(child, at: max(last + 1, pinCount))
-        select(child.id)
-        current?.navigation.recordInitialVisit = true
+        pendingVisits.insert(child.id)
+        return child.id
     }
 
     /// Selects the next row in the requested direction, stopping at the ends.
@@ -686,6 +699,7 @@ import Observation
         let restoration = sleeping.removeValue(forKey: id) ?? PageRestoration(address: tab.address)
         let page = makePage(restoration)
         pages[id] = page
+        if pendingVisits.remove(id) != nil { page.navigation.recordInitialVisit = true }
         page.navigation.allowsTabPicture = allowsPictures
         if !isPrivate, restoration.httpVisit == nil { page.navigation.extensionWindow = extensionWindow }
         page.navigation.replacePage = {
@@ -704,6 +718,13 @@ import Observation
             sleeping[id] = next
             activate(tab)
             current?.navigation.recordInitialVisit = next.httpVisit == nil
+        }
+        page.navigation.openBackgroundTab = { [weak self, weak source = page.navigation] address in
+            guard let self, let source, session.selection == id, pages[id]?.navigation === source,
+                source.canAnswerDevice, insertChild(address, from: source) != nil
+            else { return false }
+            save()
+            return true
         }
         page.navigation.openClickedTab = { [weak self] address in
             guard let self, session.selection == id, let source = current?.navigation,
@@ -851,14 +872,16 @@ import Observation
         current?.draft = draft
     }
 
-    /// Handles Command-W inside a window with another live or sleeping tab.
+    /// Closes one open tab, leaving the last empty start page for the window to handle.
     ///
     /// - Returns: True if the command was handled here. Otherwise the window can close normally.
-    func closeIfAnotherTabRemains() -> Bool {
+    func closeForShortcut() -> Bool {
         guard ready else { return true }
-        guard let id = session.selection, session.tabs.contains(where: { $0.id != id && $0.state != .closed })
+        guard let tab = selected,
+            tab.address != nil || tab.settings != nil || (usesStartPage && current != nil)
+                || session.tabs.contains(where: { $0.id != tab.id && $0.state != .closed })
         else { return false }
-        close(id)
+        close(tab.id)
         return true
     }
 
@@ -874,6 +897,7 @@ import Observation
         guard ready, let index = session.tabs.firstIndex(where: { $0.id == id }) else { return }
         let tab = session.tabs[index]
         guard tab.state != .closed else { return }
+        pendingVisits.remove(id)
         recent.remove(id)
         let sibling = groups[id]?.pair?.other(id)
         ungroup(id)
@@ -1133,8 +1157,8 @@ import Observation
         return tab.id
     }
 
-    private func save(isRetry: Bool = false) {
-        guard let store, let window, !unreadable || session.tabs.isEmpty else { return }
+    private func save(retrying savedWindow: UUID? = nil) {
+        guard let store, let window = savedWindow ?? window, !unreadable || session.tabs.isEmpty else { return }
         hasUnsavedChanges = true
         let previous = write?.task
         previous?.cancel()
@@ -1149,7 +1173,7 @@ import Observation
                 if !Task.isCancelled { self?.storageFailed = true }
             }
         }
-        write = (task, isRetry)
+        write = (task, savedWindow != nil, window)
     }
 
     /// Waits for the latest write, retrying each failed nonempty snapshot at most once.
@@ -1160,12 +1184,33 @@ import Observation
             guard write?.task == latest.task else { continue }
             write = nil
             if !latest.isRetry, hasUnsavedChanges, !session.tabs.isEmpty {
-                save(isRetry: true)
+                save(retrying: latest.window)
             }
         }
     }
 
-    /// Deletes the session for an explicitly closed window.
+    /// Saves only the closed HTTPS pins from an ordinary window.
+    ///
+    /// - Returns: Whether the window has a pin snapshot to publish after a successful write.
+    func retainPinsOnClose() -> Bool {
+        guard ready, !unreadable, !isPrivate else { return false }
+        let pins = closedPins()
+        guard !pins.isEmpty else { return false }
+        session = TabSession(tabs: pins, selection: nil)
+        save()
+        return true
+    }
+
+    private func closedPins() -> [Tab] {
+        session.tabs.compactMap { tab -> Tab? in
+            guard tab.pinned, tab.settings == nil, let address = tab.address,
+                address.url.scheme == "https"
+            else { return nil }
+            return Tab(id: tab.id, address: address, pinned: true, pinIcon: tab.pinIcon, state: .closed)
+        }
+    }
+
+    /// Deletes a window session when no durable pins remain.
     func discardWindow() {
         session = TabSession(tabs: [], selection: nil)
         save()
@@ -1191,6 +1236,7 @@ import Observation
             page.close()
         }
         pages.removeAll()
+        pendingVisits.removeAll()
         for page in settingsPages.values {
             page.onRetire = nil
             page.close()

@@ -223,11 +223,19 @@ final class WindowSessions: NSObject {
     /// - Returns: Rules shared by all ordinary pages in the group.
     static func scriptPolicy(for id: UUID, store: any SpaceStore) -> ScriptPolicy {
         ScriptPolicy(
-            read: {
+            readSpace: {
                 guard let details = try await store.spaces().first(where: { $0.id == id }) else {
                     throw LocalStorage.Failure.invalid
                 }
-                return details.blockedScripts
+                return (details.blockedScripts, details.autoplaySites)
+            },
+            saveAutoplay: { sites in
+                if let local = store as? LocalStorage { return try await local.updateAutoplay(sites, in: id) }
+                guard var details = try await store.spaces().first(where: { $0.id == id }) else {
+                    throw LocalStorage.Failure.invalid
+                }
+                details.autoplaySites = sites
+                try await store.saveSpace(details)
             },
             write: { sites in
                 if let local = store as? LocalStorage { return try await local.updateScripts(sites, in: id) }
@@ -260,7 +268,7 @@ final class WindowSessions: NSObject {
         remember()
     }
 
-    /// Waits for all deletions started before this call.
+    /// Waits for all window close writes started before this call.
     func finishClosing() async {
         for operation in Array(closing.values) { await operation.value }
     }
@@ -285,23 +293,43 @@ final class WindowSessions: NSObject {
         return id
     }
 
-    /// Removes a closed window's records, preserving windows that are quitting together.
+    /// Retains closed pins after a successful write when a window closes.
     ///
     /// - Parameter tabs: The departing window.
     func detach(_ tabs: TabsModel) {
         guard let id = live.first(where: { $0.value === tabs })?.key else { return }
         live[id] = nil
         if termination == nil && !preservingWindows {
-            pendingDeletion.insert(id)
-            remember()
-            tabs.discardWindow()
-            closing[id] = Task { [weak self] in
-                await tabs.flush()
-                if !tabs.storageFailed { self?.deleted(id) }
-                self?.closing[id] = nil
-            }
+            savePins(tabs, id: id)
         }
         tabs.shutdown()
+    }
+
+    private func savePins(_ tabs: TabsModel, id: UUID) {
+        pendingDeletion.insert(id)
+        remember()
+        let retained = tabs.retainPinsOnClose()
+        if !retained { tabs.discardWindow() }
+        closing[id] = Task { [weak self] in
+            await tabs.flush()
+            if !tabs.storageFailed {
+                if retained { self?.available.insert(id, at: 0) }
+                self?.deleted(id)
+            }
+            self?.closing[id] = nil
+        }
+    }
+
+    /// Closes ordinary pages only after the last opportunity to cancel quit.
+    func closeForQuit() async {
+        preservingWindows = true
+        for (id, tabs) in live {
+            savePins(tabs, id: id)
+            tabs.shutdown()
+        }
+        live.removeAll()
+        await finishClosing()
+        confirmQuit()
     }
 
     private func remember() {
@@ -454,11 +482,11 @@ final class WindowSessions: NSObject {
                 for profile in extra {
                     await profile.downloads.end()
                     await profile.prepareToQuit()
-                    profile.confirmQuit()
+                    await profile.closeForQuit()
                 }
                 await downloads.end()
                 await self.prepareToQuit()
-                confirmQuit()
+                await closeForQuit()
                 sender.reply(toApplicationShouldTerminate: true)
             }
         }

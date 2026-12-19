@@ -18,13 +18,13 @@ Ordinary Debug browsing uses temporary stores per space. Each ``PrivateSession``
 
 ### Local metadata
 
-The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order, tint and exact authorities for script restrictions. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists blocks in the space metadata. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
+The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order, tint and exact authorities for script restrictions and local autoplay choices. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists both in the encrypted space metadata. Autoplay grants stay out of exported backups. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
 
 ### Switching spaces
 
 Use Control-Command-M to create, rename, reorder or select a space. Choose one of five accents. With the pointer over the sidebar, swipe horizontally with two fingers. Control-Option-Command with Left or Right cycles in display order. The start page and sidebar fit the name on one line. Long names shrink first and then end with an ellipsis. The full name remains available to accessibility tools. Reveal the sidebar to check the space during compact browsing. Color alone never identifies a profile.
 
-``SpaceDirectory`` opens secondary registries on demand. Each window retains its separate tab lists. Selecting a different space dismisses the old page’s prompts and revokes its live grants. Returning uses the existing model. A registry saves only its own window IDs. Closing a window closes all of its lists. Quitting preserves recoverable lists.
+``SpaceDirectory`` opens secondary registries on demand. Each window retains its separate tab lists. Selecting a different space dismisses the old page’s prompts and revokes its live grants. Returning uses the existing model. A registry saves only its own window IDs. Closing a window keeps each space’s eligible HTTPS pins closed and removes its other tabs. Quitting preserves recoverable lists.
 
 ### Removing a profile
 

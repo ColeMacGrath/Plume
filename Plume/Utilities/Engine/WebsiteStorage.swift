@@ -242,6 +242,24 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
     weak var gestureOwner: PageNavigation?
     private var pinch = PagePinch()
 
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard !shielded, let host = event.window, host.isKeyWindow, let action = gestureOwner?.takeLinkAction?() else {
+            return
+        }
+        let item = NSMenuItem(
+            title: String(localized: "Open Link in New Tab"), action: #selector(openLink(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = action
+        menu.insertItem(item, at: 0)
+    }
+
+    @objc private func openLink(_ sender: NSMenuItem) {
+        let action = sender.representedObject as? () -> Void
+        sender.representedObject = nil
+        if !shielded { action?() }
+    }
+
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         pinch = PagePinch()
         super.viewWillMove(toWindow: newWindow)

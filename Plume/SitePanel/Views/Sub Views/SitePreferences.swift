@@ -6,6 +6,8 @@ struct SitePreferences: View {
     let model: SitePanelModel
     /// The same list that site controls and the HTTP warning consult.
     let exceptions: HTTPExceptions
+    /// The active space’s playback exceptions.
+    let rules: ScriptPolicy?
     /// The ordinary profile that owns these permissions.
     let spaceName: String
     @Environment(\.plumeTheme) private var theme
@@ -22,6 +24,31 @@ struct SitePreferences: View {
                     .foregroundStyle(theme.muted)
                 if #available(macOS 27, *) {
                     GroupBox { LocationAccess(model: model).padding(Theme.inset) }
+                }
+                if let rules, rules.ready {
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: Theme.space) {
+                            Label("Allow autoplay", systemImage: "play.circle").font(Theme.questionTitle)
+                            if rules.autoplay.isEmpty {
+                                Text("Autoplay is off for all sites.").foregroundStyle(theme.muted)
+                            }
+                            if rules.playbackFailure != nil {
+                                Text("Couldn’t save autoplay. Check this setting before quitting.")
+                            }
+                            ForEach(rules.autoplay.sorted(), id: \.self) { site in
+                                Divider()
+                                HStack {
+                                    Text(verbatim: site).font(Theme.host).textSelection(.enabled)
+                                    Spacer()
+                                    Button("Remove") { rules.setAutoplay(site, allow: false) }
+                                        .disabled(rules.saving)
+                                        .accessibilityHint(Text(verbatim: site))
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Theme.inset)
+                    }
                 }
                 GroupBox {
                     VStack(alignment: .leading, spacing: Theme.space) {
@@ -55,5 +82,6 @@ struct SitePreferences: View {
         .foregroundStyle(theme.ink)
         .privacySensitive()
         .task { await exceptions.prepare() }
+        .task { await rules?.prepare() }
     }
 }

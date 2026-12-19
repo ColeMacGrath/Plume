@@ -20,7 +20,8 @@ struct RecentKeys: NSViewRepresentable {
                 let key = event.charactersIgnoringModifiers, key == "w" || key == "W"
             {
                 guard enabled, cycle.items.isEmpty, !event.isARepeat else { return nil }
-                return tabs.closeIfAnotherTabRemains() ? nil : event
+                if !tabs.closeForShortcut() { event.window?.performClose(nil) }
+                return nil
             }
             guard enabled else { return event }
             // SwiftUI can miss the modifier release after WebKit yields to the switcher.

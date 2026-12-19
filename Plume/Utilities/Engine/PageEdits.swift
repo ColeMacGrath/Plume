@@ -9,6 +9,36 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
     private let world = WKContentWorld.world(name: "Plume.Edits")
     private weak var view: WKWebView?
     private var childEdited = false
+    private var contextLink: (WebAddress, WKFrameInfo, ContinuousClock.Instant)?
+    private var expiry: Task<Void, Never>?
+
+    /// Consumes one fresh HTTPS link and its source frame for the opening native menu.
+    ///
+    /// - Returns: The pressed link, or nil after a document change, timeout or earlier menu.
+    func takeContextLink() -> (WebAddress, WKFrameInfo)? {
+        defer { clearContextLink() }
+        guard let (address, frame, time) = contextLink, time.duration(to: .now) < .seconds(1),
+            let view, frame.webView === view
+        else { return nil }
+        return (address, frame)
+    }
+
+    private func clearContextLink() {
+        expiry?.cancel()
+        expiry = nil
+        contextLink = nil
+    }
+
+    /// Checks only the HTTPS path for an explicit sign-in step.
+    ///
+    /// - Parameter url: The committed top-level location.
+    /// - Returns: False for ambiguous routes such as a query containing a login link.
+    static func signInRoute(_ url: URL) -> Bool {
+        guard url.scheme == "https", url.host() != nil else { return false }
+        return url.path(percentEncoded: true).lowercased().split(separator: "/").contains {
+            ["signin", "sign-in", "login", "log-in", "sign_in"].contains($0)
+        }
+    }
 
     /// Installs edit observers per frame and a one-use click observer in each frame.
     ///
@@ -17,13 +47,21 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
         let source = """
             (() => {
                 let edited = false;
+                let otherEdit = false;
+                let advance = null;
                 const child = window !== window.top;
                 const signal = () => window.webkit.messageHandlers.\(channel).postMessage('edit');
                 const mark = event => {
-                    if (!event.isTrusted || edited) return;
+                    if (!event.isTrusted || otherEdit) return;
                     if (event.target instanceof HTMLMediaElement ||
                         (event.target instanceof HTMLInputElement && event.target.type === 'range')) return;
                     edited = true;
+                    advance = null;
+                    const field = event.target;
+                    if (!child && field instanceof HTMLInputElement &&
+                        (field.type === 'password' || field.type === 'email' ||
+                         field.matches('[autocomplete~="username" i],[autocomplete~="current-password" i]'))) return;
+                    otherEdit = true;
                     window.removeEventListener('input', mark, true);
                     window.removeEventListener('change', mark, true);
                     if (child) signal();
@@ -35,15 +73,33 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         if (event.isTrusted && event.persisted && edited) signal();
                     });
                 } else {
-                    Object.defineProperty(globalThis, Symbol.for('Plume.edited'), {value: () => edited});
+                    Object.defineProperty(globalThis, Symbol.for('Plume.edited'), {value: advancing => {
+                        const clickedNext = advance !== null && performance.now() - advance <= 3000;
+                        advance = null;
+                        return edited && !(advancing && !otherEdit && clickedNext &&
+                            document.visibilityState === 'visible' && document.hasFocus());
+                    }});
                 }
                 // No page message, text or stored URL. Consume at most once, only for a new-window request.
                 let clicked = null;
                 window.addEventListener('click', event => {
                     if (!event.isTrusted || event.button !== 0) return;
                     clicked = performance.now();
+                    advance = null;
+                    if (child || !edited || otherEdit || !(event.target instanceof Element)) return;
+                    const button = event.target.closest('button,input[type="submit"]');
+                    if (!button || button.disabled) return;
+                    if ((button.type === 'submit' && button.form) ||
+                        button.closest('#identifierNext,#passwordNext')) advance = clicked;
                 }, true);
-                const reset = () => { clicked = null; };
+                window.addEventListener('contextmenu', event => {
+                    if (!event.isTrusted) return;
+                    const link = event.composedPath().find(node => node instanceof HTMLAnchorElement);
+                    const href = link && !link.hasAttribute('download') && link.protocol === 'https:' &&
+                        !link.username && !link.password ? link.href : '';
+                    window.webkit.messageHandlers.\(channel).postMessage({link: href.length <= 8192 ? href : ''});
+                }, true);
+                const reset = () => { clicked = null; advance = null; };
                 window.addEventListener('pagehide', reset, true);
                 window.addEventListener('blur', reset, true);
                 Object.defineProperty(globalThis, Symbol.for('Plume.takeClick'), {value: () => {
@@ -67,6 +123,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
 
     /// Clears the previous child signal only when a new main document actually commits.
     func committed() {
+        clearContextLink()
         childEdited = false
     }
 
@@ -74,6 +131,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
     func detach() {
         view?.configuration.userContentController.removeScriptMessageHandler(forName: channel, contentWorld: world)
         view = nil
+        clearContextLink()
         childEdited = false
     }
 
@@ -123,21 +181,35 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
 
     /// Checks the current document immediately before a navigation decision.
     ///
-    /// - Parameter page: The document on whose behalf navigation was requested.
-    /// - Returns: True only if the observer installed successfully and no frame signaled an edit.
-    func isClean(_ page: WKWebView) async -> Bool {
+    /// - Parameters:
+    ///   - page: The document on whose behalf navigation was requested.
+    ///   - advancing: Whether a foreground HTTPS sign-in may consume a recent trusted advance.
+    /// - Returns: True for a clean page or the permitted credential step, never for a child edit.
+    func isClean(_ page: WKWebView, advancing: Bool = false) async -> Bool {
         guard page === view, !childEdited else { return false }
         let result = try? await page.evaluateJavaScript(
-            "globalThis[Symbol.for('Plume.edited')]?.() === false", in: nil, contentWorld: world)
+            "globalThis[Symbol.for('Plume.edited')]?.(\(advancing)) === false", in: nil, contentWorld: world)
         return page === view && !childEdited && result as? Bool == true
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard !childEdited, let view, message.webView === view, message.frameInfo.webView === view,
-            !message.frameInfo.isMainFrame, message.name == channel, message.world === world,
-            userContentController === view.configuration.userContentController,
-            let signal = message.body as? String, signal.utf8.count == 4, signal == "edit"
+        guard let view, message.webView === view, message.frameInfo.webView === view,
+            message.name == channel, message.world === world,
+            userContentController === view.configuration.userContentController
         else { return }
+        if let payload = message.body as? [String: String] {
+            clearContextLink()
+            guard let text = payload["link"], text.utf8.count <= 8192, let url = URL(string: text),
+                url.scheme == "https", let address = WebAddress(url)
+            else { return }
+            contextLink = (address, message.frameInfo, .now)
+            expiry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                self?.contextLink = nil
+            }
+            return
+        }
+        guard !childEdited, !message.frameInfo.isMainFrame, message.body as? String == "edit" else { return }
         childEdited = true
     }
 }

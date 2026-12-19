@@ -17,6 +17,37 @@ import XCUIAutomation
         try #require(item.isHittable)
     }
 
+    @Test func sitePlayback() throws {
+        let app = XCUIApplication.freshPlume()
+        app.launchArguments += ["-uitest-permission", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let deny = app.buttons["Don’t allow"]
+        try #require(deny.waitForExistence(timeout: 8))
+        deny.click()
+        try #require(deny.waitForNonExistence(timeout: 4))
+        try openDecisions(app)
+        let autoplay = app.descendants(matching: .any)["site-autoplay"].firstMatch
+        let popups = app.descendants(matching: .any)["site-popups"].firstMatch
+        try reveal(autoplay, in: app)
+        #expect(autoplay.value as? Int == 0)
+        autoplay.click()
+        try #require(app.staticTexts["Reload to apply autoplay changes."].waitForExistence(timeout: 4))
+        try reveal(popups, in: app)
+        popups.click()
+        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Playback and pop-ups")
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(popups.waitForNonExistence(timeout: 3))
+        #expect(!app.buttons["Block this site’s pop-ups"].exists)
+        try openDecisions(app)
+        #expect(autoplay.value as? Int == 1)
+        #expect(popups.value as? Int == 1)
+        try reveal(popups, in: app)
+        popups.click()
+        #expect(popups.value as? Int == 0)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
     private func openDecisions(_ app: XCUIApplication) throws {
         let info = app.buttons["siteInfo"]
         try #require(info.waitForExistence(timeout: 5))

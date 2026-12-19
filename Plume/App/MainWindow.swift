@@ -61,7 +61,6 @@ struct MainWindow: View {
     @State private var editRequest = 0
     @State private var browseRequest = 0
     @State private var editingAddress = false
-    @State private var notice: SidebarOrigin?
     @State private var updated = false
 
     /// Creates a window with its own browser or a supplied preview.
@@ -127,7 +126,7 @@ struct MainWindow: View {
                     try await library.store.eraseHistory(in: library.space, authority: authority, since: .distantPast)
                 }
             }
-            model.navigation.scripts = scripts
+            if model.navigation.scripts == nil { model.navigation.scripts = scripts }
             model.navigation.httpExceptions = httpExceptions
             model.navigation.downloads = downloads
             model.navigation.pickFiles = UploadPicker.choose
@@ -179,10 +178,11 @@ struct MainWindow: View {
         trip = nil
         captureID = nil
         editingAddress = false
-        notice = nil
         if !target.ready {
+            await next.finishClosing()
+            guard !Task.isCancelled, tabs === target, sessions === next else { return }
             let window = next.attach(nil, tabs: target)
-            await target.restore(window)
+            await target.restore(window, fresh: target.usesStartPage)
         }
     }
 
@@ -257,6 +257,7 @@ struct MainWindow: View {
                     <p>Use only a disposable test file. Nothing leaves this page.</p>
                     <button>Pick a test file</button><input type="file" hidden>
                     <p role="status" id="result">No file chosen</p>
+                    <a href="https://upload.example/related">Related article</a>
                     <script>
                     const input = document.querySelector('input');
                     const result = document.querySelector('#result');
@@ -705,7 +706,7 @@ struct MainWindow: View {
         let back: (() -> Void)? = canReturn && !blocked && !moving ? { returnToShelf() } : nil
         let emptyTab: (() -> Void)? = tabs.session.tabs.count < 1000 ? { tabs.add() } : nil
         let origin = SidebarOrigin(page?.location ?? .empty)
-        let revealSite = !sidebar.visible && !video && (asking || notice != nil && notice == origin)
+        let revealSite = !sidebar.visible && !video && asking
         let acceptsSplit = browser != nil && !blocked && !presenting && !moving && tabs.pair == nil
         let viewport = ZStack {
             if let browser, let id = tabs.session.selection, let left = tabs.leftSide(of: id) {
@@ -789,8 +790,8 @@ struct MainWindow: View {
             tabs.splitTarget = acceptsSplit ? splitFrame : .null
         }
         .modifier(SidebarViewport(width: !video && sidebar.fixed ? Theme.sidebar : 0))
-        .padding(.top, revealSite && asking ? Theme.header : 0)
-        .background(revealSite && asking ? Theme.canvas : .clear)
+        .padding(.top, revealSite ? Theme.header : 0)
+        .background(revealSite ? Theme.canvas : .clear)
         .overlay(alignment: .topLeading) {
             if revealSite, let page {
                 SiteIdentity(location: page.location)
@@ -928,12 +929,6 @@ struct MainWindow: View {
             .onChange(of: origin) {
                 if trip?.flight?.to == 1 { trip?.picture = nil }
                 captureID = nil
-                notice = sidebar.fixed ? nil : origin
-            }
-            .task(id: notice) {
-                guard notice != nil else { return }
-                do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                if !Task.isCancelled { notice = nil }
             }
         return presented.font(Theme.body)
             .background(Theme.canvas.opacity(covered ? 1 : 0))
@@ -1048,9 +1043,11 @@ struct MainWindow: View {
             #endif
             return
         }
+        await sessions.finishClosing()
+        guard !Task.isCancelled else { return }
         let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
         windowID = id.uuidString
-        await tabs.restore(id)
+        await tabs.restore(id, fresh: tabs.usesStartPage)
         await directory?.load()
         #if DEBUG
             if CommandLine.arguments.contains("-preview-floating"), let page = tabs.current?.navigation,

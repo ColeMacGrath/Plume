@@ -9,6 +9,59 @@ import WebKit
 /// Stagger the simulated page launches so the sanitizer can observe each policy decision.
 @Suite(.serialized)
 @MainActor struct ScriptPolicyTests {
+    @Test func playbackPolicy() async throws {
+        let url = try #require(URL(string: "https://video.example:443/watch"))
+        let site = "video.example"
+        let store = LocalStorage(temporary: true, initialSpace: UUID())
+        let id = try #require(try await store.spaces().first?.id)
+        let rules = WindowSessions.scriptPolicy(for: id, store: store)
+        await rules.prepare()
+        #expect(rules.autoplaySite(url) == nil)
+        rules.setAutoplay(site, allow: true)
+        await rules.flush()
+        let reopened = WindowSessions.scriptPolicy(for: id, store: store)
+        #expect(reopened.autoplaySite(url) == nil)
+        await reopened.prepare()
+        #expect(reopened.autoplaySite(url) == site)
+        for other in [
+            "http://video.example", "https://video.example:8443", "https://video.example.invalid",
+            "https://other.video.example", "https://video.example" + "@" + "other.example",
+        ] {
+            #expect(reopened.autoplaySite(URL(string: other)) == nil)
+        }
+        let privateRules = ScriptPolicy()
+        await privateRules.prepare()
+        #expect(privateRules.autoplaySite(url) == nil)
+        let failure = ScriptPolicy(saveAutoplay: { _ in throw LocalStorage.Failure.invalid })
+        await failure.prepare()
+        failure.setAutoplay(site, allow: true)
+        await failure.flush()
+        #expect(!failure.allowsAutoplay(site))
+        #expect(failure.playbackFailure == site)
+        let engine = WebKitPage(restoration: PageRestoration(address: WebAddress(url)), simulated: document) {
+            view, _ in view.loadHTMLString(document, baseURL: nil)
+        }
+        engine.status.scripts = reopened
+        defer { engine.close() }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(ready)
+        #expect(view.configuration.mediaTypesRequiringUserActionForPlayback == .all)
+        #expect(engine.status.runningAutoplay == PrivateWebKit.live.allowAutoplay(on: WKWebpagePreferences()).isApplied)
+        if engine.status.runningAutoplay {
+            let foreign = try #require(URL(string: "https://other.example/"))
+            let response = URLResponse(
+                url: foreign, mimeType: "text/html", expectedContentLength: 0, textEncodingName: nil)
+            #expect(engine.responsePolicy(response, main: true, displayable: true) == .cancel)
+        }
+        reopened.setAutoplay(site, allow: false)
+        #expect(reopened.autoplaySite(url) == nil)
+        await reopened.flush()
+        #expect(!reopened.canResume(site))
+    }
+
     private let document = """
         <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'none'">
         <title>Blocked</title><form><input><button>Record</button></form>

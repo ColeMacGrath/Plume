@@ -219,6 +219,108 @@ import XCUIAutomation
         #expect(!app.staticTexts["Camera on"].exists)
     }
 
+    @Test func pinAfterWindowClose() throws { try verifyPin(closeWindow: true) }
+
+    @Test func pinAfterQuit() throws { try verifyPin(closeWindow: false) }
+
+    private func verifyPin(closeWindow: Bool) throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-session", UUID().uuidString]
+        app.launch()
+        defer { app.terminate() }
+        let search = app.textFields["startSearch"]
+        try #require(search.waitForExistence(timeout: 8))
+        search.click()
+        search.typeText("tidewater.example")
+        search.typeKey(.return, modifierFlags: [])
+        let title = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
+        try #require(title.waitForExistence(timeout: 8))
+        app.typeKey("p", modifierFlags: [.option, .command])
+        try #require(app.offersTabCommand("Unpin tab"))
+        if closeWindow {
+            app.typeKey("w", modifierFlags: [.shift, .command])
+            try #require(app.windows.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        app.typeKey("q", modifierFlags: .command)
+        try #require(app.wait(for: .notRunning, timeout: 8))
+        app.launch()
+        let pin = app.buttons["shelf-1"]
+        try #require(pin.waitForExistence(timeout: 8))
+        #expect(pin.value as? String == "Closed")
+        let row = app.buttons["tab-1"]
+        try #require(row.waitForExistence(timeout: 5))
+        row.hover()
+        #expect(!app.buttons["close-tab-1"].exists)
+        #expect(!app.webViews.firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Restored closed pin")
+        row.click()
+        #expect(title.waitForExistence(timeout: 8))
+        #expect(app.offersTabCommand("Unpin tab", timeout: 5))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(search.waitForExistence(timeout: 6))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(app.windows.firstMatch.waitForNonExistence(timeout: 5))
+        app.typeKey("q", modifierFlags: .command)
+        try #require(app.wait(for: .notRunning, timeout: 8))
+    }
+
+    @Test func backgroundLinks() throws {
+        let app = XCUIApplication.freshPlume()
+        app.launchArguments += ["-uitest-upload", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let link = app.webViews.firstMatch.links["Related article"]
+        try #require(link.waitForExistence(timeout: 10))
+        XCUIElement.perform(withKeyModifiers: .command) { link.click() }
+        try #require(app.buttons["tab-2"].waitForExistence(timeout: 4))
+        #expect(app.buttons["tab-1"].isSelected)
+        link.rightClick()
+        let item = app.menuItems["Open Link in New Tab"].firstMatch
+        try #require(item.waitForExistence(timeout: 4))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Link menu")
+        item.click()
+        try #require(app.buttons["tab-3"].waitForExistence(timeout: 4))
+        #expect(app.buttons["tab-1"].isSelected)
+        #expect(!app.buttons["tab-4"].exists)
+    }
+
+    @Test func postReleaseTabs() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launch()
+        defer { app.terminate() }
+        let search = app.textFields["startSearch"]
+        let window = app.windows.firstMatch
+        for keyboard in [false, true] {
+            try #require(search.waitForExistence(timeout: 8))
+            search.click()
+            search.typeText("garden.example")
+            search.typeKey(.return, modifierFlags: [])
+            try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+            if keyboard {
+                app.typeKey("w", modifierFlags: .command)
+            } else {
+                let row = app.buttons["tab-1"]
+                try #require(row.waitForExistence(timeout: 4))
+                window.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.6)).hover()
+                row.hover()
+                row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).hover()
+                let close = app.buttons["close-tab-1"]
+                try #require(close.waitForExistence(timeout: 3))
+                Attachment.record(window.screenshot().image, named: "Hover close")
+                // Clicking the AX button directly scrolls the hovered row out from under the pointer.
+                let point = close.frame
+                try #require(point.width > 0 && point.height > 0 && window.frame.contains(point))
+                try #require(abs(row.frame.midY - point.midY) < 2 && point.midX > row.frame.midX)
+                window.coordinate(withNormalizedOffset: .zero).withOffset(
+                    CGVector(dx: point.midX - window.frame.minX, dy: point.midY - window.frame.minY)
+                ).click()
+            }
+            try #require(search.waitForExistence(timeout: 5))
+        }
+        app.typeKey("w", modifierFlags: .command)
+        #expect(window.waitForNonExistence(timeout: 5))
+    }
+
     @Test func hiddenIdentity() throws {
         let app = XCUIApplication.freshPlume()
         app.launchArguments.append("-uitest-navigation")
@@ -236,10 +338,14 @@ import XCUIAutomation
             address.typeKey(.return, modifierFlags: [])
             try #require(address.waitForNonExistence(timeout: 4))
             let identity = app.staticTexts.matching(NSPredicate(format: "value == %@", host)).firstMatch
+            #expect(!identity.waitForExistence(timeout: 1))
+            #expect(!app.staticTexts["Not secure"].exists)
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Unobstructed page")
+            app.typeKey("s", modifierFlags: .command)
             try #require(identity.waitForExistence(timeout: 3))
             #expect(app.staticTexts["Not secure"].exists)
-            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Committed site")
-            try #require(identity.waitForNonExistence(timeout: 6))
+            app.typeKey("s", modifierFlags: .command)
+            try #require(address.waitForNonExistence(timeout: 4))
         }
     }
 
@@ -335,24 +441,6 @@ import XCUIAutomation
         try #require(last.waitForExistence(timeout: 5))
         #expect(last.label.contains("How sea stars heal"))
         #expect(app.windows.firstMatch.frame.contains(last.frame))
-    }
-
-    @Test func `Quit restores the pin without system scene restoration`() throws {
-        let app = XCUIApplication.freshPlume()
-        app.launchArguments += ["-uitest-session", UUID().uuidString]
-        app.launch()
-        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
-        app.typeKey("p", modifierFlags: [.option, .command])
-        try #require(app.offersTabCommand("Unpin tab", timeout: 5))
-        app.typeKey("q", modifierFlags: .command)
-        try #require(app.wait(for: .notRunning, timeout: 8))
-        app.launch()
-        try #require(app.offersTabCommand("Unpin tab", timeout: 8))
-        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
-        app.typeKey("w", modifierFlags: .command)
-        try #require(app.windows.firstMatch.waitForNonExistence(timeout: 5))
-        app.typeKey("q", modifierFlags: .command)
-        try #require(app.wait(for: .notRunning, timeout: 8))
     }
 
     @Test(arguments: Appearance.allCases)

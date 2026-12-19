@@ -4,7 +4,7 @@ A web tab starts with HTTPS and keeps the committed site visible during navigati
 
 ## Overview
 
-New tabs use the native <doc:StartPageFlow>. Command-N opens a separate window. Command-W closes the selected tab when another is open. Shift-Command-W closes the whole browser window.
+New tabs use the native <doc:StartPageFlow>. Command-N opens a separate window. Command-W closes the selected page. On the last empty start page it closes the window. Shift-Command-W closes the whole browser window.
 
 ### Reading side by side
 
@@ -26,17 +26,17 @@ Option-Command-Left and Option-Command-Right move through history. WebKit also h
 
 ``SiteIdentity`` shows the committed host and explicit port separately from the draft. Hover over the site to read the full address. During a provisional load the previous site remains visible. A rejected input or failed request shows a message without substituting the requested site for the current one.
 
-When the sidebar is hidden, a change of site or transport trust shows a native site label for three seconds. The label stays above a permission question, website message or new tab offer until the decision ends. It uses the committed address even when an edit is pending.
+When the sidebar is hidden, ordinary visits leave the page unobstructed. A native site label stays above a permission question, website message or new tab offer until the decision ends. It uses the committed address even when an edit is pending.
 
 ### Requests from a website
 
 A recent trusted click in the focused HTTPS page can open one checked HTTPS link or JavaScript button destination in a child tab. The child receives no opener. A focused embedded HTTPS frame needs its own trusted click and current script permission for both sites. An embedded request without that evidence is dropped without prompting. Form bodies, sign-in windows and automatic window creation do not use this path. Sites that open a blank window and fill it later can still fail.
 
-``PagePanels`` keeps one unconfirmed new tab offer at a time. Allow pop-ups in this tab enables Open tab for the requesting site in this live tab. Each opening needs a separate click. Block this site’s pop-ups withdraws that choice. The new page starts at the checked HTTPS destination with ordinary browser controls.
+``PagePanels`` keeps one unconfirmed new tab offer at a time. Allow pop-ups in this tab enables Open tab for the requesting site in this live tab. Each opening needs a separate click. Turn it off from the address lock to withdraw that choice. The idle page has no persistent pop-up control. Command-click or use Open Link in New Tab for a background tab. The new page starts at the checked HTTPS destination with ordinary browser controls.
 
 Website messages show the committed site separately from the plain text. The first 512 Unicode scalars fit in the card or scroll in a bounded reading area above the actions. Long authorities show their ending and reveal the full name on hover. The native question floats over the upper left of the selected document. A shield blocks page interaction and hides the document from accessibility during the decision and briefly after dismissal. A mounted web view conforms to ``ShieldedPage``. While shielded, it exposes no accessible children. Once released, AppKit supplies the current children and reading order. Other page views hide while shielded. The controls keep their final positions and remain disabled during opening. On dismissal only the empty measured shape returns to the top edge. No website pixels, reply or text are saved for the effect. The draft stays visible beneath the dimming layer. The 180 ms click shield outlasts the 100 ms backdrop fade. Shift-Command-O acknowledges a message or submits a reply. Escape declines a question. The browser declines additional messages during a question and for five seconds afterward. Ordinary HTTPS sites can run JavaScript subject to the space’s site rules. See <doc:SitePanelFlow>.
 
-Before leaving a website outside a form submission, Plume checks whether WebKit reported an edit in the page or an embedded frame. Instant Back uses the same check. Merely having a search box does not trigger a warning. Escape keeps the draft and Shift-Command-L leaves. Plume cannot tell whether a site saved an edit automatically. A custom editor might never report a change. Closing a tab or window is outside this check. Sign-in sessions keep the stricter check for possible editors.
+Before leaving a website outside a form submission, Plume checks whether WebKit reported an edit in the page or an embedded frame. Instant Back uses the same check. Merely having a search box does not trigger a warning. Escape keeps the draft and Shift-Command-L leaves. Plume cannot tell whether a site saved an edit automatically. A custom editor might never report a change. Closing a tab or window is outside this check. A foreground HTTPS sign-in page can advance after a trusted submit or recognized Next click if only credential fields changed. Reload, Back and edits in embedded frames still use the regular check. Separate authentication sessions keep the stricter check for possible editors.
 
 ### Share, print and export
 
@@ -60,7 +60,7 @@ When the browser asks about unsaved JavaScript blocks at quit, it hides the nati
 
 The sidebar button and Command-S resize the current document throughout the slide. The page stays mounted and can reflow at each width. Hover leaves the viewport alone. The sidebar never requests an image of the page.
 
-``BrowserView`` shows ``LoadingPage`` or a temporary picture of the same tab during the first load and keeps the unfinished page out of hit testing and accessibility. ``LoadProgress`` follows WebKit’s estimate along the top edge of the document with either sidebar position. The line overlays the page without changing its size or accepting clicks. VoiceOver gets a native progress value. Increase Contrast uses one ink color. Reduce Motion removes interpolation between estimates. A failed load removes the line. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
+``BrowserView`` shows ``LoadingPage`` or a temporary picture of the same tab until the first verified HTTPS document can accept input or the load finishes. Stop remains available while that document waits for resources. History recording still waits for completion. ``LoadProgress`` follows WebKit’s estimate along the top edge of the document with either sidebar position. The line overlays the page without changing its size or accepting clicks. VoiceOver gets a native progress value. Increase Contrast uses one ink color. Reduce Motion removes interpolation between estimates. A failed load removes the line. An initial cancellation allows a quarter second for a replacement navigation to start. Plume never resends the cancelled request. If WebKit refuses to start, the engine closes the navigation gate immediately and reports failure after SwiftUI finishes creating the view. Closing the page cancels that report. Termination ends the callback so a late completion cannot reveal a failed page. The article follows the system appearance and has no animation.
 
 ### Web content
 

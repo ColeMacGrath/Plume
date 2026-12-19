@@ -4,6 +4,16 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Open links in the background with Command-click or Open Link in New Tab.
+- Start with only closed pins after quitting. Keep the page free of idle pop-up controls.
+- Allow autoplay per site from the lock and review exceptions in Privacy.
+- Register Release as an HTML viewer and open local pages separately from website accounts.
+- Show verified HTTPS pages while resources load and keep Stop available.
+- Keep ordinary HTTPS pins closed on the shelf after closing a window. Close a tab on hover
+  or with Command-W. Closing the last page returns to Start.
+- Keep hidden-sidebar visits clear of the floating site label. Safety questions still name the site.
+- Recognize credential-only sign-in advances and same-origin PNG touch icons.
+
 - Avoid extra icon requests on recognized sign-in and payment pages.
 
 - Keep website colors from showing through the text in site controls.

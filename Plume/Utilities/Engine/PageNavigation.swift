@@ -88,6 +88,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var decoration = PageDecoration()
     /// Opens one verified child link only while this page remains selected.
     @ObservationIgnored var openClickedTab: ((WebAddress) -> Bool)?
+    /// Enqueues a checked link in a dormant child without taking focus.
+    @ObservationIgnored var openBackgroundTab: ((WebAddress) -> Bool)?
+    /// Consumes one trusted contextual link and returns its document-bound menu action.
+    @ObservationIgnored var takeLinkAction: (() -> (() -> Void)?)?
     /// A checked link and its normalized source point for an in-window preview.
     var peek: PreviewLink?
     /// Whether the document must stay within an isolated preview surface.
@@ -157,6 +161,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var showingScripts = false
     /// Whether the committed document loaded with content scripts enabled.
     var runningScripts = false
+    /// Whether the current page received an autoplay exception.
+    var runningAutoplay = false
+    /// Whether WebKit rejected the most recent playback exception.
+    var autoplayUnavailable = false
     #if DEBUG
         /// Allows site controls on a simulated offline response without granting device trust.
         var simulatedScripts = false
@@ -323,6 +331,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
         }
     }
 
+    /// Reveals a verified first document while subresources are still loading.
+    @ObservationIgnored var onFirstPresentation: (() -> Void)?
+
     /// Receives committed location changes while the tab is live.
     @ObservationIgnored var onLocation: ((PageLocation) -> Void)?
 
@@ -437,6 +448,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         devices?.cancel(self)
         revoke()
         stopCapture = nil
+        takeLinkAction = nil
         canAnswer = { false }
         camera = false
         microphone = false

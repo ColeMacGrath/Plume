@@ -24,6 +24,26 @@ import Testing
         #expect(model.openingAuthority == nil)
     }
 
+    @Test func `Early presentation leaves progress active and late failure still covers the page`() throws {
+        let address = try #require(AddressInput.destination("garden.example"))
+        let engine = FakePage()
+        let model = BrowserModel(engine: engine, restoration: PageRestoration(address: address))
+        defer { model.close() }
+        _ = model.open()
+        model.navigation.progress = 0.9
+        model.navigation.location = .web(address, secure: false)
+        #expect(model.phase == .loading)
+        model.navigation.location = .web(address, secure: true)
+        let present = try #require(model.navigation.onFirstPresentation)
+        present()
+        #expect(model.phase == .ready)
+        #expect(model.navigation.isLoading)
+        #expect(model.navigation.progress == 0.9)
+        engine.report?(false)
+        present()
+        #expect(model.phase == .failed)
+    }
+
     @Test func `A failed first request never supplies a resting site`() throws {
         let target = try #require(AddressInput.destination("birds.example"))
         let engine = FakePage()

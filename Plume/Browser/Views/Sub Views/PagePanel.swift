@@ -41,8 +41,6 @@ struct PagePanel: View {
                 .buttonStyle(.glass)
                 .controlSize(.regular)
             }
-        } else if let site = page.secureSite, panels.permittedSite == site {
-            Button("Block this site’s pop-ups") { panels.permit(nil) }.buttonStyle(.glass).padding(.bottom, Theme.gap)
         }
     }
 }

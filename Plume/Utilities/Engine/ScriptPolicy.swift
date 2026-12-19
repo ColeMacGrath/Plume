@@ -7,7 +7,12 @@ import Observation
     private var changed = Set<String>()
     /// A new identity after each tighter rule, including a block that failed to save.
     @ObservationIgnored private(set) var frameRevision = UUID()
-    private let read: () async throws -> Set<String>
+    private let read: () async throws -> (Set<String>, Set<String>)
+    private let saveAutoplay: (Set<String>) async throws -> Void
+    /// Local playback exceptions for review in the current space.
+    private(set) var autoplay = Set<String>()
+    /// The site whose playback preference could not be saved.
+    private(set) var playbackFailure: String?
     private let write: (Set<String>) async throws -> Void
     @ObservationIgnored private var loading: Task<Void, Never>?
     private var pendingSave: Task<Void, Never>?
@@ -25,13 +30,18 @@ import Observation
     /// Creates site rules with memory-only defaults for private and Debug browsing.
     ///
     /// - Parameters:
+    ///   - readSpace: Loads script and autoplay rules in one authenticated read when available.
+    ///   - saveAutoplay: Replaces only this space’s playback exceptions.
     ///   - read: Loads previously blocked authorities from this space.
     ///   - write: Persists the complete replacement after a user action.
     init(
+        readSpace: (() async throws -> (Set<String>, Set<String>))? = nil,
+        saveAutoplay: @escaping (Set<String>) async throws -> Void = { _ in },
         read: @escaping () async throws -> Set<String> = { [] },
         write: @escaping (Set<String>) async throws -> Void = { _ in }
     ) {
-        self.read = read
+        self.read = readSpace ?? { (try await read(), []) }
+        self.saveAutoplay = saveAutoplay
         self.write = write
     }
 
@@ -41,7 +51,8 @@ import Observation
             loading = Task {
                 defer { loading = nil }
                 do {
-                    let saved = try await read()
+                    let (saved, media) = try await read()
+                    autoplay = media
                     blocked = Set(saved.map { $0.hasSuffix(":443") ? String($0.dropLast(4)) : $0 })
                     ready = true
                 } catch { ready = false }
@@ -61,6 +72,54 @@ import Observation
     /// - Parameter site: The committed site's normalized HTTPS authority.
     func recordUnavailable(_ site: String) {
         changed.insert(site)
+    }
+
+    /// Checks one exact HTTPS authority against the local autoplay exceptions.
+    ///
+    /// - Parameter site: The normalized authority.
+    /// - Returns: False until rules load and for every site without an exception.
+    func allowsAutoplay(_ site: String) -> Bool {
+        ready && autoplay.contains(site)
+    }
+
+    /// Returns the permitted top site for a secure navigation, or nil to require a gesture.
+    ///
+    /// - Parameter url: The top-level request or response URL.
+    /// - Returns: The normalized authority when the owner has allowed it.
+    func autoplaySite(_ url: URL?) -> String? {
+        guard let url, url.scheme?.lowercased() == "https", let address = WebAddress(url) else { return nil }
+        let site = DeviceRequest.authority(address)
+        return allowsAutoplay(site) ? site : nil
+    }
+
+    /// Applies a grant only after saving and revokes immediately even if the save fails.
+    ///
+    /// - Parameters:
+    ///   - site: The exact site shown in the security panel.
+    ///   - allow: Whether future pages may start playback without a gesture.
+    func setAutoplay(_ site: String, allow: Bool) {
+        guard ready, !saving, allow != allowsAutoplay(site) || playbackFailure == site,
+            let url = URL(string: "https://" + site, encodingInvalidCharacters: false),
+            let address = WebAddress(url), DeviceRequest.authority(address) == site
+        else { return }
+        if !allow {
+            autoplay.remove(site)
+            changed.insert(site)
+        }
+        pendingSave = Task {
+            defer { pendingSave = nil }
+            var proposed = autoplay
+            if allow { proposed.insert(site) }
+            do {
+                guard proposed.count <= 256 else { throw LocalStorage.Failure.invalid }
+                try await saveAutoplay(proposed)
+                autoplay = proposed
+                changed.insert(site)
+                playbackFailure = nil
+            } catch {
+                playbackFailure = site
+            }
+        }
     }
 
     /// Checks whether the main document may execute page scripts.

@@ -130,6 +130,7 @@ struct LocalStorageTests {
         let space = SpaceDetails(id: UUID(), name: "Reading", position: 0)
         let store = LocalStorage(temporary: true, initialSpace: space.id)
         try await store.saveSpace(space)
+        try await store.updateAutoplay(["play.example"], in: space.id)
         try await store.updateHTTP(["birds.example:80"], in: space.id)
         try await store.updateScripts(["other.example"], in: space.id)
         let current = try await store.spaces()
@@ -137,6 +138,11 @@ struct LocalStorageTests {
         let data = try await store.exportBackup(windows: [], initial: space.id)
         let copy = try JSONDecoder().decode(LocalBackup.self, from: LocalBackup.open(data, using: FakeStorageKeys()))
         #expect(copy.spaces.first?.httpSites.isEmpty == true)
+        #expect(copy.spaces.first?.autoplaySites.isEmpty == true)
+        var modified = space
+        modified.autoplaySites = ["play.example"]
+        let unsafeCopy = LocalBackup(spaces: [modified], windows: [], groups: [])
+        #expect(throws: LocalStorage.Failure.invalid) { try unsafeCopy.validate() }
         #expect(copy.spaces.first?.blockedScripts == ["other.example"])
         let injected = LocalBackup(spaces: current, windows: [], groups: [])
         #expect(throws: LocalStorage.Failure.invalid) { try injected.validate() }

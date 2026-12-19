@@ -5,6 +5,21 @@ import XCUIAutomation
 /// What a person sees when Plume opens, and the window commands every Mac app has.
 @MainActor
 struct AppUITests {
+    @Test func localHTML() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-local-html", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let button = app.webViews.firstMatch.buttons["Run example"]
+        try #require(button.waitForExistence(timeout: 10))
+        button.click()
+        #expect(app.webViews.firstMatch.buttons["Ready"].waitForExistence(timeout: 5))
+        #expect(app.buttons["Choose asset folder…"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local HTML")
+        app.buttons["Done"].firstMatch.click()
+        #expect(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+    }
+
     @Test func `Opening the app shows one window`() {
         let app = XCUIApplication.freshPlume()
         app.launch()

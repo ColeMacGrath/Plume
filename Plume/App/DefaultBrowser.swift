@@ -29,7 +29,10 @@ struct DefaultBrowser: View {
         }
         #if !DEBUG
             .onChange(of: active, initial: true) {
-                if active && !requesting { selected = Self.schemes.allSatisfy(Self.handles) }
+                if active && !requesting {
+                    selected = Self.schemes.allSatisfy(Self.handles)
+                    if selected { failed = false }
+                }
             }
             .task(id: requesting) {
                 guard requesting else { return }
@@ -43,6 +46,10 @@ struct DefaultBrowser: View {
                     do {
                         try await NSWorkspace.shared.setDefaultApplication(
                             at: Bundle.main.bundleURL, toOpenURLsWithScheme: scheme)
+                        // Launch Services can publish a confirmed change after the reply.
+                        for _ in 0..<10 where !Self.handles(scheme) {
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
                         guard Self.handles(scheme) else { return }
                     } catch { return }
                 }
@@ -51,7 +58,7 @@ struct DefaultBrowser: View {
     }
 
     #if !DEBUG
-        private static let schemes = ["https", "http"]
+        private static let schemes = ["http", "https"]
 
         private static func handles(_ scheme: String) -> Bool {
             guard let url = URL(string: scheme + "://browser.example/"),

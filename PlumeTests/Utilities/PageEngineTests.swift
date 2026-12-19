@@ -7,6 +7,68 @@ import WebKit
 /// Exercises real pages without accessing the network.
 @Suite(.serialized)
 @MainActor struct PageEngineTests {
+    @Test func `Credential advances are trusted, single use and never erase a draft`() async throws {
+        let list = WKUserContentController()
+        let observer = PageEdits()
+        observer.install(in: list)
+        let source = try #require(list.userScripts.first?.source)
+        let view = WKWebView()
+        let result = try await view.callAsyncJavaScript(
+            """
+            const listeners = {};
+            const window = {
+                addEventListener: (type, callback) => listeners[type] = callback,
+                removeEventListener: type => delete listeners[type],
+            };
+            window.top = window;
+            const globalThis = {};
+            const document = {visibilityState: 'visible', hasFocus: () => true};
+            let now = 0;
+            const performance = {now: () => now};
+            \(source)
+            const edited = globalThis[Symbol.for('Plume.edited')];
+            const form = self.document.createElement('form');
+            const input = self.document.createElement('input');
+            input.type = 'email';
+            const button = self.document.createElement('button');
+            form.append(input, button);
+            const click = trusted => listeners.click({target: button, button: 0, isTrusted: trusted});
+            if (edited(true)) return false;
+            listeners.input({target: input, isTrusted: true});
+            click(false);
+            if (!edited(true)) return false;
+            click(true);
+            if (!edited(false)) return false;
+            click(true);
+            if (edited(true) || !edited(true)) return false;
+            click(true);
+            now += 3100;
+            if (!edited(true)) return false;
+            input.type = 'password';
+            listeners.input({target: input, isTrusted: true});
+            click(true);
+            if (edited(true)) return false;
+            listeners.input({target: self.document.createElement('textarea'), isTrusted: true});
+            click(true);
+            return edited(true) && edited(false);
+            """, contentWorld: .defaultClient)
+        #expect(result as? Bool == true)
+    }
+
+    @Test func `Scripted sign-in requires an explicit HTTPS route`() throws {
+        for path in ["/v3/signin/challenge", "/login", "/Sign-In/start"] {
+            let url = try #require(URL(string: "https://garden.example" + path))
+            #expect(PageEdits.signInRoute(url))
+        }
+        for text in [
+            "http://garden.example/login", "https://login.example/", "https://garden.example/?next=/login",
+            "https://garden.example/payment", "https://garden.example/not-signin",
+        ] {
+            let url = try #require(URL(string: text))
+            #expect(!PageEdits.signInRoute(url))
+        }
+    }
+
     @Test func `Icon lookup omits paths and rejects sensitive routes`() throws {
         let ordinary = try #require(AddressInput.destination("https://garden.example:8443/path?q=rose#bloom"))
         #expect(WebKitPage.iconOrigin(for: ordinary) == "https://garden.example:8443")
@@ -78,8 +140,11 @@ import WebKit
             control = 'max-age=60';
             vary = 'Cookie';
             if ((await read(true, ''))?.seconds !== 0 || requests !== 5) return false;
+            const touch = href => ({...link(href), relList: {contains: name => name === 'apple-touch-icon'}});
+            document.head.children = [touch('https://other.example/icon.png'), touch('/icon.png')];
+            if (!(await read(true, '')) || requests !== 6) return false;
             location.hostname = 'other.example';
-            return !(await read(true, '')) && requests === 5 && optionsOK;
+            return !(await read(true, '')) && requests === 6 && optionsOK;
             """, contentWorld: .defaultClient)
         #expect(checks as? Bool == true)
     }

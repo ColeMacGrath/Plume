@@ -121,6 +121,13 @@ struct PrivacyControls: View {
                     guard let permissions, let forget = page.forgetVisits, page.secureSite == site else {
                         throw WebKitStorage.Failure.incomplete
                     }
+                    page.panels.permit(nil)
+                    if let rules = page.scripts {
+                        await rules.flush()
+                        rules.setAutoplay(site, allow: false)
+                        await rules.flush()
+                        guard rules.playbackFailure != site else { throw WebKitStorage.Failure.incomplete }
+                    }
                     permissions.reset(site)
                     page.changeZoom?(0)
                     store.colors.set(site, adapt: true)

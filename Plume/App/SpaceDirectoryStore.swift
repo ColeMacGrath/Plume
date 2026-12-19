@@ -26,6 +26,7 @@ extension LocalStorage {
             var value = SpaceDetails(
                 id: entry.id, name: entry.name, position: index, tint: entry.tint,
                 blockedScripts: current?.blockedScripts ?? [])
+            value.autoplaySites = current?.autoplaySites ?? []
             value.httpSites = current?.httpSites ?? []
             if current == value { continue }
             let replacement = try SpaceArchive(value, key: key)
@@ -58,6 +59,18 @@ extension LocalStorage {
     func updateHTTP(_ sites: Set<String>, in id: UUID) throws {
         guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
         details.httpSites = sites
+        try saveSpace(details)
+    }
+
+    /// Updates playback choices without overwriting other site settings.
+    ///
+    /// - Parameters:
+    ///   - sites: Exact HTTPS authorities permitted to autoplay.
+    ///   - id: The owning space.
+    /// - Throws: A missing profile, validation or save error.
+    func updateAutoplay(_ sites: Set<String>, in id: UUID) throws {
+        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        details.autoplaySites = sites
         try saveSpace(details)
     }
 

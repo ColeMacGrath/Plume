@@ -49,6 +49,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var pendingScripts = false
+    private var pendingAutoplay: String?
     private var firstFrameRevision: UUID?
     private var pendingProtection = DocumentProtection()
     private var missingScriptRules = false
@@ -284,6 +285,17 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
             status.extensionFocus = { [weak view, weak windows] focused in
                 if let view { windows?.select(view, focused: focused) }
+            }
+        }
+        status.takeLinkAction = { [weak self, weak view] in
+            guard let self, let view, let (link, frame) = edits?.takeContextLink(),
+                let site = childSource(view, frame)
+            else { return nil }
+            let document = documentID
+            return { [weak self, weak view] in
+                guard let self, let view, document == documentID, childSource(view, frame) == site else { return }
+                let target = storage?.links.cleans(site) == false ? link : LinkPrivacy.clean(link)
+                _ = status.openBackgroundTab?(target)
             }
         }
         status.video.attach(view)
@@ -623,6 +635,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         missingScriptRules = false
         guard let rules = status.scripts, let address = WebAddress(item.url) else {
             pendingScripts = false
+            pendingAutoplay = nil
             return true
         }
         // WebKit may resume a suspended page without consulting the action delegate.
@@ -633,6 +646,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.failed = true
             return false
         }
+        pendingAutoplay = rules.autoplaySite(item.url)
         pendingScripts = rules.allows(DeviceRequest.authority(address))
         return true
     }
@@ -663,6 +677,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         missingScriptRules = status.scripts?.ready == false
         pendingScripts = ScriptPolicy.allows(action.request.url, using: status.scripts)
         preferences.allowsContentJavaScript = pendingScripts
+        pendingAutoplay = nil
+        status.autoplayUnavailable = false
+        if !status.previewOnly, status.finishAuthentication == nil,
+            let site = status.scripts?.autoplaySite(action.request.url)
+        {
+            switch PrivateWebKit.live.allowAutoplay(on: preferences) {
+            case .applied: pendingAutoplay = site
+            case .unavailable: status.autoplayUnavailable = true
+            case .restorationFailed:
+                status.failed = true
+                return (.cancel, preferences)
+            }
+        }
         pageColors?.select(action.request.url.flatMap(WebAddress.init))
         pendingProtection = protection(for: action.request.url)
         switch pendingProtection.apply(to: preferences) {
@@ -701,6 +728,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard webView === page, report != nil else { return .cancel }
+        if action.navigationType == .linkActivated,
+            action.modifierFlags.intersection([.shift, .command, .option, .control]) == .command
+        {
+            await requestChild(webView, action: action, background: true)
+            return .cancel
+        }
         #if DEBUG
             if let uploadExample, hasDisplayedPage || action.request.url != uploadExample.url {
                 return .cancel
@@ -788,7 +821,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 action.navigationType != .formSubmitted, action.navigationType != .formResubmitted
             {
                 let document = documentID
-                guard await mayLeave(webView, address: current, document: document), webView === page, report != nil,
+                let advancing =
+                    action.navigationType == .other && action.sourceFrame.isMainFrame
+                    && action.sourceFrame.webView === webView && status.secureSite != nil
+                    && status.canAnswer() && !status.passive && !status.previewOnly
+                    && action.request.url?.scheme == "https" && webView.url == current.url
+                    && PageEdits.signInRoute(current.url)
+                guard await mayLeave(webView, address: current, document: document, advancing: advancing),
+                    webView === page, report != nil,
                     !provisional, documentID == document
                 else { return .cancel }
             }
@@ -847,6 +887,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         if main,
             !pendingProtection.meets(protection(for: response.url))
+                || (pendingAutoplay != nil && pendingAutoplay != status.scripts?.autoplaySite(response.url))
                 || !ScriptPolicy.accepts(response.url, using: status.scripts, enabled: pendingScripts)
         {
             // Response policy cannot replace preferences. Never replay a redirect as a new request.
@@ -918,6 +959,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard webView === page, report != nil else { return }
+        startFailure?.cancel()
+        startFailure = nil
         status.httpOffer = nil
         if navigation !== secureAttempt { upgrade = nil; secureAttempt = nil }
         status.endAlerts()
@@ -948,6 +991,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         clickedResource = nil
         status.activeProtection = pendingProtection
         status.runningScripts = pendingScripts
+        status.runningAutoplay = pendingAutoplay != nil
         status.showingScripts = false
         #if DEBUG
             status.simulatedScripts = simulated != nil && CommandLine.arguments.contains("-uitest-scripts")
@@ -1112,7 +1156,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.progress = nil
         defer { pendingAddress = nil }
         guard let reason = PageFailure.reason(error) else {
-            if !hasDisplayedPage { fail(view) }
+            guard !hasDisplayedPage else { return }
+            // A replacement load can cancel the first request before its own start callback arrives.
+            // Keep the gate alive briefly without retrying any request or hiding a transport failure.
+            let cancelled = documentID
+            startFailure?.cancel()
+            startFailure = Task { [weak self, weak view] in
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                guard let self, let view, documentID == cancelled, active == nil, !hasDisplayedPage else { return }
+                fail(view)
+            }
             return
         }
         defer { status.connectionFailure = ConnectionFailure.reason(error) }
@@ -1328,6 +1381,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             url.scheme == current.url.scheme
         else { return }
         status.location = .committed(address, trusted: view.serverTrust != nil, encrypted: view.hasOnlySecureContent)
+        // Never turn a provisional URL, an authentication callback or a preview into an interactive tab.
+        if !hasDisplayedPage, active != nil, status.secureSite != nil, status.failure == nil,
+            !status.previewOnly, status.finishAuthentication == nil, status.onFirstPresentation != nil
+        {
+            hasDisplayedPage = true
+            status.onFirstPresentation?()
+            status.onFirstPresentation = nil
+        }
     }
 
     private func fail(_ view: WKWebView, reason: PageFailure = .unavailable) {
@@ -1370,15 +1431,19 @@ extension WebKitPage: WKUIDelegate {
         return nil
     }
 
-    private func requestChild(_ view: WKWebView, action: WKNavigationAction) async {
+    private func requestChild(_ view: WKWebView, action: WKNavigationAction, background: Bool = false) async {
         let frame = action.sourceFrame
-        guard action.targetFrame == nil, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
+        guard background || action.targetFrame == nil, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
             let site = childSource(view, frame), let address = NavigationPolicy.child(action.request)
         else { return }
         let document = documentID
         let clicked = await edits?.takeClick(view, in: frame) == true
         guard !Task.isCancelled, documentID == document, childSource(view, frame) == site else { return }
         let target = storage?.links.cleans(site) == false ? address : LinkPrivacy.clean(address)
+        if background {
+            if clicked { _ = status.openBackgroundTab?(target) }
+            return
+        }
         if clicked, action.navigationType == .linkActivated || action.navigationType == .other,
             status.openClickedTab?(target) == true
         {
@@ -1439,9 +1504,13 @@ extension WebKitPage: WKUIDelegate {
         return result as? Bool == false
     }
 
-    private func mayLeave(_ view: WKWebView, address: WebAddress, document: UUID) async -> Bool {
+    private func mayLeave(_ view: WKWebView, address: WebAddress, document: UUID, advancing: Bool = false) async
+        -> Bool
+    {
         if let edits {
-            if await edits.isClean(view) { return true }
+            if await edits.isClean(view, advancing: advancing) {
+                return !advancing || (status.secureSite != nil && view.url == address.url && status.canAnswer())
+            }
         } else if await canRuleOutEdits(view, forSleep: false) {
             return true
         }

@@ -80,7 +80,7 @@ nonisolated struct LocalBackup: Codable {
         else { throw LocalStorage.Failure.invalid }
         if let initial, !owners.contains(initial) { throw LocalStorage.Failure.invalid }
         for space in spaces {
-            guard space.httpSites.isEmpty else { throw LocalStorage.Failure.invalid }
+            guard space.httpSites.isEmpty, space.autoplaySites.isEmpty else { throw LocalStorage.Failure.invalid }
             try space.validate()
         }
         for window in windows {
@@ -189,7 +189,10 @@ extension LocalStorage {
             if context.hasChanges { try context.save() }
         }
         var spaces = try spaces()
-        for index in spaces.indices { spaces[index].httpSites = [] }
+        for index in spaces.indices {
+            spaces[index].httpSites = []
+            spaces[index].autoplaySites = []
+        }
         var saved = LocalBackup(initial: initial, spaces: spaces, windows: [], groups: [])
         var remaining = LocalBackup.limit
         for id in windows {

@@ -29,7 +29,7 @@ Command-S toggles the sidebar. To use Control-Command-S instead, choose it under
 
 Tabs → Switch to tab uses Command-1 through Command-8 for the first eight open tabs and Command-9 for the last. Control-Command-9 focuses the list by default. Choose Option-Command-9 in Shortcuts for the alternate binding.
 
-File includes a customizable Close tab command alongside Close. Command-W closes the selected tab or closes the window when no other tab remains open. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` reserves the main menu's window, address, new tab, sidebar, PDF, settings, close and quit shortcuts before WebKit processes equivalents.
+File includes a customizable Close tab command alongside Close. Command-W closes the selected page. Use it again on the last empty start page to close the window. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` reserves the main menu's window, address, new tab, sidebar, PDF, settings, close and quit shortcuts before WebKit processes equivalents.
 
 ### Undo
 
@@ -37,4 +37,12 @@ Use Shift-Command-T for Undo Close Tab. Edit also offers Redo Close Tab. The sel
 
 ### Default browser
 
-Release offers Make Default in Settings. Plume checks the app currently assigned to HTTPS and HTTP and asks macOS only for missing assignments. Cancellation stops further requests. If one scheme still points elsewhere, review System Settings. Debug has no registered web schemes or sign-in service.
+Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default in Settings asks only for the URL schemes. It leaves file associations to macOS. Plume checks the app currently assigned to HTTPS and HTTP and asks macOS only for missing assignments. Cancellation stops further requests. If one scheme still points elsewhere, review System Settings. Debug has no registered web schemes or sign-in service.
+
+### Local HTML
+
+A local HTML or HTM file opens separately in a temporary WebKit view. JavaScript and HTTPS assets work without the space’s cookies or extensions. Only open files you trust. Choose asset folder gives that page read access to its containing folder, including files it could send over the network. Disconnect folder reloads with access to the document alone. Downloads, device requests, file uploads and automatic top-level web navigation are unavailable in this viewer. A direct HTTPS link goes through ordinary external link handling. Regular files up to 32 MiB are accepted.
+
+### Autoplay
+
+Use the address lock to allow playback on a trusted site. Settings → Privacy lists the current space’s autoplay exceptions. Remove a site there to require user action again on future loads.

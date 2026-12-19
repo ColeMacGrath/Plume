@@ -261,6 +261,15 @@ nonisolated struct PrivateWebKit: Sendable, Equatable {
         checkCapabilities()
     }
 
+    /// Allows playback for one approved top-level navigation after verifying both signed selectors.
+    ///
+    /// - Parameter preferences: Fresh preferences for this navigation.
+    /// - Returns: The verified result. Unavailable switches leave the gesture requirement in place.
+    @MainActor
+    func allowAutoplay(on preferences: WKWebpagePreferences) -> SwitchResult {
+        RuntimeMethod.allowAutoplay(on: preferences, setterName: "_setAutoplayPolicy:", getterName: "_autoplayPolicy")
+    }
+
     /// Enables or disables WebKit's adaptive dark mode on a preferences object.
     ///
     /// WebKit also darkens pages in light mode when this is enabled, so callers must enable it only while macOS is in dark
@@ -446,6 +455,43 @@ private nonisolated enum RuntimeMethod {
         unsafe setImpl(target, setter.selector, ObjCBool(value))
         return unsafe getImpl(target, getter.selector).boolValue == value
             ? .applied : .unavailable(selector: getterName)
+    }
+
+    /// Applies the signed per-navigation autoplay value and verifies the result.
+    @MainActor
+    static func allowAutoplay(
+        on target: AnyObject, setterName: String, getterName: String
+    ) -> PrivateWebKit.SwitchResult {
+        let cls: AnyClass = type(of: target)
+        guard
+            let setter = unsafe validatedMethod(
+                on: cls, selectorName: setterName, returnTypes: ["v"], argumentTypes: [intEncodings])
+        else {
+            return .unavailable(selector: setterName)
+        }
+        guard
+            let getter = unsafe validatedMethod(
+                on: cls, selectorName: getterName, returnTypes: intEncodings, argumentTypes: [])
+        else {
+            return .unavailable(selector: getterName)
+        }
+        typealias SetterFn = @convention(c) (AnyObject, Selector, Int) -> Void
+        typealias GetterFn = @convention(c) (AnyObject, Selector) -> Int
+        // Safe: `validatedMethod` confirmed `(id, SEL, int64_t) -> void` and `(id, SEL) -> int64_t` on `cls`.
+        let setImpl = unsafe unsafeBitCast(setter.implementation, to: SetterFn.self)
+        let getImpl = unsafe unsafeBitCast(getter.implementation, to: GetterFn.self)
+        let previous = unsafe getImpl(target, getter.selector)
+        let allowed = 1  // WebKit’s signed _WKWebsiteAutoplayPolicyAllow.
+        unsafe setImpl(target, setter.selector, allowed)
+        let current = unsafe getImpl(target, getter.selector)
+        guard current != allowed else { return .applied }
+        if current != previous {
+            unsafe setImpl(target, setter.selector, previous)
+            guard unsafe getImpl(target, getter.selector) == previous else {
+                return .restorationFailed(selector: setterName)
+            }
+        }
+        return .unavailable(selector: getterName)
     }
 
     /// Preserves flags outside the mask and verifies the full policy, restoring it on a mismatch.

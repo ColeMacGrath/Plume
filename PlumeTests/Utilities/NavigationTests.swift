@@ -137,6 +137,26 @@ import WebKit
         #expect(await !edits.isClean(first))
     }
 
+    @Test func `A replacement can start after cancellation without losing the first page callback`() async throws {
+        var request: WKNavigation?
+        let engine = WebKitPage { view, html in
+            request = view.loadHTMLString(html, baseURL: nil)
+            return request
+        }
+        defer { engine.close() }
+        var outcomes: [Bool] = []
+        let view = try #require(engine.open { outcomes.append($0) } as? WKWebView)
+        let first = try #require(request)
+        engine.webView(view, didFailProvisionalNavigation: first, withError: URLError(.cancelled))
+        #expect(outcomes.isEmpty)
+        let replacement = try #require(view.loadHTMLString("<p>Replacement</p>", baseURL: nil))
+        engine.webView(view, didStartProvisionalNavigation: replacement)
+        engine.webView(view, didFailProvisionalNavigation: first, withError: URLError(.cancelled))
+        try await Task.sleep(for: .milliseconds(350))
+        #expect(!outcomes.contains(false))
+        #expect(engine.status.failure == nil)
+    }
+
     @Test func `A first document that fails after commit ends the loading screen`() throws {
         var request: WKNavigation?
         let engine = WebKitPage { view, html in

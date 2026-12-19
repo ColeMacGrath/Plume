@@ -42,92 +42,106 @@ struct TabRow: View {
             ?? badge.title ?? fallback
         let name = name(for: tab.state, caption: caption)
         let left = model.leftSide(of: tab.id)
-        Button {
-            model.select(tab.id)
-        } label: {
-            HStack(spacing: Theme.gap) {
-                if tab.settings != nil {
-                    Image(systemName: "puzzlepiece.extension")
-                        .frame(width: Theme.icon, height: Theme.icon)
-                        .accessibilityHidden(true)
-                } else {
-                    TabIcon(badge: badge, site: tab.address?.authority)
-                        .grayscale(closed ? 1 : 0)
-                        .opacity(closed ? theme.inactiveOpacity : 1)
-                }
-                Text(verbatim: caption)
-                    .font(Theme.body.weight(selected ? .semibold : closed ? .regular : .medium))
-                    .foregroundStyle(closed ? theme.inactive : theme.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
-                if let left {
-                    if tab.pinned {
-                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.muted)
+        HStack(spacing: 0) {
+            Button {
+                model.select(tab.id)
+            } label: {
+                HStack(spacing: Theme.gap) {
+                    if tab.settings != nil {
+                        Image(systemName: "puzzlepiece.extension")
+                            .frame(width: Theme.icon, height: Theme.icon)
+                            .accessibilityHidden(true)
+                    } else {
+                        TabIcon(badge: badge, site: tab.address?.authority)
+                            .grayscale(closed ? 1 : 0)
+                            .opacity(closed ? theme.inactiveOpacity : 1)
+                    }
+                    Text(verbatim: caption)
+                        .font(Theme.body.weight(selected ? .semibold : closed ? .regular : .medium))
+                        .foregroundStyle(closed ? theme.inactive : theme.ink)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Spacer(minLength: 0)
+                    if let left {
+                        if tab.pinned {
+                            Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.muted)
+                                .accessibilityHidden(true)
+                        }
+                        Image(systemName: left ? "rectangle.lefthalf.filled" : "rectangle.righthalf.filled")
+                            .foregroundStyle(theme.accent)
                             .accessibilityHidden(true)
                     }
-                    Image(systemName: left ? "rectangle.lefthalf.filled" : "rectangle.righthalf.filled")
-                        .foregroundStyle(theme.accent)
-                        .accessibilityHidden(true)
+                    if watching {
+                        Image(systemName: "bell.fill").foregroundStyle(theme.accent).accessibilityHidden(true)
+                    }
                 }
-                if watching {
-                    Image(systemName: "bell.fill").foregroundStyle(theme.accent).accessibilityHidden(true)
-                }
+                .padding(.leading, left != nil || tab.parent == nil || tab.pinned ? 0 : Theme.indent)
+                .frame(height: Theme.row)
+                .contentShape(Rectangle())
             }
-            .padding(.leading, left != nil || tab.parent == nil || tab.pinned ? 0 : Theme.indent)
-            .frame(height: Theme.row)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Text("Tab \(position + 1), \(name)"))
-        .accessibilityIdentifier("tab-\(position + 1)")
-        .accessibilityValue(Text("Tab notifications on"), isEnabled: watching)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityHint(
-            Text(
-                verbatim: [
-                    tab.address?.authority,
-                    left.map {
-                        $0 ? String(localized: "Left pane") : String(localized: "Right pane")
-                    },
-                ].compactMap { $0 }.joined(separator: ", "))
-        )
-        .simultaneousGesture(
-            DragGesture(minimumDistance: Theme.gap, coordinateSpace: .global)
-                .updating($dragging) { _, state, _ in state = true }
-                .onChanged { sample in
-                    guard left == nil else { return }
-                    model.lifted = LiftedTab(
-                        id: tab.id, caption: caption, site: tab.address?.authority, point: sample.location)
-                    model.dragRow(tab, at: sample.location)
-                }
-                .onEnded { sample in
-                    if model.dropRow(tab.id, at: sample.location) { AlignmentFeedback.tap() }
-                }
-        )
-        .onChange(of: dragging) { if !dragging { cancelGuide() } }
-        .onHover { inside in hovering = inside && !model.isPrivate }
-        .anchorPreference(key: TabHover.Target.self, value: .bounds) { bounds in
-            hovering && !dragging && !selected ? TabHover.Row(id: tab.id, bounds: bounds) : nil
-        }
-        .onDisappear {
-            hovering = false
-            cancelGuide()
-        }
-        .contextMenu {
-            if let address = tab.address { Text(verbatim: address.authority) }
-            if left == nil, tab.settings == nil, let selected = model.session.selection,
-                selected != tab.id, model.current != nil, model.pair == nil
-            {
-                Button("Add to split view", systemImage: "rectangle.split.2x1") { model.split(with: tab.id) }
+            .accessibilityLabel(Text("Tab \(position + 1), \(name)"))
+            .accessibilityIdentifier("tab-\(position + 1)")
+            .accessibilityValue(Text("Tab notifications on"), isEnabled: watching)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityHint(
+                Text(
+                    verbatim: [
+                        tab.address?.authority,
+                        left.map {
+                            $0 ? String(localized: "Left pane") : String(localized: "Right pane")
+                        },
+                    ].compactMap { $0 }.joined(separator: ", "))
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: Theme.gap, coordinateSpace: .global)
+                    .updating($dragging) { _, state, _ in state = true }
+                    .onChanged { sample in
+                        guard left == nil else { return }
+                        model.lifted = LiftedTab(
+                            id: tab.id, caption: caption, site: tab.address?.authority, point: sample.location)
+                        model.dragRow(tab, at: sample.location)
+                    }
+                    .onEnded { sample in
+                        if model.dropRow(tab.id, at: sample.location) { AlignmentFeedback.tap() }
+                    }
+            )
+            .onChange(of: dragging) { if !dragging { cancelGuide() } }
+            .anchorPreference(key: TabHover.Target.self, value: .bounds) { bounds in
+                hovering && !model.isPrivate && !dragging && !selected ? TabHover.Row(id: tab.id, bounds: bounds) : nil
             }
-            if tab.pinned {
-                Button("Unpin tab") { model.togglePin(tab.id) }
-            } else if tab.settings == nil {
-                Button("Pin tab") { model.togglePin(tab.id) }
+            .onDisappear { cancelGuide() }
+            .contextMenu {
+                if let address = tab.address { Text(verbatim: address.authority) }
+                if left == nil, tab.settings == nil, let selected = model.session.selection,
+                    selected != tab.id, model.current != nil, model.pair == nil
+                {
+                    Button("Add to split view", systemImage: "rectangle.split.2x1") { model.split(with: tab.id) }
+                }
+                if tab.pinned {
+                    Button("Unpin tab") { model.togglePin(tab.id) }
+                } else if tab.settings == nil {
+                    Button("Pin tab") { model.togglePin(tab.id) }
+                }
+                if !closed { Button("Close tab") { model.close(tab.id) } }
             }
-            if !closed { Button("Close tab") { model.close(tab.id) } }
+            if !closed && hovering && !dragging {
+                Button {
+                    model.close(tab.id)
+                } label: {
+                    Image(systemName: "xmark")
+                        .frame(width: Theme.row, height: Theme.row)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Close tab")
+                .accessibilityIdentifier("close-tab-\(position + 1)")
+                .help("Close tab")
+                .buttonStyle(.plain)
+            }
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .background { RowTracking(hovering: $hovering).accessibilityHidden(true) }
+        .onDisappear { hovering = false }
         .padding(.horizontal, Theme.gap)
         .background(
             selected ? theme.selected : left == nil ? .clear : theme.accent.opacity(0.09),
@@ -139,6 +153,31 @@ struct TabRow: View {
 
     private func cancelGuide() {
         model.endRowDrag(original.id)
+    }
+}
+
+// SwiftUI hover events can miss rows inside the focusable, draggable scroll view.
+// Track only visible bounds and never intercept a click or move.
+private struct RowTracking: NSViewRepresentable {
+    @Binding var hovering: Bool
+
+    func makeNSView(context: Context) -> Surface {
+        let view = Surface()
+        view.addTrackingArea(
+            NSTrackingArea(
+                rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: view,
+                userInfo: nil))
+        return view
+    }
+
+    func updateNSView(_ view: Surface, context: Context) { view.hovering = $hovering }
+
+    final class Surface: NSView {
+        var hovering: Binding<Bool>?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func mouseEntered(with event: NSEvent) { hovering?.wrappedValue = true }
+        override func mouseExited(with event: NSEvent) { hovering?.wrappedValue = false }
     }
 }
 

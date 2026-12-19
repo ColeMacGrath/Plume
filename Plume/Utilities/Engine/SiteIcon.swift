@@ -46,7 +46,7 @@ final class SiteIcon {
         entries[site] = Entry(path: path, image: image, expires: now + .seconds(min(seconds, 900)))
     }
 
-    /// Prefers inline PNG, then a same-origin icon path or the root favicon, without a retry.
+    /// Prefers inline PNG, then an exact-origin icon, touch icon or root favicon without a retry.
     ///
     /// The caller explicitly enables remote reads for ordinary secure pages only. The response
     /// stays in the web process until the byte budget is known. Never return a URL to a loader.
@@ -56,9 +56,13 @@ final class SiteIcon {
         const nodes = document.head.children;
         const prefix = 'data:image/png;base64,';
         let candidate = null;
+        let touch = null;
         for (let i = 0; i < Math.min(nodes.length, 64); ++i) {
             const node = nodes[i];
-            if (node.localName !== 'link' || !node.relList?.contains('icon')) continue;
+            if (node.localName !== 'link') continue;
+            const icon = node.relList?.contains('icon');
+            if (!icon && !node.relList?.contains('apple-touch-icon') &&
+                !node.relList?.contains('apple-touch-icon-precomposed')) continue;
             const value = node.getAttribute('href');
             if (!value) continue;
             if (value.length <= prefix.length + 65536 && value.startsWith(prefix))
@@ -69,14 +73,15 @@ final class SiteIcon {
                 if (url.origin !== location.origin || url.protocol !== 'https:' || url.username ||
                     url.password || url.search || url.hash || url.href.length > 2048) continue;
                 const path = url.pathname.toLowerCase();
-                if (path.endsWith('.ico') || path.endsWith('.png')) candidate = url.href;
+                if (icon && (path.endsWith('.ico') || path.endsWith('.png'))) candidate = url.href;
+                if (!icon && !touch && path.endsWith('.png')) touch = url.href;
             } catch { continue; }
         }
         if (!remote || location.protocol !== 'https:' || !isSecureContext) return null;
         const sensitive = 'input[type="password" i],[autocomplete*="password" i],[autocomplete*="cc-" i],' +
             '[autocomplete~="one-time-code" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
         if (document.querySelector(sensitive)) return null;
-        const target = candidate || new URL('/favicon.ico', origin).href;
+        const target = candidate || touch || new URL('/favicon.ico', origin).href;
         const path = new URL(target).pathname;
         if (path === cached) return { hit: true };
         const abort = new AbortController();
@@ -92,7 +97,7 @@ final class SiteIcon {
             if (response.status !== 200 || !response.body || response.redirected ||
                 response.url !== target || Number(response.headers.get('content-length')) > limit) return null;
             const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-            if (!['image/png', 'image/x-icon', 'image/vnd.microsoft.icon'].includes(mime)) return null;
+            if (!['image/png', 'image/x-icon', 'image/ico', 'image/vnd.microsoft.icon'].includes(mime)) return null;
             const reader = response.body.getReader();
             let bytes = '';
             for (;;) {

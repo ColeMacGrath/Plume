@@ -164,8 +164,11 @@ struct PlumeApp: App {
                 )
                 .id(profile.id)
             case .privacy:
-                SitePreferences(model: current.permissions, exceptions: current.httpExceptions, spaceName: profile.name)
-                    .id(profile.id)
+                SitePreferences(
+                    model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
+                    spaceName: profile.name
+                )
+                .id(profile.id)
             case .general, .shortcuts:
                 EmptyView()
             }
