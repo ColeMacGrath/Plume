@@ -43,6 +43,37 @@ import WebKit
         #expect(await !edits.allowsPicture(view))
     }
 
+    @Test(arguments: [
+        ("<div><template shadowrootmode=open>Article</template></div>", true),
+        ("<div><template shadowrootmode=closed>Article</template></div>", true),
+        ("<input type=submit>", true),
+        ("<iframe srcdoc='Article'></iframe>", true),
+        ("<iframe sandbox srcdoc='Article'></iframe>", false),
+        ("<iframe srcdoc='<input type=password>'></iframe>", false),
+        ("<div><template shadowrootmode=closed><input type=password></template></div>", false),
+        ("<div><template shadowrootmode=open><input type=hidden autocomplete=username></template></div>", false),
+        ("<div><template shadowrootmode=closed><textarea></textarea></template></div>", false),
+        ("<div role=textbox></div>", false),
+        ("<div>" + String(repeating: "<i></i>", count: 12000) + "</div>", false),
+    ])
+    func sidebarComponents(html: String, safe: Bool) async throws {
+        let edits = PageEdits()
+        let configuration = WKWebViewConfiguration()
+        edits.install(in: configuration.userContentController)
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        edits.attach(view)
+        defer { edits.detach() }
+        view.loadHTMLString(html, baseURL: nil)
+        let deadline = ContinuousClock.now + .seconds(6)
+        while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(!view.isLoading)
+        let allowed = await edits.allowsPicture(view, sidebar: true)
+        if #available(macOS 27, *) { #expect(allowed == safe) } else { #expect(!allowed) }
+        if safe { #expect(await !edits.allowsPicture(view)) }
+        edits.detach()
+        #expect(await !edits.allowsPicture(view, sidebar: true))
+    }
+
     @Test(arguments: ["login", "SIGN-IN", "oauth", "password", "checkout", "payment", "%73ignin"])
     func `Common credential and payment paths are excluded`(path: String) throws {
         let url = try #require(URL(string: "https://birds.example/" + path))

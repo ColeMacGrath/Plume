@@ -6,6 +6,8 @@ struct TabPicture<Content: View>: View {
     let tabs: TabsModel
     /// The visible row or card.
     let tab: Tab
+    /// Allows a deeper component check only for a background sidebar row.
+    var sidebar = false
     /// Supplies the local tile when no safe image exists.
     @ViewBuilder let content: (NSImage?) -> Content
     @State private var result: (document: UUID, address: WebAddress?, image: NSImage)?
@@ -22,7 +24,7 @@ struct TabPicture<Content: View>: View {
             .privacySensitive()
             .task(id: request) {
                 result = nil
-                guard let request, let image = await tabs.picture(tab, token: request.document),
+                guard let request, let image = await tabs.picture(tab, token: request.document, sidebar: sidebar),
                     !Task.isCancelled
                 else { return }
                 result = (request.document, request.address, image)

@@ -232,7 +232,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.cancelSignals = { bridge.stop() }
             return await bridge.start()
         }
-        status.tabPicture = { [weak self] in await self?.cardPicture() }
+        status.tabPicture = { [weak self] sidebar in await self?.cardPicture(sidebar: sidebar) }
         status.containsText = { [weak self, weak view] phrase in
             guard let self, let view, view === page, !provisional, !status.previewOnly,
                 status.finishAuthentication == nil, status.failure == nil, !status.failed,
@@ -376,7 +376,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
     }
 
-    private func cardPicture(maximumSide: CGFloat = 360) async -> NSImage? {
+    private func cardPicture(maximumSide: CGFloat = 360, sidebar: Bool = false) async -> NSImage? {
         guard let page, let edits, let token = status.pictureIdentity, let url = page.url,
             case .web(let address, true) = status.location, address.url == url,
             !Self.signInAddress(url)
@@ -389,7 +389,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 && page.cameraCaptureState == .none && page.microphoneCaptureState == .none
         }
         func eligible() async -> Bool {
-            guard current(), await edits.allowsPicture(page), current() else { return false }
+            guard current(), await edits.allowsPicture(page, sidebar: sidebar), current() else { return false }
             let state = await page.requestMediaPlaybackState()
             return current() && (state == .none || state == .paused)
         }

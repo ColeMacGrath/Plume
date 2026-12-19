@@ -53,6 +53,8 @@ Check the dot and spoken state of a sleeping pin, open a closed one, and return 
 
 In Debug, combine `-preview-command-library` with `-uitest-sidebar` and enter “example” in Command-T. Check two open tabs, the chart bookmark and the cove visit. Move the selection by keyboard without altering the field. Private windows must omit both library rows.
 
+Use `-uitest-sidebar` with `-uitest-tab-picture` to check that the temporary color swatch appears on hover and disappears on exit. WebsiteMessageTests exercises the separate component checks in WebKit.
+
 Use the offline pins to open Maps and choose Back. Combine `-uitest-start` and `-uitest-closed-pins` to repeat with only closed pins and no selected tab. Check for motion and a working Back button. Repeat with `-uitest-still` to exercise instant transitions in Debug. Also reverse midflight with Escape and a click. Try a narrow shelf, switch windows during capture, and confirm that a permission request takes priority. Measure page readiness with and without motion using the same offline response.
 
 Run Debug with `-uitest-native YES -uitest-start YES -uitest-heavy-pin YES`. The fourth pin, Maps, opens an offline WebKit article with 8,000 decorative tiles. Each trial starts with that pin closed. Use Animation Hitches and Points of Interest to compare the same launch with `-uitest-still YES`. Time from “Offline pin selected” to “Offline pin loaded” measures the selection through WebKit’s completion callback. Measure visible frames separately. Neither event carries page details or runs in Release.

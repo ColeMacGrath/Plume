@@ -164,27 +164,50 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
 
     /// Checks for editing, sensitive controls and embedded content without reading values.
     ///
-    /// - Parameter page: The exact document requesting a temporary card.
+    /// - Parameters:
+    ///   - page: The exact document requesting a temporary card.
+    ///   - sidebar: Inspect readable descendants for a transient sidebar picture only.
     /// - Returns: True only when both the installed observer and the isolated check agree.
-    func allowsPicture(_ page: WKWebView) async -> Bool {
+    func allowsPicture(_ page: WKWebView, sidebar: Bool = false) async -> Bool {
         guard #available(macOS 27, *), page === view, !childEdited, !Task.isCancelled else { return false }
         // Never grant the persistent edit observer or click channel access to closed roots.
-        // Stop at the host even if the component is empty.
+        // Only the disposable picture check can inspect a component.
         let configuration = WKContentWorld.Configuration()
         configuration.allowAccessingClosedShadowRoots = true
         let check = """
             (() => {
-                if (document.designMode === 'on' || document.readyState !== 'complete') return false;
-                const sensitive = 'iframe,frame,object,embed,[contenteditable],textarea,select,' +
-                    'input:not([type=hidden]):not([type=search]),[autocomplete*="cc-" i],' +
-                    '[autocomplete~="one-time-code" i],[autocomplete*="password" i],' +
-                    '[autocomplete~="username" i],[autocomplete~="webauthn" i]';
-                const nodes = document.createTreeWalker(document, NodeFilter.SHOW_ELEMENT);
-                let count = 0;
-                for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
-                    if (++count > 12000 || node.shadowRoot || node.matches(sensitive)) return false;
+                const sidebar = \(sidebar);
+                const sensitive = 'object,embed,[contenteditable],textarea,select,' +
+                    '[autocomplete*="cc-" i],[autocomplete~="one-time-code" i],' +
+                    '[autocomplete*="password" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
+                const input = 'input:not([type=hidden]):not([type=search])' +
+                    (sidebar ? ':not([type=button]):not([type=submit]):not([type=reset]),[role=textbox]' : '');
+                let remaining = 12000;
+                function safe(root, depth) {
+                    if (depth > 12) return false;
+                    if (root.nodeType === Node.DOCUMENT_NODE &&
+                        (root.designMode === 'on' || root.readyState !== 'complete')) return false;
+                    const nodes = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+                    for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
+                        if (--remaining < 0 || node.matches(sensitive) || node.matches(input)) return false;
+                        const shadow = node.shadowRoot;
+                        if (shadow && (!sidebar || !safe(shadow, depth + 1))) return false;
+                        if (node.matches('iframe,frame')) {
+                            if (!sidebar || node.hasAttribute('sandbox')) return false;
+                            const child = node.contentDocument;
+                            if (!child || child.contentType !== 'text/html') return false;
+                            const url = child.URL;
+                            if (url !== 'about:srcdoc') {
+                                if (!url.startsWith('https://') || child.location.origin !== location.origin ||
+                                    /login|log-in|sign[-_]?in|password|passkey|auth|checkout|payment|token=|code=|accounts[.]|sso[.]/i
+                                        .test(decodeURIComponent(url))) return false;
+                            }
+                            if (!safe(child, depth + 1)) return false;
+                        }
+                    }
+                    return true;
                 }
-                return true;
+                return safe(document, 0);
             })()
             """
         let result = try? await page.evaluateJavaScript(

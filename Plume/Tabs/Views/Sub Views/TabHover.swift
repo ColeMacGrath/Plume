@@ -32,7 +32,7 @@ struct TabHover: View {
         GeometryReader { area in
             if visible, let tab = model.hoverTab(row.id), let site = tab.address?.authority {
                 let badge = model.decoration(for: row.id)
-                TabPicture(tabs: model, tab: tab) { picture in
+                TabPicture(tabs: model, tab: tab, sidebar: true) { picture in
                     let shape = RoundedRectangle(cornerRadius: Theme.windowRadius)
                     let height = Theme.header + (picture == nil ? 0 : Theme.tabPreview.height)
                     let edge = height / 2 + Theme.space

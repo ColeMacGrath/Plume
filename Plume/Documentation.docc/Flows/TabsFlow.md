@@ -54,7 +54,7 @@ Sleeping releases the web view. Selecting the tab creates a fresh view. Pages wi
 
 ### Opening and closing links
 
-Command-click a secure link or choose Open Link in New Tab from its context menu. The child stays asleep and the current document stays selected. Selecting the child makes its first request. The menu keeps a single checked destination for that document. A click on a closed pin wakes it. Hover over an open row to close it at the trailing edge. The visible row uses an AppKit tracking area because SwiftUI hover missed the draggable button on macOS 27.3. It receives only boundary crossings.
+Command-click a secure link or choose Open Link in New Tab from its context menu. The child stays asleep and the current document stays selected. Selecting the child makes its first request. The menu keeps a single checked destination for that document. A click on a closed pin wakes it. Rest the pointer on another open row for 400 milliseconds to see its title and site. On macOS 27, eligible ordinary pages can show a temporary picture even with safe components or readable frames. Leaving the row discards it. Hover over an open row to close it at the trailing edge. The visible row uses an AppKit tracking area because SwiftUI hover missed the draggable button on macOS 27.3. It receives only boundary crossings.
 
 ### Closing and quitting
 

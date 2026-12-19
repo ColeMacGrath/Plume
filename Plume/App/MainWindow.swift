@@ -200,6 +200,19 @@ struct MainWindow: View {
                 if restoration.address?.authority == "stars.example" {
                     return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.stars))
                 }
+                if CommandLine.arguments.contains("-uitest-tab-picture"), let address = restoration.address {
+                    let page = FakePage.preview("Saved page")
+                    page.navigation.location = .web(address, secure: true)
+                    page.navigation.tabPicture = { sidebar in
+                        guard sidebar else { return nil }
+                        return NSImage(size: CGSize(width: 260, height: 156), flipped: false) { rect in
+                            NSColor.magenta.setFill()
+                            rect.fill()
+                            return true
+                        }
+                    }
+                    return page
+                }
                 let page = FakePage.preview("Saved page")
                 if let address = restoration.address { page.navigation.location = .web(address, secure: false) }
                 return page

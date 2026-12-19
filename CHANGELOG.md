@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Sidebar previews can show more pages with embedded content. The preview stays in memory while you hover.
+
 - Opening a pin from a fresh start page now plays the Genie effect. Back returns to the shelf.
 
 - Expand Privacy and security in the site panel to review tracking protections and clear website data.

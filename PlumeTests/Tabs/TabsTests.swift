@@ -101,7 +101,8 @@ import Testing
         page.navigation.runningScripts = true
         let tab = try #require(tabs.selected)
         var requests = 0
-        page.navigation.tabPicture = {
+        page.navigation.tabPicture = { sidebar in
+            #expect(!sidebar)
             requests += 1
             return NSImage(size: NSSize(width: 32, height: 24))
         }
@@ -124,7 +125,7 @@ import Testing
         page.navigation.finishAuthentication = { _ in false }
         #expect(tabs.pictureToken(tab) == nil)
         page.navigation.finishAuthentication = nil
-        page.navigation.tabPicture = { [weak page] in
+        page.navigation.tabPicture = { [weak page] _ in
             page?.navigation.replacedDocument()
             return NSImage(size: NSSize(width: 32, height: 24))
         }

@@ -12,6 +12,42 @@ import XCUIAutomation
         return input.selectedKeyboardInputSource == "com.apple.keylayout.Spanish-ISO" ? "ç" : "\\"
     }
 
+    @Test(arguments: Appearance.allCases)
+    func sidebarPicture(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES", "-uitest-tab-picture", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let row = app.buttons["tab-1"]
+        try #require(row.waitForExistence(timeout: 8))
+        row.click()
+        app.buttons["tab-2"].click()
+        let window = app.windows.firstMatch
+        row.hover()
+        try await Task.sleep(for: .milliseconds(900))
+        let shot = window.screenshot()
+        Attachment.record(shot.image, named: "Sidebar picture \(appearance)")
+        #expect(try hasPicture(shot))
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(try !hasPicture(window.screenshot()))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    private func hasPicture(_ shot: XCUIScreenshot) throws -> Bool {
+        let image = try #require(NSBitmapImageRep(data: shot.pngRepresentation))
+        for y in stride(from: 0, to: image.pixelsHigh, by: 48) {
+            for x in stride(from: 0, to: image.pixelsWide, by: 48) {
+                if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                    color.redComponent > 0.75, color.blueComponent > 0.75, color.greenComponent < 0.4
+                {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
     @Test func `Numbers switch open pins and articles from the keyboard without reopening closed pins`() throws {
         let app = XCUIApplication.freshPlume(article: false)
         app.launchArguments += ["-uitest-sidebar", "YES"]

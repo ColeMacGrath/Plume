@@ -430,8 +430,9 @@ import Observation
     /// - Parameters:
     ///   - tab: A visible card.
     ///   - token: The document identity when its presentation began.
+    ///   - sidebar: Inspect components only while hovering a background row.
     /// - Returns: A temporary picture, or nil if cancelled, ineligible or replaced during capture.
-    func picture(_ tab: Tab, token: UUID) async -> NSImage? {
+    func picture(_ tab: Tab, token: UUID, sidebar: Bool = false) async -> NSImage? {
         guard !Task.isCancelled, token == pictureToken(tab), waitingForPicture.count < 9 else { return nil }
         if capturing {
             await withCheckedContinuation { waitingForPicture.append($0) }
@@ -442,7 +443,9 @@ import Observation
             if waitingForPicture.isEmpty { capturing = false } else { waitingForPicture.removeFirst().resume() }
         }
         guard !Task.isCancelled, token == pictureToken(tab), let page = pages[tab.id],
-            let capture = page.navigation.tabPicture, let image = await capture(), !Task.isCancelled,
+            !sidebar || hoverTab(tab.id) == tab,
+            let capture = page.navigation.tabPicture, let image = await capture(sidebar), !Task.isCancelled,
+            !sidebar || hoverTab(tab.id) == tab,
             token == pictureToken(tab), pages[tab.id] === page
         else { return nil }
         return image

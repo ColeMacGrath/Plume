@@ -106,9 +106,6 @@ struct TabRow: View {
                     }
             )
             .onChange(of: dragging) { if !dragging { cancelGuide() } }
-            .anchorPreference(key: TabHover.Target.self, value: .bounds) { bounds in
-                hovering && !model.isPrivate && !dragging && !selected ? TabHover.Row(id: tab.id, bounds: bounds) : nil
-            }
             .onDisappear { cancelGuide() }
             .contextMenu {
                 if let address = tab.address { Text(verbatim: address.authority) }
@@ -147,6 +144,9 @@ struct TabRow: View {
             selected ? theme.selected : left == nil ? .clear : theme.accent.opacity(0.09),
             in: RoundedRectangle(cornerRadius: Theme.gap)
         )
+        .anchorPreference(key: TabHover.Target.self, value: .bounds) { bounds in
+            hovering && !model.isPrivate && !dragging && !selected ? TabHover.Row(id: tab.id, bounds: bounds) : nil
+        }
         .opacity(dragging && left == nil ? 0.4 : 1)
         .transition(.opacity)
     }
