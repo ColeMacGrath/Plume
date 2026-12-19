@@ -158,9 +158,7 @@ import Observation
     }
 
     /// Reconciles only ordinary profiles and leaves retiring spaces to the local owner.
-    func synchronize(using service: any SyncService, environment: SyncEnvironment, source: SyncEnvironment?)
-        async throws
-    {
+    func synchronize(using service: any SyncService, environment: SyncEnvironment) async throws {
         await load()
         guard let root, let database = root.store as? LocalStorage, loaded, !busy, retiring == nil else {
             throw SyncIssue.busy
@@ -179,7 +177,7 @@ import Observation
             }
             return true
         }
-        let history = try await database.syncHistory(for: environment, source: source)
+        let history = try await database.syncHistory(for: environment)
         let metadata = try await database.sharedItems(initial: initial)
         var local = SyncCollection(profiles: metadata, routes: routes)
         var layout = [UUID: [UUID: [SyncCollection.Pin]]]()
@@ -229,7 +227,7 @@ import Observation
                 guard !links.failed, links.rows == localApps + routed else { throw SyncIssue.busy }
             }
         }
-        if history.migrating || history.previous?.revision != state.revision {
+        if history.previous?.revision != state.revision {
             try await database.acknowledge(state, in: environment)
         }
     }

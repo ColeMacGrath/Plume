@@ -8,9 +8,9 @@ Open Settings → General and enable Sync with iCloud on each Mac. It starts off
 
 ### Moving from a test build
 
-Each database has a separate switch, success date and encrypted comparison copy. On each Mac, open Settings → General and turn on sync in the new build. If Plume asks where you last synced successfully, choose Development for the previous Xcode test build or Production for a previous distributed build. Cancel if unsure. The choice identifies the older copy and never changes the signed destination.
+The signature selects the database. Each database has a separate switch, success date and encrypted comparison copy. On the first Mac, turn on sync in Settings → General or choose Sync now if it is already on. Wait for Last synced before doing the same on another Mac.
 
-When the databases differ, Plume keeps the old account check but starts a fresh comparison. It merges this Mac’s saved items with the destination, creating a private collection only if needed. The old encrypted checkpoint remains intact. When the databases match, Plume continues from the previous revision. After a successful comparison, future syncs use the new checkpoint.
+An older copy without a database label still verifies the account. Plume ignores its revision and starts a fresh comparison using this Mac’s saved items. Existing items in the destination merge with local items. A first sync can create a missing private collection. Once this database has synced, Plume checks its own revision and pauses if that copy disappears. Keep your local data and check the original iCloud account if that happens.
 
 ### What travels
 

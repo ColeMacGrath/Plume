@@ -4,7 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
-- Keep iCloud test and production sync separate. When upgrading, confirm where you last synced before merging saved items. An interrupted sync no longer always says you are offline.
+- Keep iCloud test and production sync separate. After an upgrade, Plume starts a fresh comparison of saved items without asking which database you used. An interrupted sync no longer always says you are offline.
 
 - Type directly into the start page as soon as it appears, including when you return from the command bar.
 

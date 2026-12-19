@@ -7,27 +7,23 @@ nonisolated struct SyncHistory {
     let previous: SyncCheckpoint?
     /// The original account remains mandatory across the transition.
     let account: String?
-    /// Whether to write a scoped baseline even if the server revision is unchanged.
-    let migrating: Bool
 
-    /// Selects an existing scoped checkpoint before considering an explicitly identified older one.
-    init(current: SyncCheckpoint?, legacy: SyncCheckpoint?, source: SyncEnvironment?, target: SyncEnvironment) throws {
-        guard current != nil || legacy == nil || source != nil else { throw SyncIssue.invalid }
-        previous = current ?? (source == target ? legacy : nil)
+    /// An untagged revision cannot prove this database has already synced.
+    init(current: SyncCheckpoint?, legacy: SyncCheckpoint?) {
+        previous = current
         account = (current ?? legacy)?.account
-        migrating = current == nil && legacy != nil
     }
 }
 
 extension LocalStorage {
     /// Loads this environment's history without altering the earlier encrypted copy.
-    func syncHistory(for environment: SyncEnvironment, source: SyncEnvironment?) throws -> SyncHistory {
+    func syncHistory(for environment: SyncEnvironment) throws -> SyncHistory {
         let current = try checkpoint(for: environment.checkpointKey)
         if current == nil && UserDefaults.standard.object(forKey: environment.dateKey) != nil {
             throw SyncIssue.invalid
         }
         let legacy = try current == nil ? checkpoint(for: SyncEnvironment.legacyKey) : nil
-        return try SyncHistory(current: current, legacy: legacy, source: source, target: environment)
+        return SyncHistory(current: current, legacy: legacy)
     }
 
     /// Reads a sealed local checkpoint.

@@ -10,9 +10,11 @@ import Testing
         var online = true
         var writes = 0
         var payload: Data?
+        var firstFetch: Bool?
         var switched = false
         func account() async throws -> String { owner }
         func fetch(first: Bool) async throws -> Data? {
+            firstFetch = first
             guard online else { throw SyncIssue.busy }
             if switched { owner = "second" }
             return payload
@@ -149,7 +151,7 @@ import Testing
 
     @Test func consent() async throws {
         var runs = 0
-        let model = SyncModel { _ in runs += 1 }
+        let model = SyncModel { runs += 1 }
         model.changed()
         model.refresh()
         #expect(!model.enabled && !model.running && runs == 0)
@@ -172,7 +174,7 @@ import Testing
         let reset = CKError(.zoneNotFound, userInfo: [CKErrorUserDidResetEncryptedDataKey: true])
         for error in [missing, partial([id: missing])] {
             #expect(try CloudService.needsZone(error, for: id, first: true))
-            #expect(throws: SyncIssue.invalid) { try CloudService.needsZone(error, for: id, first: false) }
+            #expect(throws: SyncIssue.missing) { try CloudService.needsZone(error, for: id, first: false) }
         }
         #expect(try !CloudService.needsZone(partial([id: CKError(.unknownItem)]), for: id, first: true))
         for error in [
@@ -194,47 +196,73 @@ import Testing
         prefs.set(true, forKey: "sync.enabled")
         prefs.set(Date(), forKey: "sync.last")
         var runs = 0
-        let app = SyncModel(defaults: prefs, environment: .production) { origin in
-            #expect(origin == .development)
+        let app = SyncModel(defaults: prefs, environment: .production) {
             runs += 1
             prefs.set(Data([2]), forKey: SyncEnvironment.production.checkpointKey)
         }
-        #expect(!app.enabled && app.last == nil && app.needsChoice)
+        #expect(!app.enabled && app.last == nil && runs == 0)
         app.enable(true)
-        #expect(!app.enabled && !app.running && runs == 0)
-        app.enable(true, previous: .development)
         while app.running { await Task.yield() }
-        #expect(runs == 1 && app.last != nil && !app.needsChoice)
-        let dev = SyncModel(defaults: prefs, environment: .development) { _ in }
-        let same = SyncModel(defaults: prefs, environment: .production) { _ in }
+        #expect(runs == 1 && app.last != nil && app.enabled)
+        let dev = SyncModel(defaults: prefs, environment: .development) {}
+        let same = SyncModel(defaults: prefs, environment: .production) {}
         #expect(!dev.enabled && dev.last == nil)
-        #expect(same.enabled && same.last != nil && !same.needsChoice)
+        #expect(same.enabled && same.last != nil)
         #expect(prefs.data(forKey: SyncEnvironment.legacyKey) == Data([1]))
+    }
+
+    @Test func retryLegacyProduction() async throws {
+        let suite = "sync-fixture-" + UUID().uuidString
+        let prefs = try #require(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(Data([1]), forKey: SyncEnvironment.legacyKey)
+        prefs.set(true, forKey: SyncEnvironment.production.consentKey)
+        let cloud = Replica()
+        let original = sample
+        let old = try await SyncCheckpoint.exchange(local: original, previous: nil, service: cloud)
+        cloud.payload = nil
+        let history = SyncHistory(current: nil, legacy: old)
+        #expect(history.previous == nil && history.account == old.account)
+        let model = SyncModel(defaults: prefs) {
+            _ = try await SyncCheckpoint.exchange(
+                local: original, previous: history.previous, service: cloud, boundAccount: history.account)
+        }
+        #expect(model.enabled && model.last == nil)
+        model.refresh()
+        while model.running { await Task.yield() }
+        #expect(model.last != nil && model.issue == nil)
+        #expect(cloud.firstFetch == true && cloud.writes == 2)
+        let payload = try #require(cloud.payload)
+        let saved = try SyncCheckpoint.decode(payload, account: old.account)
+        #expect(saved.revision == 1 && saved.collection == original)
+        cloud.payload = nil
+        let known = SyncHistory(current: saved, legacy: old)
+        #expect(known.previous?.revision == saved.revision)
+        await #expect(throws: SyncIssue.missing) {
+            try await SyncCheckpoint.exchange(local: original, previous: known.previous, service: cloud)
+        }
+        #expect(cloud.firstFetch == false && cloud.writes == 2)
     }
 
     @Test func legacyAccountIsStillRequired() async throws {
         let cloud = Replica()
-        let old = try await SyncCheckpoint.exchange(local: sample, previous: nil, service: cloud)
-        cloud.payload = nil
-        let other = try SyncHistory(current: nil, legacy: old, source: .development, target: .production)
-        #expect(other.previous == nil && other.account == old.account)
-        #expect(throws: SyncIssue.invalid) {
-            try SyncHistory(current: nil, legacy: old, source: nil, target: .production)
-        }
-        let same = try SyncHistory(current: nil, legacy: old, source: .production, target: .production)
-        #expect(same.previous?.revision == old.revision)
-        let known = try SyncHistory(current: old, legacy: nil, source: .development, target: .production)
-        #expect(known.previous?.revision == old.revision)
+        let original = sample
+        let old = try await SyncCheckpoint.exchange(local: original, previous: nil, service: cloud)
+        let history = SyncHistory(current: nil, legacy: old)
+        cloud.firstFetch = nil
         cloud.owner = "different"
         await #expect(throws: SyncIssue.account) {
             try await SyncCheckpoint.exchange(
-                local: self.sample, previous: other.previous, service: cloud, boundAccount: other.account)
+                local: original, previous: history.previous, service: cloud, boundAccount: history.account)
         }
-        #expect(cloud.writes == 1)
+        #expect(cloud.firstFetch == nil && cloud.writes == 1)
         cloud.owner = old.account
-        let start = try await SyncCheckpoint.exchange(
-            local: sample, previous: other.previous, service: cloud, boundAccount: other.account)
-        #expect(start.revision == 1 && cloud.writes == 2)
+        var local = original
+        local.profiles[0].bookmarks = [LibraryEntry(address: "https://new.example", title: "New")]
+        let merged = try await SyncCheckpoint.exchange(
+            local: local, previous: history.previous, service: cloud, boundAccount: history.account)
+        #expect(merged.revision == 2 && cloud.writes == 2)
+        #expect(merged.collection.profiles[0].bookmarks.count == 2)
     }
 
     @Test func mergeCost() throws {

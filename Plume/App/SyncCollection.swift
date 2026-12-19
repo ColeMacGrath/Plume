@@ -167,7 +167,8 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
         try Task.checkCancellation()
         let remote = try data.map { try decode($0, account: user) }
         if let previous {
-            guard let remote, remote.revision >= previous.revision,
+            guard let remote else { throw SyncIssue.missing }
+            guard remote.revision >= previous.revision,
                 remote.revision != previous.revision || remote.collection == previous.collection
             else { throw SyncIssue.invalid }
         }

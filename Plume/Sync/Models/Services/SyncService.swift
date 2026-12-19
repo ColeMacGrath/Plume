@@ -68,7 +68,7 @@ final class CloudService: SyncService {
             }
         }
         guard detail.code == .zoneNotFound || detail.code == .unknownItem else { throw detail }
-        guard first else { throw SyncIssue.invalid }
+        guard first else { throw SyncIssue.missing }
         return detail.code == .zoneNotFound
     }
 
@@ -90,6 +90,8 @@ enum SyncIssue: Error {
     case account
     /// The version, record or local state could not be verified.
     case invalid
+    /// A previously acknowledged cloud copy is absent.
+    case missing
     /// A network connection is unavailable.
     case offline
     /// A transfer failed or another edit interrupted it.

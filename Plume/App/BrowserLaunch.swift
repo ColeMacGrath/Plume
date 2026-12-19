@@ -33,11 +33,14 @@ import Observation
                 {
                     fixture.removePersistentDomain(forName: "PlumeSyncFixture")
                     fixture.set(Data([1]), forKey: SyncEnvironment.legacyKey)
-                    sync = SyncModel(defaults: fixture) { previous in
-                        guard previous == .development else { throw SyncIssue.invalid }
+                    fixture.set(true, forKey: "sync.enabled")
+                    var synced = false
+                    sync = SyncModel(defaults: fixture) {
+                        if synced { throw SyncIssue.missing }
+                        synced = true
                     }
                 } else {
-                    sync = SyncModel { _ in }
+                    sync = SyncModel {}
                 }
             }
         #else
@@ -57,9 +60,9 @@ import Observation
                     return
                 }
                 let service = CloudService()
-                let model = SyncModel(defaults: .standard, environment: environment) { [weak registry] previous in
+                let model = SyncModel(defaults: .standard, environment: environment) { [weak registry] in
                     guard let registry else { throw SyncIssue.busy }
-                    try await registry.directory.synchronize(using: service, environment: environment, source: previous)
+                    try await registry.directory.synchronize(using: service, environment: environment)
                 }
                 sync = model
                 registry.pinUpdate = { [weak model] in model?.changed() }
