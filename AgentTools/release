@@ -5,7 +5,7 @@ umask 077
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
 [[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == ColeMacGrath/Plume ]]
 [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
-[[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+[[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" && "$GITHUB_SHA" =~ ^[a-f0-9]{64}$ ]]
 [[ "$TEAM" =~ ^[A-Z0-9]{10}$ && "$NOTARY_ID" =~ ^[A-Z0-9]{10}$ ]]
 [[ -n "$P12_PASSWORD" && -n "$ED_SEED" && -n "$ML_SEED" && -n "$NOTARY_ISSUER" ]]
 work=$(mktemp -d "$RUNNER_TEMP/plume-sign.XXXXXXXX")

@@ -14,7 +14,7 @@ struct UpdateTests {
         let bytes = Data("offline".utf8)
         let release = UpdateManifest(
             product: "Plume-macOS-arm64-stable-v1", build: 42,
-            bytes: bytes.count, digest: Data(SHA256.hash(data: bytes)), revision: String(repeating: "a", count: 40))
+            bytes: bytes.count, digest: Data(SHA256.hash(data: bytes)), revision: String(repeating: "a", count: 64))
         let payload = try JSONEncoder().encode(release)
         let ed = try classical.signature(for: payload)
         let ml = try quantum.signature(for: payload)
@@ -23,6 +23,17 @@ struct UpdateTests {
             return UpdateManifest.verified(try JSONEncoder().encode(envelope), keys: keys, current: current)
         }
         #expect(try verify(ed, ml, payload) == release)
+        for invalid in [
+            String(repeating: "a", count: 40), String(repeating: "x", count: 64),
+            release.revision.uppercased(), release.revision + "0",
+        ] {
+            let wrongRevision = UpdateManifest(
+                product: release.product, build: release.build, bytes: bytes.count,
+                digest: release.digest, revision: invalid)
+            let body = try JSONEncoder().encode(wrongRevision)
+            let signed = try verify(classical.signature(for: body), quantum.signature(for: body), body)
+            #expect(signed == nil)
+        }
         #expect(try verify(ed, ml, payload, current: 42) == nil)
         #expect(try verify(ed, ml, payload, current: 43) == nil)
         #expect(try verify(Data(), ml, payload) == nil)

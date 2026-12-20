@@ -36,7 +36,7 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     let bytes: Int
     /// SHA-256 of the final, stapled app archive.
     let digest: Data
-    /// Source revision used by the release workflow.
+    /// Full SHA-256 Git object ID of the Plume source revision.
     let revision: String
 
     /// GitHub transports the exact signed bytes without reserializing the payload.
@@ -66,7 +66,8 @@ nonisolated struct UpdateManifest: Codable, Equatable {
             let value = try? JSONDecoder().decode(Self.self, from: envelope.payload),
             value.product == "Plume-macOS-arm64-stable-v1", value.build > current,
             (1...536870912).contains(value.bytes), value.digest.count == 32,
-            value.revision.utf8.count == 40, value.revision.allSatisfy({ $0.isHexDigit && $0.isASCII })
+            value.revision.utf8.count == 64,
+            value.revision.allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })
         else { return nil }
         return value
     }
