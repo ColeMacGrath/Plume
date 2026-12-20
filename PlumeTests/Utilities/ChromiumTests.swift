@@ -196,6 +196,99 @@ import XPC
         #expect(page.navigation.secureSite == nil)
     }
 
+    /// Requires actual CEF commits and painted frames for two distinct, in-memory Debug documents.
+    @Test func embeddedChromiumRendersPages() async throws {
+        struct Runtime: Decodable {
+            struct Engine: Decodable { let version: String }
+            let cef: Engine
+        }
+        let resource = Bundle.main.bundleURL.appending(
+            path: "Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app"
+                + "/Contents/Resources/Runtime.json")
+        let pin = try JSONDecoder().decode(Runtime.self, from: Data(contentsOf: resource))
+        try #require(ChromiumEngine.installed)
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        defer { window.contentView = nil }
+
+        let url = try #require(URL(string: "http://127.0.0.1:18081/fixture"))
+        let address = try #require(WebAddress(url))
+        let visit = try #require(WebAddress.submitted(url, typed: true)?.upgrade)
+        let request = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
+        for attempt in 0...1 {
+            let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+            let page = BrowserModel(engine: engine, restoration: request)
+            let view = page.open()
+            defer {
+                page.close()
+                view.removeFromSuperview()
+            }
+            view.frame = rect
+            host.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+            func waitForTitle(_ title: String) async throws {
+                let deadline = ContinuousClock.now + .seconds(12)
+                while ContinuousClock.now < deadline && page.navigation.failure == nil {
+                    if page.phase == .ready && !page.navigation.isLoading
+                        && page.navigation.decoration.title == title
+                    {
+                        return
+                    }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+            }
+            try await waitForTitle("Tidal pools")
+            // A slow first XPC handshake gets one fresh view. Never retry a failed or committed page.
+            if attempt == 0, ChromiumEngine.shared.version == nil, page.phase == .loading,
+                page.navigation.location == .empty, page.navigation.failure == nil
+            {
+                continue
+            }
+            try #require(ChromiumEngine.shared.version == pin.cef.version)
+            let surface = try #require(view as? ChromiumView)
+            try #require(page.navigation.failure == nil)
+            try #require(page.phase == .ready && !page.navigation.isLoading)
+            try #require(page.navigation.location == .web(address, secure: false))
+            try #require(page.navigation.decoration.title == "Tidal pools")
+            #expect(page.navigation.secureSite == nil && !page.navigation.canAnswerDevice)
+
+            // Deliver input only to this fixture's XPC surface. No system keyboard or pointer events.
+            surface.send(ChromiumMessage.focus) { $0["value"] = true }
+            for kind in ["down", "up"] {
+                surface.send(ChromiumMessage.mouse) {
+                    $0["kind"] = kind
+                    $0["x"] = 320.0
+                    $0["y"] = 240.0
+                    $0["button"] = Int64(0)
+                    $0["clicks"] = Int64(1)
+                    $0["modifiers"] = Int64(0)
+                }
+            }
+            surface.insertText("tide", replacementRange: NSRange(location: NSNotFound, length: 0))
+            for kind in ["down", "char", "up"] {
+                surface.send(ChromiumMessage.key) {
+                    $0["kind"] = kind
+                    $0["code"] = Int64(36)
+                    $0["character"] = UInt64(13)
+                    $0["unmodified"] = UInt64(13)
+                    $0["modifiers"] = Int64(0)
+                }
+            }
+            try await waitForTitle("Form received")
+            let destination = try #require(URL(string: "http://127.0.0.1:18081/sent?q=tide"))
+            #expect(WebAddress.submitted(destination, typed: true)?.upgrade == nil)
+            let result = try #require(WebAddress(destination))
+            #expect(page.navigation.failure == nil)
+            #expect(page.phase == .ready && !page.navigation.isLoading)
+            #expect(page.navigation.location == .web(result, secure: false))
+            #expect(page.navigation.decoration.title == "Form received")
+            #expect(page.navigation.secureSite == nil && !page.navigation.canAnswerDevice)
+            return
+        }
+    }
+
     /// A new page opened at idle shutdown must wait for the old peer to exit.
     @Test func reopenDuringShutdown() async throws {
         let url = try #require(URL(string: "http://127.0.0.1:18081/fixture"))
