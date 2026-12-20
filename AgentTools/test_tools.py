@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import xml.etree.ElementTree as ET
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -22,6 +23,13 @@ cli = runpy.run_path(str(HERE / "plume"))
 
 
 class Rules(unittest.TestCase):
+    def test_run_debugs_plume_without_following_engine_exec(self):
+        scheme = HERE.parent / "Plume.xcodeproj/xcshareddata/xcschemes/Plume.xcscheme"
+        launch = ET.parse(scheme).find("LaunchAction")
+        self.assertIsNotNone(launch)
+        self.assertEqual(launch.get("selectedDebuggerIdentifier"), "Xcode.DebuggerFoundation.Debugger.LLDB")
+        self.assertEqual(launch.get("debugXPCServices"), "NO")
+
     def test_unambiguous_debug_destination(self):
         with mock.patch("project.run") as run:
             build(Path("src"), Path("derived"), Path("build.log"), "test")

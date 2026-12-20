@@ -206,6 +206,10 @@ Run the WebKit call test in PageEngineTests with real offline frames and simulat
 
 ### Chromium fixture
 
+The shared Run action debugs Plume and leaves XPC services to launch normally. Keep `debugXPCServices` set to `NO`. Following the engine launcher through `execv` with LLDB can stop the signed Chromium process in dyld before its first instruction in `main`. For engine breakpoints, attach to Plume Engine after startup.
+
+Check this with Run in Xcode, since a command-line build alone misses the debugger handoff. Use an isolated test profile with Chromium as the space default and the proxy off. Keep Debug executable enabled. Verify the first page renders, then close the last Chromium tab, wait for the engine to exit and open another. Repeat with an isolated Release configuration and a local test page.
+
 Run ChromiumTests and the SitePanelUITests screenConsent case. The Debug engine serves a fixed in-memory WebRTC page on a reserved invalid host. It creates an audio and video offer and answer without ICE gathering. The test supplies simulated trust and denies the display request. The visible question uses a fake page with no capture devices. Verify that Escape declines, Share once shows the calling site, Command-S hides the control, and End call removes it after reopening the sidebar. These fixtures cannot establish hardware access, macOS consent or compatibility with a live provider.
 
 BrowserUITests uses a fixed Debug-only loopback response served by CEF, with no listening socket. A form submission exercises the page surface, mouse, keyboard and HTTP script denial. It grants no HTTPS trust or device access. ChromiumTests checks routing, temporary blocks, malformed messages and transport errors.

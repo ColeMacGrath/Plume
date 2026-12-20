@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Fixed Chromium tabs showing “This page stopped responding” when running Plume from Xcode.
+
 - If the first Chromium request fails, Try Again keeps the destination instead of returning to the start page.
 
 - Chromium tabs opened during shutdown wait for a fresh connection. Closing a waiting tab cancels its request.
