@@ -10,7 +10,7 @@ if [[ "$(personal_api user --jq .login)" != ColeMacGrath ]]; then
     echo 'No authenticated personal GitHub session for Plume.' >&2
     exit 1
 fi
-[[ "$(personal_api "$repo" --jq '[.full_name, .private, .permissions.admin] | @tsv')" == $'ColeMacGrath/Plume\tfalse\ttrue' ]]
+[[ "$(personal_api "$repo" --jq '[.full_name, .private, .permissions.admin] | @tsv')" == $'ColeMacGrath/Plume\tfalse\ttrue' ]] || exit 1
 endpoint="$repo/actions/permissions/workflow"
 workflow_defaults() {
     personal_api "$endpoint" --jq '[.default_workflow_permissions, .can_approve_pull_request_reviews] | @tsv'
@@ -19,5 +19,5 @@ current=$(workflow_defaults)
 if [[ "$current" != $'read\tfalse' ]]; then
     personal_api --method PUT "$endpoint" -f default_workflow_permissions=read -F can_approve_pull_request_reviews=false
 fi
-[[ "$(workflow_defaults)" == $'read\tfalse' ]]
+[[ "$(workflow_defaults)" == $'read\tfalse' ]] || exit 1
 echo 'Verified read-only default workflow permissions and disabled approving reviews.'

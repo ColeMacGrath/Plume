@@ -2,12 +2,12 @@
 # Only the protected release job supplies these inputs. Never use a developer's login keychain.
 set -euo pipefail
 umask 077
-[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
-[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == ColeMacGrath/Plume ]]
-[[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
-[[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" && "$GITHUB_SHA" =~ ^[a-f0-9]{64}$ ]]
-[[ "$TEAM" =~ ^[A-Z0-9]{10}$ && "$NOTARY_ID" =~ ^[A-Z0-9]{10}$ ]]
-[[ -n "$P12_PASSWORD" && -n "$ED_SEED" && -n "$ML_SEED" && -n "$NOTARY_ISSUER" ]]
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || exit 1
+[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == ColeMacGrath/Plume ]] || exit 1
+[[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || exit 1
+[[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" && "$GITHUB_SHA" =~ ^[a-f0-9]{64}$ ]] || exit 1
+[[ "$TEAM" =~ ^[A-Z0-9]{10}$ && "$NOTARY_ID" =~ ^[A-Z0-9]{10}$ ]] || exit 1
+[[ -n "$P12_PASSWORD" && -n "$ED_SEED" && -n "$ML_SEED" && -n "$NOTARY_ISSUER" ]] || exit 1
 work=$(mktemp -d "$RUNNER_TEMP/plume-sign.XXXXXXXX")
 chain="$work/signing.keychain-db"
 trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
@@ -22,7 +22,7 @@ security import "$work/cert.p12" -k "$chain" -P "$P12_PASSWORD" -T /usr/bin/code
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$chain" >/dev/null
 unset P12 P12_PASSWORD NOTARY_KEY password
 IDENTITY=$(security find-identity -v -p codesigning "$chain" | awk -v team="($TEAM)" '/Developer ID Application:/ && index($0,team) {print $2}')
-[[ "$IDENTITY" =~ ^[0-9A-F]{40}$ ]]
+[[ "$IDENTITY" =~ ^[0-9A-F]{40}$ ]] || exit 1
 export IDENTITY
 root="$RUNNER_TEMP/plume-build"
 # Keep the update signing seeds out of the build and notarization subprocesses.
@@ -33,6 +33,10 @@ if ! bash AgentTools/ci-build release > "$work/build.log" 2>&1; then
     echo 'The signed build or its warning check failed.' >&2
     exit 1
 fi
+# An ad hoc signature cannot exercise Plume's same-team XPC check.
+echo "Testing Chromium in the signed Debug host with offline fixtures."
+AgentTools/browser-check
+git diff --exit-code -- Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 app="$root/derived/Build/Products/Release/Plume.app"
 helper="$app/Contents/Helpers/Plume Installer.app"
 mkdir -p "$helper/Contents/MacOS"
@@ -46,21 +50,37 @@ plutil -insert CFBundleVersion -string "$BUILD" "$info"
 plutil -insert LSMinimumSystemVersion -string 26.0 "$info"
 plutil -insert LSBackgroundOnly -bool true "$info"
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$helper"
+notices="$app/Contents/Resources/Notices"
+mkdir -p "$notices"
+cp LICENSE "$notices/Plume.txt"
+cp CEF/LICENSE.txt "$notices/CEF.txt"
+for package in "$root/derived/SourcePackages/checkouts/"*; do
+    name=$(basename "$package")
+    [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || exit 1
+    license="$package/LICENSE"
+    if [[ -f "$license.txt" ]]; then license="$license.txt"; fi
+    [[ -f "$license" && ! -L "$license" ]] || exit 1
+    cp "$license" "$notices/$name-license.txt"
+    if [[ -f "$package/NOTICE.txt" ]]; then
+        [[ ! -L "$package/NOTICE.txt" ]] || exit 1
+        cp "$package/NOTICE.txt" "$notices/$name-notice.txt"
+    fi
+done
 version=$(plutil -extract cef.version raw PlumeEngine/Runtime.json)
 ditto "$HOME/Library/Application Support/Plume Engine/Runtime/$version/Extensions" "$app/Contents/Resources/PlumeExtensions"
 ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" keys "$app/Contents/Resources/UpdateKeys.json"
 codesign --force --preserve-metadata=entitlements,requirements --options runtime --timestamp --sign "$IDENTITY" "$app"
 codesign --verify --deep --strict --all-architectures "$app"
-[[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$BUILD" ]]
+[[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$BUILD" ]] || exit 1
 for arch in arm64 arm64e; do
     codesign -d --arch "$arch" --entitlements - --xml "$app" > "$work/entitlements"
-    [[ "$(plutil -extract com\\.apple\\.security\\.app-sandbox raw "$work/entitlements")" == true ]]
+    [[ "$(plutil -extract com\\.apple\\.security\\.app-sandbox raw "$work/entitlements")" == true ]] || exit 1
     if grep -Eq 'get-task-allow|disable-library-validation|allow-unsigned-executable-memory' "$work/entitlements"; then exit 1; fi
 done
 ditto -c -k --keepParent "$app" "$work/submit.zip"
 xcrun notarytool submit "$work/submit.zip" --wait --key "$work/key.p8" --key-id "$NOTARY_ID" \
     --issuer "$NOTARY_ISSUER" --output-format json > "$work/result.json"
-[[ "$(plutil -extract status raw "$work/result.json")" == Accepted ]]
+[[ "$(plutil -extract status raw "$work/result.json")" == Accepted ]] || exit 1
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
 spctl --assess --type execute "$app"
@@ -68,4 +88,12 @@ codesign --verify --deep --strict --all-architectures -R='notarized' "$app"
 mkdir "$root/assets"
 ditto -c -k --keepParent "$app" "$root/assets/Plume.zip"
 ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" sign "$root/assets"
+unset ed ml
+# Test the final ZIP with the public keys actually sealed into the distributed app.
+mkdir "$work/verify"
+ditto -x -k "$root/assets/Plume.zip" "$work/verify"
+verified="$work/verify/Plume.app"
+codesign --verify --deep --strict --all-architectures -R='notarized' "$verified"
+xcrun stapler validate "$verified"
+"$root/components/sign" verify "$root/assets" "$verified"
 (cd "$root/assets" && shasum -a 256 Plume.zip latest.json) > "$root/checksums"

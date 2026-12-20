@@ -1,15 +1,15 @@
 #!/bin/bash
 # Only for fresh, hosted runners. No local installation or personal signing configuration.
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ! -e Local.xcconfig ]]
-[[ "$(uname -m)" == arm64 && "$(xcodebuild -version | head -1)" == "Xcode 27."* ]]
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ! -e Local.xcconfig ]] || exit 1
+[[ "$(uname -m)" == arm64 && "$(xcodebuild -version | head -1)" == "Xcode 27."* ]] || exit 1
 # The hosted Xcode image can omit the optional compiler used by Genie.metal.
 if ! xcrun --sdk macosx metal --version; then
     xcodebuild -downloadComponent metalToolchain
     xcrun --sdk macosx metal --version
 fi
 lock=Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-[[ -s "$lock" && -f PackageBuild.xcconfig ]]
+[[ -s "$lock" && -f PackageBuild.xcconfig ]] || exit 1
 export XCODE_XCCONFIG_FILE="$PWD/PackageBuild.xcconfig"
 root="$RUNNER_TEMP/plume-build"
 mkdir -m 700 "$root"
@@ -31,7 +31,7 @@ PY
         configs=(Debug Release)
         ;;
     release)
-        [[ "$IDENTITY" =~ ^[0-9A-F]{40}$ && "$TEAM" =~ ^[A-Z0-9]{10}$ && "$BUILD" =~ ^[0-9]+$ ]]
+        [[ "$IDENTITY" =~ ^[0-9A-F]{40}$ && "$TEAM" =~ ^[A-Z0-9]{10}$ && "$BUILD" =~ ^[0-9]+$ ]] || exit 1
         /usr/bin/python3 -IB PlumeEngine/runtime.py install --identity "$IDENTITY" --release
         signing+=("CODE_SIGN_IDENTITY=$IDENTITY" "DEVELOPMENT_TEAM=$TEAM" "CURRENT_PROJECT_VERSION=$BUILD"
                   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp)

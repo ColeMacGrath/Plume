@@ -10,11 +10,17 @@ Check the release and source revisions independently. Update the reviewed SHA-25
 
 On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files, compiles the installer and builds Debug and Release with ad hoc signatures. These builds cannot update or publish themselves. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs apply PackageBuild.xcconfig and use the reviewed Swift package revisions in Package.resolved. Builds fail if the lockfile changes.
 
+## Test the browser
+
+Run `AgentTools/browser-check` from a personal development checkout with the pinned runtime installed. The release job runs this same command with a same-team signed Debug host before notarization. It requires results for the two-page test as well as the Chromium, download, protection, update and assistant suites. A failed, skipped or missing test blocks publication.
+
+The page test uses the embedded CEF service, isolated storage and two in-memory responses. It checks the engine version, committed URL, first paint, script denial and expected title. A pending initial service handshake gets one more attempt after twelve seconds. A committed page, wrong title or explicit failure never earns a retry. The fixtures are excluded from Release. The job separately extracts the shipping ZIP, verifies its notarized code and checks the manifest against the embedded public keys. These tests cannot guarantee compatibility with every site.
+
 ## Configure GitHub once
 
 With the personal GitHub CLI session active, run `bash AgentTools/configure-actions` to set and read back the token defaults. The command checks the owner and administrator access on github.com and leaves account credentials unchanged.
 
-Protect main against force pushes and deletion. Restrict writes to the owner and review the workflow, build scripts, dependencies and signing code before merging. Use read-only default Actions permissions and require pinned action revisions. Configure the production-release environment to allow only main and require owner review. Keep signing secrets in that environment only. Anyone able to change trusted build code can compromise a signing job. Use a personal Developer ID Application certificate, never an enterprise team.
+Protect main against force pushes and deletion. Restrict writes to the owner and review the workflow, build scripts, dependencies and signing code before merging. Use read-only default Actions permissions and require pinned action revisions. Restrict the production-release environment to main. This repository publishes automatically without a separate reviewer. Only grant write access to people you trust to use the signing credentials. Keep signing secrets in that environment only. Anyone able to change trusted build code can compromise a signing job. Use a personal Developer ID Application certificate, never an enterprise team.
 
 | Environment secret | Value |
 |---|---|
@@ -25,7 +31,7 @@ Protect main against force pushes and deletion. Restrict writes to the owner and
 
 Keep all credentials out of files in Git, shell history, logs and chat. Keep the same seeds between builds. The public keys are derived during signing and sealed in Plume. Changing either seed without a transition release strands existing clients. If a key is lost or compromised, disable publishing and deliver a newly verified installation manually. Do not relax signature checks.
 
-Before enabling publication, verify the signing inputs, distribution rights and a disposable Developer ID installation on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the reviewed inputs, embeds extension starter files and the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
+Verify the signing inputs and distribution rights. Test upgrades on disposable Developer ID installations on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the reviewed inputs, embeds extension starter files and the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
 
 ## Verify and recover
 

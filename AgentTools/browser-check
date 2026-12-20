@@ -1,0 +1,65 @@
+#!/usr/bin/python3 -I
+"""Exercise the signed Debug browser and check the selected results on a Mac or a release runner."""
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from checks import results
+from project import build, output, private_dir, require
+
+SUITES = ("ChromiumTests", "ChromiumTransferTests", "ProtectionTests", "UpdateTests", "BrowserAssistantTests")
+SMOKE = "PlumeTests/ChromiumTests/embeddedChromiumRendersPages()"
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    os.chdir(root)
+    # Other local maintenance runs may terminate their own test host during profiling.
+    flags = ["PLUME_BUNDLE_SUFFIX=.browsercheck.debug", "-parallel-testing-enabled", "NO"]
+    hosted = os.environ.get("GITHUB_ACTIONS") == "true"
+    if hosted:
+        require(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and not Path("Local.xcconfig").exists(),
+                "Expected a fresh hosted runner.")
+        identity, team = os.environ["IDENTITY"], os.environ["TEAM"]
+        require(re.fullmatch("[A-F0-9]{40}", identity) and re.fullmatch("[A-Z0-9]{10}", team),
+                "Missing signing identity for the XPC test.")
+        flags += ["CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=" + identity, "DEVELOPMENT_TEAM=" + team]
+    else:
+        require(Path("Local.xcconfig").is_file(), "Configure personal development signing in Local.xcconfig first.")
+
+    folder = Path(tempfile.mkdtemp(prefix="browser-check-", dir=private_dir()))
+    log = folder / "test.log"
+    xc = folder / "tests.xcresult"
+    selected = ["PlumeTests/" + suite for suite in SUITES]
+
+    def get(kind):
+        return json.loads(output("xcrun", "xcresulttool", "get", "test-results", kind, "--path", str(xc)))
+
+    with tempfile.TemporaryDirectory() as derived:
+        try:
+            build(root, Path(derived), log, *flags, "test", *["-only-testing:" + item for item in selected],
+                  "-resultBundlePath", str(xc))
+        except ValueError:
+            if hosted and xc.exists():
+                for failure in get("summary").get("testFailures", []):
+                    suite = failure.get("testIdentifierString", "").split("/")[0]
+                    if suite in SUITES:
+                        print("Failed suite:", suite)
+            raise
+    with log.open(errors="replace") as stream:
+        require(not any(re.search(r"(^|\s)warning:", line, re.I) for line in stream), "Inspect warnings in " + str(log))
+
+    count = results(get("summary"), get("tests"), [*selected, SMOKE])
+    print(f"Verified two embedded Chromium pages and {count} passing browser tests in total.")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))

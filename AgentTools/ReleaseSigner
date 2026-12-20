@@ -7,6 +7,18 @@ import Foundation
 
     static func main() throws {
         let env = ProcessInfo.processInfo.environment
+        if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "verify" {
+            let assets = URL(filePath: CommandLine.arguments[2])
+            let app = URL(filePath: CommandLine.arguments[3])
+            let keys = try UpdateKeys(app: app)
+            let feed = try Data(contentsOf: assets.appending(path: "latest.json"))
+            guard let release = UpdateManifest.verified(feed, keys: keys, current: 1),
+                release.revision == env["GITHUB_SHA"], String(release.build) == env["BUILD"],
+                let bundle = Bundle(url: app), bundle.bundleIdentifier == "com.moisesCordova.Plume",
+                bundle.infoDictionary?["CFBundleVersion"] as? String == String(release.build),
+                try release.matches(assets.appending(path: "Plume.zip")) else { throw Failure.invalid }
+            return
+        }
         guard let ed = Data(base64Encoded: env["ED_SEED"] ?? ""), ed.count == 32,
             let ml = Data(base64Encoded: env["ML_SEED"] ?? ""), ml.count == 32, ed != ml,
             CommandLine.arguments.count == 3 else { throw Failure.invalid }
