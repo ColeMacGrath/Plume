@@ -7,6 +7,53 @@ import XPC
 
 /// Checks engine routing, privacy boundaries, and malformed replies without a live site.
 @MainActor struct ChromiumTests {
+    /// A matching secure commit and frame can arrive in either order while resources are pending.
+    @Test(arguments: [true, false])
+    func verifiedFirstPaint(frameFirst: Bool) throws {
+        let storage = WebKitStorage()
+        storage.engines.standard = .chromium
+        let address = try #require(AddressInput.destination("https://coast.example/"))
+        let request = PageRestoration(address: address)
+        let engine = try #require(storage.page(restoring: request) as? ChromiumPage)
+        let page = BrowserModel(engine: engine, restoration: request)
+        defer { page.close() }
+        // Leave the view unmounted so the engine never issues a network request.
+        let view = try #require(page.open() as? ChromiumView)
+        #expect((page.navigation.progress ?? 0) > 0)
+        var state = XPCDictionary()
+        state["loading"] = false
+        engine.receive(ChromiumMessage.state, ChromiumEvent(ChromiumSnapshot(state)))
+        #expect(page.navigation.isLoading)
+        if frameFirst { view.onFirstFrame?() }
+        state["loading"] = true
+        state["url"] = address.url.absoluteString
+        engine.receive(ChromiumMessage.state, ChromiumEvent(ChromiumSnapshot(state)))
+        var stale = XPCDictionary()
+        stale["url"] = "https://coast.example/previous"
+        stale["secure"] = true
+        engine.receive(ChromiumMessage.security, ChromiumEvent(ChromiumSnapshot(stale)))
+        #expect(page.phase == .loading && page.navigation.secureSite == nil)
+        state["url"] = "https://coast.example/next"
+        state["secure"] = true
+        engine.receive(ChromiumMessage.state, ChromiumEvent(ChromiumSnapshot(state)))
+        if !frameFirst {
+            #expect(page.phase == .loading)
+            view.onFirstFrame?()
+        }
+        #expect(page.phase == .ready && page.navigation.isLoading)
+        #expect(page.navigation.secureSite == address.authority)
+        #expect(!page.navigation.canAnswerDevice)
+        var finished = XPCDictionary()
+        finished["loading"] = false
+        engine.receive(ChromiumMessage.state, ChromiumEvent(ChromiumSnapshot(finished)))
+        #expect(!page.navigation.isLoading)
+        let next = try #require(URL(string: "https://coast.example/next"))
+        stale["url"] = next.absoluteString
+        stale["secure"] = false
+        engine.receive(ChromiumMessage.security, ChromiumEvent(ChromiumSnapshot(stale)))
+        #expect(page.navigation.secureSite == nil)
+    }
+
     @Test func offlineMediaOffer() async throws {
         let address = try #require(AddressInput.destination("https://plume-call.invalid/offer"))
         let initial = PageRestoration(address: address, engine: .chromium)

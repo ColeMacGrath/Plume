@@ -62,6 +62,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
         self.restoration = restoration
         status.engine = .chromium
+        if restoration?.address != nil { status.progress = 0.1 }
     }
 
     // MARK: PageEngine
@@ -74,6 +75,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             unavailable = placeholder
             startFailure = Task { [weak self] in
                 guard !Task.isCancelled else { return }
+                self?.status.progress = nil
                 self?.status.failure = .unavailable
                 report(false)
             }
@@ -239,7 +241,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         skipNextVisit = address != nil && !status.recordInitialVisit
         if let address, !plain { trackUpgrade(address) }
         loading = true
-        status.progress = 0
+        status.progress = 0.1
         navigationTask?.cancel()
         navigationTask = Task { [weak self] in
             guard let self else { return }
@@ -278,7 +280,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         pendingAddress = address
         trackUpgrade(address)
         loading = true
-        status.progress = 0
+        status.progress = 0.1
         startNavigation(to: address.url, plain: false)
     }
 
@@ -482,7 +484,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func state(_ message: ChromiumEvent) {
         if let back = message.flag("back") { status.canGoBack = back }
         if let forward = message.flag("forward") { status.canGoForward = forward }
-        if let busy = message.flag("loading") {
+        // The bootstrap about:blank can finish before the requested page starts.
+        if let busy = message.flag("loading"), busy || committed != nil {
             loading = busy
             if busy {
                 if status.progress == nil { status.progress = 0.1 }
@@ -494,7 +497,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if loading, let progress = message.number("progress", in: 0...1) {
             status.progress = max(progress, 0.1)
         }
-        if let url = message.url() { commit(url, secureCall: message.flag("secureCall") == true) }
+        if let url = message.url() {
+            // Continuing a call also requires CEF to confirm the original grant is still live.
+            let proof = status.hasCall ? "secureCall" : "secure"
+            commit(url, verified: message.flag(proof) == true)
+        }
         if let title = message.string("title", limit: ChromiumMessage.title),
             committed != nil, status.failure == nil
         {
@@ -504,10 +511,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
     }
 
-    private func commit(_ url: URL, secureCall: Bool) {
+    private func commit(_ url: URL, verified: Bool) {
         guard url != committed else { return }
         edited = false
-        let verified = secureCall && status.hasCall
         let location = PageLocation.committed(url, trusted: verified, encrypted: verified)
         guard location != .empty else { return }
         if location == .local, committed == nil { return }
@@ -529,6 +535,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             let site = DeviceRequest.authority(address)
             status.showingScripts = rules.unsavedBlocks.contains(site) || rules.failedSite == site
         }
+        presentIfReady()
     }
 
     private func security(_ message: ChromiumEvent) {

@@ -587,12 +587,12 @@ void PageClient::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
     return;
   }
   xpc_object_t message = Message(message::kState);
-  if (media_granted_) {
-    auto entry = browser->GetHost()->GetVisibleNavigationEntry();
-    if (entry && entry->IsValid() && entry->GetURL() == url && SecureEntry(entry)) {
-      xpc_dictionary_set_bool(message, "secureCall", true);
-    }
-  }
+  // CEF reports this main-frame commit before slow subresources finish. Bind the
+  // TLS evidence to this exact address and check again at load end for mixed content.
+  auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+  const bool secure = entry && entry->IsValid() && entry->GetURL() == url && SecureEntry(entry);
+  xpc_dictionary_set_bool(message, "secure", secure);
+  if (secure && media_granted_) xpc_dictionary_set_bool(message, "secureCall", true);
   xpc_dictionary_set_string(message, "url", Bounded(url, message::kMaxAddressBytes).c_str());
   Engine::Shared().Send(message);
 }
