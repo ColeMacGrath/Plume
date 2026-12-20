@@ -47,9 +47,10 @@ import Observation
             settingsSessions === sessions, focused === sessions
         else { return }
         Task { [weak self, weak tabs, weak window, weak page, weak sessions] in
-            guard let self, let tabs, let window, let page, let sessions, choice.standard == kind else { return }
-            await page.followDefault(choice) {
-                !self.busy && self.settingsWindow === window && self.settingsTabs === tabs
+            guard let page, choice.standard == kind else { return }
+            await page.followDefault(choice) { [weak self, weak tabs, weak window, weak page, weak sessions] in
+                guard let self, let tabs, let window, let page, let sessions else { return false }
+                return !self.busy && self.settingsWindow === window && self.settingsTabs === tabs
                     && self.settingsSessions === sessions && self.focused === sessions && tabs.ready
                     && tabs.current as? BrowserModel === page && !tabs.isPrivate && window.isVisible
                     && window.attachedSheet == nil && !sessions.permissions.showingQuitWarning

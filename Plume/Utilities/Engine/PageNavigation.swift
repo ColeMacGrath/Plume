@@ -489,6 +489,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// The owning space's engine rules, absent outside ordinary and private browsing.
     var engines: EngineChoice? { privacyStore?.engines }
 
+    /// Resolves a space change made during this load only when the same tab explicitly reloads.
+    @ObservationIgnored var engineOnReload: (() -> EngineChoice?)?
+
     /// The current page scale expressed as a percentage.
     var zoom = 100
     /// Changes the current page scale by one step, or resets it for zero.
@@ -496,7 +499,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// The fraction loaded, or nil when idle.
     var progress: Double? {
-        didSet { isLoading = progress != nil }
+        didSet {
+            if progress != nil, !isLoading { engineOnReload = nil }
+            isLoading = progress != nil
+        }
     }
 
     /// Whether to show Stop, observed separately from each progress update.
@@ -577,6 +583,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         find = nil
         tabPicture = nil
         containsText = nil
+        engineOnReload = nil
         changeZoom = nil
         zoom = 100
         onVisit = nil

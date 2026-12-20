@@ -7,8 +7,8 @@ import Testing
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
     /// Only the chosen ordinary window can exchange a verified, unedited destination.
-    @Test(arguments: EngineKind.allCases)
-    func switchSelectedEngine(from original: EngineKind) async throws {
+    @Test(arguments: EngineKind.allCases, [false, true])
+    func switchSelectedEngine(from original: EngineKind, changedWhileLoading: Bool) async throws {
         let storage = WebKitStorage()
         let choice = storage.engines
         let address = try #require(AddressInput.destination("https://herons.example/nest#notes"))
@@ -46,10 +46,20 @@ import Testing
         page.draft = ""
         page.navigation.progress = 0.5
         await page.followDefault(choice) { true }
+        page.navigation.progress = 0.9
         page.navigation.progress = nil
         #expect(requests.count == 1)
         #expect(tabs.current as? BrowserModel === page)
-        await page.followDefault(choice) { true }
+        if changedWhileLoading {
+            page.perform(.reload)
+            page.perform(.reload)
+            let limit = ContinuousClock.now + .seconds(1)
+            while tabs.current as? BrowserModel === page, .now < limit {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+        } else {
+            await page.followDefault(choice) { true }
+        }
         #expect(requests.count == 2)
         #expect(requests.last?.address == address)
         #expect(requests.last?.engine == original.other)
@@ -57,6 +67,49 @@ import Testing
         #expect(tabs.current?.navigation.engine == original.other)
         #expect(page.phase == .loading)
         #expect(page.navigation.location == .empty)
+    }
+
+    /// A deferred choice cannot override a later decision or escape its own tab.
+    @Test(arguments: [
+        "site", "reversed", "space", "selection", "capture", "draft", "insecure", "callback", "navigation",
+    ])
+    func deferredEngineSafety(_ change: String) async throws {
+        let storage = WebKitStorage()
+        let other = WebKitStorage()
+        let choice = storage.engines
+        let address = try #require(AddressInput.destination("herons.example"))
+        let engine = FakePage()
+        let page = BrowserModel(engine: engine)
+        defer { page.close() }
+        _ = page.open()
+        engine.perform(.visit(address))
+        let navigation = page.navigation
+        navigation.privacyStore = storage
+        navigation.location = .web(address, secure: true)
+        navigation.replacePage = { _ in Issue.record("Unexpected engine switch") }
+        navigation.progress = 0.6
+        choice.standard = .chromium
+        await page.followDefault(choice) { change != "selection" || navigation.isLoading }
+        navigation.progress = nil
+        switch change {
+        case "site": choice.set(.webKit, for: address.authority)
+        case "reversed": choice.standard = .webKit
+        case "space":
+            other.engines.standard = .chromium
+            navigation.privacyStore = other
+        case "selection": break
+        case "capture": navigation.microphone = true
+        case "draft": page.draft = "unsent"
+        case "insecure": navigation.location = .web(address, secure: false)
+        case "callback": navigation.finishAuthentication = { _ in false }
+        case "navigation":
+            navigation.progress = 0.2
+            navigation.progress = nil
+        default: Issue.record("Unknown scenario")
+        }
+        page.perform(.reload)
+        // A normal FakePage reload restores the original history entry without transport evidence.
+        #expect(navigation.location == .web(address, secure: false))
     }
 
     @Test func `Show Start Page reuses a blank while an uncommitted document stays open`() async throws {

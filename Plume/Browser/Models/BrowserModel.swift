@@ -46,6 +46,7 @@ import Observation
 
     private let engine: any PageEngine
     @ObservationIgnored private weak var borrowedView: NSView?
+    @ObservationIgnored private var reloadCheck: Task<Void, Never>?
 
     /// Creates an unopened page area.
     ///
@@ -102,10 +103,31 @@ import Observation
 
     /// Runs a native navigation command only after the first document has finished.
     ///
+    /// Reload checks a default deferred during loading once, without replaying the original request.
     /// - Parameter command: A browser control action.
     func perform(_ command: PageCommand) {
         guard phase == .ready else { return }
-        engine.perform(command)
+        if command == .reload, reloadCheck != nil { return }
+        reloadCheck?.cancel()
+        reloadCheck = nil
+        let pending = navigation.engineOnReload
+        navigation.engineOnReload = nil
+        guard command == .reload, let pending, let choice = pending(), canFollowDefault(choice) else {
+            engine.perform(command)
+            return
+        }
+        let token = navigation.searchIdentity
+        let location = navigation.location
+        reloadCheck = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            let clean = await engine.allowsDefaultSwitch()
+            guard !Task.isCancelled else { return }
+            reloadCheck = nil
+            guard navigation.searchIdentity == token, navigation.location == location, pending() === choice,
+                canFollowDefault(choice)
+            else { return }
+            if clean { swapEngine() } else { engine.perform(.reload) }
+        }
     }
 
     /// Whether the committed secure page can reopen in the other engine.
@@ -126,20 +148,35 @@ import Observation
     }
 
     /// Applies a changed space default to the selected page without replaying a form or a pending load.
+    ///
+    /// A loading page waits for the next explicit reload. The stored check must not retain the page or its window.
     /// - Parameters:
     ///   - choice: The exact preference object belonging to the visible space.
     ///   - current: Rechecks the originating window and selection after inspecting the document.
-    func followDefault(_ choice: EngineChoice, while current: () -> Bool) async {
-        let token = navigation.searchIdentity
+    func followDefault(_ choice: EngineChoice, while current: @escaping () -> Bool) async {
+        guard current(), !Task.isCancelled else { return }
+        navigation.engineOnReload = nil
         let target = choice.standard
-        func eligible() -> Bool {
-            !Task.isCancelled && current() && navigation.searchIdentity == token && navigation.engines === choice
-                && choice.standard == target && target != navigation.engine && canSwapEngine && siteEngine == nil
-                && navigation.canPreview && navigation.peek == nil && !navigation.showingAlerts
-                && navigation.video.floatingSite == nil && draft.isEmpty && output == nil
+        guard navigation.engines === choice, target != navigation.engine else { return }
+        if navigation.isLoading {
+            // Remember the choice, never the provisional URL. Only Reload may consume it.
+            navigation.engineOnReload = { [weak choice] in
+                guard current(), choice?.standard == target else { return nil }
+                return choice
+            }
+            return
         }
-        guard eligible(), await engine.allowsDefaultSwitch(), eligible() else { return }
+        let token = navigation.searchIdentity
+        guard canFollowDefault(choice), await engine.allowsDefaultSwitch(), !Task.isCancelled, current(),
+            navigation.searchIdentity == token, choice.standard == target, canFollowDefault(choice)
+        else { return }
         swapEngine()
+    }
+
+    private func canFollowDefault(_ choice: EngineChoice) -> Bool {
+        navigation.engines === choice && choice.standard != navigation.engine && canSwapEngine && siteEngine == nil
+            && navigation.canPreview && navigation.peek == nil && !navigation.showingAlerts
+            && navigation.video.floatingSite == nil && draft.isEmpty && output == nil
     }
 
     /// The current site's own engine rule, or nil when it follows the space.
@@ -226,6 +263,9 @@ import Observation
 
     /// Stops the page and resets the tab for its next appearance.
     func close() {
+        reloadCheck?.cancel()
+        reloadCheck = nil
+        navigation.engineOnReload = nil
         output = nil
         outputFailed = false
         finder.dismiss(on: navigation)

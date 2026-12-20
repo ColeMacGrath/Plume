@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- If you change a space’s browser engine while the current page is loading, Reload can now open that tab in the new engine once loading finishes.
+
 - Pinch to zoom around the pointer in WebKit and Chromium. Command-plus also works with a focused Chromium page.
 - Changing a space’s engine can reopen the current tab. Chromium starts preparing when you select it and shuts down sooner when you switch back and no pages need it.
 
