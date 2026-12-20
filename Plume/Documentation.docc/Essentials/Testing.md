@@ -21,6 +21,10 @@ Apple now supports UI tests in Swift Testing: `@MainActor` suites with `@Test`, 
 classes. The one exception is performance tests that need `measure`, such as `XCTApplicationLaunchMetric`: those stay in XCTest.
 Read Apple's `modernize-tests` skill before writing the first test of a session.
 
+### Assistant consent
+
+Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Use paired SDK transports and local fixtures. Check both protocol eras, invalid arguments, simultaneous calls, cancellation, stale approvals, timeout, separate windows, sensitive fields and denied navigation. In an isolated Debug process, check real standard streams for clean protocol output and exit on EOF. Review the narrow Spanish and English layouts and keyboard refusal. A simulated response has no real server trust. Keep the same TLS checks in place for live reads.
+
 ### Minimum coverage
 
 - A flow with code in `Models` has tests in `PlumeTests/<Flow>/`. Code in `Utilities` has tests in `PlumeTests/Utilities/`.

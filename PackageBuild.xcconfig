@@ -1,0 +1,9 @@
+// Apply with XCODE_XCCONFIG_FILE so Swift package projects inherit Plume's deployment and signing ABI.
+// Plume's engine targets keep their explicit arm64 architecture.
+MACOSX_DEPLOYMENT_TARGET = 26.0
+ENABLE_ENHANCED_SECURITY = YES
+ENABLE_POINTER_AUTHENTICATION = YES
+
+// Generate the Plume project's manuals. SwiftPM projects supply libraries with their own catalogs.
+PLUME_SKIP_DOCS_Plume = NO
+SKIP_BUILDING_DOCUMENTATION = $(PLUME_SKIP_DOCS_$(PROJECT_NAME:identifier):default=YES)

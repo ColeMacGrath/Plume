@@ -40,7 +40,8 @@ protocol ProxyCredentialStore: Sendable {
 
 /// Encrypted local storage for proxy rules using Plume's verified AES-256-GCM installation key.
 extension LocalStorage {
-    private static var proxyKey: String { "proxy.policy.v1" }
+    /// The sealed policy preference observed by temporary assistant processes.
+    nonisolated static var proxyKey: String { "proxy.policy.v1" }
     private static var maxProxyBytes: Int { 262_144 }
 
     /// Separates an absent preference from a corrupt or oversized sealed envelope.

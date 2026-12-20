@@ -1,0 +1,86 @@
+import SwiftUI
+
+/// Permanent native controls outside a temporary document, including a way to revoke access.
+struct AssistantWindow: View {
+    /// The session that directly owns this window's web view.
+    let session: BrowserAssistant
+    /// Ends the entire connection.
+    let end: () -> Void
+    @Environment(\.appearsActive) private var active
+    @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: Theme.group) {
+                Label("Temporary session", systemImage: "lock.shield")
+                    .font(.headline)
+                Text("Only this window is available to the connected MCP client. Approve each request separately.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Divider()
+                if let review = session.review {
+                    AssistantReview(review: review) { allow in
+                        session.answer(review.id, allow: allow && active && NSApp.isActive)
+                    }
+                    .id(review.id)
+                    .transition(.opacity)
+                } else {
+                    if session.stopped {
+                        Text("Connection lost. Restart the assistant to reconnect.")
+                    } else if let approved = session.approved {
+                        Label(
+                            approved ? LocalizedStringKey("Request approved") : LocalizedStringKey("Request declined"),
+                            systemImage: approved ? "checkmark.circle" : "xmark.circle")
+                    } else {
+                        Text("Waiting for a request…")
+                    }
+                    Spacer()
+                }
+                Divider()
+                Button("End session", systemImage: "stop.circle", action: end)
+                    .accessibilityIdentifier("endSession")
+            }
+            .font(Theme.body)
+            .padding(Theme.outer)
+            .frame(width: Theme.question)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+            .background(solid || contrast == .increased ? AnyShapeStyle(.background) : AnyShapeStyle(.regularMaterial))
+            .animation(still ? nil : .easeOut(duration: Theme.questionFade), value: session.review?.id)
+            Divider()
+            if let model = session.browser {
+                VStack(spacing: 0) {
+                    SiteIdentity(location: model.navigation.location)
+                        .padding(Theme.inset)
+                    Divider()
+                    BrowserView(model: model, inTransit: session.review != nil, openChild: { _ in }) {
+                        EmptyView()
+                    }
+                    .allowsHitTesting(session.review == nil)
+                    .disabled(session.review != nil)
+                    .accessibilityHidden(session.review != nil)
+                }
+                .id(ObjectIdentifier(model))
+            } else {
+                VStack(spacing: Theme.space) {
+                    Coast().frame(width: Theme.coast.width, height: Theme.coast.height)
+                        .accessibilityHidden(true)
+                    Text("No page open").font(.title2.bold())
+                    Text("Ask your assistant to open an HTTPS page.")
+                        .multilineTextAlignment(.center)
+                }
+                .padding(Theme.outer)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: Theme.minimum.width, minHeight: Theme.minimum.height)
+        .privacySensitive()
+        .onChange(of: active) {
+            if !active, let review = session.review { session.answer(review.id, allow: false) }
+        }
+    }
+}
+
+#if DEBUG
+    #Preview { AssistantWindow(session: BrowserAssistant(proxy: ProxyController()), end: {}) }
+#endif

@@ -75,6 +75,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var pendingAddress: WebAddress?
     private var upgrade: HTTPDestination?
     private weak var secureAttempt: WKNavigation?
+    private let assistant: Bool
     private let isolatedVisit: HTTPDestination?
     private let chosenEngine: EngineKind?
     private var permittedRequest: HTTPDestination?
@@ -123,16 +124,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// - Parameters:
     ///   - storage: A shared space, or nil for a fresh isolated in-memory view.
     ///   - restoration: An optional destination and state from the same tab.
+    ///   - assistant: Restrict a temporary assistant window to HTTPS main-frame visits.
     ///   - starter: The list compiler that must finish before any remote page can load.
     ///   - simulated: Supplies saved HTML for initial loads, subsequent addresses and reloads in tests.
     ///   - start: Starts the document load or returns nil when WebKit refuses it.
     init(
         storage: WebKitStorage? = nil,
         restoration: PageRestoration? = nil,
+        assistant: Bool = false,
         starter: StarterRules = .shared,
         simulated: String? = nil,
         start: @escaping (WKWebView, String) -> WKNavigation? = { $0.loadHTMLString($1, baseURL: nil) }
     ) {
+        self.assistant = assistant
         isolatedVisit = restoration?.httpVisit
         chosenEngine = restoration?.engine
         if restoration?.httpVisit != nil {
@@ -451,6 +455,27 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
     #endif
 
+    /// Prepares a local review only for the same trusted, unedited document in the temporary window.
+    /// - Parameter kind: The content selected for review.
+    /// - Returns: A limited excerpt, or nil after navigation, dismissal or a failed safety check.
+    func reviewedExcerpt(_ kind: DocumentExcerpt.Kind) async -> String? {
+        guard assistant, let page, let edits, let url = page.url, WebAddress.assistantDestination(url) != nil,
+            case .web(let address, true) = status.location, address.url == url
+        else { return nil }
+        let document = documentID
+        func current() -> Bool {
+            !Task.isCancelled && page === self.page && documentID == document && page.url == url
+                && !provisional && report != nil && hasDisplayedPage && !page.isHiddenOrHasHiddenAncestor
+                && page.serverTrust != nil && page.hasOnlySecureContent && !page.isLoading && !status.showsDeviceAccess
+                && status.finishAuthentication == nil
+        }
+        guard current(), await edits.isClean(page), current(),
+            let text = await DocumentExcerpt.read(kind, from: page), current(),
+            await edits.isClean(page), current()
+        else { return nil }
+        return text
+    }
+
     private func cardPicture(maximumSide: CGFloat = 360, sidebar: Bool = false) async -> NSImage? {
         guard let page, let edits, let token = status.pictureIdentity, let url = page.url,
             case .web(let address, true) = status.location, address.url == url,
@@ -745,6 +770,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         _ webView: WKWebView, shouldGoTo item: WKBackForwardListItem, willUseInstantBack: Bool
     ) async -> Bool {
         guard webView === page, report != nil,
+            !assistant || WebAddress.assistantDestination(item.url) != nil,
             NavigationPolicy.allows(item.url, mainFrame: true, allowsLocal: true)
         else { return false }
         guard willUseInstantBack else { return true }
@@ -882,6 +908,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard webView === page, report != nil else { return .cancel }
+        if assistant {
+            guard action.targetFrame?.isMainFrame == true, !action.shouldPerformDownload,
+                action.navigationType != .formSubmitted, action.navigationType != .formResubmitted,
+                action.request.httpMethod == "GET", let url = action.request.url,
+                WebAddress.assistantDestination(url) != nil
+            else { return .cancel }
+        }
         if action.navigationType == .linkActivated,
             action.modifierFlags.intersection([.shift, .command, .option, .control]) == .command
         {
@@ -1168,6 +1201,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     ///   - displayable: Whether WebKit can display this content.
     /// - Returns: The action WebKit should take before committing the response.
     func responsePolicy(_ response: URLResponse, main: Bool, displayable: Bool) -> WKNavigationResponsePolicy {
+        if assistant {
+            guard main, displayable, !pendingScripts, let url = response.url,
+                WebAddress.assistantDestination(url) != nil
+            else { return .cancel }
+        }
         if isolatedVisit != nil {
             guard main, let visit = permittedResponse, let url = response.url,
                 HTTPDestination.same(url, visit.plain), displayable, !pendingScripts

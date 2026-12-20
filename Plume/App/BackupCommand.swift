@@ -3,9 +3,20 @@ import SwiftUI
 
 /// Runs offline backup operations separately from the browser window lifecycle.
 @main enum PlumeLaunch {
-    /// Opens the browser unless the owner supplied a single offline backup command.
+    /// Opens the ordinary browser, a dedicated assistant window or one offline backup command.
     static func main() async {
         let arguments = CommandLine.arguments.dropFirst()
+        #if DEBUG
+            if arguments.contains("-uitest-assistant"), arguments.contains("-uitest-article") {
+                AssistantApp.main()
+                return
+            }
+        #endif
+        if arguments.contains("--mcp") {
+            guard arguments.count == 1 else { exit(EXIT_FAILURE) }
+            AssistantApp.main()
+            return
+        }
         guard let option = arguments.first,
             ["--export-backup", "--restore-backup", "--restore-legacy-backup"].contains(option)
         else {

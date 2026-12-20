@@ -6,6 +6,21 @@ A web tab starts with HTTPS and keeps the committed site visible during navigati
 
 New tabs use the native <doc:StartPageFlow>. Command-N opens a separate window. Command-W closes the selected page. On the last empty start page it closes the window. Shift-Command-W closes the whole browser window.
 
+### A temporary window for an assistant
+
+Start Plume’s executable with only `--mcp` from a local MCP client. ``AssistantApp`` opens one window. The native decision stays beside the document. **Allow once** applies only to the displayed request. Escape declines. Leaving the active window, cancelling, waiting a minute or replacing the document invalidates the pending approval. **End session**, closing the window or disconnecting releases the temporary browser. Restart the client to create a fresh session.
+
+| Request | Limit |
+|---|---|
+| `open_page` | Give `url` as an absolute HTTPS URL up to 1,024 bytes. Check the cleaned destination. An acknowledgement means navigation was requested. Wait for loading to finish. |
+| `current_site` | Share the verified authority alone. |
+| `read_page`, `page_headings`, `page_links` | Review up to 6,000 UTF-16 units of main document text or up to 24 HTTPS links within that budget. Queries and fragments are stripped from returned links. |
+| `find_text` | Supply `text` up to 256 bytes. Check the excerpt for a case-insensitive match. Only the result is shared. |
+| `go_back`, `go_forward`, `reload_page` | Use only this window’s temporary navigation history. |
+| `zoom_in`, `zoom_out`, `reset_zoom` | Adjust only this document. |
+
+Page scripts stay off. Some sites will be incomplete. Loading, failed and unverified documents cannot supply results. The client receives a generic refusal if a request is unavailable or declined. See <doc:Security> before sharing content.
+
 ### Reading side by side
 
 Drag a tab over the page. The wider guide marks the side it will occupy. Drop it to start a split with the other side empty. Drag a second tab over either side. The first page slides across as you cross the divider. Move back to reverse the preview. Drop to finish the pair. Reduce Motion makes the switch immediate. An ordinary click opens a tab or its existing group. You can leave a group unfinished while you work in another.

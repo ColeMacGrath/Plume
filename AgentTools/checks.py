@@ -75,6 +75,9 @@ def check(folder, unit, ui):
             count = results(get("summary"), get("tests"), choices)
         if impact["docs"]:
             build(src, derived, artifacts / "documentation.log", "docbuild")
+            for product in ("Plume Debug", "Plume Engine"):
+                catalog = derived / "Build/Products/Debug" / (product + ".doccarchive")
+                require((catalog / "metadata.json").is_file(), f"{product} documentation archive missing.")
     require(stamp == identity(), "Inputs changed. Repeat checks.")
     elapsed = round(time.monotonic() - start, 2)
     save(folder / "checks.json", dict(stamp=stamp, impact=impact, tests=choices, passed=count,

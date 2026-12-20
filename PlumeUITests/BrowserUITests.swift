@@ -4,6 +4,33 @@ import XCUIAutomation
 
 /// Verifies that a local document reaches the window and closes from the keyboard.
 @MainActor struct BrowserUITests {
+    /// Checks one-use consent and cancellation in an isolated, simulated session.
+    @Test(arguments: Appearance.allCases)
+    func assistantConsent(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-assistant", "YES"]
+        if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
+        app.launch()
+        defer { app.terminate() }
+        let allow = app.buttons["allowAssistant"]
+        try #require(allow.waitForExistence(timeout: 10))
+        try #require(app.displaysAuthority("birds.example"))
+        #expect(!app.webViews.firstMatch.exists)
+        let restore = try app.sizeDocumentForAudit(narrow: appearance == .dark)
+        defer { restore() }
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Assistant \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        if appearance == .light {
+            allow.click()
+            try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        } else {
+            app.typeKey(.escape, modifierFlags: [])
+            #expect(!app.webViews.firstMatch.exists)
+        }
+        #expect(allow.waitForNonExistence(timeout: 3))
+        #expect(app.buttons["endSession"].isEnabled)
+    }
+
     /// Submits an offline form using real Chromium in each appearance.
     @Test(arguments: Appearance.allCases)
     func chromiumFixture(appearance: Appearance) async throws {

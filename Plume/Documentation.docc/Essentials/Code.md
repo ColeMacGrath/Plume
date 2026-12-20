@@ -74,6 +74,10 @@ Part of every change, never optional. <doc:Documenting> has the rules from Apple
 None by default. Apple's frameworks come first. A package needs the owner's yes, after hearing what it does, who maintains it, its license and
 what it could access. Never paste code from elsewhere without its license allowing it and the source named.
 
+### Model Context Protocol
+
+The owner approved the [official MCP Swift SDK 1.0.0](https://github.com/modelcontextprotocol/swift-sdk/tree/1.0.0) and its required dependencies. Link only the `MCP` product. Its [manifest](https://github.com/modelcontextprotocol/swift-sdk/blob/1.0.0/Package.swift) requires Apple’s Swift System, Logging and Crypto plus Yams, even without skills. The [SDK license](https://github.com/modelcontextprotocol/swift-sdk/blob/1.0.0/LICENSE) describes the MIT to Apache 2.0 transition. [Yams](https://github.com/jpsim/Yams/blob/6.4.1/LICENSE) uses MIT. Review all license and notice files before redistribution. The linked code shares process privileges. See <doc:Security> for the update boundary.
+
 ### Chromium dependency
 
 The separate engine uses the BSD-licensed CEF wrapper. Review changes against the pinned archive using `python3 -I PlumeEngine/runtime.py audit`. Keep C++ and Objective-C++ outside the Swift browser. The runtime installer uses the Python standard library and system tools.

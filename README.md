@@ -18,6 +18,23 @@ Press Command-T to search or switch tabs. In ordinary browsing, Google suggestio
 
 Release starts on the start page with closed pins. Opening a pin uses its original destination. Sites can remember you across launches in Release. Debug uses separate data. Chromium can write ordinary profiles to disk. Press Command-L to enter a web address or search Google. Plume tries HTTPS first. For eligible failures, it offers a warning before an isolated HTTP visit. Ordinary spaces can remember an exception for the exact site and port. Remove these in Settings → Privacy. Ordinary websites can run JavaScript. Press Option-Command-J for site controls, Shift-Command-J to change the setting, then Command-R to reload.
 
+## Connect an assistant
+
+In a trusted MCP client with local stdio support, set the command to the absolute path of the executable inside your built app and pass exactly one argument, `--mcp`. For example, if you have Plume in Applications, a client using `mcpServers` can use this entry.
+
+```json
+{
+  "mcpServers": {
+    "plume": {
+      "command": "/Applications/Plume.app/Contents/MacOS/Plume",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+Ask the client to open a public HTTPS page. Review the destination in Plume’s separate window, then choose **Allow once** or press Escape to decline. Once loaded, ask for headings, links or a text excerpt. Check every preview for secrets and misleading instructions. Approved data can reach the client’s provider. Avoid signing in or entering private data. **End session** closes the connection. Ordinary launches have no MCP server. See [Browser](Plume/Documentation.docc/Flows/BrowserFlow.md) for limits.
+
 ## What it needs
 
 - A Mac with Apple silicon running macOS 26 or newer
@@ -37,13 +54,19 @@ After configuring local signing below, run `python3 -I PlumeEngine/runtime.py in
 
    Use your own individual signing team. Optional Release iCloud sync needs a provisioned CloudKit container. See [Sync](Plume/Documentation.docc/Flows/SyncFlow.md).
 
-2. Open `Plume.xcodeproj` and run the `Plume` scheme.
+2. Build the `Plume` scheme from the repository root. Use this command so Xcode applies the same minimum macOS version and pointer authentication to dependencies. A plain Xcode Run can build incompatible package slices. Replace Debug with Release for a Release build.
+
+   ```sh
+   XCODE_XCCONFIG_FILE="$PWD/PackageBuild.xcconfig" xcodebuild -project Plume.xcodeproj -scheme Plume -configuration Debug -destination 'generic/platform=macOS' -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -scmProvider system -disablePackageRepositoryCache build
+   ```
+
+   The first build needs the sources pinned in `Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The maintenance tools apply the same build settings and keep their own Git cache.
 
 Debug builds a separate app, Plume Debug, with its own data. The tests run only there.
 
 ## How it works
 
-The documentation is in `Plume/Documentation.docc`. In Xcode, choose **Product > Build Documentation**. It covers the decisions, the architecture,
+The documentation is in `Plume/Documentation.docc`. Use the build command above with `docbuild` in place of `build`. It covers the decisions, the architecture,
 the security rules and what is measured.
 
 ## License

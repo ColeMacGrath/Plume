@@ -37,6 +37,25 @@ class Rules(unittest.TestCase):
         self.assertEqual(args[args.index("-destination") + 1], "platform=macOS,arch=arm64e")
         self.assertIn("PLUME_BUNDLE_SUFFIX=.maintenance.debug", args)
 
+    def test_package_build_requires_reviewed_pins(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("project.run") as run:
+            src = Path(tmp)
+            config = src / "PackageBuild.xcconfig"
+            config.touch()
+            with self.assertRaisesRegex(ValueError, "revisions"):
+                build(src, src, src / "test.log", "test")
+            run.assert_not_called()
+            lock = src / "Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+            lock.parent.mkdir(parents=True)
+            lock.touch()
+            with mock.patch("project.private_dir", return_value=src):
+                build(src, src, src / "test.log", "test")
+            args = run.call_args.args[0]
+            self.assertIn("-onlyUsePackageVersionsFromResolvedFile", args)
+            self.assertIn("-skipPackageUpdates", args)
+            self.assertEqual(Path(args[args.index("-packageCachePath") + 1]).parent, src / "packages")
+            self.assertEqual(run.call_args.kwargs["env"]["XCODE_XCCONFIG_FILE"], str(config))
+
     def test_markdown_urls(self):
         resolve = cli["apple_url"]
         url = "https://developer.apple.com/documentation/swiftui.md"

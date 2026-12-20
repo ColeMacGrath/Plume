@@ -90,16 +90,27 @@ def snapshot(tree):
         yield path
 
 
-def run(args, log, cwd=None):
+def run(args, log, cwd=None, *, env=None):
     print("Running", args[0], "→", log.name, flush=True)
     with log.open("wb") as stream:
-        result = subprocess.run(args, cwd=cwd, stdout=stream, stderr=subprocess.STDOUT)
+        result = subprocess.run(args, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT)
     require(result.returncode == 0, f"Failed. Inspect the private log {log}.")
 
 
 def build(src, destination, log, *args):
     # Isolate automation from both the installed browser and interactive Debug sessions.
+    env = os.environ.copy()
+    packages = []
+    # SwiftPM generates separate projects. Apply the signing ABI to the whole build, including dependencies.
+    if (src / "PackageBuild.xcconfig").is_file():
+        lock = src / "Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+        require(lock.is_file(), "Missing reviewed Swift package revisions.")
+        env["XCODE_XCCONFIG_FILE"] = str(src / "PackageBuild.xcconfig")
+        # Keep the Git cache separate from other worktrees and stale revisions of this graph.
+        cache = private_dir() / "packages" / fingerprint(lock)
+        packages = ["-onlyUsePackageVersionsFromResolvedFile", "-skipPackageUpdates",
+                    "-scmProvider", "system", "-packageCachePath", str(cache)]
     run(["xcodebuild", "-project", "Plume.xcodeproj", "-scheme", "Plume", "-configuration", "Debug",
          "-destination", "platform=macOS,arch=arm64e", "-derivedDataPath", str(destination),
          "PLUME_BUNDLE_SUFFIX=.maintenance.debug", "ONLY_ACTIVE_ARCH=YES",
-         "OTHER_DOCC_FLAGS=--warnings-as-errors", *args], log, src)
+         "OTHER_DOCC_FLAGS=--warnings-as-errors", *packages, *args], log, src, env=env)

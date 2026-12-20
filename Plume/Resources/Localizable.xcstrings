@@ -4433,6 +4433,303 @@
         }
       }
     },
+    "Match in excerpt." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coincidencia en el fragmento."
+          }
+        }
+      }
+    },
+    "No match in excerpt." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin coincidencias en el fragmento."
+          }
+        }
+      }
+    },
+    "Plume Assistant" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asistente de Plume"
+          }
+        }
+      }
+    },
+    "Temporary session" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión temporal"
+          }
+        }
+      }
+    },
+    "Only this window is available to the connected MCP client. Approve each request separately." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El cliente MCP conectado solo puede usar esta ventana. Aprueba cada solicitud por separado."
+          }
+        }
+      }
+    },
+    "Connection lost. Restart the assistant to reconnect." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdió la conexión. Reinicia el asistente para volver a conectarte."
+          }
+        }
+      }
+    },
+    "Request approved" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud aprobada"
+          }
+        }
+      }
+    },
+    "Request declined" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud rechazada"
+          }
+        }
+      }
+    },
+    "Waiting for a request…" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando una solicitud…"
+          }
+        }
+      }
+    },
+    "End session" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finalizar sesión"
+          }
+        }
+      }
+    },
+    "No page open" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay ninguna página abierta"
+          }
+        }
+      }
+    },
+    "Ask your assistant to open an HTTPS page." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pídele al asistente que abra una página HTTPS."
+          }
+        }
+      }
+    },
+    "Open this page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir esta página?"
+          }
+        }
+      }
+    },
+    "Share this site?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir este sitio?"
+          }
+        }
+      }
+    },
+    "Share this excerpt?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir este fragmento?"
+          }
+        }
+      }
+    },
+    "Share these headings?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir estos encabezados?"
+          }
+        }
+      }
+    },
+    "Share these links?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir estos enlaces?"
+          }
+        }
+      }
+    },
+    "Share this search result?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir este resultado de búsqueda?"
+          }
+        }
+      }
+    },
+    "Go back one page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a la página anterior?"
+          }
+        }
+      }
+    },
+    "Go forward one page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ir a la página siguiente?"
+          }
+        }
+      }
+    },
+    "Reload this page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a cargar esta página?"
+          }
+        }
+      }
+    },
+    "Zoom in?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ampliar la página?"
+          }
+        }
+      }
+    },
+    "Zoom out?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reducir la página?"
+          }
+        }
+      }
+    },
+    "Reset zoom?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Restablecer el zoom?"
+          }
+        }
+      }
+    },
+    "The client may send this information to its provider." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El cliente puede enviar esta información a su proveedor."
+          }
+        }
+      }
+    },
+    "Decline" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechazar"
+          }
+        }
+      }
+    },
+    "Allow once" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir una vez"
+          }
+        }
+      }
+    },
     "Plume" : {
       "comment" : "Product name",
       "localizations" : {

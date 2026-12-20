@@ -8,6 +8,10 @@ This is the decision record that Apple's `audit-xcode-security-settings` skill a
 moved, never deleted. Use <doc:Maintenance> for the shared checks. Inspect the signed variants of Plume Release and Lab separately when their protections change. `ProtectionTests` reads
 each entitlement and the signed pointers from the running app, and the complete list and the Hardened Runtime from its signature on disk.
 
+### Swift package builds
+
+Xcode generates separate package projects. The maintenance commands supply `PackageBuild.xcconfig` through `XCODE_XCCONFIG_FILE` so package targets inherit the macOS 26 floor, Enhanced Security and pointer authentication. Keep those three values aligned with `Plume.xcconfig`. DocC generation follows the documentation targets in the Plume project. The check requires both the app and engine catalogs and treats their warnings as errors. Dependency source, validation and library compilation remain intact. The explicit engine architecture stays in its own target. Check both Plume slices and the signed entitlements. The assistant adds no network server entitlement, sandbox exception or new key access group. See <doc:Security> for the lockfile and trust checks.
+
 ### Why a pure Swift app turns on Enhanced Security
 
 Swift already prevents most memory mistakes in Plume's own code, so the parts of Enhanced Security made for C and C++ change nothing here and cost

@@ -57,6 +57,19 @@ nonisolated struct WebAddress: Sendable, Equatable {
         self.authority = authority
     }
 
+    /// Returns a cleaned HTTPS destination without credentials, literal IPs, local names or unusual ports.
+    /// - Parameter url: An untrusted address from the pipe or the document.
+    /// - Returns: A validated destination, or nil for an unsupported or sensitive URL.
+    static func assistantDestination(_ url: URL) -> WebAddress? {
+        guard url.scheme == "https", !WebKitPage.signInAddress(url), url.port == nil,
+            let address = WebAddress.submitted(url), let last = address.authority.split(separator: ".").last,
+            address.authority.contains("."), last.contains(where: \.isLetter),
+            !["local", "localhost", "internal", "lan", "home", "arpa"].contains(String(last)),
+            !address.authority.hasPrefix("[")
+        else { return nil }
+        return address
+    }
+
     private static func valid(_ host: String) -> Bool {
         guard !host.isEmpty, host.utf8.count <= 253, !host.contains("%") else { return false }
         if host.hasPrefix("[") && host.hasSuffix("]") {

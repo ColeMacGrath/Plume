@@ -16,6 +16,10 @@ Plume is one app, built as independent flows on a small shared base. <doc:Folder
 
 `AgentTools/plume check` checks staged app code for WebKit outside `Plume/Utilities/Engine`. See <doc:Maintenance>.
 
+### Local assistant startup
+
+``PlumeLaunch`` selects ``AssistantApp`` before ordinary restoration. The App layer loads the global proxy controller and connects the official SDK’s standard streams to ``BrowserAssistant``. ``BrowserTool`` defines the tools and validates input. The Browser flow owns one temporary model and one decision. Only Engine walks the document. This path never joins the ordinary tab registry, spaces, history, extensions or sync. See <doc:BrowserFlow>.
+
 ### The shape of a flow
 
 - **One state owner:** `<Flow>Model`, a `@MainActor @Observable final class`. The logic lives there. Views show its state and call its methods.

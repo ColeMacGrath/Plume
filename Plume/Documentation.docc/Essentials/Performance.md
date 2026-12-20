@@ -12,6 +12,10 @@ Only the lifted tab follows each pointer move. Visible sidebar blocks supply the
 
 The tab grid lays out at most nine visible entries. It reuses the limited sleeping image set. For eligible live pages the visible cards share one capture at a time per window, with at most nine pending requests. Each image’s longest side is at most 360 points. A 400 millisecond dwell keeps short pointer passes from starting work. Movement changes card geometry. It never creates a web view per card. Measure interactive latency with 100 tabs, late images, cancellation and Reduce Motion before accepting this path.
 
+### Assistant sessions
+
+Ordinary launches never start an MCP transport. Measure executable growth separately from idle cost. In an isolated assistant process, check idle wakeups and memory before approving anything. One approval can start one document. The only review timeout is a cancellable one-shot task. Extraction samples at most 8,192 nodes after the sensitive-field check and stops at 256 text parts or 24 links. Compare ordinary article recordings and check that ending a session releases the process.
+
 ### Maintenance measurements
 
 Each runtime change needs two real Instruments recordings. Use `AgentTools/plume profile before` on the current commit and `AgentTools/plume profile after` on staged changes. Match the template, action, hardware, input size, energy mode and recording length. Both recordings use isolated optimized Debug fixtures for a repeatable comparison. Verify Release-only claims separately.
