@@ -54,6 +54,54 @@ import XPC
         #expect(page.navigation.secureSite == nil)
     }
 
+    /// A new page opened at idle shutdown must wait for the old peer to exit.
+    @Test func reopenDuringShutdown() async throws {
+        let url = try #require(URL(string: "http://127.0.0.1:18081/fixture"))
+        let address = try #require(WebAddress(url))
+        let visit = try #require(WebAddress.submitted(url, typed: true)?.upgrade)
+        let request = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        defer { window.contentView = nil }
+        func open() -> BrowserModel {
+            let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+            let page = BrowserModel(engine: engine, restoration: request)
+            let view = page.open()
+            view.frame = rect
+            host.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+            return page
+        }
+        func check(_ page: BrowserModel) async throws {
+            defer { page.close() }
+            for _ in 0..<400 where page.navigation.failure == nil {
+                if page.phase == .ready && page.navigation.decoration.title == "Tidal pools" { break }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            try #require(page.navigation.failure == nil)
+            try #require(page.phase == .ready)
+            #expect(page.navigation.decoration.title == "Tidal pools")
+        }
+        try await check(open())
+        try #require(ChromiumEngine.shared.version != nil)
+        // Exercise the production grace period. Forcing an immediate quit also
+        // triggers launchd's minimum restart interval for short-lived services.
+        try await Task.sleep(for: .seconds(29))
+        try #require(ChromiumEngine.shared.version != nil)
+        for _ in 0..<400 where ChromiumEngine.shared.version != nil {
+            try await Task.sleep(for: .milliseconds(35))
+        }
+        try #require(ChromiumEngine.shared.version == nil)
+        let cancelled = open()
+        let replacement = open()
+        await Task.yield()
+        cancelled.close()
+        try await check(replacement)
+        #expect(cancelled.navigation.location == .empty)
+    }
+
     @Test func offlineMediaOffer() async throws {
         let address = try #require(AddressInput.destination("https://plume-call.invalid/offer"))
         let initial = PageRestoration(address: address, engine: .chromium)

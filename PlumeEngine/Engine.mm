@@ -564,6 +564,10 @@ void Engine::PageClosed(const std::string& page) {
   }
 }
 
+void Engine::ReleaseContexts() {
+  contexts_.clear();
+}
+
 void Engine::Quit() {
   if (quitting_) {
     return;

@@ -228,6 +228,7 @@ int main(int argc, char* argv[]) {
       return 1;
     }
     CefRunMessageLoop();
+    plume::Engine::Shared().ReleaseContexts();
     CefShutdown();
     cef_unload_library();
   }

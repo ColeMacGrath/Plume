@@ -122,4 +122,6 @@ Page → Float video window keeps the verified site in a native header. The orig
 
 ### Reopen a page in the other engine
 
+The first Chromium tab starts a separate service. The service loads the signed framework and then verifies the installed extensions before Chromium starts. The service stays warm for 30 seconds after its last tab closes. A tab opened during shutdown waits for the old service to release its profiles. Plume then checks the current script and proxy rules before sending the new request. A closed tab cannot send a waiting request. Unexpected disconnection ends live pages without replaying their requests.
+
 Choose Page → Open in Chromium or Open in WebKit, or press Option-Command-E. Save edits first. Plume makes a new request for the committed HTTPS address. It does not transfer sign-ins, history, form contents or permission prompts between engines. The tab keeps its override through sleep. A Chromium tab with script state, typed input, a transfer or capture stays awake. Chromium exposes the document title to accessibility tools. It does not yet expose the full page tree.

@@ -99,6 +99,9 @@ class Engine {
   /// Called by a page after Chromium has released its browser.
   void PageClosed(const std::string& page);
 
+  /// Releases profile references on the CEF UI thread before CefShutdown.
+  void ReleaseContexts();
+
   /// Called on the UI thread as soon as a space's request context finishes initializing.
   void ContextInitialized(const std::string& key, CefRefPtr<CefRequestContext> context);
 

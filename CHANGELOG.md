@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Chromium tabs opened during shutdown wait for a fresh connection. Closing a waiting tab cancels its request.
+
 - Chromium now shows progress during startup and displays verified pages while images and other resources are still loading.
 
 - Chromium asks each time before sharing the entire screen. Camera and microphone calls in both engines can continue while you change tabs. Open the sidebar to end the call from any tab in that window.

@@ -38,6 +38,10 @@ final class ChromiumEngine {
     private var session: XPCSession?
     private var receivers: [String: Weak] = [:]
     private var idle: Task<Void, Never>?
+    private var retiring = false
+    private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
+    private var removals: Set<UUID> = []
+    private var deadline: Task<Void, Never>?
     private let service: String?
     private let peer: String?
 
@@ -70,8 +74,18 @@ final class ChromiumEngine {
     /// - Parameter page: The identifier passed to ``attach(_:page:)``.
     func detach(page: String) {
         guard receivers.removeValue(forKey: page) != nil else { return }
+        waiting.removeValue(forKey: page)?.resume()
+        guard !retiring else { return }
         send(ChromiumMessage.close, page: page)
         scheduleQuit()
+    }
+
+    /// Waits for a previous engine to release its profiles before preparing a new request.
+    ///
+    /// - Parameter page: The newly attached page. Detaching it also ends the wait.
+    func waitForRestart(page: String) async {
+        guard retiring, receivers[page]?.value != nil, waiting[page] == nil else { return }
+        await withCheckedContinuation { waiting[page] = $0 }
     }
 
     /// Sends a page message if the connection is still active.
@@ -81,7 +95,7 @@ final class ChromiumEngine {
     ///   - page: The page identifier, or nil for an engine message.
     ///   - fill: Adds the message's values.
     func send(_ operation: String, page: String? = nil, _ fill: (inout XPCDictionary) -> Void = { _ in }) {
-        guard let session else { return }
+        guard let session, !retiring else { return }
         var message = XPCDictionary()
         message[ChromiumMessage.operation] = operation
         if let page { message[ChromiumMessage.page] = page }
@@ -136,6 +150,10 @@ final class ChromiumEngine {
     ///
     /// - Parameter space: The removed ordinary space.
     func removeSpace(_ space: UUID) {
+        if retiring {
+            removals.insert(space)
+            return
+        }
         guard Self.installed, connect() else { return }
         send(ChromiumMessage.removeSpace) { $0["space"] = space.uuidString }
         scheduleQuit()
@@ -153,7 +171,12 @@ final class ChromiumEngine {
                 incomingMessageHandler: { (message: XPCDictionary) -> XPCDictionary? in
                     // The session delivers on the main queue. Copy the message into Sendable values first.
                     let snapshot = ChromiumSnapshot(message)
-                    MainActor.assumeIsolated { ChromiumEngine.shared.receive(ChromiumEvent(snapshot)) }
+                    MainActor.assumeIsolated {
+                        let event = ChromiumEvent(snapshot)
+                        let engine = ChromiumEngine.shared
+                        guard engine.generation == attempt, !engine.retiring else { return }
+                        engine.receive(event)
+                    }
                     return nil
                 },
                 cancellationHandler: { _ in
@@ -166,13 +189,25 @@ final class ChromiumEngine {
         } catch {
             return false
         }
+        boundTransition()
         send(ChromiumMessage.hello)
+        guard session != nil else { return false }
+        if !removals.isEmpty {
+            let pending = removals
+            for space in pending {
+                send(ChromiumMessage.removeSpace) { $0["space"] = space.uuidString }
+                guard session != nil else { return false }
+                removals.remove(space)
+            }
+        }
         return true
     }
 
     private func receive(_ message: ChromiumEvent) {
         guard let operation = message.string(ChromiumMessage.operation, limit: 32) else { return }
         if operation == ChromiumMessage.hello {
+            deadline?.cancel()
+            deadline = nil
             version = message.string("version", limit: 128)
             return
         }
@@ -184,11 +219,25 @@ final class ChromiumEngine {
 
     private func end() {
         guard let ended = session else { return }
+        generation = UUID()
         session = nil
         version = nil
+        deadline?.cancel()
+        deadline = nil
         idle?.cancel()
         idle = nil
         ended.cancel(reason: "Plume closed its engine connection")
+        if retiring {
+            retiring = false
+            let suspended = waiting
+            waiting.removeAll()
+            defer { for continuation in suspended.values { continuation.resume() } }
+            guard !receivers.isEmpty || !removals.isEmpty else { return }
+            if connect() {
+                scheduleQuit()
+                return
+            }
+        }
         let pages = receivers.values.compactMap(\.value)
         receivers.removeAll()
         for page in pages { page.engineEnded() }
@@ -196,15 +245,32 @@ final class ChromiumEngine {
 
     private func scheduleQuit() {
         receivers = receivers.filter { $0.value.value != nil }
-        guard receivers.isEmpty, idle == nil, session != nil else { return }
+        guard receivers.isEmpty, idle == nil, session != nil, !retiring else { return }
         idle = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            guard let self, receivers.isEmpty, idle != nil else { return }
-            idle = nil
-            send(ChromiumMessage.quit)
-            session?.cancel(reason: "No Chromium pages are open")
-            session = nil
-            version = nil
+            guard !Task.isCancelled else { return }
+            self?.quitIfIdle()
+        }
+    }
+
+    private func quitIfIdle() {
+        guard receivers.isEmpty, session != nil, !retiring else { return }
+        idle?.cancel()
+        idle = nil
+        send(ChromiumMessage.quit)
+        guard session != nil else { return }
+        // Cancelling locally would let launchd hand the next tab to a dying process.
+        retiring = true
+        version = nil
+        boundTransition()
+    }
+
+    private func boundTransition() {
+        deadline?.cancel()
+        deadline = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(20)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.end()
         }
     }
 }

@@ -517,6 +517,7 @@ struct ProxyKillSwitchTests {
             return
         }
         defer { ChromiumEngine.shared.detach(page: pageID) }
+        await ChromiumEngine.shared.waitForRestart(page: pageID)
 
         let lockoutConfig = ChromiumProxyConfig.build(
             engine: ProxyRuleEngine(configuration: .empty, lockedOut: true), spaceID: nil

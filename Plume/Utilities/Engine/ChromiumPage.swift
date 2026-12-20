@@ -22,6 +22,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var unavailable: NSView?
     private var report: ((Bool) -> Void)?
     private var created = false
+    private var pendingSize: (width: Int64, height: Int64, scale: Double)?
     private var attached = false
     private var hasDisplayedPage = false
     private var hasFrame = false
@@ -183,6 +184,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         created = false
         view?.clear()
         view = nil
+        pendingSize = nil
         unavailable = nil
         report = nil
         hasDisplayedPage = false
@@ -212,15 +214,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             return
         }
         // The page is created once the view knows its size.
-        guard operation == ChromiumMessage.resize, restoration != nil else { return }
+        guard operation == ChromiumMessage.resize else { return }
         var size = XPCDictionary()
         fill(&size)
-        create(size)
-    }
-
-    private func create(_ size: XPCDictionary) {
         guard let width: Int64 = size["width"], let height: Int64 = size["height"], let scale: Double = size["scale"]
         else { return }
+        pendingSize = (width, height, scale)
+        if restoration != nil { create() }
+    }
+
+    private func create() {
         let address = restoration?.address
         let first: URL?
         var plain = false
@@ -246,7 +249,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         navigationTask = Task { [weak self] in
             guard let self else { return }
             await status.scripts?.prepare()
-            guard !Task.isCancelled, attached, await permitsNavigation(to: first) else { return }
+            await ChromiumEngine.shared.waitForRestart(page: identifier)
+            guard !Task.isCancelled, attached, await permitsNavigation(to: first), let size = pendingSize else {
+                return
+            }
+            pendingSize = nil
             created = true
             // Push fail-closed proxy configuration before creating the Chromium context or starting any load.
             sendProxyConfig(force: true)
@@ -255,10 +262,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["private"] = !self.persistent
                 $0["url"] = "about:blank"
                 $0["scriptsEnabled"] = !plain && self.status.scripts?.ready == true
-                $0["width"] = width
-                $0["height"] = height
-                $0["scale"] = scale
-                $0["visible"] = true
+                $0["width"] = size.width
+                $0["height"] = size.height
+                $0["scale"] = size.scale
+                $0["visible"] = self.view?.host != nil && self.view?.isHiddenOrHasHiddenAncestor == false
             }
             if !plain {
                 status.scripts?.chromiumPages.add(self)
