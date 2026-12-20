@@ -4,7 +4,7 @@ A personal macOS browser with native controls, WebKit by default and Chromium fo
 
 WebKit updates with macOS. Chromium needs separate updates to the pinned CEF runtime. Everything around the website is SwiftUI and AppKit.
 
-**This is a personal project.** It is built for one person, in the open. It comes without support, releases or promises, and it isn't on the App Store.
+**This is a personal project.** It is built for one person, in the open. It comes without support or a guaranteed release schedule, and it isn't on the App Store.
 
 ## Work on Plume
 
@@ -63,6 +63,10 @@ After configuring local signing below, run `python3 -I PlumeEngine/runtime.py in
    The first build needs the sources pinned in `Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The maintenance tools apply the same build settings and keep their own Git cache.
 
 Debug builds a separate app, Plume Debug, with its own data. The tests run only there.
+
+## Automatic updates
+
+Configured Developer ID releases check GitHub when Plume starts or becomes active. A verified update installs on a normal quit without reopening windows. Use Plume.app in Applications or your user Applications folder. Development builds, copies outside these folders and installations using custom proxy rules need manual updates. See [release setup and verification](AgentTools/Releases.md).
 
 ## How it works
 

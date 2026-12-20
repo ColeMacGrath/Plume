@@ -120,3 +120,7 @@ Only provisioned Release selects PlumeCloud.entitlements. Check the local team, 
 ### Engine and helpers
 
 The arm64 CEF binary is isolated from the arm64e host. JIT is confined to the renderer and GPU helpers. The engine target has camera and audio-input entitlements for approved sites. Keep library validation, runtime hardening and the CEF renderer sandbox enabled. Check nested signatures on the built application. Xcode skips its embedded-framework layout check for CEF’s flat macOS bundle.
+
+### Release installer
+
+The workflow builds a separate arm64 and arm64e Swift executable with strict memory safety and warnings as errors. Developer ID signing enables the Hardened Runtime. This background helper runs outside the browser sandbox as the current user, with no privileged service or entitlements. It refuses root, follows no caller-specified paths and requires verified app signatures and notarization. Local builds omit the helper and release keys.

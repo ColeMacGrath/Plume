@@ -221,3 +221,9 @@ The app assembles <doc:SyncFlow> from ordinary registries. The storage actor rea
 ### Two page engines
 
 The space’s ``EngineChoice`` selects an engine for each new web page. ``ChromiumEngine`` connects to one embedded XPC service on demand. The service starts a separate signed application hosting CEF. ``ChromiumView`` displays shared IOSurfaces and forwards native input. Each space gets a separate request context. Hiding a page stops presentation. Closing the last Chromium page starts a cancellable 30-second idle period before shutdown. Reopening during the grace period reuses the connection.
+
+The release workflow seals the reviewed extension starter files inside the outer app. A clean engine copies them once into version-specific storage, checks the tree before and after the copy and refuses a damaged installation.
+
+### Updating Plume
+
+The ordinary session owns the update check. Only confirmed quit starts a separate, hardened installer. It takes no paths or commands and can only exchange the enclosing Plume.app in a conventional Applications folder. The browser keeps App Sandbox and never downloads an engine into a running process.

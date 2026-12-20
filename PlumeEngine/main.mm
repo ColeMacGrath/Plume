@@ -124,6 +124,27 @@ std::string TreeDigest(NSURL* folder) {
   return Hex(digest, sizeof digest);
 }
 
+/// Distributed builds carry the reviewed starter files under the outer app signature. Give
+/// Chromium a writable metadata directory without ever loading an unchecked or partial copy.
+bool SeedExtension(NSBundle* engine, NSURL* folder, NSString* name, const std::string& expected) {
+  NSFileManager* files = NSFileManager.defaultManager;
+  if ([files fileExistsAtPath:folder.path]) return true;
+  // Plume.app/Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app
+  NSURL* app = engine.bundleURL;
+  for (int i = 0; i < 6; ++i) app = app.URLByDeletingLastPathComponent;
+  NSURL* seeds = [app URLByAppendingPathComponent:@"Contents/Resources/PlumeExtensions" isDirectory:YES];
+  NSURL* source = [seeds URLByAppendingPathComponent:name isDirectory:YES];
+  if (![files fileExistsAtPath:source.path] || TreeDigest(source) != expected) return false;
+  NSURL* parent = folder.URLByDeletingLastPathComponent;
+  if (![files createDirectoryAtURL:parent withIntermediateDirectories:YES
+                        attributes:@{NSFilePosixPermissions: @0700} error:nil]) return false;
+  NSURL* stage = [parent URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
+  if (![files copyItemAtURL:source toURL:stage error:nil]) return false;
+  if (TreeDigest(stage) == expected && [files moveItemAtURL:stage toURL:folder error:nil]) return true;
+  [files removeItemAtURL:stage error:nil];
+  return false;
+}
+
 /// The extensions to load: each one pinned in the engine's signed Runtime.json whose files still match.
 /// Returns nothing when Runtime.json names another CEF version than the engine was built with.
 std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string& root) {
@@ -144,7 +165,8 @@ std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string
       return std::nullopt;
     }
     NSURL* folder = [extensions URLByAppendingPathComponent:name isDirectory:YES];
-    if (TreeDigest(folder) == std::string(tree.UTF8String)) {
+    if (SeedExtension(bundle, folder, name, tree.UTF8String) &&
+        TreeDigest(folder) == std::string(tree.UTF8String)) {
       list += (list.empty() ? "" : ",") + std::string(folder.path.fileSystemRepresentation);
     } else {
       return std::nullopt;

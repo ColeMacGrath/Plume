@@ -19,6 +19,9 @@ final class WindowSessions: NSObject {
     lazy var linkRules = LinkRulesModel(storage: store as? LocalStorage)
     /// Shared proxy rules, per-space routing, and hard kill switch across all windows.
     let proxy: ProxyController
+
+    /// Release update owner for the ordinary registry.
+    let updates = BrowserUpdates()
     /// The tab storage namespace for this particular registry.
     private(set) lazy var windowStore: any TabStore = {
         if let secondary, let database = store as? LocalStorage {
@@ -622,6 +625,7 @@ final class WindowSessions: NSObject {
                 await downloads.end()
                 await self.prepareToQuit()
                 await closeForQuit()
+                await updates.finish()
                 sender.reply(toApplicationShouldTerminate: true)
             }
         }

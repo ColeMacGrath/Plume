@@ -66,6 +66,7 @@ import Observation
     #if !DEBUG
         private func start(_ registry: WindowSessions) {
             authentication.register(registry)
+            registry.updates.check(registry.proxy)
             #if PLUME_CLOUD
                 guard let database = registry.store as? LocalStorage, let environment = SyncEnvironment.signed else {
                     return
@@ -86,7 +87,10 @@ import Observation
             #endif
         }
 
-        func applicationDidBecomeActive(_ notification: Notification) { sync.changed() }
+        func applicationDidBecomeActive(_ notification: Notification) {
+            sync.changed()
+            if let sessions { sessions.updates.check(sessions.proxy) }
+        }
 
         func applicationDidFinishLaunching(_ notification: Notification) {
             if let sessions {

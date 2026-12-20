@@ -1,0 +1,46 @@
+#!/bin/bash
+# Only for fresh, hosted runners. No local installation or personal signing configuration.
+set -euo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ! -e Local.xcconfig ]]
+[[ "$(uname -m)" == arm64 && "$(xcodebuild -version | head -1)" == "Xcode 27."* ]]
+lock=Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+[[ -s "$lock" && -f PackageBuild.xcconfig ]]
+export XCODE_XCCONFIG_FILE="$PWD/PackageBuild.xcconfig"
+root="$RUNNER_TEMP/plume-build"
+mkdir -m 700 "$root"
+bash AgentTools/compile-updater "$root/components"
+signing=(CODE_SIGN_STYLE=Manual)
+case "$1" in
+    check)
+        # Ad hoc signing is confined to compile checks on a disposable runner.
+        /usr/bin/python3 -IB - <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("PlumeEngine").resolve()))
+import runtime
+if runtime.RUNTIME.exists():
+    raise SystemExit("Expected a clean runner")
+runtime.install("-", False)
+PY
+        signing+=(CODE_SIGN_IDENTITY=-)
+        configs=(Debug Release)
+        ;;
+    release)
+        [[ "$IDENTITY" =~ ^[0-9A-F]{40}$ && "$TEAM" =~ ^[A-Z0-9]{10}$ && "$BUILD" =~ ^[0-9]+$ ]]
+        /usr/bin/python3 -IB PlumeEngine/runtime.py install --identity "$IDENTITY" --release
+        signing+=("CODE_SIGN_IDENTITY=$IDENTITY" "DEVELOPMENT_TEAM=$TEAM" "CURRENT_PROJECT_VERSION=$BUILD"
+                  CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp)
+        configs=(Release)
+        ;;
+    *) exit 1 ;;
+esac
+/usr/bin/python3 -IB PlumeEngine/runtime.py check
+git diff --exit-code -- PlumeEngine/Runtime.xcfilelist
+for config in "${configs[@]}"; do
+    xcodebuild -project Plume.xcodeproj -scheme Plume -configuration "$config" \
+        -destination 'generic/platform=macOS' -derivedDataPath "$root/derived" \
+        -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -scmProvider system \
+        -packageCachePath "$root/packages" "${signing[@]}" build 2>&1 | tee "$root/$config.log"
+    git diff --exit-code -- "$lock"
+    if grep -Ei '(^|[[:space:]])warning:' "$root/$config.log"; then exit 1; fi
+done

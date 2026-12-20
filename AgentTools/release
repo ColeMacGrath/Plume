@@ -1,0 +1,71 @@
+#!/bin/bash
+# Only the protected release job supplies these inputs. Never use a developer's login keychain.
+set -euo pipefail
+umask 077
+[[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted ]]
+[[ "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == ColeMacGrath/Plume ]]
+[[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
+[[ "$GITHUB_SHA" == "$(git rev-parse HEAD)" && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+[[ "$TEAM" =~ ^[A-Z0-9]{10}$ && "$NOTARY_ID" =~ ^[A-Z0-9]{10}$ ]]
+[[ -n "$P12_PASSWORD" && -n "$ED_SEED" && -n "$ML_SEED" && -n "$NOTARY_ISSUER" ]]
+work=$(mktemp -d "$RUNNER_TEMP/plume-sign.XXXXXXXX")
+chain="$work/signing.keychain-db"
+trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+password=$(openssl rand -hex 32)
+security create-keychain -p "$password" "$chain"
+security set-keychain-settings -lut 3600 "$chain"
+security unlock-keychain -p "$password" "$chain"
+security list-keychains -d user -s "$chain"
+printf '%s' "$P12" | base64 -D > "$work/cert.p12"
+printf '%s' "$NOTARY_KEY" | base64 -D > "$work/key.p8"
+security import "$work/cert.p12" -k "$chain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$chain" >/dev/null
+unset P12 P12_PASSWORD NOTARY_KEY password
+IDENTITY=$(security find-identity -v -p codesigning "$chain" | awk -v team="($TEAM)" '/Developer ID Application:/ && index($0,team) {print $2}')
+[[ "$IDENTITY" =~ ^[0-9A-F]{40}$ ]]
+export IDENTITY
+root="$RUNNER_TEMP/plume-build"
+# Keep the update signing seeds out of the build and notarization subprocesses.
+ed="$ED_SEED"; ml="$ML_SEED"
+unset ED_SEED ML_SEED
+# Signing logs include personal certificate details. Keep them on the ephemeral runner.
+if ! bash AgentTools/ci-build release > "$work/build.log" 2>&1; then
+    echo 'The signed build or its warning check failed.' >&2
+    exit 1
+fi
+app="$root/derived/Build/Products/Release/Plume.app"
+helper="$app/Contents/Helpers/Plume Installer.app"
+mkdir -p "$helper/Contents/MacOS"
+cp "$root/components/Installer" "$helper/Contents/MacOS/Installer"
+info="$helper/Contents/Info.plist"
+plutil -create xml1 "$info"
+plutil -insert CFBundleExecutable -string Installer "$info"
+plutil -insert CFBundleIdentifier -string com.moisesCordova.Plume.Installer "$info"
+plutil -insert CFBundlePackageType -string APPL "$info"
+plutil -insert CFBundleVersion -string "$BUILD" "$info"
+plutil -insert LSMinimumSystemVersion -string 26.0 "$info"
+plutil -insert LSBackgroundOnly -bool true "$info"
+codesign --force --options runtime --timestamp --sign "$IDENTITY" "$helper"
+version=$(plutil -extract cef.version raw PlumeEngine/Runtime.json)
+ditto "$HOME/Library/Application Support/Plume Engine/Runtime/$version/Extensions" "$app/Contents/Resources/PlumeExtensions"
+ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" keys "$app/Contents/Resources/UpdateKeys.json"
+codesign --force --preserve-metadata=entitlements,requirements --options runtime --timestamp --sign "$IDENTITY" "$app"
+codesign --verify --deep --strict --all-architectures "$app"
+[[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$BUILD" ]]
+for arch in arm64 arm64e; do
+    codesign -d --arch "$arch" --entitlements - --xml "$app" > "$work/entitlements"
+    [[ "$(plutil -extract com\\.apple\\.security\\.app-sandbox raw "$work/entitlements")" == true ]]
+    if grep -Eq 'get-task-allow|disable-library-validation|allow-unsigned-executable-memory' "$work/entitlements"; then exit 1; fi
+done
+ditto -c -k --keepParent "$app" "$work/submit.zip"
+xcrun notarytool submit "$work/submit.zip" --wait --key "$work/key.p8" --key-id "$NOTARY_ID" \
+    --issuer "$NOTARY_ISSUER" --output-format json > "$work/result.json"
+[[ "$(plutil -extract status raw "$work/result.json")" == Accepted ]]
+xcrun stapler staple "$app"
+xcrun stapler validate "$app"
+spctl --assess --type execute "$app"
+codesign --verify --deep --strict --all-architectures -R='notarized' "$app"
+mkdir "$root/assets"
+ditto -c -k --keepParent "$app" "$root/assets/Plume.zip"
+ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" sign "$root/assets"
+(cd "$root/assets" && shasum -a 256 Plume.zip latest.json) > "$root/checksums"

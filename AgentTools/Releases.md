@@ -1,0 +1,32 @@
+# Chromium and Plume releases
+
+The workflow in [chromium.yml](../.github/workflows/chromium.yml) runs on the default branch. A public repository still needs authenticated write access for the first push. Hosting releases requires no SSH key or long-lived GitHub token.
+
+## Approve an engine
+
+The daily Linux job checks the stable Mac ARM64 minimal build. When upstream changes, it downloads the new archive into temporary storage, checks its exact name, size and publisher SHA-1, reports the observed SHA-256 and stops for review. It never extracts a candidate. An observed hash from the same publisher cannot authenticate a first download.
+
+Check the release and source revisions independently. Update the reviewed SHA-256, size, SHA-1, URL and commits in PlumeEngine/Runtime.json, the matching CEF headers and wrapper, PLUME_CEF_VERSION and any changed build exclusions. Run the runtime installer and review Runtime.xcfilelist. Keep the license and review redistribution obligations for CEF and bundled extensions. Use the existing offline maintenance checks before accepting the change. Milestones require an API and sandbox review too.
+
+On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files, compiles the installer and builds Debug and Release with ad hoc signatures. These builds cannot update or publish themselves. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs apply PackageBuild.xcconfig and use the reviewed Swift package revisions in Package.resolved. Builds fail if the lockfile changes.
+
+## Configure GitHub once
+
+With the personal GitHub CLI session active, run `bash AgentTools/configure-actions` to set and read back the token defaults. The command checks the owner and administrator access on github.com and leaves account credentials unchanged.
+
+Protect main against force pushes and deletion. Restrict writes to the owner and review the workflow, build scripts, dependencies and signing code before merging. Use read-only default Actions permissions and require pinned action revisions. Configure the production-release environment to allow only main and require owner review. Keep signing secrets in that environment only. Anyone able to change trusted build code can compromise a signing job. Use a personal Developer ID Application certificate, never an enterprise team.
+
+| Environment secret | Value |
+|---|---|
+| PERSONAL_TEAM | Personal Apple team identifier |
+| DEVELOPER_ID_P12 and P12_PASSWORD | Base64 of the password-protected Developer ID Application PKCS#12 export, and its password |
+| NOTARY_KEY, NOTARY_ID and NOTARY_ISSUER | Base64 of the personal team's App Store Connect API private key, its key ID and issuer UUID |
+| ED_SEED and ML_SEED | Two independent Base64-encoded 32-byte random seeds, generated once and backed up securely offline |
+
+Keep all credentials out of files in Git, shell history, logs and chat. Keep the same seeds between builds. The public keys are derived during signing and sealed in Plume. Changing either seed without a transition release strands existing clients. If a key is lost or compromised, disable publishing and deliver a newly verified installation manually. Do not relax signature checks.
+
+Before enabling publication, verify the signing inputs, distribution rights and a disposable Developer ID installation on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the reviewed inputs, embeds extension starter files and the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
+
+## Verify and recover
+
+Check both assets with GitHub CLI, for example `gh attestation verify Plume.zip --repo ColeMacGrath/Plume`. Inspect the signer workflow and revision. Verify the app with codesign and Gatekeeper. Confirm the new engine launches on a clean account without a preinstalled runtime. Test normal quit, cancelled quit, a quick relaunch, unwritable destinations, translocation, offline use and a deliberately altered fixture. The browser never asks for admin access. Move Plume.app into Applications before expecting updates. If automatic installation is unavailable, use a separately verified full download. A rollback requires a new higher build containing reviewed corrections.

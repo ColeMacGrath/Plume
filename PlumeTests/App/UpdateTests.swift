@@ -1,0 +1,78 @@
+import CryptoKit
+import Foundation
+import Testing
+
+@testable import Plume
+
+/// Exercises the production release verifier with disposable signing keys and no network.
+struct UpdateTests {
+    @Test func bothSignaturesAndArchiveMustMatch() throws {
+        let classical = Curve25519.Signing.PrivateKey()
+        let quantum = try MLDSA65.PrivateKey()
+        let keys = UpdateKeys(
+            ed25519: classical.publicKey.rawRepresentation, mlDSA65: quantum.publicKey.rawRepresentation)
+        let bytes = Data("offline".utf8)
+        let release = UpdateManifest(
+            product: "Plume-macOS-arm64-stable-v1", build: 42,
+            bytes: bytes.count, digest: Data(SHA256.hash(data: bytes)), revision: String(repeating: "a", count: 40))
+        let payload = try JSONEncoder().encode(release)
+        let ed = try classical.signature(for: payload)
+        let ml = try quantum.signature(for: payload)
+        func verify(_ a: Data, _ b: Data, _ body: Data, current: Int = 41) throws -> UpdateManifest? {
+            let envelope = UpdateManifest.Envelope(payload: body, ed25519: a, mlDSA65: b)
+            return UpdateManifest.verified(try JSONEncoder().encode(envelope), keys: keys, current: current)
+        }
+        #expect(try verify(ed, ml, payload) == release)
+        #expect(try verify(ed, ml, payload, current: 42) == nil)
+        #expect(try verify(ed, ml, payload, current: 43) == nil)
+        #expect(try verify(Data(), ml, payload) == nil)
+        #expect(try verify(ed, Data(), payload) == nil)
+        #expect(try verify(ed, ml, payload + Data([32])) == nil)
+        #expect(UpdateManifest.verified(Data(repeating: 0, count: 16385), keys: keys, current: 1) == nil)
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try bytes.write(to: url)
+        #expect(try release.matches(url))
+        try Data("changed".utf8).write(to: url)
+        #expect(try !release.matches(url))
+        try (bytes + bytes).write(to: url)
+        #expect(try !release.matches(url))
+    }
+
+    @MainActor @Test func trafficRespectsProxyPolicy() {
+        #expect(BrowserUpdates.permitted(ProxyController()))
+        var blocked = ProxyConfigurationSet.empty
+        blocked.manualKillSwitch = true
+        #expect(!BrowserUpdates.permitted(ProxyController(initial: blocked)))
+        blocked.manualKillSwitch = false
+        blocked.spaces[UUID()] = SpaceProxyConfig()
+        #expect(!BrowserUpdates.permitted(ProxyController(initial: blocked)))
+    }
+
+    @Test func redirectsStayAtReleaseHosts() throws {
+        for link in [
+            "https://example.com/Plume.zip", "https://github.com/other/repo",
+            "https://github.com.example.com/ColeMacGrath/Plume/releases/download/file",
+            "https://user@github.com/ColeMacGrath/Plume/releases/download/file",
+            "https://release-assets.githubusercontent.com:8443/github-production-release-asset/1",
+        ] {
+            let denied = try #require(URL(string: link))
+            #expect(!UpdateTransport.allowed(denied))
+        }
+        let url = try #require(
+            URL(string: "https://github.com/ColeMacGrath/Plume/releases/download/build-42/Plume.zip"))
+        #expect(UpdateTransport.allowed(url))
+    }
+
+    @Test func onlyInstalledCopiesAreEligible() {
+        let home = URL(filePath: "/Users/you")
+        for path in [
+            "/Volumes/Plume/Plume.app", "/Users/you/Downloads/Plume.app",
+            "/private/var/AppTranslocation/Plume.app", "/Applications/Copy.app",
+        ] {
+            #expect(!UpdateManifest.installed(URL(filePath: path), home: home))
+        }
+        #expect(UpdateManifest.installed(URL(filePath: "/Applications/Plume.app"), home: home))
+        #expect(UpdateManifest.installed(home.appending(path: "Applications/Plume.app"), home: home))
+    }
+}

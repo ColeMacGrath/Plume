@@ -1,0 +1,43 @@
+import CryptoKit
+import Foundation
+
+/// Release-only command compiled with the same manifest implementation as Plume.
+@main private enum ReleaseSigner {
+    private enum Failure: Error { case invalid }
+
+    static func main() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let ed = Data(base64Encoded: env["ED_SEED"] ?? ""), ed.count == 32,
+            let ml = Data(base64Encoded: env["ML_SEED"] ?? ""), ml.count == 32, ed != ml,
+            CommandLine.arguments.count == 3 else { throw Failure.invalid }
+        let classical = try Curve25519.Signing.PrivateKey(rawRepresentation: ed)
+        let quantum = try MLDSA65.PrivateKey(seedRepresentation: ml, publicKey: nil)
+        let keys = UpdateKeys(ed25519: classical.publicKey.rawRepresentation, mlDSA65: quantum.publicKey.rawRepresentation)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let path = URL(filePath: CommandLine.arguments[2])
+        if CommandLine.arguments[1] == "keys" {
+            try encoder.encode(keys).write(to: path, options: .withoutOverwriting)
+            return
+        }
+        guard CommandLine.arguments[1] == "sign", let build = Int(env["BUILD"] ?? ""),
+            let revision = env["GITHUB_SHA"] else { throw Failure.invalid }
+        let archive = path.appending(path: "Plume.zip")
+        let file = try FileHandle(forReadingFrom: archive)
+        defer { try? file.close() }
+        var hash = SHA256()
+        var size = 0
+        while let block = try autoreleasepool(invoking: { try file.read(upToCount: 1 << 20) }), !block.isEmpty {
+            hash.update(data: block)
+            size += block.count
+        }
+        let manifest = UpdateManifest(product: "Plume-macOS-arm64-stable-v1", build: build,
+            bytes: size, digest: Data(hash.finalize()), revision: revision)
+        let payload = try encoder.encode(manifest)
+        let envelope = try encoder.encode(UpdateManifest.Envelope(payload: payload,
+            ed25519: classical.signature(for: payload), mlDSA65: quantum.signature(for: payload)))
+        guard UpdateManifest.verified(envelope, keys: keys, current: 1) == manifest, try manifest.matches(archive)
+        else { throw Failure.invalid }
+        try envelope.write(to: path.appending(path: "latest.json"), options: .withoutOverwriting)
+    }
+}

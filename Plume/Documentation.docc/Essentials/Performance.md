@@ -221,3 +221,7 @@ The shape uses one path and system glass, with no page snapshot, display link or
 ### Optional iCloud sync
 
 Only enabled <doc:SyncFlow> schedules a comparison after changes or activation. Keep encoding, validation and reconciliation off the main actor. Measure merging 1,000 synthetic bookmarks separately from CloudKit latency.
+
+### Release checks
+
+A configured release checks on launch and activation at most once every six hours per process. No repeating timer or always-running helper is needed. Use the start fixture for baseline overhead and separately measure signed downloads and quit on a disposable installation. Hash files in 1 MiB blocks. Decline constrained or expensive networks.

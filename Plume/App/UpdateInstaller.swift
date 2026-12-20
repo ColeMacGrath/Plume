@@ -1,0 +1,122 @@
+#if PLUME_INSTALLER
+    import AppKit
+    import Foundation
+    import Security
+
+    /// Non-admin helper sealed into Developer ID releases that accepts no paths or commands.
+    @main private enum UpdateInstaller {
+        private enum Failure: Error { case invalid }
+
+        private static let identifier = "com.moisesCordova.Plume"
+
+        private static func validate(_ app: URL, team: String) throws -> Int {
+            let rule = """
+                anchor apple generic and identifier "\(identifier)" and notarized
+                and certificate 1[field.1.2.840.113635.100.6.2.6] exists
+                and certificate leaf[field.1.2.840.113635.100.6.1.13] exists
+                and certificate leaf[subject.OU] = "\(team)"
+                """
+            var code: SecStaticCode?
+            var requirement: SecRequirement?
+            let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
+            // The Security framework initializes the retained references synchronously.
+            guard app.resolvingSymlinksInPath().path == app.path,
+                unsafe SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+                unsafe SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+                let requirement, SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess,
+                let bundle = Bundle(url: app), bundle.bundleIdentifier == identifier,
+                let version = bundle.infoDictionary?["CFBundleVersion"] as? String, let build = Int(version), build > 0
+            else { throw Failure.invalid }
+            return build
+        }
+
+        private static func signingTeam() throws -> String {
+            var own: SecCode?
+            var code: SecStaticCode?
+            var info: CFDictionary?
+            // These output references remain local to this synchronous call.
+            guard unsafe SecCodeCopySelf([], &own) == errSecSuccess, let own,
+                unsafe SecCodeCopyStaticCode(own, [], &code) == errSecSuccess, let code,
+                unsafe SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+                    == errSecSuccess,
+                let fields = info as? [String: Any], let team = fields[kSecCodeInfoTeamIdentifier as String] as? String,
+                team.utf8.count == 10, team.allSatisfy({ $0.isASCII && ($0.isUppercase || $0.isNumber) })
+            else { throw Failure.invalid }
+            return team
+        }
+
+        private static var running: Bool {
+            !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty
+        }
+
+        static func main() async {
+            do {
+                for _ in 0..<60 where running { try await Task.sleep(for: .milliseconds(250)) }
+                guard !running else { return }
+                try install()
+            } catch {
+                // Preserve the installed app on all preflight or atomic replacement failures.
+                exit(EXIT_FAILURE)
+            }
+        }
+
+        private static func install() throws {
+            let files = FileManager.default
+            let app = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+                .deletingLastPathComponent()
+            let parent = app.deletingLastPathComponent()
+            let home = UpdateManifest.home
+            guard getuid() != 0, geteuid() == getuid(), UpdateManifest.installed(app, home: home),
+                files.isWritableFile(atPath: parent.path), files.isWritableFile(atPath: app.path)
+            else { throw Failure.invalid }
+            let team = try signingTeam()
+            let current = try validate(app, team: team)
+            let keys = try UpdateKeys(app: app)
+            let cache = home.appending(path: "Library/Containers/\(identifier)/Data/Library/Caches/PlumeUpdate")
+            let feed = cache.appending(path: "latest.json")
+            let source = cache.appending(path: "Plume.zip")
+            guard regular(feed, limit: 16384), regular(source, limit: 536870912),
+                let update = UpdateManifest.verified(try Data(contentsOf: feed), keys: keys, current: current)
+            else { throw Failure.invalid }
+
+            let scratch = parent.appending(path: ".plume-\(UUID().uuidString)")
+            try files.createDirectory(
+                at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            var swapped = false
+            defer { if !swapped { try? files.removeItem(at: scratch) } }
+            let copy = scratch.appending(path: "payload.zip")
+            try files.copyItem(at: source, to: copy)
+            guard regular(copy, limit: update.bytes), try update.matches(copy) else { throw Failure.invalid }
+
+            let unzip = Process()
+            unzip.executableURL = URL(filePath: "/usr/bin/ditto")
+            unzip.arguments = ["-x", "-k", copy.path, scratch.path]
+            unzip.environment = [:]
+            try unzip.run()
+            unzip.waitUntilExit()
+            let replacement = scratch.appending(path: "Plume.app")
+            guard unzip.terminationStatus == 0, try validate(replacement, team: team) == update.build,
+                try validate(app, team: team) == current, !running
+            else { throw Failure.invalid }
+            // Both paths are on the same volume. Never remove the original to make room.
+            guard unsafe renamex_np(replacement.path, app.path, UInt32(RENAME_SWAP)) == 0 else {
+                throw Failure.invalid
+            }
+            swapped = true
+            try? files.removeItem(at: copy)
+            try? files.removeItem(at: source)
+            try? files.removeItem(at: feed)
+            // If Trash is unavailable, leave the previous app intact in the private staging directory.
+            unsafe try files.trashItem(at: replacement, resultingItemURL: nil)
+            try files.removeItem(at: scratch)
+        }
+
+        private static func regular(_ file: URL, limit: Int) -> Bool {
+            guard file.resolvingSymlinksInPath().path == file.path,
+                let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                values.isRegularFile == true, let size = values.fileSize
+            else { return false }
+            return size > 0 && size <= limit
+        }
+    }
+#endif
