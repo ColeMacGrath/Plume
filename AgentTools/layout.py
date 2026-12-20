@@ -17,7 +17,11 @@ def misplaced(src, rel):
         flow = stem.removesuffix("UITests")
         ok = len(p) == 1 and (flow == stem or flow in (*flows(src), "App"))
         return None if ok else "UI tests sit directly in PlumeUITests, named <Flow>UITests.swift"
-    if top in ("Lab", "Plume.xcodeproj") or (settings and len(parts) <= 2):
+    if top == "Lab":
+        root = rel in ("Lab/LabApp.swift", "Lab/LabView.swift", "Lab/Lab.entitlements")
+        preview = len(p) == 2 and p[0] in ("Shelf", "Surfaces") and p[1].endswith(".swift")
+        return None if root or preview else "Lab is limited to its app entry point and offline Shelf and Surfaces previews"
+    if top == "Plume.xcodeproj" or (settings and len(parts) <= 2):
         return None
     if top == "PlumeTests" and p:
         ok = len(p) == 1 or p[0] in (*flows(src), "App", "General Views", "Utilities")
@@ -31,7 +35,7 @@ def misplaced(src, rel):
     if p[0] in ("App", "General Views"):
         return None if len(p) == 2 else f"{p[0]} has no folders inside"
     if p[0] not in flows(src):
-        return f"'{p[0]}' is not a flow or a shared folder. A new flow needs the owner's yes and a row in FolderStructure.md"
+        return f"'{p[0]}' is not a flow or a shared folder. New flows need maintainer approval and an entry in FolderStructure.md"
     kind, inside = p[1], p[2:]
     if kind == "Models" and (len(inside) == 1 or len(inside) == 2 and inside[0] in ("Data", "Services", "Fakes")):
         return None
@@ -55,7 +59,7 @@ def order_problems(src, files):
         why = misplaced(src, f)
         if why:
             out.append(f"{f}: {why}")
-        elif f.startswith("Plume/") and f.endswith(".swift"):
+        elif f.startswith(("Plume/", "Lab/")) and f.endswith(".swift"):
             views = [m.group(1) for m in VIEW.finditer((src / f).read_text(errors="replace"))
                      if re.search(r"\bView\b", m.group(2))]
             if views and "/Models/" in f:

@@ -17,7 +17,7 @@ import UserNotifications
     /// How many tabs are kept awake by this feature in the current space.
     var count: Int { grants.count }
 
-    /// Asks macOS only from the owner's action on a verified page.
+    /// Asks macOS only after a user action on a verified page.
     ///
     /// - Parameter page: The selected page in the current ordinary window.
     func allow(_ page: PageNavigation) async {

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Local stdio setup snippets that leave client configuration to the owner.
+/// Local stdio setup snippets that leave client configuration to the user.
 enum AssistantSetup: CaseIterable {
     /// The shared Codex configuration in TOML.
     case codex

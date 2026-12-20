@@ -1,7 +1,7 @@
 import Observation
 import SwiftUI
 
-/// State for step 1.3: comparing smoked-glass sidebar and clear start-page options side by side.
+/// Compares smoked-glass sidebar and clear start-page options side by side.
 @Observable
 final class SurfacesModel {
     /// Whether a single surface fills the window cleanly for GPU benchmarking.
@@ -24,7 +24,7 @@ final class SurfacesModel {
     var fullWindowContent: FullWindowContent
     /// Whether to apply the open page's teal color tint over the sidebar.
     var showPageTint: Bool
-    /// Whether start pages use the stronger, readable tint instead of the approved one.
+    /// Whether start pages use the stronger, readable tint.
     var usesReadableTint: Bool
     /// Whether surfaces render opaque, synced with macOS's Reduce Transparency setting and toggleable for testing.
     var reduceTransparency: Bool

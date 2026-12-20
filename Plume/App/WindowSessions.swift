@@ -15,7 +15,7 @@ final class WindowSessions: NSObject {
     #endif
     /// Per-space local notification grants, never restored.
     let siteNotifications = SiteNotificationsModel()
-    /// The owner-selected destinations shared by ordinary windows.
+    /// The user-selected destinations shared by ordinary windows.
     lazy var linkRules = LinkRulesModel(storage: store as? LocalStorage)
     /// Shared proxy rules, per-space routing, and hard kill switch across all windows.
     let proxy: ProxyController

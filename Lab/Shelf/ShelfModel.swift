@@ -2,11 +2,11 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// State and input logic for the step 1.4 shelf magnification experiment.
+/// State and input logic for the shelf magnification experiment.
 @Observable
 final class ShelfModel {
     /// The sample sites shown on the shelf.
-    let sites = GenieSite.all
+    let sites = ShelfSample.all
     /// The tunable sizes, spacing, reach, and time constants.
     var tuning = ShelfTuning()
     /// Whether icons remain at rest size for Reduce Motion.
@@ -36,7 +36,7 @@ final class ShelfModel {
     /// The sample site that was opened most recently.
     ///
     /// This value is `nil` until a site is activated.
-    private(set) var opened: GenieSite?
+    private(set) var opened: ShelfSample?
 
     @ObservationIgnored private var last = 0
     @ObservationIgnored private var isPointing = false

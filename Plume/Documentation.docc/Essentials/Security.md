@@ -20,7 +20,7 @@ MCP has no package dependency. Reject new Swift package declarations and checkou
 
 Autoplay requires an exact HTTPS top-level grant, a successful authenticated settings read and a verified signed WebKit setter and getter. The initial configuration sets the explicit deny policy before creating the web view and still requires a gesture for media playback. Reject a response that would carry an exception to another authority. Revocation immediately removes the saved choice in memory and asks live pages sharing that rule to restore the WebKit gesture requirement. The checked live update reuses the exact committed navigation preferences, including script and fingerprint protections, and refuses a suspended or closed view. No page is reloaded, and previously started playback is left under WebKit’s control. If the live switch is unavailable, an explicit reload can apply the new rule. Cached history with a changed permission cannot resume. Weakly keyed WebKit history entries keep their granting preferences available to revoke again after Instant Back, without retaining removed history items. Older builds and backups cannot introduce grants. A private window keeps its own rules.
 
-Each local HTML tab uses a separate nonpersistent store. Its file and optional folder access end on tab or window close. The main page is confined to a regular HTML document. Only the owner can widen file read access by choosing its containing folder. Local scripts can use HTTPS, so treat the folder's contents as available to the page. Local documents never enter ordinary history or extension contexts.
+Each local HTML tab uses a separate nonpersistent store. Its file and optional folder access end on tab or window close. The main page is confined to a regular HTML document. Only the user can widen file read access by choosing its containing folder. Local scripts can use HTTPS, so treat the folder's contents as available to the page. Local documents never enter ordinary history or extension contexts.
 
 A browser runs code written by strangers all day. WebKit already isolates each page in its own locked-down process, and Apple patches it.
 Plume's job is not to weaken that, and to be careful with everything that crosses from a page into the app.
@@ -66,12 +66,9 @@ For daily use, verify the signed executable on both Apple silicon slices. A deve
 
 The two that end in `-string` need macOS 26.4. Their older forms, with the same names without `-string`, cover 26.0 to 26.3.
 
-**Later, not now: hardware memory tagging.** It needs a Mac with an M5 or newer, and the owner's current Mac is older, so it can't be tested.
-When the Mac changes: turn on soft mode, read the simulated crash reports, then enforce it.
-**Doesn't apply:** checked pointer arithmetic (not for Macs) and the C and C++ warnings, as long as Plume has no C code.
+Hardware memory tagging remains deferred pending testing on compatible hardware. Review compiler hardening separately for the Swift host, the C++ wrapper and the Objective-C++ Chromium bridge. See <doc:xcode-security-settings>.
 
-Never add `disable-library-validation`, `allow-unsigned-executable-memory`, `allow-dyld-environment-variables`, JIT or a temporary
-sandbox exception. If something seems to need one, that is the owner's decision, with the reason in plain words.
+Keep library validation enabled. Do not introduce unsigned executable memory, dynamic loader environment overrides, new JIT access or temporary sandbox exceptions. Any exception requires explicit maintainer approval and a documented justification. The existing Chromium JIT boundary is described in <doc:xcode-security-settings>.
 
 ### Rules for what comes from a page
 
@@ -90,9 +87,8 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - **Downloads** start only from a person's click or after asking, keep the quarantine flag, can't choose a path, and never open themselves.
   The only automatic opening is a clicked PDF after completion, a header check and quarantine readback. An explicit download needs no second file-type prompt. Unrecognized formats and suspected programs or scripts never open automatically. Cancel removes only the incomplete file at the app-selected destination after the writer stops. Saved file actions check the path and quarantine again. Only an explicit drag can export a copy. Download references are stored separately from browsing history. Forgetting an entry removes the authenticated reference without deleting its file. A fresh download requires an explicit action and the original live tab. WebKit rebuilds the checked GET without copying request headers. Chromium consumes a page-local grant identified by the previous transfer ID. The service accepts no replacement URL from the app for this action. It rechecks proxy policy and requires the original and final URLs to match. No request URLs or resume tokens are added to receipts. See <doc:DownloadsFlow>.
 - A generated download belongs to the active verified HTTPS document. A same-origin blob or form response may need a one-use native decision. Decline stale decisions, prevent automatic opening and keep submitted data out of retries and receipts.
-- **What a script of ours reads in a page** is still the page's word. Running it in its own `WKContentWorld` stops the page from replacing the script's functions and
-  variables, but the elements are shared, and a page can also clear its list of loaded resources. Tried in step 1.1: a hostile page made an extension look present that
-  wasn't loaded. So no protection is shown as on, and nothing is allowed, because of something read in a page. Ask WebKit instead.
+- Treat page content read in an isolated `WKContentWorld` as untrusted. The page can still change shared elements and clear its resource list. A hostile document can imitate extension activity. Use WebKit state for protection indicators and authorization decisions.
+
 - **Messages from pages to the app** are avoided. The only channel is for a tab’s unread count. It runs in its own `WKContentWorld`, accepts
   one small fixed shape, checks the frame's real origin, and is rate limited.
 - **Certificate errors** are never bypassed. There is no "continue anyway".
@@ -100,16 +96,14 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 
 ### Rules for extensions
 
-- An extension loads only from the app it came with. WebKit then refuses files that don't match the bundle's signature, which a plain folder doesn't have. Changed
-  copies were tried: with a changed manifest or no signature, the extension isn't created. With a changed background script it seems to load, nothing throws, and only the
-  context's `errors` say so. So Plume reads `errors` after loading, and treats an extension with one as not protecting.
+- Load Safari extensions from the signed provider app. Verify rejection of missing signatures and altered manifests. A modified background script can cause a context error even if loading returns normally. Inspect the context’s `errors` before reporting protection.
+
 - The signature shows a changed file, not who made the extension: another app in the same place, with a signature of its own, would still load. Plume checks the developer team and both identifiers in the signed code. See <doc:ExtensionsFlow>. Opening or selecting an extension settings tab rechecks the signed identity and uses the loaded provider’s own configuration. Its navigation and response must belong to that same extension in the same space. An ordinary site cannot supply an options page. A matching visible extension popup can request its exact declared options URL with a bounded fragment, through either options or tab-creation APIs. The originating ordinary document and window are checked again before presentation. Other URLs are refused.
-- It gets what its manifest requires and nothing else. Optional permissions are refused until the owner says yes. An update that wants more asks again.
-- It never reaches private windows unless the owner allows it.
+- It gets what its manifest requires and nothing else. Optional permissions require explicit user consent. An update that wants more asks again.
+- It never reaches private windows unless the user allows it.
 - A request to open a tab or window goes through Plume, which can refuse it.
-- WebKit passes an extension's messages for a native app to the app it came with, unless Plume answers them itself. Neither of the owner's two extensions asks for that
-  permission (`nativeMessaging`). Plume rejects native messaging in both the permission review and the message callbacks.
-- Its address has a random host, new at every launch and different in every space. Pages can read it, so one that stays the same would track the owner. Deleting a
+- WebKit passes an extension's messages for a native app to the app it came with, unless Plume answers them itself. Plume rejects native messaging in both the permission review and the message callbacks.
+- Its address has a random host, new at every launch and different in every space. Pages can read it, so one that stays the same could link visits across sessions. Deleting a
   site's data has to renew it too.
 - uBlock's strict blocking, a warning before a known bad site opens, stays off, as in Safari. `isFraudulentWebsiteWarningEnabled` still warns about fraud.
 - Until its lists work, after launch, a page isn't protected by it. Plume never shows protection as on before it is.
@@ -122,19 +116,19 @@ sandbox exception. If something seems to need one, that is the owner's decision,
 - No passwords are stored or handled by Plume. Any other secret goes in the Keychain.
 - No address, title or content in logs, crash notes or file names. Use `Logger` with private values.
 - Shift-click previews require a main-frame link on an active verified site. Reject embedded senders, downloads, form bodies, credentials and unsupported destinations. The isolated preview cannot grant devices, present website windows, or start a file transfer. Keep only a freshly validated HTTPS address. See <doc:PeekFlow>.
-- No outside packages without the owner's yes.
+- No outside packages without explicit maintainer approval.
 - Pictures used for the genie and the overview can show private pages. Keep them in the sandbox, skip private windows, and delete them
   with the site's data. An unfinished page gets no picture.
 - Chromium loads a digest-checked, isolated script on ordinary HTTPS documents. It tracks edits without reading field values, sending requests or storing data. The engine checks the isolated world of the current main frame before and after a bounded capture using local DevTools commands. No debugging port is opened. Discard the result if the document, revision, request or eligibility changes. The app holds the picture in memory only for the temporary preview.
 - Tab overview uses the temporary picture rules above. Sleep still refuses pages running website scripts. Private cards drop the address, title, icon and picture. A native decision cancels the grid. Only a direct selection can activate another page.
 - A picture is only a picture: while one covers the page, clicks go nowhere, so nobody clicks on something they can't see. It leaves after a time limit, whatever the page does.
-- A page never stands in for another site, not even for a moment. Trying the genie with one web view for every site showed how it happens: when a page never finished loading,
-  the last site's page was uncovered under the new site's name. So the old page goes first, and only the load that was asked for counts as finished.
+- Remove the previous page before presenting a new site identity. Accept completion only for the requested navigation. Test a stalled load to ensure a transition cannot reveal content from the previous site under the new address.
+
 - A split uses only tabs already belonging to this window. Reject a third member, a provider settings tab or a tab already assigned to another group. Check the selection and drop bounds again at release. Only the active pane owns input and the address. When focus moves between panes, dismiss pending requests, resign web content focus and revoke device and location access. Refuse new downloads and full-screen requests on the inactive pane. Keep the active site visible beside native decisions.
 - Toggling the sidebar keeps the same live document. It takes no picture, evaluates no script and creates no second copy of the page. Native decisions still shield the page from input.
 - macOS takes pictures too: AppKit saves one of each window, to restore it at the next launch. A private window turns that off, with
   `restorationBehavior(_:)` in SwiftUI or `isRestorable` in AppKit, and a test proves it.
-- A private switch that disappears turns its feature off and tells the owner. It never crashes and never lowers protection silently.
+- A private switch that disappears turns its feature off and alerts the user. It never crashes and never lowers protection silently.
   Changing fingerprinting protection preserves existing network rules such as HTTPS-only.
   If a failed policy write leaves the previous protection unverified, the engine must abandon navigation with those preferences.
 
@@ -246,7 +240,7 @@ Every forced proxy configuration compiled by ``ProxyNetworkConfig`` sets `allowF
 
 Settings and both engines share in-flight TCP checks keyed by proxy endpoint. A change in policy cancels pending checks and invalidates any automatic retry. Only the active tab can resume an unsent HTTPS GET after endpoint preflight failed. Network failures after dispatch never trigger automatic replay. WebKit receives a new configuration when the store, policy or promoted routes change. A one-time HTTP view has a separate bridge and must pass the same proxy gate.
 
-Proxy rules stay local on this Mac, excluded from transferable backups and iCloud sync. AES-256-GCM authenticates the saved ``ProxyConfigurationSet`` under a separate local purpose, while optional proxy authentication credentials live exclusively in the macOS Keychain via ``KeychainProxyCredentials``.
+Proxy rules stay on the device, excluded from transferable backups and iCloud sync. AES-256-GCM authenticates the saved ``ProxyConfigurationSet`` under a separate local purpose, while optional proxy authentication credentials live exclusively in the macOS Keychain via ``KeychainProxyCredentials``.
 
 For Chromium pages running in the team-signed `PlumeEngine` XPC process, ``ChromiumPage`` enforces the same pre-flight reachability and kill-switch gate before creating a context or starting a navigation, and pushes each space’s ``ChromiumProxyConfig`` over XPC. `PlumeEngine` holds browser creation until `OnRequestContextInitialized` has applied the base64 zero-DNS PAC script (`pac_mandatory = true`), sets `webrtc.ip_handling_policy` to `disable_non_proxied_udp`, disables `dns_over_https.mode` and `async_dns.enabled` globally while proxy enforcement is active, and runs an IO-thread fail-closed guard (`OnBeforeBrowse` and `OnBeforeResourceLoad`) that cancels requests immediately during lockout, manual kill switch, or preference failure. `--disable-chrome-login-prompt` routes 407 proxy authentication through `GetAuthCredentials` using in-memory credentials only for matching proxy hosts, never origin servers, and wipes them on update or exit.
 
@@ -278,13 +272,13 @@ When changing a format, authenticate the previous envelope before conversion. Ke
 
 Only configured distribution builds check a fixed GitHub Releases feed over TLS 1.3, without cookies, browser state or credentials. GitHub sees the network address. Never infer a negotiated key exchange. A policy change cancels the check. Defer when proxy settings are unavailable or customized. No site, extension, link or space supplies a destination.
 
-The installed app seals the owner's Ed25519 and ML-DSA-65 public keys. Both signatures cover the same metadata bytes including product, build, full SHA-256 Git commit ID, length and SHA-256 of the zipped notarized app. New releases also sign the three-part display version. Older feeds can show the build alone. About reports an exact build match only after authentication and never authorizes installation. Each retry verifies cached bytes against a freshly authenticated digest. Only the attempted build number persists in preferences to explain an unfinished installation. It grants no trust and clears when that build or a newer one runs. Both are mandatory on macOS 26 and later. The installer independently checks a private copy before extraction. It requires the same bundle ID, Developer ID team, notarization and exact increasing build before an atomic swap. A compromised feed can withhold releases. Loss of either signing key requires a trusted manual reinstall. Publishing requires a protected branch, release environment, provenance and reviewed inputs. See the repository's AgentTools/Releases.md.
+The installed app seals the publisher’s Ed25519 and ML-DSA-65 public keys. Both signatures cover the same metadata bytes including product, build, full SHA-256 Git commit ID, length and SHA-256 of the zipped notarized app. New releases also sign the three-part display version. Older feeds can show the build alone. About reports an exact build match only after authentication and never authorizes installation. Each retry verifies cached bytes against a freshly authenticated digest. Only the attempted build number persists in preferences to explain an unfinished installation. It grants no trust and clears when that build or a newer one runs. Both are mandatory on macOS 26 and later. The installer independently checks a private copy before extraction. It requires the same bundle ID, Developer ID team, notarization and exact increasing build before an atomic swap. A compromised feed can withhold releases. Loss of either signing key requires a trusted manual reinstall. Publishing requires a protected branch, release environment, provenance and reviewed inputs. See the repository's AgentTools/Releases.md.
 
 ### Chromium boundary
 
 Plume checks the XPC peer’s signing identifier and team. CEF runs in a separate hardened, unsandboxed browser process with sandboxed renderers. The signed engine embeds the framework. Library validation remains enabled. Chromium manages its own TLS and profile encryption, including its Keychain-backed cookie protection. This storage does not provide Plume’s authenticated AES-256-GCM guarantees. No particular negotiated key exchange is assumed. Debug and Release use separate Chromium profile roots. Private contexts are memory-only. Per-site engine choices use profile-scoped digests, which do not hide sites from a dictionary search.
 
-The shared Plume scheme runs a build pre-action in a trusted checkout. It uses the personal team from the ignored local configuration, checks installed files and downloads a missing version. It refuses a mismatched team, linked runtime root or damaged existing version. Keep Xcode script sandboxing on for embedding.
+The shared Plume scheme runs a build pre-action in a trusted checkout. It uses the individual signing team from the ignored local configuration, checks installed files and downloads a missing version. It refuses a mismatched team, linked runtime root or damaged existing version. Keep Xcode script sandboxing on for embedding.
 
 The automatic [CEF builds](https://cef-builds.spotifycdn.com/) check binds the release to a verified CEF branch commit, the compatible Chromium tag, and the existing wrapper and header set. The publisher's size and SHA-1 and a separately computed SHA-256 must agree across downloads. A compromised publisher could still serve a different binary. The signed Debug host runs only after the signing step ends. The publishing job can open and merge its own verified engine pull request. Before releasing the tested commit, it verifies both merge parents and the resulting tree on main. Review [uBlock releases](https://github.com/uBlockOrigin/uBOL-home/releases) separately. Each engine launch checks the extension tree except Chromium’s generated metadata. Private contexts use the built-in tracker list. Do not assume extension filtering there.
 

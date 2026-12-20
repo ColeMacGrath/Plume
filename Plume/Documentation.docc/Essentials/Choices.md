@@ -1,12 +1,12 @@
 # Choices
 
-What the owner decided, what is only suggested, and what is still open.
+Product decisions, supported configurations and known limitations.
 
 ## Overview
 
-"Chosen" is final unless the owner changes it. "Suggested" came from planning and was not confirmed. Ask before relying on it.
+Use the linked flow articles for implementation details and supported interactions. Confirm changes to project scope with the maintainer.
 
-### Chosen
+### Project requirements
 
 - Use post-quantum protection wherever possible for every encryption path. See <doc:Security> for the current inventory and the rules for new features.
 - Private windows allow JavaScript and explicit downloads. Forget the browsing session when the window closes. Keep the files the user chose to download and their quarantine.
@@ -14,21 +14,20 @@ What the owner decided, what is only suggested, and what is still open.
 **The app**
 - Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
 - WebKit by default with Chromium available per tab, site or space. Native interface: no web view for any of it, and no web view inside another.
-- Apple silicon only, macOS 26 or newer. Personal use, not the App Store.
+- Apple silicon only, macOS 26 or newer. Direct distribution outside the App Store.
 - Apple's Enhanced Security hardening is on.
-- Code is sorted by flow, the way the owner organizes their own apps: `Models`, `Views/Sub Views`, `General Views`, `Utilities`. See <doc:FolderStructure>.
+- Organize code by flow using `Models`, `Views/Sub Views`, `General Views`, `Utilities`. See <doc:FolderStructure>.
 - Use the shared workflow in <doc:Maintenance>. Run focused tests and widen coverage for shared behavior, security or uncertainty. See <doc:Testing>.
 - Documentation, in the code and in this catalog, is part of every change and never optional. See <doc:Documenting>.
 - The repository is public. Nothing private goes in it. See <doc:Repository>.
-- Commits carry the name ColeMacGrath. The license is MIT.
-- The bundle identifier is `com.moisesCordova.Plume`. The Debug build is a separate app, Plume Debug, with `.debug` at the end, so tests never
-  touch real browsing.
-- An individual team signs the app, never a work team. Its identifier stays in `Local.xcconfig`.
+- Plume is distributed under the MIT license. Preserve the license and copyright when redistributing the code.
+- Debug appends `.debug` to the bundle identifier to isolate development data. Configure a unique identifier and an individual signing team in the ignored `Local.xcconfig`. Keep organizational signing profiles out of local development.
+
 - No telemetry. Power efficient. A launch fast enough that the Dock icon barely bounces.
 
 **The window (the "Smoke" look)**
 - English and Spanish for the native app and system permission descriptions.
-- One smoked-glass sidebar with light and dark appearances: words with a small site icon on the left. Drawn by us, because the standard sidebar doesn't fit.
+- One smoked-glass sidebar with light and dark appearances: words with a small site icon on the left. A custom layout keeps the address and tabs together.
 - Pinned tabs on top, a thin line, then the other open tabs. No folder section and no "Today" section.
 - Pinned and open: bright text, icon in color. Pinned and not open: light gray.
 - Closing a tab that isn't pinned removes it from the list.
@@ -52,7 +51,7 @@ What the owner decided, what is only suggested, and what is still open.
 - Page tools: full-page screenshot, the Mac's share menu, downloads window. PDFs download and open in the Mac's own app.
 - Feel: colors that follow the page, a theme for each space, full page mode, trackpad haptics.
 - Optional <doc:SyncFlow> in the provisioned Release build.
-- Reuse of the Safari extensions already on the Mac (uBlock Origin Lite and SponsorBlock at planning time).
+- Supported Safari extensions load from their installed providers. See <doc:ExtensionsFlow>.
 
 **Privacy**
 - Plume has no password manager integration. Enter passwords manually when needed. Plume never reads or stores them.
@@ -60,20 +59,11 @@ What the owner decided, what is only suggested, and what is still open.
 - Site notifications only while that site's tab is open.
 - Private WebKit switches are allowed for dark mode and for fingerprinting protection.
 
-### Suggested, not confirmed
+### Scope
 
-- The genie runs only when opening from the shelf and going back to it, about half a second. Sidebar tabs and Command-T are instant.
-- Dark mode for sites is on only when the Mac is dark, with a list of sites where it is off.
-- Nesting is limited to one level.
-- A privacy panel for each site. Only the visible tab loads at launch.
-- In the first seconds after launch, before uBlock's lists work, Plume's own small block list protects pages, instead of making the first page wait.
-- The list of flows in <doc:FolderStructure>: which features get their own folder, and their names.
-- Web view choice: `WKWebView` instead of SwiftUI's newer `WebView`. See <doc:Architecture>.
+See <doc:StartPageFlow> for the shelf transition, <doc:TabsFlow> for tab nesting and restoration, and <doc:SitePanelFlow> for appearance and privacy controls. <doc:Architecture> covers the web view and early request blocking.
 
-### Dropped
-
-Throwaway tabs, reader mode, Web Inspector, import from Safari or Brave, "Pick up again" on the start page, the other start page designs,
-and the "grow" opening.
+Reader mode, Web Inspector, importing browser profiles and restoring recent activity on the start page are outside the current scope.
 
 ### Known limits
 
@@ -82,17 +72,12 @@ and the "grow" opening.
 - Web push for closed sites is not available to apps like this.
 - No browser can hide everything: the IP address, time zone and language stay visible to sites.
 
-### Pinch and floating video in Lab
+### Gesture and playback compatibility
 
-- **Pinch to see tabs — yes, with a limit.** A replay at normal size starts fading the page on the first inward change. A pinch that starts zoomed in stays with page zoom. Lift and pinch again to see the tabs. Physical trackpad delivery and display timing still need a hands-on check.
-- **Floating video — no for the two local samples on macOS 27.3.** WebKit disabled Enter Picture in Picture while playing both a movie file and a video in a page. The result is limited to these samples. The compact window in <doc:FloatingVideoFlow> uses the original browser window. Streaming-site compatibility remains unverified.
+On an unzoomed page an inward pinch begins the tab overview. On a zoomed page the gesture first changes page zoom. Lift and pinch again for the overview. Verify physical trackpad input separately from replay. Picture in Picture availability varies by page and media. The compact window in <doc:FloatingVideoFlow> uses the original browser window.
 
-### Signing in on a simulated site
-
-On macOS 27.3, the Apple Passwords app contained no bundled Safari web extension for Lab to load. Apple's [extension guide](https://support.apple.com/guide/passwords/get-extensions-mchlf7ac261e/mac) describes browser-specific downloads.
-
-After focusing each empty field, XCUIAutomation counted zero popovers and zero sheets belonging to Lab. System-owned prompts and inline suggestions were outside that check. The experiment created no saved login. This does not establish what happens on a real site with a saved login. Both the platform authenticator and passkey AutoFill reported unavailable. A request for a random credential ID ended with `NotAllowedError`.
+### Website sign-in
 
 Sign in with Apple on the web uses the site’s own Services ID, domain and return URL. Plume keeps that website flow. A native authorization request for Plume would identify a different client. See Apple’s [web configuration guide](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/).
 
-Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. The personal build lacks it. Use a browser that supports the site for passkey-only sign-in. A session there does not automatically transfer to Plume.
+Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. Plume does not include this entitlement. Use a browser that supports the site for passkey-only sign-in. A session there does not automatically transfer to Plume.

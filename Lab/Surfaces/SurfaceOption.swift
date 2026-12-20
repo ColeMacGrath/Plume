@@ -89,7 +89,7 @@ enum StartPageSurfaceOption: String, CaseIterable, Identifiable, Equatable, Send
 enum SurfaceBackdrop: String, CaseIterable, Identifiable, Equatable, Sendable {
     /// The real macOS desktop and any windows behind Lab.
     case desktop
-    /// Rich teal and warm terracotta silk folds inspired by the approved designs.
+    /// Rich teal and warm terracotta silk folds.
     case busy
     /// Very bright sunlit paper and warm sky highlights.
     case bright
@@ -149,7 +149,7 @@ enum FullWindowContent: String, CaseIterable, Identifiable, Equatable, Sendable 
 }
 
 extension EnvironmentValues {
-    /// Whether start page samples use the stronger, readable tint instead of the approved one.
+    /// Whether start page samples use the stronger, readable tint.
     @Entry var usesReadableTint = false
 }
 
@@ -255,7 +255,7 @@ enum SurfacePalette {
     ///
     /// - Parameters:
     ///   - dark: Whether dark mode is active.
-    ///   - readable: Whether to use the stronger tint, tested over three sample wallpapers, instead of the approved one.
+    ///   - readable: Whether to use the stronger tint, tested over three sample wallpapers,.
     /// - Returns: The tint as a SwiftUI color.
     static func startPageTint(dark: Bool, readable: Bool) -> Color {
         Color(nsColor: startPageNSTint(dark: dark, readable: readable))

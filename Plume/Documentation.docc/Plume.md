@@ -1,10 +1,10 @@
 # ``Plume``
 
-A personal macOS browser: the system's WebKit engine inside a fully native app.
+A native macOS browser with WebKit and Chromium.
 
 ## Overview
 
-Plume is for one person. It uses the same WebKit that Safari uses, so engine security patches arrive with macOS updates.
+Plume uses WebKit by default. WebKit receives patches through macOS. Chromium is available per tab, site or space and updates through the pinned CEF runtime.
 Everything around the website is native SwiftUI and AppKit. It runs on Apple silicon Macs with macOS 26 or newer and is not for the App Store.
 
 For a new fix or feature, start with <doc:Maintenance>. Read the remaining articles in this order. <doc:Choices>, <doc:Architecture>, <doc:FolderStructure>, <doc:Code>, <doc:Documenting>, <doc:Testing>, <doc:Security>, <doc:xcode-security-settings>, <doc:Performance>, <doc:Look>, <doc:MacApp>, <doc:Repository>.
@@ -28,7 +28,7 @@ For a new fix or feature, start with <doc:Maintenance>. Read the remaining artic
 - <doc:FloatingVideoFlow>
 - <doc:PeekFlow>
 
-### What was decided
+### Design decisions
 - <doc:Choices>
 
 ### How it is built

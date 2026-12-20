@@ -4,11 +4,10 @@
 The runtime is the prebuilt CEF framework and the extensions Plume ships with the Chromium engine.
 Every download is pinned in PlumeEngine/Runtime.json by size and SHA-256 (and SHA-1 where the
 publisher lists one). Nothing is unpacked before every hash matches. The framework and its libraries
-are then signed with your team, because the engine's library validation loads only your team's code,
-and every installed file is made read-only. The engine's "Embed Chromium Runtime" build step copies
-the signed framework into the engine app inside PlumeEngine.xpc. Xcode's script sandbox lets it write only the paths in
-PlumeEngine/Runtime.xcfilelist, which install rewrites. The engine checks the extensions' tree digests
-before it loads them.
+are signed with the engine's team for library validation. Installed files are read-only.
+The Embed Chromium Runtime build phase copies the framework into the engine app inside PlumeEngine.xpc.
+The scheme's ensure command checks the layout against PlumeEngine/Runtime.xcfilelist. Only an explicit
+install can rewrite that list. The engine verifies each extension's tree digest before loading it.
 
     PlumeEngine/runtime.py install [--identity SHA1] [--release]
     PlumeEngine/runtime.py check

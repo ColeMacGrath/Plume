@@ -38,7 +38,7 @@ actor LocalLocationStore: LocationStore {
     }
 
     #if DEBUG
-        /// Creates a disposable fixture that never uses the owner's Keychain.
+        /// Creates a disposable fixture that never uses the user’s Keychain.
         ///
         /// - Parameters:
         ///   - space: A synthetic profile identity.

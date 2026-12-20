@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Gives the owner a selectable preview before explicitly copying a local executable path.
+/// Gives the user a selectable preview before explicitly copying a local executable path.
 struct AssistantInstructions: View {
     /// Returns to General without moving to another Settings pane.
     let dismiss: () -> Void

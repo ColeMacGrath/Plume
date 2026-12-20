@@ -1,12 +1,12 @@
 import Foundation
 
-/// A single owner-selected destination for links from other applications.
+/// A single user-selected destination for links from other applications.
 nonisolated struct LinkRule: Codable, Identifiable, Equatable, Sendable {
     /// A local profile or a signed web handler.
     enum Target: Codable, Hashable, Sendable {
         /// A stable ordinary profile.
         case space(UUID)
-        /// An application identity chosen on this Mac.
+        /// The application identity selected on the local device.
         case browser(LinkBrowser)
     }
 

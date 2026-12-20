@@ -39,7 +39,7 @@ extension LocalStorage {
         return state
     }
 
-    /// Saves the acknowledged baseline under this Mac's existing random storage key.
+    /// Saves the acknowledged baseline under the existing device-local storage key.
     func acknowledge(_ state: SyncCheckpoint, in environment: SyncEnvironment) throws {
         let key = environment.checkpointKey
         let data = try JSONEncoder().encode(state)

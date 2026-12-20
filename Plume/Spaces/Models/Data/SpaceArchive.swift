@@ -7,17 +7,17 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     let id: UUID
     /// A user-supplied name.
     var name: String
-    /// The position among the owner's spaces.
+    /// The position among the user’s spaces.
     var position: Int
     /// The selected tint, limited to the native palette.
     var tint: SpaceTint = .lagoon
     /// Exact HTTPS authorities where ordinary page scripts should stay blocked.
     var blockedScripts: Set<String> = []
 
-    /// Local HTTPS authorities where the owner enabled autoplay.
+    /// Local HTTPS authorities where the user enabled autoplay.
     var autoplaySites: Set<String> = []
 
-    /// Exact owner-approved HTTP destinations stored only on this Mac.
+    /// Exact user-approved HTTP destinations stored only on the local device.
     var httpSites: Set<String> = []
 
     /// Checks bounds and refuses ambiguous or partial site rules.
@@ -121,7 +121,7 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     /// Creates an authenticated local space record.
     ///
     /// - Parameters:
-    ///   - details: Metadata from the owner or a backup.
+    ///   - details: Metadata from the user or a backup.
     ///   - key: The required, verified local database key.
     /// - Throws: Validation or encoding errors.
     init(_ details: SpaceDetails, key: StorageCipher) throws {

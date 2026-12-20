@@ -8,7 +8,7 @@ import WebKit
 @Observable final class SiteColors {
     /// Whether the verified switches worked on the last configuration.
     private(set) var supported = true
-    /// Whether to adapt light pages when this Mac is using a dark appearance.
+    /// Whether to adapt light pages when the system uses dark appearance.
     private(set) var enabled = true
     private var exceptions: Set<String> = []
     private let defaults: UserDefaults?

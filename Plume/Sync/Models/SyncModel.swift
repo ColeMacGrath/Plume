@@ -5,7 +5,7 @@ import Observation
 @Observable final class SyncModel {
     /// Whether this installation has a provisioned database or an offline test double.
     var available: Bool { run != nil }
-    /// The owner's explicit consent on this Mac.
+    /// Explicit consent for sync on the local device.
     private(set) var enabled: Bool
     /// The time of the last acknowledged and locally applied merge.
     private(set) var last: Date?
@@ -39,7 +39,7 @@ import Observation
 
     /// Cancels pending work when consent is withdrawn.
     ///
-    /// - Parameter value: The new preference for this database on this Mac.
+    /// - Parameter value: The local sync preference for this database.
     func enable(_ value: Bool) {
         guard available, enabled != value else { return }
         enabled = value

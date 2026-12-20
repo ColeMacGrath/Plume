@@ -1,6 +1,6 @@
 # This repository is public. When in doubt, leave it out.
 
-# Planning and agent files: they stay on the owner's Mac
+# Local planning and assistant files
 /PLAN.md
 /START-HERE.md
 /Steps/
@@ -13,7 +13,7 @@
 /tools/
 /.plume/
 
-# Signing, secrets and anything that identifies the owner
+# Local signing, secrets and personal data
 Local.xcconfig
 *.local.*
 .env

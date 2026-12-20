@@ -40,7 +40,7 @@ nonisolated struct ProxyEndpoint: Identifiable, Codable, Hashable, Sendable {
 
     /// Stable identifier referenced by space defaults and proxy rules.
     let id: UUID
-    /// Short human-readable label chosen by the owner.
+    /// Short human-readable label chosen by the user.
     var name: String
     /// Protocol used to reach the proxy server.
     var scheme: ProxyScheme

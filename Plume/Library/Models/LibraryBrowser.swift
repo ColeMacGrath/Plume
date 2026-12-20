@@ -123,7 +123,7 @@ import Observation
     /// - Parameters:
     ///   - request: The displayed operation.
     ///   - value: The edited bookmark for a save.
-    ///   - group: A separate optional website removal selected by the owner.
+    ///   - group: A separate optional website removal selected by the user.
     /// - Throws: A storage or validation error, leaving the editor open.
     func apply(_ request: Action, value: LibraryEntry?, group: WebsiteRemoval?) async throws {
         switch request {

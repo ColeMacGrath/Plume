@@ -1,14 +1,14 @@
 # Plume
 
-A personal macOS browser with native controls, WebKit by default and Chromium for selected sites or spaces.
+A macOS browser with native controls. WebKit is the default engine. You can select Chromium for a tab, site or space.
 
 WebKit updates with macOS. Chromium needs separate updates to the pinned CEF runtime. Everything around the website is SwiftUI and AppKit.
 
-**This is a personal project.** It is built for one person, in the open. It comes without support or a guaranteed release schedule, and it isn't on the App Store.
+Plume is distributed directly under the MIT license. There is no guaranteed release schedule or support commitment.
 
 ## Work on Plume
 
-Start with [AGENTS.md](AGENTS.md) and the [maintenance commands](AgentTools/README.md). Run `AgentTools/plume status` from the project root. Inspect the scripts and run `AgentTools/plume install` once per trusted clone. The same commands work from a terminal or any coding assistant. If your assistant does not discover instructions, tell it to read `AGENTS.md` first.
+Start with [AGENTS.md](AGENTS.md) and the [maintenance commands](AgentTools/README.md). Run `AgentTools/plume status` from the project root. Inspect the scripts and run `AgentTools/plume install` once per trusted clone. The tools run from a terminal and keep local measurements, screenshots and test results in the checkout’s private Git directory. Use a Git clone for maintenance commands. A source ZIP lacks the Git index these tools use to verify changes.
 
 ## Get around
 
@@ -55,7 +55,7 @@ For spaces, bookmarks, incoming link rules and inactive proxies, open an ordinar
 
 ## Build it
 
-On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configure your personal Apple Development identity. Trust the shared scheme only in a reviewed checkout. Its build pre-action can download and sign Chromium.
+On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configure your own Apple Development identity. Trust the shared scheme only in a reviewed checkout. Its build pre-action can download and sign Chromium.
 
 1. Create a file called `Local.xcconfig` next to `Plume.xcconfig`. Git ignores it. Put your own team and bundle identifier in it:
 
@@ -66,7 +66,7 @@ On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configu
 
    Use your own individual signing team. Optional Release iCloud sync needs a provisioned CloudKit container. See [Sync](Plume/Documentation.docc/Flows/SyncFlow.md).
 
-2. Open `Plume.xcodeproj` and select the `Plume` scheme and **My Mac**. Reopen the project if Xcode was already open when the shared workspace settings changed. Debug follows the active Mac architecture. Release builds both Apple silicon variants, `arm64` and `arm64e`.
+2. Open `Plume.xcodeproj` and select the `Plume` scheme and **My Mac**. Debug follows the active Mac architecture. Release builds both Apple silicon variants, `arm64` and `arm64e`.
 
 3. Press **Run**. The first build needs internet. The Plume scheme installs missing pinned CEF and uBlock Origin Lite files in your Library, verifies their contents and signs the framework using your own team. A current runtime can be verified offline. If an existing copy fails verification, investigate it before deliberately reinstalling with `python3 -IB PlumeEngine/runtime.py install`.
 
@@ -76,14 +76,19 @@ On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configu
 
 Debug builds a separate app, Plume Debug, with its own data. The tests run only there.
 
+### Which scheme should I run?
+
+Use **Plume** for the browser. Xcode builds and embeds the Chromium service and its four process helpers automatically. They share one entry point and have separate bundle identifiers and signing entitlements. See [project targets](Plume/Documentation.docc/Essentials/FolderStructure.md#chromium-targets).
+
+Use **Lab** to compare shelf magnification and glass materials with synthetic content. It runs offline without Chromium and stays out of the browser bundle. Use **All Previews** or press Escape to return to the picker. See [testing previews](Plume/Documentation.docc/Essentials/Testing.md#offline-design-previews).
+
 ## Automatic updates
 
-Configured Developer ID releases check GitHub when Plume starts or becomes active. A verified update installs on a normal quit without reopening windows. Use Plume.app in Applications or your user Applications folder. Development builds, copies outside these folders and installations using custom proxy rules need manual updates. See [release setup and verification](AgentTools/Releases.md).
+Configured Developer ID releases check GitHub on launch, on activation and when you open **Plume → About Plume**. About shows download progress, verification status and retry options. A verified update installs on a normal quit without reopening windows. Use Plume.app in Applications or your user Applications folder. Development builds, copies outside these folders and installations using custom proxy rules need manual updates. See [release setup and verification](AgentTools/Releases.md).
 
 ## How it works
 
-The documentation is in `Plume/Documentation.docc`. Use the build command above with `docbuild` in place of `build`. It covers the decisions, the architecture,
-the security rules and what is measured.
+Select the Plume scheme in Xcode and choose **Product → Build Documentation**. The [Plume catalog](Plume/Documentation.docc/Plume.md) covers the browser, security boundaries and performance budgets. The [engine catalog](PlumeEngine/PlumeEngine.docc/PlumeEngine.md) describes the Chromium service.
 
 ## License
 

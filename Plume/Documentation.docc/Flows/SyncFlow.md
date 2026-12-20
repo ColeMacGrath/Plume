@@ -10,7 +10,7 @@ Open Settings → General and enable Sync with iCloud on each Mac. It starts off
 
 The signature selects the database. Each database has a separate switch, success date and encrypted comparison copy. On the first Mac, turn on sync in Settings → General or choose Sync now if it is already on. Wait for Last synced before doing the same on another Mac.
 
-An older copy without a database label still verifies the account. Plume ignores its revision and starts a fresh comparison using this Mac’s saved items. Existing items in the destination merge with local items. A first sync can create a missing private collection. Once this database has synced, Plume checks its own revision and pauses if that copy disappears. Keep your local data and check the original iCloud account if that happens.
+An older copy without a database label still verifies the account. Plume ignores its revision and starts a fresh comparison using the local saved items. Existing items in the destination merge with local items. A first sync can create a missing private collection. Once this database has synced, Plume checks its own revision and pauses if that copy disappears. Keep your local data and check the original iCloud account if that happens.
 
 ### What travels
 
@@ -22,7 +22,7 @@ The saved address and any name or thumbnail explicitly chosen in Edit Pin travel
 
 ### Offline changes
 
-Plume compares each copy with the last accepted collection on this Mac. It keeps independent edits, including a name change on one Mac and an image change on another. Removing a bookmark, pin or rule wins over a stale edit. The saved server value wins when both edit the same property. A stale server change tag prevents the entire write. Use Sync now after reconnecting or resolving a conflict. Only a network-unavailable error asks you to come back online. If a previously synced collection disappears, Plume pauses rather than replacing it. A remote space removal never silently deletes this Mac’s website data. Review the space on this Mac before removing it locally. Conflicting names, an open pin whose saved destination changed or a conflicting local browser rule can also pause sync.
+Plume compares each copy with the last locally accepted collection. It keeps independent edits, including a name change on one Mac and an image change on another. Removing a bookmark, pin or rule wins over a stale edit. The saved server value wins when both edit the same property. A stale server change tag prevents the entire write. Use Sync now after reconnecting or resolving a conflict. Only a network-unavailable error asks you to come back online. If a previously synced collection disappears, Plume pauses rather than replacing it. A remote space removal never silently deletes local website data. Review the local space before removing it locally. Conflicting names, an open pin whose saved destination changed or a conflicting local browser rule can also pause sync.
 
 ### Account and limits
 

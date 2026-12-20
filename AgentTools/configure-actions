@@ -1,5 +1,5 @@
 #!/bin/bash
-# Configure only workflow defaults on the owner's public repository. Never change CLI logins.
+# Configure workflow defaults only for the upstream Plume repository. Never change CLI logins.
 set -euo pipefail
 export GH_HOST=github.com GH_PROMPT_DISABLED=1
 repo=repos/ColeMacGrath/Plume

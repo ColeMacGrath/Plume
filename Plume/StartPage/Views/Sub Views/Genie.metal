@@ -4,7 +4,7 @@ using namespace metal;
 
 /// How far the sides have moved from the window's edges to the icon at one height, from 0 to 1.
 ///
-/// A bend of 0 is a straight funnel, 1 is the approved curve and 2 is the sharpest one.
+/// A bend of 0 is a straight funnel, 1 is the default curve and 2 is the sharpest one.
 static float narrowing(float y, float neck, float bend) {
     float u = saturate(y / neck);
     float curve = u * u * (3 - 2 * u);

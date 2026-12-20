@@ -11,7 +11,7 @@ protocol SyncService: AnyObject {
     func save(_ bytes: Data) async throws
 }
 
-/// Restricts sync to one owner's private CloudKit database.
+/// Restricts sync to one iCloud account’s private CloudKit database.
 final class CloudService: SyncService {
     private lazy var container = CKContainer(identifier: "iCloud.com.moisesCordova.Plume")
     private lazy var database = container.privateCloudDatabase

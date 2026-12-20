@@ -5,11 +5,16 @@ Where every file goes, and when code becomes shared.
 ## Overview
 
 Code is grouped by **flow**, not by kind. A flow is one feature: its state, its data, its services and its views live together in one folder.
-The owner chose this order, and it follows the way they organize their own apps. The shared checks validate flow boundaries and view placement. Keep maintenance scripts in the top-level `AgentTools` folder outside the app targets.
+The shared checks validate flow boundaries and view placement. Keep maintenance scripts in the top-level `AgentTools` folder outside the app targets.
 
 ```
 AgentTools/                     shared maintenance commands, hooks and offline tests
-Plume.xcodeproj
+Plume.xcodeproj                 shared targets, schemes and build settings
+Lab/                            offline design previews, built separately
+PlumeEngine/                    isolated browser process and engine catalog
+PlumeEngineHelper/              shared Chromium subprocess entry point
+PlumeEngineService/             XPC service that launches the engine
+CEF/                            pinned headers and wrapper sources
 Plume/                          the app
 ├── App/                        start-up, windows, menus, and what joins the flows together
 ├── Resources/                  icon, images, colors, text catalog
@@ -29,7 +34,6 @@ Plume/                          the app
 └── Documentation.docc/         this catalog: Essentials, and one article per flow in Flows
 PlumeTests/<Flow>/              unit tests, in the same order as the app
 PlumeUITests/                   UI tests, one <Flow>UITests.swift per flow
-Lab/                            the tuning app. Never shipped
 ```
 
 Use these names exactly, with the space in `Sub Views` and `General Views`. Quote the paths in shell commands.
@@ -55,7 +59,7 @@ Create a folder when its first file needs it. Never leave empty ones.
 | `Sync` | iCloud |
 | `Settings` | Settings and shortcuts |
 
-This list is a suggestion from planning. Adding, renaming or merging a flow changes this table first, and that needs the owner's yes.
+Get maintainer approval before adding, renaming or merging a flow. Update this table first.
 
 ### Where does this file go?
 
@@ -74,13 +78,26 @@ Only two things are shared from the first day: the design system in `General Vie
 
 ### Adding a flow
 
-1. Add it to the table above, with the owner's yes.
+1. Add it to the table above, after maintainer approval.
 2. Write the data and the `<Flow>Model`. Then each service: protocol, real version, fake version.
 3. Write `<Flow>View` and its sub views. Use the colors and sizes in `Theme`.
 4. Connect it in `App`.
 5. Test the model in `PlumeTests/<Flow>/`, against the fakes, and the view in `PlumeUITests/<Flow>UITests.swift`. See <doc:Testing>.
-6. Write `Documentation.docc/Flows/<Flow>Flow.md`: what it does for the owner, how it works, and why. Link it from `Plume.md`.
+6. Write `Documentation.docc/Flows/<Flow>Flow.md`: what users can do, how it works, and why. Link it from `Plume.md`.
 
 ### Chromium targets
 
-The Swift adapter lives in Utilities/Engine. PlumeEngineService launches PlumeEngine. PlumeEngineHelper contains the subprocess entry point. CEF contains the pinned headers, wrapper and license. The runtime framework remains outside source control.
+Use the `Plume` scheme for development. The app depends on `PlumeEngineService`, which launches `PlumeEngine` on demand through XPC. `CEFWrapper` compiles the pinned C++ wrapper. The headers, wrapper and license live in `CEF/`. The shared scheme downloads and verifies the pinned framework outside the checkout. See <doc:Security> for isolation and signing requirements.
+
+The helper targets share `PlumeEngineHelper/main.mm`. Each produces a separately signed bundle with the name and identifier expected by Chromium. Keep each role’s entitlements scoped to its own bundle.
+
+| Target | Role | JIT entitlement |
+| --- | --- | --- |
+| `PlumeEngineHelper` | General subprocesses, including utility services | No |
+| `PlumeEngineHelperAlerts` | Alerts | No |
+| `PlumeEngineHelperGPU` | Graphics | Yes |
+| `PlumeEngineHelperRenderer` | Page rendering | Yes |
+
+### Offline previews
+
+The `Lab` scheme builds its own sandboxed app. `LabApp.swift` and `LabView.swift` host the preview picker. Keep Swift files directly inside `Lab/Shelf/` or `Lab/Surfaces/` with one view per file. Lab has no outgoing or incoming network entitlement. Use synthetic data and retain its independence from Plume, Chromium and browser profiles.

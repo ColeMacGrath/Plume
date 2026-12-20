@@ -82,7 +82,7 @@ nonisolated struct PrivateWebKit: Sendable, Equatable {
 
     /// Outcome of applying a private WebKit switch.
     ///
-    /// Callers must inspect this value so a missing switch turns its feature off cleanly and warns the owner instead of
+    /// Callers must inspect this value so a missing switch turns its feature off cleanly and warns the user instead of
     /// silently leaving a protection disabled.
     nonisolated enum SwitchResult: Sendable, Equatable {
         /// The switch existed with the expected signature and the requested value was applied.
@@ -647,7 +647,7 @@ private nonisolated enum RuntimeMethod {
         let expectedArgumentCount = UInt32(2 + argumentTypes.count)
         guard unsafe method_getNumberOfArguments(method) == expectedArgumentCount else { return nil }
 
-        // Safe: `method_copyReturnType` allocates a NUL-terminated C string that we free immediately on scope exit.
+        // Safe: `method_copyReturnType` returns a NUL-terminated C string. The deferred cleanup frees it on scope exit.
         let returnPointer = unsafe method_copyReturnType(method)
         defer { unsafe free(returnPointer) }
         let returnType = unsafe String(cString: returnPointer)

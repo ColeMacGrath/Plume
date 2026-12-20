@@ -70,5 +70,5 @@ OTHER_DOCC_FLAGS = --warnings-as-errors
 // No target declares App Intents. Restore extraction before adding the first intent.
 LM_SKIP_METADATA_EXTRACTION = YES
 
-// Your own team, and your own bundle identifier if you build a copy. Git ignores this file.
+// Local signing team and bundle identifier overrides stay outside version control.
 #include? "Local.xcconfig"
