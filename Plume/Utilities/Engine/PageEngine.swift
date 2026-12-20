@@ -76,6 +76,31 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var upgrade: HTTPDestination?
     private weak var secureAttempt: WKNavigation?
     private let assistant: Bool
+    /// A single in-memory site grant on a temporary assistant page.
+    var assistantScriptSite: String?
+
+    private func assistantScripts(_ url: URL?) -> Bool {
+        guard assistant, let assistantScriptSite, let url else { return false }
+        return WebAddress.assistantDestination(url)?.authority == assistantScriptSite
+    }
+
+    /// Requires a visible host even when checking the status of a provisional document.
+    var visibleAssistantWindow: Bool {
+        // NSView.window is unretained. Hold it during this synchronous main-actor check.
+        guard assistant, let page, !page.isHiddenOrHasHiddenAncestor, let window = unsafe page.window,
+            window.occlusionState.contains(.visible)
+        else { return false }
+        return true
+    }
+
+    /// Whether this temporary document remains visible and authenticated outside key-window focus.
+    var visibleAssistantPage: Bool {
+        guard visibleAssistantWindow, let page, let url = page.url, case .web(let address, true) = status.location,
+            url == address.url,
+            page.serverTrust != nil, page.hasOnlySecureContent, !provisional, !page.isLoading, report != nil
+        else { return false }
+        return true
+    }
     private let isolatedVisit: HTTPDestination?
     private let chosenEngine: EngineKind?
     private var permittedRequest: HTTPDestination?
@@ -194,7 +219,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             observer.install(in: configuration.userContentController)
             edits = observer
         }
-        configuration.preferences.isElementFullscreenEnabled = status.makeFullScreenNotice != nil
+        configuration.preferences.isElementFullscreenEnabled = !assistant && status.makeFullScreenNotice != nil
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
@@ -456,9 +481,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     #endif
 
     /// Prepares a local review only for the same trusted, unedited document in the temporary window.
-    /// - Parameter kind: The content selected for review.
+    /// - Parameters:
+    ///   - kind: A fixed read or viewport command.
+    ///   - value: An optional literal argument for the command.
     /// - Returns: A limited excerpt, or nil after navigation, dismissal or a failed safety check.
-    func reviewedExcerpt(_ kind: DocumentExcerpt.Kind) async -> String? {
+    func reviewedExcerpt(_ kind: DocumentExcerpt.Kind, value: String = "") async -> String? {
         guard assistant, let page, let edits, let url = page.url, WebAddress.assistantDestination(url) != nil,
             case .web(let address, true) = status.location, address.url == url
         else { return nil }
@@ -470,7 +497,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 && status.finishAuthentication == nil
         }
         guard current(), await edits.isClean(page), current(),
-            let text = await DocumentExcerpt.read(kind, from: page), current(),
+            let text = await DocumentExcerpt.read(kind, value: value, from: page), current(),
             await edits.isClean(page), current()
         else { return nil }
         return text
@@ -689,6 +716,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         let target = index + direction.signum()
         guard direction == 0 || SiteZoom.levels.indices.contains(target) else { return }
         status.zoom = direction == 0 ? 100 : SiteZoom.levels[target]
+        if assistant {
+            // Magnify the existing document without a responsive layout change or a stored zoom rule.
+            page.magnification = CGFloat(status.zoom) / 100
+            return
+        }
         if direction == 0 { page.magnification = 1 }
         page.pageZoom = CGFloat(status.zoom) / 100
         if let site = zoomSite { storage?.zoom.set(status.zoom, for: site) }
@@ -801,7 +833,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         permitsLocalResponse = item.url.absoluteString == "about:blank"
         missingScriptRules = false
         guard let rules = status.scripts, let address = WebAddress(item.url) else {
-            pendingScripts = false
+            pendingScripts = assistantScripts(item.url)
             pendingAutoplay = nil
             pendingAutoplayPreferences = nil
             return true
@@ -849,7 +881,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             preferences.preferredHTTPSNavigationPolicy = .keepAsRequested
         }
         missingScriptRules = status.scripts?.ready == false
-        pendingScripts = ScriptPolicy.allows(action.request.url, using: status.scripts)
+        pendingScripts =
+            assistant
+            ? assistantScripts(action.request.url) : ScriptPolicy.allows(action.request.url, using: status.scripts)
         preferences.allowsContentJavaScript = pendingScripts
         pendingAutoplay = nil
         pendingAutoplayPreferences = nil
@@ -1202,7 +1236,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// - Returns: The action WebKit should take before committing the response.
     func responsePolicy(_ response: URLResponse, main: Bool, displayable: Bool) -> WKNavigationResponsePolicy {
         if assistant {
-            guard main, displayable, !pendingScripts, let url = response.url,
+            guard main, displayable, let url = response.url, assistantScripts(url) == pendingScripts,
                 WebAddress.assistantDestination(url) != nil
             else { return .cancel }
         }
@@ -1245,7 +1279,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if main,
             !pendingProtection.meets(protection(for: response.url))
                 || (pendingAutoplay != nil && pendingAutoplay != status.scripts?.autoplaySite(response.url))
-                || !ScriptPolicy.accepts(response.url, using: status.scripts, enabled: pendingScripts)
+                || (!assistant && !ScriptPolicy.accepts(response.url, using: status.scripts, enabled: pendingScripts))
         {
             // Response policy cannot replace preferences. Never replay a redirect as a new request.
             status.failed = true
@@ -1516,6 +1550,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         failingURL = nil
         pageColors?.select(webView.url.flatMap(WebAddress.init))
+        if assistant { webView.magnification = 1 }
         status.zoom = storage?.zoom.percent(for: zoomSite) ?? 100
         let scale = CGFloat(status.zoom) / 100
         if webView.pageZoom != scale { webView.pageZoom = scale }

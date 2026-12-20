@@ -30,31 +30,29 @@ class Rules(unittest.TestCase):
         self.assertEqual(launch.get("selectedDebuggerIdentifier"), "Xcode.DebuggerFoundation.Debugger.LLDB")
         self.assertEqual(launch.get("debugXPCServices"), "NO")
 
-    def test_unambiguous_debug_destination(self):
-        with mock.patch("project.run") as run:
-            build(Path("src"), Path("derived"), Path("build.log"), "test")
-        args = run.call_args.args[0]
-        self.assertEqual(args[args.index("-destination") + 1], "platform=macOS,arch=arm64e")
-        self.assertIn("PLUME_BUNDLE_SUFFIX=.maintenance.debug", args)
-
-    def test_package_build_requires_reviewed_pins(self):
+    def test_native_build_rejects_packages(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch("project.run") as run:
             src = Path(tmp)
-            config = src / "PackageBuild.xcconfig"
-            config.touch()
-            with self.assertRaisesRegex(ValueError, "revisions"):
-                build(src, src, src / "test.log", "test")
+            project = src / "Plume.xcodeproj"
+            project.mkdir()
+            config = project / "project.xcproj"
+            for key in ("packages", "package-product-members"):
+                config.write_text('{"' + key + '" : []}')
+                with self.assertRaisesRegex(ValueError, "Swift package"):
+                    build(src, src, src / "test.log", "test")
+            config.write_text("{}")
+            lock = project / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+            for path in (lock, src / "PackageBuild.xcconfig"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                with self.assertRaisesRegex(ValueError, "Swift package"):
+                    build(src, src, src / "test.log", "test")
+                path.unlink()
             run.assert_not_called()
-            lock = src / "Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-            lock.parent.mkdir(parents=True)
-            lock.touch()
-            with mock.patch("project.private_dir", return_value=src):
-                build(src, src, src / "test.log", "test")
+            build(src, src, src / "test.log", "test")
             args = run.call_args.args[0]
-            self.assertIn("-onlyUsePackageVersionsFromResolvedFile", args)
-            self.assertIn("-skipPackageUpdates", args)
-            self.assertEqual(Path(args[args.index("-packageCachePath") + 1]).parent, src / "packages")
-            self.assertEqual(run.call_args.kwargs["env"]["XCODE_XCCONFIG_FILE"], str(config))
+            self.assertEqual(args[args.index("-destination") + 1], "platform=macOS,arch=arm64e")
+            self.assertIn("PLUME_BUNDLE_SUFFIX=.maintenance.debug", args)
 
     def test_markdown_urls(self):
         resolve = cli["apple_url"]

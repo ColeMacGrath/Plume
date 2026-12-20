@@ -1,6 +1,259 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Only this temporary window is shared." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se comparte esta ventana temporal."
+          }
+        }
+      }
+    },
+    "Review each request or allow automatic browsing in a temporary window. Turning this off ends all MCP sessions." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa cada solicitud o permite la navegación automática en una ventana temporal. Al desactivar esta opción se cierran todas las sesiones MCP."
+          }
+        }
+      }
+    },
+    "Automatic browsing" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación automática"
+          }
+        }
+      }
+    },
+    "Until you stop, the client can navigate and share page content with its provider without asking. Site scripts and saved changes still need approval." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hasta que detengas la sesión, el cliente puede navegar y compartir contenido con su proveedor sin preguntar. Los scripts de sitios y los cambios guardados requieren aprobación."
+          }
+        }
+      }
+    },
+    "Allow session" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir sesión"
+          }
+        }
+      }
+    },
+    "Ask every time" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar siempre"
+          }
+        }
+      }
+    },
+    "Share page status?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir el estado de la página?"
+          }
+        }
+      }
+    },
+    "Share this page structure?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir la estructura de esta página?"
+          }
+        }
+      }
+    },
+    "Scroll this page?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Desplazarse por esta página?"
+          }
+        }
+      }
+    },
+    "Show this text on the page?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Mostrar este texto en la página?"
+          }
+        }
+      }
+    },
+    "Switch engines and reload?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar de motor y recargar?"
+          }
+        }
+      }
+    },
+    "Allow this site’s scripts and reload?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir los scripts del sitio y recargar?"
+          }
+        }
+      }
+    },
+    "Scripts can send network requests. This grant ends when you switch engines or close the session." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los scripts pueden enviar solicitudes de red. El permiso finaliza al cambiar de motor o cerrar la sesión."
+          }
+        }
+      }
+    },
+    "Review in Plume" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar en Plume"
+          }
+        }
+      }
+    },
+    "Switch to an ordinary Plume window to review this change." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia a una ventana normal de Plume para revisar el cambio."
+          }
+        }
+      }
+    },
+    "Switch this window to another space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar de espacio en esta ventana?"
+          }
+        }
+      }
+    },
+    "Create this space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Crear este espacio?"
+          }
+        }
+      }
+    },
+    "Rename this space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar el nombre de este espacio?"
+          }
+        }
+      }
+    },
+    "Add this bookmark to the named space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir este marcador al espacio indicado?"
+          }
+        }
+      }
+    },
+    "Route incoming links to this space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir los enlaces entrantes en este espacio?"
+          }
+        }
+      }
+    },
+    "Save this inactive proxy? This ends MCP sessions." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Guardar este proxy inactivo? Se cerrarán las sesiones MCP."
+          }
+        }
+      }
+    },
+    "MCP request · Ordinary Plume" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud MCP · Ventana normal de Plume"
+          }
+        }
+      }
+    },
+    "Confirm change" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmar cambio"
+          }
+        }
+      }
+    },
     "Allow MCP assistants" : {
       "comment" : "Local MCP assistant controls and setup.",
       "localizations" : {
@@ -78,17 +331,6 @@
         }
       }
     },
-    "Approve each action separately. Only this window is shared." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprueba cada acción por separado. Solo se comparte esta ventana."
-          }
-        }
-      }
-    },
     "Set Up…" : {
       "comment" : "Local MCP assistant controls and setup.",
       "localizations" : {
@@ -96,17 +338,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Configurar…"
-          }
-        }
-      }
-    },
-    "Each action needs your approval in a temporary window. Turning this off ends all MCP sessions." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Debes aprobar cada acción en una ventana temporal. Al desactivar el acceso se cierran todas las sesiones MCP."
           }
         }
       }

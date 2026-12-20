@@ -49,8 +49,10 @@ struct AssistantSettings: View {
                 if !connections.isEmpty { refresh() }
             }
         } footer: {
-            Text("Each action needs your approval in a temporary window. Turning this off ends all MCP sessions.")
-                .font(.callout).foregroundStyle(theme.ink)
+            Text(
+                "Review each request or allow automatic browsing in a temporary window. Turning this off ends all MCP sessions."
+            )
+            .font(.callout).foregroundStyle(theme.ink)
         }
     }
 

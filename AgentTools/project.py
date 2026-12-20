@@ -97,20 +97,20 @@ def run(args, log, cwd=None, *, env=None):
     require(result.returncode == 0, f"Failed. Inspect the private log {log}.")
 
 
+def require_native(src):
+    """Refuse Swift package dependencies before Xcode can resolve them."""
+    project = src / "Plume.xcodeproj"
+    lock = project / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+    require(not (src / "PackageBuild.xcconfig").exists() and not lock.exists()
+            and not re.search(r'"(?:packages|package-product-members)"\s*:',
+                              (project / "project.xcproj").read_text()),
+            "Unexpected Swift package configuration. Review dependencies before building.")
+
+
 def build(src, destination, log, *args):
     # Isolate automation from both the installed browser and interactive Debug sessions.
-    env = os.environ.copy()
-    packages = []
-    # SwiftPM generates separate projects. Apply the signing ABI to the whole build, including dependencies.
-    if (src / "PackageBuild.xcconfig").is_file():
-        lock = src / "Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-        require(lock.is_file(), "Missing reviewed Swift package revisions.")
-        env["XCODE_XCCONFIG_FILE"] = str(src / "PackageBuild.xcconfig")
-        # Keep the Git cache separate from other worktrees and stale revisions of this graph.
-        cache = private_dir() / "packages" / fingerprint(lock)
-        packages = ["-onlyUsePackageVersionsFromResolvedFile", "-skipPackageUpdates",
-                    "-scmProvider", "system", "-packageCachePath", str(cache)]
+    require_native(src)
     run(["xcodebuild", "-project", "Plume.xcodeproj", "-scheme", "Plume", "-configuration", "Debug",
          "-destination", "platform=macOS,arch=arm64e", "-derivedDataPath", str(destination),
          "PLUME_BUNDLE_SUFFIX=.maintenance.debug", "ONLY_ACTIVE_ARCH=YES",
-         "OTHER_DOCC_FLAGS=--warnings-as-errors", *packages, *args], log, src, env=env)
+         "OTHER_DOCC_FLAGS=--warnings-as-errors", *args], log, src)

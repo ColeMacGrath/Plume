@@ -8,9 +8,13 @@ if ! xcrun --sdk macosx metal --version; then
     xcodebuild -downloadComponent metalToolchain
     xcrun --sdk macosx metal --version
 fi
-lock=Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-[[ -s "$lock" && -f PackageBuild.xcconfig ]] || exit 1
-export XCODE_XCCONFIG_FILE="$PWD/PackageBuild.xcconfig"
+/usr/bin/python3 -IB - <<'PYTHON'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("AgentTools").resolve()))
+from project import require_native
+require_native(Path.cwd())
+PYTHON
 root="$RUNNER_TEMP/plume-build"
 mkdir -m 700 "$root"
 echo "Compiling update tools."
@@ -48,8 +52,7 @@ for config in "${configs[@]}"; do
     echo "Compiling app."
     xcodebuild -project Plume.xcodeproj -scheme Plume -configuration "$config" \
         -destination 'generic/platform=macOS' -derivedDataPath "$root/derived" \
-        -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -scmProvider system \
-        -packageCachePath "$root/packages" "${signing[@]}" build 2>&1 | tee "$root/$config.log"
-    git diff --exit-code -- "$lock"
+        "${signing[@]}" build 2>&1 | tee "$root/$config.log"
+    [[ ! -e "$root/derived/SourcePackages/checkouts" || -z "$(ls -A "$root/derived/SourcePackages/checkouts")" ]] || exit 1
     if grep -Ei '(^|[[:space:]])warning:' "$root/$config.log"; then exit 1; fi
 done

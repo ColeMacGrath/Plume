@@ -31,6 +31,47 @@ import XCUIAutomation
         #expect(app.buttons["endSession"].isEnabled)
     }
 
+    /// Automatic mode must leave a visible way to revoke access and restore manual consent.
+    @Test(arguments: Appearance.allCases)
+    func automaticBrowsing(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-assistant", "YES"]
+        if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)", "-uitest-still", "YES"] }
+        app.launch()
+        defer { app.terminate() }
+        let toggle = app.checkBoxes["automaticBrowsing"]
+        try #require(toggle.waitForExistence(timeout: 10))
+        let restore = try app.sizeDocumentForAudit(narrow: appearance == .dark)
+        defer { restore() }
+        // The contrast audit samples the screen. Leave the center clear for system dialogs.
+        let window = app.windows.firstMatch
+        let original = window.frame.minX
+        func move(to x: CGFloat) {
+            let distance = x - window.frame.minX
+            guard abs(distance) > 2 else { return }
+            let handle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0))
+                .withOffset(CGVector(dx: 0, dy: 8))
+            handle.click(forDuration: 0.2, thenDragTo: handle.withOffset(CGVector(dx: distance, dy: 0)))
+        }
+        if let screen = NSScreen.main?.visibleFrame, screen.width > window.frame.width * 1.5,
+            screen.contains(CGPoint(x: window.frame.midX, y: screen.midY))
+        {
+            move(to: screen.minX + 24)
+        }
+        defer { if window.exists { move(to: original) } }
+        toggle.click()
+        app.buttons["allowAssistant"].click()
+        let manual = app.buttons["manualAssistant"]
+        try #require(manual.waitForExistence(timeout: 5))
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        #expect(app.buttons["endSession"].isHittable)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Assistant auto \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        manual.click()
+        #expect(manual.waitForNonExistence(timeout: 3))
+        #expect(app.buttons["endSession"].isHittable)
+    }
+
     /// Submits an offline form using real Chromium in each appearance.
     @Test(arguments: Appearance.allCases)
     func chromiumFixture(appearance: Appearance) async throws {

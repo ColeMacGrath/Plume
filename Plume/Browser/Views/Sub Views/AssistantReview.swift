@@ -5,8 +5,10 @@ struct AssistantReview: View {
     /// A single nontransferable request.
     let review: BrowserAssistant.Review
     /// Completes this request once.
-    let answer: (Bool) -> Void
+    let answer: (Bool, Bool) -> Void
     @Environment(\.appearsActive) private var active
+    @Environment(\.plumeTheme) private var theme
+    @State private var automatic = false
     @State private var ready = false
 
     private var title: LocalizedStringResource {
@@ -23,6 +25,13 @@ struct AssistantReview: View {
         case .larger: "Zoom in?"
         case .smaller: "Zoom out?"
         case .reset: "Reset zoom?"
+        case .status: "Share page status?"
+        case .inspect: "Share this page structure?"
+        case .scroll: "Scroll this page?"
+        case .reveal: "Show this text on the page?"
+        case .engine: "Switch engines and reload?"
+        case .scripts: "Allow this site’s scripts and reload?"
+        case .select, .create, .edit, .bookmark, .route, .proxy: "Review in Plume"
         }
     }
 
@@ -36,22 +45,38 @@ struct AssistantReview: View {
                 if !review.action.detail.isEmpty {
                     Text(verbatim: review.action.detail).font(.body.monospaced())
                 }
+                if review.action.tool == .open {
+                    Divider()
+                    Toggle("Automatic browsing", isOn: $automatic)
+                        .accessibilityIdentifier("automaticBrowsing")
+                    Text(
+                        "Until you stop, the client can navigate and share page content with its provider without asking. Site scripts and saved changes still need approval."
+                    )
+                    .font(Theme.body.weight(.medium))
+                } else if review.action.tool == .scripts {
+                    Text(
+                        "Scripts can send network requests. This grant ends when you switch engines or close the session."
+                    )
+                }
                 if let output = review.output {
                     Text("The client may send this information to its provider.").fontWeight(.medium)
                     Divider()
                     Text(verbatim: output)
                 }
             }
+            .foregroundStyle(theme.ink)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
         }
         HStack {
-            Button("Decline") { answer(false) }
+            Button("Decline") { answer(false, false) }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("declineAssistant")
-            Button("Allow once") { answer(true) }
-                .disabled(!ready || !active)
-                .accessibilityIdentifier("allowAssistant")
+            Button(automatic ? LocalizedStringKey("Allow session") : LocalizedStringKey("Allow once")) {
+                answer(true, automatic)
+            }
+            .disabled(!ready || !active)
+            .accessibilityIdentifier("allowAssistant")
         }
         .controlSize(.large)
         .task {
@@ -68,7 +93,7 @@ struct AssistantReview: View {
                 review: .init(
                     id: UUID(), action: .init(tool: .read), site: "birds.example",
                     output: String(repeating: "Flight feathers ", count: 250))
-            ) { _ in }
+            ) { _, _ in }
         }.frame(width: Theme.question, height: Theme.commandHeight)
     }
 #endif

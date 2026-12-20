@@ -18,7 +18,7 @@ Plume is one app, built as independent flows on a small shared base. <doc:Folder
 
 ### Local assistant startup
 
-``PlumeLaunch`` selects ``AssistantApp`` before ordinary restoration. The App layer loads the global proxy controller and connects the official SDK’s standard streams to ``BrowserAssistant``. ``BrowserTool`` defines the tools and validates input. The Browser flow owns one temporary model and one decision. Only Engine walks the document. This path never joins the ordinary tab registry, spaces, history, extensions or sync. See <doc:BrowserFlow>.
+``PlumeLaunch`` selects ``AssistantApp`` before ordinary restoration. The App layer loads the global proxy controller and connects the native ``AssistantProtocol`` standard streams to ``BrowserAssistant``. ``BrowserTool`` defines the tools and validates input. The Browser flow owns one temporary model and one decision. Only Engine walks the document. The assistant has no ordinary tabs, history, extensions or sync. An encrypted proposal can request a separately confirmed change through an ordinary window’s existing services. See <doc:BrowserFlow>.
 
 ### The shape of a flow
 

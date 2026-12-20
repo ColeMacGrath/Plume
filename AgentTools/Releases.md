@@ -12,7 +12,7 @@ Only the publishing job can write releases or pull requests. After testing, nota
 
 The release tag and signed manifest identify the tested commit on the PR branch. The workflow attestation identifies the original triggering commit. A normal main release uses the same revision for both. If publication fails after the PR merges, use a manual run on the new main. Never force-push or reuse an older build.
 
-On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files and compiles the installer. Publication runs build and test signed Debug and build the signed Release. Other runs use ad hoc compilation for both configurations and cannot publish. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs apply PackageBuild.xcconfig and use the reviewed Swift package revisions in Package.resolved. Builds fail if the lockfile changes.
+On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files and compiles the installer. Publication runs build and test signed Debug and build the signed Release. Other runs use ad hoc compilation for both configurations and cannot publish. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs reject Swift package dependencies before compilation and check for unexpected package checkouts. Keep the Plume and CEF license notices and the pinned engine verification.
 
 ## Version numbers
 

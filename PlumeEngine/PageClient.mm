@@ -995,6 +995,10 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
                                 bool user_gesture,
                                 bool is_redirect) {
   const CefString url = request->GetURL();
+  if (assistant_url && (!frame->IsMain() || is_redirect || request->GetMethod() != "GET" ||
+                        request->GetPostData() || (url != "about:blank" && url.ToString() != *assistant_url))) {
+    return true;
+  }
   if (frame->IsMain()) {
     InvalidatePreview();
     CancelQuestions();
@@ -1203,6 +1207,10 @@ CefResourceRequestHandler::ReturnValue PageClient::OnBeforeResourceLoad(CefRefPt
                                                                         CefRefPtr<CefRequest> request,
                                                                         CefRefPtr<CefCallback> callback) {
   const CefString url = request->GetURL();
+  if (assistant_url && (request->GetResourceType() == RT_SUB_FRAME ||
+                        (request->GetResourceType() == RT_MAIN_FRAME &&
+                         (request->GetMethod() != "GET" || request->GetPostData() ||
+                          url.ToString() != *assistant_url)))) return RV_CANCEL;
   if (proxy_guard_ && ShouldCancelForProxy(url, *proxy_guard_)) {
     if (request->GetResourceType() == RT_MAIN_FRAME || (frame && frame->IsMain())) {
       std::string blocked_url = Bounded(url, message::kMaxAddressBytes);
@@ -1361,6 +1369,7 @@ void PageClient::FlushDownloadHandoffs() {
 }
 
 bool PageClient::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url, const CefString& method) {
+  if (assistant_url) return false;
   download_approval_.reset();
   auto focused = browser->GetFocusedFrame();
   auto main = browser->GetMainFrame();
@@ -1391,6 +1400,7 @@ bool PageClient::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url
 
 bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
                                   const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) {
+  if (assistant_url) return false;
   if (!item->IsValid()) return true;
   std::string approved;
   std::string document;

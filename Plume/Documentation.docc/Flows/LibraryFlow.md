@@ -4,6 +4,8 @@ Plume keeps ordinary visits and bookmarks separate by space.
 
 ## Overview
 
+A confirmed <doc:BrowserFlow> request can add a bookmark only in the named active ordinary space. No library search is shared.
+
 Optional <doc:SyncFlow> shares bookmarks without pictures. History and archives stay local.
 
 Ordinary Release windows remember completed top-level HTTPS loads. History keeps the host, path, visit time and title. It drops queries and fragments, so a link in history may reopen a different view. Paths and titles can still contain sensitive information. No page picture is taken for an automatic visit. A missing or unsafe title falls back to the host and port.

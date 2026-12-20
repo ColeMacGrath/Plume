@@ -4,6 +4,8 @@ Each space keeps its website data separate.
 
 ## Overview
 
+A confirmed <doc:BrowserFlow> request can create, rename or select an ordinary space by exact name. The temporary assistant keeps its own website data.
+
 Optional <doc:SyncFlow> shares display metadata. Local website identities and permission grants stay on each Mac.
 
 Use Settings → Spaces to edit the directory. Switch spaces from the sidebar. Both use the same directory and deletion checks.

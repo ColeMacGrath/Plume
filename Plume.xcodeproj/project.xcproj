@@ -11,16 +11,6 @@
       "es",
     ],
   },
-  // plume-allow: Owner approved the official Swift MCP SDK and its required dependencies.
-  "packages": [
-    {
-      "kind": "remote",
-      "repository": "https://github.com/modelcontextprotocol/swift-sdk.git",
-      "version": {
-        "version": "1.0.0",
-      },
-    },
-  ],
   "files": [
     { "path": "Plume.xcconfig" },
     { "kind": "folder", "path": "Plume", "target-membership": [ "Plume" ] },
@@ -114,13 +104,6 @@
           "name": "Embed XPC Services",
           "bundle-base-path": "build-products-directory",
           "relative-path": "$(CONTENTS_FOLDER_PATH)/XPCServices",
-        },
-      ],
-      "package-product-members": [
-        {
-          "package": "swift-sdk",
-          "product-name": "MCP",
-          "build-phase": { "build-phase": "frameworks" },
         },
       ],
       "build-settings": {
