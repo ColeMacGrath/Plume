@@ -280,13 +280,20 @@ import WebKit
         var loaded: Bool?
         let view = try #require(engine.open { loaded = $0 } as? WKWebView)
         view.frame = CGRect(x: 0, y: 0, width: 800, height: 500)
-        let deadline = ContinuousClock.now + .seconds(8)
-        while loaded == nil && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(loaded == true)
+        // WebKit can deliver the title after navigation finishes. Both signals belong to the same load.
+        func waitForPage(title: String) async throws {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while loaded != false && (loaded == nil || view.title != title) && .now < deadline {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            try #require(loaded == true)
+            try #require(view.title == title)
+        }
+
+        let title = grant == "site" || grant == "session" ? "Ready" : "Placeholder"
+        try await waitForPage(title: title)
         #expect(!view.configuration.websiteDataStore.isPersistent)
         #expect(!view.configuration.preferences.isElementFullscreenEnabled)
-        let title = grant == "site" || grant == "session" ? "Ready" : "Placeholder"
-        #expect(view.title == title)
         let identity = engine.status.searchIdentity
         engine.status.changeZoom?(1)
         #expect(view.pageZoom == 1)
@@ -302,14 +309,8 @@ import WebKit
         loaded = nil
         view.loadSimulatedRequest(
             URLRequest(url: next.url), responseHTML: "<title>Blocked</title><script>document.title='Allowed'</script>")
-        let expected = grant == "session" ? "Allowed" : "Blocked"
-        let end = ContinuousClock.now + .seconds(8)
-        while (loaded == nil || view.title != expected) && .now < end {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        try #require(loaded == true)
+        try await waitForPage(title: grant == "session" ? "Allowed" : "Blocked")
         try #require(view.url == next.url)
-        #expect(view.title == expected)
         #expect(engine.status.runningScripts == (grant == "session"))
     }
 
