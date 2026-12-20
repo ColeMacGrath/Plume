@@ -671,25 +671,20 @@ struct MainWindow: View {
                 Spacer()
             } else {
                 if let call = tabs.call, let site = call.secureSite {
-                    HStack(spacing: Theme.space) {
-                        VStack(alignment: .leading, spacing: Theme.compact) {
-                            Label(
-                                call.screenAccess
-                                    ? LocalizedStringKey("Screen") : LocalizedStringKey("Call"),
-                                systemImage: call.screenAccess ? "rectangle.on.rectangle" : "phone.fill"
-                            )
-                            .font(Theme.body.weight(.semibold))
-                            Text(verbatim: site).font(.callout).lineLimit(1).truncationMode(.head).help(
-                                Text(verbatim: site))
-                        }
+                    HStack(spacing: Theme.gap) {
+                        if call.microphoneAccess { Label("Microphone", systemImage: "mic.fill") }
+                        if call.cameraAccess { Label("Camera", systemImage: "video.fill") }
+                        if call.screenAccess { Label("Screen", systemImage: "rectangle.on.rectangle") }
+                        Text(verbatim: site)
+                            .lineLimit(1)
+                            .truncationMode(.head)
+                            .help(Text(verbatim: site))
+                            .accessibilityIdentifier("captureSite")
                         Spacer(minLength: 0)
-                        Button("End call", role: .destructive) { call.endCall() }
-                            .buttonStyle(.glass)
-                            .fixedSize()
-                            .help("Stop all capture and close the calling document")
                     }
-                    .padding(Theme.space)
-                    .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
+                    .labelStyle(.iconOnly)
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(theme.ink)
                     .padding(.horizontal, Theme.inset)
                     .padding(.top, Theme.gap)
                 }

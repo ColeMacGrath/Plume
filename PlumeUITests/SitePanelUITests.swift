@@ -3,7 +3,7 @@ import XCUIAutomation
 
 /// Exercises the native permission question using a simulated embedded caller.
 @MainActor struct SitePanelUITests {
-    /// Exercises desktop consent and the window's stop control without accessing any hardware.
+    /// Exercises desktop consent and the sidebar access indicator without accessing any hardware.
     @Test(arguments: Appearance.allCases)
     func screenConsent(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
@@ -19,26 +19,27 @@ import XCUIAutomation
         #expect(appearance.matches(shot))
         Attachment.record(shot.image, named: "Screen consent, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        let stop = app.buttons["End call"]
+        let access = app.staticTexts["captureSite"]
         if appearance == .dark {
             app.typeKey(.escape, modifierFlags: [])
             #expect(share.waitForNonExistence(timeout: 3))
-            #expect(!stop.exists)
+            #expect(!access.exists)
         } else {
             share.click()
-            try #require(stop.waitForExistence(timeout: 4))
+            try #require(access.waitForExistence(timeout: 4))
             #expect(share.waitForNonExistence(timeout: 3))
             Attachment.record(app.windows.firstMatch.screenshot().image, named: "Screen access")
             try app.performAccessibilityAudit { app.isSystemContainer($0) }
             let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
             center.hover()
             app.typeKey("s", modifierFlags: .command)
-            try #require(stop.waitForNonExistence(timeout: 4))
+            try #require(access.waitForNonExistence(timeout: 4))
             #expect(!app.buttons["Reset site permissions"].exists)
             app.typeKey("s", modifierFlags: .command)
-            try #require(stop.waitForExistence(timeout: 4))
-            stop.click()
-            #expect(stop.waitForNonExistence(timeout: 4))
+            try #require(access.waitForExistence(timeout: 4))
+            #expect(!app.buttons["End call"].exists)
+            app.typeKey("w", modifierFlags: .command)
+            #expect(access.waitForNonExistence(timeout: 4))
         }
     }
 
@@ -56,12 +57,13 @@ import XCUIAutomation
         #expect(!app.buttons["Share once"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit call consent, \(appearance)")
         allow.click()
-        let end = app.buttons["End call"]
-        try #require(end.waitForExistence(timeout: 5))
+        let access = app.staticTexts["captureSite"]
+        try #require(access.waitForExistence(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit sidebar, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        end.click()
-        #expect(end.waitForNonExistence(timeout: 4))
+        #expect(!app.buttons["End call"].exists)
+        app.typeKey("w", modifierFlags: .command)
+        #expect(access.waitForNonExistence(timeout: 4))
     }
 
     // A popover closes if the test clicks a control outside its visible viewport.

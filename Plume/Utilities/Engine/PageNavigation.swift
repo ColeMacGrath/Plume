@@ -303,26 +303,32 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     private var granted = Set<DeviceRequest.Resource>()
 
-    /// Claims the containing window’s call controls before starting capture.
+    /// Reserves the window’s single background capture session.
     @ObservationIgnored var reserveCall: (() -> Bool)?
 
     /// Releases the calling WebKit document, including any system-managed presentation.
     @ObservationIgnored var endCallDocument: (() -> Void)?
     @ObservationIgnored private var sawWebKitCapture = false
 
-    /// Whether an approved main document holds this window's call controls.
+    /// Whether the main document can keep approved capture across tab switches.
     private(set) var hasCall = false
 
-    /// Ends the calling document on an explicit sidebar action, including from another tab.
+    /// Ends the capturing document when leaving its space, even from another tab.
     func endCall() {
         guard hasCall else { return }
         if let endCallDocument { endCallDocument() } else { revoke() }
     }
 
+    /// Whether the document has camera access, including while waiting for macOS.
+    var cameraAccess: Bool { granted.contains(.camera) }
+
+    /// Whether the document has microphone access, including while waiting for macOS.
+    var microphoneAccess: Bool { granted.contains(.microphone) }
+
     /// Whether desktop video was approved during this call.
     var screenAccess: Bool { granted.contains(.screen) }
 
-    /// Reserves the sidebar controls before replying to the engine.
+    /// Reserves capture for the current document before replying to the engine.
     ///
     /// - Parameter request: A foreground permission just approved for this document.
     /// - Returns: False for a stale page or a different call in this window.

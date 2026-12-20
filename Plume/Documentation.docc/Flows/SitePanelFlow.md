@@ -93,7 +93,7 @@ Ordinary Release saves up to 1,024 site exceptions as scoped SHA-256 digests, li
 
 ### Calls in WebKit
 
-An approved camera or microphone request from the main page reserves the sidebar call controls. The tab stays awake while waiting for macOS, while capture is muted and until the final device track stops. End call closes the whole document, so save edits first. Resetting a device permission stops camera and microphone access.
+An approved camera or microphone request from the main page reserves capture for that tab. The tab stays awake while waiting for macOS, while capture is muted and until the final device track stops. Close that tab to end access. Resetting a device permission stops camera and microphone access.
 
 WebKit presents its own display chooser separately. Plume does not intercept that choice. A screen-only presentation may have no sidebar call control. Stop it in the meeting or in macOS. A missing camera or microphone indicator does not mean screen sharing has ended.
 
@@ -101,6 +101,8 @@ WebKit presents its own display chooser separately. Plume does not intercept tha
 
 In an ordinary window, the main HTTPS document can ask for a camera, microphone or screen. macOS may also ask for permission or deny access. Each screen request requires a fresh **Share once** decision. Check the site and hide private windows and notifications first. Embedded Chromium uses the full desktop source. There is no tab or window picker and system audio is excluded. Microphone access is a separate choice.
 
-A call can continue across tabs. The sidebar shows the site and **End call** in any tab in the same window. Command-S shows or hides the sidebar. The control stays out of the document when the sidebar closes. Use the meeting’s own Stop presenting action to keep talking. End call releases the whole Chromium document, including unsaved edits. The screen access label may remain until the last media stream ends because Chromium reports camera and screen video together.
+Switching tabs keeps capture available. The sidebar shows which devices the site has permission to use, including while awaiting macOS approval. These symbols cannot tell whether the site is running a meeting, dictation or a device test. Command-S hides the sidebar and its indicators. Stop presenting in the meeting to keep talking, or close the originating tab to end all access. Chromium combines camera and screen video, so a symbol can remain until the last media track ends.
+
+Following a link that replaces the document ends its streams and opens the destination normally, even on the same site. The new page needs its own permission request. Changing a fragment or history state inside the same secure document can keep the session active.
 
 The native upload picker accepts regular files only on an unambiguous, single-frame ordinary page.

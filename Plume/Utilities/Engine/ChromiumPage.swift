@@ -451,7 +451,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard report != nil else { return }
         switch operation {
         case "upload", "media": question(operation, message)
-        case "callDocumentEnded": status.revoke()
+        case "callDocumentEnded":
+            // CEF has already committed a replacement. Revoking would close the new page.
+            status.chromiumCapture(video: false, audio: false)
         case "capture":
             guard let video = message.flag("video"), let audio = message.flag("audio") else { return }
             status.chromiumCapture(video: video, audio: audio)
@@ -499,6 +501,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if let busy = message.flag("loading"), busy || committed != nil {
             loading = busy
             if busy {
+                // Match CEF's cancellation of pending questions, including same-URL reloads.
+                status.devices?.cancel(status)
                 status.awaitingSiteCommit = true
                 startFailure?.cancel()
                 startFailure = nil

@@ -1,35 +1,35 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "Plume remembers your choice until you quit. Calls continue across tabs. Use the sidebar to end a call." : {
+    "Plume remembers your choice until you quit. Access continues across tabs. Close this tab to stop access." : {
       "comment" : "Main document camera and microphone consent.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plume recuerda tu elección hasta que salgas. Las llamadas continúan al cambiar de pestaña. Usa la barra lateral para finalizar la llamada."
+            "value" : "Plume recuerda tu elección hasta que salgas. El acceso continúa al cambiar de pestaña. Cierra esta pestaña para detenerlo."
           }
         }
       }
     },
-    "Call ended" : {
-      "comment" : "Chromium call and screen sharing controls.",
+    "Capture stopped" : {
+      "comment" : "Device capture recovery.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Llamada finalizada"
+            "value" : "Captura detenida"
           }
         }
       }
     },
-    "Call ended." : {
-      "comment" : "Chromium call and screen sharing controls.",
+    "Capture stopped." : {
+      "comment" : "Device capture recovery.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La llamada finalizó."
+            "value" : "Captura detenida."
           }
         }
       }
@@ -45,28 +45,6 @@
         }
       }
     },
-    "End call" : {
-      "comment" : "Chromium call and screen sharing controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finalizar"
-          }
-        }
-      }
-    },
-    "Call" : {
-      "comment" : "Chromium call and screen sharing controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Llamada"
-          }
-        }
-      }
-    },
     "Screen access" : {
       "comment" : "Chromium call and screen sharing controls.",
       "localizations" : {
@@ -74,17 +52,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Acceso a la pantalla"
-          }
-        }
-      }
-    },
-    "Stop all capture and close the calling document" : {
-      "comment" : "Chromium call and screen sharing controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detener toda captura y cerrar la página de la llamada"
           }
         }
       }
@@ -100,13 +67,13 @@
         }
       }
     },
-    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. End the call in the sidebar to stop all access." : {
-      "comment" : "Chromium call and screen sharing controls.",
+    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. Close this tab to stop sharing." : {
+      "comment" : "One-time screen sharing consent.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se pueden compartir todas las ventanas y notificaciones visibles, incluso al cambiar de pestaña. No se comparte el audio del sistema. Finaliza la llamada en la barra lateral para detener todo acceso."
+            "value" : "Se pueden compartir todas las ventanas y notificaciones visibles, incluso al cambiar de pestaña. No se comparte el audio del sistema. Cierra esta pestaña para dejar de compartir."
           }
         }
       }

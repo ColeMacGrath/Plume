@@ -23,7 +23,9 @@ What changed for the person using Plume, newest first.
 
 - Command-T closes an already open command bar, and a distinct saved pin or bookmark match is highlighted as you type.
 
-- Chromium asks each time before sharing the entire screen. Camera and microphone calls in both engines can continue while you change tabs. Open the sidebar to end the call from any tab in that window.
+- Chromium now opens links normally after microphone use. The sidebar shows device access without labeling it a call. Close the original tab to stop access.
+
+- Chromium asks each time before sharing the entire screen. Camera and microphone calls in both engines can continue while you change tabs.
 
 - Website questions show their text directly on one glass card.
 

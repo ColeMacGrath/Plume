@@ -34,7 +34,7 @@ struct DeviceQuestion: View {
                 LocationChoices(model: model, page: page, prompt: prompt)
             } else if request.resource == .screen {
                 Text(
-                    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. End the call in the sidebar to stop all access."
+                    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. Close this tab to stop sharing."
                 )
                 .font(Theme.body.weight(.medium))
                 HStack(spacing: Theme.space) {
@@ -47,7 +47,7 @@ struct DeviceQuestion: View {
             } else {
                 if !request.embedded {
                     Text(
-                        "Plume remembers your choice until you quit. Calls continue across tabs. Use the sidebar to end a call."
+                        "Plume remembers your choice until you quit. Access continues across tabs. Close this tab to stop access."
                     )
                     .font(Theme.body.weight(.medium))
                 } else {

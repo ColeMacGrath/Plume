@@ -16,7 +16,7 @@ Press Command-T for the <doc:CommandBarFlow> and Return with no text for the nat
 
 ### The sidebar
 
-An approved main-page call can keep its tab awake in either engine. The window holds a weak reference to that page so it can show the verified site and End call above the list, including on a start tab. The control disappears with the sidebar. Switching spaces stops the call. See <doc:SitePanelFlow>.
+An approved main-page capture keeps its tab awake in either engine. The sidebar shows device symbols and the verified site above the list, including on a start tab. Hiding the sidebar hides this indicator. Close the capturing tab to stop access. Switching spaces also stops capture. See <doc:SitePanelFlow>.
 
 The footer keeps New tab on the left and only shows Downloads while there are entries. Command-T still opens the command bar. Drag to split or use Tabs → Split view.
 

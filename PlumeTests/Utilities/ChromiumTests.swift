@@ -211,6 +211,89 @@ import XPC
         withExtendedLifetime(policy) {}
     }
 
+    /// Retiring the old call must leave the new document usable.
+    @Test(arguments: ["https://calls.example/check", "https://calls.example/room", "https://next.example/"])
+    func navigateAfterMicrophone(_ destination: String) async throws {
+        let address = try #require(AddressInput.destination("https://calls.example/room"))
+        let next = try #require(AddressInput.destination(destination))
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: nil)
+        let model = BrowserModel(engine: engine)
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in model }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        try #require(tabs.visitFromStart(address))
+        let id = try #require(tabs.selected?.id)
+        // Deliver the engine's ordered events without mounting the view or accessing a device.
+        let view = try #require(model.open() as? ChromiumView)
+        let page = engine.status
+        let permissions = SitePanelModel()
+        permissions.attach(page)
+        func send(_ operation: String, _ fill: (inout XPCDictionary) -> Void = { _ in }) {
+            var event = XPCDictionary()
+            fill(&event)
+            engine.receive(operation, ChromiumEvent(ChromiumSnapshot(event)))
+        }
+        send(ChromiumMessage.state) {
+            $0["url"] = address.url.absoluteString
+            $0["secure"] = true
+        }
+        view.onFirstFrame?()
+        let request = try #require(
+            DeviceRequest(
+                location: page.location, origin: address.authority, frame: address.authority,
+                embedded: false, resource: .microphone))
+        try #require(page.beginCall(request))
+        send("capture") {
+            $0["audio"] = true
+            $0["video"] = false
+        }
+        tabs.add()
+        permissions.detach(page)
+        #expect(tabs.call === page && page.microphone && !page.canAnswerDevice)
+        #expect(page.microphoneAccess && !page.cameraAccess && !page.screenAccess)
+        #expect(await engine.prepareForSleep(allowPicture: false) == nil)
+        tabs.select(id)
+        permissions.attach(page)
+        #expect(tabs.current?.navigation === page && page.microphone && page.failure == nil)
+
+        send(ChromiumMessage.state) {
+            $0["url"] = address.url.absoluteString + "#speakers"
+            $0["secureCall"] = true
+        }
+        #expect(page.microphone && tabs.call === page)
+        send(ChromiumMessage.state) {
+            $0["url"] = address.url.absoluteString
+            $0["secureCall"] = true
+        }
+        // An unanswered question must not survive a reload at the same address.
+        page.canAnswer = { true }
+        send("media") {
+            $0["url"] = address.url.absoluteString
+            $0["devices"] = Int64(8)
+            $0["id"] = Int64(3)
+        }
+        let prompt = try #require(permissions.question)
+        send(ChromiumMessage.state) { $0["loading"] = true }
+        #expect(permissions.question == nil)
+        #expect(tabs.call === page)
+        send("callDocumentEnded")
+        send(ChromiumMessage.state) {
+            $0["url"] = next.url.absoluteString
+            $0["secure"] = true
+        }
+        send(ChromiumMessage.state) { $0["loading"] = false }
+        permissions.answer(prompt, on: page, allow: true)
+        #expect(tabs.call == nil && !page.showsDeviceAccess)
+        try #require(model.phase == .ready && page.failure == nil)
+        #expect(page.location == .web(next, secure: true) && !page.isLoading)
+        // An unexpected track cannot reuse the previous document's approval.
+        send("capture") {
+            $0["audio"] = true
+            $0["video"] = false
+        }
+        #expect(page.failure == .callEnded && model.phase == .failed)
+    }
+
     @Test(arguments: [true, false])
     func backgroundCallRevocation(quit: Bool) async throws {
         let address = try #require(AddressInput.destination("calls.example"))
@@ -235,11 +318,35 @@ import XPC
         }
         page.chromiumCapture(video: true, audio: true)
         #expect(page.screenAccess && page.microphone && page.pictureIdentity == nil)
+        #expect(page.microphoneAccess && page.cameraAccess)
         tabs.add()
         permissions.detach(page)
         #expect(!stopped && tabs.call === page)
         if quit { permissions.showingQuitWarning = true } else { permissions.reset(address.authority) }
         #expect(stopped && tabs.call == nil)
+    }
+
+    /// Closing the originating tab releases even a still-pending system grant.
+    @Test func closeHiddenCaptureTab() async throws {
+        let address = try #require(AddressInput.destination("calls.example"))
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: nil)
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in BrowserModel(engine: engine) }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        try #require(tabs.visitFromStart(address))
+        let source = try #require(tabs.selected?.id)
+        let page = engine.status
+        _ = engine.open { _ in }
+        page.location = .web(address, secure: true)
+        let request = try #require(
+            DeviceRequest(
+                location: page.location, origin: address.authority, frame: address.authority,
+                embedded: false, resource: .camera))
+        try #require(page.beginCall(request))
+        tabs.add()
+        #expect(tabs.call === page && page.cameraAccess && !page.microphoneAccess)
+        tabs.close(source)
+        #expect(tabs.call == nil && !page.showsDeviceAccess && !page.cameraAccess)
     }
 
     @Test func privateTabsCannotReserveCapture() async throws {
