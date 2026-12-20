@@ -252,7 +252,7 @@ import Observation
         didSet {
             guard showingQuitWarning, !oldValue else { return }
             for page in pages.allObjects {
-                if page.devices === self {
+                if page.devices === self || page.hasCall {
                     cancel(page)
                     page.dismissPanels()
                     page.revoke()
@@ -295,6 +295,7 @@ import Observation
 
     private weak var presenting: PageNavigation?
     private var response: ((Bool) -> Void)?
+    private var lastScreenPrompt: [String: ContinuousClock.Instant] = [:]
     private var lastPrompt: [String: ContinuousClock.Instant] = [:]
 
     /// One presentation of a device request, even if another document asks for the same access.
@@ -316,13 +317,13 @@ import Observation
         page.devices = self
     }
 
-    /// Ends a tab's pending question and stops media capture when hidden.
+    /// Ends pending prompts on hide while preserving approved Chromium calls.
     ///
     /// - Parameter page: The departing tab.
     func detach(_ page: PageNavigation) {
         cancel(page)
         page.devices = nil
-        page.revoke()
+        if !page.hasCall { page.revoke() }
     }
 
     /// Finds the question belonging to the visible tab.
@@ -364,18 +365,22 @@ import Observation
                 return
             }
         }
-        let capabilities = request.capabilities
-        let saved = capabilities.compactMap { choices[$0] }
-        if saved.contains(false) || saved.count == capabilities.count {
-            reply(!saved.contains(false))
-            return
+        let screen = request.resource == .screen
+        if !screen {
+            let capabilities = request.capabilities
+            let saved = capabilities.compactMap { choices[$0] }
+            if saved.contains(false) || saved.count == capabilities.count {
+                reply(!saved.contains(false))
+                return
+            }
         }
         let now = clock()
-        guard lastPrompt[request.site].map({ now - $0 >= .seconds(5) }) ?? true else {
+        let previous = screen ? lastScreenPrompt[request.site] : lastPrompt[request.site]
+        guard previous.map({ now - $0 >= .seconds(5) }) ?? true else {
             reply(false)
             return
         }
-        lastPrompt[request.site] = now
+        if screen { lastScreenPrompt[request.site] = now } else { lastPrompt[request.site] = now }
         presenting = page
         response = reply
         question = Prompt(request: request)
@@ -386,12 +391,16 @@ import Observation
     /// - Parameters:
     ///   - prompt: The question the person saw.
     ///   - page: Its originating tab.
-    ///   - allow: Whether to allow media until quit or location for the current document.
+    ///   - allow: Whether to approve this screen request, remember device access, or allow location for the document.
     func answer(_ prompt: Prompt, on page: PageNavigation, allow: Bool) {
         guard presenting === page, question == prompt else { return }
         let request = prompt.request
         guard !showingQuitWarning, page.devices === self, page.secureSite == request.site, page.canAnswerDevice else {
             cancel(page)
+            return
+        }
+        if request.resource == .screen {
+            finish(allow)
             return
         }
         if request.resource == .location && allow {
@@ -486,6 +495,17 @@ import Observation
             let active = CommandLine.arguments.contains("-uitest-reduced-permission")
             page.camera = active
             page.canAnswer = { true }
+            if CommandLine.arguments.contains("-uitest-screen"),
+                let screen = DeviceRequest(
+                    location: page.location, origin: "birds.example", frame: "birds.example",
+                    embedded: false, resource: .screen)
+            {
+                page.engine = .chromium
+                request(screen, on: page) { [weak page] allowed in
+                    if allowed, let page, page.beginCall(screen) { page.chromiumCapture(video: true, audio: false) }
+                }
+                return
+            }
             if CommandLine.arguments.contains("-uitest-location"),
                 let location = DeviceRequest(
                     location: page.location, origin: "birds.example", frame: "birds.example",

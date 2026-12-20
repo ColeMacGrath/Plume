@@ -280,6 +280,43 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     private var granted = Set<DeviceRequest.Resource>()
 
+    /// Claims the containing window's call controls before allowing Chromium to start capture.
+    @ObservationIgnored var reserveCall: (() -> Bool)?
+
+    /// Whether a Chromium media grant needs a stop control, including while waiting for macOS.
+    var hasCall: Bool { engine == .chromium && !granted.isEmpty }
+
+    /// Whether desktop video was approved during this call.
+    var screenAccess: Bool { granted.contains(.screen) }
+
+    /// Reserves the sidebar controls before replying to the engine.
+    ///
+    /// - Parameter request: A foreground permission just approved for this document.
+    /// - Returns: False for a stale page or a different call in this window.
+    func beginCall(_ request: DeviceRequest) -> Bool {
+        guard engine == .chromium, request.resource != .location, !request.embedded,
+            secureSite == request.site, reserveCall?() == true
+        else { return false }
+        authorize(request)
+        return true
+    }
+
+    /// Updates CEF's aggregate capture state and retires access when all tracks end.
+    ///
+    /// - Parameters:
+    ///   - video: Any camera or screen track.
+    ///   - audio: Any microphone track.
+    func chromiumCapture(video: Bool, audio: Bool) {
+        guard (!video || screenAccess || granted.contains(.camera)), !audio || granted.contains(.microphone) else {
+            stopCapture?()
+            return
+        }
+        // A combined video bit cannot establish that the camera is running during a presentation.
+        camera = video && !screenAccess
+        microphone = audio
+        if !video && !audio { granted.removeAll() }
+    }
+
     /// Records the capabilities allowed for the live document before WebKit starts capture.
     ///
     /// - Parameter request: The validated request receiving a grant.
@@ -311,7 +348,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     }
 
     /// Whether an active device or location grant needs a visible indicator.
-    var showsDeviceAccess: Bool { camera || microphone || locationSite != nil }
+    var showsDeviceAccess: Bool { hasCall || camera || microphone || locationSite != nil }
 
     /// Whether WebKit reports active video capture.
     var camera = false
@@ -327,6 +364,11 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var location = PageLocation.empty {
         didSet {
             if oldValue != location {
+                if hasCall, case .web(let oldAddress, true) = oldValue,
+                    secureSite != DeviceRequest.authority(oldAddress)
+                {
+                    revoke()
+                }
                 if video.floatingSite != nil { video.end() }
                 endAlerts()
                 showingAlerts = false

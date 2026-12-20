@@ -10,8 +10,25 @@ struct DeviceRequest: Hashable {
         case microphone
         /// Both audio and video.
         case both
+        /// One request to share the desktop without system audio.
+        case screen
         /// Geographic position.
         case location
+
+        /// Maps only the exact device combinations offered by the signed engine.
+        ///
+        /// - Parameter mask: CEF flags after removal of optional desktop audio.
+        /// - Returns: A prompt resource, or nil for mixed or unknown flags.
+        static func chromium(_ mask: Int64) -> Self? {
+            switch mask {
+            case 1: .microphone
+            case 2: .camera
+            case 3: .both
+            case 8: .screen
+            default: nil
+            }
+        }
+
     }
 
     /// The top-level site, including any nonstandard port.
@@ -43,7 +60,7 @@ struct DeviceRequest: Hashable {
     ///   - resource: The capability requested.
     init?(location: PageLocation, origin: String, frame: String, embedded: Bool, resource: Resource) {
         guard case .web(let address, true) = location, address.url.scheme?.lowercased() == "https",
-            Self.authority(address) == origin, embedded || origin == frame,
+            resource != .screen || !embedded, Self.authority(address) == origin, embedded || origin == frame,
             let url = URL(string: "https://" + frame), let checked = WebAddress(url), checked.authority == frame
         else { return nil }
         site = origin

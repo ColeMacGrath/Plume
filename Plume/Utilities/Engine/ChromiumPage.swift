@@ -115,7 +115,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         status.stopCapture = { [weak self] in
             // CEF has no stop-stream API. Tear down the document even for a pending hardware grant.
             guard let self, attached else { return }
-            fail(.terminated)
+            fail(.callEnded)
         }
         return page
     }
@@ -438,11 +438,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard report != nil || operation == ChromiumMessage.closed else { return }
         switch operation {
         case "upload", "media": question(operation, message)
+        case "callDocumentEnded": status.revoke()
         case "capture":
             guard let video = message.flag("video"), let audio = message.flag("audio") else { return }
-            status.camera = video
-            status.microphone = audio
-            status.checkCapture(video: video, audio: audio)
+            status.chromiumCapture(video: video, audio: audio)
         case "download", "progress": download(operation, message)
         case ChromiumMessage.frame: view?.show(message, popupFrame: false)
         case ChromiumMessage.popup: view?.show(message, popupFrame: true)
@@ -495,7 +494,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if loading, let progress = message.number("progress", in: 0...1) {
             status.progress = max(progress, 0.1)
         }
-        if let url = message.url() { commit(url) }
+        if let url = message.url() { commit(url, secureCall: message.flag("secureCall") == true) }
         if let title = message.string("title", limit: ChromiumMessage.title),
             committed != nil, status.failure == nil
         {
@@ -505,10 +504,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
     }
 
-    private func commit(_ url: URL) {
+    private func commit(_ url: URL, secureCall: Bool) {
         guard url != committed else { return }
         edited = false
-        let location = PageLocation.committed(url, trusted: false, encrypted: false)
+        let verified = secureCall && status.hasCall
+        let location = PageLocation.committed(url, trusted: verified, encrypted: verified)
         guard location != .empty else { return }
         if location == .local, committed == nil { return }
         committed = url
@@ -688,17 +688,17 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             }
             return
         }
-        guard let presenter = status.devices, let mask = message.integer("devices", in: 1...3),
+        guard let presenter = status.devices, let mask = message.integer("devices", in: 1...8),
+            let resource = DeviceRequest.Resource.chromium(mask),
             let request = DeviceRequest(
                 location: status.location, origin: site, frame: site, embedded: false,
-                resource: mask == 3 ? .both : mask == 2 ? .camera : .microphone)
+                resource: resource)
         else { return reply(false, []) }
         let document = status.searchIdentity
-        presenter.request(request, on: status) { [weak self] allowed in
-            guard allowed, let self, status.canAnswerDevice, status.secureSite == site,
-                status.searchIdentity == document
+        presenter.request(request, on: status) { [weak self, weak presenter] allowed in
+            guard allowed, let self, let presenter, status.canAnswerDevice, status.secureSite == site,
+                status.searchIdentity == document, status.devices === presenter, status.beginCall(request)
             else { return reply(false, []) }
-            status.authorize(request)
             reply(true, [])
         }
     }

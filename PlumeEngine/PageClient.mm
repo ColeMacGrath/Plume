@@ -24,6 +24,16 @@ constexpr uint32_t kCertificateErrors = 0xFFFF & ~(CERT_STATUS_NO_REVOCATION_MEC
 
 constexpr int kErrorAborted = -3;
 
+bool SecureEntry(CefRefPtr<CefNavigationEntry> entry) {
+  bool secure = false;
+  if (CefRefPtr<CefSSLStatus> status = entry->GetSSLStatus()) {
+    const uint32_t mixed = SSL_CONTENT_DISPLAYED_INSECURE_CONTENT | SSL_CONTENT_RAN_INSECURE_CONTENT;
+    secure = status->IsSecureConnection() && (status->GetCertStatus() & kCertificateErrors) == 0 &&
+             (status->GetContentStatus() & mixed) == 0;
+  }
+  return secure;
+}
+
 std::string Bounded(const CefString& value, size_t limit) {
   std::string text = value.ToString();
   if (text.size() <= limit) {
@@ -530,6 +540,13 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loadin
   }
 }
 
+void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) {
+  // Unlike address changes, this excludes history state and fragment changes in a live call.
+  if (!frame->IsMain() || !media_granted_) return;
+  media_granted_ = false;
+  Engine::Shared().Send(Message("callDocumentEnded"));
+}
+
 void PageClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) {
   if (frame->IsMain()) {
     SendSecurity();
@@ -545,15 +562,9 @@ void PageClient::SendSecurity() {
     return;
   }
   const CefString url = entry->GetURL();
-  bool secure = false;
-  if (CefRefPtr<CefSSLStatus> status = entry->GetSSLStatus()) {
-    const uint32_t mixed = SSL_CONTENT_DISPLAYED_INSECURE_CONTENT | SSL_CONTENT_RAN_INSECURE_CONTENT;
-    secure = status->IsSecureConnection() && (status->GetCertStatus() & kCertificateErrors) == 0 &&
-             (status->GetContentStatus() & mixed) == 0;
-  }
   xpc_object_t message = Message(message::kSecurity);
   xpc_dictionary_set_string(message, "url", Bounded(url, message::kMaxAddressBytes).c_str());
-  xpc_dictionary_set_bool(message, "secure", secure);
+  xpc_dictionary_set_bool(message, "secure", SecureEntry(entry));
   Engine::Shared().Send(message);
 }
 
@@ -576,6 +587,12 @@ void PageClient::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
     return;
   }
   xpc_object_t message = Message(message::kState);
+  if (media_granted_) {
+    auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+    if (entry && entry->IsValid() && entry->GetURL() == url && SecureEntry(entry)) {
+      xpc_dictionary_set_bool(message, "secureCall", true);
+    }
+  }
   xpc_dictionary_set_string(message, "url", Bounded(url, message::kMaxAddressBytes).c_str());
   Engine::Shared().Send(message);
 }
@@ -795,6 +812,30 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
 CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                                             CefRefPtr<CefRequest> request) {
   auto url = request->GetURL().ToString();
+  if (url == "https://plume-call.invalid/offer") {
+    // No devices, ICE gathering or remote peers. Negotiate both media kinds inside a single renderer.
+    static char offer[] = R"HTML(<title>Starting</title><script>
+      document.onclick = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({video:true, audio:true});
+          stream.getTracks().forEach(track => track.stop());
+          document.title = 'Unexpected access';
+        } catch (error) { document.title = error.name; }
+      };
+      (async () => {
+        const a = new RTCPeerConnection({iceServers:[]}), b = new RTCPeerConnection({iceServers:[]});
+        try {
+          a.addTransceiver('audio');
+          a.addTransceiver('video');
+          await b.setRemoteDescription(await a.createOffer());
+          const {sdp} = await b.createAnswer();
+          document.title = sdp.includes('m=audio ') && sdp.includes('m=video ') &&
+            typeof navigator.mediaDevices.getDisplayMedia === 'function' ? 'Media ready' : 'Missing media';
+        } finally { a.close(); b.close(); }
+      })().catch(() => document.title = 'Negotiation failed');
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(offer, sizeof(offer) - 1));
+  }
   if (!url.starts_with("http://127.0.0.1:18081/")) return nullptr;
   static char form[] = R"HTML(<title>Tidal pools</title><script>document.title="Scripts ran"</script>
     <style>body{display:grid;place-items:center;background:#f2f8fc;color:#123}input{width:50vw;height:25vh}</style>
@@ -931,6 +972,7 @@ void PageClient::Answer(xpc_object_t reply) {
   if (!visible_ || !xpc_dictionary_get_bool(reply, "accept")) return CancelQuestions();
   if (media_) {
     auto media = std::move(media_);
+    media_granted_ = true;
     media->Continue(requested_);
   } else if (picker_) {
     auto list = xpc_dictionary_get_array(reply, "paths");
@@ -948,6 +990,7 @@ void PageClient::Answer(xpc_object_t reply) {
 }
 
 void PageClient::OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) {
+  if (!video && !audio) media_granted_ = false;
   auto event = Message("capture");
   xpc_dictionary_set_bool(event, "video", video);
   xpc_dictionary_set_bool(event, "audio", audio);
@@ -960,11 +1003,14 @@ bool PageClient::OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
                                                 uint32_t requested,
                                                 CefRefPtr<CefMediaAccessCallback> callback) {
   constexpr uint32_t devices = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+  constexpr uint32_t screen = CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE;
+  // CEF accepts a video-only reply to getDisplayMedia with optional loopback audio.
+  if (requested == (screen | CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE)) requested = screen;
   auto source = Parse(origin);
   auto top = Parse(browser->GetMainFrame()->GetURL());
   if (!visible_ || closing_ || picker_ || media_ || !frame || !frame->IsMain() ||
       !source || !top || source->scheme != "https" || source->origin != top->origin ||
-      !requested || (requested & ~devices)) {
+      !requested || (requested != screen && (requested & ~devices))) {
     callback->Cancel();
     return true;
   }

@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>Plume shares your screen during a call only when you approve the site’s request.</string>
 	<key>PlumeClientIdentifier</key>
 	<string>$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX)</string>
 	<key>PlumeKeychainService</key>

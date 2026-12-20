@@ -16,6 +16,8 @@ Press Command-T for the <doc:CommandBarFlow> and Return with no text for the nat
 
 ### The sidebar
 
+A Chromium call can keep its tab awake. The window holds a weak reference to that page so it can show the verified site and End call above the list, including on a start tab. The control disappears with the sidebar. Switching spaces stops the call. See <doc:SitePanelFlow>.
+
 The footer keeps New tab on the left and only shows Downloads while there are entries. Command-T still opens the command bar. Drag to split or use Tabs → Split view.
 
 Files opened from Finder use a document icon and the filename. Switch tabs without losing the page’s current state. Closing the tab releases its file and folder access. Local documents stay out of saved sessions, pins, split view, Undo Close Tab and sync. See <doc:SettingsFlow>.

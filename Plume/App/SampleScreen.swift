@@ -11,6 +11,8 @@
         case unavailable
         /// Page stopped.
         case terminated
+        /// Call ended.
+        case callEnded
         /// Location ended.
         case locationEnded
         /// Blocked by proxy kill switch.
@@ -62,6 +64,7 @@
             case .offline: "Offline"
             case .unreachable: "Site unreachable"
             case .unavailable: "Load failed"
+            case .callEnded: "Call ended"
             case .terminated: "Page stopped"
             case .locationEnded: "Location ended"
             case .proxyBlocked: "Proxy kill switch"

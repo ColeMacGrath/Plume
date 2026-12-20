@@ -96,7 +96,9 @@ struct AddressBar<Actions: View>: View {
                 Button("Forward", systemImage: "chevron.forward") { model.perform(.forward) }
                     .disabled(!model.navigation.canGoForward)
                 actions()
-                if model.navigation.scriptSite != nil && (remembered || model.navigation.showsDeviceAccess) {
+                if model.navigation.scriptSite != nil && !model.navigation.hasCall
+                    && (remembered || model.navigation.showsDeviceAccess)
+                {
                     Button {
                         model.navigation.showingScripts.toggle()
                     } label: {

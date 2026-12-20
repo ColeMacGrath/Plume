@@ -203,4 +203,6 @@ Use the fake private record for offline additions, deletions, conflicting edits,
 
 ### Chromium fixture
 
+Run ChromiumTests and the SitePanelUITests screenConsent case. The Debug engine serves a fixed in-memory WebRTC page on a reserved invalid host. It creates an audio and video offer and answer without ICE gathering. The test supplies simulated trust and denies the display request. The visible question uses a fake page with no capture devices. Verify that Escape declines, Share once shows the calling site, Command-S hides the control, and End call removes it after reopening the sidebar. These fixtures cannot establish hardware access, macOS consent or compatibility with a live provider.
+
 BrowserUITests uses a fixed Debug-only loopback response served by CEF, with no listening socket. A form submission exercises the page surface, mouse, keyboard and HTTP script denial. It grants no HTTPS trust or device access. ChromiumTests checks routing, temporary blocks, malformed messages and transport errors.

@@ -1,6 +1,127 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Plume remembers your choice until you quit. Calls continue across tabs. Use the sidebar to end a call." : {
+      "comment" : "Chromium camera and microphone consent.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume recuerda tu elección hasta que salgas. Las llamadas continúan al cambiar de pestaña. Usa la barra lateral para finalizar la llamada."
+          }
+        }
+      }
+    },
+    "Call ended" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamada finalizada"
+          }
+        }
+      }
+    },
+    "Call ended." : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La llamada finalizó."
+          }
+        }
+      }
+    },
+    "Plume closed this page to stop all capture. Reopen it when you’re ready." : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume cerró esta página para detener toda captura. Puedes volver a abrirla cuando quieras."
+          }
+        }
+      }
+    },
+    "End call" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finalizar"
+          }
+        }
+      }
+    },
+    "Call" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamada"
+          }
+        }
+      }
+    },
+    "Screen access" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso a la pantalla"
+          }
+        }
+      }
+    },
+    "Stop all capture and close the calling document" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener toda captura y cerrar la página de la llamada"
+          }
+        }
+      }
+    },
+    "Share your entire screen?" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir toda la pantalla?"
+          }
+        }
+      }
+    },
+    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. End the call in the sidebar to stop all access." : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se pueden compartir todas las ventanas y notificaciones visibles, incluso al cambiar de pestaña. No se comparte el audio del sistema. Finaliza la llamada en la barra lateral para detener todo acceso."
+          }
+        }
+      }
+    },
+    "Share once" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir una vez"
+          }
+        }
+      }
+    },
     "Copy" : {
       "comment" : "Browser engine settings and native page controls.",
       "localizations" : {
@@ -5084,8 +5205,7 @@
       }
     },
     "Screen" : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "comment" : "Desktop access in the call controls.",
       "localizations" : {
         "es" : {
           "stringUnit" : {

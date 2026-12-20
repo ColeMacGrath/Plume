@@ -19,7 +19,7 @@ import Testing
                 embedded: frame != nil, resource: resource))
     }
 
-    @Test(arguments: [DeviceRequest.Resource.location, .both], [true, false])
+    @Test(arguments: [DeviceRequest.Resource.location, .both, .screen], [true, false])
     func `A previous question cannot answer an identical request after navigation`(
         resource: DeviceRequest.Resource, allow: Bool
     ) throws {
@@ -91,6 +91,31 @@ import Testing
         model.answer(try #require(model.question), on: page, allow: !allow)
         #expect(answers == [allow, allow, false, !allow])
         #expect(model.decision(for: request) == !allow)
+    }
+
+    @Test func screenConsentIsSeparateAndSingleUse() throws {
+        let devices = try setup(.both)
+        let screen = try setup(.screen)
+        #expect(
+            DeviceRequest(location: page.location, origin: site, frame: site, embedded: true, resource: .screen) == nil)
+        var now = ContinuousClock.now
+        let session = SitePanelModel { now }
+        session.attach(page)
+        var replies = [Bool]()
+        for request in [devices, screen] {
+            session.request(request, on: page) { replies.append($0) }
+            session.answer(try #require(session.question), on: page, allow: true)
+        }
+        #expect(replies == [true, true])
+        #expect(session.decision(for: screen) == nil)
+        #expect(session.history[site] == devices.capabilities)
+        now += .seconds(6)
+        session.request(screen, on: page) { replies.append($0) }
+        let prompt = try #require(session.question)
+        page.canAnswer = { false }
+        session.answer(prompt, on: page, allow: true)
+        #expect(replies == [true, true, false])
+        #expect(session.decision(for: screen) == nil)
     }
 
     @Test func `Idle navigation and disappearance send no capture commands`() throws {

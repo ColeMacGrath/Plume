@@ -30,6 +30,7 @@ struct PermissionIndicators: View {
 
     @ViewBuilder private var resources: some View {
         if page.locationSite != nil { indicator("Location allowed", symbol: "location.fill") }
+        if page.screenAccess { indicator("Screen access", symbol: "rectangle.on.rectangle") }
         if page.camera { indicator("Camera on", symbol: "video.fill") }
         if page.microphone { indicator("Microphone on", symbol: "mic.fill") }
     }

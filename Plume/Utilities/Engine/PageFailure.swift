@@ -11,6 +11,8 @@ nonisolated enum PageFailure: String, CaseIterable {
     case certificate
     /// The page's content process ended.
     case terminated
+    /// The Chromium document was closed to stop media capture.
+    case callEnded
     /// The open document was released to end a location watch.
     case locationEnded
     /// A required proxy was unreachable or the kill switch blocked traffic locally.

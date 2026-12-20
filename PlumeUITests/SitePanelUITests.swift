@@ -3,6 +3,45 @@ import XCUIAutomation
 
 /// Exercises the native permission question using a simulated embedded caller.
 @MainActor struct SitePanelUITests {
+    /// Exercises desktop consent and the window's stop control without accessing any hardware.
+    @Test(arguments: Appearance.allCases)
+    func screenConsent(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-permission", "-uitest-screen"]
+        app.launch()
+        defer { app.terminate() }
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let share = app.buttons["Share once"]
+        try #require(share.waitForExistence(timeout: 6))
+        #expect(app.staticTexts["birds.example"].exists)
+        let shot = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(shot))
+        Attachment.record(shot.image, named: "Screen consent, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        let stop = app.buttons["End call"]
+        if appearance == .dark {
+            app.typeKey(.escape, modifierFlags: [])
+            #expect(share.waitForNonExistence(timeout: 3))
+            #expect(!stop.exists)
+        } else {
+            share.click()
+            try #require(stop.waitForExistence(timeout: 4))
+            #expect(share.waitForNonExistence(timeout: 3))
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Screen access")
+            try app.performAccessibilityAudit { app.isSystemContainer($0) }
+            let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
+            center.hover()
+            app.typeKey("s", modifierFlags: .command)
+            try #require(stop.waitForNonExistence(timeout: 4))
+            #expect(!app.buttons["Reset site permissions"].exists)
+            app.typeKey("s", modifierFlags: .command)
+            try #require(stop.waitForExistence(timeout: 4))
+            stop.click()
+            #expect(stop.waitForNonExistence(timeout: 4))
+        }
+    }
+
     // A popover closes if the test clicks a control outside its visible viewport.
     private func reveal(_ item: XCUIElement, in app: XCUIApplication) throws {
         let panel = app.popovers.firstMatch

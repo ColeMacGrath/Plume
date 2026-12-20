@@ -15,6 +15,7 @@ struct SavedPermissions: View {
                         if request.embedded { Text("Embedded") } else { Text("Main page") }
                         Text(verbatim: request.requester).font(Theme.body.monospaced().weight(.semibold))
                         switch request.resource {
+                        case .screen: Text("Screen access")
                         case .camera: Text("Camera")
                         case .microphone: Text("Microphone")
                         case .location: Text("Location")

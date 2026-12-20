@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Chromium asks each time before sharing the entire screen. Approved calls can continue while you change tabs. Open the sidebar to end the call from any tab in that window.
+
 - Choose WebKit or Chromium per space or site. Option-Command-E reopens the current secure page in the other engine. Sign-ins and unsaved form data stay in the original engine.
 
 - Configure HTTP, HTTPS, and SOCKS5 proxies per space, per site, or globally with domains, segment tokens, host globs, URL subpaths, and static CIDR ranges across both WebKit and Chromium pages. Required proxies block direct fallback. Try again now keeps the first address and browser engine. The active tab can retry automatically when the proxy comes back.

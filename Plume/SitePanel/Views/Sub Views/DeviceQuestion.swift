@@ -20,6 +20,9 @@ struct DeviceQuestion: View {
                 QuestionHeading(title: "Use your microphone?", symbol: "mic.fill", site: request.requester)
             case .both:
                 QuestionHeading(title: "Use your camera and microphone?", symbol: "video.fill", site: request.requester)
+            case .screen:
+                QuestionHeading(
+                    title: "Share your entire screen?", symbol: "rectangle.on.rectangle", site: request.requester)
             case .location:
                 QuestionHeading(title: "Use your location?", symbol: "location.fill", site: request.requester)
             }
@@ -29,9 +32,28 @@ struct DeviceQuestion: View {
             }
             if request.resource == .location {
                 LocationChoices(model: model, page: page, prompt: prompt)
+            } else if request.resource == .screen {
+                Text(
+                    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. End the call in the sidebar to stop all access."
+                )
+                .font(Theme.body.weight(.medium))
+                HStack(spacing: Theme.space) {
+                    Button("Don’t allow") { model.answer(prompt, on: page, allow: false) }
+                        .keyboardShortcut(.cancelAction)
+                        .focused($denying)
+                    Button("Share once") { model.answer(prompt, on: page, allow: true) }
+                }
+                .defaultFocus($denying, true)
             } else {
-                Text("Plume remembers your choice in this space until you quit.")
+                if page.engine == .chromium {
+                    Text(
+                        "Plume remembers your choice until you quit. Calls continue across tabs. Use the sidebar to end a call."
+                    )
                     .font(Theme.body.weight(.medium))
+                } else {
+                    Text("Plume remembers your choice in this space until you quit.")
+                        .font(Theme.body.weight(.medium))
+                }
                 HStack(spacing: Theme.space) {
                     Button("Don’t allow") { model.answer(prompt, on: page, allow: false) }
                         .keyboardShortcut(.cancelAction)

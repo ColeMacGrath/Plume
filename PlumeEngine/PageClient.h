@@ -98,6 +98,7 @@ class PageClient : public CefClient,
 
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override;
+  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) override;
   void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) override;
   void OnLoadError(CefRefPtr<CefBrowser> browser,
                    CefRefPtr<CefFrame> frame,
@@ -257,6 +258,7 @@ class PageClient : public CefClient,
   int64_t question_ = 0;
   uint32_t requested_ = 0;
   bool multiple_ = false;
+  bool media_granted_ = false;
   CefRefPtr<CefFileDialogCallback> picker_;
   CefRefPtr<CefMediaAccessCallback> media_;
   std::string download_url_;

@@ -192,6 +192,7 @@ struct MainWindow: View {
         let outgoing = tabs.current?.navigation
         outgoing?.dismissPanels()
         outgoing?.extensionFocus?(false)
+        tabs.call?.revoke()
         outgoing?.revoke()
         outgoing?.revokeLocation()
         previous[currentProfile] = (sessions, tabs)
@@ -605,6 +606,29 @@ struct MainWindow: View {
             if covered {
                 Spacer()
             } else {
+                if let call = tabs.call, let site = call.secureSite {
+                    HStack(spacing: Theme.space) {
+                        VStack(alignment: .leading, spacing: Theme.compact) {
+                            Label(
+                                call.screenAccess
+                                    ? LocalizedStringKey("Screen") : LocalizedStringKey("Call"),
+                                systemImage: call.screenAccess ? "rectangle.on.rectangle" : "phone.fill"
+                            )
+                            .font(Theme.body.weight(.semibold))
+                            Text(verbatim: site).font(.callout).lineLimit(1).truncationMode(.head).help(
+                                Text(verbatim: site))
+                        }
+                        Spacer(minLength: 0)
+                        Button("End call", role: .destructive) { call.revoke() }
+                            .buttonStyle(.glass)
+                            .fixedSize()
+                            .help("Stop all capture and close the calling document")
+                    }
+                    .padding(Theme.space)
+                    .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
+                    .padding(.horizontal, Theme.inset)
+                    .padding(.top, Theme.gap)
+                }
                 TabsView(
                     model: tabs, privateWindow: isPrivate, spaceName: spaceName,
                     manageSpaces: manage, onBrowse: { sidebar.focus($0) },
@@ -902,7 +926,7 @@ struct MainWindow: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if let page, let site = page.secureSite, page.showsDeviceAccess, !isPrivate, !asking,
+            if let page, let site = page.secureSite, page.showsDeviceAccess, !page.hasCall, !isPrivate, !asking,
                 !sidebar.visible || page.scriptSite == nil
             {
                 PermissionIndicators(page: page, iconsOnly: true) { sessions.permissions.reset(site) }

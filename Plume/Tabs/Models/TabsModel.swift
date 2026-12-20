@@ -82,6 +82,14 @@ import Observation
 
     /// The selected website, absent for start and temporary tabs or when only closed pins remain.
     private(set) var current: (any TabContent)?
+    private weak var callOwner: PageNavigation?
+
+    /// This window's Chromium call, including when its document is in a background tab.
+    var call: PageNavigation? {
+        guard let callOwner, callOwner.hasCall else { return nil }
+        return callOwner
+    }
+
     @ObservationIgnored private var recent = RecentOrder()
 
     /// Open tabs in switcher order, calculated only when starting a cycle.
@@ -666,7 +674,7 @@ import Observation
             guard current?.relinquishInput() != false else { return }
             current?.navigation.passive = true
             if let outgoing = current?.navigation { outgoing.devices?.cancel(outgoing) }
-            current?.navigation.revoke()
+            if current?.navigation.hasCall != true { current?.navigation.revoke() }
             current?.navigation.revokeLocation()
             current?.navigation.extensionFocus?(false)
             current?.navigation.paired = false
@@ -755,6 +763,13 @@ import Observation
         let restoration = sleeping.removeValue(forKey: id) ?? PageRestoration(address: tab.address)
         let page = makePage(restoration)
         pages[id] = page
+        page.navigation.reserveCall = { [weak self, weak source = page.navigation] in
+            guard let self, let source, current?.navigation === source, pages[id]?.navigation === source,
+                !isPrivate, call == nil || call === source
+            else { return false }
+            callOwner = source
+            return true
+        }
         if pendingVisits.remove(id) != nil { page.navigation.recordInitialVisit = true }
         page.navigation.allowsTabPicture = allowsPictures
         if !isPrivate, restoration.httpVisit == nil { page.navigation.extensionWindow = extensionWindow }

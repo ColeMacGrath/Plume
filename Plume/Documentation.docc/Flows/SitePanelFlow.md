@@ -16,15 +16,15 @@ The native question floats over the requesting page. Device indicators keep the 
 
 ### Decisions
 
-Each space has its own ``SitePanelModel``. Media answers last until quit or reset. A decision covers the top-level site, the requesting frame’s site, whether it is embedded, and the requested device. Nonstandard ports matter. A combined request needs both devices. A saved denial blocks a combined request too.
+Each space has its own ``SitePanelModel``. Camera and microphone answers last until quit or reset. A decision covers the top-level site, the requesting frame’s site, whether it is embedded, and the requested device. Nonstandard ports matter. A combined request needs both devices. A saved denial blocks a combined request too.
 
-A hand in the toolbar indicates remembered choices. Open the lock or hand to review them. The saved list distinguishes the main page from embedded frames and shows each requester, device and answer. Active indicators replace the sidebar control. With the sidebar hidden, icons and Reset stay over the page. A competing device question keeps the indicators and Reset beside it. Choose Reset site permissions to forget that page’s choices for all requesting frames and stop capture across windows in the space. Switching tabs stops capture in the tab you leave. The quit warning stops capture across the space and declines device requests, including saved grants, while it covers the controls. The camera and microphone labels reflect active capture reported by WebKit. Allowing access alone does not mean a device is on.
+A hand in the toolbar indicates remembered choices. Open the lock or hand to review them. The saved list distinguishes the main page from embedded frames and shows each requester, device and answer. Active indicators replace the sidebar control. With the sidebar hidden, icons and Reset stay over the page. A competing device question keeps the indicators and Reset beside it. Choose Reset site permissions to forget that page’s choices for all requesting frames and stop capture across windows in the space. Switching tabs stops WebKit capture. An approved Chromium call can continue in the same window and space. The quit warning stops capture across the space and declines device requests, including saved grants, while it covers the controls. The camera and microphone labels reflect active capture reported by WebKit. Allowing access alone does not mean a device is on.
 
 ### Boundaries
 
 Each ``SitePanelModel/Prompt`` has a fresh identity for its lifetime on screen. An old Allow or Deny action cannot answer a new prompt, even if the same site requests the same device in the same tab. Saved answers use the site and device key separately.
 
-``WebKitPage`` checks the committed HTTPS document, server trust, encrypted content, frame origin and active window. An unanswered request ends on navigation or when the tab disappears. Only one device question can be open in the space. A site must wait five seconds between new questions.
+``WebKitPage`` checks the committed HTTPS document, server trust, encrypted content, frame origin and active window. An unanswered request ends on navigation or when the tab disappears. Only one device question can be open in the space. A site must wait five seconds between new questions. Screen requests have their own five-second limit so a camera request cannot suppress the first presentation.
 
 A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or closes a document with a one-time location grant. Plume asks WebKit to leave website full screen if the page holds a camera, microphone or location grant.
 
@@ -93,4 +93,8 @@ Ordinary Release saves up to 1,024 site exceptions as scoped SHA-256 digests, li
 
 ### Chromium permissions
 
-Camera and microphone requests from the main HTTPS document use the same native controls. macOS can still deny access. Reset or leaving a granted page may end the document. Screen sharing is unavailable. The native upload picker accepts regular files only on an unambiguous, single-frame ordinary page.
+In an ordinary window, the main HTTPS document can ask for a camera, microphone or screen. macOS may also ask for permission or deny access. Each screen request requires a fresh **Share once** decision. Check the site and hide private windows and notifications first. Embedded Chromium uses the full desktop source. There is no tab or window picker and system audio is excluded. Microphone access is a separate choice.
+
+A call can continue across tabs. The sidebar shows the site and **End call** in any tab in the same window. Command-S shows or hides the sidebar. The control stays out of the document when the sidebar closes. Use the meeting’s own Stop presenting action to keep talking. End call releases the whole Chromium document, including unsaved edits. The screen access label may remain until the last media stream ends because Chromium reports camera and screen video together.
+
+The native upload picker accepts regular files only on an unambiguous, single-frame ordinary page.

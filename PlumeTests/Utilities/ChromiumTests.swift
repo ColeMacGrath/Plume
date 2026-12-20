@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import XPC
@@ -6,6 +7,159 @@ import XPC
 
 /// Checks engine routing, privacy boundaries, and malformed replies without a live site.
 @MainActor struct ChromiumTests {
+    @Test func offlineMediaOffer() async throws {
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/offer"))
+        let initial = PageRestoration(address: address, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: initial)
+        let policy = ScriptPolicy.preview(available: true, failure: nil)
+        engine.status.scripts = policy
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = engine.open { _ in }
+        defer { engine.close(); window.contentView = nil }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        for _ in 0..<300 where engine.status.decoration.title != "Media ready" && engine.status.failure == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        try #require(engine.status.decoration.title == "Media ready")
+        #expect(!engine.status.canAnswerDevice)
+        #expect(!engine.status.showsDeviceAccess)
+        // Supply only the fixture's foreground and transport evidence. Always deny the real CEF request.
+        let model = SitePanelModel()
+        let surface = try #require(view as? ChromiumView)
+        engine.status.location = .web(address, secure: true)
+        engine.status.canAnswer = { true }
+        model.attach(engine.status)
+        defer { model.detach(engine.status) }
+        for kind in ["down", "up"] {
+            surface.send(ChromiumMessage.mouse) {
+                $0["kind"] = kind
+                $0["x"] = 40.0
+                $0["y"] = 40.0
+                $0["button"] = Int64(0)
+                $0["clicks"] = Int64(1)
+                $0["modifiers"] = Int64(0)
+            }
+        }
+        for _ in 0..<100 where model.question == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        let prompt = try #require(model.question)
+        #expect(prompt.request.resource == .screen)
+        #expect(prompt.request.site == address.authority)
+        model.answer(prompt, on: engine.status, allow: false)
+        for _ in 0..<100 where engine.status.decoration.title != "NotAllowedError" {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        #expect(engine.status.decoration.title == "NotAllowedError")
+        #expect(!engine.status.showsDeviceAccess)
+        withExtendedLifetime(policy) {}
+    }
+
+    @Test(arguments: [true, false])
+    func backgroundCallRevocation(quit: Bool) async throws {
+        let address = try #require(AddressInput.destination("calls.example"))
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        try #require(tabs.visitFromStart(address))
+        let page = try #require(tabs.current?.navigation)
+        page.engine = .chromium
+        page.location = .web(address, secure: true)
+        page.allowsTabPicture = true
+        let permissions = SitePanelModel()
+        permissions.attach(page)
+        var stopped = false
+        page.stopCapture = { stopped = true }
+        for resource in [DeviceRequest.Resource.both, .screen] {
+            let request = try #require(
+                DeviceRequest(
+                    location: page.location, origin: address.authority,
+                    frame: address.authority, embedded: false, resource: resource))
+            try #require(page.beginCall(request))
+        }
+        page.chromiumCapture(video: true, audio: true)
+        #expect(page.screenAccess && page.microphone && page.pictureIdentity == nil)
+        tabs.add()
+        permissions.detach(page)
+        #expect(!stopped && tabs.call === page)
+        if quit { permissions.showingQuitWarning = true } else { permissions.reset(address.authority) }
+        #expect(stopped && tabs.call == nil)
+    }
+
+    @Test func privateTabsCannotReserveCapture() async throws {
+        let address = try #require(AddressInput.destination("calls.example"))
+        let tabs = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        try #require(tabs.visitFromStart(address))
+        let page = try #require(tabs.current?.navigation)
+        page.engine = .chromium
+        page.location = .web(address, secure: true)
+        let request = try #require(
+            DeviceRequest(
+                location: page.location, origin: address.authority,
+                frame: address.authority, embedded: false, resource: .screen))
+        #expect(!page.beginCall(request))
+        #expect(!page.showsDeviceAccess && tabs.call == nil)
+    }
+
+    @Test func exactMediaMasks() {
+        #expect(DeviceRequest.Resource.chromium(1) == .microphone)
+        #expect(DeviceRequest.Resource.chromium(2) == .camera)
+        #expect(DeviceRequest.Resource.chromium(3) == .both)
+        #expect(DeviceRequest.Resource.chromium(8) == .screen)
+        for mask: Int64 in [-1, 0, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, .max] {
+            #expect(DeviceRequest.Resource.chromium(mask) == nil)
+        }
+    }
+
+    @Test func callSurvivesSwitchAndStopsFromAnotherTab() async throws {
+        let address = try #require(AddressInput.destination("calls.example"))
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        try #require(tabs.visitFromStart(address))
+        let page = try #require(tabs.current?.navigation)
+        page.engine = .chromium
+        page.location = .web(address, secure: true)
+        let permissions = SitePanelModel()
+        permissions.attach(page)
+        var stops = 0
+        page.stopCapture = { stops += 1 }
+        let request = try #require(
+            DeviceRequest(
+                location: page.location, origin: address.authority,
+                frame: address.authority, embedded: false, resource: .screen))
+        try #require(page.beginCall(request))
+        page.chromiumCapture(video: true, audio: false)
+        #expect(!page.camera && page.screenAccess)
+        let updated = try #require(AddressInput.destination("https://calls.example/room#presenting"))
+        page.location = .web(updated, secure: true)
+        #expect(stops == 0 && page.screenAccess)
+        tabs.add()
+        permissions.detach(page)
+        #expect(stops == 0 && tabs.call === page)
+        #expect(!page.canAnswerDevice)
+        try #require(tabs.visitFromStart(address))
+        let other = try #require(tabs.current?.navigation)
+        other.engine = .chromium
+        other.location = page.location
+        #expect(!other.beginCall(request))
+        tabs.call?.revoke()
+        #expect(stops == 1 && tabs.call == nil)
+        try #require(other.beginCall(request))
+        other.chromiumCapture(video: true, audio: false)
+        other.chromiumCapture(video: false, audio: false)
+        #expect(tabs.call == nil && !other.showsDeviceAccess)
+        page.chromiumCapture(video: true, audio: false)
+        #expect(stops == 2)
+    }
+
     @Test func engineRules() throws {
         let first = EngineChoice(available: true)
         let second = EngineChoice(available: true)
