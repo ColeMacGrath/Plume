@@ -116,6 +116,32 @@ class Rules(unittest.TestCase):
         self.assertRaises(ValueError, results, summary, tests, ["PlumeUITests/Birds"])
         self.assertRaises(ValueError, results, summary, tests, ["PlumeTests/Birds/other()"])
 
+    def test_release_diagnostics_never_print_fixture_or_runner_data(self):
+        failures = runpy.run_path(str(HERE / "browser-check"))["failed_tests"]
+        suite = "BrowserAssistantTests"
+        name = suite + "/siteGrantAndZoom"
+        path = "PlumeTests/Browser/BrowserAssistantTests.swift"
+
+        def report(identifier=name + "(grant:)", line=42, file=path, state="Failed"):
+            issue = {"nodeType": "Failure Message", "name": "private failure text",
+                     "sourceLocation": {"filePath": "/private/runner/" + file, "lineNumber": line}}
+            arguments = {"nodeType": "Arguments", "name": "secret", "children": [issue, issue]}
+            case = {"nodeType": "Test Case", "nodeIdentifier": identifier, "result": state,
+                    "name": "untrusted", "children": [arguments]}
+            return failures({"testNodes": [{"children": [case]}]}, HERE.parent)
+
+        self.assertEqual(report(), [name + ":42"])
+        self.assertEqual(report(state="Passed"), [])
+        self.assertEqual(report(identifier="OtherTests/hidden()"), [])
+        for invalid in ("missing()", "siteGrantAndZoom(secret)", "siteGrantAndZoom()\n::error::hidden"):
+            self.assertEqual(report(identifier=suite + "/" + invalid), [suite])
+        for invalid in (-1, 0, True, 10**9, "42\nsecret"):
+            self.assertEqual(report(line=invalid), [name])
+        self.assertEqual(report(file="Private.swift"), [name])
+        self.assertEqual(failures(None, HERE.parent), [])
+        self.assertEqual(failures({"testNodes": [None, {"children": 1}]}, HERE.parent), [])
+
+
     def test_profiles_must_match(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
