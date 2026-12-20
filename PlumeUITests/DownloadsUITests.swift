@@ -23,10 +23,20 @@ import XCUIAutomation
         #expect(app.progressIndicators.firstMatch.exists)
         #expect(app.staticTexts["downloadSpeed"].firstMatch.waitForExistence(timeout: 4))
         #expect(app.buttons.matching(identifier: "Cancel download").count == 2)
-        #expect(app.buttons["Show in Finder"].firstMatch.exists)
+        let finder = app.buttons["Show in Finder"].firstMatch
+        try #require(finder.exists)
         #expect(app.buttons["Remove from List"].firstMatch.exists)
         #expect(!app.staticTexts["Program, script or unknown format"].exists)
         Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Downloads popover, \(appearance)")
+        let popover = app.popovers.firstMatch
+        let header = showAll.frame
+        #expect(pause.isHittable)
+        #expect(app.buttons["Resume"].firstMatch.isHittable)
+        #expect(!finder.isHittable)
+        popover.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -280)
+        try #require(finder.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        #expect(showAll.frame == header)
+        Attachment.record(popover.screenshot().image, named: "Earlier downloads, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
         try #require(showAll.waitForNonExistence(timeout: 4))
         downloads.click()
@@ -96,13 +106,22 @@ import XCUIAutomation
             let cancelled = rows.containing(.staticText, identifier: "Cancelled").firstMatch
             try #require(cancelled.waitForExistence(timeout: 4))
             #expect(app.buttons["Downloads"].firstMatch.exists)
+            let popover = app.popovers.firstMatch
+            let singleHeight = popover.frame.height
+            #expect(singleHeight < cancelled.frame.height + 110)
+            Attachment.record(popover.screenshot().image, named: "Single cancelled download")
             let again = cancelled.buttons["Download Again"]
             try #require(again.waitForExistence(timeout: 4))
             again.click()
             try #require(cancel.waitForExistence(timeout: 4))
             #expect(cancelled.exists)
+            let pairHeight = popover.frame.height
+            #expect(pairHeight > singleHeight)
+            Attachment.record(popover.screenshot().image, named: "Two downloads")
             cancelled.buttons["Remove from List"].click()
             try #require(cancelled.waitForNonExistence(timeout: 4))
+            #expect(popover.frame.height < pairHeight)
+            Attachment.record(popover.screenshot().image, named: "Single running download")
             cancel.click()
             try #require(cancelled.waitForExistence(timeout: 4))
             cancelled.buttons["Remove from List"].click()
