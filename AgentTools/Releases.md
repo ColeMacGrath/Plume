@@ -2,19 +2,35 @@
 
 The workflow in [chromium.yml](../.github/workflows/chromium.yml) runs on the default branch. A public repository still needs authenticated write access for the first push. Hosting releases requires no SSH key or long-lived GitHub token.
 
-## Approve an engine
+## Automatic engine updates
 
-The daily Linux job checks the stable Mac ARM64 minimal build. When upstream changes, it downloads the new archive into temporary storage, checks its exact name, size and publisher SHA-1, reports the observed SHA-256 and stops for review. It never extracts a candidate. An observed hash from the same publisher cannot authenticate a first download.
+At 08:27 UTC daily and on main pushes, inspection selects the stable Mac ARM64 minimal package. A new release needs a verified commit on the official CEF release branch, a matching Chromium compatibility declaration and the exact Chromium source tag. The publisher supplies the archive, size and SHA-1. Plume computes SHA-256, checks the generated version header against a local template and requires all other vendored files to match. Each job independently reproduces the same Git revision. The Mac downloads the archive again, verifies both hashes and checks the embedded file list before building.
 
-Check the release and source revisions independently. Update the reviewed SHA-256, size, SHA-1, URL and commits in PlumeEngine/Runtime.json, the matching CEF headers and wrapper, PLUME_CEF_VERSION and any changed build exclusions. Run the runtime installer and review Runtime.xcfilelist. Keep the license and review redistribution obligations for CEF and bundled extensions. Use the existing offline maintenance checks before accepting the change. Milestones require an API and sandbox review too.
+These checks trust the binary publisher. A verified source commit cannot establish that the publisher compiled those exact bytes. Changes to headers, wrapper code or runtime layout beyond the typed version fields stop automation. Review new APIs, sandbox behavior, file lists and licenses before adapting the integration. Extension updates stay separately pinned.
 
-On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files, compiles the installer and builds Debug and Release with ad hoc signatures. These builds cannot update or publish themselves. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs apply PackageBuild.xcconfig and use the reviewed Swift package revisions in Package.resolved. Builds fail if the lockfile changes.
+Only the publishing job can write releases or pull requests. After testing, notarization and attestations, it pushes the verified three-file revision to its own automation branch. It opens a pull request against the exact main revision and merges only a non-draft PR created by the Actions bot for that head. It never submits an approval. Publication requires the expected two parents and the tested source tree at the new main tip. A concurrent change or failed merge blocks publication. The bot token avoids a recursive push run.
+
+The release tag and signed manifest identify the tested commit on the PR branch. The workflow attestation identifies the original triggering commit. A normal main release uses the same revision for both. If publication fails after the PR merges, use a manual run on the new main. Never force-push or reuse an older build.
+
+On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files and compiles the installer. Publication runs build and test signed Debug and build the signed Release. Other runs use ad hoc compilation for both configurations and cannot publish. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs apply PackageBuild.xcconfig and use the reviewed Swift package revisions in Package.resolved. Builds fail if the lockfile changes.
+
+## Version numbers
+
+Set MARKETING_VERSION in Plume.xcconfig to the start of the release line, initially 0.1.0. A higher line such as 0.2.0 resets the patch to zero, including when the engine changes in the same push. Keep the local base at zero until the next line. The workflow compares the pinned CEF version with the last immutable release and increases the patch once for a new engine. For example, 0.1.999 becomes 0.1.1000. Other pushes retain the published version and get a higher internal build number. A failed attempt never consumes a patch number.
+
+The release title records the visible version and build. A separate CEF line in the notes records the engine. Missing or inconsistent history, engine rollbacks and older release lines block publication. Run `python3 -IB AgentTools/test_release_version.py` for offline examples.
+
+## Test the browser
+
+Run `AgentTools/browser-check` from a personal development checkout. The release job prepares the same signed Debug host with `build-for-testing`. It then deletes the temporary keychain and ends the step holding credentials. A new step uses `test-without-building` before uploading either asset. It requires results for the two-page test as well as the Chromium, download, protection, update and assistant suites. A failed, skipped or missing test blocks publication.
+
+The page test uses the embedded CEF service, isolated storage and two in-memory responses. It checks the engine version, committed URL, first paint, script denial and expected title. A pending initial service handshake gets one more attempt after twelve seconds. A committed page, wrong title or explicit failure never earns a retry. The fixtures are excluded from Release. The job separately extracts the shipping ZIP, verifies its notarized code and checks the manifest against the embedded public keys. These tests cannot guarantee compatibility with every site.
 
 ## Configure GitHub once
 
 With the personal GitHub CLI session active, run `bash AgentTools/configure-actions` to set and read back the token defaults. The command checks the owner and administrator access on github.com and leaves account credentials unchanged.
 
-Protect main against force pushes and deletion. Restrict writes to the owner and review the workflow, build scripts, dependencies and signing code before merging. Use read-only default Actions permissions and require pinned action revisions. Configure the production-release environment to allow only main and require owner review. Keep signing secrets in that environment only. Anyone able to change trusted build code can compromise a signing job. Use a personal Developer ID Application certificate, never an enterprise team.
+Require a pull request to update main with no bypass, deletion or force pushes. Keep merge commits available. Solo releases require zero additional approvals. Enable GitHub’s combined Actions switch for creating and approving PRs so the publisher can create them. Restrict writes to the owner and review the workflow, build scripts, dependencies and signing code before merging. Use read-only default Actions permissions and require pinned action revisions. Restrict the production-release environment to main. This repository publishes automatically without a separate reviewer. Only grant write access to people you trust to use the signing credentials. Keep signing secrets in that environment only. Anyone able to change trusted build code can compromise a signing job. Use a personal Developer ID Application certificate, never an enterprise team.
 
 | Environment secret | Value |
 |---|---|
@@ -25,7 +41,7 @@ Protect main against force pushes and deletion. Restrict writes to the owner and
 
 Keep all credentials out of files in Git, shell history, logs and chat. Keep the same seeds between builds. The public keys are derived during signing and sealed in Plume. Changing either seed without a transition release strands existing clients. If a key is lost or compromised, disable publishing and deliver a newly verified installation manually. Do not relax signature checks.
 
-Before enabling publication, verify the signing inputs, distribution rights and a disposable Developer ID installation on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the reviewed inputs, embeds extension starter files and the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
+Verify the signing inputs and distribution rights. Test upgrades on disposable Developer ID installations on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the verified inputs, embeds extension starter files and the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
 
 ## Verify and recover
 

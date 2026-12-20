@@ -37,7 +37,12 @@ and tell the owner.
 - `README.md`: what Plume is, what it isn't (a personal project, without support or promises), what it needs, and how to build it with your own team.
 - `LICENSE`: MIT. People may reuse the code if they keep the copyright notice.
 
+### Publishing changes
+
+Push ongoing work to a development branch. Merge a pull request into `main` only when ready to publish. Each protected main push requests a release. A newer main revision blocks publication of the older build. Automatic Chromium updates use a dedicated verified pull request.
+
 ### Versions
 
-- The version says what the owner notices, the build number always grows.
+- Start a release line at a three-part version such as `0.1.0` in `Plume.xcconfig`. Each approved Chromium update advances the published patch by one. Moving to `0.2.0` resets the patch.
+- A main push with the same engine and release line keeps the published version. Every release increases the internal build number so Plume can install those changes too.
 - `CHANGELOG.md` has one plain line for each visible change.

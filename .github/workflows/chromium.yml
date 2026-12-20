@@ -17,20 +17,42 @@ jobs:
   inspect:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      revision: ${{ steps.cef.outputs.revision }}
+      digest: ${{ steps.cef.outputs.digest }}
+      update: ${{ steps.cef.outputs.update }}
+      version: ${{ steps.number.outputs.version }}
+      engine: ${{ steps.number.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: python3 -IB AgentTools/test_chromium.py
-      - name: Detect stable ARM64 releases and report candidate hashes
-        run: python3 -IB AgentTools/chromium.py
+      - run: python3 -IB AgentTools/test_release_version.py
+      - run: python3 -IB AgentTools/test_automatic_cef.py
+      - run: python3 -IB AgentTools/test_engine_pr.py
+      - name: Resolve stable ARM64 against CEF and Chromium sources
+        id: cef
+        run: |
+          set -o pipefail
+          python3 -IB AgentTools/automatic_cef.py resolve | tee -a "$GITHUB_OUTPUT"
       - name: Audit approved archives and vendor files on the daily run
         if: github.event_name == 'schedule'
         run: python3 -IB PlumeEngine/runtime.py audit
 
+      - name: Select the release version from the last immutable build
+        id: number
+        if: (github.event_name != 'schedule' || steps.cef.outputs.update != '') && github.repository == 'ColeMacGrath/Plume' && github.ref == 'refs/heads/main' && github.ref_protected && vars.PLUME_RELEASES == 'enabled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" |
+            python3 -IB AgentTools/release_version.py "$((GITHUB_RUN_NUMBER + 1))" | tee -a "$GITHUB_OUTPUT"
+
   compile:
     needs: inspect
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && needs.inspect.outputs.version == ''
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
@@ -44,8 +66,8 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
 
   sign:
-    needs: compile
-    if: github.repository == 'ColeMacGrath/Plume' && github.ref == 'refs/heads/main' && github.ref_protected && vars.PLUME_RELEASES == 'enabled'
+    needs: inspect
+    if: needs.inspect.outputs.version != '' && github.repository == 'ColeMacGrath/Plume' && github.ref == 'refs/heads/main' && github.ref_protected && vars.PLUME_RELEASES == 'enabled'
     environment: production-release
     runs-on: xcode-27
     env:
@@ -60,9 +82,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Sign, notarize, staple and verify the pinned build
+      - name: Reproduce the inspected source revision
+        env:
+          UPDATE: ${{ needs.inspect.outputs.update }}
+          DIGEST: ${{ needs.inspect.outputs.digest }}
+          ENGINE: ${{ needs.inspect.outputs.engine }}
+          REVISION: ${{ needs.inspect.outputs.revision }}
+        run: /usr/bin/python3 -IB AgentTools/automatic_cef.py apply
+      - name: Build and notarize Plume and prepare the signed browser tests
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          VERSION: ${{ needs.inspect.outputs.version }}
           TEAM: ${{ secrets.PERSONAL_TEAM }}
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
@@ -71,13 +101,17 @@ jobs:
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
           ED_SEED: ${{ secrets.ED_SEED }}
           ML_SEED: ${{ secrets.ML_SEED }}
-        run: BUILD=$((GITHUB_RUN_NUMBER + 1)) bash AgentTools/release
+        run: GITHUB_SHA="$(git rev-parse HEAD)" BUILD=$((GITHUB_RUN_NUMBER + 1)) bash AgentTools/release
       - id: assets
         run: |
           cd "$RUNNER_TEMP/plume-build/assets"
           echo "build=$((GITHUB_RUN_NUMBER + 1))" >> "$GITHUB_OUTPUT"
           echo "archive=$(shasum -a 256 Plume.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "feed=$(shasum -a 256 latest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Test Chromium after removing the signing keychain and all release credentials
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: AgentTools/browser-check test
       - id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -88,15 +122,26 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: sign
+    needs: [inspect, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
+      pull-requests: write
       id-token: write
       attestations: write
       artifact-metadata: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reproduce the inspected source revision
+        env:
+          UPDATE: ${{ needs.inspect.outputs.update }}
+          DIGEST: ${{ needs.inspect.outputs.digest }}
+          ENGINE: ${{ needs.inspect.outputs.engine }}
+          REVISION: ${{ needs.inspect.outputs.revision }}
+        run: /usr/bin/python3 -IB AgentTools/automatic_cef.py apply
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact }}
@@ -117,13 +162,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          REVISION: ${{ needs.inspect.outputs.revision }}
+          DIGEST: ${{ needs.inspect.outputs.digest }}
           BUILD: ${{ needs.sign.outputs.build }}
+          VERSION: ${{ needs.inspect.outputs.version }}
+          ENGINE: ${{ needs.inspect.outputs.engine }}
         run: |
           [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
           [[ "$BUILD" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          [[ "$ENGINE" =~ ^[a-z0-9.+-]+$ ]]
           tags=$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[].name')
           while read -r tag; do
             if [[ "$tag" =~ ^build-([0-9]+)$ ]]; then (( BASH_REMATCH[1] < BUILD )); fi
           done <<< "$tags"
-          gh release create "build-$BUILD" Plume.zip latest.json --target "$GITHUB_SHA" \
-            --title "Plume build $BUILD" --notes "Apple silicon · macOS 26 or later · $GITHUB_SHA" --latest
+          [[ "$REVISION" == "$(git rev-parse HEAD)" && "$DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          tip=$(python3 -IB AgentTools/engine_pr.py)
+          [[ "$tip" =~ ^[a-f0-9]{64}$ && "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$tip" ]]
+          gh release create "build-$BUILD" Plume.zip latest.json --target "$REVISION" \
+            --title "Plume $VERSION (build $BUILD)" --latest \
+            --notes "$(printf 'Apple silicon · macOS 26 or later · %s\nCEF %s\nSHA256 %s' "$REVISION" "$ENGINE" "$DIGEST")"

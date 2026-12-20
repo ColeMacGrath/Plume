@@ -47,11 +47,11 @@ Ask the client to open a public HTTPS page. Review the destination in Plume’s 
 
 - A Mac with Apple silicon running macOS 26 or newer
 - Xcode 27 or newer. The project uses Xcode's JSON project format.
-- For `Lab`, the app for trying things: Apple's Metal Toolchain. Xcode offers it when it's missing, or run `xcodebuild -downloadComponent MetalToolchain`.
+- Apple's Metal Toolchain for Plume's shaders. Xcode offers it when it's missing, or run `xcodebuild -downloadComponent MetalToolchain`.
 
 ## Build it
 
-After configuring local signing below, run `python3 -I PlumeEngine/runtime.py install` and then `python3 -I PlumeEngine/runtime.py check` before building. Installation downloads the pinned CEF and uBlock Origin Lite packages, verifies their contents and signs CEF locally. See [Security](Plume/Documentation.docc/Essentials/Security.md) for provenance and limitations.
+On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configure your personal Apple Development identity. Trust the shared scheme only in a reviewed checkout. Its build pre-action can download and sign Chromium.
 
 1. Create a file called `Local.xcconfig` next to `Plume.xcconfig`. Git ignores it. Put your own team and bundle identifier in it:
 
@@ -63,6 +63,10 @@ After configuring local signing below, run `python3 -I PlumeEngine/runtime.py in
    Use your own individual signing team. Optional Release iCloud sync needs a provisioned CloudKit container. See [Sync](Plume/Documentation.docc/Flows/SyncFlow.md).
 
 2. Open `Plume.xcodeproj` and select the `Plume` scheme and **My Mac**. Reopen the project if Xcode was already open when the shared workspace settings changed. Debug follows the active Mac architecture. Release builds both Apple silicon variants, `arm64` and `arm64e`.
+
+3. Press **Run**. The first build needs internet. The Plume scheme installs missing pinned CEF and uBlock Origin Lite files in your Library, verifies their contents and signs the framework using your own team. A current runtime can be verified offline. If an existing copy fails verification, investigate it before deliberately reinstalling with `python3 -IB PlumeEngine/runtime.py install`.
+
+   Pull the latest `main` before Run. On a development branch, merge the latest main first. The version comes from that checkout. A new upstream build appears in main only after it passes the release checks. See [releases](AgentTools/Releases.md) and [security](Plume/Documentation.docc/Essentials/Security.md).
 
    For a build with consistent pointer signing, run this command from the repository root. Replace Debug with Release for a Release build. Select the same Run configuration in Xcode and use **Product → Perform Action → Run Without Building** to launch that build.
 

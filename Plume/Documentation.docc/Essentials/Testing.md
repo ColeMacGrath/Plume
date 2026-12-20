@@ -31,6 +31,10 @@ After changes to packages, architectures or Xcode, build the Plume scheme for **
 
 Check the build log for matching Swift compiler targets in MCP and Plume. Debug needs the active Mac variant. Release needs both `arm64` and `arm64e`. Check the executable with `lipo -archs`, verify its signature and run `ProtectionTests` in Debug. See <doc:xcode-security-settings> for the workspace keys.
 
+### Chromium releases
+
+Test the Plume scheme with an empty personal runtime directory in an isolated account. Verify that Run installs the checkout’s pinned version, a second build works offline and modified resources stop the build. Run `AgentTools/browser-check` for the same browser assertions used before publication. The tests require a signed Debug host and in-memory pages. Check the automated version and engine fixtures with `python3 -IB AgentTools/test_release_version.py` and `python3 -IB AgentTools/test_automatic_cef.py`.
+
 ### Minimum coverage
 
 - A flow with code in `Models` has tests in `PlumeTests/<Flow>/`. Code in `Utilities` has tests in `PlumeTests/Utilities/`.
