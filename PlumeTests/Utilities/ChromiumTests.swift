@@ -7,6 +7,62 @@ import XPC
 
 /// Checks engine routing, privacy boundaries, and malformed replies without a live site.
 @MainActor struct ChromiumTests {
+    /// An initial HTTPS GET may be retried explicitly unless TLS verification failed.
+    @Test(arguments: [Int64(-105), -202])
+    func retryInitialNavigation(code: Int64) throws {
+        let address = try #require(AddressInput.destination("https://coast.example/path"))
+        let request = PageRestoration(address: address, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+        let model = BrowserModel(engine: engine, restoration: request)
+        defer { model.close() }
+        let view = try #require(model.open() as? ChromiumView)
+        view.send(ChromiumMessage.resize) {
+            $0["width"] = Int64(640)
+            $0["height"] = Int64(480)
+            $0["scale"] = 1.0
+        }
+        var event = XPCDictionary()
+        event["code"] = code
+        event["url"] = address.url.absoluteString
+        engine.receive(ChromiumMessage.failure, ChromiumEvent(ChromiumSnapshot(event)))
+        #expect(model.phase == .failed && !model.navigation.isLoading)
+        #expect(model.navigation.retryAddress == (code == -105 ? address : nil))
+        event["secure"] = true
+        engine.receive(ChromiumMessage.state, ChromiumEvent(ChromiumSnapshot(event)))
+        view.onFirstFrame?()
+        #expect(model.phase == .failed && model.navigation.secureSite == nil)
+    }
+
+    /// A cancelled first request has a bounded wait for a replacement and never retries itself.
+    @Test(arguments: [true, false])
+    func interruptedFirstNavigation(replaced: Bool) async throws {
+        let target = try #require(AddressInput.destination("https://coast.example"))
+        let request = PageRestoration(address: target, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+        let model = BrowserModel(engine: engine, restoration: request)
+        defer { model.close() }
+        let view = try #require(model.open() as? ChromiumView)
+        var failure = XPCDictionary()
+        failure["url"] = target.url.absoluteString + "/"
+        failure["code"] = Int64(-3)
+        engine.receive(ChromiumMessage.failure, ChromiumEvent(ChromiumSnapshot(failure)))
+        #expect(model.phase == .loading)
+        if replaced {
+            var next = XPCDictionary()
+            next["url"] = "https://coast.example/new"
+            next["secure"] = true
+            engine.receive(ChromiumMessage.state, ChromiumEvent(ChromiumSnapshot(next)))
+            view.onFirstFrame?()
+        }
+        try await Task.sleep(for: .milliseconds(400))
+        if replaced {
+            #expect(model.phase == .ready && model.navigation.failure == nil)
+        } else {
+            #expect(model.phase == .failed && model.navigation.failure == .unavailable)
+            #expect(model.navigation.retryAddress == target)
+        }
+    }
+
     /// A matching secure commit and frame can arrive in either order while resources are pending.
     @Test(arguments: [true, false])
     func verifiedFirstPaint(frameFirst: Bool) throws {

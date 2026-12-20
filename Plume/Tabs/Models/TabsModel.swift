@@ -1044,12 +1044,14 @@ import Observation
         save()
     }
 
-    /// Retries a blocked HTTPS GET in its original engine, otherwise restores the committed tab.
+    /// Retries an eligible initial HTTPS GET in its original engine, otherwise restores the committed tab.
     func retrySelected() {
         guard let tab = selected, let page = pages.removeValue(forKey: tab.id) else { return }
         let draft = page.draft
         let navigation = page.navigation
-        if navigation.failure == .proxyBlocked, let target = navigation.retryAddress,
+        let initialChromium = navigation.engine == .chromium && tab.address == nil
+        if let failure = navigation.failure, failure != .certificate,
+            failure == .proxyBlocked || initialChromium, let target = navigation.retryAddress,
             target.url.scheme?.lowercased() == "https"
         {
             // A shelf submission has no tab address until commit. Never persist the failed request.

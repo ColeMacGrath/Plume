@@ -61,6 +61,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             self.space = (isolatedVisit == nil ? storage?.chromiumSession : nil) ?? UUID().uuidString
             persistent = false
         }
+        pendingAddress = restoration?.address
         self.restoration = restoration
         status.engine = .chromium
         if restoration?.address != nil { status.progress = 0.1 }
@@ -77,6 +78,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             startFailure = Task { [weak self] in
                 guard !Task.isCancelled else { return }
                 self?.status.progress = nil
+                self?.status.retryAddress = self?.initialRetry
                 self?.status.failure = .unavailable
                 report(false)
             }
@@ -240,7 +242,6 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             startFailure = Task { [weak self] in self?.fail(.unavailable) }
             return
         }
-        if let address { pendingAddress = address }
         skipNextVisit = address != nil && !status.recordInitialVisit
         if let address, !plain { trackUpgrade(address) }
         loading = true
@@ -444,7 +445,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     // MARK: Messages from the engine
 
     func receive(_ operation: String, _ message: ChromiumEvent) {
-        guard report != nil || operation == ChromiumMessage.closed else { return }
+        guard report != nil else { return }
         switch operation {
         case "upload", "media": question(operation, message)
         case "callDocumentEnded": status.revoke()
@@ -495,6 +496,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if let busy = message.flag("loading"), busy || committed != nil {
             loading = busy
             if busy {
+                startFailure?.cancel()
+                startFailure = nil
                 if status.progress == nil { status.progress = 0.1 }
                 status.failed = false
             } else {
@@ -524,6 +527,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         let location = PageLocation.committed(url, trusted: verified, encrypted: verified)
         guard location != .empty else { return }
         if location == .local, committed == nil { return }
+        startFailure?.cancel()
+        startFailure = nil
         committed = url
         title = nil
         upgrade = nil
@@ -586,6 +591,26 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func failure(_ message: ChromiumEvent) {
         guard let code = message.integer("code", in: -10_000...0) else { return }
         let url = message.url()
+        // An aborted first request can be followed immediately by a replacement.
+        // Ignore cancelled subrequests and never resubmit anything automatically.
+        if code == -3 {
+            guard committed == nil, let url, let original = pendingAddress?.url else { return }
+            // Chromium adds a slash to a host-only submission, including before a query.
+            if url != original {
+                guard var parts = URLComponents(url: original, resolvingAgainstBaseURL: false),
+                    parts.path.isEmpty
+                else { return }
+                parts.path = "/"
+                guard parts.url == url else { return }
+            }
+            startFailure?.cancel()
+            startFailure = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                guard let self, !Task.isCancelled, committed == nil, report != nil else { return }
+                fail(.unavailable)
+            }
+            return
+        }
         var reason = Self.reason(code)
         let proxyDecision: ProxyDecision? =
             if let controller = storage?.proxy?.controller {
@@ -820,8 +845,18 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         menu.popUp(positioning: nil, at: item.point, in: view)
     }
 
+    private var initialRetry: WebAddress? {
+        guard !hasDisplayedPage, isolatedVisit == nil, let url = pendingAddress?.url,
+            url.scheme?.lowercased() == "https"
+        else { return nil }
+        // Drop any one-time HTTP offer. Only the original native GET can be retried.
+        return WebAddress(url)
+    }
+
     private func fail(_ reason: PageFailure) {
-        guard report != nil || !hasDisplayedPage else { return }
+        guard report != nil else { return }
+        startFailure?.cancel()
+        startFailure = nil
         endRequests()
         let preservedProxy = reason == .proxyBlocked ? status.proxyDecision : .direct
         navigationTask?.cancel()
@@ -834,9 +869,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         view?.clear()
         status.reset()
         status.proxyDecision = preservedProxy
-        if reason == .proxyBlocked, isolatedVisit == nil, let pendingAddress {
-            status.retryAddress = WebAddress(pendingAddress.url)
-        }
+        if reason != .certificate { status.retryAddress = initialRetry }
         status.failure = reason
         let notify = report
         report = nil

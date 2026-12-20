@@ -53,6 +53,34 @@ import Testing
         #expect(tabs.selected?.address == nil)
     }
 
+    /// A first failure keeps the original HTTPS request in memory until explicit retry.
+    @Test(arguments: [PageFailure.unreachable, .terminated, .unavailable, .certificate])
+    func chromiumRetryFromShelf(reason: PageFailure) async throws {
+        var loads: [PageRestoration] = []
+        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+            loads.append(request)
+            return FakeTabPage()
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let address = try #require(AddressInput.destination("https://coast.example/path"))
+        try #require(tabs.visitFromStart(address))
+        let page = try #require(tabs.current?.navigation)
+        page.engine = .chromium
+        page.failure = reason
+        page.retryAddress = address
+        #expect(loads.count == 1)
+        tabs.retrySelected()
+        if reason == .certificate {
+            #expect(loads.count == 1)
+        } else {
+            #expect(loads.count == 2)
+            #expect(loads.last?.address == address && loads.last?.engine == .chromium)
+            #expect(tabs.current?.navigation.recordInitialVisit == true)
+        }
+        #expect(tabs.selected?.address == nil)
+    }
+
     @Test func pinHomeSurvivesNavigation() async throws {
         let store = FakeTabStore()
         let window = UUID()

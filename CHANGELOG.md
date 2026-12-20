@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- If the first Chromium request fails, Try Again keeps the destination instead of returning to the start page.
+
 - Chromium tabs opened during shutdown wait for a fresh connection. Closing a waiting tab cancels its request.
 
 - Chromium now shows progress during startup and displays verified pages while images and other resources are still loading.

@@ -52,7 +52,7 @@ Command-L opens the field and Control-Command-9 opens the tab list even when the
 
 ### Lifetime
 
-A new tab has no web page or sleep check. When only closed pins remain, the window shows the start page and creates a tab on submission. A typed address replaces the blank destination only when it commits.
+A new tab has no web page or sleep check. When only closed pins remain, the window shows the start page and creates a tab on submission. A typed address replaces the blank destination only when it commits. If Chromium fails first, Try Again can reopen the original HTTPS address in the same engine after checking the current rules. This action never repeats a one-time HTTP visit or bypasses a certificate failure.
 
 ``TabsModel`` keeps an open page while another tab is selected. After five minutes away, the model checks whether the page can sleep. Keep awake exempts a tab. Exempt tabs have no timer. A busy page stays live until a new idle period or a change of destination schedules a fresh check. An unsent address draft, playback, camera or microphone capture, possible edits, a failed check or an unfinished load prevent sleep. Even an empty field, embedded frame or shadow component keeps a page awake. Websites with more than 50,000 elements stay live. On macOS 26 websites stay awake because Plume cannot rule out closed components.
 

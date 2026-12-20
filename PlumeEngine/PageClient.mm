@@ -573,7 +573,7 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser> browser,
                              ErrorCode code,
                              const CefString& text,
                              const CefString& url) {
-  if (!frame->IsMain() || code == kErrorAborted) {
+  if (!frame->IsMain() || (code == kErrorAborted && url == "about:blank")) {
     return;
   }
   xpc_object_t message = Message(message::kFailure);
