@@ -4,7 +4,7 @@ An ordinary space can save a file from a clicked link and send a completed PDF t
 
 ## Overview
 
-The window registry owns one ``DownloadsModel`` for the initial ordinary space. The sidebar button appears when the list has entries, including previous receipts, paused attempts and failures. Opening the list verifies saved receipts before showing them. Window → Downloads opens the ordinary list even when empty. Press Escape in that window to dismiss it. A ring shows average progress for running transfers, counting unknown lengths as zero. An incoming file travels to the button once if the sidebar is visible in the active window and Reduce Motion is off. The app stores files under Downloads in its own Application Support folder. It has no permission to write to the public Downloads folder.
+The window registry owns one ``DownloadsModel`` for the initial ordinary space. The sidebar button appears when the list has entries, including previous receipts, paused attempts and failures. The sidebar button opens a native popover with up to five downloads, prioritizing unfinished file reviews, transfer actions and a Show all downloads button. That button opens the full ordinary window or the current private window’s sheet. Opening either list loads saved receipts before showing them. Window → Downloads opens the ordinary list even when empty. Press Escape to dismiss the popover or the full window. A ring and the popover’s progress indicator show average progress for running transfers, counting unknown lengths as zero. The symbol bounces and an incoming file travels to the button once if the sidebar is visible in the active window and Reduce Motion is off. The app stores files under Downloads in its own Application Support folder. It has no permission to write to the public Downloads folder.
 
 Done or Escape closes the list, including when there are no downloads to clear. Closing the list leaves its transfers running.
 
@@ -13,6 +13,12 @@ Done or Escape closes the list, including when there are no downloads to clear. 
 Show in Finder selects a verified file. Drag a saved row to export a copy. Both actions check that the file is still regular and quarantined under its original directory. A moved file may no longer be available. No row opens an application by double-click. A caution label marks unknown types, common executable headers and suspicious original extensions. It is possible to disguise active content.
 
 Ordinary Release spaces keep up to 128 encrypted references in app preferences. Each ``DownloadReceipt`` holds the original server, a generated folder identifier, a safe filename and a caution flag. The reference excludes the request path, query, cookies and resume data. Clear finished forgets completed references without deleting files. Debug keeps its list in memory.
+
+### Reviewing a file
+
+After verifying quarantine, Plume asks whether to keep or discard a flagged file. Until you choose, the file has no saved receipt and cannot be dragged or revealed through the list. Keep file checks quarantine again and removes the copy if verification fails. Discard file removes the copy from the download directory. Closing the popover leaves the choice pending. Confirming quit or closing a private window discards unresolved files.
+
+Settings → General → Downloads can keep future flagged files without asking in ordinary windows. Private windows always ask. Neither choice opens a flagged file automatically, even when the contents look like a PDF.
 
 ### Starting a transfer
 

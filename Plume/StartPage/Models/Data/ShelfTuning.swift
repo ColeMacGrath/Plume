@@ -16,6 +16,9 @@ nonisolated struct ShelfTuning: Equatable, Sendable {
     /// The app shelf fits the shared glass to the full clickable row.
     static let compact = ShelfTuning(margin: 7)
 
+    /// Height of the plate, with six points for the focus ring and open indicator.
+    var plateHeight: Double { max(76, largest + 6) }
+
     /// Insets the image independently of its clickable target as the shelf grows.
     ///
     /// - Parameter side: The current interpolated target size in points.

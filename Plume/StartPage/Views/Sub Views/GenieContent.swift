@@ -10,7 +10,7 @@ struct GenieContent: View {
             Image(nsImage: picture).resizable()
         } else {
             ZStack {
-                Rectangle().fill(trip.pin.color.gradient)
+                Rectangle().fill(trip.backdrop.gradient)
                 if let image = trip.pin.image {
                     Image(decorative: image, scale: 1)
                 } else if let example = trip.pin.example {

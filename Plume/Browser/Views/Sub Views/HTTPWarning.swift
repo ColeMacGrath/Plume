@@ -8,7 +8,6 @@ struct HTTPWarning: View {
     let cancel: () -> Void
     /// The pair of checked destinations attached to that request.
     let offer: HTTPDestination
-    @Environment(\.plumeTheme) private var theme
     @Environment(\.scenePhase) private var phase
     @State private var saving = false
 
@@ -20,8 +19,6 @@ struct HTTPWarning: View {
                 Text(verbatim: QuestionHeading.wrapped(offer.site))
                     .font(Theme.body.bold().monospaced())
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(Theme.space)
-                    .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.gap))
                     .accessibilityLabel(Text(verbatim: offer.site))
                     .accessibilityIdentifier("httpDestination")
                 Text(

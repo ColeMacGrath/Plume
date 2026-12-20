@@ -6,7 +6,7 @@ Manage Plume in one native Mac Settings window.
 
 Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
 
-- **General** has the default browser, optional <doc:SyncFlow>, Google suggestions and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces.
+- **General** has the default browser, optional <doc:SyncFlow>, Google suggestions, Start Page shelf sizing and magnification, the option to keep flagged downloads without asking, and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
 - **Spaces** manages names, colors, ordering and removal. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
@@ -29,7 +29,7 @@ Command-S toggles the sidebar. To use Control-Command-S instead, choose it under
 
 Tabs → Switch to tab uses Command-1 through Command-8 for the first eight open tabs and Command-9 for the last. Control-Command-9 focuses the list by default. Choose Option-Command-9 in Shortcuts for the alternate binding.
 
-File includes a customizable Close tab command alongside Close. Command-W closes the selected page. Use it again on the last empty start page to close the window. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` reserves the main menu's window, address, new tab, sidebar, PDF, settings, close and quit shortcuts before WebKit processes equivalents.
+File includes a customizable Close tab command alongside Close. Command-W closes the selected page. Use it again on the last empty start page to close the window. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Show Start Page (Control-Command-H), and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` reserves the main menu's window, address, new tab, sidebar, PDF, settings, close and quit shortcuts before WebKit processes equivalents.
 
 ### Undo
 

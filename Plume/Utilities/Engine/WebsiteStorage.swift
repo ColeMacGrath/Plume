@@ -241,6 +241,8 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
     var pageColors: PageColors?
     weak var gestureOwner: PageNavigation?
     private var pinch = PagePinch()
+    private var pinchMonitor: Any?
+    private weak var pinchWindow: NSWindow?
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
@@ -261,18 +263,58 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        pinch = PagePinch()
+        stopPinch(cancel: true)
         super.viewWillMove(toWindow: newWindow)
     }
 
+    private func stopPinch(cancel: Bool) {
+        if let pinchMonitor {
+            NSEvent.removeMonitor(pinchMonitor)
+            self.pinchMonitor = nil
+            if let pinchWindow {
+                NotificationCenter.default.removeObserver(
+                    self, name: NSWindow.didResignKeyNotification, object: pinchWindow)
+            }
+            self.pinchWindow = nil
+            if cancel { gestureOwner?.onOverview?(0, true) }
+        }
+        pinch = PagePinch()
+    }
+
+    @objc private func pinchWindowResigned(_ notification: Notification) { stopPinch(cancel: true) }
+
+    private func continuePinch(in host: NSWindow) {
+        guard pinchMonitor == nil else { return }
+        pinchWindow = host
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(pinchWindowResigned(_:)), name: NSWindow.didResignKeyNotification, object: host)
+        // The native overlay takes hit testing on the first inward sample. Keep
+        // only magnification events belonging to that contact on the original page.
+        pinchMonitor = NSEvent.addLocalMonitorForEvents(matching: .magnify) { [weak self, weak host] event in
+            guard let self else { return event }
+            guard let host, host.isKeyWindow, self.pinchWindow === host, event.window === host,
+                !event.phase.contains(.began), self.gestureOwner?.onOverview != nil
+            else {
+                self.stopPinch(cancel: true)
+                return event
+            }
+            self.magnify(with: event)
+            return nil
+        }
+    }
+
     override func magnify(with event: NSEvent) {
-        guard let host = event.window, host.isKeyWindow, !isHidden, gestureOwner?.exitWebsite == nil else { return }
+        guard let host = event.window, host.isKeyWindow, !isHidden, gestureOwner?.exitWebsite == nil else {
+            stopPinch(cancel: true)
+            return
+        }
         let update = pinch.change(
             event.magnification, phase: event.phase, scale: magnification,
             allowed: !shielded && gestureOwner?.onOverview != nil)
         switch update {
         case .none: break
         case .overview(let progress, let ended):
+            if ended { stopPinch(cancel: false) } else { continuePinch(in: host) }
             gestureOwner?.onOverview?(progress, ended)
         case .zoom(let amount):
             guard !shielded else { return }

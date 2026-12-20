@@ -28,17 +28,14 @@ struct WebsiteQuestion: View {
                 } else {
                     if item.kind == .externalApp {
                         Text("Continue only if you started signing in to this app.")
-                            .foregroundStyle(theme.ink)
-                            .padding(Theme.gap)
-                            .background(theme.floating, in: .rect(cornerRadius: Theme.inset))
+                            .font(Theme.body.weight(.medium))
                     }
                     let message = Text(verbatim: item.message)
-                        .font(Theme.body.weight(.medium))
+                        .font(Theme.body.weight(item.kind == .externalApp ? .semibold : .medium))
                         .foregroundStyle(theme.ink)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Theme.gap)
                     ViewThatFits(in: .vertical) {
                         message
                         ScrollView { message.accessibilityHidden(true) }
@@ -49,7 +46,6 @@ struct WebsiteQuestion: View {
                     }
                     .frame(maxHeight: Theme.messageHeight)
                     .clipped()
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                 }
                 if case .prompt(let suggested) = item.kind {
                     TextField("Reply to website", text: $response)

@@ -6,7 +6,7 @@ struct TabPicture<Content: View>: View {
     let tabs: TabsModel
     /// The visible row or card.
     let tab: Tab
-    /// Allows a deeper component check only for a background sidebar row.
+    /// Requires the row to remain an eligible background hover during capture.
     var sidebar = false
     /// Supplies the local tile when no safe image exists.
     @ViewBuilder let content: (NSImage?) -> Content
@@ -20,15 +20,17 @@ struct TabPicture<Content: View>: View {
     var body: some View {
         let request = tabs.pictureToken(tab).map { Request(document: $0, address: tab.address) }
         let matches = request != nil && result?.document == request?.document && result?.address == tab.address
-        content(matches ? result?.image : tabs.sleepingPicture(tab))
-            .privacySensitive()
-            .task(id: request) {
-                result = nil
-                guard let request, let image = await tabs.picture(tab, token: request.document, sidebar: sidebar),
-                    !Task.isCancelled
-                else { return }
-                result = (request.document, request.address, image)
-            }
-            .onDisappear { result = nil }
+        ZStack {
+            content(matches ? result?.image : tabs.sleepingPicture(tab))
+        }
+        .privacySensitive()
+        .task(id: request) {
+            result = nil
+            guard let request, let image = await tabs.picture(tab, token: request.document, sidebar: sidebar),
+                !Task.isCancelled
+            else { return }
+            result = (request.document, request.address, image)
+        }
+        .onDisappear { result = nil }
     }
 }

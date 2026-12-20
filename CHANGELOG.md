@@ -4,8 +4,15 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Website questions show their text directly on one glass card.
+
+- Switch to tab and All Tabs show actual open tabs. Pinching moves the grid with your fingers, and eligible tabs can show previews in the grid and sidebar.
+- Choose Show Start Page without closing your tabs. Customize the shelf in General, see the icon’s colors during opening and switch spaces with the sidebar dots.
+- Extra tracking protection is now optional for ordinary secure sites.
 - Standard sign-in forms can advance without a draft warning. Compatible app sign-ins ask before returning to the verified app.
 - A typed private network address can offer a one-time HTTP visit if the encrypted connection is unavailable.
+- Open an extension’s settings from the sidebar, including requests from its own popup.
+- Follow incoming downloads in a popover and decide whether to keep flagged files. General settings can remember that choice.
 - Continue a webpage from another Apple device when macOS sends it to Plume through Handoff.
 
 - Autoplay restrictions apply before a page starts loading. Website and video full-screen controls use Liquid Glass and fade out of the way.

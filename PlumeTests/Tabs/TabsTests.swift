@@ -6,6 +6,29 @@ import Testing
 
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
+    @Test func `Show Start Page reuses a blank while an uncommitted document stays open`() async throws {
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let address = try #require(AddressInput.destination("garden.example"))
+        try #require(tabs.visitFromStart(address))
+        let page = try #require(tabs.current as? FakeTabPage)
+        let pageID = try #require(tabs.session.selection)
+        #expect(tabs.selected?.address == nil)
+        try #require(tabs.showStartPage())
+        let blank = try #require(tabs.session.selection)
+        #expect(blank != pageID)
+        #expect(tabs.current == nil)
+        #expect(tabs.session.tabs.count == 2)
+        tabs.select(pageID)
+        #expect(tabs.current as? FakeTabPage === page)
+        try #require(tabs.showStartPage())
+        #expect(tabs.session.selection == blank)
+        #expect(tabs.session.tabs.count == 2)
+        try #require(tabs.showStartPage())
+        #expect(tabs.session.tabs.count == 2)
+    }
+
     @Test func pinHomeSurvivesNavigation() async throws {
         let store = FakeTabStore()
         let window = UUID()
@@ -101,8 +124,8 @@ import Testing
         page.navigation.runningScripts = true
         let tab = try #require(tabs.selected)
         var requests = 0
-        page.navigation.tabPicture = { sidebar in
-            #expect(!sidebar)
+        page.navigation.tabPicture = { inspectComponents in
+            #expect(inspectComponents)
             requests += 1
             return NSImage(size: NSSize(width: 32, height: 24))
         }
@@ -134,6 +157,28 @@ import Testing
         #expect(tabs.pictureToken(tab) == nil)
     }
 
+    @Test func `A background picture remains available to the hovered row until it is selected`() async throws {
+        let site = try #require(AddressInput.destination("picture.example/"))
+        let store = FakeTabStore()
+        let id = UUID()
+        let preview = Tab(address: site, state: .asleep)
+        let second = Tab()
+        try await store.save(TabSession(tabs: [preview, second], selection: second.id), for: id)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(id)
+        tabs.select(preview.id)
+        let page = try #require(tabs.current)
+        page.navigation.location = .web(site, secure: true)
+        page.navigation.tabPicture = { _ in NSImage(size: CGSize(width: 32, height: 24)) }
+        tabs.select(second.id)
+        let hover = try #require(tabs.hoverTab(preview.id))
+        let token = try #require(tabs.pictureToken(hover))
+        #expect(await tabs.picture(hover, token: token, sidebar: true) != nil)
+        tabs.select(preview.id)
+        #expect(await tabs.picture(hover, token: token, sidebar: true) == nil)
+    }
+
     @Test func `Numbers count open pins and sleeping tabs but skip closed pins even beyond nine`() async throws {
         let store = FakeTabStore()
         let window = UUID()
@@ -145,6 +190,12 @@ import Testing
         let model = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
         defer { model.shutdown() }
         await model.restore(window)
+        #expect(model.openTabs.map(\.id) == open.map(\.id))
+        #expect(
+            (0..<open.count).map { TabsModel.openTabShortcut(at: $0, count: open.count) } == [
+                1, 2, 3, 4, 5, 6, 7, 8, nil, nil, nil, 9,
+            ])
+        #expect(TabsModel.openTabShortcut(at: 2, count: 3) == 3)
         for number in 1...8 {
             model.selectOpenTab(number)
             #expect(model.session.selection == open[number - 1].id)
@@ -347,6 +398,7 @@ import Testing
         tabs.swapSides(of: fourth)
         #expect(tabs.leftSide(of: pinned) == false)
         #expect(tabs.pair == firstGroup)
+        #expect(tabs.openTabs.map(\.id) == [fourth, pinned, firstGroup.first, firstGroup.second])
         tabs.selectOpenTab(1)
         #expect(tabs.session.selection == fourth)
         tabs.selectOpenTab(2)

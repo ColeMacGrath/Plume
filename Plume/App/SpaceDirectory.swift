@@ -37,13 +37,15 @@ import Observation
     /// - Parameters:
     ///   - addon: The provider selected in Extensions.
     ///   - host: The current space’s host, captured when the person clicked Settings.
+    ///   - source: The originating sidebar window, absent for the central Settings pane.
     /// - Returns: True if the matching tab is now selected.
-    func openSettings(_ addon: BrowserAddon, host: ExtensionHost) async -> Bool {
+    func openSettings(_ addon: BrowserAddon, host: ExtensionHost, from source: UUID? = nil) async -> Bool {
         guard let tabs = settingsTabs, let window = settingsWindow, let sessions = settingsSessions else {
             return false
         }
         func available() -> Bool {
             guard !Task.isCancelled, !busy, settingsWindow === window, settingsTabs === tabs,
+                source == nil || tabs.extensionWindow == source,
                 settingsSessions === sessions, focused === sessions, sessions.space.extensions === host,
                 host.hasOptions(addon), tabs.ready, !tabs.isPrivate, window.isVisible,
                 window.attachedSheet == nil, !sessions.permissions.showingQuitWarning
@@ -152,6 +154,7 @@ import Observation
                 key: "spaceWindows." + id.uuidString, store: root.store,
                 initial: SpacesModel(storage: storage, identifier: id), secondary: id)
         #endif
+        if let preferences = root.preferences { child.configurePreferences(preferences) }
         child.pinUpdate = { [weak root] in root?.pinUpdate?() }
         cached[id] = child
         return child

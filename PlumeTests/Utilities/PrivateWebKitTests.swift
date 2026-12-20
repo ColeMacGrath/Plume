@@ -298,6 +298,50 @@ struct PrivateWebKitTests {
         #expect(!policy.canResume("shop.example"))
     }
 
+    @Test @MainActor func `Ordinary tracking opt-in follows the shared default with independent site choices`() throws {
+        let preference = TrackingDefault()
+        let first = ProtectionPolicy()
+        let second = ProtectionPolicy()
+        let privateSession = ProtectionPolicy()
+        first.useOrdinaryDefault(preference)
+        second.useOrdinaryDefault(preference)
+        let site = "shop.example"
+        let address = try #require(URL(string: "https://shop.example/").flatMap(WebAddress.init))
+        let http = try #require(URL(string: "http://shop.example/").flatMap(WebAddress.init))
+        #expect(first.rules(site) == DocumentProtection(extraTracking: false))
+        #expect(second.rules(site) == DocumentProtection(extraTracking: false))
+        #expect(privateSession.rules(site) == DocumentProtection())
+        #expect(first.document(address, isolated: true) == DocumentProtection())
+        #expect(first.document(http, isolated: false) == DocumentProtection())
+        #expect(first.canResume(site))
+        let originalRevision = second.revision
+
+        first.set(site, to: DocumentProtection(extraTracking: false, hardened: true))
+        preference.enabled = true
+        #expect(first.rules(site) == DocumentProtection(hardened: true))
+        #expect(second.rules(site) == DocumentProtection())
+        #expect(!second.canResume(site))
+        #expect(!second.canResume(site, observedRevision: originalRevision))
+        let loadedAfterOptIn = second.revision
+        #expect(second.canResume(site, observedRevision: loadedAfterOptIn))
+        first.set(site, to: DocumentProtection(extraTracking: false, hardened: true))
+        #expect(first.rules(site) == DocumentProtection(extraTracking: false, hardened: true))
+        #expect(second.rules(site) == DocumentProtection())
+        #expect(first.document(address, isolated: true) == DocumentProtection(hardened: true))
+        #expect(first.document(http, isolated: false) == DocumentProtection(hardened: true))
+
+        preference.enabled = false
+        preference.enabled = true
+        #expect(!second.canResume(site))
+        #expect(!second.canResume(site, observedRevision: loadedAfterOptIn))
+        #expect(second.canResume(site, observedRevision: second.revision))
+        #expect(first.rules(site).extraTracking == false)
+        first.clear()
+        #expect(first.rules(site) == DocumentProtection())
+        #expect(privateSession.rules(site) == DocumentProtection())
+        #expect(!first.canResume(site))
+    }
+
     @Test @MainActor func `The privacy policy preserves stronger modes and reports a missing switch`() {
         let prefs = WKWebpagePreferences()
         let unavailable = PrivateWebKit(selectors: .init(setNetworkConnectionIntegrityPolicy: "_missingPlumeSetter:"))

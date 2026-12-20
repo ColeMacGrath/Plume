@@ -8,9 +8,11 @@ struct GenieSheet: View {
     let trip: ShelfTrip
     /// Freezes the last frame during the brief handoff to the real page.
     let arrived: Bool
+    @Environment(SettingsModel.self) private var preferences: SettingsModel?
     @Environment(\.displayScale) private var scale
 
     var body: some View {
+        let tuning = preferences?.shelfTuning ?? .compact
         GeometryReader { proxy in
             let size = proxy.size
             let icon = trip.icon
@@ -20,9 +22,11 @@ struct GenieSheet: View {
                     GenieContent(trip: trip)
                         .frame(width: size.width, height: size.height)
                         .layerEffect(Self.shader(shape, size: size, scale: scale), maxSampleOffset: size)
-                    PinTile(pin: trip.pin, side: icon.width, hitMargin: 0, focused: false, select: { _ in })
-                        .opacity(shape.iconOpacity)
-                        .position(x: icon.midX, y: icon.midY)
+                    PinTile(
+                        pin: trip.pin, side: icon.width, hitMargin: 0, focused: false, select: { _ in }, tuning: tuning
+                    )
+                    .opacity(shape.iconOpacity)
+                    .position(x: icon.midX, y: icon.midY)
                 }
             }
         }

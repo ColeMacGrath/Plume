@@ -49,6 +49,14 @@ import WebKit
         try #require(problems == [])
         try #require(context.webExtensionController === owner)
         try #require(context.webViewConfiguration != nil)
+        let windows = ExtensionWindows()
+        await #expect(throws: URLError.self) {
+            try await windows.webExtensionController(owner, openOptionsPageFor: context)
+        }
+        await #expect(throws: URLError.self) {
+            try await windows.webExtensionController(other, openOptionsPageFor: context)
+        }
+        #expect(context.isLoaded && context.errors.isEmpty)
         let address = try #require(context.optionsPageURL)
         try #require(owner.extensionContext(for: address) === context)
         let options = try #require(ExtensionOptions(context: context, controller: owner))

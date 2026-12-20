@@ -28,6 +28,17 @@ final class WindowSessions: NSObject {
     private var retiringWindows: [UUID]?
     /// The initial space for ordinary windows in this process.
     let space: SpacesModel
+    /// The app preferences shared with other ordinary registries.
+    private(set) var preferences: SettingsModel?
+
+    /// Connects ordinary services to the app preferences before opening a document.
+    /// - Parameter preferences: The shared settings for ordinary browser windows.
+    func configurePreferences(_ preferences: SettingsModel) {
+        self.preferences = preferences
+        downloads.keepFlagged = { [weak preferences] in preferences?.keepFlaggedDownloads == true }
+        space.configureTrackingDefault(preferences.trackingDefault)
+    }
+
     /// Session choices shared only by windows using the initial space.
     let permissions: SitePanelModel
     /// Website script restrictions for ordinary tabs, absent on storage failure.

@@ -57,12 +57,12 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Whether the owning ordinary window allows on-demand card pictures.
     @ObservationIgnored var allowsTabPicture = false
-    /// Requests one checked image with component inspection reserved for sidebar hover.
-    @ObservationIgnored var tabPicture: ((_ sidebar: Bool) async -> NSImage?)?
+    /// Requests one checked image, optionally inspecting readable components for temporary cards.
+    @ObservationIgnored var tabPicture: ((_ inspectComponents: Bool) async -> NSImage?)?
 
     /// The document eligible for a card, absent for private surfaces and sensitive page states.
     var pictureIdentity: UUID? {
-        guard allowsTabPicture, !previewOnly, finishAuthentication == nil, secureSite != nil,
+        guard allowsTabPicture, !previewOnly, finishAuthentication == nil, externalCallback == nil, secureSite != nil,
             !isLoading, !failed, failure == nil, !camera, !microphone, granted.isEmpty,
             locationSite == nil, peek == nil, exitWebsite == nil, !video.presenting, video.floatingSite == nil,
             panels.question == nil, panels.popup == nil, !showingAlerts, !showingScripts

@@ -23,6 +23,16 @@
         }
       }
     },
+    "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicita protección adicional contra el rastreo de WebKit en páginas HTTPS normales. Las opciones por sitio siguen vigentes. Vuelve a cargar las páginas abiertas para aplicar el nuevo ajuste."
+          }
+        }
+      }
+    },
     "Return to app?" : {
       "comment" : "One-time application authorization return.",
       "localizations" : {
@@ -30,6 +40,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Volver a la app?"
+          }
+        }
+      }
+    },
+    "These files stay quarantined and never open automatically. Private windows always ask." : {
+      "comment" : "Explain the limits of the download preference.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos archivos permanecen en cuarentena y nunca se abren automáticamente. Las ventanas privadas siempre piden confirmación."
+          }
+        }
+      }
+    },
+    "Keep flagged downloads without asking" : {
+      "comment" : "Skip the keep or discard decision for ordinary downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservar las descargas marcadas sin preguntar"
+          }
+        }
+      }
+    },
+    "Discarded" : {
+      "comment" : "The downloaded file was removed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartado"
+          }
+        }
+      }
+    },
+    "Keep file" : {
+      "comment" : "Keep the quarantined file without opening it.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservar archivo"
+          }
+        }
+      }
+    },
+    "Discard file" : {
+      "comment" : "Remove a quarantined download after review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar archivo"
+          }
+        }
+      }
+    },
+    "Settings for %@" : {
+      "comment" : "Open the named extension’s own options.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes de %@"
           }
         }
       }
@@ -2268,6 +2344,16 @@
         }
       }
     },
+    "Large" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grande"
+          }
+        }
+      }
+    },
     "Last 24 hours" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -2290,16 +2376,7 @@
         }
       }
     },
-    "Last open tab" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última pestaña abierta"
-          }
-        }
-      }
-    },
+
     "Last synced %@" : {
       "localizations" : {
         "es" : {
@@ -3037,6 +3114,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Océano"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada"
           }
         }
       }
@@ -4352,6 +4439,26 @@
         }
       }
     },
+    "Shelf icon size" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño de los iconos de la estantería"
+          }
+        }
+      }
+    },
+    "Shelf magnification" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ampliación de la estantería"
+          }
+        }
+      }
+    },
     "Short message" : {
       "comment" : "Example in the offline Debug gallery.",
       "extractionState" : "stale",
@@ -4370,6 +4477,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atajos"
+          }
+        }
+      }
+    },
+    "Show all downloads" : {
+      "comment" : "Opens the full downloads list from the sidebar popover.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todas las descargas"
           }
         }
       }
@@ -4403,6 +4521,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar barra lateral"
+          }
+        }
+      }
+    },
+    "Show Start Page" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar página de inicio"
           }
         }
       }
@@ -4492,6 +4620,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sitio inaccesible"
+          }
+        }
+      }
+    },
+    "Small" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pequeño"
           }
         }
       }
@@ -4593,8 +4731,28 @@
         }
       }
     },
+    "Standard" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estándar"
+          }
+        }
+      }
+    },
     "Start page" : {
       "comment" : "A blank tab with the native shelf.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página de inicio"
+          }
+        }
+      }
+    },
+    "Start Page" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4677,6 +4835,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar datos sin el límite de tamaño habitual"
+          }
+        }
+      }
+    },
+    "Strong" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alta"
           }
         }
       }
@@ -4784,16 +4952,7 @@
         }
       }
     },
-    "Tab %lld" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pestaña %lld"
-          }
-        }
-      }
-    },
+
     "Tab %lld, %@" : {
       "localizations" : {
         "es" : {

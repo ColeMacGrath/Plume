@@ -13,15 +13,19 @@ struct OverviewPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         let page = tabs.current?.navigation
-        let enabled = !blocked && tabs.ready && !tabs.session.tabs.isEmpty
+        let items = tabs.openTabs
+        let enabled = !blocked && tabs.ready && !items.isEmpty
         let visible = enabled && overview.token != nil
+        let tracking = overview.isTracking
         content
             .allowsHitTesting(!visible)
             .accessibilityHidden(true, isEnabled: visible)
             .overlay {
                 if enabled, let token = overview.token {
-                    TabGrid(tabs: tabs, overview: overview, token: token, still: still)
+                    TabGrid(tabs: tabs, items: items, overview: overview, token: token, still: still)
                         .id(token)
+                        .allowsHitTesting(!tracking)
+                        .accessibilityHidden(tracking)
                 }
             }
             .onChange(of: enabled ? page.map(ObjectIdentifier.init) : nil, initial: true) {
@@ -46,7 +50,7 @@ struct OverviewPresentation: ViewModifier {
                     return
                 }
             }
-            .onChange(of: tabs.session.tabs.count) { overview.reset() }
+            .onChange(of: items.map(\.id)) { overview.reset() }
             .onDisappear {
                 page?.onOverview = nil
                 overview.reset()

@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// A return path from one pin to the tab that displayed its shelf.
 struct ShelfTrip {
@@ -6,6 +7,8 @@ struct ShelfTrip {
     var home: UUID?
     /// Pin that opened, including its bounded fallback icon.
     let pin: ShelfPin
+    /// A representative icon color sampled once for this flight.
+    let backdrop: Color
     /// Original icon frame relative to the page area.
     var icon: CGRect
     /// One reversible movement, absent while reading.
@@ -24,6 +27,7 @@ struct ShelfTrip {
     init(home: UUID?, pin: ShelfPin, icon: CGRect, still: Bool, now: Date = .now) {
         self.home = home
         self.pin = pin
+        backdrop = still ? pin.color : pin.backdrop
         self.icon = icon
         if !still { flight = GenieFlight(from: 0, to: 1, start: now, seconds: Theme.genie) }
     }

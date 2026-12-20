@@ -25,12 +25,21 @@ import Observation
     private var ordinaryArchive: DownloadArchive?
     private var archived = false
 
+    /// The popover's five entries, prioritizing unresolved file decisions.
+    var recentItems: [DownloadItem] {
+        let pending = Array(items.lazy.filter { $0.phase == .review }.prefix(5))
+        return pending + items.lazy.filter { $0.phase != .review }.prefix(5 - pending.count)
+    }
+
     /// Whether the sidebar can open any item, including unfinished or cancelled transfers.
     var hasEntries: Bool { !items.isEmpty || !previous.isEmpty || archived }
     /// Whether the list is discarded on window close and never opens a viewer automatically.
     let privateWindow: Bool
     /// Whether quitting could lose an incomplete transfer.
     var unfinished: Bool { items.contains { $0.unfinished } }
+    /// Whether an ordinary transfer can keep a quarantined file without asking first.
+    @ObservationIgnored var keepFlagged: () -> Bool = { false }
+
     /// The latest new item, consumed by at most one active window.
     private(set) var arrival: UUID?
     @ObservationIgnored private var animated: UUID?
@@ -90,7 +99,7 @@ import Observation
         if let archive { await archive.storage.clearReceipts(in: archive.space) }
         archived = false
         previous = []
-        items.removeAll { !$0.unfinished && $0.receipt != nil }
+        items.removeAll { !$0.unfinished && ($0.receipt != nil || $0.phase == .discarded) }
         unavailable = false
     }
 
@@ -131,6 +140,7 @@ import Observation
     func receive(_ transfer: any FileTransfer) {
         guard !closing, transfer.initiated, transfer.source.url.scheme?.lowercased() == "https" else { return }
         let item = DownloadItem(transfer, files: files, tick: tick, open: privateWindow ? nil : open)
+        item.reviewRequired = privateWindow || !keepFlagged()
         item.saved = { [weak self] receipt in
             guard let self, let archive else { return }
             do { try await archive.storage.record(receipt, in: archive.space) } catch { unavailable = true }
@@ -154,6 +164,10 @@ import Observation
         case restarting
         /// The file is complete but has not passed quarantine checks.
         case checking
+        /// Quarantined and waiting for an explicit choice before creating a receipt.
+        case review
+        /// The person declined to keep the file.
+        case discarded
         /// A completed file safe to reveal in Finder.
         case saved(URL)
         /// A saved PDF that Preview could not open.
@@ -162,6 +176,8 @@ import Observation
         case failed
     }
 
+    /// Whether the file needs approval under the preference in effect when the transfer started.
+    var reviewRequired = true
     /// Whether the system refused removal of an unverified file.
     private(set) var cleanupFailed = false
     /// The original server, never a suggested label.
@@ -183,9 +199,9 @@ import Observation
     /// Whether quitting would interrupt an attempt or lose a pending resume.
     var unfinished: Bool {
         switch phase {
-        case .running, .pausing, .restarting, .checking, .paused: true
+        case .running, .pausing, .restarting, .checking, .paused, .review: true
         case .failed: canResume
-        case .saved, .previewFailed: false
+        case .saved, .previewFailed, .discarded: false
         }
     }
     private var ending = false
@@ -318,11 +334,12 @@ import Observation
                 guard let self, !Task.isCancelled else { return }
                 if !caution && !pdf { caution = await DownloadFiles.program(target) }
                 progress = 1
-                if let record = DownloadReceipt(url: target, site: site, caution: caution) {
-                    receipt = record
-                    await saved?(record)
+                if caution && reviewRequired {
+                    phase = .review
+                    return
                 }
-                if let open, pdf && transfer.initiated && !ending {
+                await record(target)
+                if let open, !caution && pdf && transfer.initiated && !ending {
                     do { try await open(target) } catch {
                         phase = .previewFailed(target)
                         return
@@ -331,6 +348,41 @@ import Observation
                 phase = .saved(target)
             } catch {
                 do { try await files.discard(target) } catch {
+                    self?.cleanupFailed = true
+                }
+                self?.phase = .failed
+            }
+        }
+    }
+
+    private func record(_ target: URL) async {
+        if let record = DownloadReceipt(url: target, site: site, caution: caution) {
+            receipt = record
+            await saved?(record)
+        }
+    }
+
+    /// Resolves a warning once and verifies quarantine again before keeping the file.
+    ///
+    /// - Parameter keep: Whether to retain the file without launching it.
+    func decide(keep: Bool) {
+        guard !ending, phase == .review, let target else { return }
+        phase = .checking
+        checking = Task { [weak self, files] in
+            do {
+                if keep {
+                    _ = try await files.seal(target)
+                    guard let self else { return }
+                    await record(target)
+                    phase = .saved(target)
+                } else {
+                    try await files.discard(target)
+                    self?.phase = .discarded
+                }
+            } catch {
+                if keep {
+                    do { try await files.discard(target) } catch { self?.cleanupFailed = true }
+                } else {
                     self?.cleanupFailed = true
                 }
                 self?.phase = .failed
@@ -347,7 +399,7 @@ import Observation
         }
         if phase == .running { await pause() }
         await checking?.value
-        if phase == .paused || phase == .failed {
+        if phase == .paused || phase == .failed || phase == .review {
             resumeData = nil
             if let target {
                 do { try await files.discard(target) } catch { cleanupFailed = true }

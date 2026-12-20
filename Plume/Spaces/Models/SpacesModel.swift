@@ -12,6 +12,12 @@ import Observation
         return (storage as? WebKitStorage)?.extensions
     }
 
+    /// Connects an ordinary registry to the app-wide tracking default before its first document.
+    /// - Parameter preference: The setting for regular HTTPS browsing only.
+    func configureTrackingDefault(_ preference: TrackingDefault) {
+        (storage as? WebKitStorage)?.protection.useOrdinaryDefault(preference)
+    }
+
     /// Connects an ordinary space to its grant store before any extension controller opens.
     ///
     /// - Parameter database: The ordinary installation’s encrypted metadata store.
@@ -51,6 +57,17 @@ import Observation
     func page(restoring restoration: PageRestoration) -> any PageEngine {
         storage.page(restoring: restoration)
     }
+
+    #if DEBUG
+        /// Builds an offline test document using the same space policy as an ordinary page.
+        /// - Parameters:
+        ///   - restoration: The synthetic destination.
+        ///   - html: The locally supplied fixture.
+        /// - Returns: An offline page using this space’s storage policy.
+        func page(restoring restoration: PageRestoration, simulated html: String) -> WebKitPage {
+            WebKitPage(storage: storage as? WebKitStorage, restoration: restoration, simulated: html)
+        }
+    #endif
 
     /// Finds the website data group for an explicit history removal.
     ///

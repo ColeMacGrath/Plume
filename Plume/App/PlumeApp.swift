@@ -6,14 +6,12 @@ import SwiftUI
 struct PlumeApp: App {
     @NSApplicationDelegateAdaptor private var launch: BrowserLaunch
     #if DEBUG
-        @State private var preferences = SettingsModel()
         /// Creates the app, with what a UI test asks for.
         init() {
             UITestOptions.applyAppearance()
         }
-    #else
-        @State private var preferences = SettingsModel(defaults: .standard)
     #endif
+    private var preferences: SettingsModel { launch.preferences }
 
     private func links(_ sessions: WindowSessions) -> some View {
         let directory = sessions.directory
@@ -86,7 +84,7 @@ struct PlumeApp: App {
         .defaultSize(width: Theme.window.width, height: Theme.window.height)
 
         WindowGroup("Private window", id: "private") {
-            ready { PrivateWindow(sessions: $0) }
+            ready { PrivateWindow(sessions: $0).environment(preferences) }
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentMinSize)

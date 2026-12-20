@@ -21,7 +21,11 @@ struct DownloadsView: View {
                 Spacer()
                 Button("Clear finished") { clearing = true }
                     .buttonStyle(.glass)
-                    .disabled(clearing || model.previous.isEmpty && !model.items.contains { $0.receipt != nil })
+                    .disabled(
+                        clearing
+                            || model.previous.isEmpty
+                                && !model.items.contains { $0.receipt != nil || $0.phase == .discarded }
+                    )
                     .help("Remove completed entries. Saved files stay on disk.")
                 Button("Done") {
                     if let close { close() } else { dismiss(id: "downloads") }

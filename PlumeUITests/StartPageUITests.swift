@@ -162,6 +162,69 @@ import XCTest
         Attachment.record(app.windows.firstMatch.screenshot().image, named: still ? "Still return" : "Shelf return")
     }
 
+    @Test(arguments: Appearance.allCases)
+    func `Start Page is reachable from an open document and keeps its tab`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments.append("-uitest-start")
+        app.launch()
+        defer { app.terminate() }
+        let pin = app.buttons["shelf-4"]
+        let search = app.textFields["startSearch"]
+        try #require(pin.waitForExistence(timeout: 8))
+        pin.click()
+        try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 6))
+        try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))
+        let home = app.buttons["Show Start Page"]
+        try #require(home.isEnabled)
+        home.click()
+        try #require(search.waitForExistence(timeout: 5))
+        #expect(pin.value as? String == "Open")
+        pin.click()
+        try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+        try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))
+        app.typeKey("s", modifierFlags: .command)
+        try #require(home.waitForNonExistence(timeout: 4))
+        app.typeKey("h", modifierFlags: [.control, .command])
+        try #require(search.waitForExistence(timeout: 5))
+        #expect(pin.value as? String == "Open")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start shortcut, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test func `General settings resize the visible shelf and can turn off magnification`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments.append("-uitest-start")
+        app.launch()
+        defer { app.terminate() }
+        let pin = app.buttons["shelf-1"]
+        try #require(pin.waitForExistence(timeout: 8))
+        let original = pin.frame.width
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["General"]
+        try #require(settings.waitForExistence(timeout: 5))
+        settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -360)
+        let size = settings.descendants(matching: .any)["shelfSize"].firstMatch
+        try #require(size.waitForExistence(timeout: 4))
+        size.click()
+        let large = app.menuItems["Large"].firstMatch
+        try #require(large.waitForExistence(timeout: 3))
+        large.click()
+        let magnification = settings.descendants(matching: .any)["shelfMagnification"].firstMatch
+        magnification.click()
+        let off = app.menuItems["Off"].firstMatch
+        try #require(off.waitForExistence(timeout: 3))
+        off.click()
+        app.typeKey("w", modifierFlags: .command)
+        try #require(settings.waitForNonExistence(timeout: 4))
+        try #require(pin.waitForExistence(timeout: 4))
+        let resized = pin.frame.width
+        #expect(resized > original)
+        pin.hover()
+        #expect(pin.frame.width == resized)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Large shelf")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
     @Test func `Empty shelf and local rejection of unsafe input`() throws {
         let app = XCUIApplication.freshPlume(article: false)
         app.launch()

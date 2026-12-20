@@ -164,6 +164,69 @@ import WebKit
         }
     }
 
+    @Test func `Incoming app authorization retains tracking protection and cannot create a tab picture`() async throws {
+        let initial = try #require(
+            URL(
+                string:
+                    "https://id.example/entry?response_type=code&redirect_uri=sample-app%3A%2F%2Fauth%2Fcallback&state=sample_state_12345"
+            ))
+        let address = try #require(WebAddress(initial))
+        let store = WebKitStorage()
+        store.protection.useOrdinaryDefault(TrackingDefault())
+        #expect(!store.protection.rules(address.authority).extraTracking)
+        let engine = WebKitPage(
+            storage: store, restoration: PageRestoration(address: address), simulated: "<title>Sign in</title>")
+        defer { engine.close() }
+        let callback = try #require(ExternalAppCallback(address))
+        engine.status.externalCallback = callback
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(15)) }
+        try #require(ready && view.url == initial)
+        #expect(engine.status.activeProtection.extraTracking)
+        engine.status.location = .web(address, secure: true)
+        engine.status.allowsTabPicture = true
+        #expect(engine.status.pictureIdentity == nil)
+        engine.status.externalCallback = nil
+        #expect(engine.status.pictureIdentity != nil)
+    }
+
+    @Test func `Instant Back rejects old default generations but accepts freshly loaded history`() async throws {
+        let initial = try #require(AddressInput.destination("first.example/"))
+        let second = try #require(AddressInput.destination("second.example/"))
+        let third = try #require(AddressInput.destination("third.example/"))
+        let store = WebKitStorage()
+        let preference = TrackingDefault()
+        store.protection.useOrdinaryDefault(preference)
+        let html = "<title>Offline history</title><p>Local example</p>"
+        let engine = WebKitPage(storage: store, restoration: PageRestoration(address: initial), simulated: html)
+        defer { engine.close() }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        func finish(_ address: WebAddress) async throws {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(ready && view.url == address.url)
+        }
+        try await finish(initial)
+        let oldItem = try #require(view.backForwardList.currentItem)
+        preference.enabled = true
+        ready = false
+        view.loadSimulatedRequest(URLRequest(url: second.url), responseHTML: html)
+        try await finish(second)
+        let newItem = try #require(view.backForwardList.currentItem)
+        try #require(oldItem !== newItem)
+        ready = false
+        view.loadSimulatedRequest(URLRequest(url: third.url), responseHTML: html)
+        try await finish(third)
+        #expect(await engine.webView(view, shouldGoTo: newItem, willUseInstantBack: true))
+        #expect(await !engine.webView(view, shouldGoTo: oldItem, willUseInstantBack: true))
+        preference.enabled = false
+        #expect(await !engine.webView(view, shouldGoTo: newItem, willUseInstantBack: true))
+        #expect(await engine.webView(view, shouldGoTo: oldItem, willUseInstantBack: false))
+    }
+
     @Test func `Icon lookup omits paths and rejects sensitive routes`() throws {
         let ordinary = try #require(AddressInput.destination("https://garden.example:8443/path?q=rose#bloom"))
         #expect(WebKitPage.iconOrigin(for: ordinary) == "https://garden.example:8443")
