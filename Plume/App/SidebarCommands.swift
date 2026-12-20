@@ -68,6 +68,9 @@ struct SidebarCommands: Commands {
     private var page: BrowserModel? { active?.browser?.phase == .ready ? active?.browser : nil }
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Plume") { openWindow(id: "about") }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(id: "ordinary") }.keyboardShortcut("n")
             Button("New Private Window") { openWindow(id: "private") }

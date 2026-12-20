@@ -56,7 +56,7 @@ fi
 # An ad hoc signature cannot exercise Plume's same-team XPC check.
 echo "Preparing signed Chromium tests for the credential-free step."
 AgentTools/browser-check prepare
-git diff --exit-code -- Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+[[ ! -e Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved ]] || exit 1
 app="$root/derived/Build/Products/Release/Plume.app"
 helper="$app/Contents/Helpers/Plume Installer.app"
 mkdir -p "$helper/Contents/MacOS"
@@ -75,18 +75,6 @@ notices="$app/Contents/Resources/Notices"
 mkdir -p "$notices"
 cp LICENSE "$notices/Plume.txt"
 cp CEF/LICENSE.txt "$notices/CEF.txt"
-for package in "$root/derived/SourcePackages/checkouts/"*; do
-    name=$(basename "$package")
-    [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || exit 1
-    license="$package/LICENSE"
-    if [[ -f "$license.txt" ]]; then license="$license.txt"; fi
-    [[ -f "$license" && ! -L "$license" ]] || exit 1
-    cp "$license" "$notices/$name-license.txt"
-    if [[ -f "$package/NOTICE.txt" ]]; then
-        [[ ! -L "$package/NOTICE.txt" ]] || exit 1
-        cp "$package/NOTICE.txt" "$notices/$name-notice.txt"
-    fi
-done
 version=$(plutil -extract cef.version raw PlumeEngine/Runtime.json)
 ditto "$HOME/Library/Application Support/Plume Engine/Runtime/$version/Extensions" "$app/Contents/Resources/PlumeExtensions"
 ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" keys "$app/Contents/Resources/UpdateKeys.json"

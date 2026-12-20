@@ -41,7 +41,11 @@ For manual setup in a trusted MCP client with local stdio support, set the comma
 }
 ```
 
-Ask the client to open a public HTTPS page. Review the destination in Plume’s separate window, then choose **Allow once** or press Escape to decline. Once loaded, ask for headings, links or a text excerpt. Check every preview for secrets and misleading instructions. Approved data can reach the client’s provider. Avoid signing in or entering private data. **End session** closes the connection. Ordinary launches have no MCP server. See [Browser](Plume/Documentation.docc/Flows/BrowserFlow.md) for limits.
+Ask the client to open a public HTTPS page. In Plume’s separate window, choose **Allow once** or press Escape to decline. To browse without approving every tool, select **Automatic browsing** and then **Allow session**. Keep the window visible. **Ask every time** restores manual review and **Stop** ends the connection. An assistant can send page content to its provider. Avoid signing in or entering private data.
+
+Try “Show me the headings, scroll to the next paragraph and zoom in.” WebKit also supports a bounded DOM outline. Select **JavaScript for this session** on the first request to run website scripts on eligible WebKit pages until you disconnect. This choice is independent of automatic browsing. Otherwise, ask for `enable_site_scripts` on a page that needs it and choose **Allow this site** or select the session option. Use `page_status` to check JavaScript. In Chromium it is unavailable. Switch back with `switch_engine` using `webkit`. Some sites require scripts or frames unavailable in the temporary window.
+
+For spaces, bookmarks, incoming link rules and inactive proxies, open an ordinary Plume window from the same build and confirm each proposal there. These actions never expose ordinary tabs to the assistant. See [Browser](Plume/Documentation.docc/Flows/BrowserFlow.md) for arguments and limits.
 
 ## What it needs
 
@@ -68,13 +72,7 @@ On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configu
 
    Pull the latest `main` before Run. On a development branch, merge the latest main first. The version comes from that checkout. A new upstream build appears in main only after it passes the release checks. See [releases](AgentTools/Releases.md) and [security](Plume/Documentation.docc/Essentials/Security.md).
 
-   For a build with consistent pointer signing, run this command from the repository root. Replace Debug with Release for a Release build. Select the same Run configuration in Xcode and use **Product → Perform Action → Run Without Building** to launch that build.
-
-   ```sh
-   XCODE_XCCONFIG_FILE="$PWD/PackageBuild.xcconfig" xcodebuild -project Plume.xcodeproj -scheme Plume -configuration Debug -destination 'generic/platform=macOS' -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -scmProvider system -disablePackageRepositoryCache build
-   ```
-
-   The shared workspace settings let Xcode compile MCP for Apple silicon. Xcode 27.3’s **Run** action still uses the packages’ older deployment targets and can report a `class_ro_t` pointer signing warning. The command above applies the macOS 26 minimum and security settings to all packages. The first build needs the sources pinned in `Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The maintenance tools apply the same build settings and keep their own Git cache.
+   MCP runs on system frameworks. No Swift packages, workspace overrides or special build commands are required. Chromium still uses the independently verified runtime above.
 
 Debug builds a separate app, Plume Debug, with its own data. The tests run only there.
 

@@ -4,6 +4,8 @@ Choose where an exact domain opens when another app sends a link to Plume.
 
 ## Overview
 
+A confirmed <doc:BrowserFlow> request can add a new exact domain for an existing space. It cannot replace a rule or target an external application.
+
 Choose Settings → Links or Library → Link rules. Both open the same pane. Enter a domain such as meet.example, choose an ordinary space and choose Add rule. For another app, choose Find browsers in the destination menu. When discovery finishes, reopen the menu and select the signed app. Review the signer and full-link notice before adding the rule. Discovery alone never selects an app or sends a link. Remove a row to stop routing. An unmatched address opens in a full tab in the receiving ordinary space. A missing chosen space or changed application blocks the open. An incoming authorization request keeps its one-use callback in the newly opened tab after a matching ordinary space rule and verified switch. The initiating authority, endpoint, state and expiry must still agree. This applies to incoming links only. Ordinary clicks, typed destinations and private pages cannot send links through these rules.
 
 The destination menu exposes each choice as a named accessibility action. Discovery still requires the Find browsers action.

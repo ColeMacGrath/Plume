@@ -10,12 +10,31 @@ enum DocumentExcerpt {
         case headings
         /// Absolute HTTPS links, stripped of queries and fragments.
         case links
+        /// Visible prose with its nearest semantic element.
+        case outline
+        /// A fixed viewport movement with no arbitrary selector.
+        case scroll
+        /// A literal search that reveals the first matching text node.
+        case reveal
     }
 
     private static let program = """
         const root = document.body;
         if (!root || document.designMode === "on" || root.isContentEditable) return null;
         if (document.querySelector('input[type=password],[autocomplete*="cc-" i],[autocomplete~="one-time-code" i]')) return null;
+        if (kind === 'scroll') {
+          const viewport = document.scrollingElement;
+          if (!viewport) return null;
+          const step = Math.max(1, Math.floor(innerHeight * 0.8));
+          switch (value) {
+            case 'top': viewport.scrollTop = 0; break;
+            case 'bottom': viewport.scrollTop = viewport.scrollHeight; break;
+            case 'up': viewport.scrollTop -= step; break;
+            case 'down': viewport.scrollTop += step; break;
+            default: return null;
+          }
+          return ['Scrolled'];
+        }
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
         const excluded = 'script,style,noscript,template,form,button,select,option,textarea,iframe,object,embed,' +
           '[hidden],[inert],[aria-hidden="true"],[contenteditable],[role="textbox"]';
@@ -39,24 +58,30 @@ enum DocumentExcerpt {
             if (url.href.length <= 1024 && !parts.includes(url.href)) parts.push(url.href);
             if (parts.length >= 24) break;
           } else {
-            const text = n.substringData(0, remaining).replace(/\\s+/g,' ').trim();
+            let text = n.substringData(0, remaining).replace(/\\s+/g,' ').trim();
+            if (text && kind === 'reveal' && text.toLowerCase().includes(value.toLowerCase())) {
+              element.scrollIntoView({block:'center', behavior:'instant'});
+              return ['Revealed'];
+            }
+            if (text && kind === 'outline') text = element.closest(selector).localName + ' ' + text;
             if (text) { parts.push(text); remaining -= text.length + 1; }
             if (remaining <= 0 || parts.length >= 256) break;
           }
         }
-        return parts;
+        return kind === 'reveal' ? null : parts;
         """
 
     /// Builds review text without exposing field values, raw markup or a script input.
     /// - Parameters:
     ///   - kind: A fixed subset of main-frame nodes.
+    ///   - value: A direction or literal text passed as data, never executable code.
     ///   - view: The session's current page.
     /// - Returns: Plain text or nil if the page cannot provide a safe excerpt.
-    static func read(_ kind: Kind, from view: WKWebView) async -> String? {
+    static func read(_ kind: Kind, value: String = "", from view: WKWebView) async -> String? {
         guard !Task.isCancelled, !view.isLoading else { return nil }
         do {
             let raw = try await view.callAsyncJavaScript(
-                program, arguments: ["kind": kind.rawValue],
+                program, arguments: ["kind": kind.rawValue, "value": value],
                 in: nil, contentWorld: .world(name: "Plume.DocumentExcerpt"))
             guard !Task.isCancelled, let parts = raw as? [String], parts.count <= 256 else { return nil }
             var lines = [String]()

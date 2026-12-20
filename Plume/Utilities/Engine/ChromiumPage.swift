@@ -17,6 +17,20 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private let proxySpaceID: UUID?
     private let space: String
     private let persistent: Bool
+    private let assistant: Bool
+
+    /// Allows status checks while the visible Chromium view is still loading.
+    var visibleAssistantWindow: Bool {
+        assistant && view?.isHiddenOrHasHiddenAncestor == false && view?.host?.occlusionState.contains(.visible) == true
+    }
+
+    /// Requires a visible, verified temporary document even when the client has focus.
+    var visibleAssistantPage: Bool {
+        guard visibleAssistantWindow, attached, created, !loading,
+            case .web(let address, true) = status.location
+        else { return false }
+        return address.url == committed
+    }
     private let isolatedVisit: HTTPDestination?
     private let chosenEngine: EngineKind?
     private var restoration: PageRestoration?
@@ -62,14 +76,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     ///   - storage: The space whose Chromium profile, zoom and link settings the page shares.
     ///   - space: The ordinary space, or nil for a private session's memory-only profile.
     ///   - restoration: The first destination and state from the same tab.
-    init(storage: WebKitStorage?, space: UUID?, restoration: PageRestoration?) {
+    ///   - assistant: Constrain the in-memory renderer to one validated main-frame URL.
+    init(storage: WebKitStorage?, space: UUID?, restoration: PageRestoration?, assistant: Bool = false) {
+        self.assistant = assistant
         isolatedVisit = restoration?.httpVisit
         chosenEngine = restoration?.engine
         self.storage = storage
         // Keep the owning space's proxy policy even during an isolated one-time HTTP visit.
         proxySpaceID = space
         // An HTTP visit always gets its own memory-only profile, as in WebKit pages.
-        if let space, isolatedVisit == nil {
+        if let space, isolatedVisit == nil, !assistant {
             self.space = space.uuidString
             persistent = true
         } else {
@@ -288,7 +304,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["space"] = self.space
                 $0["private"] = !self.persistent
                 $0["url"] = "about:blank"
-                $0["scriptsEnabled"] = !plain && self.status.scripts?.ready == true
+                if self.assistant { $0["assistantURL"] = first.absoluteString }
+                $0["scriptsEnabled"] = !self.assistant && !plain && self.status.scripts?.ready == true
                 $0["width"] = size.width
                 $0["height"] = size.height
                 $0["scale"] = size.scale

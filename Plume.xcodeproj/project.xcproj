@@ -11,16 +11,6 @@
       "es",
     ],
   },
-  // plume-allow: Owner approved the official Swift MCP SDK and its required dependencies.
-  "packages": [
-    {
-      "kind": "remote",
-      "repository": "https://github.com/modelcontextprotocol/swift-sdk.git",
-      "version": {
-        "version": "1.0.0",
-      },
-    },
-  ],
   "files": [
     { "path": "Plume.xcconfig" },
     { "kind": "folder", "path": "Plume", "target-membership": [ "Plume" ] },
@@ -116,13 +106,6 @@
           "relative-path": "$(CONTENTS_FOLDER_PATH)/XPCServices",
         },
       ],
-      "package-product-members": [
-        {
-          "package": "swift-sdk",
-          "product-name": "MCP",
-          "build-phase": { "build-phase": "frameworks" },
-        },
-      ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CODE_SIGN_ENTITLEMENTS": "$(PLUME_ENTITLEMENTS)",
@@ -142,7 +125,7 @@
         "INFOPLIST_FILE": "PlumeBrowser-$(CONFIGURATION).plist",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Plume lets sites you allow use your camera for video calls.",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 Moisés Córdova. MIT License.",
         "INFOPLIST_KEY_NSLocationUsageDescription": "Plume lets a website use your location only after you allow it in this space.",
         "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Plume lets sites you allow use your microphone for calls and recordings.",
         "LD_RUNPATH_SEARCH_PATHS": [

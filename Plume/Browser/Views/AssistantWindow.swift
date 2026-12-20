@@ -13,57 +13,73 @@ struct AssistantWindow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: Theme.group) {
-                Label("Temporary session", systemImage: "lock.shield")
-                    .font(.headline)
-                if let family = session.review?.action.client ?? session.client {
-                    let name = family.isEmpty ? String(localized: "Unknown client") : family
-                    Text("\(name) · Unverified · PID \(String(ProcessInfo.processInfo.processIdentifier))")
-                        .font(.callout)
-                }
-                Text("Approve each action separately. Only this window is shared.")
-                    .fixedSize(horizontal: false, vertical: true)
-                Divider()
-                if let review = session.review {
-                    AssistantReview(review: review) { allow in
-                        session.answer(review.id, allow: allow && active && NSApp.isActive)
+            if !session.automatic || session.review != nil {
+                VStack(alignment: .leading, spacing: Theme.group) {
+                    Label("Temporary session", systemImage: "lock.shield")
+                        .font(.headline)
+                    if let family = session.review?.action.client ?? session.client {
+                        let name = family.isEmpty ? String(localized: "Unknown client") : family
+                        Text("\(name) · Unverified · PID \(String(ProcessInfo.processInfo.processIdentifier))")
+                            .font(.callout)
                     }
-                    .id(review.id)
-                    .transition(.opacity)
-                } else {
-                    if session.stopped {
-                        Text("Connection lost. Restart the assistant to reconnect.")
-                    } else if let approved = session.approved {
-                        Label(
-                            approved ? LocalizedStringKey("Request approved") : LocalizedStringKey("Request declined"),
-                            systemImage: approved ? "checkmark.circle" : "xmark.circle")
+                    Text("Only this temporary window is shared.")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Divider()
+                    if let review = session.review {
+                        AssistantReview(review: review) { allow, options in
+                            session.answer(
+                                review.id, allow: allow && active && NSApp.isActive, options: options)
+                        }
+                        .id(review.id)
+                        .transition(.opacity)
                     } else {
-                        Text("Waiting for a request…")
+                        if session.waiting {
+                            Text("Switch to an ordinary Plume window to review this change.")
+                        } else if session.stopped {
+                            Text("Connection lost. Restart the assistant to reconnect.")
+                        } else if let approved = session.approved {
+                            Label(
+                                approved
+                                    ? LocalizedStringKey("Request approved") : LocalizedStringKey("Request declined"),
+                                systemImage: approved ? "checkmark.circle" : "xmark.circle")
+                        } else {
+                            Text("Waiting for a request…")
+                        }
+                        Spacer()
                     }
-                    Spacer()
+                    Divider()
+                    Button("End session", systemImage: "stop.circle", action: end)
+                        .accessibilityIdentifier("endSession")
                 }
+                .font(Theme.body)
+                .padding(Theme.outer)
+                .frame(width: Theme.question)
+                .frame(maxHeight: .infinity, alignment: .topLeading)
+                .background(
+                    solid || contrast == .increased ? AnyShapeStyle(.background) : AnyShapeStyle(.regularMaterial)
+                )
+                .animation(still ? nil : .easeOut(duration: Theme.questionFade), value: session.review?.id)
                 Divider()
-                Button("End session", systemImage: "stop.circle", action: end)
-                    .accessibilityIdentifier("endSession")
             }
-            .font(Theme.body)
-            .padding(Theme.outer)
-            .frame(width: Theme.question)
-            .frame(maxHeight: .infinity, alignment: .topLeading)
-            .background(solid || contrast == .increased ? AnyShapeStyle(.background) : AnyShapeStyle(.regularMaterial))
-            .animation(still ? nil : .easeOut(duration: Theme.questionFade), value: session.review?.id)
-            Divider()
             if let model = session.browser {
                 VStack(spacing: 0) {
-                    SiteIdentity(location: model.navigation.location)
-                        .padding(Theme.inset)
-                    Divider()
+                    if !session.automatic || session.review != nil {
+                        SiteIdentity(location: model.navigation.location).padding(Theme.inset)
+                        Divider()
+                    }
                     BrowserView(model: model, inTransit: session.review != nil, openChild: { _ in }) {
                         EmptyView()
                     }
                     .allowsHitTesting(session.review == nil)
                     .disabled(session.review != nil)
                     .accessibilityHidden(session.review != nil)
+                    .overlay(alignment: .top) {
+                        if session.automatic && session.review == nil {
+                            AssistantControls(session: session, location: model.navigation.location, end: end)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(still ? nil : .easeOut(duration: Theme.questionFade), value: session.automatic)
                 }
                 .id(ObjectIdentifier(model))
             } else {

@@ -16,7 +16,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from checks import results, selected
-from policy import privacy, scope
+from policy import APP_COPYRIGHT, plain, privacy, scope
 from project import build, save
 
 cli = runpy.run_path(str(HERE / "plume"))
@@ -30,31 +30,29 @@ class Rules(unittest.TestCase):
         self.assertEqual(launch.get("selectedDebuggerIdentifier"), "Xcode.DebuggerFoundation.Debugger.LLDB")
         self.assertEqual(launch.get("debugXPCServices"), "NO")
 
-    def test_unambiguous_debug_destination(self):
-        with mock.patch("project.run") as run:
-            build(Path("src"), Path("derived"), Path("build.log"), "test")
-        args = run.call_args.args[0]
-        self.assertEqual(args[args.index("-destination") + 1], "platform=macOS,arch=arm64e")
-        self.assertIn("PLUME_BUNDLE_SUFFIX=.maintenance.debug", args)
-
-    def test_package_build_requires_reviewed_pins(self):
+    def test_native_build_rejects_packages(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch("project.run") as run:
             src = Path(tmp)
-            config = src / "PackageBuild.xcconfig"
-            config.touch()
-            with self.assertRaisesRegex(ValueError, "revisions"):
-                build(src, src, src / "test.log", "test")
+            project = src / "Plume.xcodeproj"
+            project.mkdir()
+            config = project / "project.xcproj"
+            for key in ("packages", "package-product-members"):
+                config.write_text('{"' + key + '" : []}')
+                with self.assertRaisesRegex(ValueError, "Swift package"):
+                    build(src, src, src / "test.log", "test")
+            config.write_text("{}")
+            lock = project / "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+            for path in (lock, src / "PackageBuild.xcconfig"):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                with self.assertRaisesRegex(ValueError, "Swift package"):
+                    build(src, src, src / "test.log", "test")
+                path.unlink()
             run.assert_not_called()
-            lock = src / "Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
-            lock.parent.mkdir(parents=True)
-            lock.touch()
-            with mock.patch("project.private_dir", return_value=src):
-                build(src, src, src / "test.log", "test")
+            build(src, src, src / "test.log", "test")
             args = run.call_args.args[0]
-            self.assertIn("-onlyUsePackageVersionsFromResolvedFile", args)
-            self.assertIn("-skipPackageUpdates", args)
-            self.assertEqual(Path(args[args.index("-packageCachePath") + 1]).parent, src / "packages")
-            self.assertEqual(run.call_args.kwargs["env"]["XCODE_XCCONFIG_FILE"], str(config))
+            self.assertEqual(args[args.index("-destination") + 1], "platform=macOS,arch=arm64e")
+            self.assertIn("PLUME_BUNDLE_SUFFIX=.maintenance.debug", args)
 
     def test_markdown_urls(self):
         resolve = cli["apple_url"]
@@ -97,6 +95,15 @@ class Rules(unittest.TestCase):
                      "person" + "@mail.invalid", "-----BEGIN " + "PRIVATE KEY-----"):
             self.assertRaises(ValueError, privacy, "hello.md", data.encode())
         privacy("hello.md", b"person@example.org")
+
+    def test_only_app_copyright_is_public(self):
+        owner = plain(APP_COPYRIGHT).casefold().split()[3:5]
+        field = f'"value" : "{APP_COPYRIGHT}"'.encode()
+        catalog = "Plume/Resources/InfoPlist.xcstrings"
+        privacy(catalog, field, owner)
+        self.assertRaises(ValueError, privacy, "notes.md", field, owner)
+        self.assertRaises(ValueError, privacy, catalog, field + b" extra", owner)
+        self.assertRaises(ValueError, privacy, catalog, APP_COPYRIGHT.encode(), owner)
 
     def test_xcode_missing_skipped_or_failed(self):
         summary = dict(result="Passed", passedTests=1, failedTests=0, skippedTests=0)

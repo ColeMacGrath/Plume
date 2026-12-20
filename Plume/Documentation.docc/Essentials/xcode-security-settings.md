@@ -10,11 +10,7 @@ each entitlement and the signed pointers from the running app, and the complete 
 
 ### Swift package builds
 
-The embedded workspace’s shared `WorkspaceSettings.xcsettings` requests signed-pointer variants of Swift packages. Keep both `macOSPackagesShouldBuildARM64e` and `iOSPackagesShouldBuildARM64e`. In Xcode 27.3 the iOS-named key also controls the macOS package architectures. The macOS key alone left MCP without an `arm64e` module. Plume still targets macOS only. Recheck this behavior on Xcode upgrades using <doc:Testing>.
-
-Architecture and deployment target are separate. Xcode 27.3 Run builds some dependencies for macOS 12 and MCP for macOS 15. Linking those objects into Plume can leave Objective-C `class_ro_t` metadata without consistent pointer signing. Use the repository’s documented command for a fully protected build. Verify the link log as well as the architectures and code signature.
-
-Xcode generates separate package projects. The maintenance commands supply `PackageBuild.xcconfig` through `XCODE_XCCONFIG_FILE` so package targets inherit the macOS 26 floor, Enhanced Security and pointer authentication. Keep those three values aligned with `Plume.xcconfig`. DocC generation follows the documentation targets in the Plume project. The check requires both the app and engine catalogs and treats their warnings as errors. Dependency source, validation and library compilation remain intact. The explicit engine architecture stays in its own target. Check both Plume slices and the signed entitlements. The assistant adds no network server entitlement, sandbox exception or new key access group. See <doc:Security> for the lockfile and trust checks.
+Retired the package architecture overrides and the shared package build configuration with the Swift SDK. Those settings previously addressed missing signed-pointer modules and inconsistent `class_ro_t` metadata in older deployment targets. MCP now compiles directly in Plume with macOS 26, Enhanced Security and pointer authentication. No local warning exception remains. Keep both Apple silicon slices, the engine’s explicit architecture, sandbox, Hardened Runtime and signature verification. The assistant adds no listener, entitlement or Keychain access group. See <doc:Testing>.
 
 ### Why a pure Swift app turns on Enhanced Security
 

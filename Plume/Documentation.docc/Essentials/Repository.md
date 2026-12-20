@@ -11,7 +11,7 @@ Anyone can read this repository, forever. Deleting something later doesn't help:
 - Keys, passwords, tokens, certificates, provisioning profiles.
 - The Apple team identifier. It goes in `Local.xcconfig`, which Git ignores. The shared `.xcconfig` ends with `#include? "Local.xcconfig"`.
 - The owner's name, email, home folder paths, device names, accounts, employer, or the sites they use.
-  Two exceptions the owner chose: the bundle identifier, and the name and email on commits.
+  The owner approved the bundle identifier, commit attribution and the exact copyright notice in the app’s metadata and its privacy check.
 - Real pages, cookies, history, captures, crash reports, logs or traces. Fixtures are made up and use `example.com`.
 - Screenshots with real tabs, names or notifications in them.
 - Other people's code, icons, fonts or pictures without a license that allows it.

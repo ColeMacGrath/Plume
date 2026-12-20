@@ -6,6 +6,70 @@ import XCUIAutomation
 @MainActor
 struct AppUITests {
     @Test(arguments: Appearance.allCases)
+    func about(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-updates", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let panel = try openAbout(app)
+        Attachment.record(panel.screenshot().image, named: "About \(appearance)")
+        try #require(panel.staticTexts["about-version"].waitForExistence(timeout: 2))
+        #expect(panel.staticTexts["about-status"].exists)
+        try #require(panel.buttons["Try Again"].waitForExistence(timeout: 3))
+        panel.buttons["Try Again"].click()
+        try #require(panel.buttons["Check for Updates"].waitForExistence(timeout: 3))
+        Attachment.record(panel.screenshot().image, named: "Current \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("w", modifierFlags: .command)
+        #expect(panel.staticTexts["about-version"].waitForNonExistence(timeout: 3))
+        #expect(app.windows.count == 0)
+    }
+
+    @Test func aboutDownload() throws {
+        let app = XCUIApplication.freshPlume(in: .dark, article: false)
+        app.launchArguments += ["-uitest-update-progress", "YES", "-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
+        app.launch()
+        defer { app.terminate() }
+        let panel = try openAbout(app)
+        try #require(panel.progressIndicators.firstMatch.waitForExistence(timeout: 4))
+        #expect(panel.staticTexts["Versión 0.1.1000 · Compilación 1234"].exists)
+        Attachment.record(panel.screenshot().image, named: "Downloading")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test func aboutReady() throws {
+        let app = XCUIApplication.freshPlume(in: .light, article: false)
+        app.launchArguments += ["-uitest-update-ready", "YES"]
+        app.launch()
+        defer { if app.state != .notRunning { app.terminate() } }
+        let panel = try openAbout(app)
+        let quit = panel.buttons["Quit to Update"]
+        try #require(quit.waitForExistence(timeout: 4))
+        #expect(panel.staticTexts["Version 0.1.1000 · Build 1234"].exists)
+        #expect(
+            panel.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Build 1234 didn’t install'")).count == 1)
+        Attachment.record(panel.screenshot().image, named: "Ready")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        quit.click()
+        #expect(app.wait(for: .notRunning, timeout: 8))
+    }
+
+    private func openAbout(_ app: XCUIApplication) throws -> XCUIElement {
+        try #require(app.windows.firstMatch.waitForExistence(timeout: 8))
+        // Audit only About. The browser underneath would be obscured by the window under test.
+        app.typeKey("w", modifierFlags: [.shift, .command])
+        try #require(app.windows.firstMatch.waitForNonExistence(timeout: 5))
+        let menu = app.menuBars.menuBarItems.element(boundBy: 1)
+        menu.click()
+        let item = menu.menuItems.matching(NSPredicate(format: "title == 'About Plume' OR title == 'Acerca de Plume'"))
+            .firstMatch
+        try #require(item.waitForExistence(timeout: 3))
+        item.click()
+        try #require(app.windows.firstMatch.waitForExistence(timeout: 5))
+        return app.windows.firstMatch
+    }
+
+    @Test(arguments: Appearance.allCases)
     func localHTML(_ appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
         app.launchArguments += ["-uitest-local-html", "YES"]

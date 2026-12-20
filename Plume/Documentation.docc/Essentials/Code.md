@@ -76,7 +76,7 @@ what it could access. Never paste code from elsewhere without its license allowi
 
 ### Model Context Protocol
 
-The owner approved the [official MCP Swift SDK 1.0.0](https://github.com/modelcontextprotocol/swift-sdk/tree/1.0.0) and its required dependencies. Link only the `MCP` product. Its [manifest](https://github.com/modelcontextprotocol/swift-sdk/blob/1.0.0/Package.swift) requires Apple’s Swift System, Logging and Crypto plus Yams, even without skills. The [SDK license](https://github.com/modelcontextprotocol/swift-sdk/blob/1.0.0/LICENSE) describes the MIT to Apache 2.0 transition. [Yams](https://github.com/jpsim/Yams/blob/6.4.1/LICENSE) uses MIT. Review all license and notice files before redistribution. The linked code shares process privileges. See <doc:Security> for the update boundary.
+``AssistantProtocol`` implements the tools-only [stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) using Foundation. Keep [initialization](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) and [per-request versioning](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning) covered by independent wire fixtures. No SDK or Swift package is needed. See <doc:Security>.
 
 ### Chromium dependency
 

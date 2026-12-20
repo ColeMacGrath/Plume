@@ -53,10 +53,16 @@
       "comment" : "Copyright (human-readable)",
       "extractionState" : "extracted_with_value",
       "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copyright © 2026 Moisés Córdova. Licencia MIT."
+          }
+        },
         "en" : {
           "stringUnit" : {
-            "state" : "new",
-            "value" : "Copyright © 2026 ColeMacGrath. MIT License."
+            "state" : "translated",
+            "value" : "Copyright © 2026 Moisés Córdova. MIT License."
           }
         }
       }

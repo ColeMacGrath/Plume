@@ -17,9 +17,21 @@ Enable **Allow MCP assistants** in <doc:SettingsFlow> first. Start Plume’s exe
 | `read_page`, `page_headings`, `page_links` | Review up to 6,000 UTF-16 units of main document text or up to 24 HTTPS links within that budget. Queries and fragments are stripped from returned links. |
 | `find_text` | Supply `text` up to 256 bytes. Check the excerpt for a case-insensitive match. Only the result is shared. |
 | `go_back`, `go_forward`, `reload_page` | Use only this window’s temporary navigation history. |
-| `zoom_in`, `zoom_out`, `reset_zoom` | Adjust only this document. |
+| `zoom_in`, `zoom_out`, `reset_zoom` | WebKit magnifies the rendered page without changing layout. Chromium uses its own page zoom. |
+| `page_status` | Check loading, failure, engine, zoom and website JavaScript without reading a URL. Wait for a ready WebKit page before requesting scripts. |
+| `inspect_dom` | Read a bounded WebKit outline of visible semantic text. |
+| `scroll_page`, `reveal_text` | In WebKit supply `direction` as up, down, top or bottom, or `text` to reveal the first matching prose node. |
+| `enable_site_scripts` | WebKit only. When JavaScript is off, request a reload with site scripts. **Allow this site** covers the exact HTTPS authority until another grant, engine switch or disconnect. Reloading replaces the current document and history. Only the person reviewing the request can extend permission to the session. |
+| `switch_engine` | Give `engine` as webkit or chromium. Reopen the verified URL without transferring history or cookies between engines. Chromium has no DOM tools and rejects redirects. |
+| `create_space`, `change_space`, `edit_space` | Give the exact `space` name and, for rename, `newName`. Switching affects the confirming ordinary window only. |
+| `add_link`, `add_link_rule` | Give `space` and a public HTTPS `url` for a bookmark in the active space, or `domain` for a new incoming link rule. |
+| `add_proxy` | Provide `name` and `endpoint` with host and port. Saves an inactive endpoint without credentials. Saving changes the proxy policy and ends Release sessions. |
 
-Page scripts stay off. Some sites will be incomplete. Loading, failed and unverified documents cannot supply results. The client receives a generic refusal if a request is unavailable or declined. See <doc:Security> before sharing content.
+On the first visit or a WebKit script request, select **JavaScript for this session** to allow site scripts across eligible WebKit pages. This starts off and is independent of automatic browsing. Scripts can make network requests. Chromium keeps them off. Returning to WebKit restores the session choice. End the session to clear it.
+
+To automate, select **Automatic browsing** on an open request and choose **Allow session**. Leave the temporary window visible. The floating MCP control stays above the page in full screen. The pause button restores **Ask every time** and **Stop** ends the session. Website elements cannot take over the screen. Pages can try to mislead the assistant. Data may go to its provider without another preview. Keep private information out of this window.
+
+For every ordinary change, switch to a regular window of the same build and confirm the details there within one minute. A client cannot inspect the ordinary window. Names are limited to 80 UTF-8 bytes. A missing, busy or stale window can refuse the request. Do not retry automatically. See <doc:Security>.
 
 ### Reading side by side
 
@@ -144,3 +156,9 @@ The first Chromium tab or an explicit change to Chromium in Settings starts a se
 If you change a space’s default during a load, the selected tab keeps loading. After it finishes, press Command-R or click Reload to use the new engine for the verified HTTPS address. Plume checks the window, space, selected tab, site rule and document again before switching. A call, pending approval, edit or transfer can prevent the switch. Normal reloads keep the tab’s engine. Closing the tab or choosing another navigation discards the pending change.
 
 Choose Page → Open in Chromium or Open in WebKit, or press Option-Command-E. Save edits first. Plume makes a new request for the committed HTTPS address. It does not transfer sign-ins, history, form contents or permission prompts between engines. The tab keeps its override through sleep. A Chromium tab with script state, typed input, a transfer or capture stays awake. Chromium exposes the document title to accessibility tools. It does not yet expose the full page tree.
+
+### Check for updates
+
+Choose **Plume → About Plume** to see the running version and build. A release in Applications checks automatically. ``UpdatePanel`` shows the signed build, download percentage and verification. Close About to keep browsing. Choose **Quit to Update** when ready or quit normally later. Closing the last window alone does not install an update. Give the background installer a few seconds before reopening.
+
+If a previous installation did not finish, check that Plume.app is in Applications and that you can replace it. A quick relaunch can interrupt replacement. Local builds, custom proxy policies and unavailable networks show explanations in About. See <doc:Security> for verification and replay protection.

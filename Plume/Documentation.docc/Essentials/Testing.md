@@ -23,13 +23,11 @@ Read Apple's `modernize-tests` skill before writing the first test of a session.
 
 ### Assistant consent
 
-Run `SettingsTests` and `SettingsUITests/assistantSettings(appearance:)` for setup, quoting, client display, missing or malformed opt-in and keyboard dismissal. Verify disabled launch and revocation during an open request. Use isolated client settings and leave the owner’s clipboard untouched. Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Use paired SDK transports and local fixtures. Check both protocol eras, invalid arguments, simultaneous calls, cancellation, stale approvals, timeout, separate windows, sensitive fields and denied navigation. In an isolated Debug process, check real standard streams for clean protocol output and exit on EOF. Review the narrow Spanish and English layouts and keyboard refusal. A simulated response has no real server trust. Keep the same TLS checks in place for live reads.
+Run `SettingsTests` and `SettingsUITests/assistantSettings(appearance:)` for setup, quoting, client display, missing or malformed opt-in and keyboard dismissal. Verify disabled launch and revocation during an open request. Use isolated client settings and leave the owner’s clipboard untouched. Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Run `AssistantProposalTests` and `BrowserUITests/automaticBrowsing(appearance:)`. Use local wire fixtures for both protocol eras, cancellation, invalid input, oversized frames, stale decisions, expiry, hidden documents and denied navigation. In a disposable Debug launch check the real pipe, EOF and revocation. Check WebKit-only guidance in discovery and tool descriptions. Verify separate automatic and JavaScript choices, site and session grants, stale requests, cancellation, session teardown and blocked destinations. Exercise the bounded document commands on nonpersistent offline HTML. A simulated page has no server trust. Keep production trust checks in place. Verify encrypted request tampering, cross-space bookmarks, duplicate routes and the separate ordinary-window confirmation. Check both appearances, narrow Spanish, keyboard refusal and accessibility.
 
 ### Building MCP in Xcode
 
-After changes to packages, architectures or Xcode, build the Plume scheme for **My Mac** in Debug and Release without setting `XCODE_XCCONFIG_FILE` or overriding architectures. Use fresh build products and the pinned package sources. Maintenance builds supply additional settings that can mask a missing workspace setting.
-
-Check the build log for matching Swift compiler targets in MCP and Plume. Debug needs the active Mac variant. Release needs both `arm64` and `arm64e`. Check the executable with `lipo -archs`, verify its signature and run `ProtectionTests` in Debug. See <doc:xcode-security-settings> for the workspace keys.
+Build the Plume scheme for **My Mac** in Debug and Release with no package configuration or architecture override. The build should resolve no packages. Debug uses the active Mac variant. Check both Release slices with `lipo -archs`, verify signatures and run `ProtectionTests` in Debug. See <doc:xcode-security-settings>.
 
 ### Chromium releases
 
@@ -159,7 +157,7 @@ For memory safety and concurrency changes, run the affected offline suites separ
 Animation feel, glass over a real wallpaper, trackpad gestures, real sites, and battery use. Those are checked by hand, measured with
 `xctrace`, or approved by the owner. Say which in the step card.
 
-The Debug-only `-uitest-sleep` argument shortens the idle interval to one second. The wake test waits for an asleep row, selects it and verifies the pinned article. The idle unit test waits for the scheduled task with ``TabsModel/waitForIdleCheck(_:)`` before counting checks. Simulated website restoration takes an explicit HTML fixture.
+The Debug-only `-uitest-sleep` argument shortens the idle interval to one second. The wake test waits for an asleep row, selects it and verifies the pinned article. The idle unit test waits for the scheduled task with `TabsModel.waitForIdleCheck(_:)` in Debug before counting checks. Simulated website restoration takes an explicit HTML fixture.
 
 ### Local data
 
@@ -234,3 +232,5 @@ BrowserUITests uses a fixed Debug-only loopback response served by CEF, with no 
 ### Update verification
 
 Run UpdateTests, ProtectionTests and ChromiumTests plus the offline AgentTools/test_chromium.py checks. Test both signatures independently, replay, changed bytes, invalid destinations and proxy denial. Compile the installer separately with AgentTools/compile-updater. Distribution requires a clean-account install and upgrade test using authorized personal signing. See AgentTools/Releases.md.
+
+Run `AppUITests/about(appearance:)`, `AppUITests/aboutDownload()` and `AppUITests/aboutReady()` for an offline retry, keyboard close, both appearances, Spanish progress, a missed installation, confirmed quit and accessibility. Confirm that a signed update in a disposable account reaches the helper through Launch Services. Check that its launch returns while the parent is alive, then verify the installed and retired builds. Direct invocation alone does not exercise this handshake. Cancel quit at a download prompt and check that the windows stay visible. Relaunch before replacement and check for the incomplete-install explanation.

@@ -19,7 +19,7 @@ In **General**, **Allow MCP assistants** starts off. ``AssistantSettings`` enabl
 
 Codex uses one configuration for its app and CLI. Choose either method. Claude Desktop Chat uses its Desktop JSON. Claude Code uses the same user registration for its CLI and local Code tab. The local Code tab also reads Chat’s entry. The standalone CLI can import it once using `claude mcp add-from-claude-desktop`. Other clients can use the single JSON server entry.
 
-Match each connected row to the Plume process ID in the temporary window. Treat client names as unverified. Turning access off ends all sessions for this build. Reconnect after enabling again. See <doc:BrowserFlow> and <doc:Security>.
+Match each connected row to the Plume process ID in the temporary window. Treat client names as unverified. Turning access off ends all sessions for this build. Reconnect after enabling again. Automatic browsing is an explicit one-session decision inside the temporary window. Website JavaScript requires its own choice in the temporary window, either for one WebKit site or for the session. Ordinary changes still require individual approval. Saving a proxy ends Release sessions. See <doc:BrowserFlow> and <doc:Security>.
 
 ### Adding preferences
 

@@ -5,6 +5,8 @@ struct AssistantApp: App {
     @Environment(\.openWindow) private var openWindow
     @State private var session: BrowserAssistant
     @AppStorage(AssistantAccess.key) private var access: String?
+    @AppStorage(AssistantProposal.receipt) private var receipt: String?
+    @State private var handoff = AssistantHandoff()
     private let generation: UUID?
     private let proxy: ProxyController
     #if !DEBUG
@@ -38,6 +40,7 @@ struct AssistantApp: App {
                 #if !DEBUG
                     .onChange(of: policy) { finish() }
                 #endif
+                .onChange(of: receipt) { handoff.finish(receipt) }
                 .onChange(of: access) { finish() }
                 .task {
                     await proxy.load()
@@ -54,18 +57,24 @@ struct AssistantApp: App {
                         }
                     #endif
                     guard let generation, AssistantAccess.grant() == generation else { finish(); return }
+                    session.propose = { [handoff] action in
+                        await handoff.request(action, generation: generation)
+                    }
                     defer { AssistantAccess.disconnect() }
                     do {
-                        try await BrowserTool.serve { @MainActor [session] family in
-                            guard !session.stopped, family != session.client else { return }
-                            session.client = family
-                            AssistantAccess.report(family, generation: generation)
-                        } perform: { [session] request in
-                            await session.perform(request)
-                        }
+                        let server = AssistantProtocol(
+                            connected: { @MainActor [session] family in
+                                guard !session.stopped, family != session.client else { return }
+                                session.client = family
+                                AssistantAccess.report(family, generation: generation)
+                            },
+                            perform: { [session] request in
+                                await session.perform(request)
+                            })
+                        try await server.serve()
                         finish()
                     } catch {
-                        session.stop()
+                        finish()
                     }
                 }
                 .onDisappear(perform: finish)
@@ -80,6 +89,7 @@ struct AssistantApp: App {
     }
 
     private func finish() {
+        handoff.finish(nil)
         session.stop()
         AssistantAccess.disconnect()
         NSApplication.shared.terminate(nil)

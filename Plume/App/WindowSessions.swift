@@ -615,6 +615,9 @@ final class WindowSessions: NSObject {
                         return
                     }
                 }
+                // Every quit decision is final. Take all windows offscreen together before
+                // draining work, without closing individual restorable tabs.
+                sender.hide(nil)
                 for list in Array(temporaryLists.values) { finish(list) }
                 while let task = draining.values.first { await task.value }
                 for profile in extra {

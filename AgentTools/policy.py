@@ -56,6 +56,19 @@ def plain(value):
     return "".join(c for c in unicodedata.normalize("NFD", value) if not unicodedata.combining(c))
 
 
+# Only the exact owner-approved app notice is public. Preserve every other privacy and secret check.
+APP_COPYRIGHT = "Copyright © 2026 Moisés Córdova. MIT License."
+
+
+def app_notice(name, line):
+    if name == "Plume.xcodeproj/project.xcproj":
+        return line == f'"INFOPLIST_KEY_NSHumanReadableCopyright": "{APP_COPYRIGHT}",'
+    if name == "Plume/Resources/InfoPlist.xcstrings":
+        spanish = APP_COPYRIGHT.replace("MIT License.", "Licencia MIT.")
+        return line in (f'"value" : "{APP_COPYRIGHT}"', f'"value" : "{spanish}"')
+    return name == "AgentTools/policy.py" and line == f'APP_COPYRIGHT = "{APP_COPYRIGHT}"'
+
+
 def privacy(name, data, owner=()):
     require(not PRIVATE.search(name), "Private file type in index. Review staged names.")
     if b"\0" in data[:8000]:
@@ -67,7 +80,8 @@ def privacy(name, data, owner=()):
     for n, line in enumerate(data.decode("utf-8").splitlines(), 1):
         text = plain(line).replace("com.moisesCordova.Plume", "").casefold()
         personal = len(owner) >= 2 and all(word in text for word in (owner[0], owner[-1]))
-        require(not SECRETS.search(line) and not personal, f"Possible private data at {name}:{n}. Inspect locally.")
+        require(not SECRETS.search(line) and (not personal or app_notice(name, line.strip())),
+                f"Possible private data at {name}:{n}. Inspect locally.")
 
 
 def static_checks(src, paths):

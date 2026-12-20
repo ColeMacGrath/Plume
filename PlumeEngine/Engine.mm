@@ -308,6 +308,16 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   CefRefPtr<PageClient> client(new PageClient(page, static_cast<int>(width), static_cast<int>(height), scale,
                                               xpc_dictionary_get_bool(message, "visible"), entry.guard));
   client->enable_scripts = xpc_dictionary_get_bool(message, "scriptsEnabled");
+  if (xpc_dictionary_get_value(message, "assistantURL")) {
+    const auto target = ReadString(message, "assistantURL", message::kMaxAddressBytes);
+    CefURLParts parts;
+    if (!is_private || client->enable_scripts || !target || !CefParseURL(*target, parts) ||
+        CefString(&parts.scheme) != "https" || !CefString(&parts.username).empty() ||
+        !CefString(&parts.password).empty()) return;
+    client->assistant_url = CefString(&parts.spec).ToString();
+    const auto fragment = client->assistant_url->find('#');
+    if (fragment != std::string::npos) client->assistant_url->resize(fragment);
+  }
   client->allow_previews = !is_private;
   pages_[page] = client;
   if (!entry.initialized) {

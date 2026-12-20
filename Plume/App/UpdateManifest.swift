@@ -38,6 +38,19 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     let digest: Data
     /// Full SHA-256 Git object ID of the Plume source revision.
     let revision: String
+    /// Signed display version, absent in early feeds.
+    ///
+    /// Build remains the only ordering key.
+    var version: String?
+
+    private var validVersion: Bool {
+        guard let version else { return true }
+        let components = version.split(separator: ".", omittingEmptySubsequences: false)
+        return components.count == 3
+            && components.allSatisfy {
+                !$0.isEmpty && ($0 == "0" || $0.first != "0") && $0.allSatisfy { $0.isASCII && $0.isNumber }
+            }
+    }
 
     /// GitHub transports the exact signed bytes without reserializing the payload.
     struct Envelope: Codable {
@@ -57,14 +70,24 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     ///   - current: Build currently installed.
     /// - Returns: A strictly newer release or nil for malformed, stale or unauthenticated data.
     static func verified(_ data: Data, keys: UpdateKeys, current: Int) -> Self? {
-        guard current > 0, data.count <= 16384,
+        guard current > 0, let release = authenticated(data, keys: keys), release.build > current else { return nil }
+        return release
+    }
+
+    /// Validates a feed for display.
+    ///
+    /// Only the installer’s strict newer-build check permits exchange.
+    ///
+    /// - Returns: Authentic release details, including the installed build, or nil on any validation failure.
+    static func authenticated(_ data: Data, keys: UpdateKeys) -> Self? {
+        guard data.count <= 16384,
             let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
             let classical = try? Curve25519.Signing.PublicKey(rawRepresentation: keys.ed25519),
             let quantum = try? MLDSA65.PublicKey(rawRepresentation: keys.mlDSA65),
             classical.isValidSignature(envelope.ed25519, for: envelope.payload),
             quantum.isValidSignature(envelope.mlDSA65, for: envelope.payload),
             let value = try? JSONDecoder().decode(Self.self, from: envelope.payload),
-            value.product == "Plume-macOS-arm64-stable-v1", value.build > current,
+            value.product == "Plume-macOS-arm64-stable-v1", value.build > 0, value.validVersion,
             (1...536870912).contains(value.bytes), value.digest.count == 32,
             value.revision.utf8.count == 64,
             value.revision.allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })

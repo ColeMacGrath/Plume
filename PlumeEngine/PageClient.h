@@ -47,6 +47,8 @@ class PageClient : public CefClient,
 
   /// Missing policy and one-use HTTP documents disable scripts for the entire browser.
   bool enable_scripts = false;
+  /// Set before Start and immutable across CEF threads. Only this exact assistant document may load.
+  std::optional<std::string> assistant_url;
   /// Only an ordinary persistent page may return a temporary picture.
   bool allow_previews = false;
 

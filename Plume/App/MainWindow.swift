@@ -1082,6 +1082,19 @@ struct MainWindow: View {
                     directory: directory, selected: currentProfile,
                     editing: $editingSpaces, choose: { requestedSpace = $0 })
             )
+            .modifier(
+                AssistantConfirmation(
+                    root: isPrivate ? nil : original,
+                    available: !blocked && !moving && !presenting && tabs.ready, selected: currentProfile,
+                    library: source
+                ) { id in
+                    guard !isPrivate, tabs.ready, tabs.call == nil, !asking, !video, !covered, !moving,
+                        !presenting, library == nil, !editingSpaces
+                    else { return false }
+                    if currentProfile != id { await switchSpace(id) }
+                    return currentProfile == id
+                }
+            )
             .task(id: requestedSpace) {
                 guard let id = requestedSpace else { return }
                 if !asking, !video, !presenting, !moving, !covered, library == nil { await switchSpace(id) }

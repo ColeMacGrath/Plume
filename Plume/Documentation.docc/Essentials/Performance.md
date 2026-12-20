@@ -14,7 +14,7 @@ The tab grid lays out at most nine visible entries. It reuses the limited sleepi
 
 ### Assistant sessions
 
-Ordinary launches never start an MCP transport. Measure executable growth separately from idle cost. In an isolated assistant process, check idle wakeups and memory before approving anything. One approval can start one document. The only review timeout is a cancellable one-shot task. Extraction samples at most 8,192 nodes after the sensitive-field check and stops at 256 text parts or 24 links. Compare ordinary article recordings and check that ending a session releases the process.
+Ordinary launches never start an MCP transport. Measure executable size, idle CPU and memory before opening a page. One temporary document is active at a time. The input reader suspends on the pipe. A decision and a pending ordinary change each have a one-shot deadline. DOM commands inspect up to 8,192 nodes after the sensitive-field check, with at most 256 text parts or 24 links. Compare ordinary article recordings and confirm that closing the connection releases the process.
 
 ### Maintenance measurements
 
@@ -224,4 +224,4 @@ Only enabled <doc:SyncFlow> schedules a comparison after changes or activation. 
 
 ### Release checks
 
-A configured release checks on launch and activation at most once every six hours per process. No repeating timer or always-running helper is needed. Use the start fixture for baseline overhead and separately measure signed downloads and quit on a disposable installation. Hash files in 1 MiB blocks. Decline constrained or expensive networks.
+A configured release checks on launch and activation at most once every six hours per process. Opening About or choosing Check for Updates can check sooner. They share one job. Progress crosses to the main actor only at whole percentages and keeps at most one pending value. No repeating timer or always-running helper is needed. Use the start fixture for baseline overhead and separately measure signed downloads and quit on a disposable installation. Hash files in 1 MiB blocks. Decline constrained or expensive networks.
