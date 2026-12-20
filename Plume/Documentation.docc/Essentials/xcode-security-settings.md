@@ -10,6 +10,10 @@ each entitlement and the signed pointers from the running app, and the complete 
 
 ### Swift package builds
 
+The embedded workspace’s shared `WorkspaceSettings.xcsettings` requests signed-pointer variants of Swift packages. Keep both `macOSPackagesShouldBuildARM64e` and `iOSPackagesShouldBuildARM64e`. In Xcode 27.3 the iOS-named key also controls the macOS package architectures. The macOS key alone left MCP without an `arm64e` module. Plume still targets macOS only. Recheck this behavior on Xcode upgrades using <doc:Testing>.
+
+Architecture and deployment target are separate. Xcode 27.3 Run builds some dependencies for macOS 12 and MCP for macOS 15. Linking those objects into Plume can leave Objective-C `class_ro_t` metadata without consistent pointer signing. Use the repository’s documented command for a fully protected build. Verify the link log as well as the architectures and code signature.
+
 Xcode generates separate package projects. The maintenance commands supply `PackageBuild.xcconfig` through `XCODE_XCCONFIG_FILE` so package targets inherit the macOS 26 floor, Enhanced Security and pointer authentication. Keep those three values aligned with `Plume.xcconfig`. DocC generation follows the documentation targets in the Plume project. The check requires both the app and engine catalogs and treats their warnings as errors. Dependency source, validation and library compilation remain intact. The explicit engine architecture stays in its own target. Check both Plume slices and the signed entitlements. The assistant adds no network server entitlement, sandbox exception or new key access group. See <doc:Security> for the lockfile and trust checks.
 
 ### Why a pure Swift app turns on Enhanced Security
@@ -71,7 +75,7 @@ with them comes from Apple's pages: no Mac with those versions was there to test
 ### Enabled settings
 
 - `ENABLE_ENHANCED_SECURITY`: in `Plume.xcconfig`, so every present and future target inherits it.
-- `ENABLE_POINTER_AUTHENTICATION`: signed pointers, the `arm64e` variant. The shared architecture list explicitly includes arm64 and arm64e in Debug and Release. An explicit list replaces the standard architectures, so both variants must be named.
+- `ENABLE_POINTER_AUTHENTICATION` enables signed pointers on `arm64e`. The explicit architecture list includes `arm64` and `arm64e`. Debug follows the active Mac architecture to match Swift packages. Release builds both Apple silicon variants.
 - `ENABLE_HARDENED_RUNTIME`: no exceptions, so other code can't be injected or loaded.
 - `ENABLE_USER_SCRIPT_SANDBOXING`
 - `SWIFT_STRICT_MEMORY_SAFETY`: every unsafe construct has to be marked.

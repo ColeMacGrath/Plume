@@ -51,6 +51,8 @@ ALWAYS_SEARCH_USER_PATHS = NO
 // Apple silicon only. An explicit list must include the pointer-authenticated variant.
 ARCHS = arm64 arm64e
 ONLY_ACTIVE_ARCH = NO
+// Swift packages build only the selected Mac architecture in Debug.
+ONLY_ACTIVE_ARCH[config=Debug] = YES
 ENABLE_TESTABILITY[config=Debug] = YES
 DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
 DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym
