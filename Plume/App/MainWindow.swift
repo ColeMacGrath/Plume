@@ -134,24 +134,25 @@ struct MainWindow: View {
         }
     }
 
-    private func keepIncoming(_ address: WebAddress, space: UUID) async -> Bool {
-        guard !isPrivate, !Task.isCancelled, tabs.ready, !command, library == nil, !editingSpaces,
-            !showingDownloads, recent.items.isEmpty, overview.token == nil, !sessions.permissions.showingQuitWarning,
-            let directory, directory.loaded, !directory.busy,
-            directory.listings.contains(where: { $0.id == space })
-        else { return false }
-        if let page = tabs.current?.navigation {
-            guard page.peek == nil, !page.video.presenting, !page.showingScripts, !page.showingAlerts,
-                page.panels.question == nil,
-                page.panels.popup == nil, sessions.permissions.prompt(for: page) == nil
+    private func keepIncoming(_ address: WebAddress, space: UUID, authorization: ExternalAppCallback?) async -> Bool {
+        func available() -> Bool {
+            guard !isPrivate, !Task.isCancelled, tabs.ready, !command, library == nil, !editingSpaces,
+                !showingDownloads, recent.items.isEmpty, overview.token == nil,
+                !sessions.permissions.showingQuitWarning,
+                let directory, directory.loaded, !directory.busy,
+                directory.listings.contains(where: { $0.id == space })
             else { return false }
+            if let page = tabs.current?.navigation {
+                return page.peek == nil && !page.video.presenting && !page.showingScripts && !page.showingAlerts
+                    && page.panels.question == nil && page.panels.popup == nil
+                    && sessions.permissions.prompt(for: page) == nil
+            }
+            return true
         }
+        guard available() else { return false }
         if space != currentProfile { await switchSpace(space) }
-        guard !Task.isCancelled, currentProfile == space, tabs.ready, tabs.session.tabs.count < 1000 else {
-            return false
-        }
-        tabs.add()
-        return tabs.visitFromStart(address)
+        guard currentProfile == space, available() else { return false }
+        return ExternalLinks.openTab(address, in: tabs, authorization: authorization, newTab: true)
     }
 
     private func advanceSpace(_ direction: Int) {
@@ -1130,7 +1131,8 @@ struct MainWindow: View {
                 if let destination = AddressInput.destination("stars.example") {
                     if CommandLine.arguments.contains("-preview-mini") {
                         if original.mini.enqueue(
-                            destination, owner: spaceWindow, scripts: sessions.scripts, open: keepIncoming)
+                            destination, owner: spaceWindow, scripts: sessions.scripts,
+                            open: { await keepIncoming($0, space: $1, authorization: nil) })
                         {
                             openPreview(id: "mini")
                         }

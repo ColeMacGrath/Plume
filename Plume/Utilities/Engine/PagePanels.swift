@@ -13,6 +13,8 @@ struct PageQuestion: Equatable, Identifiable {
         case prompt(String)
         /// A possible unsent edit before navigation.
         case leave
+        /// A checked app authorization return that requires explicit consent.
+        case externalApp
     }
 
     /// The unique presentation, even for identical messages.

@@ -6,6 +6,8 @@ import SwiftUI
     enum Destination {
         /// A validated website.
         case web(WebAddress)
+        /// An incoming code request with a matching one-use app return.
+        case authorization(WebAddress, ExternalAppCallback)
         /// A file whose read scope must be checked before display.
         case file(LocalHTML)
     }
@@ -13,6 +15,16 @@ import SwiftUI
     var pending: [Destination] = []
     /// Whether an invalid or excessive incoming request needs an explanation.
     var rejected = false
+
+    /// Accepts only a web destination from Handoff, never a file, callback or restoration payload.
+    ///
+    /// - Parameter activity: An untrusted activity delivered to this ordinary window.
+    func continueBrowsing(_ activity: NSUserActivity) {
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb, let url = activity.webpageURL,
+            pending.count < 16, let address = ExternalLinks.destination(url)
+        else { rejected = true; return }
+        pending.append(.web(address))
+    }
 
     /// Validates an incoming link before retaining it in memory.
     ///
@@ -22,7 +34,11 @@ import SwiftUI
         if let file = LocalHTML(url) {
             pending.append(.file(file))
         } else if let address = ExternalLinks.destination(url) {
-            pending.append(.web(address))
+            if let original = WebAddress(url), let callback = ExternalAppCallback(original) {
+                pending.append(.authorization(address, callback))
+            } else {
+                pending.append(.web(address))
+            }
         } else {
             rejected = true
         }
@@ -39,7 +55,7 @@ struct ExternalLinks: ViewModifier {
     let rules: LinkRulesModel
     @State private var routing: Task<Void, Never>?
     /// Opens an incoming link in the space named by an explicit rule.
-    let join: (WebAddress, UUID) async -> Bool
+    let join: (WebAddress, UUID, ExternalAppCallback?) async -> Bool
     @Environment(IncomingLinks.self) private var links: IncomingLinks?
     @Environment(\.plumeTheme) private var theme
 
@@ -65,15 +81,23 @@ struct ExternalLinks: ViewModifier {
     /// - Parameters:
     ///   - address: The checked link after upgrades and link cleaning.
     ///   - tabs: The ordinary window that received the system event.
+    ///   - authorization: A code transaction from an incoming app link, absent for Handoff and ordinary links.
+    ///   - newTab: Opens a separate tab even when the selected tab is an empty start page.
     /// - Returns: False when a new full tab cannot safely be opened.
-    static func openTab(_ address: WebAddress, in tabs: TabsModel) -> Bool {
+    static func openTab(
+        _ address: WebAddress, in tabs: TabsModel, authorization: ExternalAppCallback? = nil, newTab: Bool = false
+    ) -> Bool {
         guard !tabs.isPrivate, tabs.ready, tabs.usesStartPage, address.url.scheme?.lowercased() == "https",
             tabs.session.tabs.count < 1000
         else { return false }
-        if tabs.current != nil || tabs.selected?.transient == true || tabs.selected?.pinned == true {
+        if newTab || tabs.current != nil || tabs.selected?.transient == true || tabs.selected?.pinned == true {
             tabs.add()
         }
-        return tabs.visitFromStart(address)
+        guard tabs.visitFromStart(address) else { return false }
+        if let authorization, authorization.authorizes(address) {
+            tabs.current?.navigation.externalCallback = authorization
+        }
+        return true
     }
 
     func body(content: Content) -> some View {
@@ -86,22 +110,26 @@ struct ExternalLinks: ViewModifier {
                         defer { routing = nil }
                         guard !Task.isCancelled else { return }
                         let address: WebAddress
+                        var authorization: ExternalAppCallback?
                         switch destination {
                         case .file(let file):
                             if !tabs.openFile(file, open: links.receive) { links.rejected = true }
                             return
                         case .web(let site): address = site
+                        case .authorization(let site, let callback):
+                            address = site
+                            authorization = callback
                         }
                         await rules.load()
                         guard !Task.isCancelled else { return }
                         guard rules.ready, !rules.busy else { links.rejected = true; return }
                         switch rules.match(address) {
                         case .space(let id):
-                            if !(await join(address, id)) { links.rejected = true }
+                            if !(await join(address, id, authorization)) { links.rejected = true }
                         case .browser(let app):
                             if !(await LinkApplications.open(address, in: app)) { links.rejected = true }
                         case nil:
-                            if !Self.openTab(address, in: tabs) { links.rejected = true }
+                            if !Self.openTab(address, in: tabs, authorization: authorization) { links.rejected = true }
                         }
                     }
                 }

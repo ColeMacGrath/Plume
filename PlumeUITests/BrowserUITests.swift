@@ -490,6 +490,23 @@ import XCUIAutomation
     }
 
     @Test(arguments: Appearance.allCases)
+    func `A pending app return names the site and handler and Escape cancels`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-panels", "-uitest-external-callback"]
+        app.launch()
+        let open = app.buttons["Open app"]
+        try #require(open.waitForExistence(timeout: 10))
+        #expect(app.staticTexts["Return to app?"].exists)
+        #expect(app.staticTexts["Example (com.example.sample)"].exists)
+        #expect(app.buttons["Cancel"].isHittable)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "App return, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(open.waitForNonExistence(timeout: 4))
+        #expect(app.webViews.firstMatch.textViews.firstMatch.waitForExistence(timeout: 4))
+    }
+
+    @Test(arguments: Appearance.allCases)
     func `A failed page stops announcing that it is opening`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-page-failure")

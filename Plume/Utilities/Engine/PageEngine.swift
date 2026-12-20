@@ -557,6 +557,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             if uploadExample != nil { return }
         #endif
         guard hasDisplayedPage, let page, report != nil else { return }
+        status.externalCallback = nil
+        status.invalidateExternalCallback()
         upgrade = nil
         secureAttempt = nil
         if let isolatedVisit {
@@ -757,6 +759,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if main == true, let url = action.request.url, status.finishAuthentication?(url) == true {
             return .cancel
         }
+        if main == true, status.finishAuthentication == nil, let callback = status.externalCallback,
+            let url = action.request.url, url.scheme == callback.endpoint.scheme
+        {
+            await returnToApp(webView, action: action, url: url, callback: callback)
+            return .cancel
+        }
         let link = TransferPolicy.link(
             action.request, type: action.navigationType, main: action.sourceFrame.isMainFrame)
         if status.previewOnly, main != false {
@@ -832,7 +840,6 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     && action.sourceFrame.webView === webView && status.secureSite != nil
                     && status.canAnswer() && !status.passive && !status.previewOnly
                     && action.request.url?.scheme == "https" && webView.url == current.url
-                    && PageEdits.signInRoute(current.url)
                 guard await mayLeave(webView, address: current, document: document, advancing: advancing),
                     webView === page, report != nil,
                     !provisional, documentID == document
@@ -858,6 +865,44 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if response.isForMainFrame { await status.scripts?.flush() }
         guard webView === page, report != nil, documentID == sourceDocument else { return .cancel }
         return responsePolicy(response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType)
+    }
+
+    private func returnToApp(
+        _ view: WKWebView, action: WKNavigationAction, url: URL, callback: ExternalAppCallback
+    ) async {
+        // A server redirect received during a provisional load cannot attest to its
+        // own HTTPS issuer through sourceFrame. Keep the committed-source check.
+        guard !provisional, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
+            action.request.httpMethod == "GET", action.request.httpBody == nil, action.request.httpBodyStream == nil,
+            status.canAnswerDevice, status.extensionWindow != nil, let site = source(view, action.sourceFrame),
+            callback.matches(url, source: site)
+        else { return }
+        // The transaction is consumed even if the handler is missing, the offer is cancelled,
+        // or the selected document changes while waiting for the user.
+        status.externalCallback = nil
+        let document = documentID
+        let revision = status.externalCallbackRevision
+        guard let (application, identity) = await ExternalAppHandler.identify(callback.endpoint),
+            !Task.isCancelled, documentID == document, status.externalCallbackRevision == revision,
+            status.canAnswerDevice,
+            source(view, action.sourceFrame) == site, callback.matches(url, source: site)
+        else { return }
+        let answer: String? = await withCheckedContinuation { continuation in
+            status.panels.ask(site: site, kind: .externalApp, message: "\(identity.name) (\(identity.identifier))") {
+                value in
+                continuation.resume(returning: value)
+            }
+        }
+        guard answer != nil, !Task.isCancelled, documentID == document, status.externalCallbackRevision == revision,
+            status.canAnswerDevice,
+            source(view, action.sourceFrame) == site, callback.matches(url, source: site),
+            let (current, verified) = await ExternalAppHandler.identify(callback.endpoint),
+            current == application, verified == identity, !Task.isCancelled, documentID == document,
+            status.externalCallbackRevision == revision, status.canAnswerDevice,
+            source(view, action.sourceFrame) == site,
+            callback.matches(url, source: site)
+        else { return }
+        await ExternalAppHandler.open(url, application: application)
     }
 
     private func protection(for url: URL?) -> DocumentProtection {
@@ -1125,7 +1170,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                         guard prepared as? Bool == true else { return }
                     }
                     guard self.page === webView, documentID == document, !provisional else { return }
-                    status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in }
+                    if CommandLine.arguments.contains("-uitest-external-callback") {
+                        // This offline fixture has no callback or registered application.
+                        status.panels.ask(
+                            site: address.authority, kind: .externalApp, message: "Example (com.example.sample)"
+                        ) { _ in }
+                    } else {
+                        status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in
+                        }
+                    }
                 }
             }
         #endif

@@ -4,6 +4,10 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Standard sign-in forms can advance without a draft warning. Compatible app sign-ins ask before returning to the verified app.
+- A typed private network address can offer a one-time HTTP visit if the encrypted connection is unavailable.
+- Continue a webpage from another Apple device when macOS sends it to Plume through Handoff.
+
 - Autoplay restrictions apply before a page starts loading. Website and video full-screen controls use Liquid Glass and fade out of the way.
 
 - Find saved pins alongside bookmarks, tabs and history in Command-T.

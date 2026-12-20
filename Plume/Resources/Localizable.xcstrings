@@ -1,6 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Continue only if you started signing in to this app." : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continúa solo si has iniciado la sesión en esta app."
+          }
+        }
+      }
+    },
+    "Open app" : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir app"
+          }
+        }
+      }
+    },
+    "Return to app?" : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a la app?"
+          }
+        }
+      }
+    },
     "%@, Asleep" : {
       "localizations" : {
         "es" : {

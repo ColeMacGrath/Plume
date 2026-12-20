@@ -83,6 +83,13 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Matches system callbacks only inside the dedicated sign-in window.
     @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?
+    /// One app-initiated code transaction tied to this live ordinary tab.
+    @ObservationIgnored var externalCallback: ExternalAppCallback?
+    /// Changes when a browser action or selection invalidates an in-flight app return.
+    @ObservationIgnored private(set) var externalCallbackRevision = 0
+
+    /// Invalidates a consent already being processed without affecting an ordinary site request.
+    func invalidateExternalCallback() { externalCallbackRevision &+= 1 }
 
     /// In-memory metadata supplied by the owning tab and retained while asleep.
     @ObservationIgnored var decoration = PageDecoration()
@@ -233,6 +240,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
+        invalidateExternalCallback()
         showingAlerts = false
         peek = nil
         exitWebsite?()
@@ -461,6 +469,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         failed = false
         failure = nil
         httpOffer = nil
+        externalCallback = nil
         retryAddress = nil
     }
 }

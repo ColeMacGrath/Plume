@@ -40,7 +40,9 @@ import WebKit
             click(true);
             if (!edited(false)) return false;
             click(true);
-            if (edited(true) || !edited(true)) return false;
+            if (!edited(true, false)) return false;
+            click(true);
+            if (edited(true, true) || !edited(true, true)) return false;
             click(true);
             now += 3100;
             if (!edited(true)) return false;
@@ -53,6 +55,54 @@ import WebKit
             return edited(true) && edited(false);
             """, contentWorld: .defaultClient)
         #expect(result as? Bool == true)
+    }
+
+    @Test func `Credential submissions require one form, a trusted action and a fresh gesture`() async throws {
+        let list = WKUserContentController()
+        let observer = PageEdits()
+        observer.install(in: list)
+        let source = try #require(list.userScripts.first?.source)
+        let view = WKWebView()
+        let result = try await view.callAsyncJavaScript(
+            """
+            const attempt = (hint, trusted, wait, draft, separate, key) => {
+                const listeners = {};
+                const window = {addEventListener: (type, f) => listeners[type] = f, removeEventListener: () => {}};
+                window.top = window;
+                const document = {visibilityState: 'visible', hasFocus: () => true};
+                const globalThis = {};
+                let now = 0;
+                const performance = {now: () => now};
+                \(source)
+                const edited = globalThis[Symbol.for('Plume.edited')];
+                const form = self.document.createElement('form');
+                const otherForm = self.document.createElement('form');
+                const input = self.document.createElement('input');
+                input.autocomplete = hint;
+                form.append(input);
+                const button = self.document.createElement('button');
+                (separate ? otherForm : form).append(button);
+                listeners.input({target: input, isTrusted: true});
+                if (draft) listeners.input({target: self.document.createElement('textarea'), isTrusted: true});
+                if (key) {
+                    listeners.keydown({target: input, key: 'Enter', isTrusted: trusted});
+                    if (key !== 'only') listeners.submit({target: button.form, isTrusted: trusted});
+                } else listeners.click({target: button, button: 0, isTrusted: trusted});
+                now += wait;
+                return [edited(true), edited(true)];
+            };
+            return [attempt('one-time-code',true,10,false,false,false),
+                attempt('username',true,10,false,false,true),
+                attempt('one-time-code',false,10,false,false,false),
+                attempt('one-time-code',true,3001,false,false,false),
+                attempt('one-time-code',true,10,true,false,false),
+                attempt('one-time-code',true,10,false,true,false),
+                attempt('username',true,10,false,false,'only'),
+                attempt('username',true,10,false,true,true),
+                attempt('off',true,10,false,false,false)];
+            """, contentWorld: .defaultClient)
+        let results = try #require(result as? [[Bool]])
+        #expect(results == [[false, true], [false, true]] + Array(repeating: [true, true], count: 7))
     }
 
     @Test func verificationAdvance() async throws {

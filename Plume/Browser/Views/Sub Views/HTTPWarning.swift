@@ -37,7 +37,7 @@ struct HTTPWarning: View {
                 .controlSize(.large)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
-                if let list = page.httpExceptions {
+                if !offer.isPrivateNetwork, let list = page.httpExceptions {
                     if list.failed {
                         Text("Couldn’t update HTTP exceptions. Check site controls before trying again.")
                     } else {
@@ -48,7 +48,7 @@ struct HTTPWarning: View {
             .font(Theme.body)
         }
         .task(id: offer.plain) {
-            guard let list = page.httpExceptions else { return }
+            guard !offer.isPrivateNetwork, let list = page.httpExceptions else { return }
             await list.prepare()
             if list.allows(offer.site) { visit() }
         }
@@ -62,7 +62,7 @@ struct HTTPWarning: View {
         .keyboardShortcut(.cancelAction)
         Button("Visit once", role: .destructive) { visit() }
             .accessibilityIdentifier("visitHTTPOnce")
-        if let list = page.httpExceptions {
+        if !offer.isPrivateNetwork, let list = page.httpExceptions {
             Button("Allow in this space", role: .destructive) {
                 saving = true
                 Task {

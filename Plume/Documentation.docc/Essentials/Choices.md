@@ -93,4 +93,6 @@ On macOS 27.3, the Apple Passwords app contained no bundled Safari web extension
 
 After focusing each empty field, XCUIAutomation counted zero popovers and zero sheets belonging to Lab. System-owned prompts and inline suggestions were outside that check. The experiment created no saved login. This does not establish what happens on a real site with a saved login. Both the platform authenticator and passkey AutoFill reported unavailable. A request for a random credential ID ended with `NotAllowedError`.
 
+Sign in with Apple on the web uses the site’s own Services ID, domain and return URL. Plume keeps that website flow. A native authorization request for Plume would identify a different client. See Apple’s [web configuration guide](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/).
+
 Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. The personal build lacks it. Use a browser that supports the site for passkey-only sign-in. A session there does not automatically transfer to Plume.
