@@ -16,7 +16,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from checks import results, selected
-from policy import privacy, scope
+from policy import APP_COPYRIGHT, plain, privacy, scope
 from project import build, save
 
 cli = runpy.run_path(str(HERE / "plume"))
@@ -95,6 +95,15 @@ class Rules(unittest.TestCase):
                      "person" + "@mail.invalid", "-----BEGIN " + "PRIVATE KEY-----"):
             self.assertRaises(ValueError, privacy, "hello.md", data.encode())
         privacy("hello.md", b"person@example.org")
+
+    def test_only_app_copyright_is_public(self):
+        owner = plain(APP_COPYRIGHT).casefold().split()[3:5]
+        field = f'"value" : "{APP_COPYRIGHT}"'.encode()
+        catalog = "Plume/Resources/InfoPlist.xcstrings"
+        privacy(catalog, field, owner)
+        self.assertRaises(ValueError, privacy, "notes.md", field, owner)
+        self.assertRaises(ValueError, privacy, catalog, field + b" extra", owner)
+        self.assertRaises(ValueError, privacy, catalog, APP_COPYRIGHT.encode(), owner)
 
     def test_xcode_missing_skipped_or_failed(self):
         summary = dict(result="Passed", passedTests=1, failedTests=0, skippedTests=0)

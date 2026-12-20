@@ -1,13 +1,17 @@
 import AppKit
 import Foundation
+import Observation
 
 /// Keeps update traffic separate from browser sessions and rejects unexpected redirect destinations.
 nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
     private let limit: Int
+    private let destination: URL
+    private let events: AsyncThrowingStream<Int, Error>.Continuation
 
-    /// Limits the response before accepting downloaded bytes.
-    init(limit: Int) {
+    private init(limit: Int, destination: URL, events: AsyncThrowingStream<Int, Error>.Continuation) {
         self.limit = limit
+        self.destination = destination
+        self.events = events
     }
 
     /// Accepts GitHub's release redirect and its asset CDN only.
@@ -32,19 +36,48 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
     func urlSession(
         _ session: URLSession, downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
-    ) {}
+    ) {
+        do {
+            guard let http = downloadTask.response as? HTTPURLResponse, http.statusCode == 200,
+                let final = http.url, Self.allowed(final),
+                let size = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                size > 0, size <= limit
+            else { throw URLError(.badServerResponse) }
+            // URLSession reclaims this file when the delegate returns.
+            try FileManager.default.moveItem(at: location, to: destination)
+        } catch {
+            events.finish(throwing: error)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        events.finish(throwing: error)
+    }
 
     func urlSession(
         _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
         totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
     ) {
-        if totalBytesWritten > limit || totalBytesExpectedToWrite > limit { downloadTask.cancel() }
+        guard totalBytesWritten <= limit, totalBytesExpectedToWrite <= limit else {
+            events.finish(throwing: URLError(.dataLengthExceedsMaximum))
+            downloadTask.cancel()
+            return
+        }
+        // Use the signed length even if the server omits Content-Length. Publish at most 100 changes.
+        guard limit > 0, bytesWritten > 0, totalBytesWritten >= bytesWritten else { return }
+        let percent = totalBytesWritten * 100 / Int64(limit)
+        if percent > (totalBytesWritten - bytesWritten) * 100 / Int64(limit) {
+            events.yield(Int(percent))
+        }
     }
 
     /// Downloads one fixed release asset without storing credentials, cookies or shared caches.
     ///
     /// - Throws: A transport or file error, including unexpected redirects, response status or size.
-    func fetch(_ suffix: String, to destination: URL) async throws {
+    static func fetch(
+        _ suffix: String, to destination: URL, limit: Int,
+        progress: @Sendable (Int) async -> Void = { _ in }
+    ) async throws {
         guard let url = URL(string: "https://github.com/ColeMacGrath/Plume/releases/" + suffix) else {
             throw URLError(.badURL)
         }
@@ -56,94 +89,224 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
         config.allowsExpensiveNetworkAccess = false
         config.allowsConstrainedNetworkAccess = false
         config.timeoutIntervalForResource = 900
-        let session = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        try await download(url, to: destination, limit: limit, configuration: config, progress: progress)
+    }
+
+    /// Streams the latest whole percentage with bounded buffering.
+    ///
+    /// Tests supply an offline protocol.
+    ///
+    /// - Throws: On cancellation, denied redirects, invalid responses or a failed file move.
+    static func download(
+        _ url: URL, to destination: URL, limit: Int, configuration: URLSessionConfiguration,
+        progress: @Sendable (Int) async -> Void
+    ) async throws {
+        guard (1...536870912).contains(limit),
+            url.absoluteString == "https://github.com/ColeMacGrath/Plume/releases/latest/download/latest.json"
+                || allowed(url)
+        else { throw URLError(.badURL) }
+        try Task.checkCancellation()
+        let (stream, events) = AsyncThrowingStream<Int, Error>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let delegate = UpdateTransport(limit: limit, destination: destination, events: events)
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         var request = URLRequest(url: url)
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let (file, response) = try await session.download(for: request, delegate: self)
-        defer { try? FileManager.default.removeItem(at: file) }
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-            let final = http.url, Self.allowed(final),
-            let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-            size > 0, size <= limit
-        else { throw URLError(.badServerResponse) }
+        session.downloadTask(with: request).resume()
+        for try await percent in stream { await progress(percent) }
         try Task.checkCancellation()
-        try FileManager.default.moveItem(at: file, to: destination)
     }
 }
 
-/// Checks on activation and hands a verified download to the installer only after quit is confirmed.
-final class BrowserUpdates {
-    private var job: Task<Void, Never>?
-    private var ready = false
-    private var next = Date.distantPast
+/// One check shared by launch, activation and About, independent of the lifetime of any window.
+@Observable final class BrowserUpdates {
+    /// Public-facing phases contain only authenticated metadata and local status.
+    nonisolated enum Status: Equatable {
+        /// The feed or local setup is being checked.
+        case checking
+        /// The signed build matches this copy.
+        case current
+        /// A newer archive is arriving, in whole percentages of its signed size.
+        case downloading(UpdateManifest, Int)
+        /// The archive is being hashed.
+        case verifying(UpdateManifest)
+        /// This release can be handed off once quit is confirmed.
+        case ready(UpdateManifest)
+        /// Progress stopped before the installer could run.
+        case failed(Issue)
+    }
+
+    /// Safe explanations that never expose transport URLs or filesystem details.
+    nonisolated enum Issue: Error {
+        /// A local build has no release credentials.
+        case local
+        /// The app is running outside an approved installation path.
+        case location
+        /// The current route cannot be used for updates.
+        case policy
+        /// A transport, connection or server failure.
+        case network
+        /// A signed statement or archive failed validation.
+        case verification
+        /// The download could not be staged.
+        case storage
+    }
+
+    /// Most recent check, shared even when About is closed.
+    private(set) var status = Status.checking
+    /// Build handed off on a previous quit that is still newer than this running copy.
+    private(set) var unfinished: Int?
+    @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored private var next = Date.distantPast
+    private static let attempted = "update.attemptedBuild"
 
     /// Defers all traffic while policy is unknown or a custom route could apply.
     static func permitted(_ proxy: ProxyController) -> Bool {
         proxy.ready && !proxy.busy && !proxy.lockedOut && !proxy.saveFailed && proxy.configuration == .empty
     }
 
-    /// Runs at most once every six hours in this process, without a repeating timer.
-    func check(_ proxy: ProxyController) {
-        #if !DEBUG
-            guard job == nil, !ready, Date.now >= next, Bundle.main.bundleIdentifier == "com.moisesCordova.Plume",
+    /// Starts or joins a check.
+    ///
+    /// About bypasses the activation delay, never an installation or network rule.
+    ///
+    /// - Parameters:
+    ///   - proxy: Ordinary browser routing policy.
+    ///   - requested: True on opening About and on an explicit retry.
+    func check(_ proxy: ProxyController, requested: Bool = false) {
+        guard job == nil, requested || Date.now >= next else { return }
+        if case .ready = status { return }
+        #if DEBUG
+            let ready = CommandLine.arguments.contains("-uitest-update-ready")
+            if ready || CommandLine.arguments.contains("-uitest-update-progress") {
+                let sample = UpdateManifest(
+                    product: "offline", build: 1234, bytes: 100, digest: Data(), revision: "", version: "0.1.1000")
+                unfinished = ready ? sample.build : nil
+                status = ready ? .ready(sample) : .downloading(sample, 63)
+                return
+            }
+            if CommandLine.arguments.contains("-uitest-updates") {
+                status = status == .failed(.network) ? .current : .failed(.network)
+                return
+            }
+            status = .failed(.local)
+        #else
+            let app = Bundle.main.bundleURL
+            guard Bundle.main.bundleIdentifier == "com.moisesCordova.Plume",
+                let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
+                let build = Int(version), build > 0,
                 Bundle.main.url(forResource: "UpdateKeys", withExtension: "json") != nil,
-                UpdateManifest.installed(Bundle.main.bundleURL, home: UpdateManifest.home),
-                let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, let build = Int(version)
-            else { return }
+                FileManager.default.fileExists(atPath: app.appending(path: "Contents/Helpers/Plume Installer.app").path)
+            else {
+                status = .failed(.local)
+                return
+            }
+            guard UpdateManifest.installed(app, home: UpdateManifest.home) else {
+                status = .failed(.location)
+                return
+            }
+            let last = UserDefaults.standard.integer(forKey: Self.attempted)
+            unfinished = last > build ? last : nil
+            if last > 0 && last <= build { UserDefaults.standard.removeObject(forKey: Self.attempted) }
+            status = .checking
             job = Task(priority: .utility) { [self] in
                 defer { job = nil }
                 await proxy.load()
-                guard Self.permitted(proxy) else { return }
+                guard !Task.isCancelled, Self.permitted(proxy) else {
+                    status = .failed(.policy)
+                    return
+                }
                 next = Date.now.addingTimeInterval(6 * 3600)
                 let revision = proxy.revision
                 let token = proxy.addObserver { [weak self] in self?.job?.cancel() }
                 defer { proxy.removeObserver(token) }
+                let result: Status
                 do {
-                    try await Self.stage(app: Bundle.main.bundleURL, current: build)
-                    ready = !Task.isCancelled && proxy.revision == revision && Self.permitted(proxy)
+                    result = try await stage(app: app, current: build)
+                } catch let issue as Issue {
+                    result = .failed(issue)
+                } catch URLError.dataLengthExceedsMaximum {
+                    result = .failed(.verification)
+                } catch is URLError {
+                    result = .failed(.network)
                 } catch {
-                    ready = false
+                    result = .failed(.storage)
                 }
+                guard !Task.isCancelled, proxy.revision == revision, Self.permitted(proxy) else {
+                    status = .failed(.policy)
+                    next = .distantPast
+                    return
+                }
+                status = result
             }
         #endif
     }
 
-    @concurrent private static func stage(app: URL, current: Int) async throws {
-        let keys = try UpdateKeys(app: app)
+    @concurrent private func stage(app: URL, current: Int) async throws -> Status {
+        guard let keys = try? UpdateKeys(app: app) else { throw Issue.verification }
         let folder = URL.cachesDirectory.appending(path: "PlumeUpdate")
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let feed = folder.appending(path: "latest.json")
         let archive = folder.appending(path: "Plume.zip")
-        for file in [feed, archive] where files.fileExists(atPath: file.path) { try files.removeItem(at: file) }
-        do {
-            try await UpdateTransport(limit: 16384).fetch("latest/download/latest.json", to: feed)
-            guard let update = UpdateManifest.verified(try Data(contentsOf: feed), keys: keys, current: current)
-            else { throw URLError(.cannotParseResponse) }
-            try await UpdateTransport(limit: update.bytes).fetch(
-                "download/build-\(update.build)/Plume.zip", to: archive)
-            guard try update.matches(archive) else { throw URLError(.cannotDecodeContentData) }
-        } catch {
-            try? files.removeItem(at: archive)
-            try? files.removeItem(at: feed)
-            throw error
+        let incoming = folder.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: incoming) }
+        try await UpdateTransport.fetch("latest/download/latest.json", to: incoming, limit: 16384)
+        let data = try Data(contentsOf: incoming)
+        guard let update = UpdateManifest.authenticated(data, keys: keys), update.build >= current else {
+            throw Issue.verification
         }
+        guard update.build > current else { return .current }
+        try Task.checkCancellation()
+        // An interrupted handoff can leave an intact archive. Never trust it without rechecking its digest.
+        if files.fileExists(atPath: archive.path) {
+            await show(.verifying(update))
+            if archive.resolvingSymlinksInPath().path == archive.path,
+                try archive.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true,
+                try update.matches(archive)
+            {
+                try data.write(to: feed, options: .atomic)
+                return .ready(update)
+            }
+            try files.removeItem(at: archive)
+        }
+        try Task.checkCancellation()
+        await show(.downloading(update, 0))
+        try await UpdateTransport.fetch(
+            "download/build-\(update.build)/Plume.zip", to: archive, limit: update.bytes
+        ) { percent in
+            await self.show(.downloading(update, percent))
+        }
+        await show(.verifying(update))
+        guard try update.matches(archive) else {
+            try? files.removeItem(at: archive)
+            throw Issue.verification
+        }
+        try data.write(to: feed, options: .atomic)
+        return .ready(update)
     }
 
-    /// Starts the sealed helper in the background without waiting for installation.
+    private func show(_ phase: Status) {
+        if !Task.isCancelled { status = phase }
+    }
+
+    /// Cancels an incomplete download.
+    ///
+    /// After confirmed quit the helper acknowledges launch before waiting for exit.
     func finish() async {
         job?.cancel()
-        guard ready else { return }
-        ready = false
-        let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/Plume Installer.app")
-        let config = NSWorkspace.OpenConfiguration()
-        config.activates = false
-        config.addsToRecentItems = false
-        do {
-            _ = try await NSWorkspace.shared.openApplication(at: helper, configuration: config)
-        } catch {
-            next = .distantPast
-        }
+        #if !DEBUG
+            guard case .ready(let update) = status else { return }
+            UserDefaults.standard.set(update.build, forKey: Self.attempted)
+            let helper = Bundle.main.bundleURL.appending(path: "Contents/Helpers/Plume Installer.app")
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = false
+            config.addsToRecentItems = false
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: helper, configuration: config)
+            } catch {
+                // Keep the attempted build for About on the next launch, even if Launch Services refused the request.
+                unfinished = update.build
+            }
+        #endif
     }
 }

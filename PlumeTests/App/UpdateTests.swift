@@ -23,6 +23,16 @@ struct UpdateTests {
             return UpdateManifest.verified(try JSONEncoder().encode(envelope), keys: keys, current: current)
         }
         #expect(try verify(ed, ml, payload) == release)
+        let signed = try JSONEncoder().encode(UpdateManifest.Envelope(payload: payload, ed25519: ed, mlDSA65: ml))
+        #expect(UpdateManifest.authenticated(signed, keys: keys) == release)
+        for version in ["0.1.1000", "1.0", "1..0", "1.2.3 extra", "01.2.3", "1.2.٣"] {
+            var candidate = release
+            candidate.version = version
+            let body = try JSONEncoder().encode(candidate)
+            let verified = try verify(classical.signature(for: body), quantum.signature(for: body), body)
+            #expect(verified == (version == "0.1.1000" ? candidate : nil))
+            #expect(try verify(ed, ml, body) == nil)
+        }
         for invalid in [
             String(repeating: "a", count: 40), String(repeating: "x", count: 64),
             release.revision.uppercased(), release.revision + "0",
@@ -85,5 +95,56 @@ struct UpdateTests {
         }
         #expect(UpdateManifest.installed(URL(filePath: "/Applications/Plume.app"), home: home))
         #expect(UpdateManifest.installed(home.appending(path: "Applications/Plume.app"), home: home))
+    }
+
+    @Test func offlineDownloadReportsRealBytesAndRejectsOversize() async throws {
+        let source = try #require(
+            URL(string: "https://github.com/ColeMacGrath/Plume/releases/download/build-7/Plume.zip"))
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [OfflineDownload.self]
+        let (values, report) = AsyncStream<Int>.makeStream()
+        try await UpdateTransport.download(source, to: file, limit: 65536, configuration: configuration) {
+            report.yield($0)
+        }
+        report.finish()
+        var percentages: [Int] = []
+        for await value in values { percentages.append(value) }
+        #expect(percentages.last == 100)
+        #expect(try Data(contentsOf: file) == Data(repeating: 65, count: 65536))
+        try FileManager.default.removeItem(at: file)
+        await #expect(throws: URLError.self) {
+            try await UpdateTransport.download(source, to: file, limit: 100, configuration: configuration) { _ in }
+        }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @MainActor @Test func localBuildDoesNotContactTheFeed() {
+        let updates = BrowserUpdates()
+        updates.check(ProxyController(), requested: true)
+        #expect(updates.status == .failed(.local))
+    }
+}
+
+/// Responds entirely in memory.
+///
+/// Never forwards a test request to a release host.
+private nonisolated final class OfflineDownload: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        guard let url = request.url,
+            let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "65536"])
+        else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        for _ in 0..<4 { client?.urlProtocol(self, didLoad: Data(repeating: 65, count: 16384)) }
+        client?.urlProtocolDidFinishLoading(self)
     }
 }

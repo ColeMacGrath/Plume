@@ -125,7 +125,7 @@
         "INFOPLIST_FILE": "PlumeBrowser-$(CONFIGURATION).plist",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
         "INFOPLIST_KEY_NSCameraUsageDescription": "Plume lets sites you allow use your camera for video calls.",
-        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 Moisés Córdova. MIT License.",
         "INFOPLIST_KEY_NSLocationUsageDescription": "Plume lets a website use your location only after you allow it in this space.",
         "INFOPLIST_KEY_NSMicrophoneUsageDescription": "Plume lets sites you allow use your microphone for calls and recordings.",
         "LD_RUNPATH_SEARCH_PATHS": [

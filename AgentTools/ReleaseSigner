@@ -16,6 +16,8 @@ import Foundation
                 release.revision == env["GITHUB_SHA"], String(release.build) == env["BUILD"],
                 let bundle = Bundle(url: app), bundle.bundleIdentifier == "com.moisesCordova.Plume",
                 bundle.infoDictionary?["CFBundleVersion"] as? String == String(release.build),
+                let version = release.version, version == env["VERSION"],
+                bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version,
                 try release.matches(assets.appending(path: "Plume.zip")) else { throw Failure.invalid }
             return
         }
@@ -33,7 +35,7 @@ import Foundation
             return
         }
         guard CommandLine.arguments[1] == "sign", let build = Int(env["BUILD"] ?? ""),
-            let revision = env["GITHUB_SHA"] else { throw Failure.invalid }
+            let revision = env["GITHUB_SHA"], let version = env["VERSION"] else { throw Failure.invalid }
         let archive = path.appending(path: "Plume.zip")
         let file = try FileHandle(forReadingFrom: archive)
         defer { try? file.close() }
@@ -44,7 +46,7 @@ import Foundation
             size += block.count
         }
         let manifest = UpdateManifest(product: "Plume-macOS-arm64-stable-v1", build: build,
-            bytes: size, digest: Data(hash.finalize()), revision: revision)
+            bytes: size, digest: Data(hash.finalize()), revision: revision, version: version)
         let payload = try encoder.encode(manifest)
         let envelope = try encoder.encode(UpdateManifest.Envelope(payload: payload,
             ed25519: classical.signature(for: payload), mlDSA65: quantum.signature(for: payload)))

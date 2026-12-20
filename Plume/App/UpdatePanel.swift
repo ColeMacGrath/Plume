@@ -1,0 +1,129 @@
+import AppKit
+import SwiftUI
+
+/// Presents signed release details and next actions without exposing transport errors or page data.
+struct UpdatePanel: View {
+    @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Current stage of the shared check.
+    let status: BrowserUpdates.Status
+    /// A previous handoff whose target build did not start.
+    let unfinished: Int?
+    /// Starts a fresh check under the same network policy.
+    let check: () -> Void
+
+    private var title: LocalizedStringResource {
+        switch status {
+        case .checking: "Checking for updates…"
+        case .current: "Plume is up to date"
+        case .downloading: "Downloading update"
+        case .verifying: "Verifying update…"
+        case .ready: "Update ready to install"
+        case .failed(.local): "Updates unavailable in this build"
+        case .failed(.location): "Move Plume to Applications"
+        case .failed(.policy): "Updates paused"
+        case .failed(.network): "Couldn’t reach GitHub"
+        case .failed(.verification): "Couldn’t verify the update"
+        case .failed(.storage): "Couldn’t save the update"
+        }
+    }
+
+    private var symbol: String {
+        switch status {
+        case .current: "checkmark.circle.fill"
+        case .ready: "checkmark.seal.fill"
+        case .downloading: "arrow.down.circle"
+        case .failed(.network): "wifi.exclamationmark"
+        case .failed(.local), .failed(.location): "info.circle"
+        case .failed: "exclamationmark.triangle"
+        case .checking, .verifying: "arrow.triangle.2.circlepath"
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: Theme.inset) {
+            HStack(spacing: Theme.gap) {
+                if status == .checking || verifying {
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
+                } else {
+                    Image(systemName: symbol).foregroundStyle(theme.accent).accessibilityHidden(true)
+                }
+                Text(title).font(Theme.questionTitle).accessibilityIdentifier("about-status")
+            }
+            if let unfinished {
+                Text(
+                    "Build \(String(unfinished)) didn’t install last time. Make sure you can replace Plume in Applications."
+                )
+            }
+            switch status {
+            case .checking: EmptyView()
+            case .current:
+                Button("Check for Updates", action: check)
+            case .downloading(let release, let percent):
+                HStack {
+                    Text(release.displayName)
+                    Spacer()
+                    Text(Double(percent) / 100, format: .percent).monospacedDigit()
+                }
+                ProgressView(value: Double(percent), total: 100)
+                    .accessibilityLabel("Download progress")
+                    .animation(reduceMotion ? nil : .linear(duration: Theme.loadStep), value: percent)
+            case .verifying(let release):
+                Text(release.displayName)
+            case .ready(let release):
+                Text(release.displayName).fontWeight(.medium)
+                Text("Wait a few seconds before reopening Plume.").fontWeight(.medium).foregroundStyle(theme.ink)
+                Button("Quit to Update") { NSApplication.shared.terminate(nil) }
+                    .buttonStyle(.borderedProminent)
+            case .failed(let issue):
+                Text(issue.recovery)
+                if issue != .local && issue != .location {
+                    Button("Try Again", action: check)
+                }
+            }
+        }
+        .font(.body)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(Theme.indent)
+        .frame(maxWidth: .infinity, minHeight: Theme.messageHeight + Theme.row)
+        .animation(reduceMotion ? nil : .easeOut(duration: Theme.fade), value: symbol)
+    }
+
+    private var verifying: Bool {
+        if case .verifying = status { return true }
+        return false
+    }
+}
+
+extension BrowserUpdates.Issue {
+    fileprivate var recovery: LocalizedStringResource {
+        switch self {
+        case .local: "Automatic updates require a signed Plume release from GitHub."
+        case .location: "Quit, move Plume.app into Applications, then open it there."
+        case .policy: "Plume can’t check for updates while proxy rules are active or unavailable."
+        case .network: "Check your connection and try again on an unrestricted network."
+        case .verification: "Plume kept your current copy. Try again later."
+        case .storage: "Check your available disk space and try again."
+        }
+    }
+}
+
+extension UpdateManifest {
+    fileprivate var displayName: LocalizedStringResource {
+        if let version { return "Version \(version) · Build \(String(build))" }
+        return "Build \(String(build))"
+    }
+}
+
+#Preview("Current") {
+    UpdatePanel(status: .current, unfinished: nil) {}.frame(width: Theme.question)
+}
+
+#Preview("Offline") {
+    UpdatePanel(status: .failed(.network), unfinished: 123456789) {}.frame(width: Theme.question)
+}
+
+#Preview("Checking") {
+    UpdatePanel(status: .checking, unfinished: nil) {}.frame(width: Theme.question)
+}

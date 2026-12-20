@@ -154,3 +154,9 @@ The first Chromium tab or an explicit change to Chromium in Settings starts a se
 If you change a space’s default during a load, the selected tab keeps loading. After it finishes, press Command-R or click Reload to use the new engine for the verified HTTPS address. Plume checks the window, space, selected tab, site rule and document again before switching. A call, pending approval, edit or transfer can prevent the switch. Normal reloads keep the tab’s engine. Closing the tab or choosing another navigation discards the pending change.
 
 Choose Page → Open in Chromium or Open in WebKit, or press Option-Command-E. Save edits first. Plume makes a new request for the committed HTTPS address. It does not transfer sign-ins, history, form contents or permission prompts between engines. The tab keeps its override through sleep. A Chromium tab with script state, typed input, a transfer or capture stays awake. Chromium exposes the document title to accessibility tools. It does not yet expose the full page tree.
+
+### Check for updates
+
+Choose **Plume → About Plume** to see the running version and build. A release in Applications checks automatically. ``UpdatePanel`` shows the signed build, download percentage and verification. Close About to keep browsing. Choose **Quit to Update** when ready or quit normally later. Closing the last window alone does not install an update. Give the background installer a few seconds before reopening.
+
+If a previous installation did not finish, check that Plume.app is in Applications and that you can replace it. A quick relaunch can interrupt replacement. Local builds, custom proxy policies and unavailable networks show explanations in About. See <doc:Security> for verification and replay protection.

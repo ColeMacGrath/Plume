@@ -99,6 +99,18 @@ struct PlumeApp: App {
                 .windowResizability(.contentMinSize)
         #endif
 
+        Window("About Plume", id: "about") {
+            ready { sessions in
+                AboutWindow(updates: sessions.updates, proxy: sessions.proxy)
+            }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             SettingsView(model: preferences) {
                 DefaultBrowser()
