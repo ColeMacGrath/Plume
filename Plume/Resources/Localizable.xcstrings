@@ -1,6 +1,303 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Allow MCP assistants" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir asistentes MCP"
+          }
+        }
+      }
+    },
+    "Access is off" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso desactivado"
+          }
+        }
+      }
+    },
+    "No assistants connected" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay asistentes conectados"
+          }
+        }
+      }
+    },
+    "Connected · Unverified names" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectados · Nombres sin verificar"
+          }
+        }
+      }
+    },
+    "Unknown client" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cliente desconocido"
+          }
+        }
+      }
+    },
+    "%@ · Plume PID %@" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · PID de Plume %@"
+          }
+        }
+      }
+    },
+    "%@ · Unverified · PID %@" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ · Sin verificar · PID %@"
+          }
+        }
+      }
+    },
+    "Approve each action separately. Only this window is shared." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprueba cada acción por separado. Solo se comparte esta ventana."
+          }
+        }
+      }
+    },
+    "Set Up…" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar…"
+          }
+        }
+      }
+    },
+    "Each action needs your approval in a temporary window. Turning this off ends all MCP sessions." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debes aprobar cada acción en una ventana temporal. Al desactivar el acceso se cierran todas las sesiones MCP."
+          }
+        }
+      }
+    },
+    "Set up an MCP assistant" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar un asistente MCP"
+          }
+        }
+      }
+    },
+    "Client" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cliente"
+          }
+        }
+      }
+    },
+    "This build’s path can’t be copied safely." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede copiar la ruta de esta versión de forma segura."
+          }
+        }
+      }
+    },
+    "Use a trusted client. It can send approved results to its provider. Copy a new setup if Plume moves." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un cliente de confianza. Puede enviar resultados aprobados a su proveedor. Si mueves Plume, vuelve a copiar la configuración."
+          }
+        }
+      }
+    },
+    "Copy Setup" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar configuración"
+          }
+        }
+      }
+    },
+    "Copied" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se copió"
+          }
+        }
+      }
+    },
+    "Copy failed" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo copiar"
+          }
+        }
+      }
+    },
+    "Codex (app + CLI)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex (app y CLI)"
+          }
+        }
+      }
+    },
+    "Codex CLI (Terminal)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI de Codex (Terminal)"
+          }
+        }
+      }
+    },
+    "Claude Desktop (Chat)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Desktop (Chat)"
+          }
+        }
+      }
+    },
+    "Claude Code (Code tab + CLI)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code (pestaña Code y CLI)"
+          }
+        }
+      }
+    },
+    "Other clients (JSON)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otros clientes (JSON)"
+          }
+        }
+      }
+    },
+    "Add this section once to ~/.codex/config.toml. The app and CLI share it. Restart Codex." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade esta sección una sola vez a ~/.codex/config.toml. La app y la CLI comparten el archivo. Reinicia Codex."
+          }
+        }
+      }
+    },
+    "Run in Terminal if you have the Codex CLI. Skip this if you already set up the app." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecuta el comando en Terminal si tienes la CLI de Codex. Omite este paso si ya configuraste la app."
+          }
+        }
+      }
+    },
+    "In Claude Desktop → Settings → Developer → Edit Config, merge this entry into mcpServers. Quit and reopen Claude. The local Code tab can also use it." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Claude Desktop → Configuración → Desarrollador → Editar configuración, integra esta entrada en mcpServers. Sal de Claude y vuelve a abrirlo. La pestaña Code local también puede usarla."
+          }
+        }
+      }
+    },
+    "Run in Terminal for all your Claude Code projects. The local Code tab and CLI share this setting. Chat has its own setup." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecuta el comando en Terminal para todos tus proyectos de Claude Code. La pestaña Code local y la CLI comparten este ajuste. Chat se configura por separado."
+          }
+        }
+      }
+    },
+    "Use this local stdio entry under the name plume in your client’s server list." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa esta entrada stdio local con el nombre plume en la lista de servidores de tu cliente."
+          }
+        }
+      }
+    },
     "Plume remembers your choice until you quit. Access continues across tabs. Close this tab to stop access." : {
       "comment" : "Main document camera and microphone consent.",
       "localizations" : {
@@ -4473,17 +4770,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sesión temporal"
-          }
-        }
-      }
-    },
-    "Only this window is available to the connected MCP client. Approve each request separately." : {
-      "comment" : "Status or guidance in the temporary MCP window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El cliente MCP conectado solo puede usar esta ventana. Aprueba cada solicitud por separado."
           }
         }
       }

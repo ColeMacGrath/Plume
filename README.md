@@ -20,7 +20,15 @@ Release starts on the start page with closed pins. Opening a pin uses its origin
 
 ## Connect an assistant
 
-In a trusted MCP client with local stdio support, set the command to the absolute path of the executable inside your built app and pass exactly one argument, `--mcp`. For example, if you have Plume in Applications, a client using `mcpServers` can use this entry.
+Open **Settings → General → Allow MCP assistants**. This starts off, including after upgrading. Choose **Set Up…**, select a client and copy the setup for this build. Merge it with existing settings, then restart the client. Moving Plume to a different path requires a new snippet.
+
+- [Codex](https://developers.openai.com/codex/mcp/) shares the app and CLI configuration. Use the TOML section or the terminal command once.
+- [Claude Desktop Chat](https://modelcontextprotocol.io/docs/develop/connect-local-servers) uses the Desktop JSON file. [Claude Code](https://code.claude.com/docs/en/desktop) shares the user command between the local Code tab and CLI. The local Code tab can also use Chat’s entry. The standalone CLI needs its own registration or a one-time import with `claude mcp add-from-claude-desktop`.
+- Other clients can copy the JSON entry for a single server named `plume`.
+
+General shows connected clients by self-reported family and Plume process ID. Names can be spoofed. Turning off access ends the sessions. Enabling it lets clients launch Plume on demand.
+
+For manual setup in a trusted MCP client with local stdio support, set the command to the absolute path of the executable inside your built app and pass exactly one argument, `--mcp`. For example, if you have Plume in Applications, a client using `mcpServers` can use this entry.
 
 ```json
 {

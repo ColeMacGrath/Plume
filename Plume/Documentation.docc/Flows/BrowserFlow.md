@@ -8,7 +8,7 @@ New tabs use the native <doc:StartPageFlow>. Command-N opens a separate window. 
 
 ### A temporary window for an assistant
 
-Start Plume’s executable with only `--mcp` from a local MCP client. ``AssistantApp`` opens one window. The native decision stays beside the document. **Allow once** applies only to the displayed request. Escape declines. Leaving the active window, cancelling, waiting a minute or replacing the document invalidates the pending approval. **End session**, closing the window or disconnecting releases the temporary browser. Restart the client to create a fresh session.
+Enable **Allow MCP assistants** in <doc:SettingsFlow> first. Start Plume’s executable with only `--mcp` from a local MCP client. ``AssistantApp`` opens one window. The native decision stays beside the document. **Allow once** applies only to the displayed request. Escape declines. Leaving the active window, cancelling, waiting a minute or replacing the document invalidates the pending approval. **End session**, closing the window or disconnecting releases the temporary browser. Restart the client to create a fresh session.
 
 | Request | Limit |
 |---|---|

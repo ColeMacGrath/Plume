@@ -23,7 +23,7 @@ Read Apple's `modernize-tests` skill before writing the first test of a session.
 
 ### Assistant consent
 
-Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Use paired SDK transports and local fixtures. Check both protocol eras, invalid arguments, simultaneous calls, cancellation, stale approvals, timeout, separate windows, sensitive fields and denied navigation. In an isolated Debug process, check real standard streams for clean protocol output and exit on EOF. Review the narrow Spanish and English layouts and keyboard refusal. A simulated response has no real server trust. Keep the same TLS checks in place for live reads.
+Run `SettingsTests` and `SettingsUITests/assistantSettings(appearance:)` for setup, quoting, client display, missing or malformed opt-in and keyboard dismissal. Verify disabled launch and revocation during an open request. Use isolated client settings and leave the owner’s clipboard untouched. Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Use paired SDK transports and local fixtures. Check both protocol eras, invalid arguments, simultaneous calls, cancellation, stale approvals, timeout, separate windows, sensitive fields and denied navigation. In an isolated Debug process, check real standard streams for clean protocol output and exit on EOF. Review the narrow Spanish and English layouts and keyboard refusal. A simulated response has no real server trust. Keep the same TLS checks in place for live reads.
 
 ### Building MCP in Xcode
 

@@ -28,6 +28,9 @@ import Observation
     private var busy = false
     private var reply: CheckedContinuation<Bool, Never>?
     private var expiry: Task<Void, Never>?
+    /// Only a fixed, unverified family label supplied through the SDK.
+    var client: String?
+    private let authorized: () -> Bool
     private let lifetime: Duration
     #if !DEBUG
         private let initialPolicy = UserDefaults.standard.data(forKey: LocalStorage.proxyKey)
@@ -37,7 +40,9 @@ import Observation
     /// - Parameters:
     ///   - proxy: The global routing and kill-switch policy.
     ///   - lifetime: Maximum time allowed for one approval.
-    init(proxy: ProxyController, lifetime: Duration = .seconds(60)) {
+    ///   - authorized: Checks that the launch still belongs to the active opt-in.
+    init(proxy: ProxyController, lifetime: Duration = .seconds(60), authorized: @escaping () -> Bool) {
+        self.authorized = authorized
         storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
         self.lifetime = lifetime
     }
@@ -91,6 +96,7 @@ import Observation
         let identity = page?.searchIdentity
         let location = page?.location
         func current() -> Bool {
+            guard authorized() else { stop(); return false }
             #if !DEBUG
                 do {
                     let value = UserDefaults.standard.object(forKey: LocalStorage.proxyKey)

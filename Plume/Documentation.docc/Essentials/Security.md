@@ -6,6 +6,10 @@ What Plume defends, from whom, and how.
 
 ### Local MCP and dependency trust
 
+``AssistantAccess`` defaults to off. The local preference contains a fresh generation for each opt-in. It is a revocation marker, never a credential. The window observes changes and checks the launch generation before acting and after waiting for approval. Enabling applies to all local callers that can launch this executable. The action prompt remains mandatory.
+
+The SDK supplies an untrusted name. Only a fixed family label or unknown reaches the interface. The decision uses the current request’s label. The local status record contains a generation, process identity and family, with a change hint for Settings. Normal disconnect removes the record. A crash can leave an ignored entry. Neither the display name nor process ID grants access. Copying setup explicitly shares the local executable path with the pasteboard. Verify that the path remains under your control before using it.
+
 Only the explicit assistant launch serves tools. Standard input and output are local plaintext. There is no listener, credential negotiation or authenticated client name. The launching process controls the pipe and can retain or forward approved results. Treat every tool argument, page and client as untrusted. The separate process shares the app sandbox and its entitlements. Its nonpersistent WebKit store isolates browsing data without providing a separate macOS security principal.
 
 Use the SDK’s strict mode, a 32 KiB incoming message limit and no subscription streams. ``BrowserAssistant`` admits one decision at a time and rechecks document identity after suspension. A read prepares a local preview in an isolated content world. Sharing requires the current, visible page in the key window with matching HTTPS identity. The caller cannot select a tab, run scripts, type, click, request files, capture pixels or access credentials. Forms, editable nodes and common sensitive routes are excluded. Filtering cannot detect every secret or deceptive page. Inspect the exact output before sending it.

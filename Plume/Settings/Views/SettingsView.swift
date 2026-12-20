@@ -9,6 +9,7 @@ struct SettingsView<Browser: View, Detail: View>: View {
     /// Routes space-specific controls through the app.
     @ViewBuilder let detail: (SettingsModel.Pane) -> Detail
     @Environment(\.plumeTheme) private var theme
+    @State private var assistantSetup = false
     @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
     #if !DEBUG
         @AppStorage("googlePhraseSuggestions") private var suggestions = true
@@ -16,7 +17,16 @@ struct SettingsView<Browser: View, Detail: View>: View {
 
     var body: some View {
         TabView(selection: $model.pane) {
-            SwiftUI.Tab("General", systemImage: "gearshape", value: SettingsModel.Pane.general) { general }
+            SwiftUI.Tab("General", systemImage: "gearshape", value: SettingsModel.Pane.general) {
+                if assistantSetup {
+                    AssistantInstructions { assistantSetup = false }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(theme.surface)
+                        .onDisappear { assistantSetup = false }
+                } else {
+                    general
+                }
+            }
             SwiftUI.Tab("Spaces", systemImage: "square.stack.3d.up", value: SettingsModel.Pane.spaces) { page(.spaces) }
             SwiftUI.Tab("Extensions", systemImage: "puzzlepiece.extension", value: SettingsModel.Pane.extensions) {
                 page(.extensions)
@@ -57,6 +67,7 @@ struct SettingsView<Browser: View, Detail: View>: View {
             )
             .listRowBackground(Color.clear)
             browser()
+            AssistantSettings(showingSetup: $assistantSetup)
             Section {
                 #if DEBUG
                     LabeledContent("Google suggestions") { Text("Available in Release").foregroundStyle(theme.muted) }

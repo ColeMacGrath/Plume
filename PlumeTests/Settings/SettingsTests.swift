@@ -5,6 +5,59 @@ import Testing
 
 /// Covers the binding space including defaults, alternatives and protected browser keys.
 @MainActor struct SettingsTests {
+    @Test func assistantAccess() throws {
+        let suite = "PlumeAssistant-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(AssistantAccess.grant(in: defaults) == nil)
+        for invalid in [true, "enabled", ["wrong"]] as [Any] {
+            defaults.set(invalid, forKey: AssistantAccess.key)
+            #expect(AssistantAccess.grant(in: defaults) == nil)
+        }
+        let generation = UUID()
+        defaults.set(generation.uuidString, forKey: AssistantAccess.key)
+        AssistantAccess.report("Codex", generation: generation, in: defaults)
+        #expect(AssistantAccess.connections(in: defaults).map(\.family) == ["Codex"])
+        AssistantAccess.disconnect(in: defaults)
+        #expect(AssistantAccess.connections(in: defaults).isEmpty)
+        AssistantAccess.report("private input", generation: generation, in: defaults)
+        #expect(AssistantAccess.connections(in: defaults).map(\.family) == [""])
+        #expect(!String(describing: defaults.persistentDomain(forName: suite)).contains("private input"))
+        defaults.set(UUID().uuidString, forKey: AssistantAccess.key)
+        #expect(AssistantAccess.connections(in: defaults).isEmpty)
+        AssistantAccess.report("Claude", generation: generation, in: defaults)
+        #expect(AssistantAccess.connections(in: defaults).isEmpty)
+    }
+
+    @Test func setupFormats() throws {
+        let path = #"/Applications/Bird's "Plume" \$(say no).app/Contents/MacOS/Plume"#
+        for option in AssistantSetup.allCases {
+            #expect(option.snippet(executable: nil) == nil)
+            #expect(option.snippet(executable: "relative") == nil)
+            #expect(option.snippet(executable: "/tmp/\nspoof") == nil)
+            #expect(option.snippet(executable: "/tmp/\u{202e}spoof") == nil)
+            let snippet = try #require(option.snippet(executable: path))
+            switch option {
+            case .codex:
+                #expect(snippet.hasPrefix("[mcp_servers.plume]\ncommand = "))
+                #expect(snippet.hasSuffix(#"args = ["--mcp"]"#))
+                let command = String(snippet.split(separator: "\n")[1].dropFirst("command = ".count))
+                #expect(try JSONDecoder().decode(String.self, from: Data(command.utf8)) == path)
+            case .codexCLI, .claudeCode:
+                let command = option == .codexCLI ? "codex mcp add" : "claude mcp add --transport stdio --scope user"
+                #expect(
+                    snippet == command
+                        + #" plume -- '/Applications/Bird'\''s "Plume" \$(say no).app/Contents/MacOS/Plume' --mcp"#)
+            case .claudeChat, .generic:
+                let object = try #require(try JSONSerialization.jsonObject(with: Data(snippet.utf8)) as? [String: Any])
+                let servers = object["mcpServers"] as? [String: [String: Any]]
+                let entry = option == .generic ? object : try #require(servers?["plume"])
+                #expect(entry["command"] as? String == path)
+                #expect(entry["args"] as? [String] == ["--mcp"])
+            }
+        }
+    }
+
     @Test func `Only a known pane can be restored and resetting shortcuts preserves it`() throws {
         let suite = "PlumeSettings-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

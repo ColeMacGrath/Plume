@@ -1,8 +1,54 @@
+import Foundation
 import Testing
 import XCUIAutomation
 
 /// Exercises the menu bar and keyboard preferences with an offline article.
 @MainActor struct SettingsUITests {
+    /// Exercises opt-in, the copy preview and keyboard dismissal without touching the clipboard.
+    @Test(arguments: Appearance.allCases)
+    func assistantSettings(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey(",", modifierFlags: .command)
+        let access = app.descendants(matching: .any)["assistantAccess"].firstMatch
+        try #require(access.waitForExistence(timeout: 5))
+        app.separateWindowsForAudit()
+        let off = app.staticTexts["assistantOff"]
+        let idle = app.staticTexts["assistantIdle"]
+        if !off.exists { access.click() }
+        try #require(off.waitForExistence(timeout: 3))
+        access.click()
+        defer { if idle.exists { access.click() } }
+        try #require(idle.waitForExistence(timeout: 3))
+        let setup = app.buttons["assistantSetup"]
+        try #require(setup.waitForExistence(timeout: 3))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "MCP Settings \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        setup.click()
+        let copy = app.buttons["copyAssistantSetup"]
+        try #require(copy.waitForExistence(timeout: 3))
+        #expect(copy.isEnabled)
+        let client = app.descendants(matching: .any)["assistantClient"].firstMatch
+        try #require(client.exists)
+        if appearance == .dark {
+            client.click()
+            app.menuItems["Claude Desktop (Chat)"].firstMatch.click()
+            try #require(
+                app.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "mcpServers", "mcpServers")
+                ).firstMatch.waitForExistence(timeout: 3))
+        }
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "MCP Setup \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(copy.waitForNonExistence(timeout: 3))
+        access.click()
+        #expect(off.waitForExistence(timeout: 3))
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Standard menus expose the browser commands`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

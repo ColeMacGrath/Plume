@@ -13,6 +13,14 @@ Press Command-Comma to return to the last pane. Release remembers only the pane 
 - **Privacy** manages proxy servers, per-space routing modes, global and space kill-switch rules, and the manual panic kill switch via ``ProxyPreferences``, alongside HTTP exceptions, autoplay grants, and macOS 27 location lookup. Window → Proxy & Kill Switch and Window → Location Access open this pane. Test shows TCP latency to the proxy. A listening port can still reject a CONNECT tunnel or credentials. The active blocked tab checks again after short delays of 1, 3, 10 and 30 seconds. Returning to the tab or testing the proxy in Settings can restart recovery later. A site’s lock keeps per-page controls attached to the verified document. See <doc:SitePanelFlow>.
 - **Shortcuts** changes the keyboard commands listed below.
 
+### Local assistants
+
+In **General**, **Allow MCP assistants** starts off. ``AssistantSettings`` enables local launches without starting a listener. **Set Up…** shows ``AssistantSetup`` for this build. Copying places a path that may include your user name on the pasteboard. Plume never edits another app’s configuration. Merge entries with existing servers and restart your client.
+
+Codex uses one configuration for its app and CLI. Choose either method. Claude Desktop Chat uses its Desktop JSON. Claude Code uses the same user registration for its CLI and local Code tab. The local Code tab also reads Chat’s entry. The standalone CLI can import it once using `claude mcp add-from-claude-desktop`. Other clients can use the single JSON server entry.
+
+Match each connected row to the Plume process ID in the temporary window. Treat client names as unverified. Turning access off ends all sessions for this build. Reconnect after enabling again. See <doc:BrowserFlow> and <doc:Security>.
+
 ### Adding preferences
 
 Put every new browser preference in this window. Start with the most closely related pane and keep the native toolbar stable. Use the shared theme, platform controls and a visible space label for scoped changes. Route other flows through the app and use the same model or preference key for every entrance. Show the same value in a contextual control. Open a space’s sensitive controls only when selected. Exercise direct menu routes, reopening, keyboard navigation and both appearances. Check that switching spaces clears drafts and stale permission decisions.

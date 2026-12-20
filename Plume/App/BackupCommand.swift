@@ -5,6 +5,7 @@ import SwiftUI
 @main enum PlumeLaunch {
     /// Opens the ordinary browser, a dedicated assistant window or one offline backup command.
     static func main() async {
+        AssistantAccess.disconnect()
         let arguments = CommandLine.arguments.dropFirst()
         #if DEBUG
             if arguments.contains("-uitest-assistant"), arguments.contains("-uitest-article") {
@@ -13,7 +14,10 @@ import SwiftUI
             }
         #endif
         if arguments.contains("--mcp") {
-            guard arguments.count == 1 else { exit(EXIT_FAILURE) }
+            guard arguments.count == 1, AssistantAccess.grant() != nil else {
+                try? FileHandle.standardError.write(contentsOf: Data("Enable MCP in Plume Settings → General.\n".utf8))
+                exit(EXIT_FAILURE)
+            }
             AssistantApp.main()
             return
         }

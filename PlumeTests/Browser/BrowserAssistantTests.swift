@@ -17,6 +17,13 @@ import WebKit
         #expect(BrowserTool.open.action(["url": .string(url)]) == nil)
     }
 
+    @Test func untrustedNames() {
+        #expect(BrowserTool.family("codex-mcp-client") == "Codex")
+        for name in [nil, "Codex\n", "Claude\u{202e}", "Claude-signed", String(repeating: "a", count: 1024)] {
+            #expect(BrowserTool.family(name) == "")
+        }
+    }
+
     @Test func malformedArguments() {
         #expect(BrowserTool.open.action(["url": false]) == nil)
         #expect(BrowserTool.read.action(["space": "another"]) == nil)
@@ -28,11 +35,16 @@ import WebKit
 
     @Test(arguments: [true, false])
     func discoveryAndDenial(handshake: Bool) async throws {
-        let server = await BrowserTool.server { _ in nil }
+        let server = await BrowserTool.server { family in
+            #expect(family == "Claude")
+        } perform: { action in
+            #expect(action.client == "Claude")
+            return nil
+        }
         let (clientPipe, serverPipe) = InMemoryTransport.makePair()
         try await server.start(transport: serverPipe)
         let client = Client(
-            name: "offline", version: "1", configuration: .init(protocolMode: handshake ? .handshake : .automatic))
+            name: "claude-code", version: "1", configuration: .init(protocolMode: handshake ? .handshake : .automatic))
         try await client.connect(transport: clientPipe)
         let tools = try await client.listTools().tools
         #expect(tools.map(\.name) == BrowserTool.allCases.map(\.rawValue))
@@ -43,11 +55,13 @@ import WebKit
         await server.stop()
     }
 
-    @Test(arguments: ["deny", "allow", "cancel", "stop", "expire"])
+    @Test(arguments: ["deny", "allow", "cancel", "stop", "expire", "revoke"])
     func oneUseApproval(outcome: String) async throws {
+        var enabled = true
         let session = BrowserAssistant(
-            proxy: ProxyController(), lifetime: outcome == "expire" ? .milliseconds(300) : .seconds(5))
-        let other = BrowserAssistant(proxy: ProxyController())
+            proxy: ProxyController(), lifetime: outcome == "expire" ? .milliseconds(300) : .seconds(5),
+            authorized: { enabled })
+        let other = BrowserAssistant(proxy: ProxyController(), authorized: { true })
         let request = try #require(BrowserTool.open.action(["url": "https://birds.example/"]))
         let result = Task { await session.perform(request) }
         defer { result.cancel(); session.stop(); other.stop() }
@@ -62,9 +76,13 @@ import WebKit
         case "expire": break
         case "cancel": result.cancel()
         case "stop": session.stop()
+        case "revoke":
+            enabled = false
+            session.answer(item.id, allow: true)
         default: session.answer(item.id, allow: outcome == "allow")
         }
         let value = await result.value
+        if outcome == "revoke" { #expect(session.stopped) }
         session.answer(item.id, allow: true)
         #expect((value != nil) == (outcome == "allow"))
         #expect(session.review == nil)
@@ -76,7 +94,7 @@ import WebKit
     }
 
     @Test func replacementInvalidatesConsent() async throws {
-        let session = BrowserAssistant(proxy: ProxyController())
+        let session = BrowserAssistant(proxy: ProxyController(), authorized: { true })
         defer { session.stop() }
         let request = try #require(BrowserTool.open.action(["url": "https://birds.example/"]))
         for replace in [false, true] {

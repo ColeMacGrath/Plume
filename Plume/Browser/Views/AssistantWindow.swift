@@ -16,7 +16,12 @@ struct AssistantWindow: View {
             VStack(alignment: .leading, spacing: Theme.group) {
                 Label("Temporary session", systemImage: "lock.shield")
                     .font(.headline)
-                Text("Only this window is available to the connected MCP client. Approve each request separately.")
+                if let family = session.review?.action.client ?? session.client {
+                    let name = family.isEmpty ? String(localized: "Unknown client") : family
+                    Text("\(name) · Unverified · PID \(String(ProcessInfo.processInfo.processIdentifier))")
+                        .font(.callout)
+                }
+                Text("Approve each action separately. Only this window is shared.")
                     .fixedSize(horizontal: false, vertical: true)
                 Divider()
                 if let review = session.review {
@@ -82,5 +87,5 @@ struct AssistantWindow: View {
 }
 
 #if DEBUG
-    #Preview { AssistantWindow(session: BrowserAssistant(proxy: ProxyController()), end: {}) }
+    #Preview { AssistantWindow(session: BrowserAssistant(proxy: ProxyController(), authorized: { true }), end: {}) }
 #endif

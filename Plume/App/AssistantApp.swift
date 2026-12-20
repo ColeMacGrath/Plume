@@ -4,6 +4,8 @@ import SwiftUI
 struct AssistantApp: App {
     @Environment(\.openWindow) private var openWindow
     @State private var session: BrowserAssistant
+    @AppStorage(AssistantAccess.key) private var access: String?
+    private let generation: UUID?
     private let proxy: ProxyController
     #if !DEBUG
         @AppStorage(LocalStorage.proxyKey) private var policy: Data?
@@ -19,7 +21,15 @@ struct AssistantApp: App {
                 store: LocalProxyStore(storage: LocalStorage()), credentials: KeychainProxyCredentials())
         #endif
         self.proxy = proxy
-        _session = State(initialValue: BrowserAssistant(proxy: proxy))
+        let generation = AssistantAccess.grant()
+        self.generation = generation
+        _session = State(
+            initialValue: BrowserAssistant(proxy: proxy) {
+                #if DEBUG
+                    if CommandLine.arguments.contains("-uitest-assistant") { return true }
+                #endif
+                return generation != nil && AssistantAccess.grant() == generation
+            })
     }
 
     var body: some Scene {
@@ -28,6 +38,7 @@ struct AssistantApp: App {
                 #if !DEBUG
                     .onChange(of: policy) { finish() }
                 #endif
+                .onChange(of: access) { finish() }
                 .task {
                     await proxy.load()
                     guard !Task.isCancelled else { return }
@@ -36,13 +47,22 @@ struct AssistantApp: App {
                             if let url = URL(string: "https://birds.example/field-notes"), let address = WebAddress(url)
                             {
                                 _ = await session.perform(
-                                    BrowserAction(tool: .open, detail: url.absoluteString, address: address))
+                                    BrowserAction(
+                                        tool: .open, detail: url.absoluteString, address: address, client: "Codex"))
                             }
                             return
                         }
                     #endif
+                    guard let generation, AssistantAccess.grant() == generation else { finish(); return }
+                    defer { AssistantAccess.disconnect() }
                     do {
-                        try await BrowserTool.serve { [session] request in await session.perform(request) }
+                        try await BrowserTool.serve { @MainActor [session] family in
+                            guard !session.stopped, family != session.client else { return }
+                            session.client = family
+                            AssistantAccess.report(family, generation: generation)
+                        } perform: { [session] request in
+                            await session.perform(request)
+                        }
                         finish()
                     } catch {
                         session.stop()
@@ -61,6 +81,7 @@ struct AssistantApp: App {
 
     private func finish() {
         session.stop()
+        AssistantAccess.disconnect()
         NSApplication.shared.terminate(nil)
     }
 }
