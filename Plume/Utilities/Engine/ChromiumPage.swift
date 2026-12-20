@@ -96,6 +96,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         attached = true
         self.report = report
         let page = ChromiumView()
+        page.gestureOwner = status
+        page.onTyping = { [weak self] in self?.edited = true }
         page.send = { [weak self] operation, fill in self?.fromView(operation, fill) }
         page.onFirstFrame = { [weak self] in self?.firstFrame() }
         page.onMenu = { [weak self] menu in self?.showMenu(menu) }
@@ -168,6 +170,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
     }
 
+    func allowsDefaultSwitch() async -> Bool {
+        attached && created && !loading && !edited && !dialogOpen && isolatedVisit == nil && transfers.isEmpty
+            && downloadRetry == nil
+    }
+
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
         guard isolatedVisit == nil, let view, hasDisplayedPage, report != nil, !loading, !status.isLoading,
             !status.failed, status.failure == nil, !dialogOpen, case .web(let address, _) = status.location
@@ -217,8 +224,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func fromView(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
         guard attached else { return }
         if created {
-            if operation == ChromiumMessage.key || operation == ChromiumMessage.edit || operation == ChromiumMessage.ime
-            {
+            if operation == ChromiumMessage.edit || operation == ChromiumMessage.ime {
                 edited = true
             }
             ChromiumEngine.shared.send(operation, page: identifier, fill)
@@ -439,6 +445,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         let target = index + direction.signum()
         guard direction == 0 || SiteZoom.levels.indices.contains(target) else { return }
         status.zoom = direction == 0 ? 100 : SiteZoom.levels[target]
+        if direction == 0 { view?.resetPinch() }
         sendZoom()
         if let site = zoomSite { storage?.zoom.set(status.zoom, for: site) }
     }
@@ -562,6 +569,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         status.location = location
         status.awaitingSiteCommit = false
         status.zoom = storage?.zoom.percent(for: zoomSite) ?? 100
+        view?.resetPinch()
         if status.zoom != 100 { sendZoom() }
         if case .web(let address, _) = location, let rules = status.scripts {
             let site = DeviceRequest.authority(address)
@@ -943,7 +951,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         for entry in menu.items where entry.target == nil && entry.action != nil {
             entry.target = view
         }
-        menu.popUp(positioning: nil, at: item.point, in: view)
+        menu.popUp(positioning: nil, at: item.point.applying(view.presentation), in: view)
     }
 
     private var initialRetry: WebAddress? {

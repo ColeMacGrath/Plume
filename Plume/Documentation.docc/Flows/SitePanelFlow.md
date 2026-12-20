@@ -97,6 +97,10 @@ An approved camera or microphone request from the main page reserves capture for
 
 WebKit presents its own display chooser separately. Plume does not intercept that choice. A screen-only presentation may have no sidebar call control. Stop it in the meeting or in macOS. A missing camera or microphone indicator does not mean screen sharing has ended.
 
+### Change the default engine
+
+Changing the space default can reopen the selected HTTPS page of the window that opened Settings. Other tabs keep their engine. A site rule takes precedence. Plume rechecks the selection and document after checking for edits. Loading pages, private windows, sign-in callbacks, active device access and pending questions stay where they are. Save work first. Sign-ins and forms do not move between engines.
+
 ### Chromium permissions
 
 In an ordinary window, the main HTTPS document can ask for a camera, microphone or screen. macOS may also ask for permission or deny access. Each screen request requires a fresh **Share once** decision. Check the site and hide private windows and notifications first. Embedded Chromium uses the full desktop source. There is no tab or window picker and system audio is excluded. Microphone access is a separate choice.

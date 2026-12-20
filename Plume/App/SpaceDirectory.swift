@@ -32,6 +32,32 @@ import Observation
         settingsSessions = sessions
     }
 
+    /// Applies the person's new engine choice to just the ordinary window that opened Settings.
+    /// - Parameters:
+    ///   - kind: The requested default for sites without a rule.
+    ///   - sessions: The space shown when the picker was used.
+    func selectEngine(_ kind: EngineKind, for sessions: WindowSessions) {
+        guard !busy, let choice = sessions.space.engines, choice.available, choice.standard != kind,
+            focused == nil || focused === sessions
+        else { return }
+        choice.standard = kind
+        if kind == .chromium { ChromiumEngine.shared.prepareForSelection() }
+        if kind == .webKit { ChromiumEngine.shared.releaseIfUnused() }
+        guard let tabs = settingsTabs, let window = settingsWindow, let page = tabs.current as? BrowserModel,
+            settingsSessions === sessions, focused === sessions
+        else { return }
+        Task { [weak self, weak tabs, weak window, weak page, weak sessions] in
+            guard let self, let tabs, let window, let page, let sessions, choice.standard == kind else { return }
+            await page.followDefault(choice) {
+                !self.busy && self.settingsWindow === window && self.settingsTabs === tabs
+                    && self.settingsSessions === sessions && self.focused === sessions && tabs.ready
+                    && tabs.current as? BrowserModel === page && !tabs.isPrivate && window.isVisible
+                    && window.attachedSheet == nil && !sessions.permissions.showingQuitWarning
+                    && sessions.permissions.prompt(for: page.navigation) == nil
+            }
+        }
+    }
+
     /// Opens settings for the provider selected in the central Settings window.
     ///
     /// - Parameters:

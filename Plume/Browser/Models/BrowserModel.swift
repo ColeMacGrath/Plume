@@ -112,6 +112,8 @@ import Observation
     var canSwapEngine: Bool {
         phase == .ready && !navigation.isLoading && navigation.failure == nil && navigation.secureSite != nil
             && navigation.engines?.available == true && navigation.replacePage != nil && !navigation.passive
+            && !navigation.showsDeviceAccess && navigation.finishAuthentication == nil
+            && navigation.externalCallback == nil && !navigation.previewOnly
     }
 
     /// Reopens the committed page in the other engine, for this tab only.
@@ -121,6 +123,23 @@ import Observation
     func swapEngine() {
         guard canSwapEngine, case .web(let address, _) = navigation.location else { return }
         navigation.replacePage?(PageRestoration(address: address, engine: navigation.engine.other))
+    }
+
+    /// Applies a changed space default to the selected page without replaying a form or a pending load.
+    /// - Parameters:
+    ///   - choice: The exact preference object belonging to the visible space.
+    ///   - current: Rechecks the originating window and selection after inspecting the document.
+    func followDefault(_ choice: EngineChoice, while current: () -> Bool) async {
+        let token = navigation.searchIdentity
+        let target = choice.standard
+        func eligible() -> Bool {
+            !Task.isCancelled && current() && navigation.searchIdentity == token && navigation.engines === choice
+                && choice.standard == target && target != navigation.engine && canSwapEngine && siteEngine == nil
+                && navigation.canPreview && navigation.peek == nil && !navigation.showingAlerts
+                && navigation.video.floatingSite == nil && draft.isEmpty && output == nil
+        }
+        guard eligible(), await engine.allowsDefaultSwitch(), eligible() else { return }
+        swapEngine()
     }
 
     /// The current site's own engine rule, or nil when it follows the space.

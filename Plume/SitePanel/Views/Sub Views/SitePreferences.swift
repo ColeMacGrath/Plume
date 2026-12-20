@@ -14,6 +14,8 @@ struct SitePreferences: View {
     let spaceID: UUID
     /// The active space’s default engine, absent where only WebKit is offered.
     var engines: EngineChoice? = nil
+    /// Applies an explicit selection to this space and its foreground page.
+    let selectEngine: (EngineKind) -> Void
     /// The ordinary profile that owns these permissions.
     let spaceName: String
     @Environment(\.plumeTheme) private var theme
@@ -29,7 +31,7 @@ struct SitePreferences: View {
                 Text("Use the lock beside an address to manage that site’s permissions and data.")
                     .foregroundStyle(theme.muted)
                 if let engines {
-                    GroupBox { EngineSettings(choice: engines).padding(Theme.inset) }
+                    GroupBox { EngineSettings(choice: engines, select: selectEngine).padding(Theme.inset) }
                 }
                 if #available(macOS 27, *) {
                     GroupBox { LocationAccess(model: model).padding(Theme.inset) }

@@ -6,6 +6,59 @@ import Testing
 
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
+    /// Only the chosen ordinary window can exchange a verified, unedited destination.
+    @Test(arguments: EngineKind.allCases)
+    func switchSelectedEngine(from original: EngineKind) async throws {
+        let storage = WebKitStorage()
+        let choice = storage.engines
+        let address = try #require(AddressInput.destination("https://herons.example/nest#notes"))
+        var requests: [PageRestoration] = []
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { request in
+            requests.append(request)
+            let engine = FakePage()
+            engine.status.engine = request.engine ?? original
+            engine.status.privacyStore = storage
+            let page = BrowserModel(engine: engine, restoration: request)
+            _ = page.open()
+            engine.report?(true)
+            return page
+        }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        try #require(tabs.visitFromStart(address))
+        let id = tabs.session.selection
+        let page = try #require(tabs.current as? BrowserModel)
+        page.navigation.location = .web(address, secure: true)
+        choice.standard = original.other
+        choice.set(original, for: address.authority)
+        await page.followDefault(choice) { true }
+        choice.set(nil, for: address.authority)
+        await page.followDefault(choice) { false }
+        await page.followDefault(WebKitStorage().engines) { true }
+        page.navigation.location = .web(address, secure: false)
+        await page.followDefault(choice) { true }
+        page.navigation.location = .web(address, secure: true)
+        page.navigation.microphone = true
+        await page.followDefault(choice) { true }
+        page.navigation.microphone = false
+        page.draft = "unsent"
+        await page.followDefault(choice) { true }
+        page.draft = ""
+        page.navigation.progress = 0.5
+        await page.followDefault(choice) { true }
+        page.navigation.progress = nil
+        #expect(requests.count == 1)
+        #expect(tabs.current as? BrowserModel === page)
+        await page.followDefault(choice) { true }
+        #expect(requests.count == 2)
+        #expect(requests.last?.address == address)
+        #expect(requests.last?.engine == original.other)
+        #expect(tabs.session.selection == id)
+        #expect(tabs.current?.navigation.engine == original.other)
+        #expect(page.phase == .loading)
+        #expect(page.navigation.location == .empty)
+    }
+
     @Test func `Show Start Page reuses a blank while an uncommitted document stays open`() async throws {
         let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
         await tabs.restore(UUID())

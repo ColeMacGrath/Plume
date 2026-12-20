@@ -868,6 +868,7 @@ import Observation
             pages.removeValue(forKey: id)?.close()
             sleeping[id] = next
             activate(tab)
+            if next.engine == .webKit { ChromiumEngine.shared.releaseIfUnused() }
             current?.navigation.recordInitialVisit = next.httpVisit == nil
         }
         page.navigation.openBackgroundTab = { [weak self, weak source = page.navigation] address in

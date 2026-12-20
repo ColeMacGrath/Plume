@@ -4,6 +4,8 @@ What is tested, with what, and how tests stay away from the owner's real browsin
 
 ## Overview
 
+For engine changes, run the Browser UI tests for the current tab and the Chromium fixture. Measure the rendered border after Command-plus, equals, minus and reset. Check an off-center target after repeated pinch gestures and scroll in both engines. Verify a new gesture on a magnified document keeps its own starting point. Test an inward pinch at normal size separately to check All Tabs. Run the Chromium shutdown case without another app or test host using the same service.
+
 For a proxy restart, run ProxyKillSwitchTests, TabsTests and the SitePanelUITests proxy cases. The start-page test blocks real WebKit and Chromium preflights using a simulated endpoint and uses local content after manual or automatic retry. For a separate transport check, route a reserved test host through a loopback HTTP CONNECT fixture. Stop the listener, verify the local block, then restart it. Check both a site rule and All Traffic in two fresh views sharing a nonpersistent store. Require a tunnel at the fixture for each load, with failover disabled.
 
 A feature is finished when its tests would notice it breaking. Plume has two kinds, both written with **Swift Testing**:

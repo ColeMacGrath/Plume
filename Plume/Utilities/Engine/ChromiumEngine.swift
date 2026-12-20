@@ -16,8 +16,8 @@ protocol ChromiumReceiver: AnyObject {
 
 /// Plume's single connection to its Chromium engine process.
 ///
-/// The engine is an XPC service embedded in Plume. It starts on the first Chromium page and quits
-/// half a minute after the last one closes, so a person who never uses Chromium never runs it.
+/// The engine is an XPC service embedded in Plume. It starts only for Chromium
+/// work or an explicit choice in Settings. Opening Plume never preloads the service.
 /// Both sides check the other's code signature: same team and the exact signing identifier.
 final class ChromiumEngine {
     /// The app's engine connection.
@@ -38,6 +38,7 @@ final class ChromiumEngine {
     private var session: XPCSession?
     private var receivers: [String: Weak] = [:]
     private var idle: Task<Void, Never>?
+    private var earliestExit = ContinuousClock.now
     private var retiring = false
     private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
     private var removals: Set<UUID> = []
@@ -53,6 +54,22 @@ final class ChromiumEngine {
         let identifier = Bundle.main.bundleIdentifier
         service = identifier.map { $0 + ".Engine" }
         peer = identifier.map { $0 + ".Engine.Browser" }
+    }
+
+    /// Starts only the signed service on explicit selection.
+    ///
+    /// No page or website request is created.
+    func prepareForSelection() {
+        guard Self.installed, session == nil, !retiring, connect() else { return }
+        scheduleQuit(after: .seconds(12))
+    }
+
+    /// Retires an unused engine after a switch, allowing rapid reversals without launchd throttling.
+    func releaseIfUnused() {
+        guard receivers.isEmpty, session != nil, !retiring else { return }
+        idle?.cancel()
+        idle = nil
+        scheduleQuit(after: max(.seconds(1), ContinuousClock.now.duration(to: earliestExit)))
     }
 
     /// Registers a page and starts the engine if needed.
@@ -186,6 +203,7 @@ final class ChromiumEngine {
                 })
             try connection.activate()
             session = connection
+            earliestExit = .now + .seconds(10)
         } catch {
             return false
         }
@@ -243,11 +261,11 @@ final class ChromiumEngine {
         for page in pages { page.engineEnded() }
     }
 
-    private func scheduleQuit() {
+    private func scheduleQuit(after delay: Duration = .seconds(30)) {
         receivers = receivers.filter { $0.value.value != nil }
         guard receivers.isEmpty, idle == nil, session != nil, !retiring else { return }
         idle = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            do { try await Task.sleep(for: delay) } catch { return }
             guard !Task.isCancelled else { return }
             self?.quitIfIdle()
         }

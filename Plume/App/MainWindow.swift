@@ -220,7 +220,9 @@ struct MainWindow: View {
             let chromiumFixture = CommandLine.arguments.firstIndex(of: "-uitest-chromium").flatMap {
                 CommandLine.arguments.dropFirst($0 + 1).first
             }
-            if chromiumRetry || chromiumFixture == "http://127.0.0.1:18081/fixture",
+            let engineSwitch =
+                CommandLine.arguments.contains("-uitest-engine-switch") && restoration.engine == .chromium
+            if chromiumRetry || engineSwitch || chromiumFixture == "http://127.0.0.1:18081/fixture",
                 let url = URL(string: "http://127.0.0.1:18081/fixture"),
                 url.path() == "/fixture", let address = WebAddress(url),
                 let visit = WebAddress.submitted(url, typed: true)?.upgrade
@@ -344,7 +346,7 @@ struct MainWindow: View {
                     };
                     </script></html>
                     """
-                let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
+                let engine = space.page(restoring: PageRestoration(address: address), simulated: html)
                 engine.uploadExample = address
                 return BrowserModel(engine: engine)
             }
@@ -619,7 +621,7 @@ struct MainWindow: View {
                     onEdit: { sidebar.focus($0 || page.showingScripts) },
                     editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back
                 ) {
-                    if !isPrivate, let host = sessions.space.extensions {
+                    if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {
                         extensionActions(host)
                             .disabled(blocked || browser.phase != .ready)
                     }
@@ -940,7 +942,8 @@ struct MainWindow: View {
         )
         .modifier(
             ExtensionActivity(
-                host: isPrivate ? nil : sessions.space.activityHost(displayingPage: page != nil), page: page,
+                host: isPrivate ? nil : sessions.space.activityHost(displayingPage: page?.engine == .webKit),
+                page: page,
                 active: active, ready: tabs.ready && !blocked && !presenting && !moving && browser?.phase == .ready,
                 fixed: sidebar.fixed, floating: sidebar.floating)
         )

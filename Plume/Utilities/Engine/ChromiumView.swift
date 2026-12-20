@@ -24,11 +24,14 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     /// Sends one input or state message for this page.
     var send: (String, (inout XPCDictionary) -> Void) -> Void = { _, _ in }
+    /// Marks potential edits without treating modifier keys or browser shortcuts as typing.
+    var onTyping: (() -> Void)?
     /// Runs when the first frame of a page is on screen.
     var onFirstFrame: (() -> Void)?
     /// Opens Plume's menu for a right click, with what the engine reported.
     var onMenu: ((ChromiumMenu) -> Void)?
 
+    private let viewport = CALayer()
     private let page = CALayer()
     private let popup = CALayer()
     private var surfaces = [IOSurfaceRef?](repeating: nil, count: ChromiumMessage.surfaceSlots)
@@ -73,7 +76,101 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { !shielded }
 
+    private let gesture = PagePinchSession()
+    private var anchor: CGPoint?
+    /// Maps Chromium's unscaled document points to the visible page, including menus and text input.
+    private(set) var presentation = CGAffineTransform.identity
+
+    /// Maps dedicated plus, shifted equals and numeric keypad keys to the same steps as the menu.
+    /// - Parameters:
+    ///   - characters: The AppKit characters ignoring modifiers.
+    ///   - flags: Keyboard modifiers on this event.
+    /// - Returns: A zoom direction or reset, or nil for unrelated input.
+    static func zoomCommand(_ characters: String?, _ flags: NSEvent.ModifierFlags) -> Int? {
+        let keys = flags.intersection([.command, .option, .shift, .control])
+        if (keys == .command || keys == [.command, .shift]), characters == "+" || characters == "=" { return 1 }
+        guard keys == .command else { return nil }
+        return characters == "-" ? -1 : characters == "0" ? 0 : nil
+    }
+
+    private var acceptsZoom: Bool {
+        guard !shielded, !isHiddenOrHasHiddenAncestor, let owner = gestureOwner else { return false }
+        return !owner.passive && !owner.previewOnly && !owner.isLoading && !owner.showingScripts
+            && owner.failure == nil && owner.exitWebsite == nil && owner.panels.question == nil
+            && owner.panels.popup == nil && !owner.video.presenting
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        gesture.cancel()
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    override func magnify(with event: NSEvent) {
+        guard let host, host.isKeyWindow, event.window === host else {
+            gesture.cancel()
+            return
+        }
+        pinch(event.magnification, phase: event.phase, at: convert(event.locationInWindow, from: nil))
+    }
+
+    /// Magnifies the shared frame around the original contact without reflowing the page.
+    /// - Parameters:
+    ///   - delta: AppKit's additive magnification.
+    ///   - phase: The phase of the current contact.
+    ///   - point: A location in flipped view coordinates.
+    func pinch(_ delta: CGFloat, phase: NSEvent.Phase, at point: CGPoint) {
+        if phase.contains(.began) { anchor = bounds.contains(point) ? point : nil }
+        guard acceptsZoom, let focus = anchor, delta.isFinite else {
+            anchor = nil
+            gesture.cancel()
+            return
+        }
+        defer { if !phase.isDisjoint(with: [.ended, .cancelled]) { anchor = nil } }
+        let scale = presentation.a
+        guard let value = gesture.update(delta, phase: phase, in: self, scale: scale), value != scale else { return }
+        let document = focus.applying(presentation.inverted())
+        present(value, x: focus.x - document.x * value, y: focus.y - document.y * value)
+    }
+
+    private func present(_ scale: CGFloat, x: CGFloat, y: CGFloat) {
+        let tx = min(0, max(bounds.width * (1 - scale), x))
+        let ty = min(0, max(bounds.height * (1 - scale), y))
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: tx, ty: ty)
+        guard transform != presentation else { return }
+        presentation = transform
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        viewport.setAffineTransform(transform)
+        CATransaction.commit()
+    }
+
+    /// Pans the enlarged frame first, then returns the remaining wheel motion in document points.
+    /// - Parameter delta: Wheel motion measured in view points.
+    /// - Returns: The motion still available to the web page.
+    func pan(_ delta: CGPoint) -> CGPoint {
+        let old = presentation
+        guard !old.isIdentity else { return delta }
+        let x = old.tx + delta.x
+        let y = old.ty + delta.y
+        present(old.a, x: x, y: y)
+        return CGPoint(x: (x - presentation.tx) / old.a, y: (y - presentation.ty) / old.a)
+    }
+
+    /// Removes temporary trackpad zoom without changing the site's layout preference.
+    func resetPinch() {
+        gesture.cancel()
+        anchor = nil
+        scrollRemainder = .zero
+        present(1, x: 0, y: 0)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let direction = Self.zoomCommand(event.charactersIgnoringModifiers, event.modifierFlags),
+            let host, event.window === host, host.isKeyWindow, acceptsZoom, let change = gestureOwner?.changeZoom
+        {
+            change(direction)
+            return true
+        }
         guard BrowserKeys.reserved(event.charactersIgnoringModifiers, event.modifierFlags) else {
             return super.performKeyEquivalent(with: event)
         }
@@ -85,8 +182,12 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     override func makeBackingLayer() -> CALayer {
         let root = CALayer()
         root.isGeometryFlipped = true
-        root.addSublayer(page)
-        root.addSublayer(popup)
+        root.masksToBounds = true
+        viewport.anchorPoint = .zero
+        viewport.position = .zero
+        viewport.addSublayer(page)
+        viewport.addSublayer(popup)
+        root.addSublayer(viewport)
         return root
     }
 
@@ -140,6 +241,8 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     /// Drops every surface after the engine ended or the page closed.
     func clear() {
+        resetPinch()
+        gestureOwner = nil
         page.contents = nil
         popup.contents = nil
         popup.isHidden = true
@@ -221,6 +324,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     override func layout() {
         super.layout()
+        present(presentation.a, x: presentation.tx, y: presentation.ty)
         reportSize()
     }
 
@@ -336,7 +440,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     override func menu(for event: NSEvent) -> NSMenu? { nil }
 
     private func point(_ event: NSEvent) -> CGPoint {
-        convert(event.locationInWindow, from: nil)
+        convert(event.locationInWindow, from: nil).applying(presentation.inverted())
     }
 
     private func click(_ event: NSEvent, button: Int64, up: Bool) {
@@ -364,15 +468,17 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     }
 
     override func scrollWheel(with event: NSEvent) {
-        let location = point(event)
+        guard !shielded else { return }
         let precise = event.hasPreciseScrollingDeltas
         // Line-based wheels report lines; Chromium's Mac wheel step is 40 points a line.
         let factor: CGFloat = precise ? 1 : 40
-        let dx = event.scrollingDeltaX * factor + scrollRemainder.x
-        let dy = event.scrollingDeltaY * factor + scrollRemainder.y
+        let motion = pan(CGPoint(x: event.scrollingDeltaX * factor, y: event.scrollingDeltaY * factor))
+        let dx = motion.x + scrollRemainder.x
+        let dy = motion.y + scrollRemainder.y
         let whole = CGPoint(x: dx.rounded(.towardZero), y: dy.rounded(.towardZero))
         scrollRemainder = CGPoint(x: dx - whole.x, y: dy - whole.y)
         guard whole != .zero else { return }
+        let location = point(event)
         let flags = Self.modifiers(event) | (precise ? 1 << 14 : 0)
         send(ChromiumMessage.mouse) {
             $0["kind"] = "wheel"
@@ -410,6 +516,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     override func keyDown(with event: NSEvent) {
         guard !shielded else { return }
+        onTyping?()
         let wasComposing = !marked.isEmpty
         handlingKey = true
         inserted = nil
@@ -486,6 +593,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     func insertText(_ string: Any, replacementRange: NSRange) {
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+        onTyping?()
         let wasComposing = !marked.isEmpty
         marked = ""
         if handlingKey {
@@ -543,7 +651,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
         guard let window = host else { return .zero }
         let box = composition == .zero ? NSRect(x: 0, y: 0, width: 1, height: 16) : composition
-        return window.convertToScreen(convert(box, to: nil))
+        return window.convertToScreen(convert(box.applying(presentation), to: nil))
     }
 
     func characterIndex(for point: NSPoint) -> Int { NSNotFound }

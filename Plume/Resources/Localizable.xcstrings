@@ -277,13 +277,13 @@
         }
       }
     },
-    "Use Page → Engine for This Site to set an exception. Option-Command-E reopens one tab. Save your work first. Sign-ins and forms stay with the original engine." : {
+    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Use Page → Engine for This Site to set an exception." : {
       "comment" : "Browser engine settings and native page controls.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Usa Página → Motor para este sitio para añadir una excepción. Opción-Comando-E vuelve a abrir una pestaña. Guarda tu trabajo antes. Las sesiones y los formularios se quedan en el motor original."
+            "value" : "Cambiar de motor puede recargar la pestaña actual. Guarda tu trabajo antes. Cada motor conserva sus propias sesiones. Usa Página → Motor para este sitio para añadir una excepción."
           }
         }
       }

@@ -7,6 +7,19 @@ import WebKit
 /// Exercises real pages without accessing the network.
 @Suite(.serialized)
 @MainActor struct PageEngineTests {
+    /// WebKit must receive pointer-based magnify events even with the sidebar covering part of its view.
+    @Test func nativeWebKitPinch() throws {
+        let site = try #require(AddressInput.destination("birds.example"))
+        let engine = WebKitPage(restoration: PageRestoration(address: site), simulated: "<body>Birds</body>")
+        defer { engine.close() }
+        let web = try #require(engine.open { _ in } as? WKWebView)
+        web.frame = CGRect(x: 0, y: 0, width: 900, height: 500)
+        let surface = try #require(web as? any ShieldedPage)
+        surface.leadingInset = 210
+        #expect(web.allowsMagnification)
+        #expect(web.magnification == 1)
+    }
+
     @Test func webKitMediaAcrossTabs() async throws {
         let site = try #require(AddressInput.destination("birds.example"))
         let engine = WebKitPage(restoration: PageRestoration(address: site), simulated: "<body>Birds</body>")

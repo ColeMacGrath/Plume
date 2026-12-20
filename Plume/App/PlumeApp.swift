@@ -167,7 +167,8 @@ struct PlumeApp: App {
             case .privacy:
                 SitePreferences(
                     model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
-                    proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines, spaceName: profile.name
+                    proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines,
+                    selectEngine: { directory.selectEngine($0, for: current) }, spaceName: profile.name
                 )
                 .id(profile.id)
             case .general, .shortcuts:

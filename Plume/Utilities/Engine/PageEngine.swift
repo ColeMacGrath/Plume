@@ -26,6 +26,10 @@ protocol PageEngine: AnyObject {
     /// - Returns: The in-memory state, or nil if release is unsafe.
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration?
 
+    /// Checks for unsaved input and work that an automatic engine change would interrupt.
+    /// - Returns: True only while this document can be reopened by a space preference change.
+    func allowsDefaultSwitch() async -> Bool
+
     /// Stops the current load and releases the page, if open.
     func close()
 }
@@ -225,7 +229,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         view.underPageBackgroundColor = .windowBackgroundColor
         view.allowsBackForwardNavigationGestures = true
-        view.allowsMagnification = false
+        view.allowsMagnification = true
         (view as? any ShieldedPage)?.gestureOwner = status
         status.certificate = { [weak self, weak view] in
             guard let self, let view, page === view, !provisional, status.failure == nil,
@@ -504,6 +508,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             "login", "log-in", "signin", "sign-in", "sign_in", "password", "passkey", "auth",
             "checkout", "payment", "token=", "code=", "accounts.", "sso.",
         ].contains { lower.contains($0) }
+    }
+
+    func allowsDefaultSwitch() async -> Bool {
+        guard let page, let edits, !provisional, !page.isLoading, downloadHandoff == nil,
+            isolatedVisit == nil, case .web(let address, true) = status.location, page.url == address.url
+        else { return false }
+        let document = documentID
+        return await edits.isClean(page) && page === self.page && document == documentID && !provisional
+            && downloadHandoff == nil
     }
 
     func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {

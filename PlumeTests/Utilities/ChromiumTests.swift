@@ -7,6 +7,92 @@ import XPC
 
 /// Checks engine routing, privacy boundaries, and malformed replies without a live site.
 @MainActor struct ChromiumTests {
+    /// Incoming trackpad deltas stay temporary and cannot act on a covered or replaced document.
+    @Test func chromiumMagnification() throws {
+        let view = ChromiumView()
+        let page = PageNavigation()
+        view.gestureOwner = page
+        view.frame = CGRect(x: 0, y: 0, width: 800, height: 500)
+        let focus = CGPoint(x: 638, y: 127)
+        view.pinch(0, phase: .began, at: focus)
+        view.pinch(0.25, phase: .changed, at: .zero)
+        #expect(view.presentation.a == 1.25)
+        #expect(focus.applying(view.presentation) == focus)
+        view.pinch(0.75, phase: .ended, at: focus)
+        let surface = try #require(view.layer?.sublayers?.first)
+        #expect(surface.affineTransform() == view.presentation)
+        let hit = focus.applying(view.presentation.inverted())
+        #expect(abs(hit.x - focus.x) < 0.001 && abs(hit.y - focus.y) < 0.001)
+        let displayed = surface.convert(focus, to: view.layer)
+        #expect(abs(displayed.x - focus.x) < 0.001 && abs(displayed.y - focus.y) < 0.001)
+        let next = CGPoint(x: 400, y: 300)
+        let document = next.applying(view.presentation.inverted())
+        view.pinch(1, phase: .began, at: next)
+        #expect(document.applying(view.presentation) == next)
+        let original = view.presentation
+        view.pinch(.nan, phase: .changed, at: next)
+        view.pinch(0.4, phase: .changed, at: next)
+        #expect(view.presentation == original)
+        view.shielded = true
+        view.pinch(0.2, phase: .began, at: next)
+        #expect(view.presentation == original)
+        view.shielded = false
+        page.zoom = 150
+        view.pinch(20, phase: .began, at: next)
+        #expect(view.presentation.a == 5)
+        #expect(view.pan(CGPoint(x: 10, y: 10)) == .zero)
+        #expect(view.pan(CGPoint(x: 5000, y: 5000)).y > 0)
+        #expect(view.presentation.tx == 0 && view.presentation.ty == 0)
+        #expect(page.zoom == 150)
+        view.resetPinch()
+        #expect(view.presentation.isIdentity)
+        view.clear()
+        view.pinch(0.25, phase: .changed, at: focus)
+        #expect(view.presentation.isIdentity)
+    }
+
+    /// Clicks reach the content beneath the pointer even when the page is offset by a sidebar.
+    @Test func magnifiedClick() throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 900, height: 500), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        let view = ChromiumView()
+        let page = PageNavigation()
+        view.gestureOwner = page
+        view.frame = CGRect(x: 200, y: 0, width: 700, height: 500)
+        window.contentView?.addSubview(view)
+        var received: CGPoint?
+        view.send = { operation, fill in
+            guard operation == ChromiumMessage.mouse else { return }
+            var message = XPCDictionary()
+            fill(&message)
+            if let x: Double = message["x"], let y: Double = message["y"] { received = CGPoint(x: x, y: y) }
+        }
+        view.pinch(1, phase: .began, at: CGPoint(x: 500, y: 150))
+        let location = view.convert(CGPoint(x: 560, y: 270), to: nil)
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .leftMouseUp, location: location, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 0))
+        view.mouseUp(with: event)
+        #expect(received == CGPoint(x: 530, y: 210))
+        view.removeFromSuperview()
+    }
+
+    /// Match keyboard layouts with a dedicated plus or with Shift and equals.
+    @Test func chromiumShortcuts() {
+        #expect(ChromiumView.zoomCommand("+", .command) == 1)
+        #expect(ChromiumView.zoomCommand("=", [.command, .shift]) == 1)
+        #expect(ChromiumView.zoomCommand("+", [.command, .shift]) == 1)
+        #expect(ChromiumView.zoomCommand("-", .command) == -1)
+        #expect(ChromiumView.zoomCommand("0", [.numericPad, .command]) == 0)
+        #expect(ChromiumView.zoomCommand("=", .command) == 1)
+        #expect(ChromiumView.zoomCommand("+", []) == nil)
+        #expect(ChromiumView.zoomCommand("0", [.control, .command]) == nil)
+        #expect(ChromiumView.zoomCommand("-", [.option, .command]) == nil)
+        #expect(ChromiumView.zoomCommand(nil, .command) == nil)
+    }
+
     /// An initial HTTPS GET may be retried explicitly unless TLS verification failed.
     @Test(arguments: [Int64(-105), -202])
     func retryInitialNavigation(code: Int64) throws {

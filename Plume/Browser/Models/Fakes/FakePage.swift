@@ -105,6 +105,8 @@
             report?(true)
         }
 
+        func allowsDefaultSwitch() async -> Bool { view != nil }
+
         func prepareForSleep(allowPicture: Bool) async -> PageRestoration? {
             guard view != nil else { return nil }
             return PageRestoration(address: history.indices.contains(index) ? history[index] : nil)

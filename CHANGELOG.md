@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Pinch to zoom around the pointer in WebKit and Chromium. Command-plus also works with a focused Chromium page.
+- Changing a space’s engine can reopen the current tab. Chromium starts preparing when you select it and shuts down sooner when you switch back and no pages need it.
+
 - Show all downloads sits beside the popover title. Download speeds now show a short average. Pause or cancel from either list, download again while the original tab is available, reveal verified files in Finder and remove finished entries without deleting the files.
 
 - Downloads show a brief, stationary bubble. Site information and website questions let the page show through the glass.

@@ -39,8 +39,58 @@ import XCUIAutomation
             try await Task.sleep(for: .milliseconds(100))
         }
         #expect(rendered)
+        // The fixture draws a 32 CSS pixel green border. Check the actual pixels after each command.
+        func waitForBand(_ width: CGFloat) async throws -> Bool {
+            for _ in 0..<15 {
+                if let bitmap = NSBitmapImageRep(data: page.screenshot().pngRepresentation) {
+                    let ratio = CGFloat(bitmap.pixelsWide) / page.frame.width
+                    let end = (0..<min(256, bitmap.pixelsWide)).first { x in
+                        guard let pixel = bitmap.colorAt(x: x, y: Int(50 * ratio))?.usingColorSpace(.sRGB) else {
+                            return true
+                        }
+                        return pixel.greenComponent < pixel.redComponent + 0.2
+                    }
+                    if let end, abs(CGFloat(end) / ratio - width) < 1.4 { return true }
+                }
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            return false
+        }
+        if appearance == .light {
+            try #require(try await waitForBand(32))
+            app.typeKey("=", modifierFlags: [.command, .shift])
+            try #require(try await waitForBand(35.2))
+            app.typeKey("=", modifierFlags: .command)
+            try #require(try await waitForBand(40))
+            app.typeKey("-", modifierFlags: .command)
+            try #require(try await waitForBand(35.2))
+            app.typeKey("0", modifierFlags: .command)
+            #expect(try await waitForBand(32))
+        }
         Attachment.record(window.screenshot().image, named: "Chromium \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    /// Changes the space preference with the synthetic upload page in the foreground.
+    @Test func currentTabEngine() throws {
+        let app = XCUIApplication.freshPlume(in: .light)
+        app.launchArguments += ["-uitest-upload", "-uitest-engine-switch"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Offline file test"].waitForExistence(timeout: 8))
+        app.menuBars.menuBarItems["Window"].click()
+        let privacy = app.menuItems["Proxy & Kill Switch"].firstMatch
+        try #require(privacy.waitForExistence(timeout: 4))
+        privacy.click()
+        let settings = app.windows["Privacy"]
+        try #require(settings.waitForExistence(timeout: 6))
+        let chromium = settings.descendants(matching: .any)["Chromium"].firstMatch
+        try #require(chromium.waitForExistence(timeout: 4))
+        Attachment.record(settings.screenshot().image, named: "Space engine selection")
+        chromium.click()
+        let surface = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(surface.waitForExistence(timeout: 10))
+        #expect(!app.webViews.firstMatch.exists)
     }
 
     @Test(arguments: Appearance.allCases)
