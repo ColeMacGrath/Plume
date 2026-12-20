@@ -1,6 +1,281 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "About Plume" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acerca de Plume"
+          }
+        }
+      }
+    },
+    "Version %@ · Build %@" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@ · Compilación %@"
+          }
+        }
+      }
+    },
+    "Build %@" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compilación %@"
+          }
+        }
+      }
+    },
+    "Checking for updates…" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando actualizaciones…"
+          }
+        }
+      }
+    },
+    "Plume is up to date" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume está actualizado"
+          }
+        }
+      }
+    },
+    "Downloading update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando actualización"
+          }
+        }
+      }
+    },
+    "Verifying update…" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando la actualización…"
+          }
+        }
+      }
+    },
+    "Update ready to install" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización lista para instalar"
+          }
+        }
+      }
+    },
+    "Updates unavailable in this build" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta compilación no admite actualizaciones"
+          }
+        }
+      }
+    },
+    "Move Plume to Applications" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mueve Plume a Aplicaciones"
+          }
+        }
+      }
+    },
+    "Updates paused" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizaciones en pausa"
+          }
+        }
+      }
+    },
+    "Couldn’t reach GitHub" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo conectar con GitHub"
+          }
+        }
+      }
+    },
+    "Couldn’t verify the update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo verificar la actualización"
+          }
+        }
+      }
+    },
+    "Couldn’t save the update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar la actualización"
+          }
+        }
+      }
+    },
+    "Build %@ didn’t install last time. Make sure you can replace Plume in Applications." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se instaló la compilación %@ en el intento anterior. Comprueba que tienes permiso para reemplazar Plume en Aplicaciones."
+          }
+        }
+      }
+    },
+    "Check for Updates" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizaciones"
+          }
+        }
+      }
+    },
+    "Wait a few seconds before reopening Plume." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espera unos segundos antes de volver a abrir Plume."
+          }
+        }
+      }
+    },
+    "Quit to Update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir para actualizar"
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        }
+      }
+    },
+    "Automatic updates require a signed Plume release from GitHub." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las actualizaciones automáticas requieren una versión firmada de Plume publicada en GitHub."
+          }
+        }
+      }
+    },
+    "Quit, move Plume.app into Applications, then open it there." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sal de Plume, mueve Plume.app a Aplicaciones y ábrelo desde ahí."
+          }
+        }
+      }
+    },
+    "Plume can’t check for updates while proxy rules are active or unavailable." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede buscar actualizaciones si hay reglas de proxy activas o si no puede consultarlas."
+          }
+        }
+      }
+    },
+    "Check your connection and try again on an unrestricted network." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba tu conexión e inténtalo de nuevo en una red sin restricciones."
+          }
+        }
+      }
+    },
+    "Plume kept your current copy. Try again later." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume conservó tu versión actual. Vuelve a intentarlo más tarde."
+          }
+        }
+      }
+    },
+    "Check your available disk space and try again." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba el espacio disponible en el disco y vuelve a intentarlo."
+          }
+        }
+      }
+    },
     "Allow MCP assistants" : {
       "comment" : "Local MCP assistant controls and setup.",
       "localizations" : {

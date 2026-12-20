@@ -49,7 +49,10 @@
             !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty
         }
 
-        static func main() async {
+        @MainActor static func main() async {
+            // Register with Launch Services before waiting for the host. Otherwise the host
+            // can wait for our launch acknowledgement until our own exit deadline expires.
+            _ = NSApplication.shared
             do {
                 for _ in 0..<60 where running { try await Task.sleep(for: .milliseconds(250)) }
                 guard !running else { return }

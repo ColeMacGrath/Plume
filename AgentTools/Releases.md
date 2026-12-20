@@ -46,3 +46,7 @@ Verify the signing inputs and distribution rights. Test upgrades on disposable D
 ## Verify and recover
 
 The signed revision must match the full 64-character SHA-256 commit ID in this repository. Check both assets with GitHub CLI, for example `gh attestation verify Plume.zip --repo ColeMacGrath/Plume`. Inspect the signer workflow and revision. Verify the app with codesign and Gatekeeper. Confirm the new engine launches on a clean account without a preinstalled runtime. Test normal quit, cancelled quit, a quick relaunch, unwritable destinations, translocation, offline use and a deliberately altered fixture. The browser never asks for admin access. Move Plume.app into Applications before expecting updates. If automatic installation is unavailable, use a separately verified full download. A rollback requires a new higher build containing reviewed corrections.
+
+### About and normal quit
+
+The release signer includes VERSION in the signed envelope and checks it against the extracted bundle. Early envelopes remain readable without that display field. Build order alone controls replacement. To test the handoff, launch the helper through NSWorkspace from an isolated sandboxed host. It must initialize NSApplication before waiting for the host. Confirm that the host receives the launch reply promptly and that the helper swaps only after exit. A release with an older helper that times out may need a one-time manual installation of a verified fixed release.

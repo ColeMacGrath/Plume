@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- About Plume checks for updates, shows download progress and explains how to retry. Quitting hides all windows once you confirm and lets the installer finish in the background.
+
 - Turn MCP on or off in General, see connected assistants and copy setup instructions for Codex, Claude or another local client. Existing MCP users need to enable access once.
 
 - Fixed the incompatible MCP module error when building Plume for Apple silicon in Xcode.

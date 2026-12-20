@@ -226,4 +226,4 @@ The release workflow seals the reviewed extension starter files inside the outer
 
 ### Updating Plume
 
-The ordinary session owns the update check. Only confirmed quit starts a separate, hardened installer. It takes no paths or commands and can only exchange the enclosing Plume.app in a conventional Applications folder. The browser keeps App Sandbox and never downloads an engine into a running process.
+The ordinary session owns one ``BrowserUpdates`` check. ``AboutWindow`` observes it without taking ownership of the download. Closing the window leaves the work running. After the last quit decision, Plume hides its windows, drains pending work and starts the hardened installer if a verified release is ready. The helper initializes AppKit immediately so the host receives its launch acknowledgement before the helper waits for the host to exit. It takes no paths or commands and can only exchange the enclosing Plume.app in a conventional Applications folder. The browser keeps App Sandbox and never downloads an engine into a running process.
