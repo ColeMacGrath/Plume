@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Find saved pins alongside bookmarks, tabs and history in Command-T.
+
 - All Tabs now requests trackpad feedback while your fingers are still moving in either direction.
 
 - Right-click a pin and choose Edit Pin to give it a name and image. These choices sync with iCloud when enabled. Update both Macs before customizing.
