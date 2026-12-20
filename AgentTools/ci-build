@@ -3,6 +3,11 @@
 set -euo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${RUNNER_ENVIRONMENT:-} == github-hosted && ! -e Local.xcconfig ]]
 [[ "$(uname -m)" == arm64 && "$(xcodebuild -version | head -1)" == "Xcode 27."* ]]
+# The hosted Xcode image can omit the optional compiler used by Genie.metal.
+if ! xcrun --sdk macosx metal --version; then
+    xcodebuild -downloadComponent metalToolchain
+    xcrun --sdk macosx metal --version
+fi
 lock=Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 [[ -s "$lock" && -f PackageBuild.xcconfig ]]
 export XCODE_XCCONFIG_FILE="$PWD/PackageBuild.xcconfig"
