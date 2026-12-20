@@ -31,8 +31,8 @@ Build Debug and Release with zero warnings. Check the full log for each affected
 - `let` before `var`, `private` before everything else, `final` on every class.
 - No force unwraps, `try!` or `as!`. Use `guard`, `if let`, or a typed error. For a fixed address, make one checked helper and test it.
 - Give every kind of failure a name. `throws(SomeError)` when the caller handles each case. Never an empty `catch`, never a quiet `try?` on
-  something the owner would want to know.
-- Nothing half done: no `TODO`, no commented-out code, no placeholder behavior. Unfinished work is told to the owner instead.
+  a failure that needs to be surfaced to the user.
+- Nothing half done: no `TODO`, no commented-out code, no placeholder behavior. Report any remaining work separately.
 
 ### Concurrency
 
@@ -71,8 +71,7 @@ Part of every change, never optional. <doc:Documenting> has the rules from Apple
 
 ### Outside code
 
-None by default. Apple's frameworks come first. A package needs the owner's yes, after hearing what it does, who maintains it, its license and
-what it could access. Never paste code from elsewhere without its license allowing it and the source named.
+None by default. Apple's frameworks come first. Before introducing a package, document its purpose, maintenance, license and access, then obtain maintainer approval. Never paste code from elsewhere without its license allowing it and the source named.
 
 ### Model Context Protocol
 
@@ -82,6 +81,6 @@ what it could access. Never paste code from elsewhere without its license allowi
 
 The separate engine uses the BSD-licensed CEF wrapper. Review changes against the pinned archive using `python3 -I PlumeEngine/runtime.py audit`. Keep C++ and Objective-C++ outside the Swift browser. The runtime installer uses the Python standard library and system tools.
 
-On a CEF update, review the wrapper target’s exclusions. The color macro include belongs inside its header. The Windows wrapper and six obsolete API variants compile to empty objects on this Mac target. Leave the vendor tree intact. Only the generated wrapper uses `-Wno-undefined-var-template` because CEF defines its template constants in separate implementation files. Verify that every referenced `kWrapperType` has a definition in the new library. The engine and helpers keep full compiler diagnostics.
+On a CEF update, review the wrapper target’s exclusions. The color macro include belongs inside its header. The Windows wrapper and six obsolete API variants compile to empty objects on the macOS target. Leave the vendor tree intact. Only the generated wrapper uses `-Wno-undefined-var-template` because CEF defines its template constants in separate implementation files. Verify that every referenced `kWrapperType` has a definition in the new library. The engine and helpers keep full compiler diagnostics.
 
 Xcode copies the already signed helpers, engine and XPC service intact. Dead code stripping still runs at link time. No target uses App Intents, so restore metadata extraction before adding any.

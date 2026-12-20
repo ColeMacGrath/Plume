@@ -15,7 +15,7 @@ final class PageSignals: NSObject, WKScriptMessageHandlerWithReply {
     ///
     /// - Parameters:
     ///   - view: The owning ordinary page.
-    ///   - site: The verified authority presented to the owner.
+    ///   - site: The verified authority presented to the user.
     ///   - accepts: A fresh document identity and trust check.
     ///   - received: A bounded signal with no untrusted payload.
     init(view: WKWebView, site: String, accepts: @escaping () -> Bool, received: @escaping () -> Void) {

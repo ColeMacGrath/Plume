@@ -6,7 +6,7 @@ How code and this catalog are documented, the way Apple and Swift ask for it.
 
 Documentation is part of every change, not a task for later. A change is unfinished while its comments or its article still describe the old
 behavior. The rules below come from Apple's pages on writing documentation in Xcode, the DocC guides on swift.org and Swift's API Design
-Guidelines, read in December 2026. When those change, they win.
+Guidelines. Recheck the current guidance when the toolchain changes.
 
 There are two places, and each has its own job:
 
@@ -76,7 +76,7 @@ func open(_ address: URL) throws(AddressError) -> Navigation?
 - **`Plume.md`** is the landing page. Its title is the module's name as a symbol link. It stays under a screen long, and its Topics section leads
   to everything else. Groups have names that are clear, unique and don't overlap, with the most important first.
 - **Every article** has a title, a summary of one sentence, then `## Overview`. All later headers use `###`. Every article is linked from a group.
-- **Every flow** has `Flows/<Flow>Flow.md`: what it does for the owner, how it works, and why. It names the flow's main types as symbol links in the text.
+- **Every flow** has `Flows/<Flow>Flow.md`: what users can do, how it works, and why. It names the flow's main types as symbol links in the text.
 - **An extension file** continues a symbol's comment when the comment would bury the code: long examples, or a type with many members that needs
   its own groups. Its title is the symbol link. It sits beside the flow's article, named after the symbol.
 - **Code listings** name their language and indent with spaces. Folder trees and drawings have no language. A list has at least two items.

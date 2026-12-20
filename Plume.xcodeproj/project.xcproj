@@ -251,9 +251,8 @@
           "shell": "/bin/zsh",
           "script": [
             "set -euo pipefail",
-            "# Copies the Chromium runtime that PlumeEngine/runtime.py downloaded, verified and signed with",
-            "# your team. Chromium's sandbox lets child processes read only the engine's own bundle, so the",
-            "# framework has to live here. The script sandbox allows only the paths in Runtime.xcfilelist.",
+            "# Embed the verified framework inside the engine bundle so sandboxed helpers can read it.",
+            "# Runtime.xcfilelist declares the build phase's permitted output paths.",
             "header_version=$(sed -n 's/^#define CEF_VERSION \"\\(.*\\)\"$/\\1/p' \"${SCRIPT_INPUT_FILE_1}\")",
             "if [[ \"${header_version}\" != \"${PLUME_CEF_VERSION}\" ]]; then",
             "  echo \"error: PLUME_CEF_VERSION (${PLUME_CEF_VERSION}) doesn't match CEF/include/cef_version.h (${header_version})\"",

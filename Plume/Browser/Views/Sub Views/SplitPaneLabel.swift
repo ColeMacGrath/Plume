@@ -31,7 +31,7 @@ struct SplitPaneLabel: NSViewRepresentable {
         private func labelPane() {
             guard host != nil else { return }
             var current: (any NSAccessibilityProtocol)? = self
-            // Only the group directly owned by a split is ours to name.
+            // Name only the group directly owned by the split.
             for _ in 0..<8 {
                 guard let item = current,
                     let parent = item.accessibilityParent() as? any NSAccessibilityProtocol

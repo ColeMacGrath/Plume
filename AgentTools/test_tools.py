@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from checks import results, selected
+from layout import misplaced, order_problems
 from policy import APP_COPYRIGHT, plain, privacy, scope
 from project import build, save
 
@@ -74,6 +75,32 @@ class Rules(unittest.TestCase):
             (2, "https://developer.apple.com/design/human-interface-guidelines/focus-and-selection.md")])
         self.assertEqual(cli["apple_url"](f"<{doc}>"), cli["apple_url"](doc))
         self.assertEqual(cli["apple_url"](method + "#discussion"), cli["apple_url"](method))
+
+    def test_lab_layout_only_permits_offline_previews(self):
+        for name in ("Lab/LabApp.swift", "Lab/LabView.swift", "Lab/Shelf/ShelfView.swift",
+                     "Lab/Surfaces/SurfaceOption.swift", "Plume/App/PlumeApp.swift"):
+            with self.subTest(path=name):
+                self.assertIsNone(misplaced(HERE.parent, name))
+        for name in ("Lab/Scratch.swift", "Lab/Extensions/Remote.swift", "Lab/Shelf/Nested/View.swift",
+                     "Lab/Surfaces/Network.mm", "Other/Tool.swift"):
+            with self.subTest(path=name):
+                self.assertIsNotNone(misplaced(HERE.parent, name))
+
+    def test_lab_follows_the_same_view_rules_as_plume(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            file = "Lab/Shelf/Example.swift"
+            (folder / file).parent.mkdir(parents=True)
+            (folder / file).write_text("struct Example: View {}\nstruct Extra: View {}")
+            self.assertTrue(order_problems(folder, [file]))
+            (folder / file).write_text("struct Example: View {}")
+            self.assertFalse(order_problems(folder, [file]))
+
+    def test_lab_has_no_network_entitlements(self):
+        import plistlib
+        permissions = plistlib.loads((HERE.parent / "Lab/Lab.entitlements").read_bytes())
+        self.assertIs(permissions["com.apple.security.app-sandbox"], True)
+        self.assertFalse(any(k.startswith("com.apple.security.network.") for k in permissions))
 
     def test_risk(self):
         for name in ["Plume/Tabs/Models/Data/Tab.swift", "Plume.xcconfig", "Plume/App/MainWindow.swift",

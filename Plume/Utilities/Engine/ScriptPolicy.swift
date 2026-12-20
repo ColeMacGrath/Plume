@@ -97,7 +97,7 @@ import Observation
     /// Returns the permitted top site for a secure navigation, or nil to require a gesture.
     ///
     /// - Parameter url: The top-level request or response URL.
-    /// - Returns: The normalized authority when the owner has allowed it.
+    /// - Returns: The normalized authority when the user has allowed it.
     func autoplaySite(_ url: URL?) -> String? {
         guard let url, url.scheme?.lowercased() == "https", let address = WebAddress(url) else { return nil }
         let site = DeviceRequest.authority(address)

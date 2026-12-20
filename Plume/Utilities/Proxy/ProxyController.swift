@@ -274,7 +274,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// Rejects any CIDR that contains loopback or a configured proxy server so the browser never deadlocks itself.
     ///
     /// - Parameters:
-    ///   - text: Raw pattern text pasted or typed by the owner.
+    ///   - text: Raw pattern text pasted or typed by the user.
     ///   - action: Proxy, direct, or block action to assign to accepted rules.
     ///   - scope: Global or space-specific scope.
     /// - Returns: Count of added rules and list of rejected entries.
@@ -425,9 +425,9 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         return await commit(next)
     }
 
-    /// Explicitly resets corrupted storage back to an empty configuration at the owner's request.
+    /// Explicitly resets corrupted storage back to an empty configuration at the user’s request.
     ///
-    /// Never called automatically; only after the owner acknowledges the lockout warning.
+    /// Requires explicit acknowledgment of the lockout warning.
     ///
     /// - Returns: True if the fresh configuration persisted cleanly.
     @discardableResult

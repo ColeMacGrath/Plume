@@ -225,7 +225,7 @@ nonisolated enum ProxyRuleAction: Codable, Hashable, Sendable {
     case proxy(UUID)
     /// Explicitly allow a direct connection without a proxy.
     case direct
-    /// Explicitly block all traffic locally without leaving this Mac.
+    /// Explicitly block all traffic locally without leaving the device.
     case block
 }
 
@@ -381,7 +381,7 @@ nonisolated enum ProxyPatternParser {
 
     /// Splits a multi-entry string (commas, whitespace, newlines, JSON arrays, comments) and validates every entry.
     ///
-    /// - Parameter text: Raw text pasted or typed by the owner.
+    /// - Parameter text: Raw text pasted or typed by the user.
     /// - Returns: Valid parsed entries and any rejected items.
     static func parseBulk(_ text: String) -> BulkResult {
         guard text.utf8.count <= 65_536 else { return BulkResult(accepted: [], rejected: ["Input too large"]) }

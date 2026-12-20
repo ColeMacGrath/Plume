@@ -56,7 +56,7 @@ def plain(value):
     return "".join(c for c in unicodedata.normalize("NFD", value) if not unicodedata.combining(c))
 
 
-# Only the exact owner-approved app notice is public. Preserve every other privacy and secret check.
+# The public copyright exception matches the exact app notice and its approved locations.
 APP_COPYRIGHT = "Copyright © 2026 Moisés Córdova. MIT License."
 
 

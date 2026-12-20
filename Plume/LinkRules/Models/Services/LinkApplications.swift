@@ -23,7 +23,7 @@ enum LinkApplications {
         #endif
     }
 
-    /// Rechecks the owner-selected path and signer before sending the URL to that app.
+    /// Rechecks the user-selected path and signer before sending the URL to that app.
     ///
     /// - Parameters:
     ///   - address: A cleaned HTTPS link from outside the browser.

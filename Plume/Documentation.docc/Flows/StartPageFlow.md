@@ -30,7 +30,7 @@ The pin starts loading when selected. The first pin after launch animates even w
 
 ``ShelfPin`` carries a tab identity, a single line of up to 64 Unicode scalars, a bounded authority, a small raster and the open state. The shelf never loads an icon from the network. An ordinary Release pin can show a locally saved thumbnail even before its page opens. It shares the sidebar’s decoded image and page-name initial during the flight. When the title is missing or an address, the shelf derives a short name locally for simple sites, dropping www and the suffix. It keeps more detail for ambiguous hosts, addresses with ports and numeric hosts. VoiceOver can still read the authority. The shelf and sidebar share any custom label and image set in Edit Pin. New ordinary pins keep their original short names in the encrypted local tab record. A later page cannot rename the pin. Private pins keep names and images only in memory. Captions and icons are untrusted. Activation uses only the tab identity.
 
-See <doc:Look> for the window treatment and <doc:Performance> for launch measurements.
+See <doc:Look> for the window treatment and <doc:Performance> for the launch measurement procedure.
 
 ### Temporary pins
 

@@ -129,7 +129,7 @@ nonisolated enum ProxyDecision: Equatable, Sendable {
 
     /// Why a connection was blocked locally so zero bytes leave the Mac.
     nonisolated enum BlockReason: Equatable, Sendable {
-        /// The owner turned on the manual kill switch.
+        /// The user enabled the manual kill switch.
         case manualKillSwitch
         /// Encrypted proxy settings could not be verified, so traffic fails closed.
         case storageUnavailable
@@ -137,7 +137,7 @@ nonisolated enum ProxyDecision: Equatable, Sendable {
         case missingEndpoint(String)
         /// An explicit block rule matched the destination.
         case explicitBlockRule(String)
-        /// The required proxy server failed pre-flight reachability, so zero traffic left this Mac.
+        /// The required proxy server failed pre-flight reachability, so no traffic left the device.
         case proxyUnreachable(String)
     }
 

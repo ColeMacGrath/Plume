@@ -12,7 +12,7 @@ AgentTools/plume install
 AgentTools/plume status
 ```
 
-Installation sets `core.hooksPath` locally to `AgentTools/hooks`. Git does not transfer that setting on clone. It refuses an existing hook path or executable hook. Preserve custom hooks and ask the owner to integrate them. The setting applies across worktrees in this Git repository. Only trust reviewed branches because the hook executes code from the current checkout. To undo an installation with no previous setting, verify the current path first and use `git config --local --unset core.hooksPath` with the owner's approval.
+Installation sets `core.hooksPath` locally to `AgentTools/hooks`. Git does not transfer that setting on clone. It refuses an existing hook path or executable hook. Preserve custom hooks and coordinate their integration with the repository owner. The setting applies across worktrees in this Git repository. Only trust reviewed branches because the hook executes code from the current checkout. To undo an installation with no previous setting, verify the current path first and use `git config --local --unset core.hooksPath` with approval from the repository owner.
 
 ## Example for an interface fix
 
@@ -54,7 +54,7 @@ AgentTools/plume verify
 - App changes need unit coverage. Shared and sensitive paths require wider scope and include `ProtectionTests`. Known view paths need UI coverage. Add UI checks for visible changes in other files too. The classifier is a minimum. Use an extra offline check for a threat or interaction it cannot infer.
 - `profile` launches only a dedicated, optimized Debug fixture. Choose `--fixture native|start|sidebar|article|video|sync`, `--seconds 3` through `120` and an installed `--template` such as `'Time Profiler'`, `'Animation Hitches'`, `'App Launch'`, `SwiftUI`, `Allocations` or `Leaks`. Match both runs. Exercise the same action during each recording. Do not type a live address. A start-page trace alone cannot establish a claim about another flow. Use additional targeted Instruments runs when needed. Release-only behavior requires a separate isolated verification and signing approval where applicable.
 - For docs or tools alone, stage and run `AgentTools/plume check`. It reports elapsed time, checks privacy and layout, runs the Python tests on tool changes and builds strict DocC for catalog changes. Run `/usr/bin/python3 -IB AgentTools/test_tools.py` for a quick tool-only iteration. No browser trace is needed for non-runtime work.
-- `check` never stages, commits, signs into a service, requests provisioning, exports or pushes. Debug builds use Xcode's normal local signing. No test should use an installed browser. The `Plume` scheme exercises the browser. If changing Lab, also build, test and profile Lab itself with its scheme.
+- `check` never stages, commits, signs into a service, requests provisioning, exports or pushes. Debug builds use Xcode's normal local signing. No test should use an installed browser. For shelf or material changes, keep [the matching offline preview and its checks](../Plume/Documentation.docc/Essentials/Testing.md#offline-design-previews) in sync. Build, test and profile Lab separately when it changes. The `Plume` scheme exercises the browser.
 
 ## Evidence and handoff
 

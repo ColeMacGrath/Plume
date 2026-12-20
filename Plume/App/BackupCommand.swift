@@ -53,7 +53,7 @@ nonisolated enum BackupCommand {
     ///
     /// - Parameters:
     ///   - restore: Whether to initialize an empty installation.
-    ///   - legacy: Whether the owner explicitly selected a version-one plaintext import.
+    ///   - legacy: Whether the user explicitly selected a version-one plaintext import.
     ///   - database: An ordinary database or an isolated test store.
     ///   - directory: The app's support directory or a temporary test directory.
     ///   - registry: The window preference key, unique in tests.

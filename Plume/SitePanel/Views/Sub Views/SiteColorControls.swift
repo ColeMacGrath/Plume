@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Controls WebKit's native adaptation when this Mac uses dark appearance.
+/// Controls WebKit's native adaptation when the system uses dark appearance.
 struct SiteColorControls: View {
     /// The active site and its navigation state.
     let page: PageNavigation

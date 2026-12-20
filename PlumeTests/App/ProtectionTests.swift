@@ -69,7 +69,7 @@ struct ProtectionTests {
             "com.apple.security.print": true,
             // Development signing adds it, so a debugger can attach. The app for daily use must not have it.
             "com.apple.security.get-task-allow": true,
-            // Xcode adds these two only to the copy it runs tests in. Any other value is ours, and wrong.
+            // Only the test host receives these two exceptions from Xcode. Reject any additional values.
             "com.apple.security.temporary-exception.files.absolute-path.read-only": ["/"],
             "com.apple.security.temporary-exception.mach-lookup.global-name": [
                 "com.apple.testmanagerd", "com.apple.dt.testmanagerd.runner", "com.apple.coresymbolicationd",

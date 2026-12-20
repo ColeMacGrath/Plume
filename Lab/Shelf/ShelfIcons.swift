@@ -7,7 +7,7 @@ struct ShelfIcons: View {
     /// Positions and sizes of every icon and the glass plate.
     let layout: ShelfLayout
     /// Sites shown in the same order as the layout's icons.
-    let sites: [GenieSite]
+    let sites: [ShelfSample]
     /// Maximum side length at which icons are rasterized before scaling down, in points.
     let largest: Double
     /// Opacity of the floating site name above the active icon, from 0 to 1.
@@ -78,40 +78,5 @@ struct ShelfIcons: View {
             }
         }
         .frame(width: ShelfRow.size.width, height: ShelfRow.size.height, alignment: .bottomLeading)
-    }
-}
-
-/// One shelf icon drawn at its maximum size with a top inner highlight.
-struct ShelfIcon: View {
-    /// Sample site represented by this icon.
-    let site: GenieSite
-    /// Length of the icon's side in points.
-    let side: Double
-    /// Whether the pointer is pressing down on this icon.
-    let isPressed: Bool
-
-    var body: some View {
-        GenieIcon(site: site, side: side, hasTopHighlight: true)
-            .brightness(isPressed ? -0.15 : 0)
-    }
-}
-
-/// Floating site title and keyboard shortcut label shown above the active shelf icon.
-struct ShelfName: View {
-    /// Title of the pointed or focused site.
-    let title: String
-    /// One-based slot number on the shelf.
-    let number: Int
-    /// Primary ink color matching dark or light mode.
-    let ink: Color
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: title).font(.system(size: 16, weight: .semibold))
-            Text(verbatim: "⌘\(number)").font(.system(size: 14, weight: .medium))
-        }
-        .foregroundStyle(ink)
-        .fixedSize()
-        .accessibilityHidden(true)
     }
 }

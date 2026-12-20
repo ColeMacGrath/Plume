@@ -8,7 +8,7 @@ struct TabIcon: View {
     let site: String?
     /// The fixed pin caption to use for a missing image.
     var pinTitle: String? = nil
-    /// A thumbnail explicitly chosen by the owner of this pin.
+    /// A thumbnail explicitly chosen by the user.
     var artwork: PinArtwork? = nil
 
     var body: some View {

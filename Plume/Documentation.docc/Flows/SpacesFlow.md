@@ -10,7 +10,7 @@ Optional <doc:SyncFlow> shares display metadata. Local website identities and pe
 
 Use Settings → Spaces to edit the directory. Switch spaces from the sidebar. Both use the same directory and deletion checks.
 
-Saved HTTP exceptions belong to this Mac and space. A rename or script rule change keeps the current list. Backups never authorize a cleartext visit. Earlier plaintext profiles predate exceptions. Migration stops if one claims to have an exception. See <doc:Security>.
+Saved HTTP exceptions are scoped to one device and space. A rename or script rule change keeps the current list. Backups never authorize a cleartext visit. Earlier plaintext profiles predate exceptions. Migration stops if one claims to have an exception. See <doc:Security>.
 
 The app gives each window a ``SpacesModel``. Its pages share cookies, caches and site storage. Ordinary windows start in the initial space. Choose a dot at the bottom of the sidebar or use Manage Spaces to switch to another one. Each private window has its own temporary space.
 

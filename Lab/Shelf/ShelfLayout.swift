@@ -2,7 +2,7 @@ import Foundation
 
 /// The size and horizontal position of every icon for one pointer position.
 ///
-/// This type has no view dependencies so step 3.4 can unit-test the shelf geometry directly.
+/// The geometry is independent of the view hierarchy.
 /// Horizontal coordinates start at the leading edge of the shelf column.
 nonisolated struct ShelfLayout: Equatable, Sendable {
     /// One laid-out icon on the shelf.

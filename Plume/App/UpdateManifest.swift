@@ -8,7 +8,7 @@ nonisolated struct UpdateKeys: Codable {
     /// ML-DSA-65 public key bytes.
     let mlDSA65: Data
 
-    /// Reads the owner's release keys from the host app.
+    /// Reads the publisher’s public verification keys from the host app.
     ///
     /// - Parameter app: The installed Plume bundle.
     /// - Throws: A read or decoding error for an unconfigured bundle.

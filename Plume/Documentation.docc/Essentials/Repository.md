@@ -4,25 +4,25 @@ What goes into Git, and what never does.
 
 ## Overview
 
-Anyone can read this repository, forever. Deleting something later doesn't help: it stays in the history and in copies.
+Keep private information out of every commit. Removing a file later leaves copies in existing clones and earlier revisions.
 
 ### Never commit
 
 - Keys, passwords, tokens, certificates, provisioning profiles.
 - The Apple team identifier. It goes in `Local.xcconfig`, which Git ignores. The shared `.xcconfig` ends with `#include? "Local.xcconfig"`.
-- The owner's name, email, home folder paths, device names, accounts, employer, or the sites they use.
-  The owner approved the bundle identifier, commit attribution and the exact copyright notice in the app’s metadata and its privacy check.
+- Personal information such as names, email addresses, home paths, hardware details, employers, accounts and browsing activity.
+  The existing bundle identifier, Git attribution and exact app copyright in metadata and its privacy check are the only approved exceptions.
 - Real pages, cookies, history, captures, crash reports, logs or traces. Fixtures are made up and use `example.com`.
 - Screenshots with real tabs, names or notifications in them.
 - Other people's code, icons, fonts or pictures without a license that allows it.
 
 `AgentTools/plume check` scans staged files for common secret formats, private paths and signing data. It cannot recognize every secret or inspect the content of binary fixtures. Inspect the complete staged diff and the origins of media. Use `AgentTools/plume install` in a trusted clone to enable the local pre-commit check. See <doc:Maintenance>.
-If something private was committed, stop and tell the owner **before** anything is pushed. If it was a secret, it must be replaced, not just removed.
+If something private was committed, stop and notify the repository owner **before** anything is pushed. If it was a secret, it must be replaced, not just removed.
 
 ### What the source reveals
 
 Security never depends on the code being hidden. Assume attackers read it. Keep a weakness that isn't fixed yet out of commit messages and public notes,
-and tell the owner.
+and notify the maintainer privately.
 
 ### Commits
 
@@ -30,12 +30,16 @@ and tell the owner.
 - The first line says what changed for the person using Plume, in under 70 characters. Below it, why, if that isn't obvious.
 - Look at `git status` and the full staged diff first. Never force-add an ignored file.
 - The project file and the shared scheme are committed. Personal Xcode files are not.
-- Never rewrite history that was pushed. Only the owner pushes.
+- Never rewrite history that was pushed. Only the repository owner pushes.
 
-### For people who find it
+### Public project files
 
-- `README.md`: what Plume is, what it isn't (a personal project, without support or promises), what it needs, and how to build it with your own team.
-- `LICENSE`: MIT. People may reuse the code if they keep the copyright notice.
+Git keeps local history, hook receipts and private maintenance evidence under the Git directory. Check the published file list with `git ls-tree -r --name-only HEAD`. Keep shared schemes, `.github/workflows/` and `.gitignore` under version control.
+
+The two test targets each bundle the same synthetic `Teal.mp4` clip for offline video playback. When changing it, verify the media and its metadata, then update both copies together. Keep recordings of real browsing out of fixtures.
+
+- `README.md` describes supported systems, build requirements, individual signing and the release model.
+- `LICENSE` contains the MIT terms. Keep the copyright and license notices when redistributing the code.
 
 ### Publishing changes
 

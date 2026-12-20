@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Keep the shelf and glass previews in the separate Lab scheme. Lab now runs offline and no longer includes website, extension, sign-in or screenshot experiments.
+
 - Allow website JavaScript for one temporary MCP session. Assistants can check its status and see that scripts require WebKit.
 
 - About Plume checks for updates, shows download progress and explains how to retry. Quitting hides all windows once you confirm and lets the installer finish in the background.

@@ -2,7 +2,7 @@ import CoreGraphics
 
 /// The outline of the sheet at one moment, worked out once for each frame.
 ///
-/// The formulas are the approved ones from `Design/measurements`.
+/// The top, bottom and neck positions define the sheet’s shape as it moves toward the icon.
 struct GenieShape: Equatable {
     /// The top edge.
     let top: Double

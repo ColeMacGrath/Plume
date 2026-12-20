@@ -1,6 +1,6 @@
 # Testing
 
-What is tested, with what, and how tests stay away from the owner's real browsing.
+How to verify Plume with isolated profiles and offline fixtures.
 
 ## Overview
 
@@ -21,9 +21,19 @@ Apple now supports UI tests in Swift Testing: `@MainActor` suites with `@Test`, 
 classes. The one exception is performance tests that need `measure`, such as `XCTApplicationLaunchMetric`: those stay in XCTest.
 Read Apple's `modernize-tests` skill before writing the first test of a session.
 
+### Offline design previews
+
+When a fix or feature changes shelf interaction, window materials or their accessibility behavior, update the corresponding Lab preview and its checks in the same pull request. Compare it with the running browser. Explain intentional differences, such as adjustable timings or a synthetic wallpaper. Keep unrelated features in their owning flow. Browser tests remain the source of truth for shipped behavior.
+
+Run the `Lab` scheme on My Mac. Choose a preview or add launch arguments in a local, unshared scheme. Use **All Previews** or press Escape to return to the picker.
+
+- `-lab-experiment shelf -lab-focus 2` previews keyboard focus. Check Tab, the arrow keys, Space, pointer motion, Reset to Defaults and Reduce Motion. For a bounded Instruments run, use `-lab-experiment shelf -lab-sweep 3`.
+- `-lab-experiment surfaces -lab-backdrop busy` shows window materials over a synthetic wallpaper. Check the sidebar and start page in both appearances, then enable Reduce Transparency.
+- Use `-lab-look light` or `-lab-look dark` for repeatable comparisons. Record local measurements and captures privately. Build Lab in Debug and Release and verify the signed entitlements. Run the maintenance tests for layout and network restrictions.
+
 ### Assistant consent
 
-Run `SettingsTests` and `SettingsUITests/assistantSettings(appearance:)` for setup, quoting, client display, missing or malformed opt-in and keyboard dismissal. Verify disabled launch and revocation during an open request. Use isolated client settings and leave the owner’s clipboard untouched. Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Run `AssistantProposalTests` and `BrowserUITests/automaticBrowsing(appearance:)`. Use local wire fixtures for both protocol eras, cancellation, invalid input, oversized frames, stale decisions, expiry, hidden documents and denied navigation. In a disposable Debug launch check the real pipe, EOF and revocation. Check WebKit-only guidance in discovery and tool descriptions. Verify separate automatic and JavaScript choices, site and session grants, stale requests, cancellation, session teardown and blocked destinations. Exercise the bounded document commands on nonpersistent offline HTML. A simulated page has no server trust. Keep production trust checks in place. Verify encrypted request tampering, cross-space bookmarks, duplicate routes and the separate ordinary-window confirmation. Check both appearances, narrow Spanish, keyboard refusal and accessibility.
+Run `SettingsTests` and `SettingsUITests/assistantSettings(appearance:)` for setup, quoting, client display, missing or malformed opt-in and keyboard dismissal. Verify disabled launch and revocation during an open request. Use isolated client settings and leave the system clipboard untouched. Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Run `AssistantProposalTests` and `BrowserUITests/automaticBrowsing(appearance:)`. Use local wire fixtures for both protocol eras, cancellation, invalid input, oversized frames, stale decisions, expiry, hidden documents and denied navigation. In a disposable Debug launch check the real pipe, EOF and revocation. Check WebKit-only guidance in discovery and tool descriptions. Verify separate automatic and JavaScript choices, site and session grants, stale requests, cancellation, session teardown and blocked destinations. Exercise the bounded document commands on nonpersistent offline HTML. A simulated page has no server trust. Keep production trust checks in place. Verify encrypted request tampering, cross-space bookmarks, duplicate routes and the separate ordinary-window confirmation. Check both appearances, narrow Spanish, keyboard refusal and accessibility.
 
 ### Building MCP in Xcode
 
@@ -31,7 +41,7 @@ Build the Plume scheme for **My Mac** in Debug and Release with no package confi
 
 ### Chromium releases
 
-Test the Plume scheme with an empty personal runtime directory in an isolated account. Verify that Run installs the checkout’s pinned version, a second build works offline and modified resources stop the build. Run `AgentTools/browser-check` for the same browser assertions used before publication. The tests require a signed Debug host and in-memory pages. Check the automated version and engine fixtures with `python3 -IB AgentTools/test_release_version.py` and `python3 -IB AgentTools/test_automatic_cef.py`.
+Test the Plume scheme with an empty runtime directory in an isolated account. Verify that Run installs the checkout’s pinned version, a second build works offline and modified resources stop the build. Run `AgentTools/browser-check` for the same browser assertions used before publication. The tests require a signed Debug host and in-memory pages. Check the automated version and engine fixtures with `python3 -IB AgentTools/test_release_version.py` and `python3 -IB AgentTools/test_automatic_cef.py`.
 
 ### Minimum coverage
 
@@ -41,7 +51,7 @@ Test the Plume scheme with an empty personal runtime directory in an isolated ac
 
 ### Select by risk
 
-Follow <doc:Maintenance> for new work. Reproduce the failure and choose the smallest offline test that would catch it. Run the owning suites, including affected security cases. For visible behavior include keyboard operation, both appearances and an accessibility audit. Warn the owner before UI automation takes the pointer and keyboard.
+Follow <doc:Maintenance> for new work. Reproduce the failure and choose the smallest offline test that would catch it. Run the owning suites, including affected security cases. For visible behavior include keyboard operation, both appearances and an accessibility audit. Warn the user before UI automation takes the pointer and keyboard.
 
 Expand to callers, other spaces, negative cases and regression tests when touching shared code, build settings, storage, permissions or navigation. Shared and sensitive paths require at least two relevant unit suites and include `ProtectionTests`. Use complete targets for broad impact when needed. Never omit a failing test on a retry. Explain the selected scope, any unavailable automation and any unresolved failure.
 
@@ -53,7 +63,7 @@ Review actual signed entitlements whenever signing, build or security boundaries
 
 - Cover what can go wrong, not only the happy path: empty, very long, cancelled, failed, twice in a row.
 - Use `@Test(arguments:)` for the same check over many inputs, such as hostile addresses and file names.
-- Every attack named in a step's **Security** line becomes a test.
+- Add regression coverage for each threat identified in the change.
 - When fixing a bug, write the test first and watch it fail.
 - Tests generally run concurrently. Keep state independent and avoid fixed waits. The website message, script policy, navigation, sleep and page engine suites each stagger their own WebKit launches to reduce contention under the sanitizers. The download suite does the same for quarantine and file checks. Other suites still run concurrently. Wait for the event. Give each independent action its own deadline so earlier actions cannot consume its time under a sanitizer.
 - The copy Xcode runs unit tests in has two extra sandbox exceptions that Xcode adds itself: it can read the whole disk and talk to the test system.
@@ -104,7 +114,7 @@ Open Plume Debug with `-uitest-resize` to load a simulated article with 8,000 de
 
 ### UI tests
 
-- Test the few things the owner would miss at once if they broke: open a site, switch tabs, close a tab, use Command-T, go back.
+- Cover essential browser actions. For example, open a site, switch tabs, close a tab, use Command-T, go back.
 - Find controls by their accessibility name or identifier, never by position.
 - Include the keyboard path, and run the accessibility audit on each screen in light and dark. Ignore an audit finding only with a written reason.
   Put auxiliary windows beside the article for contrast checks. The audit can include labels from both windows while sampling only the frontmost pixels. Capture the site popover directly because it can extend outside the main window.
@@ -115,10 +125,9 @@ Open Plume Debug with `-uitest-resize` to load a simulated article with 8,000 de
 - Xcode records the whole screen during UI tests unless told not to. The shared scheme turns that off, because other windows are private. A test
   attaches only Plume's own window. Create the app with `freshPlume(in:)`, which also works around what breaks without the recording.
 - For light and dark, `freshPlume(in:)` passes `-uitest-appearance`, and Plume Debug changes only its own windows. Don't use
-  `XCUIDevice.shared.appearance`: it switches the owner's whole Mac. Check the picture with `matches(_:sampleLeadingPadding:)`, so a dark test can't look at a light window.
+  `XCUIDevice.shared.appearance`: it changes the appearance system-wide. Check the picture with `matches(_:sampleLeadingPadding:)`, so a dark test can't look at a light window.
   The notebook status can cross the middle of the window. Sample the sidebar and page backgrounds in their leading margins before and after blocking JavaScript.
-- They move the pointer and type on the owner's Mac. Say so before running them, and run them once per step, not after every edit.
-  macOS may ask the owner to allow it the first time.
+- Warn before running UI tests because they control the pointer and keyboard. macOS may request permission on the first run.
 
 ### Checking saved tabs and web content
 
@@ -140,7 +149,7 @@ For memory safety and concurrency changes, run the affected offline suites separ
 
 - Check all architectures in the app executable and verify the running process uses signed pointers. For Release, run `lipo -archs` on the executable in `Contents/MacOS` and expect only `arm64 arm64e`.
 - The **Debug** build is a separate app, "Plume Debug", with its own bundle identifier, so it has its own sandbox, cookies and history. Debug browsing uses memory. Profile tests use fresh random identifiers and synthetic cookies in this sandbox. They remove only their own stores.
-  Tests run only there. The **Release** build is the owner's browser.
+  Run tests only in that isolated build. Keep Release browsing data separate.
 - Use a temporary extension with a local options page to check context ownership, exact page matching, bounded fragment requests, foreign addresses, private refusals, switching, removal on unload and exclusion from saved and recently closed tabs. The Debug browser offers no live provider settings. Check each real dashboard manually in an isolated ordinary Release space.
 - Browser model tests and previews use a fake page. The keyboard navigation test selects a Debug-only fake with `-uitest-navigation` and checks the displayed site and reload count. The failure test uses `-uitest-page-failure` to fail once, verify that progress disappears and require a successful retry of the article in the same window. Add `-uitest-offline`, `-uitest-unreachable`, `-uitest-certificate` or `-uitest-terminated` for a specific recovery screen. Use `-uitest-webkit-update` to display the relaunch notice. The recovery test checks its presence and audits contrast in light and dark appearances. The video test passes a silent, generated three-second clip from the UI bundle to a Debug simulated response. It starts playback, checks the window expands and exits by click and Escape. The article test uses WebKit itself. It loads the built-in offline article in a fresh in-memory store with no extensions, account access or restored windows. Debug windows use an in-memory tab store unless the relaunch test supplies a unique temporary database identifier with `-uitest-session`. The database tests use synthetic tabs and a temporary directory or an in-memory container. The tab UI test closes and reopens a pin, adds a tab and switches back through the list.
 - The Debug argument `-uitest-scripts` loads an offline counter at a simulated HTTPS address. It exposes the script setting without granting device permissions. Test the site choice, reload and confirm the counter changes. Ordinary and blocked website forms also run in isolated WebKit tests. Add `-uitest-script-save-failure` to fail the first change and verify the temporary block, quit warning and retry. A delayed writer checks that reload and quit wait for site settings. A simulated history decision checks recovery after a settings read fails. Simulated loads skip the response callback on the tested WebKit build, so the redirect test supplies a second site's synthetic response directly to the engine’s response policy.
@@ -154,8 +163,7 @@ For memory safety and concurrency changes, run the affected offline suites separ
 
 ### What tests can't cover
 
-Animation feel, glass over a real wallpaper, trackpad gestures, real sites, and battery use. Those are checked by hand, measured with
-`xctrace`, or approved by the owner. Say which in the step card.
+Review animation, glass and physical trackpad gestures on the target display. Use offline pages for performance and energy measurements. Record the method and untested conditions in the private task review. Offline fixtures cannot establish compatibility with every live site.
 
 The Debug-only `-uitest-sleep` argument shortens the idle interval to one second. The wake test waits for an asleep row, selects it and verifies the pinned article. The idle unit test waits for the scheduled task with `TabsModel.waitForIdleCheck(_:)` in Debug before counting checks. Simulated website restoration takes an explicit HTML fixture.
 
@@ -197,7 +205,7 @@ The hosted test opens a synthetic marker as an offline title, body and destinati
 
 ### Incoming links and system sign-in
 
-Cover hostile authorities, non-web schemes, HTTP upgrade, callback scheme and HTTPS host and path matching with synthetic addresses. The sign-in preview has an offline article and no system request. With owner approval check both default schemes from Mail and Messages, cold launch and warm delivery, overlapping sessions, cancellation and an ephemeral return. No automated test changes the default browser.
+Cover hostile authorities, non-web schemes, HTTP upgrade, callback scheme and HTTPS host and path matching with synthetic addresses. The sign-in preview has an offline article and no system request. With explicit user approval check both default schemes from Mail and Messages, cold launch and warm delivery, overlapping sessions, cancellation and an ephemeral return. No automated test changes the default browser.
 
 ### Encryption and private compatibility
 

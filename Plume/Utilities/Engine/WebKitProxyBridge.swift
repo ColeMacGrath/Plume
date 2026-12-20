@@ -13,7 +13,7 @@ final class WebKitProxyBridge {
     enum NavigationPreparation: Equatable {
         /// The navigation may proceed under the evaluated routing decision.
         case allow(ProxyDecision)
-        /// The navigation must be cancelled locally so zero traffic leaves this Mac.
+        /// The navigation must be cancelled locally so no traffic leaves the device.
         case block(ProxyDecision)
     }
 
