@@ -38,6 +38,20 @@ protocol FileTransfer: AnyObject {
     var fraction: Double? { get }
     /// Whether the originating page can still start a replacement attempt.
     var supportsRestart: Bool { get }
+    /// Whether this transport can suspend an ongoing attempt.
+    var supportsPause: Bool { get }
+    /// Whether a new transfer can still be requested from the original tab.
+    var canDownloadAgain: Bool { get }
+
+    /// Starts a separate transfer of the same HTTPS resource on the original page.
+    ///
+    /// - Parameter receiver: The initiating space’s current download list.
+    /// - Returns: True when that list accepted a new transfer.
+    func downloadAgain(into receiver: any TransferReceiver) async -> Bool
+
+    /// Releases any retained permission to start a fresh transfer when this row is forgotten.
+    func invalidateDownloadAgain()
+
     /// Total bytes received in the current attempt, or nil when unavailable.
     var receivedBytes: Int64? { get }
     /// The owner receiving terminal events and destination requests.
@@ -60,6 +74,10 @@ protocol FileTransfer: AnyObject {
     func restart(using data: Data?) async -> Bool
 }
 
+extension FileTransfer {
+    func invalidateDownloadAgain() {}
+}
+
 /// The WebKit transport for a single checked HTTPS download.
 final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     let source: WebAddress
@@ -73,14 +91,18 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     /// - Parameters:
     ///   - download: The newly created WebKit download.
     ///   - view: The originating web view.
-    init?(_ download: WKDownload, in view: WKWebView) {
+    convenience init?(_ download: WKDownload, in view: WKWebView) {
         guard download.webView === view,
             let address = TransferPolicy.accepted(
                 download.originalRequest, initiated: download.isUserInitiated,
                 main: download.originatingFrame.isMainFrame)
         else { return nil }
-        source = address
-        initiated = download.isUserInitiated
+        self.init(download, source: address, in: view)
+    }
+
+    private init(_ download: WKDownload, source: WebAddress, in view: WKWebView) {
+        self.source = source
+        initiated = true
         self.view = view
         active = download
         super.init()
@@ -93,6 +115,37 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     }
 
     var supportsRestart: Bool { view != nil }
+    var supportsPause: Bool { supportsRestart }
+
+    private var owner: (any TransferReceiver)? {
+        guard let view, let page = view.navigationDelegate as? WebKitPage else { return nil }
+        return page.downloadOwner(for: view)
+    }
+
+    var canDownloadAgain: Bool { active == nil && owner != nil }
+
+    func invalidateDownloadAgain() {
+        if active == nil { view = nil }
+    }
+
+    func downloadAgain(into receiver: any TransferReceiver) async -> Bool {
+        guard let view, active == nil, owner === receiver, !Task.isCancelled else { return false }
+        // Repeat only the original checked GET. Never copy renderer headers or replace a completed file.
+        let download = await view.startDownload(using: URLRequest(url: source.url))
+        guard !Task.isCancelled, owner === receiver, download.webView === view,
+            TransferPolicy.address(download.originalRequest) == source
+        else {
+            _ = await download.cancel()
+            return false
+        }
+        let fresh = WebTransfer(download, source: source, in: view)
+        receiver.receive(fresh)
+        guard fresh.observer != nil else {
+            _ = await download.cancel()
+            return false
+        }
+        return true
+    }
     var receivedBytes: Int64? { active?.progress.completedUnitCount }
 
     func pause() async -> Data? {

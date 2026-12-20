@@ -215,7 +215,8 @@ import Testing
     }
 
     @Test(arguments: ["running", "paused", "failed"])
-    func `Cancel discards only the incomplete destination and removes the list entry`(state: String) async throws {
+    func `Cancel discards only the incomplete destination and retains the named list entry`(state: String) async throws
+    {
         defer { try? FileManager.default.removeItem(at: root) }
         let model = DownloadsModel(files: DownloadFiles(root: root)) { _ in Issue.record("Unexpected open") }
         let transfer = try transport()
@@ -233,12 +234,15 @@ import Testing
         await item.cancel()
         #expect(item.phase == .cancelled)
         #expect(!item.canCancel && !item.canResume && !model.unfinished)
-        #expect(model.items.isEmpty)
+        #expect(model.items.first === item)
+        #expect(item.name == file.lastPathComponent && item.canRemove)
         #expect(!FileManager.default.fileExists(atPath: file.path()))
         #expect(try Data(contentsOf: sibling) == Data([2]))
         await item.retry()
         await item.resume()
         #expect(transfer.attempts.isEmpty)
+        await model.remove(item)
+        #expect(model.items.isEmpty)
     }
 
     @Test func `Late completion cannot save a cancelled file`() async throws {
@@ -282,8 +286,10 @@ import Testing
         #expect(try Data(contentsOf: file) == Data([1]))
         transfer.cancelled = true
         await item.cancel()
-        #expect(model.items.isEmpty)
+        #expect(model.items.first === item && item.canRemove)
         #expect(!FileManager.default.fileExists(atPath: file.path()))
+        await model.remove(item)
+        #expect(model.items.isEmpty)
     }
 
     @Test func `Cancel retains the failure when the destination cannot safely be removed`() async throws {
@@ -302,8 +308,185 @@ import Testing
         #expect(try Data(contentsOf: sibling) == Data([1]))
         try FileManager.default.removeItem(at: file)
         await item.cancel()
-        #expect(item.phase == .cancelled && !item.cleanupFailed)
+        #expect(item.phase == .cancelled && !item.cleanupFailed && item.canRemove)
+        #expect(model.items.first === item)
+        await model.remove(item)
         #expect(model.items.isEmpty)
+    }
+
+    @Test func `Remove and Clear finished cannot forget an incomplete writer`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(files: DownloadFiles(root: root))
+        let transfer = try transport()
+        transfer.cancelled = false
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        await model.remove(item)
+        await model.clear()
+        #expect(model.items.first === item)
+        await item.cancel()
+        #expect(item.phase == .failed && item.cleanupFailed && !item.canRemove)
+        await model.remove(item)
+        await model.clear()
+        #expect(model.items.first === item && model.unfinished)
+        transfer.cancelled = true
+        await item.cancel()
+        await model.clear()
+        #expect(model.items.isEmpty)
+    }
+
+    @Test func `Download Again creates another row and refuses repeated or unavailable requests`() async throws {
+        let model = DownloadsModel(files: DownloadFiles(root: root))
+        let transfer = try transport()
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        await item.cancel()
+        #expect(item.canDownloadAgain)
+        transfer.againSucceeds = false
+        await item.downloadAgain()
+        #expect(item.downloadAgainFailed && model.items.count == 1)
+        transfer.againSucceeds = true
+        transfer.beforeDownloadAgain = {
+            #expect(!item.canDownloadAgain && !item.canRemove)
+            await item.downloadAgain()
+            await model.remove(item)
+        }
+        await item.downloadAgain()
+        transfer.beforeDownloadAgain = nil
+        #expect(!item.downloadAgainFailed && item.phase == .cancelled)
+        #expect(model.items.count == 2 && model.items.last === item)
+        #expect(model.items.first?.phase == .running)
+        transfer.canDownloadAgain = false
+        await item.downloadAgain()
+        #expect(item.downloadAgainFailed && model.items.count == 2)
+        await model.clear()
+        transfer.canDownloadAgain = true
+        #expect(!item.canDownloadAgain)
+        await item.downloadAgain()
+        #expect(model.items.count == 1 && model.items.first?.phase == .running)
+        await model.end()
+    }
+
+    @Test(arguments: ["pausing", "paused", "restarting"])
+    func `Native completion during pause or resume remains a quarantined completed file`(state: String) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(files: DownloadFiles(root: root))
+        let transfer = try transport()
+        transfer.cancellation = Data([1])
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes", mime: "text/plain")
+        let file = try #require(destination)
+        try Data([1]).write(to: file)
+        if state == "pausing" {
+            transfer.beforePause = { item.finished() }
+            await item.pause()
+        } else {
+            await item.pause()
+            if state == "restarting" {
+                transfer.beforeRestart = { item.finished() }
+                await item.resume()
+            } else {
+                item.finished()
+            }
+        }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while item.phase == .checking && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(item.phase == .saved(file) && item.canRemove)
+        #expect(!item.canResume && !item.canCancel)
+        await model.remove(item)
+        #expect(model.items.isEmpty)
+        #expect(try Data(contentsOf: file) == Data([1]))
+    }
+
+    @Test func `Terminal native failure while restarting cannot get overwritten by running`() async throws {
+        let model = DownloadsModel(files: DownloadFiles(root: root))
+        let transfer = try transport()
+        transfer.cancellation = Data([1])
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        await item.pause()
+        transfer.beforeRestart = { item.failed(resume: nil) }
+        await item.resume()
+        #expect(item.phase == .failed && !item.canResume)
+        #expect(item.canRemove)
+        await model.remove(item)
+        #expect(model.items.isEmpty)
+    }
+
+    @Test func `Archived Remove authenticates the selected receipt and leaves the file and other space`() async throws {
+        let owner = UUID()
+        let other = UUID()
+        let store = LocalStorage(temporary: true, initialSpace: owner)
+        try await store.saveSpace(SpaceDetails(id: other, name: "Second", position: 1))
+        let keys = [owner, other].map { "downloads." + $0.uuidString }
+        let files = DownloadFiles(root: DownloadFiles.directory)
+        let file = try await files.prepare("notes", mime: "text/plain")
+        defer {
+            for key in keys { UserDefaults.standard.removeObject(forKey: key) }
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+        try Data([1]).write(to: file)
+        _ = try await files.seal(file)
+        let receipt = try #require(DownloadReceipt(url: file, site: "birds.example", caution: false))
+        let forged = try #require(DownloadReceipt(url: file, site: "shore.example", caution: false))
+        try await store.record(receipt, in: owner)
+        try await store.record(receipt, in: other)
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.removeReceipt(forged, in: owner) }
+
+        let model = DownloadsModel()
+        model.archive = DownloadArchive(storage: store, space: owner)
+        await model.restore()
+        #expect(model.previous.map(\.id) == [receipt.id])
+        await model.remove(forged)
+        #expect(model.previous.count == 1)
+        async let restoring: Void = model.restore()
+        await model.remove(receipt)
+        await restoring
+        #expect(model.previous.isEmpty)
+        #expect(try await store.receipts(in: owner).isEmpty)
+        #expect(try await store.receipts(in: other).map(\.id) == [receipt.id])
+        #expect(try await receipt.verified() == file)
+        #expect(try Data(contentsOf: file) == Data([1]))
+
+        let copied = try #require(UserDefaults.standard.data(forKey: keys[1]))
+        UserDefaults.standard.set(copied, forKey: keys[0])
+        await #expect(throws: (any Error).self) { try await store.removeReceipt(receipt, in: owner) }
+        await #expect(throws: (any Error).self) { try await store.clearReceipts(in: owner) }
+        #expect(UserDefaults.standard.data(forKey: keys[0]) == copied)
+        let unknown = UUID()
+        await #expect(throws: (any Error).self) { try await store.removeReceipt(receipt, in: unknown) }
+    }
+
+    @Test func `Removing a completed live receipt forgets it on reopen without deleting its file`() async throws {
+        let owner = UUID()
+        let store = LocalStorage(temporary: true, initialSpace: owner)
+        let key = "downloads." + owner.uuidString
+        let model = DownloadsModel(files: DownloadFiles(root: DownloadFiles.directory))
+        model.archive = DownloadArchive(storage: store, space: owner)
+        let transfer = try transport()
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes", mime: "text/plain")
+        let file = try #require(destination)
+        defer {
+            UserDefaults.standard.removeObject(forKey: key)
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+        try Data([1]).write(to: file)
+        item.finished()
+        let deadline = ContinuousClock.now + .seconds(3)
+        while item.phase == .checking && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(item.phase == .saved(file))
+        let receipt = try #require(item.receipt)
+        #expect(try await store.receipts(in: owner).map(\.id) == [receipt.id])
+        await model.remove(item)
+        #expect(model.items.isEmpty)
+        let reopened = DownloadsModel()
+        reopened.archive = DownloadArchive(storage: store, space: owner)
+        await reopened.restore()
+        #expect(reopened.previous.isEmpty && !reopened.hasEntries)
+        #expect(try await receipt.verified() == file)
     }
 
     @Test func `A burst of updates is sampled and pause stops sampling`() async throws {
@@ -366,12 +549,17 @@ import Testing
         let transfer = try transport()
         transfer.cancellation = Data([1])
         transfer.bytes = 100
+        transfer.supportsPause = false
         model.receive(transfer)
         let item = try #require(model.items.first)
         defer { waiting?.resume() }
         let end = ContinuousClock.now + .seconds(2)
         while waiting == nil && .now < end { await Task.yield() }
         #expect(item.bytesPerSecond == nil)
+        #expect(!item.supportsPause)
+        transfer.supportsPause = true
+        try await nextSample()
+        #expect(item.supportsPause && item.progress == nil && item.bytesPerSecond == nil)
         transfer.bytes = 600
         now = now.advanced(by: .seconds(1))
         try await nextSample()

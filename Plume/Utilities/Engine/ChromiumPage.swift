@@ -34,6 +34,15 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var finding: ((Bool) -> Void)?
     private var dialogOpen = false
     private var transfers: [Int64: ChromiumTransfer] = [:]
+    private var transferGeneration = UUID()
+    private struct DownloadRetry {
+        let id: Int64
+        let source: WebAddress
+        let receiver: any TransferReceiver
+        let continuation: CheckedContinuation<Bool, Never>
+    }
+    private var downloadRetry: DownloadRetry?
+    private var downloadRetryTimeout: Task<Void, Never>?
     private var edited = false
     private var startFailure: Task<Void, Never>?
     private var navigationTask: Task<Void, Never>?
@@ -417,6 +426,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     private func endRequests() {
         status.scripts?.chromiumPages.remove(self)
+        transferGeneration = UUID()
+        settleDownloadRetry(false)
         for transfer in transfers.values { transfer.transportLost() }
         transfers.removeAll()
         finding?(false)
@@ -457,7 +468,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case "capture":
             guard let video = message.flag("video"), let audio = message.flag("audio") else { return }
             status.chromiumCapture(video: video, audio: audio)
-        case "download", "progress": download(operation, message)
+        case "download", "progress", "controlRejected", "retryRejected": download(operation, message)
         case ChromiumMessage.frame: view?.show(message, popupFrame: false)
         case ChromiumMessage.popup: view?.show(message, popupFrame: true)
         case ChromiumMessage.state: state(message)
@@ -756,28 +767,103 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
     }
 
+    /// Whether the original page lifetime can accept a new, explicitly requested download.
+    /// - Parameter generation: The lifetime that accepted the original HTTPS GET.
+    /// - Returns: Whether that page is still attached and can address its owning space.
+    func canRetryDownload(generation: UUID) -> Bool {
+        transferGeneration == generation && attached && created && status.failure == nil
+            && !status.previewOnly && !status.proxyDecision.isFailClosed && status.downloads != nil
+            && downloadRetry == nil && transfers.count < 16
+    }
+
+    /// Requests a fresh download using only the original page's one-use native grant.
+    /// - Parameters:
+    ///   - id: The identifier of the prior native download.
+    ///   - source: The validated original address, used for reply validation only.
+    ///   - generation: The original page lifetime.
+    ///   - receiver: The space's download owner, which must still match this page.
+    /// - Returns: Whether the matching fresh download was accepted by the receiver.
+    func downloadAgain(id: Int64, source: WebAddress, generation: UUID, into receiver: any TransferReceiver)
+        async -> Bool
+    {
+        guard canRetryDownload(generation: generation), status.downloads === receiver else { return false }
+        return await withCheckedContinuation { continuation in
+            downloadRetry = DownloadRetry(id: id, source: source, receiver: receiver, continuation: continuation)
+            downloadRetryTimeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                guard let self, downloadRetry?.id == id else { return }
+                ChromiumEngine.shared.send("abandonDownloadAgain", page: identifier) { $0["id"] = id }
+                settleDownloadRetry(false)
+            }
+            ChromiumEngine.shared.send("downloadAgain", page: identifier) { $0["id"] = id }
+        }
+    }
+
+    /// Releases a forgotten terminal row's native grant before its page closes.
+    /// - Parameters:
+    ///   - id: The prior native download identifier.
+    ///   - generation: The original lifetime that received the download.
+    func forgetDownloadAgain(id: Int64, generation: UUID) {
+        guard transferGeneration == generation, attached, created else { return }
+        ChromiumEngine.shared.send("forgetDownloadAgain", page: identifier) { $0["id"] = id }
+    }
+
+    private func settleDownloadRetry(_ accepted: Bool) {
+        downloadRetryTimeout?.cancel()
+        downloadRetryTimeout = nil
+        downloadRetry?.continuation.resume(returning: accepted)
+        downloadRetry = nil
+    }
+
     private func download(_ operation: String, _ message: ChromiumEvent) {
         guard let id = message.integer("id", in: 1...Int64(UInt32.max)) else { return }
-        if operation == "progress" {
+        switch operation {
+        case "progress":
             if let success = message.flag("complete") {
-                transfers.removeValue(forKey: id)?.end(success: success)
-            } else {
-                transfers[id]?.percent = message.integer("percent", in: 0...100)
-                transfers[id]?.receivedBytes = message.integer("received", in: 0...Int64.max)
+                transfers.removeValue(forKey: id)?.end(success: success, again: message.flag("again") == true)
+            } else if let transfer = transfers[id] {
+                transfer.percent = message.integer("percent", in: 0...100)
+                transfer.receivedBytes = message.integer("received", in: 0...Int64.max)
+                if let paused = message.flag("paused"), let pausable = message.flag("canPause") {
+                    transfer.update(paused: paused, pausable: pausable)
+                }
             }
             return
+        case "controlRejected":
+            transfers[id]?.controlRejected()
+            return
+        case "retryRejected":
+            if downloadRetry?.id == id { settleDownloadRetry(false) }
+            return
+        default: break
         }
-        guard transfers[id] == nil, transfers.count < 16, let receiver = status.downloads,
-            status.canAnswerDevice, let url = message.url(), url.scheme == "https", let source = WebAddress(url),
-            let name = message.string("name", limit: 512), let mime = message.string("mime", limit: 256)
+        guard transfers[id] == nil else { return }
+        let retry = message.integer("retry", in: 0...Int64(UInt32.max))
+        guard let retry, transfers.count < 16, let receiver = status.downloads,
+            let url = message.url(), url.scheme == "https", let source = WebAddress(url),
+            let name = message.string("name", limit: 512), let mime = message.string("mime", limit: 256),
+            retry == 0
+                ? status.canAnswerDevice
+                : downloadRetry?.id == retry && downloadRetry?.source == source
+                    && downloadRetry?.receiver === receiver && attached && created && status.failure == nil
+                    && !status.previewOnly && !status.proxyDecision.isFailClosed
         else {
             ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
+            if let retry, downloadRetry?.id == retry { settleDownloadRetry(false) }
             return
         }
-        let transfer = ChromiumTransfer(source: source, page: identifier, id: id)
+        let transfer = ChromiumTransfer(
+            source: source, page: identifier, id: id, origin: self, generation: transferGeneration)
         transfers[id] = transfer
         receiver.receive(transfer)
+        guard transfer.observer != nil else {
+            transfers.removeValue(forKey: id)
+            ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
+            if retry != 0 { settleDownloadRetry(false) }
+            return
+        }
         transfer.begin(name: name, mime: mime)
+        if retry != 0 { settleDownloadRetry(true) }
     }
 
     private func dialog(_ message: ChromiumEvent) {

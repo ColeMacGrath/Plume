@@ -1136,6 +1136,17 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if !hasDisplayedPage { fail(view) }
     }
 
+    /// Resolves a fresh download only for the original live view in this page’s space.
+    ///
+    /// - Parameter view: The web view that accepted the original transfer.
+    /// - Returns: The current download list, or nil after closure, replacement or loss of access.
+    func downloadOwner(for view: WKWebView) -> (any TransferReceiver)? {
+        guard view === page, report != nil, !status.passive, !status.previewOnly,
+            status.finishAuthentication == nil, !status.proxyDecision.isFailClosed
+        else { return nil }
+        return status.downloads
+    }
+
     private func accept(_ download: WKDownload, in webView: WKWebView) {
         guard webView === page, !status.passive, let receiver = status.downloads,
             let transfer = WebTransfer(download, in: webView)

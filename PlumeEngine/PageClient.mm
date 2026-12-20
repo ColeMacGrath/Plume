@@ -161,6 +161,8 @@ void PageClient::Close() {
   }
   closing_ = true;
   CancelQuestions();
+  download_retries_.clear();
+  pending_retry_.reset();
   auto downloads = std::move(downloads_);
   for (auto& [id, download] : downloads) {
     if (download.control) download.control->Cancel();
@@ -199,35 +201,11 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
   CefRefPtr<CefBrowserHost> host = browser_->GetHost();
   if (operation == "answer") {
     Answer(message);
-  } else if (operation == "destination" || operation == "cancelDownload") {
-    int64_t id = xpc_dictionary_get_int64(message, "id");
-    if (id < 1 || id > UINT32_MAX) return;
-    auto it = downloads_.find(static_cast<uint32_t>(id));
-    if (it == downloads_.end()) return;
-    auto& download = it->second;
-    auto path = ReadString(message, "path", 4096);
-    if (operation == "destination" && download.start && path && path->starts_with("/") &&
-        path->find("/../") == std::string::npos && !download.cancelled) {
-      download.path = *path;
-      auto start = std::move(download.start);
-      start->Continue(*path, false);
-    } else {
-      download.cancelled = true;
-      auto control = download.control;
-      if (download.start && download.path.empty()) {
-        // Dropping the unexecuted destination callback cancels before any file is written.
-        auto start = std::move(download.start);
-        downloads_.erase(it);
-        start = nullptr;
-        if (control) control->Cancel();
-        auto event = Message("progress");
-        xpc_dictionary_set_int64(event, "id", id);
-        xpc_dictionary_set_bool(event, "complete", false);
-        Engine::Shared().Send(event);
-      } else if (control) {
-        control->Cancel();
-      }
-    }
+  } else if (operation == "destination" || operation == "cancelDownload" ||
+             operation == "pauseDownload" || operation == "resumeDownload" ||
+             operation == "downloadAgain" || operation == "abandonDownloadAgain" ||
+             operation == "stopDownload" || operation == "forgetDownloadAgain") {
+    DownloadRequest(operation, message);
   } else if (operation == message::kNavigate) {
     Navigate(message);
   } else if (operation == message::kBack) {
@@ -887,27 +865,127 @@ CefResourceRequestHandler::ReturnValue PageClient::OnBeforeResourceLoad(CefRefPt
   return RV_CONTINUE;
 }
 
+void PageClient::RejectRetry(uint32_t id) {
+  auto event = Message("retryRejected");
+  xpc_dictionary_set_int64(event, "id", id);
+  Engine::Shared().Send(event);
+}
+
+bool PageClient::GrantRetry(uint32_t id, std::string source) {
+  return download_retries_.size() < 128 &&
+         download_retries_.emplace(id, std::move(source)).second;
+}
+
+void PageClient::DownloadRequest(const std::string& operation, xpc_object_t message) {
+  auto value = xpc_dictionary_get_value(message, "id");
+  if (!value || xpc_get_type(value) != XPC_TYPE_INT64) return;
+  int64_t raw_id = xpc_int64_get_value(value);
+  if (raw_id < 1 || raw_id > UINT32_MAX) return;
+  uint32_t id = static_cast<uint32_t>(raw_id);
+  if (operation == "forgetDownloadAgain") {
+    download_retries_.erase(id);
+    return;
+  }
+  if (operation == "abandonDownloadAgain") {
+    // Keep the tombstone until CEF's asynchronous start callback arrives. It cannot
+    // be used to authorize another request, even if a late callback has the same URL.
+    if (pending_retry_ && pending_retry_->id == id) pending_retry_->abandoned = true;
+    return;
+  }
+  if (operation == "downloadAgain") {
+    auto grant = download_retries_.extract(id);
+    if (grant.empty() || pending_retry_ || !download_url_.empty() || downloads_.size() >= 16 ||
+        !proxy_guard_ || ShouldCancelForProxy(grant.mapped(), *proxy_guard_)) {
+      RejectRetry(id);
+      return;
+    }
+    pending_retry_ = PendingRetry{id, std::move(grant.mapped())};
+    // StartDownload performs a fresh GET and bypasses CanDownload by design.
+    browser_->GetHost()->StartDownload(pending_retry_->source);
+    return;
+  }
+  auto it = downloads_.find(id);
+  if (operation == "pauseDownload" || operation == "resumeDownload") {
+    if (it == downloads_.end() || it->second.cancelled || it->second.path.empty() ||
+        !it->second.control) {
+      auto event = Message("controlRejected");
+      xpc_dictionary_set_int64(event, "id", id);
+      Engine::Shared().Send(event);
+      return;
+    }
+    auto control = it->second.control;
+    if (operation == "pauseDownload") control->Pause();
+    else control->Resume();
+    return;
+  }
+  if (it == downloads_.end()) return;
+  auto& download = it->second;
+  auto path = ReadString(message, "path", 4096);
+  if (operation == "destination" && download.start && path && path->starts_with("/") &&
+      path->find("/../") == std::string::npos && !download.cancelled) {
+    download.path = *path;
+    auto start = std::move(download.start);
+    start->Continue(*path, false);
+  } else {
+    download.stopped_by_user = download.stopped_by_user || operation == "stopDownload";
+    download.cancelled = true;
+    auto control = download.control;
+    if (download.start && download.path.empty()) {
+      // Dropping the unexecuted destination callback cancels before any file is written.
+      auto start = std::move(download.start);
+      bool again = download.stopped_by_user && GrantRetry(id, std::move(download.source));
+      downloads_.erase(it);
+      start = nullptr;
+      if (control) control->Cancel();
+      auto event = Message("progress");
+      xpc_dictionary_set_int64(event, "id", id);
+      xpc_dictionary_set_bool(event, "complete", false);
+      xpc_dictionary_set_bool(event, "again", again);
+      Engine::Shared().Send(event);
+    } else if (control) {
+      control->Cancel();
+    }
+  }
+}
+
 bool PageClient::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url, const CefString& method) {
   download_url_.clear();
   auto address = Parse(url);
-  if (!visible_ || closing_ || !address || address->scheme != "https" || method != "GET" ||
+  if ((pending_retry_ && (!pending_retry_->abandoned || pending_retry_->source == url.ToString())) ||
+      !visible_ || closing_ || !address || address->scheme != "https" || method != "GET" ||
       !browser->GetFocusedFrame() || !browser->GetFocusedFrame()->IsMain() ||
-      url.ToString().size() > message::kMaxAddressBytes || ShouldCancelForProxy(url, *proxy_guard_)) return false;
+      url.ToString().size() > message::kMaxAddressBytes || !proxy_guard_ ||
+      ShouldCancelForProxy(url, *proxy_guard_)) return false;
   download_url_ = url.ToString();
   return true;
 }
 
 bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
                                   const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) {
-  auto approved = std::exchange(download_url_, {});
+  if (!item->IsValid()) return true;
+  std::string approved;
   auto url = item->GetURL();
   auto original = item->GetOriginalUrl();
-  if (approved.empty() || !visible_ || closing_ || downloads_.size() >= 16 ||
-      approved != url.ToString() || approved != original.ToString() ||
-      ShouldCancelForProxy(url, *proxy_guard_) || downloads_.contains(item->GetId())) return false;
-  downloads_[item->GetId()].start = callback;
+  uint32_t retry = 0;
+  if (pending_retry_ && pending_retry_->source == original.ToString()) {
+    auto pending = std::exchange(pending_retry_, std::nullopt);
+    retry = pending->id;
+    if (!pending->abandoned) approved = std::move(pending->source);
+  } else {
+    approved = std::exchange(download_url_, {});
+  }
+  if (approved.empty() || (!retry && !visible_) || closing_ || downloads_.size() >= 16 ||
+      approved != url.ToString() || approved != original.ToString() || !proxy_guard_ ||
+      ShouldCancelForProxy(url, *proxy_guard_) || downloads_.contains(item->GetId())) {
+    if (retry) RejectRetry(retry);
+    return true;  // Dropping the callback cancels the unapproved download.
+  }
+  auto& download = downloads_[item->GetId()];
+  download.start = callback;
+  download.source = approved;
   auto event = Message("download");
   xpc_dictionary_set_int64(event, "id", item->GetId());
+  xpc_dictionary_set_int64(event, "retry", retry);
   xpc_dictionary_set_string(event, "url", approved.c_str());
   xpc_dictionary_set_string(event, "name", Bounded(name, 512).c_str());
   xpc_dictionary_set_string(event, "mime", Bounded(item->GetMimeType(), 256).c_str());
@@ -917,10 +995,13 @@ bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDo
 
 void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
                                    CefRefPtr<CefDownloadItemCallback> callback) {
+  if (!item->IsValid()) return;
   auto it = downloads_.find(item->GetId());
   if (it == downloads_.end()) return;
   auto& download = it->second;
-  if (item->IsInProgress() && (download.cancelled || ShouldCancelForProxy(item->GetURL(), *proxy_guard_))) {
+  if (item->IsInProgress() && (download.cancelled || !proxy_guard_ ||
+                              ShouldCancelForProxy(item->GetURL(), *proxy_guard_))) {
+    download.cancelled = true;
     callback->Cancel();
     return;
   }
@@ -930,10 +1011,15 @@ void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadI
   xpc_dictionary_set_int64(event, "received", item->GetReceivedBytes());
   if (item->IsInProgress()) {
     download.control = callback;
+    xpc_dictionary_set_bool(event, "paused", item->IsPaused());
+    xpc_dictionary_set_bool(event, "canPause", !download.path.empty());
   } else {
     bool success = item->IsComplete() && !download.cancelled && !download.path.empty() &&
                    item->GetFullPath().ToString() == download.path;
+    bool again = (!download.cancelled || download.stopped_by_user) &&
+                 GrantRetry(item->GetId(), std::move(download.source));
     xpc_dictionary_set_bool(event, "complete", success);
+    xpc_dictionary_set_bool(event, "again", again);
     downloads_.erase(it);
   }
   Engine::Shared().Send(event);

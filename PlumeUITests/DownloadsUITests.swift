@@ -10,18 +10,23 @@ import XCUIAutomation
         app.launchArguments += ["-uitest-transfers", "YES"]
         app.launch()
         defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 10))
         let downloads = app.buttons["Downloads"]
         try #require(downloads.waitForExistence(timeout: 8))
         downloads.click()
         let showAll = app.buttons["Show all downloads"].firstMatch
         try #require(showAll.waitForExistence(timeout: 4))
-        #expect(app.buttons["Pause"].firstMatch.exists)
+        let pause = app.buttons["Pause"].firstMatch
+        try #require(pause.exists)
+        #expect(showAll.frame.maxY <= pause.frame.minY)
         #expect(app.buttons["Resume"].firstMatch.exists)
         #expect(app.progressIndicators.firstMatch.exists)
         #expect(app.staticTexts["downloadSpeed"].firstMatch.waitForExistence(timeout: 4))
         #expect(app.buttons.matching(identifier: "Cancel download").count == 2)
+        #expect(app.buttons["Show in Finder"].firstMatch.exists)
+        #expect(app.buttons["Remove from List"].firstMatch.exists)
         #expect(!app.staticTexts["Program, script or unknown format"].exists)
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Downloads popover, \(appearance)")
+        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Downloads popover, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
         try #require(showAll.waitForNonExistence(timeout: 4))
         downloads.click()
@@ -29,24 +34,44 @@ import XCUIAutomation
         showAll.click()
         let window = app.windows["Downloads"].firstMatch
         try #require(window.waitForExistence(timeout: 4))
-        window.buttons["Pause"].firstMatch.click()
-        try #require(window.staticTexts["Paused"].waitForExistence(timeout: 4))
-        window.buttons["Resume"].firstMatch.click()
-        try #require(window.buttons["Pause"].firstMatch.waitForExistence(timeout: 4))
-        let cancel = window.buttons.matching(identifier: "Cancel download")
-        try #require(cancel.count == 2)
-        cancel.element(boundBy: 1).click()
-        try #require(window.buttons.matching(identifier: "Cancel download").firstMatch.waitForExistence(timeout: 4))
-        #expect(window.buttons.matching(identifier: "Cancel download").count == 1)
-        window.buttons["Show in Finder"].firstMatch.click()
-        #expect(window.staticTexts["File missing or no longer verified."].waitForExistence(timeout: 4))
+        let rows = window.descendants(matching: .any).matching(identifier: "downloadRow")
+        let shore = rows.containing(.staticText, identifier: "shore.example").firstMatch
+        try #require(shore.buttons["Pause"].waitForExistence(timeout: 4))
+        shore.buttons["Pause"].click()
+        try #require(shore.staticTexts["Paused"].waitForExistence(timeout: 4))
+        #expect(!shore.staticTexts["downloadSpeed"].exists)
+        shore.buttons["Resume"].click()
+        try #require(shore.buttons["Pause"].waitForExistence(timeout: 4))
+        try #require(shore.staticTexts["downloadSpeed"].waitForExistence(timeout: 4))
+        shore.buttons["Cancel download"].click()
+        let cancelled = rows.containing(.staticText, identifier: "Cancelled").firstMatch
+        try #require(cancelled.waitForExistence(timeout: 4))
+        #expect(cancelled.staticTexts["shore.example"].exists)
+        #expect(!cancelled.buttons["Cancel download"].exists)
+        let again = cancelled.buttons["Download Again"]
+        try #require(again.waitForExistence(timeout: 4))
+        again.click()
+        try #require(
+            rows.containing(.staticText, identifier: "shore.example")
+                .containing(.button, identifier: "Pause").firstMatch.waitForExistence(timeout: 4))
+        #expect(cancelled.exists)
+        cancelled.buttons["Remove from List"].click()
+        try #require(cancelled.waitForNonExistence(timeout: 4))
+        #expect(rows.containing(.staticText, identifier: "shore.example").count == 1)
+        let saved = rows.containing(.staticText, identifier: "FieldNotes.download").firstMatch
+        try #require(saved.buttons["Show in Finder"].waitForExistence(timeout: 4))
+        saved.buttons["Show in Finder"].click()
+        #expect(saved.staticTexts["File missing or no longer verified."].waitForExistence(timeout: 4))
         app.separateWindowsForAudit()
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Downloads window, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        saved.buttons["Remove from List"].click()
+        try #require(saved.waitForNonExistence(timeout: 4))
         app.typeKey("q", modifierFlags: .command)
         let quit = app.buttons["Stop and Quit"].firstMatch
         try #require(quit.waitForExistence(timeout: 5))
         quit.click()
+        #expect(app.wait(for: .notRunning, timeout: 8))
     }
 
     @Test(arguments: [false, true])
@@ -67,7 +92,21 @@ import XCUIAutomation
             #expect(!notice.exists)
             cancel.click()
             #expect(cancel.waitForNonExistence(timeout: 5))
-            #expect(!app.buttons["Downloads"].firstMatch.exists)
+            let rows = app.descendants(matching: .any).matching(identifier: "downloadRow")
+            let cancelled = rows.containing(.staticText, identifier: "Cancelled").firstMatch
+            try #require(cancelled.waitForExistence(timeout: 4))
+            #expect(app.buttons["Downloads"].firstMatch.exists)
+            let again = cancelled.buttons["Download Again"]
+            try #require(again.waitForExistence(timeout: 4))
+            again.click()
+            try #require(cancel.waitForExistence(timeout: 4))
+            #expect(cancelled.exists)
+            cancelled.buttons["Remove from List"].click()
+            try #require(cancelled.waitForNonExistence(timeout: 4))
+            cancel.click()
+            try #require(cancelled.waitForExistence(timeout: 4))
+            cancelled.buttons["Remove from List"].click()
+            #expect(app.buttons["Downloads"].firstMatch.waitForNonExistence(timeout: 5))
         }
     }
 

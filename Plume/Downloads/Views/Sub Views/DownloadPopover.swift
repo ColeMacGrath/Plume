@@ -13,14 +13,21 @@ struct DownloadPopover: View {
         let running = model.items.filter { $0.phase == .running }
         let progress = running.reduce(0.0) { $0 + ($1.progress ?? 0) } / Double(max(1, running.count))
         VStack(alignment: .leading, spacing: Theme.space) {
-            Group {
-                if model.privateWindow {
-                    Label("Private downloads", systemImage: "theatermasks.fill")
-                } else {
-                    Label("Downloads", systemImage: "arrow.down.to.line")
+            HStack(spacing: Theme.space) {
+                Group {
+                    if model.privateWindow {
+                        Label("Private downloads", systemImage: "theatermasks.fill")
+                    } else {
+                        Label("Downloads", systemImage: "arrow.down.to.line")
+                    }
                 }
+                .font(Theme.title)
+                Spacer(minLength: Theme.gap)
+                Button("Show all downloads", action: showAll)
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .fixedSize()
             }
-            .font(Theme.title)
             if !running.isEmpty {
                 ProgressView(value: progress).accessibilityLabel("Download progress")
             }
@@ -32,20 +39,19 @@ struct DownloadPopover: View {
             } else {
                 ScrollView {
                     VStack(spacing: Theme.gap) {
-                        ForEach(recent) { item in DownloadRow(item: item) }
+                        ForEach(recent) { item in DownloadRow(item: item) { await model.remove(item) } }
                         ForEach(model.previous.prefix(5 - recent.count)) { receipt in
-                            SavedDownload(file: receipt)
+                            SavedDownload(file: receipt, remove: { await model.remove(receipt) })
                                 .padding(Theme.inset)
                                 .background(theme.field.opacity(0.55), in: RoundedRectangle(cornerRadius: Theme.group))
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("downloadRow")
                         }
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: Theme.recovery)
             }
-            Button("Show all downloads", action: showAll)
-                .buttonStyle(.glass)
-                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(Theme.margin)
         .frame(width: Theme.recoveryWidth)

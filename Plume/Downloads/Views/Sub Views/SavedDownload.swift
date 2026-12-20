@@ -4,7 +4,16 @@ import SwiftUI
 struct SavedDownload: View {
     /// The space’s completed file reference.
     let file: DownloadReceipt
+    /// An optional preview error associated with this completed transfer.
+    var status: LocalizedStringKey?
+    /// Whether starting another download failed.
+    var downloadAgainFailed = false
+    /// Starts another transfer if the originating transport is available.
+    var downloadAgain: (() async -> Void)?
+    /// Forgets the reference without deleting the saved file.
+    var remove: (() async -> Void)?
     @Environment(\.plumeTheme) private var theme
+    @State private var operating = false
     @State private var revealing = false
     @State private var missing = false
 
@@ -12,34 +21,79 @@ struct SavedDownload: View {
         HStack(spacing: Theme.space) {
             HStack(spacing: Theme.space) {
                 Image(systemName: "doc.fill")
-                    .font(Theme.title).foregroundStyle(theme.accent).accessibilityHidden(true)
+                    .font(Theme.title)
+                    .frame(width: Theme.row, height: Theme.row)
+                    .foregroundStyle(theme.accent)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Theme.compact) {
                     Text(verbatim: file.name).font(Theme.body.bold()).lineLimit(1).truncationMode(.middle)
                     Text(verbatim: file.site).font(.callout.monospaced()).lineLimit(1).truncationMode(.head)
+                    if let status { Text(status).foregroundStyle(theme.muted) }
                     if missing { Text("File missing or no longer verified.") }
+                    if downloadAgainFailed { Text("Couldn’t start another download.") }
                 }
             }
             .draggable(file)
-            Spacer()
-            Button("Show in Finder", systemImage: "folder") { revealing = true }
-                .disabled(revealing)
-                .buttonStyle(.glass)
+            Spacer(minLength: 0)
+            HStack(spacing: Theme.compact) {
+                Button {
+                    revealing = true
+                } label: {
+                    Label("Show in Finder", systemImage: "magnifyingglass")
+                        .frame(width: Theme.row, height: Theme.row)
+                        .contentShape(Rectangle())
+                }
+                .help("Show in Finder")
+                if let downloadAgain {
+                    action("Download Again", symbol: "arrow.clockwise") { await downloadAgain() }
+                }
+                if let remove {
+                    action("Remove from List", symbol: "xmark") { await remove() }
+                }
+            }
+            .buttonStyle(.borderless)
+            .labelStyle(.iconOnly)
+            .foregroundStyle(theme.ink)
+            .disabled(operating || revealing)
+            .fixedSize(horizontal: true, vertical: false)
         }
         .task(id: revealing) {
             guard revealing else { return }
             defer { revealing = false }
-            do {
-                let url = try await file.verified()
-                guard !Task.isCancelled else { return }
-                missing = false
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            } catch { missing = true }
+            await reveal()
         }
+    }
+
+    private func reveal() async {
+        do {
+            let url = try await file.verified()
+            guard !Task.isCancelled else { return }
+            missing = false
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } catch { missing = true }
+    }
+
+    private func action(
+        _ label: LocalizedStringKey, symbol: String, perform: @escaping () async -> Void
+    ) -> some View {
+        Button {
+            guard !operating else { return }
+            operating = true
+            Task {
+                await perform()
+                operating = false
+            }
+        } label: {
+            Label(label, systemImage: symbol)
+                .frame(width: Theme.row, height: Theme.row)
+                .contentShape(Rectangle())
+        }
+        .help(Text(label))
     }
 }
 
 #if DEBUG
     #Preview {
-        if let example = DownloadsModel.example().previous.first { SavedDownload(file: example) }
+        if let example = DownloadsModel.example().previous.first { SavedDownload(file: example, remove: {}) }
     }
 #endif

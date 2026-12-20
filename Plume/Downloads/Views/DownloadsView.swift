@@ -24,9 +24,9 @@ struct DownloadsView: View {
                     .disabled(
                         clearing
                             || model.previous.isEmpty
-                                && !model.items.contains { $0.receipt != nil }
+                                && !model.items.contains { $0.canRemove }
                     )
-                    .help("Remove completed entries. Saved files stay on disk.")
+                    .help("Remove finished entries. Saved files stay on disk.")
                 Button("Done") {
                     if let close { close() } else { dismiss(id: "downloads") }
                 }
@@ -49,11 +49,13 @@ struct DownloadsView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: Theme.gap) {
-                        ForEach(model.items) { item in DownloadRow(item: item) }
+                        ForEach(model.items) { item in DownloadRow(item: item) { await model.remove(item) } }
                         ForEach(model.previous) { receipt in
-                            SavedDownload(file: receipt)
+                            SavedDownload(file: receipt, remove: { await model.remove(receipt) })
                                 .padding(Theme.inset)
                                 .background(theme.field.opacity(0.55), in: RoundedRectangle(cornerRadius: Theme.group))
+                                .accessibilityElement(children: .contain)
+                                .accessibilityIdentifier("downloadRow")
                         }
                     }
                     .accessibilityElement(children: .contain)

@@ -20,11 +20,17 @@ import Observation
         set {
             guard !privateWindow else { return }
             ordinaryArchive = newValue
+            archiveIdentity = UUID()
+            archiveRevision += 1
+            previous = []
             archived = newValue?.hasRecords == true
         }
     }
     private var ordinaryArchive: DownloadArchive?
     private var archived = false
+    @ObservationIgnored private var archiveIdentity = UUID()
+    @ObservationIgnored private var archiveRevision = 0
+    @ObservationIgnored private var archivePending: Task<Bool, Never>?
 
     /// The five most recent entries in the popover.
     var recentItems: [DownloadItem] { Array(items.prefix(5)) }
@@ -83,21 +89,89 @@ import Observation
     /// Loads protected references for the downloads window only.
     func restore() async {
         guard let archive else { return }
+        let revision = archiveRevision
+        _ = await archivePending?.value
+        guard revision == archiveRevision else { return }
         do {
             let entries = try await archive.storage.receipts(in: archive.space)
+            guard revision == archiveRevision else { return }
             let live = Set(items.compactMap { $0.receipt?.id })
             archived = !entries.isEmpty
             previous = entries.filter { !live.contains($0.id) }
-        } catch { unavailable = true }
+            unavailable = false
+        } catch {
+            if revision == archiveRevision { unavailable = true }
+        }
     }
 
-    /// Clears stored references without removing any saved files.
+    // Order writes and deletions even when the storage actor is busy, and invalidate old restores.
+    private func mutateArchive(_ action: @escaping (DownloadArchive) async throws -> Void) async -> Bool {
+        guard let archive else { return true }
+        let identity = archiveIdentity
+        archiveRevision += 1
+        let pending = archivePending
+        let operation = Task { [weak self] in
+            _ = await pending?.value
+            guard let self, archiveIdentity == identity else { return false }
+            do {
+                try await action(archive)
+                guard archiveIdentity == identity else { return false }
+                archived = archive.hasRecords
+                unavailable = false
+                return true
+            } catch {
+                if archiveIdentity == identity { unavailable = true }
+                return false
+            }
+        }
+        archivePending = operation
+        return await operation.value
+    }
+
+    /// Clears safe terminal rows and their stored references without removing any saved files.
     func clear() async {
-        if let archive { await archive.storage.clearReceipts(in: archive.space) }
-        archived = false
+        let finished = items.filter(\.canRemove)
+        for item in finished { item.removing = true }
+        defer { for item in finished { item.removing = false } }
+        let clearing = Set(finished.map(\.id))
+        let preserving = Set(items.filter { !clearing.contains($0.id) }.compactMap { $0.receipt?.id })
+        guard
+            await mutateArchive({ archive in
+                try await archive.storage.clearReceipts(in: archive.space, preserving: preserving)
+            })
+        else { return }
         previous = []
-        items.removeAll { !$0.unfinished && $0.receipt != nil }
-        unavailable = false
+        for item in finished { item.forget() }
+        items.removeAll { clearing.contains($0.id) }
+    }
+
+    /// Removes a safe terminal row from this list and its protected archive.
+    /// - Parameter item: The live row owned by this list.
+    func remove(_ item: DownloadItem) async {
+        guard items.contains(where: { $0 === item }), item.canRemove else { return }
+        item.removing = true
+        defer { item.removing = false }
+        if let receipt = item.receipt {
+            guard
+                await mutateArchive({ archive in
+                    try await archive.storage.removeReceipt(receipt, in: archive.space)
+                })
+            else { return }
+        }
+        item.forget()
+        items.removeAll { $0 === item }
+    }
+
+    /// Removes one existing archived reference without opening or deleting the completed file.
+    /// - Parameter file: A receipt displayed in this list for the current space.
+    func remove(_ file: DownloadReceipt) async {
+        guard previous.contains(where: { $0.matches(file) }) else { return }
+        guard
+            await mutateArchive({ archive in
+                try await archive.storage.removeReceipt(file, in: archive.space)
+            })
+        else { return }
+        previous.removeAll { $0.matches(file) }
     }
 
     /// Cancels unfinished work at quit or private window close and drains file verification.
@@ -107,6 +181,7 @@ import Observation
         for item in items { await item.end() }
         if privateWindow {
             unavailable = items.contains { $0.cleanupFailed }
+            for item in items { item.forget() }
             items.removeAll()
             previous.removeAll()
             arrival = nil
@@ -140,13 +215,15 @@ import Observation
     func receive(_ transfer: any FileTransfer) {
         guard !closing, transfer.initiated, transfer.source.url.scheme?.lowercased() == "https" else { return }
         let item = DownloadItem(transfer, files: files, tick: tick, now: now, open: privateWindow ? nil : open)
-        item.removed = { [weak self, weak item] in
-            guard let self, let item else { return }
-            items.removeAll { $0 === item }
+        item.repeatDownload = { [weak self] transport in
+            guard let self, !closing else { return false }
+            return await transport.downloadAgain(into: self)
         }
         item.saved = { [weak self] receipt in
-            guard let self, let archive else { return }
-            do { try await archive.storage.record(receipt, in: archive.space) } catch { unavailable = true }
+            guard let self else { return }
+            _ = await mutateArchive { archive in
+                try await archive.storage.record(receipt, in: archive.space)
+            }
         }
         items.insert(item, at: 0)
         let start = now()
@@ -192,26 +269,47 @@ import Observation
     /// Recent received bytes per second, absent until a running sample is available.
     private(set) var bytesPerSecond: Int64?
     /// Whether this attempt can be stopped and its incomplete destinations removed.
-    var canCancel: Bool { !ending && (phase == .running || phase == .paused || phase == .failed) }
+    var canCancel: Bool {
+        !ending && !removing && !repeating
+            && (phase == .running || phase == .paused || (phase == .failed && !canRemove))
+    }
     /// Whether the server provided information to continue the partial file.
     var canResume: Bool { resumeData != nil && (phase == .paused || phase == .failed) }
-    /// Whether the UI can offer pause and retry with this transport.
+    /// Whether the transport can pause the current attempt.
+    private(set) var supportsPause: Bool
+    /// Whether the transport can retry the existing row with a fresh request.
     var supportsRestart: Bool { transfer.supportsRestart }
-    /// Browser-selected destination name, absent until the server responds.
-    var name: String? { target?.lastPathComponent }
+    /// Whether a separate new download can be started from this safe terminal row.
+    var canDownloadAgain: Bool { canRemove && !ending && repeatDownload != nil && transfer.canDownloadAgain }
+    /// Whether a request to download again could not be started.
+    private(set) var downloadAgainFailed = false
+    /// Whether this terminal row can be forgotten without losing an incomplete file or writer.
+    var canRemove: Bool {
+        guard !removing, !repeating, !preparing, !cleanupFailed, partials.isEmpty else { return false }
+        switch phase {
+        case .saved, .previewFailed, .cancelled: return true
+        case .failed: return !writerMayBeActive && partials.isEmpty && resumeData == nil
+        default: return false
+        }
+    }
+    /// Browser-selected destination name, retained after cancellation.
+    private(set) var name: String?
     /// Whether a program, script or unknown format merits extra caution.
     private(set) var caution = false
     /// The reference ready for Finder or export, only after quarantine verification.
     private(set) var receipt: DownloadReceipt?
     /// Stores a verified reference for future launches.
     @ObservationIgnored var saved: ((DownloadReceipt) async -> Void)?
-    /// Removes a successfully cancelled entry from its owning list.
-    @ObservationIgnored var removed: (() -> Void)?
+    /// Starts a new row through the owning receiver when available.
+    @ObservationIgnored var repeatDownload: ((any FileTransfer) async -> Bool)?
+    fileprivate var removing = false
+    private var repeating = false
+    private var writerMayBeActive = true
     /// Whether quitting would interrupt an attempt or lose a pending resume.
     var unfinished: Bool {
         switch phase {
         case .running, .pausing, .restarting, .checking, .paused, .cancelling: true
-        case .failed: canResume || !partials.isEmpty
+        case .failed: canResume || !partials.isEmpty || cleanupFailed || writerMayBeActive
         case .saved, .previewFailed, .cancelled: false
         }
     }
@@ -229,6 +327,11 @@ import Observation
     @ObservationIgnored private var discarding: Task<Void, Never>?
     private var resumeData: Data?
     private var attempt = UUID()
+    private enum DeferredTerminal {
+        case finished
+        case failed(Data?)
+    }
+    private var deferredTerminal: DeferredTerminal?
     @ObservationIgnored private var sampling: Task<Void, Never>?
     @ObservationIgnored private var checking: Task<Void, Never>?
 
@@ -245,6 +348,7 @@ import Observation
         now: @escaping () -> ContinuousClock.Instant, open: ((URL) async throws -> Void)?
     ) {
         self.transfer = transfer
+        supportsPause = transfer.supportsPause
         self.files = files
         self.open = open
         self.tick = tick
@@ -258,29 +362,15 @@ import Observation
         sampling?.cancel()
         bytesPerSecond = nil
         sampling = Task { [weak self, tick, now] in
-            var baseline: (bytes: Int64, time: ContinuousClock.Instant)?
+            var speed = DownloadRate()
             while !Task.isCancelled, self?.phase == .running {
+                if let available = self?.transfer.supportsPause, self?.supportsPause != available {
+                    self?.supportsPause = available
+                }
                 let fraction = self?.transfer.fraction.flatMap { $0.isFinite && (0...1).contains($0) ? $0 : nil }
                 if self?.progress != fraction { self?.progress = fraction }
-                let instant = now()
-                if let current = self?.transfer.receivedBytes, current >= 0 {
-                    if let previous = baseline, current >= previous.bytes {
-                        let elapsed = previous.time.duration(to: instant)
-                        if elapsed >= .milliseconds(500) {
-                            let components = elapsed.components
-                            let seconds = Double(components.seconds) + Double(components.attoseconds) / 1e18
-                            let rate = Int64(exactly: (Double(current - previous.bytes) / seconds).rounded())
-                            if self?.bytesPerSecond != rate { self?.bytesPerSecond = rate }
-                            baseline = (current, instant)
-                        }
-                    } else {
-                        baseline = (current, instant)
-                        if self?.bytesPerSecond != nil { self?.bytesPerSecond = nil }
-                    }
-                } else {
-                    baseline = nil
-                    if self?.bytesPerSecond != nil { self?.bytesPerSecond = nil }
-                }
+                let rate = speed.sample(self?.transfer.receivedBytes, at: now())
+                if self?.bytesPerSecond != rate { self?.bytesPerSecond = rate }
                 do { try await tick() } catch { return }
             }
         }
@@ -309,6 +399,7 @@ import Observation
             }
             caution = DownloadFiles.caution(name, mime: mime)
             target = url
+            self.name = url.lastPathComponent
             return url
         } catch {
             if id == attempt { failed(resume: nil) }
@@ -322,46 +413,73 @@ import Observation
 
     /// Pauses a transfer if the server supports it, otherwise leaves a retryable failure.
     func pause() async {
-        guard phase == .running else { return }
+        guard !ending, phase == .running, transfer.supportsPause else { return }
         phase = .pausing
         defer { settle() }
         stopSampling()
-        resumeData = await transfer.pause()
+        let data = await transfer.pause()
         await finishPreparation()
-        phase = resumeData == nil ? .failed : .paused
+        resumeData = data
+        phase = data == nil ? .failed : .paused
+        if data != nil { writerMayBeActive = false }
+        applyDeferredTerminal(pauseData: data)
     }
 
     /// Continues the partial file when resume information exists.
     func resume() async {
-        guard !ending, canResume else { return }
+        guard !ending, !removing, !repeating, canResume else { return }
         await start(resumeData)
     }
 
     /// Starts over with a fresh destination after failure or pause.
     func retry() async {
-        guard !ending, phase == .failed || phase == .paused else { return }
+        guard !ending, !removing, !repeating, supportsRestart, phase == .failed || phase == .paused else { return }
         await start(nil)
+    }
+
+    /// Starts a separate fresh download, keeping this terminal entry and its file.
+    func downloadAgain() async {
+        guard canRemove, !ending, let repeatDownload else { return }
+        guard transfer.canDownloadAgain else {
+            // The original tab may have closed while the list was still visible.
+            downloadAgainFailed = true
+            return
+        }
+        repeating = true
+        downloadAgainFailed = false
+        defer {
+            repeating = false
+            settle()
+        }
+        downloadAgainFailed = await !repeatDownload(transfer)
+    }
+
+    fileprivate func forget() {
+        repeatDownload = nil
+        transfer.invalidateDownloadAgain()
     }
 
     private func start(_ data: Data?) async {
         phase = .restarting
+        defer { settle() }
         attempt = UUID()
         await finishPreparation()
         await discarding?.value
+        let abandoned = data == nil ? target : nil
         guard await transfer.restart(using: data) else {
             phase = .failed
-            settle()
+            applyDeferredTerminal()
             return
         }
-        let abandoned = data == nil ? target : nil
         if data == nil {
             target = nil
             progress = nil
         }
         resumeData = nil
+        writerMayBeActive = true
         phase = .running
-        sample()
-        settle()
+        applyDeferredTerminal()
+        if phase == .running { sample() }
         if let abandoned {
             let removal = Task {
                 await discard(abandoned)
@@ -372,23 +490,54 @@ import Observation
         }
     }
 
+    private func applyDeferredTerminal(pauseData: Data? = nil) {
+        let event = deferredTerminal
+        deferredTerminal = nil
+        switch event {
+        case .finished:
+            complete()
+        case .failed(let data):
+            writerMayBeActive = false
+            if phase == .paused, pauseData != nil { return }
+            resumeData = data
+            phase = .failed
+        case nil:
+            break
+        }
+    }
+
     private func settle() {
         settled?.resume()
         settled = nil
     }
 
     func failed(resume data: Data?) {
-        guard phase == .running else { return }
+        if phase == .pausing || phase == .restarting {
+            if deferredTerminal == nil { deferredTerminal = .failed(data) }
+            return
+        }
+        guard phase == .running || phase == .paused else { return }
         stopSampling()
+        writerMayBeActive = false
         resumeData = data
         phase = .failed
     }
 
     func finished() {
-        guard phase == .running else { return }
+        if phase == .pausing || phase == .restarting {
+            if deferredTerminal == nil { deferredTerminal = .finished }
+            return
+        }
+        guard phase == .running || phase == .paused else { return }
+        complete()
+    }
+
+    private func complete() {
         stopSampling()
+        writerMayBeActive = false
+        resumeData = nil
         guard let target else {
-            failed(resume: nil)
+            phase = .failed
             return
         }
         phase = .checking
@@ -435,24 +584,24 @@ import Observation
         let stopped = await transfer.cancel()
         await finishPreparation()
         await discarding?.value
-        guard stopped || partials.isEmpty else {
+        guard stopped else {
             cleanupFailed = true
             return false
         }
+        writerMayBeActive = false
         cleanupFailed = false
         for partial in partials { await discard(partial) }
         if partials.isEmpty { target = nil }
         return !cleanupFailed
     }
 
-    /// Stops an unfinished attempt, deletes its partial file and forgets the entry on success.
+    /// Stops an unfinished attempt and deletes its partial file, retaining the cancelled row.
     func cancel() async {
         guard canCancel else { return }
         phase = .cancelling
         defer { settle() }
         if await stopAndDiscard() {
             phase = .cancelled
-            removed?()
         } else {
             phase = .failed
         }
@@ -462,7 +611,7 @@ import Observation
     func end() async {
         guard !ending else { return }
         ending = true
-        if phase == .pausing || phase == .restarting || phase == .cancelling {
+        if repeating || phase == .pausing || phase == .restarting || phase == .cancelling {
             await withCheckedContinuation { settled = $0 }
         }
         await checking?.value

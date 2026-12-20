@@ -9,6 +9,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -262,13 +263,26 @@ class PageClient : public CefClient,
   CefRefPtr<CefFileDialogCallback> picker_;
   CefRefPtr<CefMediaAccessCallback> media_;
   std::string download_url_;
+  void DownloadRequest(const std::string& operation, xpc_object_t message);
+  void RejectRetry(uint32_t id);
+  bool GrantRetry(uint32_t id, std::string source);
   struct Download {
     CefRefPtr<CefBeforeDownloadCallback> start;
     CefRefPtr<CefDownloadItemCallback> control;
     std::string path;
+    std::string source;
     bool cancelled = false;
+    bool stopped_by_user = false;
   };
   std::map<uint32_t, Download> downloads_;
+  // A bounded, page-local grant for a new HTTPS GET. Never accept a retry URL from IPC.
+  std::map<uint32_t, std::string> download_retries_;
+  struct PendingRetry {
+    uint32_t id;
+    std::string source;
+    bool abandoned = false;
+  };
+  std::optional<PendingRetry> pending_retry_;
   const std::string identifier_;
   CefRefPtr<CefBrowser> browser_;
   int width_;

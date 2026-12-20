@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Show all downloads sits beside the popover title. Download speeds now show a short average. Pause or cancel from either list, download again while the original tab is available, reveal verified files in Finder and remove finished entries without deleting the files.
+
 - Downloads show a brief, stationary bubble. Site information and website questions let the page show through the glass.
 - WebKit previews in All Tabs and the sidebar can show pages during inline playback and pages with untouched menu controls.
 

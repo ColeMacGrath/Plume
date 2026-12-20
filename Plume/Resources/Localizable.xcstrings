@@ -1762,6 +1762,17 @@
         }
       }
     },
+    "Couldn’t start another download." : {
+      "comment" : "Download transfer list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar otra descarga."
+          }
+        }
+      }
+    },
     "Couldn’t remove the incomplete file." : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -2231,6 +2242,17 @@
         }
       }
     },
+    "Cancelled" : {
+      "comment" : "Download transfer list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelada"
+          }
+        }
+      }
+    },
     "Cancelling…" : {
       "comment" : "Waiting for the transfer to stop.",
       "localizations" : {
@@ -2260,6 +2282,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@/s"
+          }
+        }
+      }
+    },
+    "Download Again" : {
+      "comment" : "Download transfer list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a descargar"
           }
         }
       }
@@ -4898,7 +4931,18 @@
         }
       }
     },
-    "Remove completed entries. Saved files stay on disk." : {
+    "Remove from List" : {
+      "comment" : "Download transfer list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar de la lista"
+          }
+        }
+      }
+    },
+    "Remove finished entries. Saved files stay on disk." : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
         "es" : {
