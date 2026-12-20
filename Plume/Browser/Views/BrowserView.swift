@@ -82,7 +82,8 @@ struct BrowserView<Panel: View>: View {
                         model: model, covered: covered, shielded: floating || asking || shielding || inTransit,
                         inset: documentInset
                     )
-                    .padding(.leading, -documentInset)
+                    // WebKit offsets its viewport internally. Chromium needs the actual unobscured frame.
+                    .padding(.leading, model.navigation.engine == .webKit ? -documentInset : 0)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

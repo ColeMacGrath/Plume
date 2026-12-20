@@ -80,3 +80,7 @@ Only two things are shared from the first day: the design system in `General Vie
 4. Connect it in `App`.
 5. Test the model in `PlumeTests/<Flow>/`, against the fakes, and the view in `PlumeUITests/<Flow>UITests.swift`. See <doc:Testing>.
 6. Write `Documentation.docc/Flows/<Flow>Flow.md`: what it does for the owner, how it works, and why. Link it from `Plume.md`.
+
+### Chromium targets
+
+The Swift adapter lives in Utilities/Engine. PlumeEngineService launches PlumeEngine. PlumeEngineHelper contains the subprocess entry point. CEF contains the pinned headers, wrapper and license. The runtime framework remains outside source control.

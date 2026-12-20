@@ -111,3 +111,7 @@ A rejected connection may report an invalid date, a certificate that is not vali
 ### Compact playback
 
 Page → Float video window keeps the verified site in a native header. The original document remains in the browser. See <doc:FloatingVideoFlow>.
+
+### Reopen a page in the other engine
+
+Choose Page → Open in Chromium or Open in WebKit, or press Option-Command-E. Save edits first. Plume makes a new request for the committed HTTPS address. It does not transfer sign-ins, history, form contents or permission prompts between engines. The tab keeps its override through sleep. A Chromium tab with script state, typed input, a transfer or capture stays awake. Chromium exposes the document title to accessibility tools. It does not yet expose the full page tree.

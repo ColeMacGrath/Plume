@@ -6,12 +6,13 @@ Every download is pinned in PlumeEngine/Runtime.json by size and SHA-256 (and SH
 publisher lists one). Nothing is unpacked before every hash matches. The framework and its libraries
 are then signed with your team, because the engine's library validation loads only your team's code,
 and every installed file is made read-only. The engine's "Embed Chromium Runtime" build step copies
-the signed framework into PlumeEngine.xpc. Xcode's script sandbox lets it write only the paths in
+the signed framework into the engine app inside PlumeEngine.xpc. Xcode's script sandbox lets it write only the paths in
 PlumeEngine/Runtime.xcfilelist, which install rewrites. The engine checks the extensions' tree digests
 before it loads them.
 
     PlumeEngine/runtime.py install [--identity SHA1] [--release]
     PlumeEngine/runtime.py check
+    PlumeEngine/runtime.py audit    # check upstream and vendored files without installing
     PlumeEngine/runtime.py remove
     PlumeEngine/runtime.py tree DIRECTORY     # prints an extension's tree digest
 
@@ -61,7 +62,7 @@ def download(url, destination, size):
     if not url.startswith("https://"):
         fail(f"refusing a download that isn't HTTPS: {url}")
     subprocess.run(
-        ["/usr/bin/curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
+        ["/usr/bin/curl", "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
          "--proto-redir", "=https", "--tlsv1.2", "--retry", "3", "--retry-all-errors", "--max-filesize", str(size),
          "--output", str(destination), url],
         check=True)
@@ -78,6 +79,8 @@ def digest(path, algorithm):
 def verify(path, entry):
     if path.stat().st_size != entry["bytes"]:
         fail(f"{path.name}: expected {entry['bytes']} bytes, got {path.stat().st_size}")
+    if not re.fullmatch(r"[0-9a-f]{64}", entry.get("sha256", "")):
+        fail("missing or malformed SHA-256 pin")
     for algorithm in ("sha256", "sha1"):
         if algorithm in entry and digest(path, algorithm) != entry[algorithm]:
             fail(f"{path.name}: {algorithm} doesn't match the pinned value")
@@ -91,10 +94,14 @@ def safe_member(name):
 def tree(directory):
     """SHA-256 over every file's relative path and SHA-256, sorted, skipping Chromium's _metadata cache.
 
-    Matches EngineRuntime.mm, which checks the same digest before the engine loads an extension.
+    Matches main.mm, which checks the same digest before the engine loads an extension.
     """
+    if directory.is_symlink() or not directory.is_dir():
+        fail("missing or linked extension directory")
     lines = []
     for root, folders, files in os.walk(directory):
+        if any((Path(root) / folder).is_symlink() for folder in folders):
+            fail("linked extension subdirectory")
         relative_root = Path(root).relative_to(directory)
         if relative_root == Path("."):
             folders[:] = [folder for folder in folders if folder != SKIPPED_IN_TREE]
@@ -183,6 +190,51 @@ def file_list(framework):
     return "\n".join(lines) + "\n"
 
 
+def verify_sources(archive, cef):
+    """Check every vendored source against the verified archive, allowing two EOF cleanups."""
+    root = REPOSITORY / "CEF"
+    remaining = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
+    prefix = cef["file"].removesuffix(".tar.xz") + "/"
+    with tarfile.open(archive, "r:xz") as bundle:
+        for member in bundle:
+            name = member.name.removeprefix(prefix)
+            if not member.name.startswith(prefix) or name not in remaining:
+                continue
+            if not member.isfile() or (root / name).is_symlink():
+                fail(f"unexpected source type: {name}")
+            original = bundle.extractfile(member).read()
+            if name in ("libcef_dll/wrapper/libcef_dll_dylib.cc", "libcef_dll/wrapper/libcef_dll_wrapper.cc"):
+                original = original.rstrip(b"\n") + b"\n"
+            if (root / name).read_bytes() != original:
+                fail(f"vendored file differs from CEF: {name}")
+            remaining.remove(name)
+    if remaining:
+        fail("files missing from the verified CEF archive: " + ", ".join(sorted(remaining)))
+
+
+def audit():
+    """Read-only upstream check. Pins change only through a separately reviewed commit."""
+    data = manifest()
+    cef = data["cef"]
+    with tempfile.TemporaryDirectory(prefix="plume-audit-") as scratch:
+        folder = Path(scratch)
+        index = folder / "index.json"
+        download("https://cef-builds.spotifycdn.com/index.json", index, 64 << 20)
+        stable = next(v for v in json.loads(index.read_bytes())["macosarm64"]["versions"]
+                      if v["channel"] == "stable")
+        if stable["cef_version"] != cef["version"]:
+            fail("review the new stable CEF version before changing pins")
+        record = next(item for item in stable["files"] if item["name"] == cef["file"])
+        if record["sha1"] != cef["sha1"] or record["size"] != cef["bytes"]:
+            fail("CEF index mismatch")
+        for entry in [cef, *data["extensions"]]:
+            package = folder / "package"
+            download(entry["url"], package, entry["bytes"])
+            verify(package, entry)
+            if entry is cef:
+                verify_sources(package, cef)
+
+
 def install(identity, release):
     data = manifest()
     cef = data["cef"]
@@ -197,6 +249,7 @@ def install(identity, release):
         print(f"Downloading CEF {cef['version']}")
         download(cef["url"], archive, cef["bytes"])
         verify(archive, cef)
+        verify_sources(archive, cef)
 
         staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=RUNTIME))
         try:
@@ -288,6 +341,8 @@ def main(arguments):
         elif rest:
             fail("usage: runtime.py install [--identity SHA1] [--release]")
         install(identity, release)
+    elif command == "audit":
+        audit()
     elif command == "check":
         check()
     elif command == "remove":

@@ -112,3 +112,7 @@ No new entitlement is needed for authenticated local records, title-count notifi
 ### Optional iCloud sync
 
 Only provisioned Release selects PlumeCloud.entitlements. Check the local team, app identifier, exact CloudKit container and service, and the development push entitlement that Xcode adds. Debug and Lab retain their original entitlements. Verify the archive without debugger access before use. Check the exported app’s signed iCloud environment as well. Direct distribution uses Production. A development signature with CloudKit and development push may omit the environment.
+
+### Engine and helpers
+
+The arm64 CEF binary is isolated from the arm64e host. JIT is confined to the renderer and GPU helpers. The engine target has camera and audio-input entitlements for approved sites. Keep library validation, runtime hardening and the CEF renderer sandbox enabled. Check nested signatures on the built application. Xcode skips its embedded-framework layout check for CEF’s flat macOS bundle.

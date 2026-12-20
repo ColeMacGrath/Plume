@@ -141,13 +141,16 @@ std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string
     NSString* tree = extension[@"tree"];
     if (![name isKindOfClass:[NSString class]] || ![tree isKindOfClass:[NSString class]] ||
         [name containsString:@"/"] || [name hasPrefix:@"."]) {
-      continue;
+      return std::nullopt;
     }
     NSURL* folder = [extensions URLByAppendingPathComponent:name isDirectory:YES];
     if (TreeDigest(folder) == std::string(tree.UTF8String)) {
       list += (list.empty() ? "" : ",") + std::string(folder.path.fileSystemRepresentation);
+    } else {
+      return std::nullopt;
     }
   }
+  if (list.empty()) return std::nullopt;
   return list;
 }
 
@@ -182,7 +185,8 @@ int main(int argc, char* argv[]) {
     }
 
     const std::filesystem::path engine_data = plume::DataDirectory();
-    const std::filesystem::path profiles = engine_data / "Profiles";
+    const std::filesystem::path profiles =
+        engine_data / ([client hasSuffix:@".debug"] ? "Debug Profiles" : "Profiles");
     std::error_code error;
     std::filesystem::create_directories(profiles, error);
     std::filesystem::permissions(engine_data, std::filesystem::perms::owner_all,

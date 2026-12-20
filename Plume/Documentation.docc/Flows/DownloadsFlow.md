@@ -31,3 +31,7 @@ A PDF response also needs a PDF header to open automatically. This check identif
 ### Private downloads
 
 Each private window owns its own sheet, available from File → Downloads even when empty. Only explicit HTTPS downloads use it. Verified files keep their quarantine and remain available in Finder. A downloaded file and its system metadata can reveal the source. The browser does not archive private receipts or automatically open a PDF. Closing stops unfinished attempts, discards incomplete files and drops the list. Quit waits for pending cleanup. The ordinary list remains separate.
+
+### Chromium transfers
+
+A Chromium download needs a user-initiated HTTPS GET and matching original and final URLs. The app chooses the destination and verifies the completed file through the same downloads model. Keep the tab open until it finishes. To restart a cancelled Chromium download, click the link again. The engine cannot resume it from WebKit data.

@@ -13,7 +13,7 @@ What the owner decided, what is only suggested, and what is still open.
 
 **The app**
 - Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
-- Pure WebKit. Native interface: no web view for any of it, and no web view inside another.
+- WebKit by default with Chromium available per tab, site or space. Native interface: no web view for any of it, and no web view inside another.
 - Apple silicon only, macOS 26 or newer. Personal use, not the App Store.
 - Apple's Enhanced Security hardening is on.
 - Code is sorted by flow, the way the owner organizes their own apps: `Models`, `Views/Sub Views`, `General Views`, `Utilities`. See <doc:FolderStructure>.
@@ -78,7 +78,7 @@ and the "grow" opening.
 ### Known limits
 
 - Passkeys need an entitlement Apple gives to organizations, so expect them to fail on many sites.
-- Heavy sites, such as video calls, run about as well as they do in Safari. The engine is the same.
+- Video call support depends on site requirements, permission decisions and the codecs available in each engine.
 - Web push for closed sites is not available to apps like this.
 - No browser can hide everything: the IP address, time zone and language stay visible to sites.
 

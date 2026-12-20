@@ -188,6 +188,17 @@ struct MainWindow: View {
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
+            if let index = CommandLine.arguments.firstIndex(of: "-uitest-chromium"),
+                let input = CommandLine.arguments.dropFirst(index + 1).first,
+                let url = URL(string: input), url.absoluteString == "http://127.0.0.1:18081/fixture",
+                url.path() == "/fixture", let address = WebAddress(url),
+                let visit = WebAddress.submitted(url, typed: true)?.upgrade
+            {
+                let fixture = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
+                return BrowserModel(
+                    engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
+                    restoration: fixture)
+            }
             if CommandLine.arguments.contains("-uitest-start") || CommandLine.arguments.contains("-uitest-native")
                 || CommandLine.arguments.contains("-uitest-sidebar")
             {

@@ -46,3 +46,7 @@ Each HTML or HTM file opened from Finder appears in a full tab in the receiving 
 ### Autoplay
 
 Use the address lock to allow playback on a trusted site. Settings → Privacy lists the current space’s autoplay exceptions. Remove a site there to require user action again on future loads.
+
+### Browser engine
+
+Settings → Privacy → Browser engine chooses the default for new pages in this space. Page → Engine for This Site sets an exact HTTPS authority override. Same as Space clears the override. An explicit port other than 443 has its own rule.

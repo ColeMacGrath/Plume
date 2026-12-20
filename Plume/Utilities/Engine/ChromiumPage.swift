@@ -32,7 +32,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var pendingAddress: WebAddress?
     private var finding: ((Bool) -> Void)?
     private var dialogOpen = false
-    private var scriptRules: [String: Bool] = [:]
+    private var transfers: [Int64: ChromiumTransfer] = [:]
+    private var edited = false
     private var startFailure: Task<Void, Never>?
     private var navigationTask: Task<Void, Never>?
     private var lastProxyRevision: UInt64?
@@ -86,6 +87,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         page.onMenu = { [weak self] menu in self?.showMenu(menu) }
         view = page
         status.privacyStore = storage
+        status.proxyController = storage?.proxy?.controller
+        status.proxySpaceID = proxySpaceID
         status.find = { [weak self] text, backwards, completion in
             guard let self, created, status.failure == nil, text.utf8.count <= 2048 else {
                 completion(false)
@@ -100,7 +103,20 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             }
         }
         status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
-        status.tabPicture = { [weak self] _ in self?.view?.picture(maximumSide: 360) }
+        status.canAnswer = { [weak self, weak page] in
+            guard let self, let page, view === page, self.report != nil, created, !loading,
+                !status.passive, !status.previewOnly, status.peek == nil, status.exitWebsite == nil,
+                status.failure == nil, !page.isHiddenOrHasHiddenAncestor,
+                let content = NSApplication.shared.keyWindow?.contentView, page.isDescendant(of: content),
+                let committed, let address = WebAddress(committed), committed.scheme == "https"
+            else { return false }
+            return status.secureSite == DeviceRequest.authority(address)
+        }
+        status.stopCapture = { [weak self] in
+            // CEF has no stop-stream API. Tear down the document even for a pending hardware grant.
+            guard let self, attached else { return }
+            fail(.terminated)
+        }
         return page
     }
 
@@ -142,11 +158,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard isolatedVisit == nil, let view, hasDisplayedPage, report != nil, !loading, !status.isLoading,
             !status.failed, status.failure == nil, !dialogOpen, case .web(let address, _) = status.location
         else { return nil }
-        // Chromium can't yet tell Plume about unsaved form text or playing media, so a page the
-        // person has typed into could lose it. Only pages without focus sleep.
-        guard view.host?.firstResponder !== view else { return nil }
+        // CEF cannot prove that an edited or script-driven document is safe to recreate.
+        guard !edited, !status.runningScripts, !status.showsDeviceAccess, transfers.isEmpty,
+            view.host?.firstResponder !== view
+        else { return nil }
         return PageRestoration(
-            address: address, picture: allowPicture ? view.picture(maximumSide: 1024) : nil, engine: chosenEngine)
+            address: address, engine: chosenEngine)
     }
 
     func close() {
@@ -157,6 +174,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         lastProxyRevision = nil
         finding?(false)
         finding = nil
+        endRequests()
         if attached { ChromiumEngine.shared.detach(page: identifier) }
         storage?.closed(self)
         attached = false
@@ -175,7 +193,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         pendingAddress = nil
         dialogOpen = false
         skipNextVisit = false
-        scriptRules.removeAll()
+        edited = false
         status.reset()
     }
 
@@ -184,11 +202,15 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func fromView(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
         guard attached else { return }
         if created {
+            if operation == ChromiumMessage.key || operation == ChromiumMessage.edit || operation == ChromiumMessage.ime
+            {
+                edited = true
+            }
             ChromiumEngine.shared.send(operation, page: identifier, fill)
             return
         }
         // The page is created once the view knows its size.
-        guard operation == ChromiumMessage.resize else { return }
+        guard operation == ChromiumMessage.resize, restoration != nil else { return }
         var size = XPCDictionary()
         fill(&size)
         create(size)
@@ -244,6 +266,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 }
             }
             guard !Task.isCancelled, attached else { return }
+            await status.scripts?.prepare()
+            guard !Task.isCancelled, attached else { return }
             created = true
             // Push fail-closed proxy configuration before creating the Chromium context or starting any load.
             sendProxyConfig(force: true)
@@ -251,12 +275,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["space"] = self.space
                 $0["private"] = !self.persistent
                 $0["url"] = "about:blank"
+                $0["scriptsEnabled"] = !plain && self.status.scripts?.ready == true
                 $0["width"] = width
                 $0["height"] = height
                 $0["scale"] = scale
                 $0["visible"] = true
             }
-            applyScripts(for: first)
+            if !plain {
+                status.scripts?.chromiumPages.add(self)
+                updateScripts()
+            }
             ChromiumEngine.shared.send(ChromiumMessage.navigate, page: identifier) {
                 $0["url"] = first.absoluteString
                 $0["http"] = plain
@@ -344,7 +372,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 }
             }
             guard !Task.isCancelled, created, attached else { return }
-            applyScripts(for: url)
+            updateScripts()
             ChromiumEngine.shared.send(ChromiumMessage.navigate, page: identifier) {
                 $0["url"] = url.absoluteString
                 $0["http"] = plain
@@ -353,6 +381,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     private func reloadWithProxyCheck() {
+        updateScripts()
         guard let target = committed ?? pendingAddress?.url, let bridge = storage?.proxy else {
             ChromiumEngine.shared.send(ChromiumMessage.reload, page: identifier)
             return
@@ -410,17 +439,28 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         secureAttempt = address.url
     }
 
-    /// Sends the space's script rule for a site before the page loads it.
-    private func applyScripts(for url: URL) {
-        guard url.scheme?.lowercased() == "https", let address = WebAddress(url) else { return }
-        let site = DeviceRequest.authority(address)
-        let allow = ScriptPolicy.allows(url, using: status.scripts)
-        guard scriptRules[site] != allow else { return }
-        scriptRules[site] = allow
-        ChromiumEngine.shared.send(ChromiumMessage.scripts, page: identifier) {
-            $0["site"] = "https://" + site + "/"
-            $0["value"] = allow
+    /// Sends a complete, bounded policy before loading and after each change.
+    func updateScripts() {
+        guard created, attached, isolatedVisit == nil, let rules = status.scripts, rules.ready else { return }
+        let sites = rules.restricted
+        let array = xpc_array_create_empty()
+        if sites.count <= 10_000 {
+            for site in sites {
+                unsafe xpc_array_append_value(array, xpc_string_create("https://" + site + "/"))
+            }
         }
+        ChromiumEngine.shared.send(ChromiumMessage.scripts, page: identifier) {
+            $0["sites"] = XPCArray(array)
+            $0["overflow"] = sites.count > 10_000
+        }
+    }
+
+    private func endRequests() {
+        status.scripts?.chromiumPages.remove(self)
+        for transfer in transfers.values { transfer.end(success: false) }
+        transfers.removeAll()
+        finding?(false)
+        finding = nil
     }
 
     private func changeZoom(_ direction: Int) {
@@ -450,6 +490,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     func receive(_ operation: String, _ message: ChromiumEvent) {
         guard report != nil || operation == ChromiumMessage.closed else { return }
         switch operation {
+        case "upload", "media": question(operation, message)
+        case "capture":
+            guard let video = message.flag("video"), let audio = message.flag("audio") else { return }
+            status.camera = video
+            status.microphone = audio
+            status.checkCapture(video: video, audio: audio)
+        case "download", "progress": download(operation, message)
         case ChromiumMessage.frame: view?.show(message, popupFrame: false)
         case ChromiumMessage.popup: view?.show(message, popupFrame: true)
         case ChromiumMessage.state: state(message)
@@ -507,11 +554,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         {
             self.title = title
             status.decoration.rename(title)
+            view?.setAccessibilityValue(title)
         }
     }
 
     private func commit(_ url: URL) {
         guard url != committed else { return }
+        edited = false
         let location = PageLocation.committed(url, trusted: false, encrypted: false)
         guard location != .empty else { return }
         if location == .local, committed == nil { return }
@@ -665,6 +714,70 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
     }
 
+    private func question(_ operation: String, _ message: ChromiumEvent) {
+        guard let id = message.integer("id", in: 1...Int64.max) else { return }
+        let reply: (Bool, [URL]) -> Void = { [identifier] accept, files in
+            ChromiumEngine.shared.send("answer", page: identifier) { answer in
+                answer["id"] = id
+                answer["accept"] = accept && files.count <= 64
+                if accept && !files.isEmpty && files.count <= 64 {
+                    let paths = xpc_array_create_empty()
+                    for file in files {
+                        unsafe xpc_array_append_value(paths, xpc_string_create(file.path(percentEncoded: false)))
+                    }
+                    answer["paths"] = XPCArray(paths)
+                }
+            }
+        }
+        guard status.canAnswerDevice, let site = status.secureSite, let url = message.url(),
+            url.scheme == "https", let source = WebAddress(url), DeviceRequest.authority(source) == site
+        else { return reply(false, []) }
+        if operation == "upload" {
+            guard url == committed, let window = view?.host, let multiple = message.flag("multiple")
+            else { return reply(false, []) }
+            status.selectFiles(in: window, site: site, multiple: multiple) { files in
+                reply(files != nil, files ?? [])
+            }
+            return
+        }
+        guard let presenter = status.devices, let mask = message.integer("devices", in: 1...3),
+            let request = DeviceRequest(
+                location: status.location, origin: site, frame: site, embedded: false,
+                resource: mask == 3 ? .both : mask == 2 ? .camera : .microphone)
+        else { return reply(false, []) }
+        let document = status.searchIdentity
+        presenter.request(request, on: status) { [weak self] allowed in
+            guard allowed, let self, status.canAnswerDevice, status.secureSite == site,
+                status.searchIdentity == document
+            else { return reply(false, []) }
+            status.authorize(request)
+            reply(true, [])
+        }
+    }
+
+    private func download(_ operation: String, _ message: ChromiumEvent) {
+        guard let id = message.integer("id", in: 1...Int64(UInt32.max)) else { return }
+        if operation == "progress" {
+            if let success = message.flag("complete") {
+                transfers.removeValue(forKey: id)?.end(success: success)
+            } else {
+                transfers[id]?.percent = message.integer("percent", in: 0...100)
+            }
+            return
+        }
+        guard transfers[id] == nil, transfers.count < 16, let receiver = status.downloads,
+            status.canAnswerDevice, let url = message.url(), url.scheme == "https", let source = WebAddress(url),
+            let name = message.string("name", limit: 512), let mime = message.string("mime", limit: 256)
+        else {
+            ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
+            return
+        }
+        let transfer = ChromiumTransfer(source: source, page: identifier, id: id)
+        transfers[id] = transfer
+        receiver.receive(transfer)
+        transfer.begin(name: name, mime: mime)
+    }
+
     private func dialog(_ message: ChromiumEvent) {
         let decline: () -> Void = { [identifier] in
             ChromiumEngine.shared.send(ChromiumMessage.dialogReply, page: identifier) { $0["accept"] = false }
@@ -709,6 +822,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func showMenu(_ item: ChromiumMenu) {
         guard let view, view.host != nil else { return }
         let menu = NSMenu()
+        defer {
+            for entry in menu.items { entry.representedObject = nil }
+        }
         if let link = item.link, status.secureSite != nil {
             let open = ChromiumMenuAction(String(localized: "Open Link in New Tab")) { [weak self] in
                 guard let self else { return }
@@ -744,6 +860,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     private func fail(_ reason: PageFailure) {
         guard report != nil || !hasDisplayedPage else { return }
+        endRequests()
         let preservedProxy = reason == .proxyBlocked ? status.proxyDecision : .direct
         navigationTask?.cancel()
         navigationTask = nil

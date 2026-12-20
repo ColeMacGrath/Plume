@@ -19,7 +19,7 @@ struct EngineSettings: View {
             .accessibilityIdentifier("defaultEngine")
             if choice.available {
                 Text(
-                    "Chromium runs in its own process and blocks ads with uBlock Origin Lite. Sites with their own engine keep it. Change a site from Page → Engine for This Site, or switch one tab with Option-Command-E."
+                    "Use Page → Engine for This Site to set an exception. Option-Command-E reopens one tab. Save your work first. Sign-ins and forms stay with the original engine."
                 )
                 .foregroundStyle(theme.muted)
                 .fixedSize(horizontal: false, vertical: true)

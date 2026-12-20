@@ -427,6 +427,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var httpExceptions: HTTPExceptions?
     /// Replaces the selected document with a one-use, isolated HTTP visit or a fresh secure request.
     @ObservationIgnored var replacePage: ((PageRestoration) -> Void)?
+    /// Replaces the engine only for a validated address submitted through native browser controls.
+    @ObservationIgnored var routeSubmission: ((WebAddress) -> Bool)?
     /// A checked destination safe to retry as a GET.
     var retryAddress: WebAddress?
 

@@ -164,6 +164,7 @@ import Observation
     /// - Returns: False if the page is unavailable or the text could not safely become a request.
     func submit(_ text: String) -> Bool {
         guard phase == .ready, let address = AddressInput.destination(text) else { return false }
+        if navigation.routeSubmission?(address) == true { return true }
         perform(.visit(address))
         return true
     }

@@ -7,6 +7,7 @@
 
 #include <xpc/xpc.h>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -27,6 +28,8 @@ class PageClient : public CefClient,
                    public CefRequestHandler,
                    public CefResourceRequestHandler,
                    public CefDownloadHandler,
+                   public CefDialogHandler,
+                   public CefFindHandler,
                    public CefPermissionHandler,
                    public CefJSDialogHandler,
                    public CefContextMenuHandler,
@@ -38,6 +41,9 @@ class PageClient : public CefClient,
              double scale,
              bool visible,
              std::shared_ptr<ProxyGuard> proxy_guard);
+
+  /// Missing policy and one-use HTTP documents disable scripts for the entire browser.
+  bool enable_scripts = false;
 
   /// Starts Chromium for this page. Returns false if CEF refuses.
   bool Start(const std::string& url, CefRefPtr<CefRequestContext> context);
@@ -62,6 +68,14 @@ class PageClient : public CefClient,
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+
+  CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  void OnFindResult(CefRefPtr<CefBrowser>, int, int, const CefRect&, int, bool) override;
+  void OnMediaAccessChange(CefRefPtr<CefBrowser>, bool, bool) override;
+  bool OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode, const CefString&, const CefString&,
+                    const std::vector<CefString>&, const std::vector<CefString>&,
+                    const std::vector<CefString>&, CefRefPtr<CefFileDialogCallback>) override;
 
   // CefRenderHandler
   void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override;
@@ -165,6 +179,11 @@ class PageClient : public CefClient,
                                  int error_code,
                                  const CefString& error_string) override;
 
+#if defined(PLUME_FIXTURES)
+  CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                                   CefRefPtr<CefRequest>) override;
+#endif
+
   // CefResourceRequestHandler (IO thread)
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
                                    CefRefPtr<CefFrame> frame,
@@ -182,9 +201,9 @@ class PageClient : public CefClient,
   bool OnBeforeDownload(CefRefPtr<CefBrowser> browser,
                         CefRefPtr<CefDownloadItem> item,
                         const CefString& suggested_name,
-                        CefRefPtr<CefBeforeDownloadCallback> callback) override {
-    return false;
-  }
+                        CefRefPtr<CefBeforeDownloadCallback> callback) override;
+  void OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem>,
+                         CefRefPtr<CefDownloadItemCallback>) override;
 
   // CefPermissionHandler
   bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
@@ -232,6 +251,22 @@ class PageClient : public CefClient,
   void Resize(xpc_object_t message);
   void Blocked(const std::string& url, const char* reason);
 
+  void CancelQuestions();
+  bool SingleMainFrame() const;
+  void Answer(xpc_object_t message);
+  int64_t question_ = 0;
+  uint32_t requested_ = 0;
+  bool multiple_ = false;
+  CefRefPtr<CefFileDialogCallback> picker_;
+  CefRefPtr<CefMediaAccessCallback> media_;
+  std::string download_url_;
+  struct Download {
+    CefRefPtr<CefBeforeDownloadCallback> start;
+    CefRefPtr<CefDownloadItemCallback> control;
+    std::string path;
+    bool cancelled = false;
+  };
+  std::map<uint32_t, Download> downloads_;
   const std::string identifier_;
   CefRefPtr<CefBrowser> browser_;
   int width_;

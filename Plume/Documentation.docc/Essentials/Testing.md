@@ -198,3 +198,7 @@ The launch metric under automation includes runner overhead. Record that series 
 ### Optional iCloud sync
 
 Use the fake private record for offline additions, deletions, conflicting edits, changed accounts, invalid addresses and size checks. Test nested failures against the requested record ID, missing zones, user resets, old checkpoints and independent environment consent. Verify a failed upgrade retries as a first comparison, an untagged copy still binds the account and a missing acknowledged copy pauses. Exercise one-switch opt-in after upgrade, cancellation and the accessibility audit in both appearances. The two-Mac check in <doc:SyncFlow> is separate.
+
+### Chromium fixture
+
+BrowserUITests uses a fixed Debug-only loopback response served by CEF, with no listening socket. A form submission exercises the page surface, mouse, keyboard and HTTP script denial. It grants no HTTPS trust or device access. ChromiumTests checks routing, temporary blocks, malformed messages and transport errors.

@@ -758,6 +758,22 @@ import Observation
         if pendingVisits.remove(id) != nil { page.navigation.recordInitialVisit = true }
         page.navigation.allowsTabPicture = allowsPictures
         if !isPrivate, restoration.httpVisit == nil { page.navigation.extensionWindow = extensionWindow }
+        page.navigation.routeSubmission = { [weak self, weak source = page.navigation] address in
+            guard let self, let source, session.selection == id, let tab = selected,
+                current?.navigation === source, pages[id]?.navigation === source, !source.passive,
+                !source.previewOnly, source.finishAuthentication == nil, source.failure == nil,
+                address.url.scheme == "https", let engines = source.engines,
+                case .web(let currentAddress, true) = source.location,
+                DeviceRequest.authority(address) != DeviceRequest.authority(currentAddress),
+                engines.engine(for: address) != source.engine
+            else { return false }
+            source.onLocation = nil
+            pages.removeValue(forKey: id)?.close()
+            sleeping[id] = PageRestoration(address: address)
+            activate(tab)
+            current?.navigation.recordInitialVisit = true
+            return true
+        }
         page.navigation.replacePage = {
             [weak self, weak source = page.navigation, isolated = restoration.httpVisit != nil] next in
             guard let self, let source, session.selection == id, let tab = selected,

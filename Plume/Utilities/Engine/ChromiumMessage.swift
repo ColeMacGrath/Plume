@@ -92,6 +92,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
                     values[key] = .surface(IOSurfaceCreateMachPort(surface))
                 }
             } else if let text: String = message[key] {
+                guard text.utf8.count <= ChromiumMessage.text else { return }
                 values[key] = .string(text)
             } else if let flag: Bool = message[key] {
                 values[key] = .flag(flag)

@@ -42,7 +42,7 @@ nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
     private var standardKey: String { "engine." + space.uuidString }
     private var sitesKey: String { "siteEngine." + space.uuidString }
 
-    /// The most site rules one space keeps before dropping the oldest digest.
+    /// The most site rules one space keeps before dropping the lexicographically first digest.
     static let limit = 1024
 
     /// Creates the choice for an ordinary or memory-only space.
@@ -84,7 +84,7 @@ nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
     func engine(for address: WebAddress?) -> EngineKind {
         guard available else { return .webKit }
         guard let address, address.url.scheme?.lowercased() == "https" else {
-            return address == nil ? .webKit : standard
+            return .webKit
         }
         return load()[key(DeviceRequest.authority(address))] ?? standard
     }

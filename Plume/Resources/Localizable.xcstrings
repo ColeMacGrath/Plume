@@ -1,6 +1,171 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Copy" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar"
+          }
+        }
+      }
+    },
+    "Paste" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pegar"
+          }
+        }
+      }
+    },
+    "Cut" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cortar"
+          }
+        }
+      }
+    },
+    "Copy Link" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar enlace"
+          }
+        }
+      }
+    },
+    "Use Page → Engine for This Site to set an exception. Option-Command-E reopens one tab. Save your work first. Sign-ins and forms stay with the original engine." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa Página → Motor para este sitio para añadir una excepción. Opción-Comando-E vuelve a abrir una pestaña. Guarda tu trabajo antes. Las sesiones y los formularios se quedan en el motor original."
+          }
+        }
+      }
+    },
+    "Chromium isn’t included in this copy of Plume." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta copia de Plume no incluye Chromium."
+          }
+        }
+      }
+    },
+    "Web page" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página web"
+          }
+        }
+      }
+    },
+    "Open in Chromium" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en Chromium"
+          }
+        }
+      }
+    },
+    "Open in WebKit" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en WebKit"
+          }
+        }
+      }
+    },
+    "Same as Space" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Igual que el espacio"
+          }
+        }
+      }
+    },
+    "Engine for This Site" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor para este sitio"
+          }
+        }
+      }
+    },
+    "Chromium" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium"
+          }
+        }
+      }
+    },
+    "WebKit" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit"
+          }
+        }
+      }
+    },
+    "Open pages with" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir páginas con"
+          }
+        }
+      }
+    },
+    "Browser engine" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor del navegador"
+          }
+        }
+      }
+    },
     "%@, Asleep" : {
       "localizations" : {
         "es" : {

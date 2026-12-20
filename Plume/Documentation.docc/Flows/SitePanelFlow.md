@@ -90,3 +90,7 @@ Zoom updates the live page. Reset site permissions revokes the site's device dec
 On macOS 27.3 and later, Adapt pages in Dark Mode follows the Mac's appearance. Include this site lets a page keep its original colors. The first choice applies to the whole current space or private window. Each live view keeps its own preferences. A change updates those preferences without reloading, injecting scripts or disturbing a form.
 
 Ordinary Release saves up to 1,024 site exceptions as scoped SHA-256 digests, like zoom. A guessed site can still be checked against a digest. A private window retains nothing after closing. Forget site removes its color exception. If the WebKit switch fails its runtime check, the controls disappear.
+
+### Chromium permissions
+
+Camera and microphone requests from the main HTTPS document use the same native controls. macOS can still deny access. Reset or leaving a granted page may end the document. Screen sharing is unavailable. The native upload picker accepts regular files only on an unambiguous, single-frame ordinary page.

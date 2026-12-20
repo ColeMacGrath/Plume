@@ -1,0 +1,17 @@
+name: Verify Chromium inputs
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 8 * * *'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Compare stable CEF, pinned archives and vendored sources
+        run: /usr/bin/python3 -I PlumeEngine/runtime.py audit

@@ -8,6 +8,9 @@
 #include "Engine.h"
 #include "Messages.h"
 #include "include/cef_parser.h"
+#if defined(PLUME_FIXTURES)
+#include "include/wrapper/cef_stream_resource_handler.h"
+#endif
 #include "include/cef_request_context.h"
 #include "include/cef_ssl_status.h"
 
@@ -127,6 +130,9 @@ bool PageClient::Start(const std::string& url, CefRefPtr<CefRequestContext> cont
   window.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
 
   CefBrowserSettings settings;
+  if (!enable_scripts) {
+    settings.javascript = STATE_DISABLED;
+  }
   settings.windowless_frame_rate = 60;
   settings.background_color = 0xFFFFFFFF;
 
@@ -144,6 +150,11 @@ void PageClient::Close() {
     return;
   }
   closing_ = true;
+  CancelQuestions();
+  auto downloads = std::move(downloads_);
+  for (auto& [id, download] : downloads) {
+    if (download.control) download.control->Cancel();
+  }
   if (dialog_) {
     dialog_->Continue(false, CefString());
     dialog_ = nullptr;
@@ -176,7 +187,27 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     return;
   }
   CefRefPtr<CefBrowserHost> host = browser_->GetHost();
-  if (operation == message::kNavigate) {
+  if (operation == "answer") {
+    Answer(message);
+  } else if (operation == "destination" || operation == "cancelDownload") {
+    int64_t id = xpc_dictionary_get_int64(message, "id");
+    if (id < 1 || id > UINT32_MAX) return;
+    auto it = downloads_.find(static_cast<uint32_t>(id));
+    if (it == downloads_.end()) return;
+    auto& download = it->second;
+    auto path = ReadString(message, "path", 4096);
+    if (operation == "destination" && download.start && path && path->starts_with("/") &&
+        path->find("/../") == std::string::npos && !download.cancelled) {
+      download.path = *path;
+      auto start = std::move(download.start);
+      start->Continue(*path, false);
+    } else {
+      download.cancelled = true;
+      auto control = download.control;
+      download.start = nullptr;
+      if (control) control->Cancel();
+    }
+  } else if (operation == message::kNavigate) {
     Navigate(message);
   } else if (operation == message::kBack) {
     browser_->GoBack();
@@ -192,6 +223,7 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     visible_ = xpc_dictionary_get_bool(message, "value");
     host->WasHidden(!visible_);
     if (!visible_) {
+      CancelQuestions();
       host->SendCaptureLostEvent();
     }
   } else if (operation == message::kFocus) {
@@ -224,14 +256,29 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
       dialog_ = nullptr;
     }
   } else if (operation == message::kScripts) {
-    auto site = ReadString(message, "site", message::kMaxAddressBytes);
-    auto address = site ? Parse(*site) : std::nullopt;
-    if (address && address->scheme == "https") {
-      host->GetRequestContext()->SetContentSetting(
-          *site, CefString(), CEF_CONTENT_SETTING_TYPE_JAVASCRIPT,
-          xpc_dictionary_get_bool(message, "value") ? CEF_CONTENT_SETTING_VALUE_DEFAULT
-                                                     : CEF_CONTENT_SETTING_VALUE_BLOCK);
+    auto list = xpc_dictionary_get_array(message, "sites");
+    proxy_guard_->block_scripts = true;
+    if (!list || xpc_array_get_count(list) > 10000 || xpc_dictionary_get_bool(message, "overflow")) return;
+    std::set<std::string> sites;
+    for (size_t i = 0; i < xpc_array_get_count(list); ++i) {
+      const char* site = xpc_array_get_string(list, i);
+      if (!site || strnlen(site, 1025) > 1024) return;
+      auto address = Parse(site);
+      if (!address || address->scheme != "https") return;
+      sites.insert(address->origin);
     }
+    auto context = host->GetRequestContext();
+    auto& previous = proxy_guard_->script_blocks;
+    for (const auto& site : previous) {
+      if (!sites.contains(site)) context->SetContentSetting(site, {}, CEF_CONTENT_SETTING_TYPE_JAVASCRIPT,
+                                                           CEF_CONTENT_SETTING_VALUE_DEFAULT);
+    }
+    for (const auto& site : sites) {
+      if (!previous.contains(site)) context->SetContentSetting(site, {}, CEF_CONTENT_SETTING_TYPE_JAVASCRIPT,
+                                                             CEF_CONTENT_SETTING_VALUE_BLOCK);
+    }
+    previous = std::move(sites);
+    proxy_guard_->block_scripts = false;
   }
 }
 
@@ -583,6 +630,7 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 }
 
 void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  CancelQuestions();
   browser_ = nullptr;
   view_.Reset();
   popup_.Reset();
@@ -605,7 +653,12 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefRequest> request,
                                 bool user_gesture,
                                 bool is_redirect) {
+  if (frame->IsMain()) {
+    CancelQuestions();
+    download_url_.clear();
+  }
   const CefString url = request->GetURL();
+  if (url.ToString().size() > message::kMaxAddressBytes) return true;
   if (proxy_guard_ && ShouldCancelForProxy(url, *proxy_guard_)) {
     if (frame->IsMain()) {
       Blocked(Bounded(url, message::kMaxAddressBytes), "proxy");
@@ -618,14 +671,32 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     return true;
   }
   const std::string& scheme = address->scheme;
+  if (enable_scripts && scheme == "https") {
+    auto context = browser->GetHost()->GetRequestContext();
+    const auto type = CEF_CONTENT_SETTING_TYPE_JAVASCRIPT;
+    bool blocked = proxy_guard_->block_scripts || proxy_guard_->script_blocks.contains(address->origin);
+    if (!frame->IsMain()) {
+      auto top = Parse(browser->GetMainFrame()->GetURL());
+      if (blocked || !top || proxy_guard_->script_blocks.contains(top->origin)) return true;
+    }
+    // Reconcile settings retained on disk from a previous engine session.
+    if (blocked != (context->GetContentSetting(url, {}, type) == CEF_CONTENT_SETTING_VALUE_BLOCK)) {
+      context->SetContentSetting(url, {}, type, blocked ? CEF_CONTENT_SETTING_VALUE_BLOCK
+                                                       : CEF_CONTENT_SETTING_VALUE_DEFAULT);
+    }
+    if (blocked && context->GetContentSetting(url, {}, type) != CEF_CONTENT_SETTING_VALUE_BLOCK) return true;
+  }
+  if (frame->IsMain() && scheme != "https" && scheme != "http" && url != "about:blank") {
+    return true;
+  }
   if (scheme == "https" || scheme == "about" || scheme == "blob") {
     return false;
   }
   if (scheme == "http" && address->origin == http_origin_) {
     return false;
   }
-  if (!frame->IsMain() && (scheme == "data" || scheme == "http")) {
-    // Subframes follow the page; Chromium already blocks mixed content in secure pages.
+  if (!frame->IsMain() && scheme == "data") {
+    // The renderer enforces the parent document’s script policy.
     return false;
   }
   if (scheme == "chrome-extension") {
@@ -719,6 +790,25 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
   return true;
 }
 
+#if defined(PLUME_FIXTURES)
+// The UI runner cannot bind sockets. Serve only this reserved Debug loopback origin inside CEF.
+CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                                            CefRefPtr<CefRequest> request) {
+  auto url = request->GetURL().ToString();
+  if (!url.starts_with("http://127.0.0.1:18081/")) return nullptr;
+  static char form[] = R"HTML(<title>Tidal pools</title><script>document.title="Scripts ran"</script>
+    <style>body{display:grid;place-items:center;background:#f2f8fc;color:#123}input{width:50vw;height:25vh}</style>
+    <form action="/sent"><input name="q" aria-label="Search"></form>)HTML";
+  static char result[] = R"HTML(<title>Form received</title>
+    <style>body{margin:0;background:white;color:#143746}h1{border-left:32px solid #007060;padding:30px}</style>
+    <h1>Form received</h1>)HTML";
+  auto stream = url == "http://127.0.0.1:18081/sent?q=tide"
+      ? CefStreamReader::CreateForData(result, sizeof(result) - 1)
+      : CefStreamReader::CreateForData(form, sizeof(form) - 1);
+  return new CefStreamResourceHandler("text/html", stream);
+}
+#endif
+
 CefResourceRequestHandler::ReturnValue PageClient::OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
                                                                         CefRefPtr<CefFrame> frame,
                                                                         CefRefPtr<CefRequest> request,
@@ -739,14 +829,129 @@ CefResourceRequestHandler::ReturnValue PageClient::OnBeforeResourceLoad(CefRefPt
   if (frame && frame->IsMain() && request->GetResourceType() == RT_MAIN_FRAME) {
     last_proxy_auth_key_.clear();
   }
+  if (IsStarterTracker(request)) return RV_CANCEL;
   // Global Privacy Control, as Plume's WebKit pages send it.
   request->SetHeaderByName("Sec-GPC", "1", true);
   return RV_CONTINUE;
 }
 
 bool PageClient::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url, const CefString& method) {
-  Blocked(Bounded(url, message::kMaxAddressBytes), "download");
-  return false;
+  download_url_.clear();
+  auto address = Parse(url);
+  if (!visible_ || closing_ || !address || address->scheme != "https" || method != "GET" ||
+      !browser->GetFocusedFrame() || !browser->GetFocusedFrame()->IsMain() ||
+      url.ToString().size() > message::kMaxAddressBytes || ShouldCancelForProxy(url, *proxy_guard_)) return false;
+  download_url_ = url.ToString();
+  return true;
+}
+
+bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDownloadItem> item,
+                                  const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) {
+  auto approved = std::exchange(download_url_, {});
+  auto url = item->GetURL();
+  auto original = item->GetOriginalUrl();
+  if (approved.empty() || !visible_ || closing_ || downloads_.size() >= 16 ||
+      approved != url.ToString() || approved != original.ToString() ||
+      ShouldCancelForProxy(url, *proxy_guard_) || downloads_.contains(item->GetId())) return false;
+  downloads_[item->GetId()].start = callback;
+  auto event = Message("download");
+  xpc_dictionary_set_int64(event, "id", item->GetId());
+  xpc_dictionary_set_string(event, "url", approved.c_str());
+  xpc_dictionary_set_string(event, "name", Bounded(name, 512).c_str());
+  xpc_dictionary_set_string(event, "mime", Bounded(item->GetMimeType(), 256).c_str());
+  Engine::Shared().Send(event);
+  return true;
+}
+
+void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadItem> item,
+                                   CefRefPtr<CefDownloadItemCallback> callback) {
+  auto it = downloads_.find(item->GetId());
+  if (it == downloads_.end()) return;
+  auto& download = it->second;
+  if (item->IsInProgress() && (download.cancelled || ShouldCancelForProxy(item->GetURL(), *proxy_guard_))) {
+    callback->Cancel();
+    return;
+  }
+  auto event = Message("progress");
+  xpc_dictionary_set_int64(event, "id", item->GetId());
+  xpc_dictionary_set_int64(event, "percent", item->GetPercentComplete());
+  if (item->IsInProgress()) {
+    download.control = callback;
+  } else {
+    bool success = item->IsComplete() && !download.cancelled && !download.path.empty() &&
+                   item->GetFullPath().ToString() == download.path;
+    xpc_dictionary_set_bool(event, "complete", success);
+    downloads_.erase(it);
+  }
+  Engine::Shared().Send(event);
+}
+
+void PageClient::OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRect&, int, bool final) {
+  if (!final || closing_) return;
+  auto event = Message(message::kFindResult);
+  xpc_dictionary_set_bool(event, "found", count > 0);
+  Engine::Shared().Send(event);
+}
+
+void PageClient::CancelQuestions() {
+  ++question_;
+  auto picker = std::move(picker_);
+  auto media = std::move(media_);
+  if (picker) picker->Cancel();
+  if (media) media->Cancel();
+}
+
+bool PageClient::SingleMainFrame() const {
+  // CEF's picker API carries no frame identifier. Reject ambiguous requests.
+  return browser_ && visible_ && !closing_ && browser_->GetFrameCount() == 1 &&
+         browser_->GetFocusedFrame() && browser_->GetFocusedFrame()->IsMain();
+}
+
+bool PageClient::OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString&,
+                               const CefString&, const std::vector<CefString>&, const std::vector<CefString>&,
+                               const std::vector<CefString>&, CefRefPtr<CefFileDialogCallback> callback) {
+  auto url = browser->GetMainFrame()->GetURL();
+  if (picker_ || media_ || !SingleMainFrame() || !url.ToString().starts_with("https://") ||
+      (mode != FILE_DIALOG_OPEN && mode != FILE_DIALOG_OPEN_MULTIPLE)) {
+    callback->Cancel();
+    return true;
+  }
+  picker_ = callback;
+  multiple_ = mode == FILE_DIALOG_OPEN_MULTIPLE;
+  auto event = Message("upload");
+  xpc_dictionary_set_int64(event, "id", ++question_);
+  xpc_dictionary_set_string(event, "url", Bounded(url, message::kMaxAddressBytes).c_str());
+  xpc_dictionary_set_bool(event, "multiple", multiple_);
+  Engine::Shared().Send(event);
+  return true;
+}
+
+void PageClient::Answer(xpc_object_t reply) {
+  if (xpc_dictionary_get_int64(reply, "id") != question_) return;
+  if (!visible_ || !xpc_dictionary_get_bool(reply, "accept")) return CancelQuestions();
+  if (media_) {
+    auto media = std::move(media_);
+    media->Continue(requested_);
+  } else if (picker_) {
+    auto list = xpc_dictionary_get_array(reply, "paths");
+    if (!SingleMainFrame() || !list || !xpc_array_get_count(list) ||
+        xpc_array_get_count(list) > (multiple_ ? 64 : 1)) return CancelQuestions();
+    std::vector<CefString> paths;
+    for (size_t i = 0; i < xpc_array_get_count(list); ++i) {
+      const char* path = xpc_array_get_string(list, i);
+      if (!path || path[0] != '/' || strnlen(path, 4097) > 4096) return CancelQuestions();
+      paths.emplace_back(path);
+    }
+    auto picker = std::move(picker_);
+    picker->Continue(paths);
+  }
+}
+
+void PageClient::OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) {
+  auto event = Message("capture");
+  xpc_dictionary_set_bool(event, "video", video);
+  xpc_dictionary_set_bool(event, "audio", audio);
+  Engine::Shared().Send(event);
 }
 
 bool PageClient::OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
@@ -754,7 +959,22 @@ bool PageClient::OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
                                                 const CefString& origin,
                                                 uint32_t requested,
                                                 CefRefPtr<CefMediaAccessCallback> callback) {
-  callback->Cancel();  // Camera, microphone and screen stay with WebKit pages for now.
+  constexpr uint32_t devices = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+  auto source = Parse(origin);
+  auto top = Parse(browser->GetMainFrame()->GetURL());
+  if (!visible_ || closing_ || picker_ || media_ || !frame || !frame->IsMain() ||
+      !source || !top || source->scheme != "https" || source->origin != top->origin ||
+      !requested || (requested & ~devices)) {
+    callback->Cancel();
+    return true;
+  }
+  media_ = callback;
+  requested_ = requested;
+  auto event = Message("media");
+  xpc_dictionary_set_int64(event, "id", ++question_);
+  xpc_dictionary_set_int64(event, "devices", requested);
+  xpc_dictionary_set_string(event, "url", Bounded(origin, message::kMaxAddressBytes).c_str());
+  Engine::Shared().Send(event);
   return true;
 }
 

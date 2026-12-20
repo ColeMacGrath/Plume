@@ -71,3 +71,7 @@ Part of every change, never optional. <doc:Documenting> has the rules from Apple
 
 None by default. Apple's frameworks come first. A package needs the owner's yes, after hearing what it does, who maintains it, its license and
 what it could access. Never paste code from elsewhere without its license allowing it and the source named.
+
+### Chromium dependency
+
+The separate engine uses the BSD-licensed CEF wrapper. Review changes against the pinned archive using `python3 -I PlumeEngine/runtime.py audit`. Keep C++ and Objective-C++ outside the Swift browser. The runtime installer uses the Python standard library and system tools.

@@ -8,7 +8,20 @@ import XPC
 /// The engine draws each page into a ring of shared GPU surfaces. This view only swaps which surface
 /// its layer shows, so a frame costs one layer update and no copy in Plume. Keyboard text goes
 /// through AppKit's input system first, so dead keys, input methods and the emoji picker work.
-final class ChromiumView: NSView, NSTextInputClient {
+final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
+    weak var gestureOwner: PageNavigation?
+    // SwiftUI already sizes the CEF surface to the unobscured area.
+    var leadingInset: CGFloat = 0
+    var shielded = false {
+        didSet {
+            guard shielded != oldValue else { return }
+            setAccessibilityElement(!shielded)
+            if shielded, let window = host, window.firstResponder === self {
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
     /// Sends one input or state message for this page.
     var send: (String, (inout XPCDictionary) -> Void) -> Void = { _, _ in }
     /// Runs when the first frame of a page is on screen.
@@ -42,6 +55,8 @@ final class ChromiumView: NSView, NSTextInputClient {
             item.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
         }
         popup.isHidden = true
+        setAccessibilityElement(true)
+        setAccessibilityIdentifier("chromiumDocument")
         setAccessibilityRole(.group)
         setAccessibilityLabel(String(localized: "Web page"))
     }
@@ -56,7 +71,15 @@ final class ChromiumView: NSView, NSTextInputClient {
     var host: NSWindow? { unsafe window }
 
     override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
+    override var acceptsFirstResponder: Bool { !shielded }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard BrowserKeys.reserved(event.charactersIgnoringModifiers, event.modifierFlags) else {
+            return super.performKeyEquivalent(with: event)
+        }
+        _ = NSApplication.shared.mainMenu?.performKeyEquivalent(with: event)
+        return true
+    }
     override var wantsUpdateLayer: Bool { true }
 
     override func makeBackingLayer() -> CALayer {
@@ -386,6 +409,7 @@ final class ChromiumView: NSView, NSTextInputClient {
     // MARK: Keyboard
 
     override func keyDown(with event: NSEvent) {
+        guard !shielded else { return }
         let wasComposing = !marked.isEmpty
         handlingKey = true
         inserted = nil

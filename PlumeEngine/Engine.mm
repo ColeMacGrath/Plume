@@ -67,6 +67,7 @@ class ContextResourceHandler : public CefResourceRequestHandler {
                                    CefRefPtr<CefFrame> frame,
                                    CefRefPtr<CefRequest> request,
                                    CefRefPtr<CefCallback> callback) override {
+    if (IsStarterTracker(request)) return RV_CANCEL;
     if (guard_ && ShouldCancelForProxy(request->GetURL(), *guard_)) {
       return RV_CANCEL;
     }
@@ -131,6 +132,20 @@ std::optional<std::string> ReadString(xpc_object_t message, const char* key, siz
     return std::nullopt;
   }
   return std::string(xpc_string_get_string_ptr(object), length);
+}
+
+bool IsStarterTracker(CefRefPtr<CefRequest> request) {
+  if (request->GetResourceType() == RT_MAIN_FRAME) return false;
+  CefURLParts parts;
+  if (!CefParseURL(request->GetURL(), parts)) return true;
+  auto host = LowerASCII(CefString(&parts.host).ToString());
+  if (host.ends_with(".")) host.pop_back();
+  for (const std::string_view domain : {"doubleclick.net", "google-analytics.com", "googlesyndication.com",
+                                        "connect.facebook.net"}) {
+    if (host == domain || (host.size() > domain.size() && host.ends_with(domain) &&
+                          host[host.size() - domain.size() - 1] == '.')) return true;
+  }
+  return false;
 }
 
 bool ShouldCancelForProxy(const CefString& url, const ProxyGuard& guard) {
@@ -292,6 +307,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   ContextEntry& entry = Context(*space, is_private);
   CefRefPtr<PageClient> client(new PageClient(page, static_cast<int>(width), static_cast<int>(height), scale,
                                               xpc_dictionary_get_bool(message, "visible"), entry.guard));
+  client->enable_scripts = xpc_dictionary_get_bool(message, "scriptsEnabled");
   pages_[page] = client;
   if (!entry.initialized) {
     // Wait until OnRequestContextInitialized has applied proxy preferences before creating the browser.

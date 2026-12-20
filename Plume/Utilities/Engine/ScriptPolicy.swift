@@ -3,6 +3,16 @@ import Observation
 
 /// Site rules shared by an ordinary space or one private window.
 @Observable final class ScriptPolicy {
+    /// All restrictions, including blocks that could not yet be saved.
+    var restricted: Set<String> { blocked.union(unsavedBlocks) }
+    /// Live pages sharing the policy, without retaining a tab or its storage.
+    @ObservationIgnored let chromiumPages = NSHashTable<ChromiumPage>.weakObjects()
+
+    private func updateChromium() {
+        // One message per shared profile suffices.
+        chromiumPages.allObjects.first?.updateScripts()
+    }
+
     private var blocked = Set<String>()
     private var changed = Set<String>()
     /// A new identity after each tighter rule, including a block that failed to save.
@@ -151,12 +161,14 @@ import Observation
             let address = WebAddress(url), DeviceRequest.authority(address) == site
         else { return }
         if allow, unsavedBlocks.remove(site) != nil {
+            updateChromium()
             if failedSite == site { failedSite = nil }
             changed.insert(site)
             return
         }
         pendingSave = Task {
             defer { pendingSave = nil }
+            defer { updateChromium() }
             var proposed = blocked
             if allow { proposed.remove(site) } else { proposed.insert(site) }
             // Give the requested change priority. Other temporary blocks stay in force.

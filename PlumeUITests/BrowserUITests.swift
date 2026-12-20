@@ -4,6 +4,45 @@ import XCUIAutomation
 
 /// Verifies that a local document reaches the window and closes from the keyboard.
 @MainActor struct BrowserUITests {
+    /// Submits an offline form using real Chromium in each appearance.
+    @Test(arguments: Appearance.allCases)
+    func chromiumFixture(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "http://127.0.0.1:18081/fixture"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        for _ in 0..<100 where page.value as? String != "Tidal pools" {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try #require(page.value as? String == "Tidal pools")
+        page.click()
+        app.typeText("tide\n")
+        for _ in 0..<100 where page.value as? String != "Form received" {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try #require(page.value as? String == "Form received")
+        let window = app.windows.firstMatch
+        let inset = page.frame.minX - window.frame.minX
+        #expect(inset > 150)
+        var rendered = false
+        for _ in 0..<12 {
+            let shot = page.screenshot()
+            if let pixels = NSBitmapImageRep(data: shot.pngRepresentation),
+                let color = pixels.colorAt(x: 12, y: 50)?.usingColorSpace(.sRGB),
+                color.greenComponent > color.redComponent + 0.2
+            {
+                rendered = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(rendered)
+        Attachment.record(window.screenshot().image, named: "Chromium \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Clicks preserve a pending split and a sidebar drop pairs a pin`(
         appearance: Appearance

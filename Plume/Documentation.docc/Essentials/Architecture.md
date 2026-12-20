@@ -213,3 +213,7 @@ The ordinary window keeps its original document and uses a temporary floating le
 ### Optional iCloud sync
 
 The app assembles <doc:SyncFlow> from ordinary registries. The storage actor reads only bookmark blocks and profile metadata. CloudKit access starts only after consent for the signed database. Each database has its own success date and encrypted checkpoint. Device identity and key distribution remain Apple services.
+
+### Two page engines
+
+The space’s ``EngineChoice`` selects an engine for each new web page. ``ChromiumEngine`` connects to one embedded XPC service on demand. The service starts a separate signed application hosting CEF. ``ChromiumView`` displays shared IOSurfaces and forwards native input. Each space gets a separate request context. Hiding a page stops presentation. Closing the last Chromium page starts a cancellable 30-second idle period before shutdown. Reopening during the grace period reuses the connection.

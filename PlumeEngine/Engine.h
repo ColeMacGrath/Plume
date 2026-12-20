@@ -14,6 +14,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,9 @@ class PageClient;
 
 /// IO-thread-safe proxy kill-switch state shared between a request context and its pages.
 struct ProxyGuard {
+  // Shared by pages of this context. Only accessed on CEF's UI thread.
+  std::set<std::string> script_blocks;
+  bool block_scripts = true;
   enum BlockMode : int {
     kNormal = 0,
     kBlockNonLoopback = 1,
@@ -44,6 +48,9 @@ struct ProxyGuard {
   /// Lowercase "host:port" -> (username, password). Kept strictly in RAM and wiped on update or quit.
   std::map<std::string, std::pair<std::string, std::string>> credentials;
 };
+
+/// Applies the small built-in tracker list even when an extension cannot run in memory-only browsing.
+bool IsStarterTracker(CefRefPtr<CefRequest> request);
 
 /// Returns true when the IO thread must immediately cancel a request to enforce the proxy kill switch.
 bool ShouldCancelForProxy(const CefString& url, const ProxyGuard& guard);

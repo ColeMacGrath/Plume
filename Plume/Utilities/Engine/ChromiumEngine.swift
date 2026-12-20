@@ -34,6 +34,7 @@ final class ChromiumEngine {
     /// The engine's version once it has answered, for Settings and diagnostics.
     private(set) var version: String?
 
+    private var generation = UUID()
     private var session: XPCSession?
     private var receivers: [String: Weak] = [:]
     private var idle: Task<Void, Never>?
@@ -144,6 +145,8 @@ final class ChromiumEngine {
         if session != nil { return true }
         guard let service, let peer else { return false }
         do {
+            let attempt = UUID()
+            generation = attempt
             let connection = try XPCSession(
                 xpcService: service, targetQueue: .main, options: .inactive,
                 requirement: .isFromSameTeam(andMatchesSigningIdentifier: peer),
@@ -154,7 +157,9 @@ final class ChromiumEngine {
                     return nil
                 },
                 cancellationHandler: { _ in
-                    DispatchQueue.main.async { ChromiumEngine.shared.end() }
+                    Task { @MainActor in
+                        if ChromiumEngine.shared.generation == attempt { ChromiumEngine.shared.end() }
+                    }
                 })
             try connection.activate()
             session = connection
