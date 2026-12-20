@@ -108,7 +108,8 @@ final class PagePinchSession: NSObject {
                         self.cancel()
                         return event
                     }
-                    view.magnify(with: event)
+                    // All Tabs now covers the page. Finish this gesture without sending input to the covered view.
+                    _ = self.update(event.magnification, phase: event.phase, in: view, scale: scale)
                     return nil
                 }
             }

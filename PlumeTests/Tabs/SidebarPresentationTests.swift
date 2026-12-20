@@ -4,6 +4,42 @@ import Testing
 
 /// Verifies that the overlay cannot appear after cancellation or replace verified site information.
 @MainActor struct SidebarPresentationTests {
+    /// Once the grid covers a document, movement and release still belong to its original pinch.
+    @Test(arguments: ["release", "cancel", "resign"])
+    func pinchThroughCover(ending: String) throws {
+        let host = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        let view = ChromiumView()
+        let page = PageNavigation()
+        let overview = TabOverview()
+        let pinch = PagePinchSession()
+        host.contentView?.addSubview(view)
+        defer {
+            pinch.cancel()
+            view.removeFromSuperview()
+        }
+        view.gestureOwner = page
+        page.onOverview = { value, ended in overview.pinch(value, ended: ended) }
+        #expect(pinch.update(-0.04, phase: .began, in: view, scale: 1) == nil)
+        try #require(overview.isTracking)
+        view.shielded = true
+        #expect(pinch.update(-0.25, phase: .changed, in: view, scale: 1) == nil)
+        #expect((overview.tracking ?? 0) > 0.5)
+        if ending == "resign" {
+            NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: host)
+        } else {
+            let phase: NSEvent.Phase = ending == "release" ? .ended : .cancelled
+            #expect(pinch.update(0, phase: phase, in: view, scale: 1) == nil)
+        }
+        #expect(!overview.isTracking)
+        #expect(overview.expanding == (ending == "release"))
+        overview.reset()
+        #expect(pinch.update(-0.4, phase: .changed, in: view, scale: 1) == nil)
+        #expect(pinch.update(-0.4, phase: .began, in: view, scale: 1) == nil)
+        #expect(overview.token == nil)
+    }
+
     @Test func `A pinch starting zoomed in cannot switch routes at one times`() {
         var route = PagePinch()
         #expect(route.change(-0.4, phase: .began, scale: 1.3, allowed: true) == .zoom(1))

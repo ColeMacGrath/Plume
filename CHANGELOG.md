@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Pinching inward at normal zoom opens All Tabs again in WebKit and Chromium.
 - If you change a space’s browser engine while the current page is loading, Reload can now open that tab in the new engine once loading finishes.
 
 - Pinch to zoom around the pointer in WebKit and Chromium. Command-plus also works with a focused Chromium page.
