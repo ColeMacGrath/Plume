@@ -4,6 +4,27 @@ import XCUIAutomation
 
 /// Verifies the current space’s download summary without contacting a server.
 @MainActor struct DownloadsUITests {
+    /// A focused Chromium document must not consume Escape intended for Downloads.
+    @Test func chromiumDismissal() async throws {
+        let app = XCUIApplication.freshPlume(in: .light)
+        app.launchArguments += ["-uitest-chromium", "http://127.0.0.1:18081/fixture", "-uitest-transfers", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        for _ in 0..<100 where page.value as? String != "Tidal pools" {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        try #require(page.value as? String == "Tidal pools")
+        page.click()
+        app.buttons["Downloads"].firstMatch.click()
+        let summary = app.buttons["Show all downloads"].firstMatch
+        try #require(summary.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(summary.waitForNonExistence(timeout: 4))
+        #expect(page.value as? String == "Tidal pools")
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Pause and resume a transfer and refuse an absent saved file`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

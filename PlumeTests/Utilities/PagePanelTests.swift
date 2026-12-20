@@ -4,6 +4,31 @@ import Testing
 
 /// Checks native decisions without contacting a website.
 @MainActor struct PagePanelTests {
+    @Test(arguments: ["accept", "deny", "cancel", "replace"])
+    func generatedDownloadDecision(action: String) async throws {
+        let page = FakePage.website().navigation
+        let downloads = DownloadsModel()
+        let other = DownloadsModel()
+        page.downloads = downloads
+        page.canAnswer = { true }
+        let pending = Task { await page.confirmGeneratedDownload() }
+        defer { pending.cancel() }
+        let limit = ContinuousClock.now + .seconds(2)
+        while page.panels.question == nil && .now < limit { await Task.yield() }
+        let item = try #require(page.panels.question)
+        #expect(item.kind == .generatedDownload)
+        #expect(await !page.confirmGeneratedDownload())
+        if action == "replace" { page.downloads = other }
+        if action == "cancel" {
+            pending.cancel()
+        } else {
+            page.panels.finish(item, value: action == "deny" ? nil : "")
+        }
+        let approved = await pending.value
+        #expect(approved == (action == "accept"))
+        #expect(page.panels.question == nil)
+    }
+
     @Test func `A site permission alone never opens a tab and a click is single use`() throws {
         let page = FakePage.website().navigation
         let site = try #require(page.secureSite)

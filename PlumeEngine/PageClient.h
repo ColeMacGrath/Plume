@@ -7,6 +7,7 @@
 
 #include <xpc/xpc.h>
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "FrameRing.h"
+#include "PreviewProof.h"
 #include "include/cef_client.h"
 
 namespace plume {
@@ -45,6 +47,8 @@ class PageClient : public CefClient,
 
   /// Missing policy and one-use HTTP documents disable scripts for the entire browser.
   bool enable_scripts = false;
+  /// Only an ordinary persistent page may return a temporary picture.
+  bool allow_previews = false;
 
   /// Starts Chromium for this page. Returns false if CEF refuses.
   bool Start(const std::string& url, CefRefPtr<CefRequestContext> context);
@@ -245,6 +249,14 @@ class PageClient : public CefClient,
  private:
   xpc_object_t Message(const char* operation) const;
   void SendSecurity();
+  std::optional<std::string> PreviewAddress() const;
+  void RequestPreview(xpc_object_t message);
+  void ReplyPreview(int64_t id, int64_t revision, const PreviewProof::Picture& picture);
+  void InvalidatePreview();
+  int64_t preview_revision_ = 1;
+  bool preview_committed_ = false;
+  bool preview_capture_active_ = false;
+  CefRefPtr<PreviewProof> preview_;
   void Navigate(xpc_object_t message);
   void Mouse(xpc_object_t message);
   void Key(xpc_object_t message);
@@ -262,7 +274,20 @@ class PageClient : public CefClient,
   bool media_granted_ = false;
   CefRefPtr<CefFileDialogCallback> picker_;
   CefRefPtr<CefMediaAccessCallback> media_;
-  std::string download_url_;
+  // A single native gesture leading from the current document to a download.
+  struct DownloadIntent {
+    std::string original;
+    std::string target;
+    std::string document;
+    bool generated = false;
+    std::chrono::steady_clock::time_point expires = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+    bool Current() const { return std::chrono::steady_clock::now() <= expires; }
+  };
+  std::optional<DownloadIntent> download_navigation_;
+  std::optional<DownloadIntent> download_approval_;
+  void CancelDownloadHandoffs();
+  void FlushDownloadHandoffs();
+  bool load_in_progress_ = false;
   void DownloadRequest(const std::string& operation, xpc_object_t message);
   void RejectRetry(uint32_t id);
   bool GrantRetry(uint32_t id, std::string source);
@@ -271,6 +296,11 @@ class PageClient : public CefClient,
     CefRefPtr<CefDownloadItemCallback> control;
     std::string path;
     std::string source;
+    std::string document;
+    std::string target;
+    xpc_object_t handoff = nullptr;
+    bool retryable = false;
+    bool generated = false;
     bool cancelled = false;
     bool stopped_by_user = false;
   };

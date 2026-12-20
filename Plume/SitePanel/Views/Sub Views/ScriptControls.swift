@@ -150,11 +150,13 @@ struct ScriptControls: View {
         .frame(width: Theme.message + Theme.header)
         .frame(maxHeight: Theme.minimum.height + Theme.header)
         .fixedSize(horizontal: false, vertical: true)
-        // Keep the entire permission sheet readable while exposing the native glass rim and arrow.
+        // Light glass can sit over a dark page. Tint the whole pane so the origin stays legible.
         .background {
-            RoundedRectangle(cornerRadius: Theme.group)
-                .fill(theme.surface)
-                .padding(opaque || theme.increased ? 0 : Theme.gap)
+            if opaque || theme.increased {
+                theme.surface
+            } else if !theme.dark {
+                theme.surface.opacity(0.36)
+            }
         }
         .background(PresentationLabel(name: String(localized: "Site information")))
         .accessibilityElement(children: .contain)

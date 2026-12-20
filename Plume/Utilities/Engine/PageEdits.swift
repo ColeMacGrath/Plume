@@ -214,19 +214,20 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
         let check = """
             (() => {
                 const sidebar = \(sidebar);
-                const sensitive = 'object,embed,' +
+                const sensitive = 'input[type=password i],input[type=email i],:autofill,' +
                     '[autocomplete*="cc-" i],[autocomplete~="one-time-code" i],' +
                     '[autocomplete*="password" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
                 const input = 'textarea,input:not([type=hidden]):not([type=search])';
                 const editor = sidebar ? '[contenteditable]:not([contenteditable=false i]),[role=textbox i]' :
                     'select,[contenteditable]';
                 const controls = ['button', 'submit', 'reset', 'checkbox', 'radio', 'range'];
-                function searchControl(node) {
+                function untouchedControl(node) {
                     if (!sidebar || !node.matches('input:not([type]),input[type=text i],input[type=search i],textarea'))
                         return false;
                     if (!node.matches(':not([autocomplete]),[autocomplete=""],[autocomplete=off i],[autocomplete=on i]'))
                         return false;
                     return node.matches('[role=searchbox i],[name=search i],[name=search_query i],[name=q i]') ||
+                        node.matches(':placeholder-shown') || node.getClientRects().length === 0 ||
                         node.closest('search,form[role=search i]') !== null;
                 }
                 let remaining = 12000;
@@ -237,17 +238,22 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                     const nodes = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
                     for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
                         if (--remaining < 0 || node.matches(sensitive)) return false;
-                        if (node.matches(editor) && !(sidebar &&
-                            node.matches('div[contenteditable=true i]:empty,div[contenteditable=""]:empty'))) return false;
+                        if (node.matches('object,embed') && (!sidebar || node.getClientRects().length)) return false;
+                        if (node.matches(editor) && !(sidebar && (
+                            node.matches('div[contenteditable=true i]:empty,div[contenteditable=""]:empty') ||
+                            (node.isContentEditable && node.childNodes.length === 1 && node.firstChild.nodeName === 'BR') ||
+                            (!node.hasAttribute('contenteditable') && untouchedControl(node))))) return false;
+                        if (sidebar && node.matches('input[type=file i]') && !node.getClientRects().length) continue;
                         if (node.matches(input) && !(sidebar && controls.includes(node.type)) &&
-                            !searchControl(node)) return false;
+                            !untouchedControl(node)) return false;
                         // WebKit implements native text controls with its own editable shadow tree.
                         // These elements cannot host an author shadow tree. Check their host above.
-                        if (sidebar && node.matches('input,textarea')) continue;
+                        if (sidebar && node.matches('input,textarea,select,button,video,audio')) continue;
                         const shadow = node.shadowRoot;
                         if (shadow && (!sidebar || !safe(shadow, depth + 1))) return false;
                         if (node.matches('iframe,frame')) {
                             // A hidden attribute can be overridden. Check both layout and rendered size.
+                            if (sidebar && getComputedStyle(node).visibility === 'hidden') continue;
                             if (sidebar && node.offsetWidth === 0 && node.offsetHeight === 0) {
                                 const box = node.getBoundingClientRect();
                                 if (box.width === 0 && box.height === 0) continue;

@@ -12,6 +12,7 @@ nonisolated enum ChromiumMessage {
     static let page = "page"
 
     // Plume → engine.
+    static let preview = "preview"
     static let hello = "hello"
     static let create = "create"
     static let close = "close"
@@ -75,6 +76,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
         case number(Double)
         case flag(Bool)
         case surface(mach_port_t)
+        case picture(Data)
     }
 
     /// The message's values by key, dropping unsupported types.
@@ -87,7 +89,12 @@ nonisolated struct ChromiumSnapshot: Sendable {
         var values: [String: Value] = [:]
         message.forEach { (key: String, object: xpc_object_t) in
             guard values.count < 32, key.utf8.count <= 32 else { return }
-            if key == "surface" {
+            if key == "png" {
+                guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
+                let count = xpc_data_get_length(object)
+                guard (1...524_288).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
+                values[key] = unsafe .picture(Data(bytes: bytes, count: count))
+            } else if key == "surface" {
                 if let surface = IOSurfaceLookupFromXPCObject(object) {
                     values[key] = .surface(IOSurfaceCreateMachPort(surface))
                 }
@@ -127,6 +134,12 @@ struct ChromiumEvent {
         }
         values = snapshot.values
         self.surface = surface
+    }
+
+    /// A bounded image reply, still untrusted until the requested document and PNG are checked.
+    var preview: Data? {
+        guard case .picture(let data) = values["png"] else { return nil }
+        return data
     }
 
     /// Reads a bounded string.

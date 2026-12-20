@@ -16,6 +16,9 @@ struct WebsiteQuestion: View {
                 if item.kind == .leave {
                     QuestionHeading(
                         title: "Leave this page?", symbol: "square.and.pencil", site: item.site, compact: true)
+                } else if item.kind == .generatedDownload {
+                    QuestionHeading(
+                        title: "Download this file?", symbol: "arrow.down.to.line", site: item.site, compact: true)
                 } else if item.kind == .externalApp {
                     QuestionHeading(
                         title: "Return to app?", symbol: "app.badge.checkmark", site: item.site, compact: true)
@@ -25,6 +28,8 @@ struct WebsiteQuestion: View {
                 }
                 if item.kind == .leave {
                     Text("Leaving may discard changes you haven’t sent.")
+                } else if item.kind == .generatedDownload {
+                    Text("Only save this file if you requested it. It won’t open automatically.")
                 } else {
                     if item.kind == .externalApp {
                         Text("Continue only if you started signing in to this app.")
@@ -58,11 +63,15 @@ struct WebsiteQuestion: View {
                             .focused($refusing)
                         Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
                             .keyboardShortcut("l", modifiers: [.command, .shift])
-                    } else if item.kind == .externalApp {
+                    } else if item.kind == .externalApp || item.kind == .generatedDownload {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
                             .focused($refusing)
-                        Button("Open app") { panels.finish(item, value: "") }
+                        if item.kind == .generatedDownload {
+                            Button("Save") { panels.finish(item, value: "") }
+                        } else {
+                            Button("Open app") { panels.finish(item, value: "") }
+                        }
                     } else {
                         if item.kind != .alert {
                             Button("Cancel") { panels.finish(item, value: nil) }

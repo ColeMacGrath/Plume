@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 #include "Engine.h"
 #include "Messages.h"
@@ -68,6 +69,22 @@ std::optional<Address> Parse(const CefString& url) {
   return address;
 }
 
+// A blob is valid only for the originating document's HTTPS authority. Never
+// carry its transient identifier into the native download list.
+bool DownloadAddress(const CefString& url, const std::string& document) {
+  const auto text = url.ToString();
+  if (text.size() > message::kMaxAddressBytes) return false;
+  const bool blob = text.starts_with("blob:");
+  CefURLParts parts;
+  if (!CefParseURL(blob ? CefString(text.substr(5)) : url, parts) ||
+      CefString(&parts.scheme) != "https" || !CefString(&parts.username).empty() ||
+      !CefString(&parts.password).empty()) return false;
+  if (!blob) return true;
+  const auto source = Parse(document);
+  const auto target = Parse(text.substr(5));
+  return source && target && source->origin == target->origin;
+}
+
 bool ReadInt(xpc_object_t message, const char* key, int low, int high, int& value) {
   xpc_object_t object = xpc_dictionary_get_value(message, key);
   if (!object || xpc_get_type(object) != XPC_TYPE_INT64) {
@@ -120,6 +137,229 @@ const char* DialogKind(CefJSDialogHandler::JSDialogType type) {
 
 }  // namespace
 
+// This extension is bundled and verified by Plume before the engine starts.
+constexpr char kPreviewOrigin[] = "chrome-extension://lnkbokgeablfagfjmabdooaplcglffkf";
+constexpr size_t kPreviewBytes = 512 * 1024;
+constexpr size_t kPreviewJson = ((kPreviewBytes + 2) / 3) * 4 + 512;
+
+CefRefPtr<CefDictionaryValue> PreviewDictionary(const void* data, size_t size, size_t limit) {
+  if (!data || size == 0 || size > limit) return nullptr;
+  auto value = CefParseJSON(data, size, JSON_PARSER_RFC);
+  return value && value->GetType() == VTYPE_DICTIONARY ? value->GetDictionary() : nullptr;
+}
+
+double PreviewNumber(CefRefPtr<CefDictionaryValue> object, const char* key) {
+  if (!object) return NAN;
+  if (object->GetType(key) == VTYPE_DOUBLE) return object->GetDouble(key);
+  if (object->GetType(key) == VTYPE_INT) return object->GetInt(key);
+  return NAN;
+}
+
+PreviewProof::Picture PreviewPNG(CefRefPtr<CefDictionaryValue> result) {
+  if (!result || result->GetType("data") != VTYPE_STRING) return {};
+  auto data = result->GetString("data");
+  if (data.length() > kPreviewJson) return {};
+  auto binary = CefBase64Decode(data);
+  if (!binary || binary->GetSize() < 24 || binary->GetSize() > kPreviewBytes) return {};
+  PreviewProof::Picture picture(binary->GetSize());
+  if (binary->GetData(picture.data(), picture.size(), 0) != picture.size()) return {};
+  constexpr uint8_t signature[] = {137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+  if (!std::equal(std::begin(signature), std::end(signature), picture.begin())) return {};
+  auto dimension = [&picture](size_t offset) {
+    uint32_t value = 0;
+    for (size_t i = offset; i < offset + 4; ++i) value = (value << 8) | picture[i];
+    return value;
+  };
+  const uint32_t width = dimension(16);
+  const uint32_t height = dimension(20);
+  if (!width || !height || width > 360 || height > 360) return {};
+  return picture;
+}
+
+PreviewProof::PreviewProof(CefRefPtr<CefBrowser> browser, double scale, Completion complete)
+    : browser_(std::move(browser)), complete_(std::move(complete)), scale_(scale) {}
+
+void PreviewProof::Start() {
+  if (!browser_ || !browser_->IsValid()) {
+    Finish();
+    return;
+  }
+  registration_ = browser_->GetHost()->AddDevToolsMessageObserver(this);
+  if (!registration_) {
+    Finish();
+    return;
+  }
+  CefRefPtr<PreviewProof> self(this);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    self->Cancel();
+  });
+  Send(Step::kRuntime, "Runtime.enable");
+}
+
+void PreviewProof::Cancel() {
+  Finish();
+}
+
+void PreviewProof::Send(Step step, const char* method, CefRefPtr<CefDictionaryValue> params) {
+  if (!complete_) return;
+  step_ = step;
+  message_id_ = browser_->GetHost()->ExecuteDevToolsMethod(0, method, params);
+  if (!message_id_) Finish();
+}
+
+void PreviewProof::Evaluate(Step step) {
+  auto params = CefDictionaryValue::Create();
+  params->SetString("uniqueContextId", selected_);
+  // The only expression accepted by the bridge is a constant in the verified extension's world.
+  params->SetString("expression", "globalThis[Symbol.for('Plume.canPreview')]?.() === true");
+  params->SetBool("returnByValue", true);
+  params->SetBool("silent", true);
+  params->SetDouble("timeout", 1000);
+  Send(step, "Runtime.evaluate", params);
+}
+
+void PreviewProof::Finish(Picture picture) {
+  if (!complete_) return;
+  CefRefPtr<PreviewProof> self(this);
+  auto completion = std::move(complete_);
+  picture_.clear();
+  contexts_.clear();
+  selected_.clear();
+  if (registration_ && browser_ && browser_->IsValid()) {
+    (void)browser_->GetHost()->ExecuteDevToolsMethod(0, "Runtime.disable", nullptr);
+  }
+  registration_ = nullptr;
+  browser_ = nullptr;
+  completion(std::move(picture));
+}
+
+void PreviewProof::OnDevToolsAgentDetached(CefRefPtr<CefBrowser> browser) {
+  if (browser_ && browser_->IsSame(browser)) {
+    registration_ = nullptr;
+    Finish();
+  }
+}
+
+void PreviewProof::OnDevToolsEvent(CefRefPtr<CefBrowser> browser, const CefString& method,
+                                  const void* params, size_t size) {
+  if (!complete_ || !browser_ || !browser_->IsSame(browser)) return;
+  if (method == "Runtime.executionContextsCleared" || method == "Runtime.executionContextDestroyed") {
+    Finish();
+    return;
+  }
+  if (method != "Runtime.executionContextCreated") return;
+  auto value = PreviewDictionary(params, size, 16384);
+  auto context = value ? value->GetDictionary("context") : nullptr;
+  if (!context) {
+    Finish();
+    return;
+  }
+  std::string origin = context->GetString("origin").ToString();
+  if (origin != kPreviewOrigin && origin != std::string(kPreviewOrigin) + "/") return;
+  auto auxiliary = context->GetDictionary("auxData");
+  if (!auxiliary || auxiliary->GetType("isDefault") != VTYPE_BOOL || auxiliary->GetBool("isDefault") ||
+      auxiliary->GetString("type") != "isolated") {
+    Finish();
+    return;
+  }
+  std::string frame = auxiliary->GetString("frameId").ToString();
+  std::string unique = context->GetString("uniqueId").ToString();
+  if (frame.empty() || frame.size() > 128 || unique.empty() || unique.size() > 128 ||
+      contexts_.size() >= 64 || !selected_.empty()) {
+    Finish();
+    return;
+  }
+  contexts_.push_back({std::move(frame), std::move(unique)});
+}
+
+void PreviewProof::OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int id, bool success,
+                                         const void* result, size_t size) {
+  if (!complete_ || !browser_ || !browser_->IsSame(browser) || id != message_id_) return;
+  if (!success) {
+    Finish();
+    return;
+  }
+  switch (step_) {
+    case Step::kRuntime:
+      Send(Step::kFrame, "Page.getFrameTree");
+      return;
+    case Step::kFrame: {
+      auto value = PreviewDictionary(result, size, 65536);
+      auto tree = value ? value->GetDictionary("frameTree") : nullptr;
+      auto frame = tree ? tree->GetDictionary("frame") : nullptr;
+      const std::string root = frame ? frame->GetString("id").ToString() : std::string();
+      if (!root.empty()) {
+        for (const auto& context : contexts_) {
+          if (context.frame != root) continue;
+          if (!selected_.empty()) {
+            Finish();
+            return;
+          }
+          selected_ = context.unique;
+        }
+      }
+      if (selected_.empty()) {
+        Finish();
+        return;
+      }
+      Evaluate(Step::kBefore);
+      return;
+    }
+    case Step::kBefore:
+    case Step::kAfter: {
+      auto value = PreviewDictionary(result, size, 16384);
+      auto checked = value ? value->GetDictionary("result") : nullptr;
+      if (!checked || value->HasKey("exceptionDetails") || checked->GetString("type") != "boolean" ||
+          checked->GetType("value") != VTYPE_BOOL || !checked->GetBool("value")) {
+        Finish();
+        return;
+      }
+      if (step_ == Step::kAfter) {
+        Finish(std::move(picture_));
+      } else {
+        Send(Step::kMetrics, "Page.getLayoutMetrics");
+      }
+      return;
+    }
+    case Step::kMetrics: {
+      auto value = PreviewDictionary(result, size, 16384);
+      auto viewport = value ? value->GetDictionary("cssVisualViewport") : nullptr;
+      const double x = PreviewNumber(viewport, "pageX");
+      const double y = PreviewNumber(viewport, "pageY");
+      const double width = PreviewNumber(viewport, "clientWidth");
+      const double height = PreviewNumber(viewport, "clientHeight");
+      if (!std::isfinite(x) || !std::isfinite(y) || std::abs(x) > 1e8 || std::abs(y) > 1e8 ||
+          !std::isfinite(width) || !std::isfinite(height) || width < 1 || height < 1 ||
+          width > message::kMaxViewPoints * 4 || height > message::kMaxViewPoints * 4) {
+        Finish();
+        return;
+      }
+      auto clip = CefDictionaryValue::Create();
+      clip->SetDouble("x", x);
+      clip->SetDouble("y", y);
+      clip->SetDouble("width", width);
+      clip->SetDouble("height", height);
+      clip->SetDouble("scale", std::min(1.0, 359.0 / std::max(width, height) / scale_));
+      auto params = CefDictionaryValue::Create();
+      params->SetString("format", "png");
+      params->SetBool("fromSurface", true);
+      params->SetBool("captureBeyondViewport", false);
+      params->SetDictionary("clip", clip);
+      Send(Step::kScreenshot, "Page.captureScreenshot", params);
+      return;
+    }
+    case Step::kScreenshot: {
+      picture_ = PreviewPNG(PreviewDictionary(result, size, kPreviewJson));
+      if (picture_.empty()) {
+        Finish();
+      } else {
+        Evaluate(Step::kAfter);
+      }
+      return;
+    }
+  }
+}
+
 PageClient::PageClient(std::string identifier,
                        int width,
                        int height,
@@ -160,7 +400,10 @@ void PageClient::Close() {
     return;
   }
   closing_ = true;
+  InvalidatePreview();
   CancelQuestions();
+  download_navigation_.reset();
+  download_approval_.reset();
   download_retries_.clear();
   pending_retry_.reset();
   auto downloads = std::move(downloads_);
@@ -199,23 +442,26 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     return;
   }
   CefRefPtr<CefBrowserHost> host = browser_->GetHost();
-  if (operation == "answer") {
+  if (operation == "preview") {
+    RequestPreview(message);
+  } else if (operation == "answer") {
     Answer(message);
   } else if (operation == "destination" || operation == "cancelDownload" ||
              operation == "pauseDownload" || operation == "resumeDownload" ||
              operation == "downloadAgain" || operation == "abandonDownloadAgain" ||
              operation == "stopDownload" || operation == "forgetDownloadAgain") {
     DownloadRequest(operation, message);
-  } else if (operation == message::kNavigate) {
-    Navigate(message);
-  } else if (operation == message::kBack) {
-    browser_->GoBack();
-  } else if (operation == message::kForward) {
-    browser_->GoForward();
-  } else if (operation == message::kReload) {
-    browser_->Reload();
-  } else if (operation == message::kStop) {
-    browser_->StopLoad();
+  } else if (operation == message::kNavigate || operation == message::kBack ||
+             operation == message::kForward || operation == message::kReload || operation == message::kStop) {
+    // Invalidate before CEF begins processing a replacement navigation.
+    download_navigation_.reset();
+    download_approval_.reset();
+    CancelDownloadHandoffs();
+    if (operation == message::kNavigate) Navigate(message);
+    else if (operation == message::kBack) browser_->GoBack();
+    else if (operation == message::kForward) browser_->GoForward();
+    else if (operation == message::kReload) browser_->Reload();
+    else browser_->StopLoad();
   } else if (operation == message::kResize) {
     Resize(message);
   } else if (operation == message::kVisible) {
@@ -223,6 +469,9 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     host->WasHidden(!visible_);
     if (!visible_) {
       CancelQuestions();
+      download_navigation_.reset();
+      download_approval_.reset();
+      CancelDownloadHandoffs();
       host->SendCaptureLostEvent();
     }
   } else if (operation == message::kFocus) {
@@ -279,6 +528,62 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     previous = std::move(sites);
     proxy_guard_->block_scripts = false;
   }
+}
+
+std::optional<std::string> PageClient::PreviewAddress() const {
+  if (!allow_previews || closing_ || !preview_committed_ || !browser_ || !browser_->IsValid() ||
+      browser_->IsLoading() || dialog_ || picker_ || media_ || media_granted_ ||
+      preview_capture_active_ || !http_origin_.empty() || !popup_rect_.IsEmpty()) {
+    return std::nullopt;
+  }
+  auto frame = browser_->GetMainFrame();
+  auto entry = browser_->GetHost()->GetVisibleNavigationEntry();
+  if (!frame || !frame->IsValid() || !entry || !entry->IsValid() || !SecureEntry(entry)) return std::nullopt;
+  const auto url = frame->GetURL();
+  const auto address = Parse(url);
+  if (!address || address->scheme != "https" || entry->GetURL() != url ||
+      url.length() > message::kMaxAddressBytes) {
+    return std::nullopt;
+  }
+  return url.ToString();
+}
+
+void PageClient::ReplyPreview(int64_t id, int64_t revision, const PreviewProof::Picture& picture) {
+  auto reply = Message("preview");
+  xpc_dictionary_set_int64(reply, "id", id);
+  xpc_dictionary_set_int64(reply, "revision", revision);
+  xpc_dictionary_set_bool(reply, "allowed", !picture.empty());
+  if (!picture.empty()) xpc_dictionary_set_data(reply, "png", picture.data(), picture.size());
+  Engine::Shared().Send(reply);
+}
+
+void PageClient::RequestPreview(xpc_object_t request) {
+  auto id_value = xpc_dictionary_get_value(request, "id");
+  auto revision_value = xpc_dictionary_get_value(request, "revision");
+  if (!id_value || xpc_get_type(id_value) != XPC_TYPE_INT64) return;
+  const int64_t id = xpc_int64_get_value(id_value);
+  if (id <= 0) return;
+  const int64_t revision = preview_revision_;
+  auto address = PreviewAddress();
+  const auto requested = ReadString(request, "url", message::kMaxAddressBytes);
+  if (!address || address != requested || preview_ || !revision_value ||
+      xpc_get_type(revision_value) != XPC_TYPE_INT64 ||
+      xpc_int64_get_value(revision_value) != revision) {
+    ReplyPreview(id, revision, {});
+    return;
+  }
+  CefRefPtr<PageClient> self(this);
+  preview_ = new PreviewProof(browser_, scale_, [self, id, revision, address = *address](PreviewProof::Picture picture) {
+    self->preview_ = nullptr;
+    if (self->preview_revision_ != revision || self->PreviewAddress() != address) picture.clear();
+    self->ReplyPreview(id, revision, picture);
+  });
+  preview_->Start();
+}
+
+void PageClient::InvalidatePreview() {
+  ++preview_revision_;
+  if (preview_) preview_->Cancel();
 }
 
 void PageClient::Navigate(xpc_object_t message) {
@@ -519,25 +824,43 @@ void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
 // MARK: Page state
 
 void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) {
+  load_in_progress_ = loading;
   xpc_object_t message = Message(message::kState);
   xpc_dictionary_set_bool(message, "loading", loading);
   xpc_dictionary_set_bool(message, "back", back);
   xpc_dictionary_set_bool(message, "forward", forward);
+  if (!loading && std::any_of(downloads_.begin(), downloads_.end(), [](const auto& item) {
+        return item.second.handoff != nullptr;
+      })) {
+    xpc_dictionary_set_bool(message, "downloadHandoff", true);
+  }
   Engine::Shared().Send(message);
   if (!loading) {
+    if (download_navigation_) {
+      download_navigation_->expires =
+          std::min(download_navigation_->expires, std::chrono::steady_clock::now() + std::chrono::seconds(5));
+    }
     SendSecurity();
+    FlushDownloadHandoffs();
   }
 }
 
 void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) {
   // Unlike address changes, this excludes history state and fragment changes in a live call.
-  if (!frame->IsMain() || !media_granted_) return;
+  if (!frame->IsMain()) return;
+  preview_committed_ = false;
+  InvalidatePreview();
+  download_navigation_.reset();
+  download_approval_.reset();
+  CancelDownloadHandoffs();
+  if (!media_granted_) return;
   media_granted_ = false;
   Engine::Shared().Send(Message("callDocumentEnded"));
 }
 
 void PageClient::OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int status) {
   if (frame->IsMain()) {
+    preview_committed_ = status >= 200 && status < 400;
     SendSecurity();
   }
 }
@@ -554,6 +877,7 @@ void PageClient::SendSecurity() {
   xpc_object_t message = Message(message::kSecurity);
   xpc_dictionary_set_string(message, "url", Bounded(url, message::kMaxAddressBytes).c_str());
   xpc_dictionary_set_bool(message, "secure", SecureEntry(entry));
+  xpc_dictionary_set_int64(message, "revision", preview_revision_);
   Engine::Shared().Send(message);
 }
 
@@ -565,6 +889,13 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser> browser,
   if (!frame->IsMain() || (code == kErrorAborted && url == "about:blank")) {
     return;
   }
+  if (code != kErrorAborted) preview_committed_ = false;
+  InvalidatePreview();
+  if (code != kErrorAborted) {
+    download_navigation_.reset();
+    download_approval_.reset();
+    CancelDownloadHandoffs();
+  }
   xpc_object_t message = Message(message::kFailure);
   xpc_dictionary_set_int64(message, "code", code);
   xpc_dictionary_set_string(message, "url", Bounded(url, message::kMaxAddressBytes).c_str());
@@ -575,6 +906,7 @@ void PageClient::OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFra
   if (!frame->IsMain()) {
     return;
   }
+  InvalidatePreview();
   xpc_object_t message = Message(message::kState);
   // CEF reports this main-frame commit before slow subresources finish. Bind the
   // TLS evidence to this exact address and check again at load end for mixed content.
@@ -636,6 +968,7 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 }
 
 void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  InvalidatePreview();
   CancelQuestions();
   browser_ = nullptr;
   view_.Reset();
@@ -649,6 +982,8 @@ void PageClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
                                            TerminationStatus status,
                                            int error_code,
                                            const CefString& error_string) {
+  preview_committed_ = false;
+  InvalidatePreview();
   Engine::Shared().Send(Message(message::kCrashed));
 }
 
@@ -659,11 +994,32 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefRequest> request,
                                 bool user_gesture,
                                 bool is_redirect) {
-  if (frame->IsMain()) {
-    CancelQuestions();
-    download_url_.clear();
-  }
   const CefString url = request->GetURL();
+  if (frame->IsMain()) {
+    InvalidatePreview();
+    CancelQuestions();
+    download_approval_.reset();
+    CancelDownloadHandoffs();
+    auto prior = std::exchange(download_navigation_, std::nullopt);
+    const auto document = frame->GetURL().ToString();
+    const auto focused = browser->GetFocusedFrame();
+    const bool get = request->GetMethod() == "GET" && !request->GetPostData();
+    const bool post = request->GetMethod() == "POST";
+    if (visible_ && !closing_ && focused && focused->IsMain() && (get || post) && proxy_guard_ &&
+        !ShouldCancelForProxy(url, *proxy_guard_) && DownloadAddress(url, document)) {
+      if (is_redirect && prior && prior->Current() && prior->document == document) {
+        prior->target = url.ToString();
+        prior->generated = prior->generated || !get || prior->target.starts_with("blob:");
+        download_navigation_ = std::move(prior);
+      } else if (!is_redirect && user_gesture) {
+        auto source = Parse(document);
+        if (source && source->scheme == "https" && document.size() <= message::kMaxAddressBytes) {
+          download_navigation_ = DownloadIntent{
+              url.ToString(), url.ToString(), document, !get || url.ToString().starts_with("blob:")};
+        }
+      }
+    }
+  }
   if (url.ToString().size() > message::kMaxAddressBytes) return true;
   if (proxy_guard_ && ShouldCancelForProxy(url, *proxy_guard_)) {
     if (frame->IsMain()) {
@@ -690,7 +1046,10 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
       context->SetContentSetting(url, {}, type, blocked ? CEF_CONTENT_SETTING_VALUE_BLOCK
                                                        : CEF_CONTENT_SETTING_VALUE_DEFAULT);
     }
-    if (blocked && context->GetContentSetting(url, {}, type) != CEF_CONTENT_SETTING_VALUE_BLOCK) return true;
+    if (blocked && context->GetContentSetting(url, {}, type) != CEF_CONTENT_SETTING_VALUE_BLOCK) {
+      if (frame->IsMain()) download_navigation_.reset();
+      return true;
+    }
   }
   if (frame->IsMain() && scheme != "https" && scheme != "http" && url != "about:blank") {
     return true;
@@ -894,7 +1253,8 @@ void PageClient::DownloadRequest(const std::string& operation, xpc_object_t mess
   }
   if (operation == "downloadAgain") {
     auto grant = download_retries_.extract(id);
-    if (grant.empty() || pending_retry_ || !download_url_.empty() || downloads_.size() >= 16 ||
+    if (grant.empty() || pending_retry_ || download_approval_ ||
+        (download_navigation_ && download_navigation_->Current()) || downloads_.size() >= 16 ||
         !proxy_guard_ || ShouldCancelForProxy(grant.mapped(), *proxy_guard_)) {
       RejectRetry(id);
       return;
@@ -906,7 +1266,7 @@ void PageClient::DownloadRequest(const std::string& operation, xpc_object_t mess
   }
   auto it = downloads_.find(id);
   if (operation == "pauseDownload" || operation == "resumeDownload") {
-    if (it == downloads_.end() || it->second.cancelled || it->second.path.empty() ||
+    if (it == downloads_.end() || it->second.generated || it->second.cancelled || it->second.path.empty() ||
         !it->second.control) {
       auto event = Message("controlRejected");
       xpc_dictionary_set_int64(event, "id", id);
@@ -921,8 +1281,18 @@ void PageClient::DownloadRequest(const std::string& operation, xpc_object_t mess
   if (it == downloads_.end()) return;
   auto& download = it->second;
   auto path = ReadString(message, "path", 4096);
+  bool current = true;
+  if (download.generated) {
+    auto frame = browser_->GetMainFrame();
+    auto entry = browser_->GetHost()->GetVisibleNavigationEntry();
+    current = visible_ && !closing_ && !browser_->IsLoading() && frame && entry &&
+              entry->IsValid() && entry->GetURL() == frame->GetURL() && SecureEntry(entry) &&
+              frame->GetURL().ToString() == download.document && proxy_guard_ &&
+              !ShouldCancelForProxy(download.document, *proxy_guard_) &&
+              !ShouldCancelForProxy(download.target, *proxy_guard_);
+  }
   if (operation == "destination" && download.start && path && path->starts_with("/") &&
-      path->find("/../") == std::string::npos && !download.cancelled) {
+      path->find("/../") == std::string::npos && !download.cancelled && current) {
     download.path = *path;
     auto start = std::move(download.start);
     start->Continue(*path, false);
@@ -933,7 +1303,7 @@ void PageClient::DownloadRequest(const std::string& operation, xpc_object_t mess
     if (download.start && download.path.empty()) {
       // Dropping the unexecuted destination callback cancels before any file is written.
       auto start = std::move(download.start);
-      bool again = download.stopped_by_user && GrantRetry(id, std::move(download.source));
+      bool again = download.stopped_by_user && download.retryable && GrantRetry(id, std::move(download.source));
       downloads_.erase(it);
       start = nullptr;
       if (control) control->Cancel();
@@ -948,15 +1318,74 @@ void PageClient::DownloadRequest(const std::string& operation, xpc_object_t mess
   }
 }
 
+void PageClient::CancelDownloadHandoffs() {
+  for (auto it = downloads_.begin(); it != downloads_.end();) {
+    if (!it->second.handoff && !(it->second.generated && it->second.path.empty())) {
+      ++it;
+      continue;
+    }
+    auto retired = downloads_.extract(it++);
+    if (retired.mapped().control) retired.mapped().control->Cancel();
+    if (!retired.mapped().handoff) {
+      auto event = Message("progress");
+      xpc_dictionary_set_int64(event, "id", retired.key());
+      xpc_dictionary_set_bool(event, "complete", false);
+      Engine::Shared().Send(event);
+    }
+  }
+}
+
+void PageClient::FlushDownloadHandoffs() {
+  if (!browser_ || load_in_progress_ || browser_->IsLoading()) return;
+  auto frame = browser_->GetMainFrame();
+  auto entry = browser_->GetHost()->GetVisibleNavigationEntry();
+  const bool safe = visible_ && !closing_ && frame && entry && entry->IsValid() &&
+                    entry->GetURL() == frame->GetURL() && SecureEntry(entry);
+  for (auto it = downloads_.begin(); it != downloads_.end();) {
+    auto& download = it->second;
+    if (!download.handoff) {
+      ++it;
+      continue;
+    }
+    if (safe && download.document == frame->GetURL().ToString() && proxy_guard_ &&
+        !ShouldCancelForProxy(download.source, *proxy_guard_) &&
+        !ShouldCancelForProxy(download.target, *proxy_guard_)) {
+      Engine::Shared().Send(download.handoff);
+      download.handoff = nullptr;
+      ++it;
+    } else {
+      auto retired = downloads_.extract(it++);
+      if (retired.mapped().control) retired.mapped().control->Cancel();
+    }
+  }
+}
+
 bool PageClient::CanDownload(CefRefPtr<CefBrowser> browser, const CefString& url, const CefString& method) {
-  download_url_.clear();
-  auto address = Parse(url);
+  download_approval_.reset();
+  auto focused = browser->GetFocusedFrame();
+  auto main = browser->GetMainFrame();
+  const auto document = main ? main->GetURL().ToString() : std::string();
   if ((pending_retry_ && (!pending_retry_->abandoned || pending_retry_->source == url.ToString())) ||
-      !visible_ || closing_ || !address || address->scheme != "https" || method != "GET" ||
-      !browser->GetFocusedFrame() || !browser->GetFocusedFrame()->IsMain() ||
-      url.ToString().size() > message::kMaxAddressBytes || !proxy_guard_ ||
-      ShouldCancelForProxy(url, *proxy_guard_)) return false;
-  download_url_ = url.ToString();
+      !visible_ || closing_ || !focused || !focused->IsMain() || !main ||
+      !DownloadAddress(url, document) || (method != "GET" && method != "POST") ||
+      !proxy_guard_ || ShouldCancelForProxy(url, *proxy_guard_) ||
+      ShouldCancelForProxy(document, *proxy_guard_)) {
+    download_navigation_.reset();
+    return false;
+  }
+  const bool generated = method != "GET" || url.ToString().starts_with("blob:");
+  if (download_navigation_ && download_navigation_->Current() && download_navigation_->document == document &&
+      (download_navigation_->target == url.ToString() || download_navigation_->original == url.ToString())) {
+    download_navigation_->generated = download_navigation_->generated || generated;
+    download_approval_ = download_navigation_;
+  } else {
+    // CanDownload itself attests to a user-initiated action. Do not let an
+    // unrelated earlier navigation supply a second authorization.
+    download_navigation_.reset();
+    download_approval_ = DownloadIntent{url.ToString(), url.ToString(), document, generated};
+  }
+  download_approval_->expires =
+      std::min(download_approval_->expires, std::chrono::steady_clock::now() + std::chrono::seconds(10));
   return true;
 }
 
@@ -964,32 +1393,96 @@ bool PageClient::OnBeforeDownload(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDo
                                   const CefString& name, CefRefPtr<CefBeforeDownloadCallback> callback) {
   if (!item->IsValid()) return true;
   std::string approved;
+  std::string document;
   auto url = item->GetURL();
   auto original = item->GetOriginalUrl();
   uint32_t retry = 0;
+  bool response = false;
+  bool generated = false;
+  bool confirm = false;
   if (pending_retry_ && pending_retry_->source == original.ToString()) {
     auto pending = std::exchange(pending_retry_, std::nullopt);
     retry = pending->id;
-    if (!pending->abandoned) approved = std::move(pending->source);
+    if (!pending->abandoned && pending->source == url.ToString()) approved = std::move(pending->source);
   } else {
-    approved = std::exchange(download_url_, {});
+    auto approval = std::exchange(download_approval_, std::nullopt);
+    auto navigation = std::exchange(download_navigation_, std::nullopt);
+    auto main = browser->GetMainFrame();
+    auto focused = browser->GetFocusedFrame();
+    if (!main || !focused || !focused->IsMain()) return true;
+    const auto source = main->GetURL().ToString();
+    auto source_address = Parse(source);
+    if (!source_address || source_address->scheme != "https" ||
+        !DownloadAddress(url, source) || !DownloadAddress(original, source)) return true;
+    auto matches = [&](const std::optional<DownloadIntent>& intent) {
+      return intent && intent->Current() && intent->document == source && intent->original == original.ToString() &&
+             intent->target == url.ToString();
+    };
+    // CEF may hand a navigation response directly to the download handler. Only
+    // the exact native main-frame gesture and its checked redirects can authorize it.
+    if (matches(navigation)) {
+      response = true;
+      approved = navigation->original;
+      document = source;
+      generated = navigation->generated;
+    } else if (matches(approval)) {
+      response = load_in_progress_ || browser->IsLoading();
+      approved = approval->original;
+      document = source;
+      generated = approval->generated;
+      // This callback establishes a gesture but does not identify its source frame.
+      // Require native consent for a generated resource without main-frame proof.
+      confirm = generated;
+    } else if (!pending_retry_) {
+      // CEF can surface a generated download without any original gesture or
+      // originating frame. Only a same-origin target can enter a native consent
+      // question, never an unverified third-party frame's address.
+      const std::string original_text = original.ToString();
+      const std::string target_text = url.ToString();
+      const auto from = Parse(original_text.starts_with("blob:") ? original_text.substr(5) : original_text);
+      const auto to = Parse(target_text.starts_with("blob:") ? target_text.substr(5) : target_text);
+      if (from && to && from->origin == source_address->origin && to->origin == source_address->origin) {
+        response = load_in_progress_ || browser->IsLoading();
+        approved = source;
+        document = source;
+        generated = true;
+        confirm = true;
+      }
+    }
   }
-  if (approved.empty() || (!retry && !visible_) || closing_ || downloads_.size() >= 16 ||
-      approved != url.ToString() || approved != original.ToString() || !proxy_guard_ ||
+  if (approved.empty() || (!retry && (!visible_ || document.empty() ||
+                                      document.size() > message::kMaxAddressBytes)) ||
+      closing_ || downloads_.size() >= 16 ||
+      !proxy_guard_ || ShouldCancelForProxy(approved, *proxy_guard_) ||
       ShouldCancelForProxy(url, *proxy_guard_) || downloads_.contains(item->GetId())) {
     if (retry) RejectRetry(retry);
     return true;  // Dropping the callback cancels the unapproved download.
   }
   auto& download = downloads_[item->GetId()];
   download.start = callback;
-  download.source = approved;
+  download.source = generated ? document : approved;
+  download.target = url.ToString();
+  download.generated = generated;
+  download.document = document;
+  download.retryable = !generated && approved == download.target;
   auto event = Message("download");
   xpc_dictionary_set_int64(event, "id", item->GetId());
   xpc_dictionary_set_int64(event, "retry", retry);
-  xpc_dictionary_set_string(event, "url", approved.c_str());
+  xpc_dictionary_set_string(event, "url", download.source.c_str());
+  xpc_dictionary_set_bool(event, "generated", generated);
+  xpc_dictionary_set_bool(event, "confirm", confirm);
+  if (!retry) xpc_dictionary_set_string(event, "document", document.c_str());
   xpc_dictionary_set_string(event, "name", Bounded(name, 512).c_str());
   xpc_dictionary_set_string(event, "mime", Bounded(item->GetMimeType(), 256).c_str());
-  Engine::Shared().Send(event);
+  if (response || generated) {
+    // The previous committed page survives attachment navigation. Wait for CEF
+    // to finish that provisional load before asking its native download owner.
+    download.document = std::move(document);
+    download.handoff = event;
+    FlushDownloadHandoffs();
+  } else {
+    Engine::Shared().Send(event);
+  }
   return true;
 }
 
@@ -1000,9 +1493,19 @@ void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadI
   if (it == downloads_.end()) return;
   auto& download = it->second;
   if (item->IsInProgress() && (download.cancelled || !proxy_guard_ ||
-                              ShouldCancelForProxy(item->GetURL(), *proxy_guard_))) {
+                              ShouldCancelForProxy(item->GetURL(), *proxy_guard_) ||
+                              (download.generated && (!DownloadAddress(item->GetURL(), download.document) ||
+                               ShouldCancelForProxy(download.document, *proxy_guard_))))) {
     download.cancelled = true;
     callback->Cancel();
+    return;
+  }
+  if (download.handoff) {
+    if (item->IsInProgress()) {
+      download.control = callback;
+    } else {
+      downloads_.erase(it);
+    }
     return;
   }
   auto event = Message("progress");
@@ -1012,11 +1515,11 @@ void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadI
   if (item->IsInProgress()) {
     download.control = callback;
     xpc_dictionary_set_bool(event, "paused", item->IsPaused());
-    xpc_dictionary_set_bool(event, "canPause", !download.path.empty());
+    xpc_dictionary_set_bool(event, "canPause", !download.generated && !download.path.empty());
   } else {
     bool success = item->IsComplete() && !download.cancelled && !download.path.empty() &&
                    item->GetFullPath().ToString() == download.path;
-    bool again = (!download.cancelled || download.stopped_by_user) &&
+    bool again = download.retryable && (!download.cancelled || download.stopped_by_user) &&
                  GrantRetry(item->GetId(), std::move(download.source));
     xpc_dictionary_set_bool(event, "complete", success);
     xpc_dictionary_set_bool(event, "again", again);
@@ -1088,6 +1591,8 @@ void PageClient::Answer(xpc_object_t reply) {
 }
 
 void PageClient::OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) {
+  preview_capture_active_ = video || audio;
+  if (preview_capture_active_) InvalidatePreview();
   if (!video && !audio) media_granted_ = false;
   auto event = Message("capture");
   xpc_dictionary_set_bool(event, "video", video);

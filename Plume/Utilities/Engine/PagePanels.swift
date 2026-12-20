@@ -15,6 +15,8 @@ struct PageQuestion: Equatable, Identifiable {
         case leave
         /// A checked app authorization return that requires explicit consent.
         case externalApp
+        /// A one-use save decision for a site-generated file.
+        case generatedDownload
     }
 
     /// The unique presentation, even for identical messages.

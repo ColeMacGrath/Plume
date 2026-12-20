@@ -1,13 +1,14 @@
 import Foundation
 
-/// A Chromium HTTPS GET bound to one page and one CEF download identifier.
+/// A Chromium download bound to one page and one CEF download identifier.
 ///
 /// Plume chooses the destination and independently checks quarantine on completion.
 final class ChromiumTransfer: FileTransfer {
     let source: WebAddress
     let initiated = true
     let supportsRestart = false
-    var supportsPause: Bool { active && pausable && !paused && control == nil }
+    let allowsAutomaticOpen: Bool
+    var supportsPause: Bool { !generated && active && pausable && !paused && control == nil }
     var canDownloadAgain: Bool {
         retryAuthorized && origin?.canRetryDownload(generation: generation) == true
     }
@@ -21,6 +22,7 @@ final class ChromiumTransfer: FileTransfer {
     private let id: Int64
     private weak var origin: ChromiumPage?
     private let generation: UUID
+    private let generated: Bool
     private let sendCommand: (String) -> Void
     private var retryAuthorized = false
     private var pausable = false
@@ -38,21 +40,24 @@ final class ChromiumTransfer: FileTransfer {
     /// Binds a validated source to its original page and transfer.
     ///
     /// - Parameters:
-    ///   - source: The HTTPS GET accepted by CEF.
+    ///   - source: The HTTPS GET accepted by CEF, or the verified document for a generated file.
     ///   - page: The initiating page identifier.
     ///   - id: The CEF download identifier.
     ///   - origin: The original live page, held weakly.
     ///   - generation: The page lifetime that received the validated download.
+    ///   - generated: Whether the resource is one-use and must not be reopened or replayed.
     ///   - command: Optional transport for exercising native state replies in tests.
     init(
         source: WebAddress, page: String, id: Int64, origin: ChromiumPage? = nil, generation: UUID = UUID(),
-        command: ((String) -> Void)? = nil
+        generated: Bool = false, command: ((String) -> Void)? = nil
     ) {
         self.source = source
         self.page = page
         self.id = id
         self.origin = origin
         self.generation = generation
+        self.generated = generated
+        allowsAutomaticOpen = !generated
         sendCommand =
             command ?? { operation in
                 ChromiumEngine.shared.send(operation, page: page) { $0["id"] = id }
@@ -89,7 +94,7 @@ final class ChromiumTransfer: FileTransfer {
         guard active else { return }
         active = false
         stopped = true
-        retryAuthorized = again
+        retryAuthorized = again && !generated
         resumeToken = nil
         settleControl(false)
         settleCancellation(true)
@@ -164,7 +169,7 @@ final class ChromiumTransfer: FileTransfer {
     }
 
     private func requestPause(_ pause: Bool) async -> Bool {
-        guard active, pausable, paused != pause, control == nil, cancellation == nil else { return false }
+        guard !generated, active, pausable, paused != pause, control == nil, cancellation == nil else { return false }
         wantsPause = pause
         return await withCheckedContinuation { continuation in
             control = continuation

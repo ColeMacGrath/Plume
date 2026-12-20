@@ -151,6 +151,13 @@ std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string
     }
   }
   if (list.empty()) return std::nullopt;
+  // Only the bundled, pinned isolated script may answer a one-use tab preview check.
+  // If its bundle is absent or damaged the page still works, without a preview.
+  NSURL* preview = [bundle URLForResource:@"Preview" withExtension:@"bundle"];
+  if (preview && ![preview.path containsString:@","] &&
+      TreeDigest(preview) == "0e68ec9678596fb9a900dde90b67339fd0ad5824cf18f309c55e10e56dacea0f") {
+    list += "," + std::string(preview.path.fileSystemRepresentation);
+  }
   return list;
 }
 

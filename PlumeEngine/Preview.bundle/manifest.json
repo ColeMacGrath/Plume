@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Plume Tab Preview",
+  "version": "1.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuEAWhICFAiIIiy1efpy6eACe6hSI5y7Ib+FCSlSuOennAYXaTkMaGhasak9z/Rzlq3P5mDbReFZNE0044JCvVSdIcbg3CFX+BX/tVIJ92q9rCKFtyDG3yPzS4IA6pUm/h/1w53EudxwOkDK/7re9KOUDcY6RVAB8GIauhN4AnRsP+GvafeCNX+LRWFb8z2XRSK1ihq3D87ypoWlwDom/3dxtK7K/MCd7lYxIQtoVz26rv8CBk7mgJnfU/c4ASVqUZxfvLzV0lBjusBi5aRVVAsazz+zbRmG08PewO2W5kD4kmJZMJD7TyUvsNBkKlCefFhUwnyvkig6RZIHLy79jNwIDAQAB",
+  "incognito": "not_allowed",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*"
+      ],
+      "js": [
+        "preview.js"
+      ],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ]
+}

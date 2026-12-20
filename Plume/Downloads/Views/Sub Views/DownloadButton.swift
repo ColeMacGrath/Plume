@@ -4,6 +4,8 @@ import SwiftUI
 struct DownloadButton: View {
     /// The active window’s download list.
     let model: DownloadsModel
+    /// Releases page focus so Escape dismisses the popover instead of reaching the site.
+    var prepare: () -> Bool = { true }
     /// Opens a private sheet instead of the shared ordinary window when provided.
     var present: (() -> Void)?
     @Environment(\.openWindow) private var openWindow
@@ -25,6 +27,7 @@ struct DownloadButton: View {
         let running = model.items.filter { $0.phase == .running }
         let progress = running.reduce(0.0) { $0 + ($1.progress ?? 0) } / Double(max(1, running.count))
         return Button {
+            guard showing || prepare() else { return }
             showing.toggle()
         } label: {
             ZStack {

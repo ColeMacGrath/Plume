@@ -1,4 +1,6 @@
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
 import XPC
 
 /// A browser page drawn by Plume's Chromium engine.
@@ -43,7 +45,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
     private var downloadRetry: DownloadRetry?
     private var downloadRetryTimeout: Task<Void, Never>?
+    private var generatedDownload: (id: Int64, task: Task<Void, Never>)?
     private var edited = false
+    private var pictureRevision: Int64?
+    private var pictureRequest: (id: Int64, reply: CheckedContinuation<Data?, Never>)?
+    private var pictureTimeout: Task<Void, Never>?
     private var startFailure: Task<Void, Never>?
     private var navigationTask: Task<Void, Never>?
     private var lastProxyRevision: UInt64?
@@ -102,6 +108,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         page.onFirstFrame = { [weak self] in self?.firstFrame() }
         page.onMenu = { [weak self] menu in self?.showMenu(menu) }
         view = page
+        status.tabPicture = { [weak self] temporary in
+            guard temporary else { return nil }
+            return await self?.cardPicture()
+        }
         status.privacyStore = storage
         status.proxyController = storage?.proxy?.controller
         status.proxySpaceID = proxySpaceID
@@ -431,13 +441,70 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     private func endRequests() {
+        finishPicture(nil)
         status.scripts?.chromiumPages.remove(self)
         transferGeneration = UUID()
         settleDownloadRetry(false)
+        generatedDownload?.task.cancel()
+        generatedDownload = nil
         for transfer in transfers.values { transfer.transportLost() }
         transfers.removeAll()
         finding?(false)
         finding = nil
+    }
+
+    private func finishPicture(_ data: Data?) {
+        pictureTimeout?.cancel()
+        pictureTimeout = nil
+        let request = pictureRequest
+        pictureRequest = nil
+        request?.reply.resume(returning: data)
+    }
+
+    private func cardPicture() async -> NSImage? {
+        guard let document = status.pictureIdentity, let url = committed, let revision = pictureRevision,
+            persistent, isolatedVisit == nil, !WebKitPage.signInAddress(url)
+        else { return nil }
+        func current() -> Bool {
+            !Task.isCancelled && attached && created && hasFrame && !loading && revision == pictureRevision
+                && !dialogOpen
+                && committed == url && status.pictureIdentity == document && !status.awaitingSiteCommit
+                && !status.proxyDecision.isFailClosed
+        }
+        guard current(), pictureRequest == nil else { return nil }
+        let id = Int64.random(in: 1...Int64.max)
+        let data: Data? = await withTaskCancellationHandler {
+            await withCheckedContinuation { reply in
+                pictureRequest = (id, reply)
+                pictureTimeout = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    if self?.pictureRequest?.id == id { self?.finishPicture(nil) }
+                }
+                ChromiumEngine.shared.send(ChromiumMessage.preview, page: identifier) {
+                    $0["id"] = id
+                    $0["revision"] = revision
+                    $0["url"] = url.absoluteString
+                }
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor in
+                if self?.pictureRequest?.id == id { self?.finishPicture(nil) }
+            }
+        }
+        guard current(), let data, let image = await Self.decodePicture(data), current() else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+
+    @concurrent private static func decodePicture(_ data: Data) async -> CGImage? {
+        guard !Task.isCancelled, data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+            let source = CGImageSourceCreateWithData(
+                data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+            CGImageSourceGetType(source) as String? == UTType.png.identifier, CGImageSourceGetCount(source) == 1,
+            let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let width = info[kCGImagePropertyPixelWidth] as? Int, (1...360).contains(width),
+            let height = info[kCGImagePropertyPixelHeight] as? Int, (1...360).contains(height)
+        else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
     }
 
     private func changeZoom(_ direction: Int) {
@@ -476,6 +543,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             guard let video = message.flag("video"), let audio = message.flag("audio") else { return }
             status.chromiumCapture(video: video, audio: audio)
         case "download", "progress", "controlRejected", "retryRejected": download(operation, message)
+        case ChromiumMessage.preview:
+            guard let id = message.integer("id", in: 1...Int64.max), pictureRequest?.id == id else { return }
+            finishPicture(
+                message.flag("allowed") == true && message.integer("revision", in: 1...Int64.max) == pictureRevision
+                    ? message.preview : nil)
         case ChromiumMessage.frame: view?.show(message, popupFrame: false)
         case ChromiumMessage.popup: view?.show(message, popupFrame: true)
         case ChromiumMessage.state: state(message)
@@ -519,6 +591,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if let busy = message.flag("loading"), busy || committed != nil {
             loading = busy
             if busy {
+                pictureRevision = nil
+                finishPicture(nil)
                 // Match CEF's cancellation of pending questions, including same-URL reloads.
                 status.devices?.cancel(status)
                 status.awaitingSiteCommit = true
@@ -527,7 +601,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 if status.progress == nil { status.progress = 0.1 }
                 status.failed = false
             } else {
-                finishLoad()
+                finishLoad(downloadHandoff: message.flag("downloadHandoff") == true)
             }
         }
         if loading, let progress = message.number("progress", in: 0...1) {
@@ -583,17 +657,18 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             case .web(let address, _) = status.location, address.url == url
         else { return }
         let secure = message.flag("secure") == true
+        pictureRevision = secure ? message.integer("revision", in: 1...Int64.max) : nil
         status.location = .committed(address, trusted: secure, encrypted: secure)
         status.awaitingSiteCommit = false
         presentIfReady()
     }
 
-    private func finishLoad() {
+    private func finishLoad(downloadHandoff: Bool = false) {
         status.progress = nil
         guard committed != nil else { return }
         presentIfReady()
         guard hasDisplayedPage else { return }
-        if skipNextVisit {
+        if downloadHandoff || skipNextVisit {
             skipNextVisit = false
         } else if let visit = status.onVisit, case .web(let address, _) = status.location,
             address.url.scheme?.lowercased() == "https", status.failure == nil
@@ -828,6 +903,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         switch operation {
         case "progress":
             if let success = message.flag("complete") {
+                if generatedDownload?.id == id {
+                    generatedDownload?.task.cancel()
+                    generatedDownload = nil
+                }
                 transfers.removeValue(forKey: id)?.end(success: success, again: message.flag("again") == true)
             } else if let transfer = transfers[id] {
                 transfer.percent = message.integer("percent", in: 0...100)
@@ -845,13 +924,18 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             return
         default: break
         }
-        guard transfers[id] == nil else { return }
+        guard transfers[id] == nil, generatedDownload?.id != id else { return }
         let retry = message.integer("retry", in: 0...Int64(UInt32.max))
-        guard let retry, transfers.count < 16, let receiver = status.downloads,
+        guard let generated = message.flag("generated"), let confirm = message.flag("confirm"),
+            let retry, transfers.count < 16, let receiver = status.downloads,
             let url = message.url(), url.scheme == "https", let source = WebAddress(url),
             let name = message.string("name", limit: 512), let mime = message.string("mime", limit: 256),
+            !confirm || generated,
+            !generated
+                || (retry == 0 && url == committed && !status.awaitingSiteCommit
+                    && status.finishAuthentication == nil && !status.proxyDecision.isFailClosed),
             retry == 0
-                ? status.canAnswerDevice
+                ? status.canAnswerDevice && message.url("document") == committed
                 : downloadRetry?.id == retry && downloadRetry?.source == source
                     && downloadRetry?.receiver === receiver && attached && created && status.failure == nil
                     && !status.previewOnly && !status.proxyDecision.isFailClosed
@@ -860,8 +944,48 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             if let retry, downloadRetry?.id == retry { settleDownloadRetry(false) }
             return
         }
+        if generated && confirm {
+            guard generatedDownload == nil else {
+                ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
+                return
+            }
+            let document = status.searchIdentity
+            let lifetime = transferGeneration
+            let task = Task { [weak self, weak receiver] in
+                guard let self, generatedDownload?.id == id else { return }
+                guard let receiver, lifetime == transferGeneration, document == status.searchIdentity,
+                    committed == url, status.downloads === receiver, !Task.isCancelled
+                else {
+                    generatedDownload = nil
+                    ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
+                    return
+                }
+                let allowed = await status.confirmGeneratedDownload()
+                guard generatedDownload?.id == id else { return }
+                generatedDownload = nil
+                guard allowed, !Task.isCancelled, attached, created,
+                    lifetime == transferGeneration, document == status.searchIdentity, committed == url,
+                    status.canAnswerDevice, status.downloads === receiver, !status.proxyDecision.isFailClosed,
+                    transfers.count < 16
+                else {
+                    ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
+                    return
+                }
+                acceptDownload(id, source: source, name: name, mime: mime, retry: 0, generated: true, into: receiver)
+            }
+            generatedDownload = (id, task)
+            return
+        }
+        acceptDownload(id, source: source, name: name, mime: mime, retry: retry, generated: generated, into: receiver)
+    }
+
+    private func acceptDownload(
+        _ id: Int64, source: WebAddress, name: String, mime: String, retry: Int64,
+        generated: Bool, into receiver: any TransferReceiver
+    ) {
         let transfer = ChromiumTransfer(
-            source: source, page: identifier, id: id, origin: self, generation: transferGeneration)
+            source: source, page: identifier, id: id, origin: self, generation: transferGeneration, generated: generated
+        )
         transfers[id] = transfer
         receiver.receive(transfer)
         guard transfer.observer != nil else {

@@ -47,6 +47,13 @@ import WebKit
     @Test(arguments: [
         ("<div><template shadowrootmode=open>Article</template></div>", true),
         ("<div><template shadowrootmode=closed>Article</template></div>", true),
+        ("<div contenteditable=true role=textbox><br></div>", true),
+        ("<input type=text placeholder=Filter>", true),
+        ("<input type=text placeholder=Filter value=Draft>", false),
+        ("<input hidden type=file>", true),
+        ("<input hidden type=email>", false),
+        ("<input placeholder=Number autocomplete=cc-number>", false),
+        ("<iframe sandbox style='visibility:hidden'></iframe>", true),
         ("<input type=submit>", true),
         ("<input type=checkbox><input type=radio><input type=range>", true),
         ("<input type=checkbox autocomplete=username>", false),

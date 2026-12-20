@@ -308,6 +308,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   CefRefPtr<PageClient> client(new PageClient(page, static_cast<int>(width), static_cast<int>(height), scale,
                                               xpc_dictionary_get_bool(message, "visible"), entry.guard));
   client->enable_scripts = xpc_dictionary_get_bool(message, "scriptsEnabled");
+  client->allow_previews = !is_private;
   pages_[page] = client;
   if (!entry.initialized) {
     // Wait until OnRequestContextInitialized has applied proxy preferences before creating the browser.

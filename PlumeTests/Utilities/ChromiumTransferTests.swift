@@ -6,6 +6,21 @@ import XPC
 
 /// Native download controls use the active CEF attempt and acknowledge its state.
 @MainActor struct ChromiumTransferTests {
+    @Test func generatedFilesCannotOpenOrReplay() async throws {
+        let url = try #require(URL(string: "https://coast.example/file.pdf"))
+        let address = try #require(WebAddress(url))
+        let transfer = ChromiumTransfer(source: address, page: "test", id: 19, generated: true) { _ in
+            Issue.record("A generated transfer cannot send a replay command.")
+        }
+        transfer.update(paused: false, pausable: true)
+        #expect(!transfer.allowsAutomaticOpen)
+        #expect(!transfer.supportsPause)
+        #expect(await transfer.pause() == nil)
+        #expect(!transfer.supportsRestart)
+        transfer.end(success: true, again: true)
+        #expect(!transfer.canDownloadAgain)
+    }
+
     /// Pause waits for CEF's paused state.
     ///
     /// Only the token from that pause resumes it.
@@ -96,6 +111,8 @@ import XPC
         event["url"] = address.url.absoluteString
         event["name"] = "notes.pdf"
         event["mime"] = "application/pdf"
+        event["generated"] = false
+        event["confirm"] = false
         for value in [Int64(-1), 23, Int64.max] {
             event["retry"] = value
             page.receive("download", ChromiumEvent(ChromiumSnapshot(event)))

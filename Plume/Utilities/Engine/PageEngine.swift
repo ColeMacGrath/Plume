@@ -82,8 +82,17 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var exitControl: NSView?
     private var leavingFullScreen = false
     private var clickedResource: URL?
+    private var generatedResource: TransferPolicy.GeneratedRequest?
+    private weak var clickedNavigation: WKNavigation?
+    private var pendingGenerated: WebTransfer?
+    private var pendingGeneratedID: UUID?
+    private var nativeNavigation = false
     // WebKit can interrupt the document load before it delivers the new download.
-    private var downloadHandoff: (navigation: WKNavigation?, response: WKNavigationResponse?)?
+    private var downloadHandoff:
+        (
+            navigation: WKNavigation?, action: WKNavigationAction?, response: WKNavigationResponse?, source: URL,
+            document: UUID, generated: TransferPolicy.GeneratedRequest?, ordinary: Bool
+        )?
     private var documentID = UUID()
     private var iconDocument: UUID?
     private var edits: PageEdits?
@@ -605,6 +614,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         startFailure = nil
         report = nil
         awaitingInitialRequest = false
+        nativeNavigation = false
+        if let pending = pendingGenerated {
+            pendingGenerated = nil
+            pendingGeneratedID = nil
+            Task { _ = await pending.cancel() }
+        }
         status.exitWebsite?()
         observations.removeAll()
         showExit(false, on: page)
@@ -623,6 +638,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         protectionHistoryRevision = nil
         permitsLocalResponse = false
         clickedResource = nil
+        generatedResource = nil
+        clickedNavigation = nil
         downloadHandoff = nil
         provisional = false
         if let page { storage?.proxy?.detach(page) }
@@ -659,6 +676,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard hasDisplayedPage, let page, report != nil else { return }
         status.externalCallback = nil
         status.invalidateExternalCallback()
+        clickedResource = nil
+        generatedResource = nil
+        clickedNavigation = nil
+        downloadHandoff = nil
         upgrade = nil
         secureAttempt = nil
         if let isolatedVisit {
@@ -674,10 +695,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
             return
         }
+        nativeNavigation = true
         let request: WKNavigation?
         switch command {
         case .visit(let address):
             guard NavigationPolicy.allows(address.url, mainFrame: true, allowsLocal: false) else {
+                nativeNavigation = false
                 status.failed = true
                 return
             }
@@ -707,6 +730,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             #endif
             request = page.reload()
         case .stop:
+            nativeNavigation = false
             page.stopLoading()
             status.progress = nil
             return
@@ -714,6 +738,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         // A history move within one document can return a navigation without starting a load.
         // Only didStartProvisionalNavigation opens the progress and commit tracking interval.
         status.failed = request == nil
+        if request == nil { nativeNavigation = false }
     }
 
     func webView(
@@ -845,6 +870,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     preferences.alternateRequest = request
                     pendingAddress = clean
                     if clickedResource == url { clickedResource = clean.url }
+                    if generatedResource?.url == url, let generatedResource {
+                        self.generatedResource = generatedResource.following(clean.url)
+                    }
                 }
             }
         }
@@ -918,9 +946,33 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .cancel
         }
         if action.shouldPerformDownload {
-            guard status.downloads != nil, source(webView, action.sourceFrame) != nil,
-                link != nil
+            guard main != false, !action.isContentRuleListRedirect, status.downloads != nil,
+                action.navigationType == .linkActivated || action.navigationType == .other
+                    || action.navigationType == .formSubmitted,
+                let generated = generatedRequest(webView, action: action)
             else { return .cancel }
+            let document = documentID
+            if let proxy = storage?.proxy, simulated == nil, generated.url.scheme?.lowercased() == "https" {
+                let result = await proxy.prepareNavigation(
+                    to: generated.url, store: webView.configuration.websiteDataStore, view: webView)
+                guard documentID == document, downloadSource(webView, action.sourceFrame) else { return .cancel }
+                if case .block = result { return .cancel }
+            }
+            let navigation: WKNavigation?
+            if #available(macOS 27, *) {
+                navigation = action.mainFrameNavigation
+            } else if provisional, main == true, let active, clickedNavigation === active,
+                clickedResource == generated.url || generatedResource?.url == generated.url
+                    || pendingAddress?.url == generated.url
+            {
+                // Older WebKit has no navigation identity on the action. Only the tracked
+                // provisional click can associate an action download with a started load.
+                navigation = active
+            } else {
+                navigation = nil
+            }
+            let ordinary = action.navigationType == .linkActivated && TransferPolicy.address(action.request) != nil
+            downloadHandoff = (navigation, action, nil, generated.url, document, generated, ordinary)
             return .download
         }
         if main == true, action.navigationType == .linkActivated, action.request.httpMethod == "GET",
@@ -1005,7 +1057,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 else { return .cancel }
             }
             pendingAddress = TransferPolicy.address(action.request)
-            clickedResource = link
+            downloadHandoff = nil
+            if continuesClickedNavigation(action) {
+                generatedResource = generatedResource?.following(action.request.url)
+            } else {
+                clickedResource = action.isContentRuleListRedirect ? nil : link
+                generatedResource =
+                    !nativeNavigation && !action.isContentRuleListRedirect
+                        && (action.navigationType == .linkActivated || action.navigationType == .other
+                            || action.navigationType == .formSubmitted)
+                    ? generatedRequest(webView, action: action) : nil
+                clickedNavigation = nil
+            }
+            nativeNavigation = false
             awaitingInitialRequest = false
             permitsLocalResponse = local && action.request.url?.absoluteString == "about:blank"
         }
@@ -1025,8 +1089,31 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard webView === page, report != nil, documentID == sourceDocument else { return .cancel }
         let policy = responsePolicy(
             response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType)
-        if policy == .download { downloadHandoff?.response = response }
+        if policy == .download {
+            if #available(macOS 27, *), let navigation = response.mainFrameNavigation, navigation !== active {
+                downloadHandoff = nil
+                return .cancel
+            }
+            downloadHandoff?.response = response
+        }
         return policy
+    }
+
+    private func continuesClickedNavigation(_ action: WKNavigationAction) -> Bool {
+        guard provisional, let navigation = clickedNavigation, navigation === active,
+            action.navigationType == .other || action.navigationType == .linkActivated,
+            !action.isContentRuleListRedirect, let address = TransferPolicy.address(action.request)
+        else { return false }
+        if let request = generatedResource, request.method == "POST",
+            DeviceRequest.authority(address) != DeviceRequest.authority(request.source)
+        {
+            return false
+        }
+        if #available(macOS 27, *), let redirectNavigation = action.mainFrameNavigation {
+            return redirectNavigation === navigation
+        }
+        // On macOS 26 the next provisional start invalidates this click, even for the same URL.
+        return action.navigationType == .other
     }
 
     private func returnToApp(
@@ -1099,6 +1186,24 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         {
             return .cancel
         }
+        let tracked = status.downloads != nil && active != nil && clickedNavigation === active
+        let click = tracked ? clickedResource : nil
+        let generated = tracked ? generatedResource?.following(response.url) : nil
+        let policy = TransferPolicy.route(response, main: main, displayable: displayable, click: click)
+        if policy == .download, let click {
+            // Keep ordinary user-initiated GETs and require a native confirmation for
+            // a generated fallback without a verified click.
+            downloadHandoff = (active, nil, nil, click, documentID, generated, true)
+            return policy
+        }
+        if main, let generated, TransferPolicy.generatedAttachment(response, displayable: displayable),
+            generated.method != "POST"
+                || response.url.flatMap(WebAddress.init).map(DeviceRequest.authority)
+                    == DeviceRequest.authority(generated.source)
+        {
+            downloadHandoff = (active, nil, nil, generated.url, documentID, generated, false)
+            return .download
+        }
         if main,
             !pendingProtection.meets(protection(for: response.url))
                 || (pendingAutoplay != nil && pendingAutoplay != status.scripts?.autoplaySite(response.url))
@@ -1108,28 +1213,73 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.failed = true
             return .cancel
         }
-        let policy = TransferPolicy.route(
-            response, main: main, displayable: displayable,
-            click: status.downloads == nil ? nil : clickedResource)
-        if policy == .download { downloadHandoff = (active, nil) }
         return policy
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        accept(download, in: webView)
+        guard webView === page, let handoff = downloadHandoff, handoff.document == documentID,
+            let action = handoff.action, let site = status.secureSite,
+            navigationAction.shouldPerformDownload, navigationAction.sourceFrame.isMainFrame,
+            navigationAction.sourceFrame.webView === webView,
+            Self.authority(action.sourceFrame.securityOrigin) == site,
+            Self.authority(navigationAction.sourceFrame.securityOrigin) == site,
+            matchesDownloadAction(action, navigation: handoff.navigation, callback: navigationAction),
+            handoff.generated?.matches(navigationAction.request) == true
+                || (handoff.ordinary && TransferPolicy.matches(navigationAction.request, click: handoff.source)),
+            handoff.generated?.matches(download.originalRequest) == true
+                || (handoff.ordinary && TransferPolicy.matches(download.originalRequest, click: handoff.source))
+        else {
+            download.cancel(nil)
+            return
+        }
+        downloadHandoff = nil
+        if let navigation = handoff.navigation, navigation === active, provisional {
+            finishDownloadNavigation(webView)
+        }
+        clickedResource = nil
+        generatedResource = nil
+        clickedNavigation = nil
+        accept(download, in: webView, generated: handoff.generated, ordinary: handoff.ordinary)
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        guard webView === page, let handoff = downloadHandoff, handoff.response === navigationResponse,
-            TransferPolicy.matches(download.originalRequest, click: clickedResource)
+        guard webView === page, let handoff = downloadHandoff, handoff.document == documentID,
+            let response = handoff.response, let site = status.secureSite,
+            response === navigationResponse
+                || matchesDownloadNavigation(handoff.navigation, response: navigationResponse),
+            navigationResponse.isForMainFrame, response.response.url == navigationResponse.response.url,
+            Self.authority(download.originatingFrame.securityOrigin) == site,
+            handoff.generated?.matches(download.originalRequest) == true
+                || (handoff.ordinary && TransferPolicy.matches(download.originalRequest, click: handoff.source))
         else {
             download.cancel(nil)
             return
         }
         downloadHandoff = nil
         clickedResource = nil
+        generatedResource = nil
+        clickedNavigation = nil
         if handoff.navigation === active, provisional { finishDownloadNavigation(webView) }
-        accept(download, in: webView)
+        accept(download, in: webView, generated: handoff.generated, ordinary: handoff.ordinary)
+    }
+
+    private func matchesDownloadAction(
+        _ action: WKNavigationAction, navigation: WKNavigation?, callback: WKNavigationAction
+    ) -> Bool {
+        if action === callback { return true }
+        if #available(macOS 27, *), let navigation {
+            return callback.mainFrameNavigation === navigation
+        }
+        // Older WebKit and new-window downloads lack an action navigation identity.
+        // The caller checks the document generation, source authority and original request.
+        return (active == nil || active === navigation)
+            && callback.targetFrame?.isMainFrame == action.targetFrame?.isMainFrame
+            && callback.navigationType == action.navigationType
+    }
+
+    private func matchesDownloadNavigation(_ navigation: WKNavigation?, response: WKNavigationResponse) -> Bool {
+        guard #available(macOS 27, *), let navigation else { return false }
+        return response.mainFrameNavigation === navigation
     }
 
     private func finishDownloadNavigation(_ view: WKWebView) {
@@ -1160,14 +1310,67 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return status.downloads
     }
 
-    private func accept(_ download: WKDownload, in webView: WKWebView) {
-        guard webView === page, !status.passive, let receiver = status.downloads,
-            let transfer = WebTransfer(download, in: webView)
+    private func accept(
+        _ download: WKDownload, in webView: WKWebView, generated: TransferPolicy.GeneratedRequest?, ordinary: Bool
+    ) {
+        guard let receiver = downloadOwner(for: webView) else {
+            download.cancel(nil)
+            return
+        }
+        if ordinary, let transfer = WebTransfer(download, in: webView) {
+            receiver.receive(transfer)
+            return
+        }
+        guard pendingGenerated == nil, let generated, download.originatingFrame.isMainFrame,
+            download.originatingFrame.webView === webView,
+            Self.authority(download.originatingFrame.securityOrigin) == DeviceRequest.authority(generated.source)
         else {
             download.cancel(nil)
             return
         }
-        receiver.receive(transfer)
+        let document = documentID
+        let verified = download.isUserInitiated
+        let admissionID = UUID()
+        pendingGeneratedID = admissionID
+        pendingGenerated = WebTransfer(
+            download, request: generated, in: webView,
+            admission: { [weak self, weak webView] transfer in
+                guard let self, let webView,
+                    generatedDownloadSource(webView, source: generated.source, document: document)
+                else { return false }
+                if !verified {
+                    guard await status.confirmGeneratedDownload() else { return false }
+                }
+                guard generatedDownloadSource(webView, source: generated.source, document: document),
+                    downloadOwner(for: webView) === receiver, pendingGenerated === transfer
+                else { return false }
+                receiver.receive(transfer)
+                return transfer.observer != nil
+            },
+            release: { [weak self] in
+                guard let self, pendingGeneratedID == admissionID else { return }
+                pendingGenerated = nil
+                pendingGeneratedID = nil
+            })
+        if pendingGenerated == nil {
+            pendingGeneratedID = nil
+            download.cancel(nil)
+        }
+    }
+
+    private func generatedDownloadSource(_ view: WKWebView, source: WebAddress, document: UUID) -> Bool {
+        guard view === page, report != nil, documentID == document, !provisional,
+            case .web(let address, true) = status.location, address == source,
+            status.canAnswerDevice, downloadOwner(for: view) != nil
+        else { return false }
+        return true
+    }
+
+    private func generatedRequest(_ view: WKWebView, action: WKNavigationAction) -> TransferPolicy.GeneratedRequest? {
+        guard !nativeNavigation, hasDisplayedPage, action.sourceFrame.isMainFrame,
+            downloadSource(view, action.sourceFrame), case .web(let source, true) = status.location
+        else { return nil }
+        return TransferPolicy.generated(action.request, from: source)
     }
 
     func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async
@@ -1203,13 +1406,29 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard webView === page, report != nil else { return }
         startFailure?.cancel()
         startFailure = nil
+        nativeNavigation = false
         status.httpOffer = nil
-        downloadHandoff = nil
+        // A new provisional load cannot inherit an action with no navigation identity.
+        let sameDownload =
+            downloadHandoff?.action != nil && navigation != nil
+            && downloadHandoff?.navigation === navigation
+            && downloadHandoff?.document == documentID
+        if !sameDownload { downloadHandoff = nil }
+        if clickedResource != nil || generatedResource != nil {
+            if clickedNavigation == nil {
+                clickedNavigation = navigation
+            } else if clickedNavigation !== navigation {
+                clickedResource = nil
+                generatedResource = nil
+                clickedNavigation = nil
+            }
+        }
         if navigation !== secureAttempt { upgrade = nil; secureAttempt = nil }
         status.endAlerts()
         status.showingAlerts = false
         status.video.end()
         documentID = UUID()
+        if sameDownload { downloadHandoff?.document = documentID }
         status.dismissPanels()
         status.devices?.cancel(status)
         status.revoke()
@@ -1237,6 +1456,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.replacedDocument()
         provisional = false
         clickedResource = nil
+        generatedResource = nil
+        clickedNavigation = nil
         downloadHandoff = nil
         status.activeProtection = pendingProtection
         status.runningScripts = pendingScripts
@@ -1464,7 +1685,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         // Its legacy SDK constants are deprecated. Only the recorded download may consume it.
         let interruption = failure.domain == "WebKitErrorDomain" && failure.code == 102
         if beforeCommit, hasDisplayedPage {
-            if let handoff = downloadHandoff, handoff.navigation === active,
+            if let handoff = downloadHandoff, handoff.document == documentID, handoff.navigation === active,
                 interruption || (error as? URLError)?.code == .cancelled
             {
                 finishDownloadNavigation(view)
@@ -1475,6 +1696,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             if interruption, active == nil, !provisional { return }
         }
         downloadHandoff = nil
+        clickedResource = nil
+        generatedResource = nil
+        clickedNavigation = nil
         let failedTarget = failingURL ?? pendingAddress?.url ?? view.url
         let proxyReason = storage?.proxy?.classifyFailure(for: failedTarget, error: error)
         let offer =
@@ -1740,7 +1964,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         // displayed page. A same-document history change still updates the current address.
         guard !provisional, case .web(let current, _) = status.location,
             let url = view.url,
-            url == current.url || url != clickedResource || view.backForwardList.currentItem?.url == url
+            url == current.url
+                || (url != clickedResource && url != generatedResource?.url && url != generatedResource?.redirected
+                    && downloadHandoff == nil && pendingGenerated == nil)
+                || view.backForwardList.currentItem?.url == url
                 || url.absoluteString.prefix(while: { $0 != "#" })
                     == current.url.absoluteString.prefix(while: { $0 != "#" }),
             let address = url == current.url ? current : WebAddress(url),
@@ -1777,6 +2004,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         showExit(false, on: view)
         awaitingInitialRequest = false
         active = nil
+        clickedResource = nil
+        generatedResource = nil
+        clickedNavigation = nil
         downloadHandoff = nil
         status.reset()
         if reason == .proxyBlocked {
@@ -1850,6 +2080,21 @@ extension WebKitPage: WKUIDelegate {
             let site = status.secureSite, Self.authority(frame.securityOrigin) == site
         else { return nil }
         return site
+    }
+
+    private func downloadSource(_ view: WKWebView, _ frame: WKFrameInfo) -> Bool {
+        if source(view, frame) != nil { return true }
+        // During a provisional load WebKit can already expose the pending URL. The visible
+        // committed document and its frame still define the requesting site's identity.
+        guard provisional || view.isLoading, hasDisplayedPage, view === page, report != nil,
+            !status.passive, !status.previewOnly, status.peek == nil, status.exitWebsite == nil,
+            status.failure == nil, status.finishAuthentication == nil, status.panels.question == nil,
+            status.panels.popup == nil, !status.video.presenting, frame.isMainFrame, frame.webView === view,
+            let site = status.secureSite, Self.authority(frame.securityOrigin) == site,
+            let content = NSApplication.shared.keyWindow?.contentView, view.isDescendant(of: content),
+            !view.isHiddenOrHasHiddenAncestor
+        else { return false }
+        return true
     }
 
     private func canRuleOutEdits(_ view: WKWebView, forSleep: Bool) async -> Bool {

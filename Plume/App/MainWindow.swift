@@ -445,11 +445,12 @@ struct MainWindow: View {
         searchRequest += 1
     }
 
+    private func relinquishPageInput() -> Bool {
+        tabs.current?.relinquishInput() != false && tabs.companion?.relinquishInput() != false
+    }
+
     private func showStartPage() {
-        guard (tabs.current as? BrowserModel)?.relinquishInput() != false,
-            (tabs.companion as? BrowserModel)?.relinquishInput() != false,
-            tabs.showStartPage()
-        else { return }
+        guard relinquishPageInput(), tabs.showStartPage() else { return }
         captureID = nil
         trip = nil
         focusSearch()
@@ -538,9 +539,7 @@ struct MainWindow: View {
     private func presentCommand() {
         if command { command = false; return }
         guard tabs.usesStartPage else { tabs.add(); return }
-        guard (tabs.current as? BrowserModel)?.relinquishInput() != false,
-            (tabs.companion as? BrowserModel)?.relinquishInput() != false
-        else { return }
+        guard relinquishPageInput() else { return }
         captureID = nil
         trip?.settle()
         if !sidebar.fixed { sidebar.reset() }
@@ -602,9 +601,9 @@ struct MainWindow: View {
             chooseSpace: choose
         ) {
             if let privateDownloads {
-                DownloadButton(model: privateDownloads) { showingDownloads = true }
+                DownloadButton(model: privateDownloads, prepare: relinquishPageInput) { showingDownloads = true }
             } else {
-                DownloadButton(model: sessions.downloads)
+                DownloadButton(model: sessions.downloads, prepare: relinquishPageInput)
             }
         }
     }

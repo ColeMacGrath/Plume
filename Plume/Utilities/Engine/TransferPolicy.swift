@@ -39,6 +39,71 @@ enum TransferPolicy {
         return address(request)
     }
 
+    /// A renderer-generated request allowed only from a verified top-level document.
+    struct GeneratedRequest: Equatable {
+        let url: URL
+        let method: String
+        let source: WebAddress
+        var redirected: URL?
+
+        /// Whether the callback represents the original request or its checked final GET.
+        func matches(_ request: URLRequest?) -> Bool {
+            guard let request else { return false }
+            if request.url == url, request.httpMethod == method {
+                return method != "GET" || (request.httpBody == nil && request.httpBodyStream == nil)
+            }
+            return redirected != nil && TransferPolicy.address(request)?.url == redirected
+        }
+
+        /// Tracks a validated final URL for WebKit versions that report it as the original request.
+        func following(_ target: URL?) -> Self {
+            guard let target, target.scheme?.lowercased() == "https", let address = WebAddress(target),
+                method != "POST" || DeviceRequest.authority(address) == DeviceRequest.authority(source)
+            else { return self }
+            var result = self
+            result.redirected = address.url == url ? nil : address.url
+            return result
+        }
+    }
+
+    /// Checks a generated GET, same-origin form submission or same-origin blob.
+    ///
+    /// Only the request identity is kept, never the form body or request headers.
+    static func generated(_ request: URLRequest?, from source: WebAddress) -> GeneratedRequest? {
+        guard source.url.scheme?.lowercased() == "https", let request, let url = request.url,
+            let method = request.httpMethod, url.absoluteString.utf8.count <= WebAddress.limit
+        else { return nil }
+        if let address = address(request) {
+            return GeneratedRequest(url: address.url, method: method, source: source)
+        }
+        if method == "POST", let address = WebAddress(url), address.url.scheme?.lowercased() == "https",
+            DeviceRequest.authority(address) == DeviceRequest.authority(source)
+        {
+            return GeneratedRequest(url: address.url, method: method, source: source)
+        }
+        if method == "GET", request.httpBody == nil, request.httpBodyStream == nil,
+            url.scheme?.lowercased() == "blob", let embedded = URL(string: String(url.absoluteString.dropFirst(5))),
+            let address = WebAddress(embedded), address.url.scheme?.lowercased() == "https",
+            DeviceRequest.authority(address) == DeviceRequest.authority(source)
+        {
+            return GeneratedRequest(url: url, method: method, source: source)
+        }
+        return nil
+    }
+
+    /// Requires an attachment or an unsupported type before converting a renderer-generated response.
+    static func generatedAttachment(_ response: URLResponse, displayable: Bool) -> Bool {
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+            let url = response.url, url.scheme?.lowercased() == "https", WebAddress(url) != nil
+        else { return false }
+        return isAttachment(http) || !displayable
+    }
+
+    private static func isAttachment(_ response: HTTPURLResponse?) -> Bool {
+        guard let header = response?.value(forHTTPHeaderField: "Content-Disposition") else { return false }
+        return header.prefix(while: { $0 != ";" }).trimmingCharacters(in: .whitespaces).lowercased() == "attachment"
+    }
+
     /// Routes a validated main-frame link response to a download when appropriate.
     ///
     /// - Parameters:
@@ -49,10 +114,8 @@ enum TransferPolicy {
     /// - Returns: The policy for the navigation delegate.
     static func route(_ response: URLResponse, main: Bool, displayable: Bool, click: URL?) -> WKNavigationResponsePolicy
     {
-        let http = response as? HTTPURLResponse
-        let disposition = http?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased()
         if main, click != nil,
-            response.mimeType == "application/pdf" || disposition?.hasPrefix("attachment") == true || !displayable
+            response.mimeType == "application/pdf" || isAttachment(response as? HTTPURLResponse) || !displayable
         {
             return .download
         }

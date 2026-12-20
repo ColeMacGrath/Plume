@@ -549,7 +549,7 @@ import Observation
                 progress = 1
                 partials.remove(target)
                 await record(target)
-                if let open, !caution && pdf && transfer.initiated && !ending {
+                if let open, !caution && pdf && transfer.initiated && transfer.allowsAutomaticOpen && !ending {
                     do { try await open(target) } catch {
                         phase = .previewFailed(target)
                         return

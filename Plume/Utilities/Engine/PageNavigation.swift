@@ -213,6 +213,40 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// The current window’s receiver for user-initiated downloads.
     @ObservationIgnored weak var downloads: (any TransferReceiver)?
+
+    @ObservationIgnored private var downloadQuestion: UUID?
+
+    /// Asks before accepting a generated file without a browser-confirmed click.
+    ///
+    /// - Returns: True only for this presentation on the same verified document and space.
+    func confirmGeneratedDownload() async -> Bool {
+        guard let site = secureSite, let owner = downloads else { return false }
+        let document = searchIdentity
+        func eligible() -> Bool {
+            !Task.isCancelled && canAnswerDevice && !awaitingSiteCommit && !failed
+                && finishAuthentication == nil && !proxyDecision.isFailClosed
+                && downloads === owner && secureSite == site && searchIdentity == document
+                && !showingScripts && !showingAlerts
+        }
+        guard eligible() else { return false }
+        let request = UUID()
+        downloadQuestion = request
+        defer { if downloadQuestion == request { downloadQuestion = nil } }
+        let accepted: Bool = await withTaskCancellationHandler {
+            await withCheckedContinuation { reply in
+                panels.ask(site: site, kind: .generatedDownload, message: "") { reply.resume(returning: $0 != nil) }
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor in
+                guard let self, self.downloadQuestion == request,
+                    let question = self.panels.question, question.kind == .generatedDownload
+                else { return }
+                self.panels.finish(question, value: nil)
+            }
+        }
+        return accepted && eligible()
+    }
+
     /// A file picker supplied only when sandbox access is enabled.
     @ObservationIgnored var pickFiles: ((NSWindow, String, Bool) async -> [URL]?)?
     /// Ends each scope provided by the system picker, including stale selections.
