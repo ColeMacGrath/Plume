@@ -100,6 +100,6 @@ def run(args, log, cwd=None):
 def build(src, destination, log, *args):
     # Isolate automation from both the installed browser and interactive Debug sessions.
     run(["xcodebuild", "-project", "Plume.xcodeproj", "-scheme", "Plume", "-configuration", "Debug",
-         "-destination", "platform=macOS", "-derivedDataPath", str(destination),
+         "-destination", "platform=macOS,arch=arm64e", "-derivedDataPath", str(destination),
          "PLUME_BUNDLE_SUFFIX=.maintenance.debug", "ONLY_ACTIVE_ARCH=YES",
          "OTHER_DOCC_FLAGS=--warnings-as-errors", *args], log, src)

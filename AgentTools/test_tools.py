@@ -16,12 +16,19 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from checks import results, selected
 from policy import privacy, scope
-from project import save
+from project import build, save
 
 cli = runpy.run_path(str(HERE / "plume"))
 
 
 class Rules(unittest.TestCase):
+    def test_unambiguous_debug_destination(self):
+        with mock.patch("project.run") as run:
+            build(Path("src"), Path("derived"), Path("build.log"), "test")
+        args = run.call_args.args[0]
+        self.assertEqual(args[args.index("-destination") + 1], "platform=macOS,arch=arm64e")
+        self.assertIn("PLUME_BUNDLE_SUFFIX=.maintenance.debug", args)
+
     def test_markdown_urls(self):
         resolve = cli["apple_url"]
         url = "https://developer.apple.com/documentation/swiftui.md"
