@@ -240,6 +240,73 @@ import WebKit
         #expect(loaded)
     }
 
+    private final class UnusedDownloads: TransferReceiver {
+        func receive(_ transfer: any FileTransfer) { Issue.record("The synthetic response must not start a download") }
+    }
+
+    @Test(arguments: [true, false], ["WebKitErrorDomain", NSURLErrorDomain])
+    func `Only a download policy interruption keeps the displayed document`(download: Bool, domain: String) async throws
+    {
+        let address = try #require(AddressInput.destination("files.example/list"))
+        let target = try #require(URL(string: "https://files.example/sample"))
+        let engine = WebKitPage(
+            restoration: PageRestoration(address: address),
+            simulated: "<a href='https://files.example/sample'>Get file</a>")
+        defer { engine.close() }
+        let rules = ScriptPolicy(readSpace: { ([], ["files.example"]) })
+        engine.status.scripts = rules
+        let downloads = UnusedDownloads()
+        engine.status.downloads = downloads
+        var outcomes: [Bool] = []
+        let view = try #require(engine.open { outcomes.append($0) } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while outcomes.isEmpty && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(outcomes == [true])
+        let previous = engine.status.location
+        let delegate = LeaveDecision(engine)
+        view.navigationDelegate = delegate
+        // WebKit supplies the link action; its network load is cancelled by the fixture.
+        _ = try await view.evaluateJavaScript(
+            "document.querySelector('a').click()", in: nil, contentWorld: .defaultClient)
+        let actionDeadline = ContinuousClock.now + .seconds(10)
+        while delegate.decision == nil && .now < actionDeadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(delegate.decision == .allow)
+        let navigation = view.loadSimulatedRequest(URLRequest(url: target), responseHTML: "<p>Offline</p>")
+        engine.webView(view, didStartProvisionalNavigation: navigation)
+        #expect(engine.status.awaitingSiteCommit)
+        #expect(engine.status.siteDetailsSite == nil)
+        let granted = PrivateWebKit.live.setAutoplay(true, on: WKWebpagePreferences()).isApplied
+        try #require(engine.status.runningAutoplay == granted)
+        let response = URLResponse(
+            url: target, mimeType: download ? "application/pdf" : "text/html", expectedContentLength: 200,
+            textEncodingName: nil)
+        try #require(engine.responsePolicy(response, main: true, displayable: true) == (download ? .download : .allow))
+        // Change the rule after policy has accepted the response, while the transfer is still pending.
+        rules.setAutoplay("files.example", allow: false)
+        #expect(engine.status.runningAutoplay == granted)
+        // WebKit's policy domain reports FrameLoadInterruptedByPolicyChange (102) when converting a page load.
+        let error = NSError(domain: domain, code: 102)
+        engine.webView(view, didFailProvisionalNavigation: navigation, withError: error)
+        let converted = download && domain == "WebKitErrorDomain"
+        #expect(engine.status.failure == (converted ? nil : .unavailable))
+        #expect(engine.status.failed == !converted)
+        #expect(!engine.status.isLoading)
+        #expect(engine.status.location == previous)
+        #expect(outcomes == [true])
+        if converted {
+            #expect(!engine.status.awaitingSiteCommit)
+            #expect(!engine.status.runningAutoplay)
+            // The old navigation can report again without an associated navigation object.
+            engine.webView(view, didFailProvisionalNavigation: nil, withError: error)
+            #expect(engine.status.failure == nil)
+            let replacement = view.loadSimulatedRequest(URLRequest(url: target), responseHTML: "<p>Next</p>")
+            engine.webView(view, didStartProvisionalNavigation: replacement)
+            engine.webView(view, didFailProvisionalNavigation: replacement, withError: error)
+            #expect(engine.status.failure == .unavailable)
+        }
+        withExtendedLifetime(downloads) {}
+    }
+
     @Test func `Back and forward within one document update the address without a pending load`() async throws {
         let engine = WebKitPage()
         defer { engine.close() }

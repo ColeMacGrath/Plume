@@ -14,6 +14,16 @@ nonisolated struct CommandMatch: Identifiable, Equatable, Sendable {
         case visit(WebAddress)
     }
 
+    /// The source of a local result, independent of its translated caption.
+    enum Origin: Equatable, Sendable {
+        /// A typed action, ordinary tab, page text, visit history or suggestion.
+        case other
+        /// A destination saved in a pin.
+        case pin
+        /// A destination saved in the ordinary library.
+        case bookmark
+    }
+
     /// The stable key used for keyboard selection.
     let id: String
     /// A bounded, display-only name.
@@ -26,6 +36,35 @@ nonisolated struct CommandMatch: Identifiable, Equatable, Sendable {
     let symbol: String
     /// The action associated with the original checked value.
     let action: Action
+    /// Whether this result is a saved destination eligible for a strong match.
+    var origin = Origin.other
+    /// Whether the current local lookup found this to be its unique strongest saved destination.
+    var preferred = false
+
+    /// Scores a saved name or the first meaningful host label against a confirmed search phrase.
+    ///
+    /// - Parameter phrase: A normalized search phrase, never a typed address.
+    /// - Returns: Zero for a weak match, one for a substantial prefix, or two for an exact match.
+    func savedStrength(for phrase: String) -> Int {
+        guard origin != .other, phrase.count >= 3 else { return 0 }
+        let name = Self.normalized(title)
+        let authority = host.lowercased()
+        let domain = authority.hasPrefix("www.") ? String(authority.dropFirst(4)) : authority
+        let firstLabel = domain.prefix { $0 != "." && $0 != ":" }
+        let label = Self.normalized(String(firstLabel))
+        if name == phrase || label == phrase { return 2 }
+        if phrase.count >= 4 && (name.hasPrefix(phrase) || label.hasPrefix(phrase)) { return 1 }
+        return 0
+    }
+
+    /// Returns a normalized phrase for saved-name comparisons.
+    ///
+    /// - Parameter text: The visible text, including possible whitespace.
+    /// - Returns: A case, accent and width folded string with single spaces between words.
+    static func normalized(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: .current)
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
 
     /// Creates the first row without contacting any service.
     ///

@@ -242,17 +242,31 @@ struct MainWindow: View {
                 if restoration.address?.authority == "stars.example" {
                     return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.stars))
                 }
-                if CommandLine.arguments.contains("-uitest-tab-picture"), let address = restoration.address {
-                    let page = FakePage.preview("Saved page")
-                    page.navigation.location = .web(address, secure: true)
-                    page.navigation.tabPicture = { _ in
-                        return NSImage(size: CGSize(width: 260, height: 156), flipped: false) { rect in
-                            NSColor.magenta.setFill()
-                            rect.fill()
-                            return true
-                        }
-                    }
-                    return page
+                if CommandLine.arguments.contains("-uitest-tab-picture"), let address = restoration.address,
+                    ["mail.example", "calendar.example"].contains(address.authority),
+                    let url = URL(string: "https://\(address.authority)/"), let fixture = WebAddress(url),
+                    address.url == url || address.url.absoluteString == "https://\(address.authority)"
+                {
+                    let mail = address.authority == "mail.example"
+                    let title = mail ? "Field Notes Mail" : "Field Notes Calendar"
+                    let color = mail ? "#ef10ee" : "#18f015"
+                    let html = """
+                        <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+                        <title>\(title)</title>
+                        <style>
+                        body {margin:0;font:18px/1.5 system-ui;background:light-dark(white,#17191c);color:light-dark(#16191c,#f5f5f5)}
+                        header {padding:24px 32px;min-height:35vh;box-sizing:border-box;background:\(color);color:black}
+                        main {padding:24px 32px} h1 {margin-top:0} input {font:inherit;padding:8px}
+                        </style>
+                        <header><h1>\(title)</h1><p>Offline field notes</p></header>
+                        <main><form role="search"><label>Search notes <input name="search_query" autocomplete="off"></label></form>
+                        <div hidden><iframe title="Hidden frame" sandbox></iframe></div>
+                        <ul><li>Notes from the shore</li></ul></main>
+                        """
+                    let engine = WebKitPage(restoration: PageRestoration(address: fixture), simulated: html)
+                    engine.offlinePictureFixture = true
+                    return BrowserModel(engine: engine)
                 }
                 let page = FakePage.preview("Saved page")
                 if let address = restoration.address { page.navigation.location = .web(address, secure: false) }
@@ -391,6 +405,15 @@ struct MainWindow: View {
                 model.navigation.progress = 0.1
                 return model
             }
+            if CommandLine.arguments.contains("-uitest-site-details-loading") {
+                let model = FakePage.website()
+                model.navigation.scripts = ScriptPolicy.preview(available: true, failure: nil)
+                model.navigation.progress = 0.45
+                model.navigation.certificate = {
+                    ConnectionInfo(subject: "Offline test certificate", expiry: nil)
+                }
+                return model
+            }
             if CommandLine.arguments.contains("-uitest-loading-address") {
                 return FakePage.website(progress: 0.45)
             }
@@ -509,6 +532,7 @@ struct MainWindow: View {
     }
 
     private func presentCommand() {
+        if command { command = false; return }
         guard tabs.usesStartPage else { tabs.add(); return }
         guard (tabs.current as? BrowserModel)?.relinquishInput() != false,
             (tabs.companion as? BrowserModel)?.relinquishInput() != false
@@ -549,9 +573,11 @@ struct MainWindow: View {
 
     private func extensionActions(_ host: ExtensionHost) -> some View {
         let origin = tabs.extensionWindow
-        let options: (BrowserAddon) async -> Bool = { [weak directory, weak host] addon in
-            guard let host, let directory else { return false }
-            return await directory.openSettings(addon, host: host, from: origin)
+        let options: (BrowserAddon, URL?, () -> Bool) async -> ExtensionOptions? = {
+            [weak directory, weak host] addon, requested, validSource in
+            guard let host, let directory else { return nil }
+            return await directory.openProviderSettings(
+                addon, host: host, from: origin, requested: requested, validSource: validSource)
         }
         return ExtensionButtons(host: host, window: origin, options: options) {
             preferences?.pane = .extensions
@@ -599,11 +625,11 @@ struct MainWindow: View {
                 .disabled(browser.phase != .ready)
                 .popover(
                     isPresented: Binding(
-                        get: { page.showingScripts && page.scriptSite != nil && !covered },
+                        get: { page.showingScripts && page.siteDetailsSite != nil && !covered },
                         set: { if !$0 && !sessions.permissions.showingQuitWarning { page.showingScripts = false } }),
                     attachmentAnchor: .point(UnitPoint(x: 1, y: 0.75)), arrowEdge: .trailing
                 ) {
-                    if let rules = page.scripts, let site = page.scriptSite {
+                    if let rules = page.scripts, let site = page.siteDetailsSite {
                         ScriptControls(
                             page: page, rules: rules, site: site, privateWindow: isPrivate,
                             permissions: isPrivate ? nil : sessions.permissions)
@@ -981,6 +1007,10 @@ struct MainWindow: View {
                 TabLift(model: tabs).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
+        .overlayPreferenceValue(DownloadArrival.Target.self) { target in
+            DownloadArrival(model: privateDownloads ?? sessions.downloads, target: target, still: still)
+                .allowsHitTesting(false)
+        }
         .overlayPreferenceValue(TabHover.Target.self) { target in
             if let target, !isPrivate, !blocked, !moving, !presenting, sidebar.visible {
                 TabHover(model: tabs, row: target).id(target.id)
@@ -989,7 +1019,7 @@ struct MainWindow: View {
         let manage: (() -> Void)? = isPrivate ? nil : { editingSpaces = true }
         let advance: ((Int) -> Void)? = isPrivate ? nil : { direction in advanceSpace(direction) }
         let showOverview: (() -> Void)? =
-            cycling || interrupted || peeking || moving || presenting || tabs.openTabs.isEmpty || !tabs.ready
+            cycling || interrupted || peeking || moving || presenting || tabs.overviewTabs.isEmpty || !tabs.ready
             ? nil : { overview.toggle() }
         let canCycle = !interrupted && !grid && !peeking && !moving && !command && tabs.ready
         let presented =
@@ -1028,7 +1058,7 @@ struct MainWindow: View {
                         browseRequest += 1
                         editingAddress = false
                         sidebar.focus(true)
-                    }, returnToShelf: back, newTab: presentCommand,
+                    }, returnToShelf: back, newTab: presentCommand, commandPresented: presenting,
                     showStartPage: tabs.canShowStartPage ? { showStartPage() } : nil, library: show,
                     spaces: manage, advanceSpace: advance, showOverview: showOverview, floatVideo: floatAction,
                     privateTransfers: isPrivate ? { showingDownloads = true } : nil)

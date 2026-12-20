@@ -30,6 +30,8 @@ struct SidebarActions {
     var returnToShelf: (() -> Void)?
     /// Opens the command bar even with the sidebar hidden.
     var newTab: (() -> Void)?
+    /// Whether Command-T can dismiss this window's visible command field.
+    var commandPresented = false
     /// Reveals the native start page without closing open documents.
     var showStartPage: (() -> Void)?
     /// Shows a space’s library, optionally starting a bookmark.
@@ -70,9 +72,14 @@ struct SidebarCommands: Commands {
             Button("New Window") { openWindow(id: "ordinary") }.keyboardShortcut("n")
             Button("New Private Window") { openWindow(id: "private") }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("New tab") { active?.newTab?() }
-                .keyboardShortcut("t")
-                .disabled(active?.newTab == nil || (tabs?.session.tabs.count ?? 1000) >= 1000)
+            Button("New tab") {
+                if actions?.commandPresented == true { actions?.newTab?() } else { active?.newTab?() }
+            }
+            .keyboardShortcut("t")
+            .disabled(
+                actions?.commandPresented != true
+                    && (active?.newTab == nil || (tabs?.session.tabs.count ?? 1000) >= 1000)
+            )
             if actions?.privateTransfers != nil {
                 Button("Downloads") { active?.privateTransfers?() }
                     .disabled(active?.privateTransfers == nil)
@@ -150,7 +157,7 @@ struct SidebarCommands: Commands {
             Divider()
             Button("Website JavaScript") { page?.navigation.showingScripts.toggle() }
                 .keyboardShortcut("j", modifiers: [.option, .command])
-                .disabled(page?.navigation.scriptSite == nil)
+                .disabled(page?.navigation.siteDetailsSite == nil || page?.phase != .ready)
             Button("Float video window") { active?.floatVideo?() }
                 .disabled(!videoAvailable || active?.floatVideo == nil)
             Button("Full-screen video") { page?.navigation.video.begin() }

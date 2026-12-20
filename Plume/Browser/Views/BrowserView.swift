@@ -65,7 +65,7 @@ struct BrowserView<Panel: View>: View {
     var body: some View {
         let floating = model.navigation.video.floatingSite != nil
         let panels = model.navigation.panels
-        let inspecting = model.navigation.showingScripts && model.navigation.scriptSite != nil
+        let inspecting = model.navigation.showingScripts && model.navigation.siteDetailsSite != nil
         let asking =
             model.navigation.showingAlerts || deviceQuestion != nil || panels.question != nil || panels.popup != nil
         let overlay = asking || inspecting

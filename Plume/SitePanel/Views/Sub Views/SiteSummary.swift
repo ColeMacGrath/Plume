@@ -26,7 +26,7 @@ struct SiteSummary: View {
             }
             if page.secureSite == site {
                 DisclosureGroup("Encrypted connection", isExpanded: $expanded) {
-                    if let info {
+                    if let info, page.siteDetailsSite == site {
                         VStack(alignment: .leading, spacing: Theme.compact) {
                             Text("Certificate subject").font(.caption)
                             Text(verbatim: info.subject).textSelection(.enabled)
@@ -39,74 +39,89 @@ struct SiteSummary: View {
                         Text("Certificate details unavailable.")
                     }
                 }
+                .onAppear {
+                    // While loading, connection details are the entire read-only panel.
+                    if page.isLoading { expanded = true }
+                }
                 .task(id: expanded) {
-                    if expanded && page.secureSite == site { info = page.certificate?() } else { info = nil }
+                    if expanded && page.siteDetailsSite == site { info = page.certificate?() } else { info = nil }
                 }
             } else {
                 Text("Not secure").fontWeight(.semibold)
             }
-            HStack {
-                HStack(spacing: Theme.gap) {
-                    Image(systemName: "textformat.size").accessibilityHidden(true)
-                    Text("Page zoom")
-                }
-                Spacer()
-                Button("Zoom Out", systemImage: "minus") { page.changeZoom?(-1) }
-                    .labelStyle(.iconOnly).disabled(page.zoom == SiteZoom.levels.first)
-                Button {
-                    page.changeZoom?(0)
-                } label: {
-                    Text(verbatim: "\(page.zoom)%").monospacedDigit()
-                }
-                .help("Actual Size")
-                Button("Zoom In", systemImage: "plus") { page.changeZoom?(1) }
-                    .labelStyle(.iconOnly).disabled(page.zoom == SiteZoom.levels.last)
-            }
-            .controlSize(.small)
-            if let permissions {
-                if cameraBlocked {
+            if page.scriptSite == site {
+                HStack {
                     HStack(spacing: Theme.gap) {
-                        Image(systemName: "video.slash").accessibilityHidden(true)
-                        Text("Camera blocked by macOS")
+                        Image(systemName: "textformat.size").accessibilityHidden(true)
+                        Text("Page zoom")
                     }
-                }
-                if microphoneBlocked {
-                    HStack(spacing: Theme.gap) {
-                        Image(systemName: "mic.slash").accessibilityHidden(true)
-                        Text("Microphone blocked by macOS")
+                    Spacer()
+                    Button("Zoom Out", systemImage: "minus") { zoom(-1) }
+                        .labelStyle(.iconOnly).disabled(page.zoom == SiteZoom.levels.first)
+                    Button {
+                        zoom(0)
+                    } label: {
+                        Text(verbatim: "\(page.zoom)%").monospacedDigit()
                     }
+                    .help("Actual Size")
+                    Button("Zoom In", systemImage: "plus") { zoom(1) }
+                        .labelStyle(.iconOnly).disabled(page.zoom == SiteZoom.levels.last)
                 }
-                if page.showsDeviceAccess {
-                    PermissionIndicators(page: page) {
-                        guard page.secureSite == site, page.showingScripts else { return }
-                        page.endAlerts()
-                        permissions.reset(site)
+                .controlSize(.small)
+                if let permissions {
+                    if cameraBlocked {
+                        HStack(spacing: Theme.gap) {
+                            Image(systemName: "video.slash").accessibilityHidden(true)
+                            Text("Camera blocked by macOS")
+                        }
                     }
-                }
-                if let entries = permissions.savedEntries(for: page) {
-                    SavedPermissions(model: permissions, entries: entries)
-                    if !page.showsDeviceAccess {
-                        Button("Reset site permissions") {
-                            guard page.secureSite == site, page.showingScripts else { return }
+                    if microphoneBlocked {
+                        HStack(spacing: Theme.gap) {
+                            Image(systemName: "mic.slash").accessibilityHidden(true)
+                            Text("Microphone blocked by macOS")
+                        }
+                    }
+                    if page.showsDeviceAccess {
+                        PermissionIndicators(page: page) {
+                            guard page.secureSite == site, page.scriptSite == site,
+                                page.showingScripts
+                            else { return }
                             page.endAlerts()
                             permissions.reset(site)
                         }
                     }
-                } else {
-                    HStack(spacing: Theme.gap) {
-                        Image(systemName: "hand.raised").accessibilityHidden(true)
-                        Text("No saved device permissions")
+                    if let entries = permissions.savedEntries(for: page) {
+                        SavedPermissions(model: permissions, entries: entries)
+                        if !page.showsDeviceAccess {
+                            Button("Reset site permissions") {
+                                guard page.secureSite == site, page.scriptSite == site,
+                                    page.showingScripts
+                                else { return }
+                                page.endAlerts()
+                                permissions.reset(site)
+                            }
+                        }
+                    } else {
+                        HStack(spacing: Theme.gap) {
+                            Image(systemName: "hand.raised").accessibilityHidden(true)
+                            Text("No saved device permissions")
+                        }
+                        .font(.body.weight(.medium))
                     }
-                    .font(.body.weight(.medium))
                 }
+                Divider()
             }
-            Divider()
         }
         .onAppear {
             guard permissions != nil else { return }
             cameraBlocked = Self.blocked(.video)
             microphoneBlocked = Self.blocked(.audio)
         }
+    }
+
+    private func zoom(_ direction: Int) {
+        guard page.scriptSite == site, page.showingScripts else { return }
+        page.changeZoom?(direction)
     }
 
     private static func blocked(_ type: AVMediaType) -> Bool {

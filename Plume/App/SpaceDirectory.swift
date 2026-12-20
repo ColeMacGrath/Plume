@@ -32,20 +32,34 @@ import Observation
         settingsSessions = sessions
     }
 
-    /// Opens settings only while the originating ordinary window still owns this provider.
+    /// Opens settings for the provider selected in the central Settings window.
     ///
     /// - Parameters:
-    ///   - addon: The provider selected in Extensions.
+    ///   - addon: The selected provider.
     ///   - host: The current space’s host, captured when the person clicked Settings.
-    ///   - source: The originating sidebar window, absent for the central Settings pane.
     /// - Returns: True if the matching tab is now selected.
-    func openSettings(_ addon: BrowserAddon, host: ExtensionHost, from source: UUID? = nil) async -> Bool {
-        guard let tabs = settingsTabs, let window = settingsWindow, let sessions = settingsSessions else {
-            return false
-        }
+    func openSettings(_ addon: BrowserAddon, host: ExtensionHost) async -> Bool {
+        await openProviderSettings(addon, host: host) != nil
+    }
+
+    /// Opens a provider’s isolated settings while the originating window still owns it.
+    ///
+    /// - Parameters:
+    ///   - addon: The provider selected in Extensions or its own popup.
+    ///   - host: The current space’s verified host.
+    ///   - source: The originating sidebar window, absent for central Settings.
+    ///   - requested: An optional address for the provider’s declared options page.
+    ///   - validSource: Rechecks that the originating popup's document is still current.
+    /// - Returns: The isolated settings document when selected, or nil if the request is stale or refused.
+    func openProviderSettings(
+        _ addon: BrowserAddon, host: ExtensionHost, from source: UUID? = nil, requested: URL? = nil,
+        validSource: () -> Bool = { true }
+    ) async -> ExtensionOptions? {
+        guard let tabs = settingsTabs, let window = settingsWindow, let sessions = settingsSessions else { return nil }
+        let selection = tabs.session.selection
         func available() -> Bool {
             guard !Task.isCancelled, !busy, settingsWindow === window, settingsTabs === tabs,
-                source == nil || tabs.extensionWindow == source,
+                source == nil || (tabs.extensionWindow == source && tabs.session.selection == selection), validSource(),
                 settingsSessions === sessions, focused === sessions, sessions.space.extensions === host,
                 host.hasOptions(addon), tabs.ready, !tabs.isPrivate, window.isVisible,
                 window.attachedSheet == nil, !sessions.permissions.showingQuitWarning
@@ -55,16 +69,21 @@ import Observation
                 && page.panels.question == nil && page.panels.popup == nil
                 && sessions.permissions.prompt(for: page) == nil
         }
-        guard available() else { return false }
-        if !tabs.selectSettings(addon) {
-            guard let page = await host.openOptions(addon) else { return false }
-            guard available(), tabs.openSettings(addon, page: page) else {
-                page.close()
-                return false
-            }
+        guard available() else { return nil }
+        let existing = tabs.settings(addon)
+        guard let page = await host.openOptions(addon, requested: requested, existing: existing) else { return nil }
+        guard available(), tabs.settings(addon) === existing else {
+            if existing == nil { page.close() }
+            return nil
+        }
+        if existing != nil {
+            guard page.show(requested), tabs.selectSettings(addon) else { return nil }
+        } else if !tabs.openSettings(addon, page: page) {
+            page.close()
+            return nil
         }
         window.makeKeyAndOrderFront(nil)
-        return true
+        return page
     }
 
     @ObservationIgnored private weak var root: WindowSessions?

@@ -144,8 +144,7 @@ struct CommandBarView: View {
             }
             let result = await lookup(phrase)
             guard !Task.isCancelled, !model.pageText, phrase == model.phrase else { return }
-            model.local = result
-            if !model.rows.contains(where: { $0.id == model.selected }) { model.selected = "primary" }
+            model.installLocal(result, for: phrase)
         }
         .task(id: enabled && !model.pageText ? model.text : nil) {
             await model.complete(enabled: enabled, service: service)

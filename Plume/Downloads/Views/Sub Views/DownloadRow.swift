@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A transfer’s originating authority, file type warning and available actions.
+/// A transfer’s originating authority, speed and available actions.
 struct DownloadRow: View {
     /// An active or recently finished transfer.
     let item: DownloadItem
@@ -14,7 +14,7 @@ struct DownloadRow: View {
             if let file = item.receipt, !item.unfinished {
                 SavedDownload(file: file)
             } else {
-                Image(systemName: item.caution ? "exclamationmark.triangle" : "arrow.down.doc")
+                Image(systemName: "arrow.down.doc")
                     .font(Theme.title)
                     .frame(width: Theme.row, height: Theme.row)
                     .background(theme.field, in: Circle())
@@ -22,7 +22,12 @@ struct DownloadRow: View {
                 VStack(alignment: .leading, spacing: Theme.compact) {
                     if let name = item.name { Text(verbatim: name).font(Theme.body.bold()).lineLimit(1) }
                     Text(verbatim: item.site).font(.callout.monospaced()).lineLimit(1).truncationMode(.head)
-                    if item.caution { Text("Program, script or unknown format").bold() }
+                    if let rate = item.bytesPerSecond {
+                        Text("\(rate.formatted(.byteCount(style: .file)))/s")
+                            .font(Theme.body.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(theme.ink)
+                            .accessibilityIdentifier("downloadSpeed")
+                    }
                     if item.cleanupFailed { Text("Couldn’t remove the incomplete file.") }
                     if let value = item.progress, item.phase == .running {
                         ProgressView(value: value).accessibilityLabel("Download progress")
@@ -33,22 +38,27 @@ struct DownloadRow: View {
             }
             switch item.phase {
             case .running:
-                Button("Pause") { operation = .pause }
+                if item.supportsRestart { Button("Pause") { operation = .pause } }
             case .pausing: Text("Pausing…")
             case .restarting: Text("Restarting…")
             case .checking: Text("Checking file")
-            case .review:
-                VStack(alignment: .trailing, spacing: Theme.compact) {
-                    Button("Discard file", role: .destructive) { item.decide(keep: false) }
-                    Button("Keep file") { item.decide(keep: true) }
-                }
-            case .discarded: Text("Discarded")
+            case .cancelling: Text("Cancelling…")
+            case .cancelled: EmptyView()
             case .paused, .failed:
                 if item.phase == .failed { Text("Failed") } else { Text("Paused") }
-                if item.canResume { Button("Resume") { operation = .resume } }
-                Button("Retry") { operation = .retry }
+                if item.supportsRestart {
+                    if item.canResume { Button("Resume") { operation = .resume } }
+                    Button("Retry") { operation = .retry }
+                }
             case .previewFailed: Text("Preview unavailable")
             case .saved: EmptyView()
+            }
+            if item.canCancel {
+                Button("Cancel download", systemImage: "xmark", role: .destructive) {
+                    Task { await item.cancel() }
+                }
+                .labelStyle(.iconOnly)
+                .help("Cancel download and delete the partial file")
             }
         }
         .padding(Theme.inset)

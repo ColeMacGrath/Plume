@@ -38,7 +38,7 @@ nonisolated struct DownloadFiles: DownloadStorage {
     /// - Parameters:
     ///   - suggestion: The original name supplied by the website.
     ///   - mime: The untrusted type claim.
-    /// - Returns: Whether to display a caution even after the safe rename.
+    /// - Returns: Whether the original suggestion or type indicates potentially active content.
     static func caution(_ suggestion: String, mime: String?) -> Bool {
         guard suggestion.utf8.count <= 256, let mime,
             ["application/pdf", "image/jpeg", "image/png", "text/plain"].contains(mime.lowercased())
@@ -139,19 +139,24 @@ nonisolated struct DownloadFiles: DownloadStorage {
     }
 
     @concurrent func discard(_ url: URL) async throws {
+        // Read each entry from disk so a cleanup retry sees changes to the destination.
+        let manager = FileManager.default
         let folder = url.deletingLastPathComponent()
-        guard folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL,
+        guard url.isFileURL, folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL,
             UUID(uuidString: folder.lastPathComponent) != nil,
-            try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
-            try folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
+            try manager.attributesOfItem(atPath: root.path(percentEncoded: false))[.type] as? FileAttributeType
+                == .typeDirectory,
+            try manager.attributesOfItem(atPath: folder.path(percentEncoded: false))[.type] as? FileAttributeType
+                == .typeDirectory
         else { throw CocoaError(.fileWriteInvalidFileName) }
+        let path = url.path(percentEncoded: false)
         do {
-            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink == false else {
+            let attributes = try manager.attributesOfItem(atPath: path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
                 throw CocoaError(.fileWriteInvalidFileName)
             }
-            try FileManager.default.removeItem(at: url)
-        } catch CocoaError.fileReadNoSuchFile { return }
+            try manager.removeItem(atPath: path)
+        } catch CocoaError.fileNoSuchFile { return } catch CocoaError.fileReadNoSuchFile { return }
     }
 
     /// Opens the verified file with the system copy of Preview.

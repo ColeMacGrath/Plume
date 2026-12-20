@@ -67,9 +67,14 @@ enum AddonState: Equatable {
 
     /// Rechecks the signature and live context before opening the signed options page.
     ///
-    /// - Parameter addon: The enabled provider chosen in Extensions.
+    /// - Parameters:
+    ///   - addon: The enabled provider chosen in Extensions.
+    ///   - requested: The declared page or an anchor requested from the provider's own action.
+    ///   - existing: A document already open in the originating window, if any.
     /// - Returns: The settings presentation, or nil if validation failed or the space changed.
-    func openOptions(_ addon: BrowserAddon) async -> ExtensionOptions? {
+    func openOptions(_ addon: BrowserAddon, requested: URL? = nil, existing: ExtensionOptions? = nil) async
+        -> ExtensionOptions?
+    {
         guard !clearing, hasOptions(addon), let context = loaded[addon], let prior = signatures[addon]
         else { return nil }
         let current = await addon.signature()
@@ -79,7 +84,13 @@ enum AddonState: Equatable {
             if states[addon] != .restart { states[addon] = .failed }
             return nil
         }
-        guard let page = ExtensionOptions(context: context, controller: controller) else { return nil }
+        guard ExtensionOptions.verifiedURL(requested, context: context, controller: controller) != nil else {
+            return nil
+        }
+        if let existing { return existing.belongs(to: context, in: controller) ? existing : nil }
+        guard let page = ExtensionOptions(context: context, controller: controller, requested: requested) else {
+            return nil
+        }
         let pages = options[addon] ?? NSHashTable<ExtensionOptions>.weakObjects()
         pages.add(page)
         options[addon] = pages
@@ -252,7 +263,7 @@ enum AddonState: Equatable {
     ///   - addon: The approved provider.
     ///   - id: The requesting ordinary window.
     ///   - options: Opens the isolated settings tab after an action from the matching popup.
-    func perform(_ addon: BrowserAddon, in id: UUID, options: @escaping () async -> Bool) {
+    func perform(_ addon: BrowserAddon, in id: UUID, options: @escaping (URL?, () -> Bool) async -> ExtensionOptions?) {
         guard let context = loaded[addon], case .loaded = states[addon] else { return }
         guard context.errors.isEmpty else {
             if stop(addon) { states[addon] = .failed }

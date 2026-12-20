@@ -7,6 +7,7 @@ import Observation
     private(set) var items: [DownloadItem] = []
     private let files: any DownloadStorage
     private let tick: () async throws -> Void
+    private let now: () -> ContinuousClock.Instant
     private let open: (URL) async throws -> Void
 
     /// Completed records from earlier launches, presented only in this space.
@@ -25,31 +26,26 @@ import Observation
     private var ordinaryArchive: DownloadArchive?
     private var archived = false
 
-    /// The popover's five entries, prioritizing unresolved file decisions.
-    var recentItems: [DownloadItem] {
-        let pending = Array(items.lazy.filter { $0.phase == .review }.prefix(5))
-        return pending + items.lazy.filter { $0.phase != .review }.prefix(5 - pending.count)
-    }
+    /// The five most recent entries in the popover.
+    var recentItems: [DownloadItem] { Array(items.prefix(5)) }
 
-    /// Whether the sidebar can open any item, including unfinished or cancelled transfers.
+    /// Whether the sidebar can open any current or previous item.
     var hasEntries: Bool { !items.isEmpty || !previous.isEmpty || archived }
     /// Whether the list is discarded on window close and never opens a viewer automatically.
     let privateWindow: Bool
     /// Whether quitting could lose an incomplete transfer.
     var unfinished: Bool { items.contains { $0.unfinished } }
-    /// Whether an ordinary transfer can keep a quarantined file without asking first.
-    @ObservationIgnored var keepFlagged: () -> Bool = { false }
 
-    /// The latest new item, consumed by at most one active window.
-    private(set) var arrival: UUID?
-    @ObservationIgnored private var animated: UUID?
+    /// Deadline for one brief announcement shared by downloads that start together.
+    private(set) var arrival: ContinuousClock.Instant?
+    @ObservationIgnored private var animated: ContinuousClock.Instant?
 
-    /// Claims an arrival animation for the window whose sidebar was visible.
+    /// Claims a single arrival animation for the active window, even with a hidden sidebar.
     ///
-    /// - Parameter id: The latest incoming event.
+    /// - Parameter id: The current announcement deadline.
     /// - Returns: Whether this window should play it.
-    func consume(_ id: UUID) -> Bool {
-        guard id == arrival, animated != id else { return false }
+    func consume(_ id: ContinuousClock.Instant) -> Bool {
+        guard id == arrival, animated != id, now() < id else { return false }
         animated = id
         return true
     }
@@ -71,6 +67,7 @@ import Observation
             if let address = AddressInput.destination("shore.example") {
                 let running = FakeFileTransfer(source: address)
                 running.value = 0.62
+                running.sampleIncrement = 125_000
                 running.cancellation = Data([1])
                 model.receive(running)
             }
@@ -99,7 +96,7 @@ import Observation
         if let archive { await archive.storage.clearReceipts(in: archive.space) }
         archived = false
         previous = []
-        items.removeAll { !$0.unfinished && ($0.receipt != nil || $0.phase == .discarded) }
+        items.removeAll { !$0.unfinished && $0.receipt != nil }
         unavailable = false
     }
 
@@ -122,11 +119,13 @@ import Observation
     /// - Parameters:
     ///   - privateWindow: Suppresses automatic opening and persistent records.
     ///   - tick: Suspends until the next progress sample.
+    ///   - now: The monotonic sample clock.
     ///   - files: A destination inside the sandbox.
     ///   - open: Opens only a completed, quarantined PDF.
     init(
         privateWindow: Bool = false,
         tick: @escaping () async throws -> Void = { try await Task.sleep(for: .milliseconds(100)) },
+        now: @escaping () -> ContinuousClock.Instant = { .now },
         files: any DownloadStorage = DownloadFiles(
             root: URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)),
         open: @escaping (URL) async throws -> Void = DownloadFiles.preview
@@ -135,18 +134,24 @@ import Observation
         self.files = files
         self.open = open
         self.tick = tick
+        self.now = now
     }
 
     func receive(_ transfer: any FileTransfer) {
         guard !closing, transfer.initiated, transfer.source.url.scheme?.lowercased() == "https" else { return }
-        let item = DownloadItem(transfer, files: files, tick: tick, open: privateWindow ? nil : open)
-        item.reviewRequired = privateWindow || !keepFlagged()
+        let item = DownloadItem(transfer, files: files, tick: tick, now: now, open: privateWindow ? nil : open)
+        item.removed = { [weak self, weak item] in
+            guard let self, let item else { return }
+            items.removeAll { $0 === item }
+        }
         item.saved = { [weak self] receipt in
             guard let self, let archive else { return }
             do { try await archive.storage.record(receipt, in: archive.space) } catch { unavailable = true }
         }
         items.insert(item, at: 0)
-        arrival = UUID()
+        let start = now()
+        if let arrival, start < arrival { return }
+        arrival = start + .milliseconds(1600)
     }
 }
 
@@ -164,10 +169,10 @@ import Observation
         case restarting
         /// The file is complete but has not passed quarantine checks.
         case checking
-        /// Quarantined and waiting for an explicit choice before creating a receipt.
-        case review
-        /// The person declined to keep the file.
-        case discarded
+        /// Waiting for the transfer to stop and its incomplete file to be removed.
+        case cancelling
+        /// The transfer stopped and its incomplete destination was removed.
+        case cancelled
         /// A completed file safe to reveal in Finder.
         case saved(URL)
         /// A saved PDF that Preview could not open.
@@ -176,9 +181,7 @@ import Observation
         case failed
     }
 
-    /// Whether the file needs approval under the preference in effect when the transfer started.
-    var reviewRequired = true
-    /// Whether the system refused removal of an unverified file.
+    /// Whether the transport could not confirm cancellation or an incomplete file could not be removed.
     private(set) var cleanupFailed = false
     /// The original server, never a suggested label.
     let site: String
@@ -186,8 +189,14 @@ import Observation
     private(set) var phase = Phase.running
     /// The latest sampled fraction, or nil when unknown.
     private(set) var progress: Double?
+    /// Recent received bytes per second, absent until a running sample is available.
+    private(set) var bytesPerSecond: Int64?
+    /// Whether this attempt can be stopped and its incomplete destinations removed.
+    var canCancel: Bool { !ending && (phase == .running || phase == .paused || phase == .failed) }
     /// Whether the server provided information to continue the partial file.
     var canResume: Bool { resumeData != nil && (phase == .paused || phase == .failed) }
+    /// Whether the UI can offer pause and retry with this transport.
+    var supportsRestart: Bool { transfer.supportsRestart }
     /// Browser-selected destination name, absent until the server responds.
     var name: String? { target?.lastPathComponent }
     /// Whether a program, script or unknown format merits extra caution.
@@ -196,12 +205,14 @@ import Observation
     private(set) var receipt: DownloadReceipt?
     /// Stores a verified reference for future launches.
     @ObservationIgnored var saved: ((DownloadReceipt) async -> Void)?
+    /// Removes a successfully cancelled entry from its owning list.
+    @ObservationIgnored var removed: (() -> Void)?
     /// Whether quitting would interrupt an attempt or lose a pending resume.
     var unfinished: Bool {
         switch phase {
-        case .running, .pausing, .restarting, .checking, .paused, .review: true
-        case .failed: canResume
-        case .saved, .previewFailed, .discarded: false
+        case .running, .pausing, .restarting, .checking, .paused, .cancelling: true
+        case .failed: canResume || !partials.isEmpty
+        case .saved, .previewFailed, .cancelled: false
         }
     }
     private var ending = false
@@ -209,8 +220,13 @@ import Observation
     private let transfer: any FileTransfer
     private let files: any DownloadStorage
     private let tick: () async throws -> Void
+    private let now: () -> ContinuousClock.Instant
     private let open: ((URL) async throws -> Void)?
     private var target: URL?
+    private var partials: Set<URL> = []
+    @ObservationIgnored private var preparing = false
+    @ObservationIgnored private var preparationSettled: CheckedContinuation<Void, Never>?
+    @ObservationIgnored private var discarding: Task<Void, Never>?
     private var resumeData: Data?
     private var attempt = UUID()
     @ObservationIgnored private var sampling: Task<Void, Never>?
@@ -222,15 +238,17 @@ import Observation
     ///   - transfer: The transport for this item.
     ///   - files: The folder and quarantine service.
     ///   - tick: Suspends until the next progress sample.
+    ///   - now: The monotonic sample clock.
     ///   - open: The PDF viewer, absent for private downloads.
     init(
         _ transfer: any FileTransfer, files: any DownloadStorage, tick: @escaping () async throws -> Void,
-        open: ((URL) async throws -> Void)?
+        now: @escaping () -> ContinuousClock.Instant, open: ((URL) async throws -> Void)?
     ) {
         self.transfer = transfer
         self.files = files
         self.open = open
         self.tick = tick
+        self.now = now
         site = transfer.source.authority
         transfer.observer = self
         sample()
@@ -238,22 +256,55 @@ import Observation
 
     private func sample() {
         sampling?.cancel()
-        sampling = Task { [weak self, tick] in
+        bytesPerSecond = nil
+        sampling = Task { [weak self, tick, now] in
+            var baseline: (bytes: Int64, time: ContinuousClock.Instant)?
             while !Task.isCancelled, self?.phase == .running {
                 let fraction = self?.transfer.fraction.flatMap { $0.isFinite && (0...1).contains($0) ? $0 : nil }
                 if self?.progress != fraction { self?.progress = fraction }
+                let instant = now()
+                if let current = self?.transfer.receivedBytes, current >= 0 {
+                    if let previous = baseline, current >= previous.bytes {
+                        let elapsed = previous.time.duration(to: instant)
+                        if elapsed >= .milliseconds(500) {
+                            let components = elapsed.components
+                            let seconds = Double(components.seconds) + Double(components.attoseconds) / 1e18
+                            let rate = Int64(exactly: (Double(current - previous.bytes) / seconds).rounded())
+                            if self?.bytesPerSecond != rate { self?.bytesPerSecond = rate }
+                            baseline = (current, instant)
+                        }
+                    } else {
+                        baseline = (current, instant)
+                        if self?.bytesPerSecond != nil { self?.bytesPerSecond = nil }
+                    }
+                } else {
+                    baseline = nil
+                    if self?.bytesPerSecond != nil { self?.bytesPerSecond = nil }
+                }
                 do { try await tick() } catch { return }
             }
         }
     }
 
+    private func stopSampling() {
+        sampling?.cancel()
+        bytesPerSecond = nil
+    }
+
     func destination(name: String, mime: String?) async -> URL? {
         let id = attempt
-        guard phase == .running else { return nil }
+        guard phase == .running, !preparing else { return nil }
+        preparing = true
+        defer {
+            preparing = false
+            preparationSettled?.resume()
+            preparationSettled = nil
+        }
         do {
             let url = try await files.prepare(name, mime: mime)
+            partials.insert(url)
             guard id == attempt, phase == .running, !ending else {
-                do { try await files.discard(url) } catch { cleanupFailed = true }
+                await discard(url)
                 return nil
             }
             caution = DownloadFiles.caution(name, mime: mime)
@@ -265,13 +316,18 @@ import Observation
         }
     }
 
+    private func finishPreparation() async {
+        if preparing { await withCheckedContinuation { preparationSettled = $0 } }
+    }
+
     /// Pauses a transfer if the server supports it, otherwise leaves a retryable failure.
     func pause() async {
         guard phase == .running else { return }
         phase = .pausing
         defer { settle() }
-        sampling?.cancel()
+        stopSampling()
         resumeData = await transfer.pause()
+        await finishPreparation()
         phase = resumeData == nil ? .failed : .paused
     }
 
@@ -289,10 +345,12 @@ import Observation
 
     private func start(_ data: Data?) async {
         phase = .restarting
-        defer { settle() }
         attempt = UUID()
+        await finishPreparation()
+        await discarding?.value
         guard await transfer.restart(using: data) else {
             phase = .failed
+            settle()
             return
         }
         let abandoned = data == nil ? target : nil
@@ -303,8 +361,14 @@ import Observation
         resumeData = nil
         phase = .running
         sample()
+        settle()
         if let abandoned {
-            do { try await files.discard(abandoned) } catch { cleanupFailed = true }
+            let removal = Task {
+                await discard(abandoned)
+                discarding = nil
+            }
+            discarding = removal
+            await removal.value
         }
     }
 
@@ -315,14 +379,14 @@ import Observation
 
     func failed(resume data: Data?) {
         guard phase == .running else { return }
-        sampling?.cancel()
+        stopSampling()
         resumeData = data
         phase = .failed
     }
 
     func finished() {
         guard phase == .running else { return }
-        sampling?.cancel()
+        stopSampling()
         guard let target else {
             failed(resume: nil)
             return
@@ -334,10 +398,7 @@ import Observation
                 guard let self, !Task.isCancelled else { return }
                 if !caution && !pdf { caution = await DownloadFiles.program(target) }
                 progress = 1
-                if caution && reviewRequired {
-                    phase = .review
-                    return
-                }
+                partials.remove(target)
                 await record(target)
                 if let open, !caution && pdf && transfer.initiated && !ending {
                     do { try await open(target) } catch {
@@ -347,9 +408,7 @@ import Observation
                 }
                 phase = .saved(target)
             } catch {
-                do { try await files.discard(target) } catch {
-                    self?.cleanupFailed = true
-                }
+                await self?.discard(target)
                 self?.phase = .failed
             }
         }
@@ -362,31 +421,40 @@ import Observation
         }
     }
 
-    /// Resolves a warning once and verifies quarantine again before keeping the file.
-    ///
-    /// - Parameter keep: Whether to retain the file without launching it.
-    func decide(keep: Bool) {
-        guard !ending, phase == .review, let target else { return }
-        phase = .checking
-        checking = Task { [weak self, files] in
-            do {
-                if keep {
-                    _ = try await files.seal(target)
-                    guard let self else { return }
-                    await record(target)
-                    phase = .saved(target)
-                } else {
-                    try await files.discard(target)
-                    self?.phase = .discarded
-                }
-            } catch {
-                if keep {
-                    do { try await files.discard(target) } catch { self?.cleanupFailed = true }
-                } else {
-                    self?.cleanupFailed = true
-                }
-                self?.phase = .failed
-            }
+    private func discard(_ url: URL) async {
+        do {
+            try await files.discard(url)
+            partials.remove(url)
+        } catch { cleanupFailed = true }
+    }
+
+    private func stopAndDiscard() async -> Bool {
+        stopSampling()
+        attempt = UUID()
+        resumeData = nil
+        let stopped = await transfer.cancel()
+        await finishPreparation()
+        await discarding?.value
+        guard stopped || partials.isEmpty else {
+            cleanupFailed = true
+            return false
+        }
+        cleanupFailed = false
+        for partial in partials { await discard(partial) }
+        if partials.isEmpty { target = nil }
+        return !cleanupFailed
+    }
+
+    /// Stops an unfinished attempt, deletes its partial file and forgets the entry on success.
+    func cancel() async {
+        guard canCancel else { return }
+        phase = .cancelling
+        defer { settle() }
+        if await stopAndDiscard() {
+            phase = .cancelled
+            removed?()
+        } else {
+            phase = .failed
         }
     }
 
@@ -394,16 +462,13 @@ import Observation
     func end() async {
         guard !ending else { return }
         ending = true
-        if phase == .pausing || phase == .restarting {
+        if phase == .pausing || phase == .restarting || phase == .cancelling {
             await withCheckedContinuation { settled = $0 }
         }
-        if phase == .running { await pause() }
         await checking?.value
-        if phase == .paused || phase == .failed || phase == .review {
-            resumeData = nil
-            if let target {
-                do { try await files.discard(target) } catch { cleanupFailed = true }
-            }
+        if phase == .running || phase == .paused || phase == .failed {
+            phase = .cancelling
+            _ = await stopAndDiscard()
             phase = .failed
         }
     }

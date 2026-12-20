@@ -48,6 +48,24 @@ import WebKit
         ("<div><template shadowrootmode=open>Article</template></div>", true),
         ("<div><template shadowrootmode=closed>Article</template></div>", true),
         ("<input type=submit>", true),
+        ("<form role=search><input name=search_query type=text autocomplete=off></form>", true),
+        ("<textarea role=combobox name=q autocomplete=off></textarea>", true),
+        ("<input role=searchbox>", true),
+        ("<input type=search>", true),
+        ("<div><template shadowrootmode=closed><input name=q><input type=password></template></div>", false),
+        ("<input type=text name=q autocomplete=email>", false),
+        ("<input type=text name=q contenteditable>", false),
+        ("<input type=password name=q role=searchbox>", false),
+        ("<input name=q autocomplete='billing cc-number'>", false),
+        ("<textarea role=combobox name=q autocomplete=username></textarea>", false),
+        ("<input name=q autocomplete='one-time-code'>", false),
+        ("<input type=email role=searchbox>", false),
+        ("<input type=text>", false),
+        ("<textarea role=combobox></textarea>", false),
+        ("<div hidden><iframe sandbox srcdoc='Hidden'></iframe></div>", true),
+        ("<iframe hidden style='display:block' sandbox srcdoc='Visible'></iframe>", false),
+        ("<iframe style='opacity:0' sandbox srcdoc='Transparent'></iframe>", false),
+        ("<div hidden><input type=password></div>", false),
         ("<iframe srcdoc='Article'></iframe>", true),
         ("<iframe sandbox srcdoc='Article'></iframe>", false),
         ("<iframe srcdoc='<input type=password>'></iframe>", false),
@@ -82,6 +100,8 @@ import WebKit
             <!doctype html><meta name="color-scheme" content="light dark">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
             <style>html { background: #f000f0; }</style>
+            <header><form role="search"><input name="search_query" type="text" autocomplete="off"></form></header>
+            <div hidden><iframe sandbox></iframe></div>
             \(sensitive ? "<input type=password>" : "<article>Offline sample</article>")
             """
         let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
@@ -99,7 +119,7 @@ import WebKit
         let deadline = ContinuousClock.now + .seconds(8)
         while !ready, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready)
-        engine.status.location = .web(address, secure: true)
+        try #require(engine.status.secureSite == "picture.example")
         // The selected view is about to be detached, as when switching tabs.
         let live = await engine.status.tabPicture?(true)
         view.removeFromSuperview()

@@ -44,9 +44,29 @@ import Testing
     }
 
     @Test(arguments: ["tool.command", "receipt.pdf.app", "run.PY", "setup.pkg", "shell.sh.txt"])
-    func `A risky proposed name still warns after a safe rename`(name: String) {
+    func `A risky proposed name is recognized even after a safe rename`(name: String) {
         #expect(DownloadFiles.caution(name, mime: "text/plain"))
         #expect(DownloadFiles.name(name, mime: "text/plain").hasSuffix(".txt"))
+    }
+
+    @Test func `A burst cannot prolong or replay the download notice`() async throws {
+        var now = ContinuousClock.now
+        let model = DownloadsModel(now: { now })
+        model.receive(try transport())
+        let first = try #require(model.arrival)
+        #expect(first - now == .milliseconds(1600))
+        now += .seconds(1)
+        model.receive(try transport())
+        #expect(model.arrival == first)
+        #expect(model.items.count == 2)
+        now = first
+        #expect(!model.consume(first))
+        model.receive(try transport())
+        let next = try #require(model.arrival)
+        #expect(next > first)
+        #expect(model.consume(next))
+        #expect(!model.consume(first))
+        await model.end()
     }
 
     @Test func `Only one window consumes a flight and quit stops three transfers`() async throws {
@@ -171,13 +191,12 @@ import Testing
         #expect(opened == (kind == "pdf" || kind == "viewer" ? [file] : []))
     }
 
-    @Test(arguments: ["keep", "discard", "remember", "private", "quit"])
-    func `Flagged files stay quarantined and never launch`(choice: String) async throws {
+    @Test(arguments: [true, false])
+    func `Explicitly downloaded flagged files stay quarantined and never launch`(privateWindow: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
-        let model = DownloadsModel(privateWindow: choice == "private", files: DownloadFiles(root: root)) { _ in
+        let model = DownloadsModel(privateWindow: privateWindow, files: DownloadFiles(root: root)) { _ in
             Issue.record("A flagged file opened automatically")
         }
-        model.keepFlagged = { choice == "remember" || choice == "private" }
         let transfer = try transport()
         model.receive(transfer)
         let item = try #require(model.items.first)
@@ -188,24 +207,103 @@ import Testing
         let end = ContinuousClock.now + .seconds(4)
         while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
         #expect(item.caution)
-        if choice != "remember" {
-            try #require(item.phase == .review && item.receipt == nil && model.unfinished)
-            if choice == "quit" {
-                await model.end()
-                #expect(!FileManager.default.fileExists(atPath: file.path()))
-                return
-            }
-            item.decide(keep: choice == "keep")
-            item.decide(keep: choice != "keep")
-            while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
-        }
-        if choice == "remember" || choice == "keep" {
-            #expect(item.phase == .saved(file))
-            #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
-        } else {
-            #expect(item.phase == .discarded)
-            #expect(!FileManager.default.fileExists(atPath: file.path()))
-        }
+        #expect(item.phase == .saved(file))
+        #expect(!model.unfinished)
+        #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        await model.end()
+        #expect(FileManager.default.fileExists(atPath: file.path()))
+    }
+
+    @Test(arguments: ["running", "paused", "failed"])
+    func `Cancel discards only the incomplete destination and removes the list entry`(state: String) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(files: DownloadFiles(root: root)) { _ in Issue.record("Unexpected open") }
+        let transfer = try transport()
+        transfer.cancellation = Data([1])
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes", mime: "text/plain")
+        let file = try #require(destination)
+        let sibling = file.deletingLastPathComponent().appending(path: "other")
+        try Data([1]).write(to: file)
+        try Data([2]).write(to: sibling)
+        if state == "paused" { await item.pause() }
+        if state == "failed" { transfer.observer?.failed(resume: Data([1])) }
+        #expect(item.canCancel)
+        await item.cancel()
+        #expect(item.phase == .cancelled)
+        #expect(!item.canCancel && !item.canResume && !model.unfinished)
+        #expect(model.items.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path()))
+        #expect(try Data(contentsOf: sibling) == Data([2]))
+        await item.retry()
+        await item.resume()
+        #expect(transfer.attempts.isEmpty)
+    }
+
+    @Test func `Late completion cannot save a cancelled file`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(files: DownloadFiles(root: root)) { _ in Issue.record("Unexpected open") }
+        let transfer = try transport()
+        var completion: CheckedContinuation<Void, Never>?
+        transfer.beforeCancel = { await withCheckedContinuation { completion = $0 } }
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes.pdf", mime: "application/pdf")
+        let file = try #require(destination)
+        try Data("%PDF-1.4".utf8).write(to: file)
+        let cancellation = Task { await item.cancel() }
+        let end = ContinuousClock.now + .seconds(3)
+        while completion == nil && .now < end { await Task.yield() }
+        try #require(completion != nil)
+        #expect(item.phase == .cancelling)
+        transfer.observer?.finished()
+        transfer.observer?.failed(resume: Data([1]))
+        #expect(item.phase == .cancelling)
+        completion?.resume()
+        await cancellation.value
+        #expect(item.phase == .cancelled && item.receipt == nil)
+        #expect(!FileManager.default.fileExists(atPath: file.path()))
+    }
+
+    @Test func `Cancel waits for confirmed transport stoppage before removing a partial file`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(files: DownloadFiles(root: root)) { _ in Issue.record("Unexpected open") }
+        let transfer = try transport()
+        transfer.cancelled = false
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes", mime: "text/plain")
+        let file = try #require(destination)
+        try Data([1]).write(to: file)
+        await item.cancel()
+        #expect(item.phase == .failed && item.cleanupFailed && item.canCancel)
+        #expect(model.items.first === item)
+        #expect(try Data(contentsOf: file) == Data([1]))
+        transfer.cancelled = true
+        await item.cancel()
+        #expect(model.items.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path()))
+    }
+
+    @Test func `Cancel retains the failure when the destination cannot safely be removed`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(files: DownloadFiles(root: root)) { _ in Issue.record("Unexpected open") }
+        model.receive(try transport())
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes", mime: "text/plain")
+        let file = try #require(destination)
+        let sibling = file.deletingLastPathComponent().appending(path: "other")
+        try Data([1]).write(to: sibling)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: sibling)
+        await item.cancel()
+        #expect(item.phase == .failed && item.cleanupFailed)
+        #expect(model.items.first === item)
+        #expect(try Data(contentsOf: sibling) == Data([1]))
+        try FileManager.default.removeItem(at: file)
+        await item.cancel()
+        #expect(item.phase == .cancelled && !item.cleanupFailed)
+        #expect(model.items.isEmpty)
     }
 
     @Test func `A burst of updates is sampled and pause stops sampling`() async throws {
@@ -250,6 +348,54 @@ import Testing
         await item.pause()
     }
 
+    @Test func `Speed uses the received byte count even with an unknown total and resets on resume`() async throws {
+        var waiting: CheckedContinuation<Void, Never>?
+        var now = ContinuousClock.now
+        func nextSample() async throws {
+            let current = try #require(waiting)
+            waiting = nil
+            current.resume()
+            let end = ContinuousClock.now + .seconds(2)
+            while waiting == nil && .now < end { await Task.yield() }
+            try #require(waiting != nil)
+        }
+        let model = DownloadsModel(
+            tick: { await withCheckedContinuation { waiting = $0 } }, now: { now },
+            files: DownloadFiles(root: root)
+        ) { _ in Issue.record("Unexpected open") }
+        let transfer = try transport()
+        transfer.cancellation = Data([1])
+        transfer.bytes = 100
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        defer { waiting?.resume() }
+        let end = ContinuousClock.now + .seconds(2)
+        while waiting == nil && .now < end { await Task.yield() }
+        #expect(item.bytesPerSecond == nil)
+        transfer.bytes = 600
+        now = now.advanced(by: .seconds(1))
+        try await nextSample()
+        #expect(item.progress == nil && item.bytesPerSecond == 500)
+        transfer.bytes = 50
+        now = now.advanced(by: .seconds(1))
+        try await nextSample()
+        #expect(item.bytesPerSecond == nil)
+        await item.pause()
+        let pending = try #require(waiting)
+        waiting = nil
+        pending.resume()
+        await item.resume()
+        #expect(item.bytesPerSecond == nil)
+        let restart = ContinuousClock.now + .seconds(2)
+        while waiting == nil && .now < restart { await Task.yield() }
+        transfer.bytes = 100
+        now = now.advanced(by: .seconds(1))
+        try await nextSample()
+        #expect(item.bytesPerSecond == 50)
+        await item.pause()
+        #expect(item.bytesPerSecond == nil)
+    }
+
     @Test func `A failed quarantine check removes only the failed file`() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let disk = DownloadFiles(root: root)
@@ -271,14 +417,13 @@ import Testing
         #expect(try Data(contentsOf: sibling) == Data([1]))
     }
 
-    @Test func `A failed second quarantine check discards a reviewed file immediately`() async throws {
+    @Test func `A flagged file that cannot be quarantined is discarded immediately`() async throws {
         defer { try? FileManager.default.removeItem(at: root) }
         let disk = DownloadFiles(root: root)
-        let model = DownloadsModel(files: FakeDownloadStorage(disk: disk, allowedSeals: 1)) { _ in
+        let model = DownloadsModel(files: FakeDownloadStorage(disk: disk)) { _ in
             Issue.record("Unexpected open")
         }
-        let transfer = try transport()
-        model.receive(transfer)
+        model.receive(try transport())
         let item = try #require(model.items.first)
         let proposed = await item.destination(name: "suspect.pdf.app", mime: "application/pdf")
         let file = try #require(proposed)
@@ -286,12 +431,8 @@ import Testing
         try Data("%PDF-1.4".utf8).write(to: file)
         try Data([1]).write(to: sibling)
         item.finished()
-        let firstDeadline = ContinuousClock.now + .seconds(4)
-        while item.phase == .checking && .now < firstDeadline { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(item.phase == .review)
-        item.decide(keep: true)
-        let secondDeadline = ContinuousClock.now + .seconds(4)
-        while item.phase == .checking && .now < secondDeadline { try await Task.sleep(for: .milliseconds(10)) }
+        let deadline = ContinuousClock.now + .seconds(4)
+        while item.phase == .checking && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(item.phase == .failed)
         #expect(item.receipt == nil)
         #expect(!item.cleanupFailed)
@@ -299,23 +440,11 @@ import Testing
         #expect(try Data(contentsOf: sibling) == Data([1]))
     }
 
-    @Test func `An older download awaiting review stays visible in a crowded popover`() async throws {
-        defer { try? FileManager.default.removeItem(at: root) }
+    @Test func `A crowded popover keeps its five most recent downloads`() async throws {
         let model = DownloadsModel(files: DownloadFiles(root: root)) { _ in Issue.record("Unexpected open") }
-        model.receive(try transport())
-        let item = try #require(model.items.first)
-        let proposed = await item.destination(name: "suspect.txt.command", mime: "text/plain")
-        let file = try #require(proposed)
-        try Data("notes".utf8).write(to: file)
-        for _ in 0..<6 { model.receive(try transport()) }
-        #expect(!model.recentItems.contains { $0 === item })
-        item.finished()
-        let end = ContinuousClock.now + .seconds(4)
-        while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(item.phase == .review)
-        #expect(model.recentItems.first === item)
+        for _ in 0..<7 { model.receive(try transport()) }
         #expect(model.recentItems.count == 5)
-        #expect(model.recentItems.dropFirst().map(\.id) == model.items.prefix(4).map(\.id))
+        #expect(model.recentItems.map(\.id) == model.items.prefix(5).map(\.id))
         await model.end()
     }
 

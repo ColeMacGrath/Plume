@@ -447,6 +447,50 @@ import XCUIAutomation
         #expect(toggle.waitForNonExistence(timeout: 3))
     }
 
+    @Test("Site details open before the verified document finishes", arguments: Appearance.allCases)
+    func loadingSiteInformation(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-site-details-loading"]
+        app.launch()
+        defer { app.terminate() }
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let stop = app.buttons["Stop"]
+        try #require(stop.waitForExistence(timeout: 5))
+        let info = app.buttons["siteInfo"]
+        try #require(info.waitForExistence(timeout: 5))
+        info.click()
+        let done = app.buttons["Done"].firstMatch
+        try #require(done.waitForExistence(timeout: 4))
+        let encrypted = app.popovers.firstMatch.disclosureTriangles["Encrypted connection"].firstMatch
+        try #require(encrypted.waitForExistence(timeout: 4))
+        let subject = app.popovers.firstMatch.descendants(matching: .any)
+            .matching(
+                NSPredicate(
+                    format: "label == %@ OR value == %@", "Offline test certificate", "Offline test certificate")
+            )
+            .firstMatch
+        try #require(subject.waitForExistence(timeout: 4))
+        #expect(subject.isHittable)
+        #expect(!app.buttons["Block JavaScript"].exists)
+        #expect(!app.buttons["Reset site permissions"].exists)
+        #expect(!app.buttons["Zoom In"].exists)
+        #expect(!app.buttons["Clear site data…"].exists)
+        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Loading site information, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(done.waitForNonExistence(timeout: 4))
+        #expect(stop.exists)
+        app.typeKey("j", modifierFlags: [.command, .option])
+        try #require(done.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(done.waitForNonExistence(timeout: 4))
+        stop.click()
+        try #require(stop.waitForNonExistence(timeout: 4))
+        info.click()
+        #expect(app.popovers.firstMatch.buttons["Block JavaScript"].waitForExistence(timeout: 4))
+    }
+
     @Test("The address control opens site settings and Escape dismisses the card", arguments: Appearance.allCases)
     func siteInformation(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

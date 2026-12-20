@@ -49,6 +49,90 @@ import WebKit
         #expect(view.title == (engine.status.runningAutoplay ? "Playing" : "NotAllowedError"))
     }
 
+    @Test(arguments: [false, true])
+    func `Revoking autoplay reaches existing and new videos in the same document`(saveFails: Bool) async throws {
+        let address = try #require(AddressInput.destination("playback.example"))
+        let bundle = Bundle(for: MediaFixture.self)
+        let file = try #require(bundle.url(forResource: "Teal", withExtension: "mp4"))
+        let clip = try Data(contentsOf: file).base64EncodedString()
+        let html = """
+            <!doctype html><meta http-equiv="Content-Security-Policy"
+                content="default-src 'none'; media-src data:; script-src 'unsafe-inline'">
+            <title>Waiting</title><input aria-label="Draft"><video controls muted playsinline width="160"></video>
+            <script>
+            const first = document.querySelector('video');
+            const draft = document.querySelector('input');
+            const source = 'data:video/mp4;base64,\(clip)';
+            first.src = source;
+            async function attempt(video) {
+                try { await video.play(); video.pause(); return 'Playing'; }
+                catch (error) { return error.name; }
+            }
+            setTimeout(async () => { document.title = await attempt(first); }, 50);
+            // This timer belongs to the page. The test runner only sets a DOM flag,
+            // so neither attempt inherits the runner's synthetic user gesture.
+            const watch = setInterval(async () => {
+                if (draft.dataset.next !== 'yes') return;
+                clearInterval(watch);
+                history.pushState({}, '', '/next');
+                const next = document.createElement('video');
+                next.muted = true; next.controls = true; next.width = 160;
+                next.src = source; document.body.append(next);
+                document.title = (await Promise.all([attempt(first), attempt(next)])).join(',');
+            }, 100);
+            </script>
+            """
+        let rules = ScriptPolicy(
+            readSpace: { ([], ["playback.example"]) },
+            saveAutoplay: { _ in if saveFails { throw LocalStorage.Failure.invalid } })
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
+        defer { engine.close() }
+        engine.status.scripts = rules
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 360, height: 240), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        window.orderBack(nil)
+        defer { window.close() }
+        let initial = ContinuousClock.now + .seconds(8)
+        while (!ready || ["", "Waiting"].contains(view.title ?? "")) && .now < initial {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(ready)
+        let granted = PrivateWebKit.live.setAutoplay(true, on: WKWebpagePreferences()).isApplied
+        try #require(engine.status.runningAutoplay == granted)
+        try #require(view.title == (granted ? "Playing" : "NotAllowedError"))
+        _ = try await view.evaluateJavaScript(
+            "document.querySelector('input').value = 'Unsaved'", in: nil,
+            contentWorld: .defaultClient)
+        rules.setAutoplay("playback.example", allow: false)
+        #expect(!rules.allowsAutoplay("playback.example"))
+        #expect(!engine.status.runningAutoplay)
+        await rules.flush()
+        #expect(rules.playbackFailure == (saveFails ? "playback.example" : nil))
+        _ = try await view.evaluateJavaScript(
+            "document.querySelector('input').dataset.next = 'yes'", in: nil,
+            contentWorld: .defaultClient)
+        let subsequent = ContinuousClock.now + .seconds(8)
+        while !(view.title ?? "").contains(",") && .now < subsequent {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(view.title == "NotAllowedError,NotAllowedError")
+        #expect(view.url?.path == "/next")
+        let draft = try await view.evaluateJavaScript(
+            "document.querySelector('input').value", in: nil,
+            contentWorld: .defaultClient)
+        #expect(draft as? String == "Unsaved")
+        // Unlike the page's independent timer, the WebKit driver supplies a playback gesture.
+        let manual = try await view.callAsyncJavaScript(
+            "const video = document.querySelector('video'); await video.play(); video.pause(); return true;",
+            contentWorld: .defaultClient)
+        #expect(manual as? Bool == true)
+    }
+
     @Test func playbackPolicy() async throws {
         let url = try #require(URL(string: "https://video.example:443/watch"))
         let site = "video.example"
@@ -72,6 +156,9 @@ import WebKit
         let privateRules = ScriptPolicy()
         await privateRules.prepare()
         #expect(privateRules.autoplaySite(url) == nil)
+        privateRules.setAutoplay(site, allow: true)
+        await privateRules.flush()
+        #expect(privateRules.autoplaySite(url) == site)
         let failure = ScriptPolicy(saveAutoplay: { _ in throw LocalStorage.Failure.invalid })
         await failure.prepare()
         failure.setAutoplay(site, allow: true)
@@ -101,6 +188,12 @@ import WebKit
         #expect(reopened.autoplaySite(url) == nil)
         await reopened.flush()
         #expect(!reopened.canResume(site))
+        #expect(privateRules.autoplaySite(url) == site)
+        let item = try #require(view.backForwardList.currentItem)
+        #expect(await engine.webView(view, shouldGoTo: item, willUseInstantBack: false))
+        let afterRevocation = WindowSessions.scriptPolicy(for: id, store: store)
+        await afterRevocation.prepare()
+        #expect(afterRevocation.autoplaySite(url) == nil)
     }
 
     @Test func `Autoplay is denied in the configuration before the first site loads`() async throws {

@@ -53,6 +53,34 @@ import Testing
         #expect(tabs.selected?.address == nil)
     }
 
+    /// A first failure keeps the original HTTPS request in memory until explicit retry.
+    @Test(arguments: [PageFailure.unreachable, .terminated, .unavailable, .certificate])
+    func chromiumRetryFromShelf(reason: PageFailure) async throws {
+        var loads: [PageRestoration] = []
+        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+            loads.append(request)
+            return FakeTabPage()
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let address = try #require(AddressInput.destination("https://coast.example/path"))
+        try #require(tabs.visitFromStart(address))
+        let page = try #require(tabs.current?.navigation)
+        page.engine = .chromium
+        page.failure = reason
+        page.retryAddress = address
+        #expect(loads.count == 1)
+        tabs.retrySelected()
+        if reason == .certificate {
+            #expect(loads.count == 1)
+        } else {
+            #expect(loads.count == 2)
+            #expect(loads.last?.address == address && loads.last?.engine == .chromium)
+            #expect(tabs.current?.navigation.recordInitialVisit == true)
+        }
+        #expect(tabs.selected?.address == nil)
+    }
+
     @Test func pinHomeSurvivesNavigation() async throws {
         let store = FakeTabStore()
         let window = UUID()
@@ -201,6 +229,26 @@ import Testing
         #expect(await tabs.picture(hover, token: token, sidebar: true) != nil)
         tabs.select(preview.id)
         #expect(await tabs.picture(hover, token: token, sidebar: true) == nil)
+    }
+
+    @Test func `The overview only includes a pin while its page is open`() async throws {
+        let window = UUID()
+        let saved = try #require(AddressInput.destination("coast.example"))
+        let reef = try #require(AddressInput.destination("reef.example"))
+        let closed = Tab(address: reef, pinned: true, state: .closed)
+        let dormant = Tab(address: saved, pinned: true, state: .asleep)
+        let article = Tab(state: .asleep)
+        let other = Tab(state: .asleep)
+        let store = FakeTabStore()
+        try await store.save(TabSession(tabs: [closed, dormant, article, other], selection: article.id), for: window)
+        let model = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+        defer { model.shutdown() }
+        await model.restore(window)
+        #expect(model.overviewTabs.map(\.id) == [article.id, other.id])
+        model.select(dormant.id)
+        #expect(model.overviewTabs.map(\.id) == [dormant.id, article.id, other.id])
+        model.closeSelected()
+        #expect(model.overviewTabs.map(\.id) == [article.id, other.id])
     }
 
     @Test func `Numbers count open pins and sleeping tabs but skip closed pins even beyond nine`() async throws {

@@ -6,13 +6,19 @@ import Foundation
 final class ChromiumTransfer: FileTransfer {
     let source: WebAddress
     let initiated = true
+    let supportsRestart = false
     weak var observer: (any TransferObserver)?
     /// CEF's bounded progress, absent for unknown lengths.
     var percent: Int64?
     var fraction: Double? { percent.map { Double($0) / 100 } }
+    /// CEF’s received byte count, including transfers with an unknown length.
+    var receivedBytes: Int64?
     private let page: String
     private let id: Int64
     private var active = true
+    private var stopped = false
+    private var cancellation: CheckedContinuation<Bool, Never>?
+    private var timeout: Task<Void, Never>?
     private var preparation: Task<Void, Never>?
 
     /// Binds a validated source to its original page and transfer.
@@ -38,8 +44,7 @@ final class ChromiumTransfer: FileTransfer {
             let url = await observer?.destination(name: name, mime: mime)
             guard active, !Task.isCancelled else { return }
             guard let url, url.isFileURL else {
-                cancel()
-                end(success: false)
+                if !(await cancel()) { observer?.failed(resume: nil) }
                 return
             }
             ChromiumEngine.shared.send("destination", page: page) {
@@ -55,20 +60,45 @@ final class ChromiumTransfer: FileTransfer {
     func end(success: Bool) {
         guard active else { return }
         active = false
+        stopped = true
+        settleCancellation(true)
         preparation?.cancel()
         preparation = nil
         if success { observer?.finished() } else { observer?.failed(resume: nil) }
     }
 
-    private func cancel() {
-        ChromiumEngine.shared.send("cancelDownload", page: page) { $0["id"] = id }
+    /// Ends the local transfer on loss of its page without claiming the remote writer stopped.
+    func transportLost() {
+        guard active else { return }
+        active = false
+        settleCancellation(false)
+        preparation?.cancel()
+        preparation = nil
+        observer?.failed(resume: nil)
+    }
+
+    private func settleCancellation(_ stopped: Bool) {
+        timeout?.cancel()
+        timeout = nil
+        cancellation?.resume(returning: stopped)
+        cancellation = nil
+    }
+
+    func cancel() async -> Bool {
+        guard active else { return stopped }
+        guard cancellation == nil else { return false }
+        return await withCheckedContinuation { continuation in
+            cancellation = continuation
+            ChromiumEngine.shared.send("cancelDownload", page: page) { $0["id"] = id }
+            timeout = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                self?.settleCancellation(false)
+            }
+        }
     }
 
     func pause() async -> Data? {
-        if active {
-            cancel()
-            end(success: false)
-        }
+        _ = await cancel()
         return nil
     }
 

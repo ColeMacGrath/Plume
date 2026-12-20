@@ -12,10 +12,6 @@ import Testing
         defaults.set("unknown", forKey: "settingsPane")
         let settings = SettingsModel(defaults: defaults)
         #expect(settings.pane == .general)
-        #expect(!settings.keepFlaggedDownloads)
-        settings.keepFlaggedDownloads = true
-        #expect(SettingsModel(defaults: defaults).keepFlaggedDownloads)
-        #expect(!SettingsModel().keepFlaggedDownloads)
         for pane in SettingsModel.Pane.allCases.reversed() {
             settings.pane = pane
             settings.reset()

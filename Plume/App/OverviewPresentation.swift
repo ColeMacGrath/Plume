@@ -13,7 +13,7 @@ struct OverviewPresentation: ViewModifier {
 
     func body(content: Content) -> some View {
         let page = tabs.current?.navigation
-        let items = tabs.openTabs
+        let items = tabs.overviewTabs
         let enabled = !blocked && tabs.ready && !items.isEmpty
         let visible = enabled && overview.token != nil
         let tracking = overview.isTracking

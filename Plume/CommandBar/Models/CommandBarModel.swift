@@ -16,6 +16,7 @@ import Observation
         local = []
         remote = []
         selected = "primary"
+        movedSelection = false
     }
 
     /// The user edit, never filled from a selected row.
@@ -25,10 +26,12 @@ import Observation
             local = []
             remote = []
             selected = "primary"
+            movedSelection = false
         }
     }
     /// The current selection key.
     var selected = "primary"
+    private var movedSelection = false
     /// Local results from this space.
     var local: [CommandMatch] = []
     /// Completions for the last eligible phrase.
@@ -55,7 +58,23 @@ import Observation
         guard !items.isEmpty else { return true }
         let i = items.firstIndex { $0.id == selected } ?? 0
         selected = items[(i + delta + items.count) % items.count].id
+        movedSelection = true
         return true
+    }
+
+    /// Accepts current local results without overriding keyboard movement or selecting a stale query.
+    ///
+    /// - Parameters:
+    ///   - results: Ranked matches for this input.
+    ///   - query: The phrase used for the lookup.
+    func installLocal(_ results: [CommandMatch], for query: String) {
+        guard !pageText, phrase == query else { return }
+        local = results
+        if movedSelection {
+            if !rows.contains(where: { $0.id == selected }) { selected = "primary" }
+        } else {
+            selected = results.first(where: { $0.preferred && $0.origin != .other })?.id ?? "primary"
+        }
     }
 
     /// Starts a delayed lookup solely for eligible ordinary searches.

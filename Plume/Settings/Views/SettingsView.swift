@@ -67,13 +67,6 @@ struct SettingsView<Browser: View, Detail: View>: View {
                 Text("Sends search phrases of two or more words to Google while you type.").font(.callout)
                     .foregroundStyle(theme.ink)
             }
-            Section {
-                Toggle("Keep flagged downloads without asking", isOn: $model.keepFlaggedDownloads)
-            } header: {
-                Text("Downloads")
-            } footer: {
-                Text("These files stay quarantined and never open automatically. Private windows always ask.")
-            }
             Section("Start Page") {
                 Picker("Shelf icon size", selection: $model.shelfSize) {
                     Text("Small").tag(SettingsModel.ShelfSize.small)

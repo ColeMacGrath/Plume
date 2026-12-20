@@ -28,6 +28,95 @@ import Testing
         #expect(tabs.selected?.state == .open)
     }
 
+    @Test(arguments: [Tab.State.open, .asleep, .closed])
+    func `A uniquely strong saved match selects a pin but ambiguity and typed addresses stay typed`(state: Tab.State)
+        async throws
+    {
+        let destination = try #require(AddressInput.destination("atlas.example"))
+        let pin = Tab(address: destination, pinned: true, customName: "Field guide", state: state)
+        let blank = Tab()
+        let window = UUID()
+        let store = FakeTabStore()
+        try await store.save(
+            TabSession(tabs: [pin, blank], selection: state == .open ? pin.id : blank.id), for: window)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(window)
+        let space = UUID()
+        let bookmark = LibraryEntry(address: "https://chart.example/", title: "Field chart")
+        let visit = LibraryEntry(address: "https://shore.example/", title: "Field guide")
+        let library = FakeLibraryStore(space: space, samples: [visit], bookmarks: [bookmark])
+        let commands = WindowCommands(tabs: tabs, library: library, space: space)
+        let model = CommandBarModel()
+        for query in ["fie", "field", "atlas.example", "example"] {
+            model.text = query
+            model.installLocal(await commands.matches(query), for: query)
+            #expect(model.selected == "primary")
+        }
+        model.text = "field gu"
+        model.installLocal(await commands.matches(model.phrase), for: model.phrase)
+        #expect(model.selected == pin.id.uuidString)
+        #expect(model.text == "field gu")
+        #expect(model.rows.first?.id == "primary")
+        #expect(model.move(-1))
+        #expect(model.selected == "primary")
+
+        model.text = "field guide"
+        let results = await commands.matches(model.phrase)
+        #expect(results.first(where: \.preferred)?.action == .tab(pin.id))
+        #expect(model.move(1))
+        model.installLocal(results, for: model.phrase)
+        #expect(model.selected == "primary")
+        model.text = "field chart"
+        model.installLocal(results, for: "field guide")
+        #expect(model.selected == "primary" && model.local.isEmpty)
+        model.installLocal(await commands.matches(model.phrase), for: model.phrase)
+        #expect(model.rows.first(where: { $0.id == model.selected })?.origin == .bookmark)
+        #expect(model.text == "field chart")
+        model.toggleScope()
+        #expect(model.selected == "primary" && model.rows.isEmpty)
+        if state == .closed { #expect(tabs.session.tabs.first?.state == .closed) }
+    }
+
+    @Test func `A strong closed pin name selects an already open duplicate destination`() async throws {
+        let window = UUID()
+        let site = try #require(AddressInput.destination("atlas.example"))
+        let pin = Tab(address: site, pinned: true, customName: "Field guide", state: .closed)
+        let open = Tab(address: site)
+        let store = FakeTabStore()
+        try await store.save(TabSession(tabs: [pin, open], selection: open.id), for: window)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(window)
+        let commands = WindowCommands(tabs: tabs, library: nil, space: nil)
+        let results = await commands.matches("field guide")
+        #expect(results.count == 1)
+        #expect(results.first?.preferred == true)
+        #expect(results.first?.action == .tab(open.id))
+        #expect(tabs.session.tabs.first?.state == .closed)
+    }
+
+    @Test func `A unique exact pin can rise above several earlier prefix matches`() async throws {
+        let window = UUID()
+        let pins = try (0..<6).map { index in
+            let site = try #require(AddressInput.destination("coast\(index).example"))
+            return Tab(
+                address: site, pinned: true, customName: index == 5 ? "Gallery" : "Gallery \(index)", state: .closed)
+        }
+        let blank = Tab()
+        let store = FakeTabStore()
+        try await store.save(TabSession(tabs: pins + [blank], selection: blank.id), for: window)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(window)
+        let commands = WindowCommands(tabs: tabs, library: nil, space: nil)
+        let exact = await commands.matches("gallery")
+        #expect(exact.first?.action == .tab(pins[5].id))
+        #expect(exact.first?.preferred == true)
+        let prefix = await commands.matches("gall")
+        #expect(prefix.allSatisfy { !$0.preferred })
+    }
+
     @Test func `Duplicate open addresses cannot occupy all the saved pin search slots`() async throws {
         let window = UUID()
         let addresses = try (1...5).map { index in

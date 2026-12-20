@@ -127,7 +127,7 @@ struct TabGrid: View {
         let destination = overview.destination
         ready = false
         if !opening {
-            anchor = tabs.openTabs.firstIndex { $0.id == (destination ?? tabs.session.selection) } ?? 0
+            anchor = items.firstIndex { $0.id == (destination ?? tabs.session.selection) } ?? 0
             cursor = anchor
             // Switch behind the grid before it begins revealing the document.
             if let destination, destination != tabs.session.selection {
@@ -138,7 +138,8 @@ struct TabGrid: View {
                 }
             }
         }
-        withAnimation(still ? nil : .smooth(duration: Theme.slide), completionCriteria: .removed) {
+        // Later card or page animations must not keep the invisible grid intercepting input.
+        withAnimation(still ? nil : .smooth(duration: Theme.slide), completionCriteria: .logicallyComplete) {
             progress = opening ? 1 : 0
         } completion: {
             guard overview.token == token, overview.expanding == opening else { return }

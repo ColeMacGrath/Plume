@@ -20,114 +20,122 @@ struct ScriptControls: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space) {
                 SiteSummary(page: page, site: site, permissions: permissions)
-                if let proxy = page.proxyController {
-                    SiteProxyControls(
-                        page: page, controller: proxy, site: site,
-                        spaceID: privateWindow ? nil : page.proxySpaceID
-                    )
-                    Divider()
-                }
-                if rules.ready && page.secureSite == site {
-                    VStack(alignment: .leading, spacing: Theme.gap) {
-                        Toggle(
-                            "Allow autoplay",
-                            isOn: Binding(
-                                get: { rules.allowsAutoplay(site) },
-                                set: { allow in
-                                    guard page.secureSite == site, page.showingScripts else { return }
-                                    rules.setAutoplay(site, allow: allow)
-                                })
+                if page.scriptSite == site {
+                    if let proxy = page.proxyController {
+                        SiteProxyControls(
+                            page: page, controller: proxy, site: site,
+                            spaceID: privateWindow ? nil : page.proxySpaceID
                         )
-                        .accessibilityIdentifier("site-autoplay")
-                        .disabled(rules.saving)
-                        if rules.playbackFailure == site {
-                            Text("Couldn’t save autoplay. Check this setting before quitting.")
-                        } else if rules.allowsAutoplay(site) && page.autoplayUnavailable {
-                            Text("Autoplay is unavailable on this Mac.")
-                        } else if rules.allowsAutoplay(site) != page.runningAutoplay {
-                            Text("Reload to apply autoplay changes.")
-                        }
-                        Toggle(
-                            "Allow pop-ups in this tab",
-                            isOn: Binding(
-                                get: { page.panels.permittedSite == site },
-                                set: { allow in
-                                    guard page.secureSite == site, page.showingScripts else { return }
-                                    page.panels.permit(allow ? site : nil)
-                                })
-                        )
-                        .accessibilityIdentifier("site-popups")
+                        Divider()
                     }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .font(Theme.body.weight(.medium))
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                if temporary && !rules.full && rules.ready {
-                    Text("Couldn’t save. This block lasts until you quit.")
-                        .fontWeight(.semibold)
+                    if rules.ready && page.secureSite == site {
+                        VStack(alignment: .leading, spacing: Theme.gap) {
+                            Toggle(
+                                "Allow autoplay",
+                                isOn: Binding(
+                                    get: { rules.allowsAutoplay(site) },
+                                    set: { allow in
+                                        guard page.secureSite == site, page.scriptSite == site,
+                                            page.showingScripts
+                                        else { return }
+                                        rules.setAutoplay(site, allow: allow)
+                                    })
+                            )
+                            .accessibilityIdentifier("site-autoplay")
+                            .disabled(rules.saving)
+                            if rules.playbackFailure == site {
+                                Text("Couldn’t save autoplay. Check this setting before quitting.")
+                            } else if rules.allowsAutoplay(site) && page.autoplayUnavailable {
+                                Text("Autoplay is unavailable on this Mac.")
+                            } else if rules.allowsAutoplay(site) != page.runningAutoplay {
+                                Text("Reload to apply autoplay changes.")
+                            }
+                            Toggle(
+                                "Allow pop-ups in this tab",
+                                isOn: Binding(
+                                    get: { page.panels.permittedSite == site },
+                                    set: { allow in
+                                        guard page.secureSite == site, page.scriptSite == site,
+                                            page.showingScripts
+                                        else { return }
+                                        page.panels.permit(allow ? site : nil)
+                                    })
+                            )
+                            .accessibilityIdentifier("site-popups")
+                        }
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .font(Theme.body.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                HStack(alignment: .center, spacing: Theme.gap) {
-                    VStack(alignment: .leading, spacing: Theme.compact) {
-                        if !rules.ready {
-                            Text("JavaScript is off. Site settings couldn’t load.")
-                        } else if temporary && rules.full {
-                            Text("Site list full. This block lasts until you quit. Remove a saved block to make room.")
-                        } else if !temporary && rules.failedSite == site {
-                            Text("Couldn’t save this change. Try again.")
-                        }
-                        if rules.ready && allowed != page.runningScripts {
-                            if allowed {
-                                Text("Reload to allow JavaScript. It’s still off on this page.")
-                            } else {
-                                Text("Reload to block JavaScript. It’s still on for this page.")
-                            }
-                        } else if rules.ready && allowed {
-                            if privateWindow {
-                                Text("JavaScript is allowed in this private window.")
-                            } else {
-                                Text("JavaScript is allowed in this space.")
-                            }
-                        } else if rules.ready {
-                            if privateWindow {
-                                Text("JavaScript is blocked in this private window.")
-                            } else {
-                                Text("JavaScript is blocked in this space.")
-                            }
-                        }
                     }
-                    .font(Theme.body.weight(.medium))
-                    .foregroundStyle(theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    HStack(spacing: Theme.gap) {
-                        if temporary && !rules.full {
-                            Button("Retry Save") {
-                                guard page.scriptSite == site, page.showingScripts else { return }
-                                rules.set(site, allow: false)
-                            }
-                            .disabled(rules.saving)
-                        }
-                        if rules.ready {
-                            Button {
-                                guard page.scriptSite == site, page.showingScripts else { return }
-                                if allowed { page.endAlerts() }
-                                rules.set(site, allow: !allowed)
-                            } label: {
-                                if allowed { Text("Block JavaScript") } else { Text("Allow JavaScript") }
-                            }
-                            .keyboardShortcut("j", modifiers: [.command, .shift])
-                            .disabled(rules.saving)
-                        }
+                    if temporary && !rules.full && rules.ready {
+                        Text("Couldn’t save. This block lasts until you quit.")
+                            .fontWeight(.semibold)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .controlSize(.small)
-                }
-                if let store = page.privacyStore {
-                    PrivacyControls(
-                        page: page, store: store, site: site, privateWindow: privateWindow, permissions: permissions
-                    )
-                    .id(site)
+                    HStack(alignment: .center, spacing: Theme.gap) {
+                        VStack(alignment: .leading, spacing: Theme.compact) {
+                            if !rules.ready {
+                                Text("JavaScript is off. Site settings couldn’t load.")
+                            } else if temporary && rules.full {
+                                Text(
+                                    "Site list full. This block lasts until you quit. Remove a saved block to make room."
+                                )
+                            } else if !temporary && rules.failedSite == site {
+                                Text("Couldn’t save this change. Try again.")
+                            }
+                            if rules.ready && allowed != page.runningScripts {
+                                if allowed {
+                                    Text("Reload to allow JavaScript. It’s still off on this page.")
+                                } else {
+                                    Text("Reload to block JavaScript. It’s still on for this page.")
+                                }
+                            } else if rules.ready && allowed {
+                                if privateWindow {
+                                    Text("JavaScript is allowed in this private window.")
+                                } else {
+                                    Text("JavaScript is allowed in this space.")
+                                }
+                            } else if rules.ready {
+                                if privateWindow {
+                                    Text("JavaScript is blocked in this private window.")
+                                } else {
+                                    Text("JavaScript is blocked in this space.")
+                                }
+                            }
+                        }
+                        .font(Theme.body.weight(.medium))
+                        .foregroundStyle(theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        HStack(spacing: Theme.gap) {
+                            if temporary && !rules.full {
+                                Button("Retry Save") {
+                                    guard page.scriptSite == site, page.showingScripts else { return }
+                                    rules.set(site, allow: false)
+                                }
+                                .disabled(rules.saving)
+                            }
+                            if rules.ready {
+                                Button {
+                                    guard page.scriptSite == site, page.showingScripts else { return }
+                                    if allowed { page.endAlerts() }
+                                    rules.set(site, allow: !allowed)
+                                } label: {
+                                    if allowed { Text("Block JavaScript") } else { Text("Allow JavaScript") }
+                                }
+                                .keyboardShortcut("j", modifiers: [.command, .shift])
+                                .disabled(rules.saving)
+                            }
+                        }
+                        .controlSize(.small)
+                    }
+                    if let store = page.privacyStore {
+                        PrivacyControls(
+                            page: page, store: store, site: site, privateWindow: privateWindow, permissions: permissions
+                        )
+                        .id(site)
+                    }
                 }
             }
             .font(Theme.body)
@@ -147,6 +155,7 @@ struct ScriptControls: View {
         .accessibilityLabel("Site information")
         .accessibilityAddTraits(.isModal)
         .id(site)
+        .id(page.searchIdentity)
     }
 }
 

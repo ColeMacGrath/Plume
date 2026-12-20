@@ -92,6 +92,9 @@
             case .back where index > 0: index -= 1
             case .forward where index + 1 < history.count: index += 1
             case .reload: reloads += 1
+            case .stop:
+                status.progress = nil
+                return
             default: return
             }
             guard history.indices.contains(index) else { return }

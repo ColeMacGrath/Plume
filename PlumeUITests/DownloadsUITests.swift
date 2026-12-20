@@ -18,6 +18,9 @@ import XCUIAutomation
         #expect(app.buttons["Pause"].firstMatch.exists)
         #expect(app.buttons["Resume"].firstMatch.exists)
         #expect(app.progressIndicators.firstMatch.exists)
+        #expect(app.staticTexts["downloadSpeed"].firstMatch.waitForExistence(timeout: 4))
+        #expect(app.buttons.matching(identifier: "Cancel download").count == 2)
+        #expect(!app.staticTexts["Program, script or unknown format"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Downloads popover, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
         try #require(showAll.waitForNonExistence(timeout: 4))
@@ -30,6 +33,11 @@ import XCUIAutomation
         try #require(window.staticTexts["Paused"].waitForExistence(timeout: 4))
         window.buttons["Resume"].firstMatch.click()
         try #require(window.buttons["Pause"].firstMatch.waitForExistence(timeout: 4))
+        let cancel = window.buttons.matching(identifier: "Cancel download")
+        try #require(cancel.count == 2)
+        cancel.element(boundBy: 1).click()
+        try #require(window.buttons.matching(identifier: "Cancel download").firstMatch.waitForExistence(timeout: 4))
+        #expect(window.buttons.matching(identifier: "Cancel download").count == 1)
         window.buttons["Show in Finder"].firstMatch.click()
         #expect(window.staticTexts["File missing or no longer verified."].waitForExistence(timeout: 4))
         app.separateWindowsForAudit()
@@ -39,6 +47,28 @@ import XCUIAutomation
         let quit = app.buttons["Stop and Quit"].firstMatch
         try #require(quit.waitForExistence(timeout: 5))
         quit.click()
+    }
+
+    @Test(arguments: [false, true])
+    func arrival(hidden: Bool) throws {
+        let app = XCUIApplication.freshPlume(in: hidden ? .dark : .light)
+        app.launchArguments += ["-preview-arrival", "YES"]
+        if hidden { app.launchArguments += ["-uitest-hidden", "YES", "-uitest-still", "YES"] }
+        app.launch()
+        defer { app.terminate() }
+        let notice = app.staticTexts["Download started"].firstMatch
+        try #require(notice.waitForExistence(timeout: 9))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Download arrival hidden \(hidden)")
+        #expect(notice.waitForNonExistence(timeout: 3))
+        if !hidden {
+            app.buttons["Downloads"].firstMatch.click()
+            let cancel = app.buttons.matching(identifier: "Cancel download").firstMatch
+            try #require(cancel.waitForExistence(timeout: 5))
+            #expect(!notice.exists)
+            cancel.click()
+            #expect(cancel.waitForNonExistence(timeout: 5))
+            #expect(!app.buttons["Downloads"].firstMatch.exists)
+        }
     }
 
     @Test(arguments: Appearance.allCases)

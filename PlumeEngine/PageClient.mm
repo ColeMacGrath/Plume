@@ -214,8 +214,19 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     } else {
       download.cancelled = true;
       auto control = download.control;
-      download.start = nullptr;
-      if (control) control->Cancel();
+      if (download.start && download.path.empty()) {
+        // Dropping the unexecuted destination callback cancels before any file is written.
+        auto start = std::move(download.start);
+        downloads_.erase(it);
+        start = nullptr;
+        if (control) control->Cancel();
+        auto event = Message("progress");
+        xpc_dictionary_set_int64(event, "id", id);
+        xpc_dictionary_set_bool(event, "complete", false);
+        Engine::Shared().Send(event);
+      } else if (control) {
+        control->Cancel();
+      }
     }
   } else if (operation == message::kNavigate) {
     Navigate(message);
@@ -573,7 +584,7 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser> browser,
                              ErrorCode code,
                              const CefString& text,
                              const CefString& url) {
-  if (!frame->IsMain() || code == kErrorAborted) {
+  if (!frame->IsMain() || (code == kErrorAborted && url == "about:blank")) {
     return;
   }
   xpc_object_t message = Message(message::kFailure);
@@ -916,6 +927,7 @@ void PageClient::OnDownloadUpdated(CefRefPtr<CefBrowser>, CefRefPtr<CefDownloadI
   auto event = Message("progress");
   xpc_dictionary_set_int64(event, "id", item->GetId());
   xpc_dictionary_set_int64(event, "percent", item->GetPercentComplete());
+  xpc_dictionary_set_int64(event, "received", item->GetReceivedBytes());
   if (item->IsInProgress()) {
     download.control = callback;
   } else {

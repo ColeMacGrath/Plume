@@ -12,12 +12,12 @@ struct ConnectionInfo: Equatable {
     /// Reads a previously evaluated chain without starting another trust evaluation.
     ///
     /// - Parameters:
-    ///   - view: The current page.
+    ///   - view: The current page, after its main-frame navigation commits.
     ///   - address: Its committed HTTPS location.
     /// - Returns: A bounded leaf summary, or nil for missing, changed or unevaluated trust.
     static func read(_ view: WKWebView, address: WebAddress) -> Self? {
         guard address.url.scheme?.lowercased() == "https", view.url == address.url,
-            !view.isLoading, view.hasOnlySecureContent, let trust = view.serverTrust
+            view.hasOnlySecureContent, let trust = view.serverTrust
         else { return nil }
         var result = SecTrustResultType.invalid
         // Security writes synchronously into the local result slot.

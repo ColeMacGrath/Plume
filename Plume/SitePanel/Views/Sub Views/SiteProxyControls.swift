@@ -179,7 +179,12 @@ struct SiteProxyControls: View {
     }
 
     private func applySiteOverride(_ action: ProxyRuleAction?, in spaceID: UUID) {
-        Task { await controller.setSiteOverride(authority: site, action: action, in: spaceID) }
+        Task {
+            guard page.scriptSite == site, page.showingScripts, page.proxyController === controller,
+                page.proxySpaceID == spaceID
+            else { return }
+            await controller.setSiteOverride(authority: site, action: action, in: spaceID)
+        }
     }
 }
 

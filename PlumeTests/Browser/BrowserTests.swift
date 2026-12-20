@@ -44,6 +44,40 @@ import Testing
         #expect(model.phase == .failed)
     }
 
+    @Test(arguments: EngineKind.allCases)
+    func `Site information remains available for a verified loading document`(engine: EngineKind) throws {
+        let page = PageNavigation()
+        page.engine = engine
+        page.scripts = ScriptPolicy.preview(available: true, failure: nil)
+        let first = try #require(AddressInput.destination("birds.example:8443"))
+        let second = try #require(AddressInput.destination("shore.example"))
+        page.progress = 0.4
+        page.awaitingSiteCommit = true
+        #expect(page.siteDetailsSite == nil)
+        page.location = .web(first, secure: true)
+        #expect(page.siteDetailsSite == nil)
+        #expect(page.scriptSite == nil)
+        page.awaitingSiteCommit = false
+        #expect(page.siteDetailsSite == "birds.example:8443")
+        #expect(page.scriptSite == nil)
+        page.progress = nil
+        #expect(page.siteDetailsSite == "birds.example:8443")
+        #expect(page.scriptSite == "birds.example:8443")
+
+        page.awaitingSiteCommit = true
+        page.progress = 0.2
+        #expect(page.siteDetailsSite == nil)
+        page.location = .web(second, secure: false)
+        page.awaitingSiteCommit = false
+        #expect(page.siteDetailsSite == nil)
+        page.location = .web(second, secure: true)
+        #expect(page.siteDetailsSite == "shore.example")
+        page.failure = .certificate
+        #expect(page.siteDetailsSite == nil)
+        page.reset()
+        #expect(page.siteDetailsSite == nil)
+    }
+
     @Test func `A failed first request never supplies a resting site`() throws {
         let target = try #require(AddressInput.destination("birds.example"))
         let engine = FakePage()

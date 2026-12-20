@@ -7,6 +7,8 @@ import Observation
     var restricted: Set<String> { blocked.union(unsavedBlocks) }
     /// Live pages sharing the policy, without retaining a tab or its storage.
     @ObservationIgnored let chromiumPages = NSHashTable<ChromiumPage>.weakObjects()
+    /// Live WebKit pages whose current document may have received a playback exception.
+    @ObservationIgnored let webKitPages = NSHashTable<WebKitPage>.weakObjects()
 
     private func updateChromium() {
         // One message per shared profile suffices.
@@ -115,6 +117,7 @@ import Observation
         if !allow {
             autoplay.remove(site)
             changed.insert(site)
+            for page in webKitPages.allObjects { page.revokeAutoplay(using: self) }
         }
         pendingSave = Task {
             defer { pendingSave = nil }

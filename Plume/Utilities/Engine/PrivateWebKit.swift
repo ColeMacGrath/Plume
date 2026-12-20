@@ -273,6 +273,25 @@ nonisolated struct PrivateWebKit: Sendable, Equatable {
             allowed, on: preferences, setterName: "_setAutoplayPolicy:", getterName: "_autoplayPolicy")
     }
 
+    /// Sends a verified deny policy to the live document without replacing its other preferences.
+    ///
+    /// - Parameters:
+    ///   - view: The web view of the committed document.
+    ///   - preferences: Its exact preferences from the main-frame navigation decision.
+    /// - Returns: Whether the verified policy update was sent to WebKit. An unavailable update requires a reload.
+    @MainActor
+    func revokeAutoplay(in view: WKWebView, preferences: WKWebpagePreferences) -> SwitchResult {
+        let selector = "_updateWebpagePreferences:"
+        guard RuntimeMethod.callBoolGetter(on: view, selectorName: "_isSuspended") == false,
+            RuntimeMethod.callBoolGetter(on: view, selectorName: "_isClosed") == false,
+            RuntimeMethod.hasNilObject(on: preferences, selectorName: "_websiteDataStore"),
+            RuntimeMethod.hasNilObject(on: preferences, selectorName: "_userContentController")
+        else { return .unavailable(selector: selector) }
+        let result = setAutoplay(false, on: preferences)
+        guard result.isApplied else { return result }
+        return RuntimeMethod.updatePreferences(preferences, on: view, selectorName: selector)
+    }
+
     /// Reads whether these preferences explicitly deny automatic media playback.
     ///
     /// - Parameter preferences: The default or per-navigation preferences to inspect.
@@ -544,6 +563,33 @@ private nonisolated enum RuntimeMethod {
             }
         }
         return .unavailable(selector: getterName)
+    }
+
+    @MainActor
+    static func hasNilObject(on target: AnyObject, selectorName: String) -> Bool {
+        guard
+            let resolved = unsafe validatedMethod(
+                on: type(of: target), selectorName: selectorName, returnTypes: ["@"], argumentTypes: [])
+        else { return false }
+        typealias GetterFn = @convention(c) (AnyObject, Selector) -> Unmanaged<AnyObject>?
+        // Safe: the checked getter returns an Objective-C object with the usual unretained convention.
+        let implementation = unsafe unsafeBitCast(resolved.implementation, to: GetterFn.self)
+        return unsafe implementation(target, resolved.selector) == nil
+    }
+
+    @MainActor
+    static func updatePreferences(
+        _ preferences: WKWebpagePreferences, on view: WKWebView, selectorName: String
+    ) -> PrivateWebKit.SwitchResult {
+        guard
+            let resolved = unsafe validatedMethod(
+                on: type(of: view), selectorName: selectorName, returnTypes: ["v"], argumentTypes: [["@"]])
+        else { return .unavailable(selector: selectorName) }
+        typealias SetterFn = @convention(c) (AnyObject, Selector, AnyObject) -> Void
+        // Safe: the runtime confirmed the Objective-C object argument and void return type.
+        let implementation = unsafe unsafeBitCast(resolved.implementation, to: SetterFn.self)
+        unsafe implementation(view, resolved.selector, preferences)
+        return .applied
     }
 
     @MainActor

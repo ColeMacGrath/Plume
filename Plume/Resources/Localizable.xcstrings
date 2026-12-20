@@ -165,72 +165,6 @@
         }
       }
     },
-    "These files stay quarantined and never open automatically. Private windows always ask." : {
-      "comment" : "Explain the limits of the download preference.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estos archivos permanecen en cuarentena y nunca se abren automáticamente. Las ventanas privadas siempre piden confirmación."
-          }
-        }
-      }
-    },
-    "Keep flagged downloads without asking" : {
-      "comment" : "Skip the keep or discard decision for ordinary downloads.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conservar las descargas marcadas sin preguntar"
-          }
-        }
-      }
-    },
-    "Discarded" : {
-      "comment" : "The downloaded file was removed.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descartado"
-          }
-        }
-      }
-    },
-    "Keep file" : {
-      "comment" : "Keep the quarantined file without opening it.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conservar archivo"
-          }
-        }
-      }
-    },
-    "Discard file" : {
-      "comment" : "Remove a quarantined download after review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descartar archivo"
-          }
-        }
-      }
-    },
-    "Settings for %@" : {
-      "comment" : "Open the named extension’s own options.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustes de %@"
-          }
-        }
-      }
-    },
     "Large" : {
       "localizations" : {
         "es" : {
@@ -2304,6 +2238,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Listo"
+          }
+        }
+      }
+    },
+    "Cancel download" : {
+      "comment" : "Stop this transfer and remove its unfinished file.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar descarga"
+          }
+        }
+      }
+    },
+    "Cancel download and delete the partial file" : {
+      "comment" : "Help for the cancel button in a download row.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar la descarga y eliminar el archivo parcial"
+          }
+        }
+      }
+    },
+    "Cancelling…" : {
+      "comment" : "Waiting for the transfer to stop.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelando…"
+          }
+        }
+      }
+    },
+    "Download started" : {
+      "comment" : "A brief announcement when Plume accepts a new transfer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descarga iniciada"
+          }
+        }
+      }
+    },
+    "%@/s" : {
+      "comment" : "Download speed in formatted bytes per second.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/s"
           }
         }
       }
@@ -4647,17 +4636,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ventana privada"
-          }
-        }
-      }
-    },
-    "Program, script or unknown format" : {
-      "comment" : "In the downloads window or its quit confirmation.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Programa, script o formato desconocido"
           }
         }
       }

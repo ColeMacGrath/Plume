@@ -31,7 +31,7 @@ struct OverviewCard: View {
                 if badge != nil, let picture {
                     GeometryReader { bounds in
                         Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
-                            .frame(width: bounds.size.width, height: bounds.size.height, alignment: .top)
+                            .frame(width: bounds.size.width, height: bounds.size.height, alignment: .topLeading)
                             .accessibilityHidden(true)
                     }
                 } else {

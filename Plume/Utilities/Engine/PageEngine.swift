@@ -50,6 +50,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var active: WKNavigation?
     private var pendingScripts = false
     private var pendingAutoplay: String?
+    private var pendingAutoplayPreferences: WKWebpagePreferences?
+    private var committedAutoplay: String?
+    private var committedAutoplayPreferences: WKWebpagePreferences?
+    // Retain granted preferences only while their WebKit history items still exist.
+    private var autoplayHistory: NSMapTable<WKBackForwardListItem, WKWebpagePreferences>?
     private var firstFrameRevision: UUID?
     private var pendingProtection = DocumentProtection()
     private var pendingProtectionRevision: Int?
@@ -73,10 +78,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var exitControl: NSView?
     private var leavingFullScreen = false
     private var clickedResource: URL?
+    // WebKit can interrupt the document load before it delivers the new download.
+    private var downloadHandoff: (navigation: WKNavigation?, response: WKNavigationResponse?)?
     private var documentID = UUID()
     private var iconDocument: UUID?
     private var edits: PageEdits?
-    private var provisional = false
+    private var provisional = false {
+        didSet { status.awaitingSiteCommit = provisional }
+    }
     private var hasDisplayedPage = false
     private var page: WKWebView?
     private var report: ((Bool) -> Void)?
@@ -318,6 +327,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         self.report = report
         page = view
+        status.scripts?.webKitPages.add(self)
         edits?.attach(view)
         if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
             status.extensionFocus = { [weak view, weak windows] focused in
@@ -416,6 +426,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     #if DEBUG
         /// Allows the fixed, offline picture fixture to exercise WebKit's rendering without TLS.
         var offlinePictureFixture = false
+
+        private func isPictureFixture(_ url: URL) -> Bool {
+            guard offlinePictureFixture, simulated != nil else { return false }
+            switch url.absoluteString {
+            case "https://picture.example/": return true
+            case "https://mail.example/", "https://calendar.example/":
+                return CommandLine.arguments.contains("-uitest-tab-picture")
+            default: return false
+            }
+        }
     #endif
 
     private func cardPicture(maximumSide: CGFloat = 360, sidebar: Bool = false) async -> NSImage? {
@@ -426,9 +446,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         let document = documentID
         func transportVerified() -> Bool {
             #if DEBUG
-                if offlinePictureFixture, simulated != nil, url.absoluteString == "https://picture.example/" {
-                    return true
-                }
+                if isPictureFixture(url) { return true }
             #endif
             return page.serverTrust != nil && page.hasOnlySecureContent
         }
@@ -444,7 +462,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return current() && (state == .none || state == .paused)
         }
         guard await eligible() else { return nil }
-        let rect = page.bounds
+        var rect = page.bounds
+        // WebKit draws from the document origin. Exclude the unused strip behind the fixed sidebar.
+        if sidebar { rect.size.width -= page.obscuredContentInsets.left }
         guard !rect.isEmpty, rect.width.isFinite, rect.height.isFinite, rect.minX.isFinite, rect.minY.isFinite,
             rect.width >= 1, rect.height >= 1
         else { return nil }
@@ -551,6 +571,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     func close() {
+        status.scripts?.webKitPages.remove(self)
+        pendingAutoplay = nil
+        pendingAutoplayPreferences = nil
+        committedAutoplay = nil
+        committedAutoplayPreferences = nil
+        autoplayHistory = nil
         edits?.detach()
         edits = nil
         unavailable = nil
@@ -582,6 +608,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         protectionHistoryRevision = nil
         permitsLocalResponse = false
         clickedResource = nil
+        downloadHandoff = nil
         provisional = false
         if let page { storage?.proxy?.detach(page) }
         if let page, status.extensionWindow != nil { storage?.extensions?.windows.closed(page) }
@@ -710,6 +737,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard let rules = status.scripts, let address = WebAddress(item.url) else {
             pendingScripts = false
             pendingAutoplay = nil
+            pendingAutoplayPreferences = nil
             return true
         }
         // WebKit may resume a suspended page without consulting the action delegate.
@@ -721,6 +749,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return false
         }
         pendingAutoplay = rules.autoplaySite(item.url)
+        pendingAutoplayPreferences = pendingAutoplay == nil ? nil : autoplayHistory?.object(forKey: item)
+        // An earlier granting history entry must still be revocable without reconstructing its security policies.
+        guard pendingAutoplay == nil || pendingAutoplayPreferences != nil else {
+            status.failed = true
+            return false
+        }
         pendingScripts = rules.allows(DeviceRequest.authority(address))
         return true
     }
@@ -752,6 +786,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         pendingScripts = ScriptPolicy.allows(action.request.url, using: status.scripts)
         preferences.allowsContentJavaScript = pendingScripts
         pendingAutoplay = nil
+        pendingAutoplayPreferences = nil
         status.autoplayUnavailable = false
         let exception =
             status.previewOnly || status.finishAuthentication != nil
@@ -798,6 +833,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 }
             }
         }
+        if pendingAutoplay != nil { pendingAutoplayPreferences = preferences }
         return (.allow, preferences)
     }
 
@@ -972,7 +1008,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         if response.isForMainFrame { await status.scripts?.flush() }
         guard webView === page, report != nil, documentID == sourceDocument else { return .cancel }
-        return responsePolicy(response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType)
+        let policy = responsePolicy(
+            response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType)
+        if policy == .download { downloadHandoff?.response = response }
+        return policy
     }
 
     private func returnToApp(
@@ -1054,9 +1093,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.failed = true
             return .cancel
         }
-        return TransferPolicy.route(
+        let policy = TransferPolicy.route(
             response, main: main, displayable: displayable,
             click: status.downloads == nil ? nil : clickedResource)
+        if policy == .download { downloadHandoff = (active, nil) }
+        return policy
     }
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
@@ -1064,18 +1105,33 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        guard webView === page, TransferPolicy.matches(download.originalRequest, click: clickedResource) else {
+        guard webView === page, let handoff = downloadHandoff, handoff.response === navigationResponse,
+            TransferPolicy.matches(download.originalRequest, click: clickedResource)
+        else {
             download.cancel(nil)
             return
         }
-        self.clickedResource = nil
-        if webView === page {
-            provisional = false
-            active = nil
-            status.progress = nil
-            if !hasDisplayedPage { fail(webView) }
-        }
+        downloadHandoff = nil
+        clickedResource = nil
+        if handoff.navigation === active, provisional { finishDownloadNavigation(webView) }
         accept(download, in: webView)
+    }
+
+    private func finishDownloadNavigation(_ view: WKWebView) {
+        active = nil
+        provisional = false
+        // A transfer keeps the original document, including any site rule changed during navigation.
+        pendingAutoplay = nil
+        pendingAutoplayPreferences = nil
+        if let rules = status.scripts { revokeAutoplay(using: rules) }
+        upgrade = nil
+        secureAttempt = nil
+        pendingAddress = nil
+        pendingProtectionRevision = nil
+        failingURL = nil
+        status.progress = nil
+        if case .web(let old, _) = status.location { pageColors?.select(old) }
+        if !hasDisplayedPage { fail(view) }
     }
 
     private func accept(_ download: WKDownload, in webView: WKWebView) {
@@ -1122,6 +1178,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         startFailure?.cancel()
         startFailure = nil
         status.httpOffer = nil
+        downloadHandoff = nil
         if navigation !== secureAttempt { upgrade = nil; secureAttempt = nil }
         status.endAlerts()
         status.showingAlerts = false
@@ -1154,9 +1211,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.replacedDocument()
         provisional = false
         clickedResource = nil
+        downloadHandoff = nil
         status.activeProtection = pendingProtection
         status.runningScripts = pendingScripts
-        status.runningAutoplay = pendingAutoplay != nil
+        committedAutoplay = pendingAutoplay
+        committedAutoplayPreferences = pendingAutoplayPreferences
+        status.runningAutoplay = committedAutoplay != nil
         status.showingScripts = false
         #if DEBUG
             status.simulatedScripts = simulated != nil && CommandLine.arguments.contains("-uitest-scripts")
@@ -1185,8 +1245,40 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             fail(webView)
             return
         }
+        if let rules = status.scripts { revokeAutoplay(using: rules) }
         recordProtectionRevision(webView)
         refresh(webView)
+    }
+
+    /// Revokes a granted live document when its owning site's policy no longer allows autoplay.
+    ///
+    /// The native update leaves input, scripts and intentionally started media in the existing document.
+    func revokeAutoplay(using rules: ScriptPolicy) {
+        guard rules === status.scripts, let view = page, report != nil, !provisional,
+            let site = committedAutoplay, !rules.allowsAutoplay(site),
+            let preferences = committedAutoplayPreferences,
+            case .web(let address, _) = status.location, address.url.scheme == "https",
+            DeviceRequest.authority(address) == site,
+            let url = view.url, url.scheme == "https", let current = WebAddress(url),
+            DeviceRequest.authority(current) == site
+        else { return }
+        guard PrivateWebKit.live.revokeAutoplay(in: view, preferences: preferences).isApplied else { return }
+        committedAutoplay = nil
+        committedAutoplayPreferences = nil
+        status.runningAutoplay = false
+    }
+
+    private func recordAutoplayPreferences(_ view: WKWebView) {
+        guard committedAutoplay != nil, let preferences = committedAutoplayPreferences,
+            let item = view.backForwardList.currentItem, item.url == view.url
+        else { return }
+        let history =
+            autoplayHistory
+            ?? NSMapTable<WKBackForwardListItem, WKWebpagePreferences>(
+                keyOptions: [.weakMemory, .objectPointerPersonality], valueOptions: .strongMemory)
+        guard history.object(forKey: item) !== preferences else { return }
+        history.setObject(preferences, forKey: item)
+        autoplayHistory = history
     }
 
     private func recordProtectionRevision(_ view: WKWebView) {
@@ -1341,6 +1433,22 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     }
 
     private func navigationFailed(_ view: WKWebView, error: any Error, beforeCommit: Bool) {
+        let failure = error as NSError
+        // FrameLoadInterruptedByPolicyChange is the WebKit policy-domain cancellation (102).
+        // Its legacy SDK constants are deprecated. Only the recorded download may consume it.
+        let interruption = failure.domain == "WebKitErrorDomain" && failure.code == 102
+        if beforeCommit, hasDisplayedPage {
+            if let handoff = downloadHandoff, handoff.navigation === active,
+                interruption || (error as? URLError)?.code == .cancelled
+            {
+                finishDownloadNavigation(view)
+                return
+            }
+            // An action download may never start a navigation. The response download may also
+            // have finished its navigation in the didBecome callback before this cancellation.
+            if interruption, active == nil, !provisional { return }
+        }
+        downloadHandoff = nil
         let failedTarget = failingURL ?? pendingAddress?.url ?? view.url
         let proxyReason = storage?.proxy?.classifyFailure(for: failedTarget, error: error)
         let offer =
@@ -1364,6 +1472,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         defer {
             pendingAddress = nil
             failingURL = nil
+            if beforeCommit, let rules = status.scripts { revokeAutoplay(using: rules) }
         }
         if let proxyReason {
             if let proxy = storage?.proxy, let failedTarget {
@@ -1601,13 +1710,25 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.checkCapture(video: view.cameraCaptureState != .none, audio: view.microphoneCaptureState != .none)
         status.canGoBack = view.canGoBack
         status.canGoForward = view.canGoForward
+        // URL observation can precede didStart. Do not publish a pending download as the
+        // displayed page. A same-document history change still updates the current address.
         guard !provisional, case .web(let current, _) = status.location,
             let url = view.url,
+            url == current.url || url != clickedResource || view.backForwardList.currentItem?.url == url
+                || url.absoluteString.prefix(while: { $0 != "#" })
+                    == current.url.absoluteString.prefix(while: { $0 != "#" }),
             let address = url == current.url ? current : WebAddress(url),
             address.authority == current.authority,
             url.scheme == current.url.scheme
         else { return }
+        #if DEBUG
+            if !view.isLoading, isPictureFixture(url) {
+                status.location = .web(address, secure: true)
+                return
+            }
+        #endif
         status.location = .committed(address, trusted: view.serverTrust != nil, encrypted: view.hasOnlySecureContent)
+        recordAutoplayPreferences(view)
         // Never turn a provisional URL, an authentication callback or a preview into an interactive tab.
         if !hasDisplayedPage, active != nil, status.secureSite != nil, status.failure == nil,
             !status.previewOnly, status.finishAuthentication == nil, status.onFirstPresentation != nil
@@ -1630,6 +1751,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         showExit(false, on: view)
         awaitingInitialRequest = false
         active = nil
+        downloadHandoff = nil
         status.reset()
         if reason == .proxyBlocked {
             status.proxyDecision = savedProxy

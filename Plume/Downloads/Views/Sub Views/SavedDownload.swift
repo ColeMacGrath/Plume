@@ -11,12 +11,11 @@ struct SavedDownload: View {
     var body: some View {
         HStack(spacing: Theme.space) {
             HStack(spacing: Theme.space) {
-                Image(systemName: file.caution ? "exclamationmark.triangle" : "doc.fill")
+                Image(systemName: "doc.fill")
                     .font(Theme.title).foregroundStyle(theme.accent).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Theme.compact) {
                     Text(verbatim: file.name).font(Theme.body.bold()).lineLimit(1).truncationMode(.middle)
                     Text(verbatim: file.site).font(.callout.monospaced()).lineLimit(1).truncationMode(.head)
-                    if file.caution { Text("Program, script or unknown format").bold() }
                     if missing { Text("File missing or no longer verified.") }
                 }
             }

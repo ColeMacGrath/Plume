@@ -59,8 +59,33 @@ import WebKit
         #expect(context.isLoaded && context.errors.isEmpty)
         let address = try #require(context.optionsPageURL)
         try #require(owner.extensionContext(for: address) === context)
-        let options = try #require(ExtensionOptions(context: context, controller: owner))
+        let anchor = try #require(URL(string: address.absoluteString + "#advanced"))
+        #expect(ExtensionOptions.verifiedURL(nil, context: context, controller: owner) == address)
+        #expect(ExtensionOptions.verifiedURL(anchor, context: context, controller: owner) == anchor)
+        #expect(ExtensionOptions.verifiedURL(anchor, context: context, controller: other) == nil)
+        let foreign = WKWebExtensionContext(for: plugin)
+        foreign.baseURL = try #require(ExtensionHost.origin())
+        let otherPage = address.deletingLastPathComponent().appending(path: "help.html")
+        let forbidden = [
+            otherPage,
+            try #require(URL(string: address.absoluteString + "?redirect=https://example.com")),
+            try #require(URL(string: address.absoluteString + "#%00")),
+            try #require(URL(string: address.absoluteString + "#" + String(repeating: "a", count: 257))),
+            try #require(URL(string: "https://example.com/settings.html")),
+            foreign.baseURL.appending(path: "settings.html"),
+        ]
+        for url in forbidden {
+            #expect(ExtensionOptions.verifiedURL(url, context: context, controller: owner) == nil)
+            #expect(ExtensionOptions(context: context, controller: owner, requested: url) == nil)
+        }
+        let options = try #require(ExtensionOptions(context: context, controller: owner, requested: anchor))
         #expect(options.accepts(address))
+        #expect(options.show(nil))
+        #expect(!options.show(otherPage))
+        #expect(options.webView(for: context) != nil)
+        #expect(options.webView(for: foreign) == nil)
+        #expect(options.url(for: context) == anchor)
+        #expect(options.url(for: foreign) == nil)
         #expect(!options.accepts(nil))
         #expect(!options.accepts(URL(string: "https://example.com/settings.html")))
         #expect(!options.accepts(ExtensionHost.origin()))
@@ -98,6 +123,7 @@ import WebKit
         #expect(!tabs.canReopen)
         #expect(!options.accepts(address))
         #expect(options.content.isHidden)
+        #expect(options.webView(for: context) == nil)
     }
 
     @Test func `Popup uses the exposed document even when its leading edge is clipped`() throws {

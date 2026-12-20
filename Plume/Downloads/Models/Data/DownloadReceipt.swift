@@ -10,7 +10,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     let name: String
     /// The original HTTPS authority, including nonstandard ports.
     let site: String
-    /// Whether to show a caution about the suggested type.
+    /// Whether the original suggestion or content indicated potential active content.
     let caution: Bool
 
     /// Reconstructs a receipt from a target under the current download root.

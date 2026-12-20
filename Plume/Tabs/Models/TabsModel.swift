@@ -46,6 +46,15 @@ import Observation
         return settingsPages[id]
     }
 
+    /// Looks up an existing provider document without changing the selected tab.
+    ///
+    /// - Parameter addon: The requested provider in this space.
+    /// - Returns: The existing isolated settings document, if one is open.
+    func settings(_ addon: BrowserAddon) -> ExtensionOptions? {
+        guard let tab = session.tabs.first(where: { $0.settings == addon }) else { return nil }
+        return settingsPages[tab.id]
+    }
+
     /// Selects a provider’s existing settings without reloading its edits.
     ///
     /// - Parameter addon: The requested provider in this space.
@@ -628,6 +637,11 @@ import Observation
         return sidebarOrder(includingClosed: false).compactMap { byID[$0] }.filter { $0.state != .closed }
     }
 
+    /// All Tabs keeps regular sleeping pages but hides pins until their pages are running.
+    var overviewTabs: [Tab] {
+        openTabs.filter { !$0.pinned || $0.state == .open }
+    }
+
     /// The display caption used by tab commands, matching the corresponding sidebar row.
     /// - Parameter tab: A tab belonging to this window.
     /// - Returns: Its current display name or the native start page name.
@@ -1044,12 +1058,14 @@ import Observation
         save()
     }
 
-    /// Retries a blocked HTTPS GET in its original engine, otherwise restores the committed tab.
+    /// Retries an eligible initial HTTPS GET in its original engine, otherwise restores the committed tab.
     func retrySelected() {
         guard let tab = selected, let page = pages.removeValue(forKey: tab.id) else { return }
         let draft = page.draft
         let navigation = page.navigation
-        if navigation.failure == .proxyBlocked, let target = navigation.retryAddress,
+        let initialChromium = navigation.engine == .chromium && tab.address == nil
+        if let failure = navigation.failure, failure != .certificate,
+            failure == .proxyBlocked || initialChromium, let target = navigation.retryAddress,
             target.url.scheme?.lowercased() == "https"
         {
             // A shelf submission has no tab address until commit. Never persist the failed request.

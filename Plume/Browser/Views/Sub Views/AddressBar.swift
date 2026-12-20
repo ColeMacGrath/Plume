@@ -126,7 +126,7 @@ struct AddressBar<Actions: View>: View {
                 if opening != nil {
                     Image(systemName: "globe")
                         .accessibilityLabel("Opening page…")
-                } else if showingSite, model.navigation.scriptSite != nil {
+                } else if showingSite, model.navigation.siteDetailsSite != nil {
                     Button("Site information", systemImage: addressSymbol) {
                         model.navigation.showingScripts.toggle()
                     }
@@ -203,7 +203,7 @@ struct AddressBar<Actions: View>: View {
                 }
                 if showingSite, model.navigation.proxyDecision.isFailClosed {
                     Button {
-                        if model.navigation.scriptSite != nil {
+                        if model.navigation.siteDetailsSite != nil {
                             model.navigation.showingScripts.toggle()
                         } else {
                             model.navigation.openProxySettings?()

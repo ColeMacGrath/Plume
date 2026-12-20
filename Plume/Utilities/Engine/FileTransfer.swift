@@ -36,6 +36,10 @@ protocol FileTransfer: AnyObject {
     var source: WebAddress { get }
     /// The current fraction or nil for an indeterminate transfer.
     var fraction: Double? { get }
+    /// Whether the originating page can still start a replacement attempt.
+    var supportsRestart: Bool { get }
+    /// Total bytes received in the current attempt, or nil when unavailable.
+    var receivedBytes: Int64? { get }
     /// The owner receiving terminal events and destination requests.
     var observer: (any TransferObserver)? { get set }
 
@@ -43,6 +47,11 @@ protocol FileTransfer: AnyObject {
     ///
     /// - Returns: Resume information when available.
     func pause() async -> Data?
+
+    /// Cancels the attempt without retaining resume information.
+    ///
+    /// - Returns: Whether the transport has stopped writing to its destination.
+    func cancel() async -> Bool
 
     /// Starts a fresh request or resumes the same resource.
     ///
@@ -83,10 +92,18 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
         return progress.fractionCompleted
     }
 
+    var supportsRestart: Bool { view != nil }
+    var receivedBytes: Int64? { active?.progress.completedUnitCount }
+
     func pause() async -> Data? {
         guard let download = active else { return nil }
         active = nil
         return await download.cancel()
+    }
+
+    func cancel() async -> Bool {
+        _ = await pause()
+        return true
     }
 
     func restart(using data: Data?) async -> Bool {

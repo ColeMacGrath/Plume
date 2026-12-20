@@ -6,7 +6,7 @@ Manage Plume in one native Mac Settings window.
 
 Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
 
-- **General** has the default browser, optional <doc:SyncFlow>, Google suggestions, Start Page shelf sizing and magnification, the option to keep flagged downloads without asking, and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
+- **General** has the default browser, optional <doc:SyncFlow>, Google suggestions, Start Page shelf sizing and magnification, and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
 - **Spaces** manages names, colors, ordering and removal. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
@@ -45,7 +45,7 @@ Each HTML or HTM file opened from Finder appears in a full tab in the receiving 
 
 ### Autoplay
 
-Use the address lock to allow playback on a trusted site. Settings → Privacy lists the current space’s autoplay exceptions. Remove a site there to require user action again on future loads.
+Use the address lock to allow playback on a trusted site. Settings → Privacy lists the current space’s autoplay exceptions. Remove a site there to require user action again on future loads and already open WebKit documents where the live policy update is available. A playing video may continue. If the page needs a reload, save your edits first.
 
 ### Browser engine
 

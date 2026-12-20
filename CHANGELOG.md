@@ -4,9 +4,22 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- If the first Chromium request fails, Try Again keeps the destination instead of returning to the start page.
+
 - Chromium tabs opened during shutdown wait for a fresh connection. Closing a waiting tab cancels its request.
 
 - Chromium now shows progress during startup and displays verified pages while images and other resources are still loading.
+
+- Starting a download keeps the page in view and shows a notice that fades on its own, even with the sidebar hidden. Both download lists show transfer speed and let you cancel and delete an unfinished file. Files you choose stay quarantined without another file-type prompt.
+
+- All Tabs hides sleeping and closed pins while keeping running pins in view.
+- WebKit tab previews can now show pages with an untouched search box or hidden frame on macOS 27 and later.
+
+- Turning off autoplay applies to already open WebKit pages where supported, without reloading the page or discarding edits.
+
+- Open the lock for site and connection details while a verified page is still loading resources.
+
+- Command-T closes an already open command bar, and a distinct saved pin or bookmark match is highlighted as you type.
 
 - Chromium asks each time before sharing the entire screen. Camera and microphone calls in both engines can continue while you change tabs. Open the sidebar to end the call from any tab in that window.
 
@@ -17,8 +30,8 @@ What changed for the person using Plume, newest first.
 - Extra tracking protection is now optional for ordinary secure sites.
 - Standard sign-in forms can advance without a draft warning. Compatible app sign-ins ask before returning to the verified app.
 - A typed private network address can offer a one-time HTTP visit if the encrypted connection is unavailable.
-- Open an extension’s settings from the sidebar, including requests from its own popup.
-- Follow incoming downloads in a popover and decide whether to keep flagged files. General settings can remember that choice.
+- Open an extension’s own options from its popup. Manage extensions and open their settings directly in Settings → Extensions.
+- Follow incoming downloads in the sidebar popover and open the full list from there.
 - Continue a webpage from another Apple device when macOS sends it to Plume through Handoff.
 
 - Autoplay restrictions apply before a page starts loading. Website and video full-screen controls use Liquid Glass and fade out of the way.

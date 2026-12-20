@@ -185,9 +185,24 @@ nonisolated enum PageLocation: Equatable, Sendable {
         var simulatedScripts = false
     #endif
 
+    /// Whether a replacement main document is awaiting commit and fresh transport evidence.
+    var awaitingSiteCommit = false {
+        didSet {
+            if awaitingSiteCommit { showingScripts = false }
+        }
+    }
+
+    /// The current authority eligible for read-only inspection, including while resources load.
+    var siteDetailsSite: String? {
+        guard scripts != nil, !awaitingSiteCommit, !failed, failure == nil, !video.presenting else { return nil }
+        return scriptSite ?? secureSite
+    }
+
     /// The committed authority eligible for a site script setting.
     var scriptSite: String? {
-        guard scripts != nil, !isLoading, failure == nil, !video.presenting else { return nil }
+        guard scripts != nil, !awaitingSiteCommit, !isLoading, !failed, failure == nil, !video.presenting else {
+            return nil
+        }
         #if DEBUG
             if simulatedScripts, case .web(let address, _) = location {
                 return DeviceRequest.authority(address)
@@ -575,10 +590,13 @@ nonisolated enum PageLocation: Equatable, Sendable {
         microphone = false
         showingScripts = false
         runningScripts = false
+        runningAutoplay = false
+        autoplayUnavailable = false
         location = .empty
         canGoBack = false
         canGoForward = false
         progress = nil
+        awaitingSiteCommit = false
         failed = false
         failure = nil
         proxyDecision = .direct

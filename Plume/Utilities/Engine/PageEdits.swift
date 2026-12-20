@@ -214,11 +214,19 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
         let check = """
             (() => {
                 const sidebar = \(sidebar);
-                const sensitive = 'object,embed,[contenteditable],textarea,select,' +
+                const sensitive = 'object,embed,[contenteditable],select,' +
                     '[autocomplete*="cc-" i],[autocomplete~="one-time-code" i],' +
                     '[autocomplete*="password" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
-                const input = 'input:not([type=hidden]):not([type=search])' +
+                const input = 'textarea,input:not([type=hidden]):not([type=search])' +
                     (sidebar ? ':not([type=button]):not([type=submit]):not([type=reset]),[role=textbox]' : '');
+                function searchControl(node) {
+                    if (!sidebar || !node.matches('input:not([type]),input[type=text i],input[type=search i],textarea'))
+                        return false;
+                    if (!node.matches(':not([autocomplete]),[autocomplete=""],[autocomplete=off i],[autocomplete=on i]'))
+                        return false;
+                    return node.matches('[role=searchbox i],[name=search i],[name=search_query i],[name=q i]') ||
+                        node.closest('search,form[role=search i]') !== null;
+                }
                 let remaining = 12000;
                 function safe(root, depth) {
                     if (depth > 12) return false;
@@ -226,10 +234,16 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         (root.designMode === 'on' || root.readyState !== 'complete')) return false;
                     const nodes = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
                     for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
-                        if (--remaining < 0 || node.matches(sensitive) || node.matches(input)) return false;
+                        if (--remaining < 0 || node.matches(sensitive) ||
+                            (node.matches(input) && !searchControl(node))) return false;
+                        // WebKit implements native text controls with its own editable shadow tree.
+                        // These elements cannot host an author shadow tree. Check their host above.
+                        if (sidebar && node.matches('input,textarea')) continue;
                         const shadow = node.shadowRoot;
                         if (shadow && (!sidebar || !safe(shadow, depth + 1))) return false;
                         if (node.matches('iframe,frame')) {
+                            // A hidden attribute can be overridden. Only skip frames with no layout box.
+                            if (sidebar && node.getClientRects().length === 0) continue;
                             if (!sidebar || node.hasAttribute('sandbox')) return false;
                             const child = node.contentDocument;
                             if (!child || child.contentType !== 'text/html') return false;

@@ -78,11 +78,6 @@ import SwiftUI
         }
     }
 
-    /// Permits ordinary downloads to keep flagged files without opening them.
-    var keepFlaggedDownloads: Bool {
-        didSet { defaults?.set(keepFlaggedDownloads, forKey: "keepFlaggedDownloads") }
-    }
-
     private let defaults: UserDefaults?
     private let key = "alternateMenuKeys"
     private var alternatives: Set<Shortcut>
@@ -92,7 +87,6 @@ import SwiftUI
     /// - Parameter defaults: Optional preference storage for the installed browser.
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
-        keepFlaggedDownloads = defaults?.object(forKey: "keepFlaggedDownloads") as? Bool ?? false
         trackingDefault = TrackingDefault(enabled: defaults?.object(forKey: "ordinaryExtraTracking") as? Bool ?? false)
         pane = defaults?.string(forKey: "settingsPane").flatMap(Pane.init(rawValue:)) ?? .general
         alternatives = Set((defaults?.stringArray(forKey: key) ?? []).compactMap(Shortcut.init(rawValue:)))

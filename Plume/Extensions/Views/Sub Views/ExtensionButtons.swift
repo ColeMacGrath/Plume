@@ -7,7 +7,7 @@ struct ExtensionButtons: View {
     /// The active document window.
     let window: UUID
     /// Opens a verified provider’s own settings in the same window.
-    let options: (BrowserAddon) async -> Bool
+    let options: (BrowserAddon, URL?, () -> Bool) async -> ExtensionOptions?
     /// Selects Extensions in the app’s Settings window.
     let manage: () -> Void
 
@@ -23,16 +23,11 @@ struct ExtensionButtons: View {
             Menu {
                 ForEach(loaded, id: \.self) { addon in
                     Button {
-                        host.perform(addon, in: window) { [options] in await options(addon) }
+                        host.perform(addon, in: window) { [options] requested, validSource in
+                            await options(addon, requested, validSource)
+                        }
                     } label: {
                         Text(verbatim: addon.name)
-                    }
-                }
-                ForEach(loaded.filter(host.hasOptions), id: \.self) { addon in
-                    Button {
-                        Task { await options(addon) }
-                    } label: {
-                        Label("Settings for \(addon.name)", systemImage: "gearshape")
                     }
                 }
                 Divider()

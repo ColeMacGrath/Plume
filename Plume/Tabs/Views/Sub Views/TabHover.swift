@@ -62,7 +62,8 @@ struct TabHover: View {
                                 Image(nsImage: picture)
                                     .resizable().scaledToFill()
                                     .frame(
-                                        width: Theme.tabPreview.width, height: Theme.tabPreview.height, alignment: .top
+                                        width: Theme.tabPreview.width, height: Theme.tabPreview.height,
+                                        alignment: .topLeading
                                     )
                                     .clipped()
                             }

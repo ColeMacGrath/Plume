@@ -9,7 +9,8 @@ final class ExtensionWindows: NSObject, WKWebExtensionControllerDelegate {
     private weak var requested: WKWebExtensionContext?
     private weak var source: ExtensionTab?
     private weak var popupOwner: WKWebExtensionContext?
-    private var openSettings: (() async -> Bool)?
+    private var actionGeneration = UUID()
+    private var openSettings: ((URL?, () -> Bool) async -> ExtensionOptions?)?
 
     /// Connects a live tab after configuring its owning controller.
     ///
@@ -90,7 +91,9 @@ final class ExtensionWindows: NSObject, WKWebExtensionControllerDelegate {
     ///   - context: The approved extension.
     ///   - id: The window displaying the control.
     ///   - options: Revalidates and opens this provider’s settings in the originating window.
-    func perform(_ context: WKWebExtensionContext, in id: UUID, options: @escaping () async -> Bool) {
+    func perform(
+        _ context: WKWebExtensionContext, in id: UUID, options: @escaping (URL?, () -> Bool) async -> ExtensionOptions?
+    ) {
         guard let window = windows[id], let tab = window.current, let view = tab.view,
             let content = NSApplication.shared.keyWindow?.contentView, view.isDescendant(of: content),
             !view.isHiddenOrHasHiddenAncestor, context.isLoaded, context.errors.isEmpty,
@@ -105,6 +108,7 @@ final class ExtensionWindows: NSObject, WKWebExtensionControllerDelegate {
 
     /// Removes any visible popup and pending presentation authority.
     func dismiss() {
+        actionGeneration = UUID()
         requested = nil
         source = nil
         popupOwner = nil
@@ -137,21 +141,49 @@ final class ExtensionWindows: NSObject, WKWebExtensionControllerDelegate {
         }
     }
 
+    private func currentSource(_ source: ExtensionTab, controller: WKWebExtensionController) -> Bool {
+        guard source.parent?.current === source, let view = source.view,
+            pages[ObjectIdentifier(view)] === source, !view.isHiddenOrHasHiddenAncestor,
+            view.configuration.webExtensionController === controller
+        else { return false }
+        return NSApplication.shared.windows.contains {
+            guard $0.isVisible, let content = $0.contentView else { return false }
+            return view.isDescendant(of: content)
+        }
+    }
+
+    private func optionsSource(_ context: WKWebExtensionContext, controller: WKWebExtensionController) -> ExtensionTab?
+    {
+        guard popupOwner === context, popup?.isShown == true, let source, currentSource(source, controller: controller),
+            ExtensionOptions.verifiedURL(nil, context: context, controller: controller) != nil
+        else { return nil }
+        return source
+    }
+
+    private func openOptions(
+        _ address: URL?, source: ExtensionTab, context: WKWebExtensionContext, controller: WKWebExtensionController
+    ) async throws -> ExtensionOptions {
+        guard let openSettings, let window = source.parent else { throw URLError(.cancelled) }
+        dismiss()
+        let generation = actionGeneration
+        guard
+            let page = await openSettings(
+                address,
+                { [weak self, weak source] in
+                    guard let self, let source else { return false }
+                    return actionGeneration == generation && currentSource(source, controller: controller)
+                        && ExtensionOptions.verifiedURL(address, context: context, controller: controller) != nil
+                })
+        else { throw URLError(.cancelled) }
+        page.bind(to: window)
+        return page
+    }
+
     func webExtensionController(
         _ controller: WKWebExtensionController, openOptionsPageFor context: WKWebExtensionContext
     ) async throws {
-        guard popupOwner === context, popup?.isShown == true, let source, source.parent?.current === source,
-            let view = source.view, !view.isHiddenOrHasHiddenAncestor,
-            NSApplication.shared.windows.contains(where: {
-                guard $0.isVisible, let content = $0.contentView else { return false }
-                return view.isDescendant(of: content)
-            }),
-            view.configuration.webExtensionController === controller, context.webExtensionController === controller,
-            context.isLoaded, context.errors.isEmpty, !context.hasAccessToPrivateData,
-            context.optionsPageURL != nil, let openSettings
-        else { throw URLError(.cancelled) }
-        dismiss()
-        guard await openSettings() else { throw URLError(.cancelled) }
+        guard let source = optionsSource(context, controller: controller) else { throw URLError(.cancelled) }
+        _ = try await openOptions(nil, source: source, context: context, controller: controller)
     }
 
     /// Places the popup just inside the document, clear of the sidebar and any clipped split edge.
@@ -194,7 +226,16 @@ final class ExtensionWindows: NSObject, WKWebExtensionControllerDelegate {
     func webExtensionController(
         _ controller: WKWebExtensionController, openNewTabUsing configuration: WKWebExtension.TabConfiguration,
         for context: WKWebExtensionContext
-    ) async throws -> (any WKWebExtensionTab)? { nil }
+    ) async throws -> (any WKWebExtensionTab)? {
+        guard let source = optionsSource(context, controller: controller), let address = configuration.url,
+            configuration.window == nil || configuration.window === source.parent,
+            configuration.parentTab == nil || configuration.parentTab === source,
+            configuration.shouldBeActive, !configuration.shouldBePinned, !configuration.shouldBeMuted,
+            !configuration.shouldReaderModeBeActive,
+            ExtensionOptions.verifiedURL(address, context: context, controller: controller) != nil
+        else { return nil }
+        return try await openOptions(address, source: source, context: context, controller: controller)
+    }
 
     func webExtensionController(
         _ controller: WKWebExtensionController, promptForPermissionToAccess urls: Set<URL>,

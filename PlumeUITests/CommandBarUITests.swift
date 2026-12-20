@@ -20,6 +20,12 @@ import XCUIAutomation
         #expect(field.value as? String == "sea star")
         #expect(!start.exists)
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("t", modifierFlags: .command)
+        try #require(start.waitForExistence(timeout: 4))
+        #expect(!field.exists)
+        app.typeKey("t", modifierFlags: .command)
+        try #require(field.waitForExistence(timeout: 4))
+        #expect(field.value as? String != "sea star")
         app.typeKey(.escape, modifierFlags: [])
         #expect(start.waitForExistence(timeout: 4))
     }
@@ -76,6 +82,43 @@ import XCUIAutomation
         app.typeKey(.return, modifierFlags: [])
         try #require(scope.waitForNonExistence(timeout: 4))
         #expect(app.buttons["tab-7"].isSelected)
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func savedMatchAndToggle(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES", "-preview-command-library", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 10))
+        app.typeKey("t", modifierFlags: .command)
+        let field = app.textFields["commandSearch"]
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("maps")
+        let matches = app.buttons.matching(identifier: "commandMatch")
+        let pin = matches.matching(NSPredicate(format: "label CONTAINS %@", "maps.example")).firstMatch
+        try #require(pin.waitForExistence(timeout: 4))
+        #expect(pin.isSelected)
+        #expect(field.value as? String == "maps")
+        app.typeKey(.upArrow, modifierFlags: [])
+        #expect(matches.firstMatch.isSelected)
+        app.typeKey(.downArrow, modifierFlags: [])
+        #expect(pin.isSelected)
+        app.typeKey(.return, modifierFlags: [])
+        try #require(field.waitForNonExistence(timeout: 4))
+        #expect(app.staticTexts["maps.example"].firstMatch.waitForExistence(timeout: 5))
+        app.typeKey("t", modifierFlags: .command)
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("chart")
+        let bookmark = matches.matching(NSPredicate(format: "label CONTAINS %@", "chart.example")).firstMatch
+        try #require(bookmark.waitForExistence(timeout: 4))
+        #expect(bookmark.isSelected)
+        #expect(field.value as? String == "chart")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Saved command match, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("t", modifierFlags: .command)
+        try #require(field.waitForNonExistence(timeout: 4))
+        #expect(app.staticTexts["maps.example"].firstMatch.exists)
     }
 
     @Test(arguments: Appearance.allCases)

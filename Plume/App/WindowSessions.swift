@@ -37,7 +37,6 @@ final class WindowSessions: NSObject {
     /// - Parameter preferences: The shared settings for ordinary browser windows.
     func configurePreferences(_ preferences: SettingsModel) {
         self.preferences = preferences
-        downloads.keepFlagged = { [weak preferences] in preferences?.keepFlaggedDownloads == true }
         space.configureTrackingDefault(preferences.trackingDefault)
     }
 

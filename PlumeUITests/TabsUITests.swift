@@ -62,40 +62,62 @@ import XCUIAutomation
         try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 10))
         row.click()
         try #require(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        try #require(app.webViews.firstMatch.staticTexts["Field Notes Mail"].waitForExistence(timeout: 10))
         let other = app.buttons["tab-2"]
         other.click()
         try #require(other.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        try #require(app.webViews.firstMatch.staticTexts["Field Notes Calendar"].waitForExistence(timeout: 10))
         let window = app.windows.firstMatch
+        #expect(try hasPicture(window.screenshot(), color: .calendar))
+        #expect(try !hasPicture(window.screenshot(), color: .mail))
         row.hover()
-        try await Task.sleep(for: .milliseconds(900))
+        #expect(try await waitForPicture(window, color: .mail))
         let shot = window.screenshot()
         Attachment.record(shot.image, named: "Sidebar picture \(appearance)")
-        #expect(try hasPicture(shot))
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
         try await Task.sleep(for: .milliseconds(400))
-        #expect(try !hasPicture(window.screenshot()))
+        #expect(try !hasPicture(window.screenshot(), color: .mail))
         app.typeKey(overviewKey, modifierFlags: [.command, .shift])
         let card = app.buttons["overview-card-1"]
+        let selectedCard = app.buttons["overview-card-2"]
         try #require(card.waitForExistence(timeout: 4))
-        try await Task.sleep(for: .milliseconds(600))
+        try #require(selectedCard.waitForExistence(timeout: 4))
+        #expect(card.label.contains("Mail"))
+        #expect(selectedCard.label.contains("Calendar"))
+        #expect(try await waitForPicture(card, color: .mail))
+        #expect(try await waitForPicture(selectedCard, color: .calendar))
         let grid = window.screenshot()
         Attachment.record(grid.image, named: "All tabs picture \(appearance)")
-        #expect(try hasPicture(grid))
         app.typeKey(.escape, modifierFlags: [])
         try #require(card.waitForNonExistence(timeout: 4))
-        #expect(try !hasPicture(window.screenshot()))
+        #expect(try !hasPicture(window.screenshot(), color: .mail))
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 
-    private func hasPicture(_ shot: XCUIScreenshot) throws -> Bool {
+    private enum PictureColor { case mail, calendar }
+
+    private func waitForPicture(_ element: XCUIElement, color: PictureColor) async throws -> Bool {
+        let deadline = ContinuousClock.now + .seconds(8)
+        repeat {
+            if try hasPicture(element.screenshot(), color: color) { return true }
+            try await Task.sleep(for: .milliseconds(250))
+        } while .now < deadline
+        return false
+    }
+
+    private func hasPicture(_ shot: XCUIScreenshot, color expected: PictureColor) throws -> Bool {
         let image = try #require(NSBitmapImageRep(data: shot.pngRepresentation))
-        for y in stride(from: 0, to: image.pixelsHigh, by: 48) {
-            for x in stride(from: 0, to: image.pixelsWide, by: 48) {
-                if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
-                    color.redComponent > 0.75, color.blueComponent > 0.75, color.greenComponent < 0.4
-                {
-                    return true
-                }
+        var matches = 0
+        for y in stride(from: 0, to: image.pixelsHigh, by: 12) {
+            for x in stride(from: 0, to: image.pixelsWide, by: 12) {
+                guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let matchingColor =
+                    switch expected {
+                    case .mail: color.redComponent > 0.75 && color.blueComponent > 0.75 && color.greenComponent < 0.4
+                    case .calendar: color.greenComponent > 0.75 && color.redComponent < 0.4 && color.blueComponent < 0.4
+                    }
+                if matchingColor { matches += 1 }
+                if matches >= 12 { return true }
             }
         }
         return false
@@ -141,13 +163,15 @@ import XCUIAutomation
         Attachment.record(overview.screenshot().image, named: "Localized All tabs shortcut, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
         app.typeKey(overviewKey, modifierFlags: [.command, .shift])
-        let selected = app.buttons["overview-card-4"]
+        let selected = app.buttons["overview-card-1"]
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "All tabs shortcut, \(appearance)")
         try #require(selected.waitForExistence(timeout: 4))
         #expect(selected.label.contains("Winter in the tide pools"))
         let labels = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "overview-card-"))
             .allElementsBoundByIndex.map(\.label)
-        for closed in ["Maps", "Stays", "Trains"] { #expect(!labels.contains { $0.contains(closed) }) }
+        for closed in ["Mail", "Calendar", "Music", "Maps", "Stays", "Trains"] {
+            #expect(!labels.contains { $0.contains(closed) })
+        }
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey(.rightArrow, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
@@ -156,11 +180,11 @@ import XCUIAutomation
         app.typeKey("n", modifierFlags: [.command, .shift])
         try #require(app.descendants(matching: .any)["privateWindow"].firstMatch.waitForExistence(timeout: 5))
         app.typeKey(overviewKey, modifierFlags: [.command, .shift])
-        let card = app.buttons["private-card-4"]
+        let card = app.buttons["private-card-1"]
         try #require(card.waitForExistence(timeout: 4))
         #expect(!card.label.contains("tidewater"))
         #expect(!card.label.contains("Winter"))
-        #expect(!app.buttons["overview-card-4"].exists)
+        #expect(!app.buttons["overview-card-1"].exists)
         app.typeKey(.escape, modifierFlags: [])
         try #require(card.waitForNonExistence(timeout: 4))
     }
