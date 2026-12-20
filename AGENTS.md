@@ -42,6 +42,8 @@ The catalog is [Plume/Documentation.docc](Plume/Documentation.docc/Plume.md). Re
 
 ## Finish one change
 
+Debug and Release must build with zero warnings across all affected targets. Check the full build logs, including scripts, libraries, linking, embedding, signing and DocC. Fix the cause of each warning. Never hide warnings to pass a check.
+
 1. Review and stage only intended paths. No automatic staging, resetting, cleaning, or bundling unrelated work. The tools build a private copy of the Git index. Run `AgentTools/plume profile after` with the baseline options for runtime changes. A test duration alone is insufficient.
 2. Warn before UI automation uses the keyboard and pointer. Run `AgentTools/plume check` with relevant `--unit` and `--ui` selections. Widen coverage for shared code, security, uncertain impact and prior failures. Follow `Testing.md`. Any capable agent may review the exact diff. No calendar-based full runs or mandatory second agent.
 3. Read `git diff --cached` as a public change, including binary provenance. Complete the private `review.json` with actual evidence, limitations and decisions. Run `AgentTools/plume finish` and `AgentTools/plume verify`. Recheck after changes. Git hooks are a backstop, never a substitute for judgment.

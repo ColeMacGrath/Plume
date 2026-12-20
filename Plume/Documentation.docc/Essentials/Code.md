@@ -17,8 +17,10 @@ These live in `Plume.xcconfig`, beside the project, and `AgentTools/plume check`
 | `SWIFT_APPROACHABLE_CONCURRENCY = YES`, `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` | Simple code stays on the main actor |
 | `SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES` | A file imports everything it uses, so nothing works by accident |
 | `SWIFT_STRICT_MEMORY_SAFETY = YES` | Every unsafe construct must be marked `unsafe`, so it can be found and judged |
-| `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES` | No warning is "for later" |
+| `SWIFT_TREAT_WARNINGS_AS_ERRORS = YES`, `GCC_TREAT_WARNINGS_AS_ERRORS = YES` | Swift and Clang reject compiler warnings |
 | `ENABLE_USER_SCRIPT_SANDBOXING = YES` | Build scripts can't touch files they didn't declare |
+
+Build Debug and Release with zero warnings. Check the full log for each affected target. Compiler flags alone miss diagnostics from other steps such as library creation, copying and signing. Keep DocC warning-free too.
 
 `.swift-format` sets the style, checked with the formatter inside Xcode. Use `xcrun swift-format format --configuration .swift-format --in-place` with explicit paths.
 
@@ -75,3 +77,7 @@ what it could access. Never paste code from elsewhere without its license allowi
 ### Chromium dependency
 
 The separate engine uses the BSD-licensed CEF wrapper. Review changes against the pinned archive using `python3 -I PlumeEngine/runtime.py audit`. Keep C++ and Objective-C++ outside the Swift browser. The runtime installer uses the Python standard library and system tools.
+
+On a CEF update, review the wrapper target’s exclusions. The color macro include belongs inside its header. The Windows wrapper and six obsolete API variants compile to empty objects on this Mac target. Leave the vendor tree intact. Only the generated wrapper uses `-Wno-undefined-var-template` because CEF defines its template constants in separate implementation files. Verify that every referenced `kWrapperType` has a definition in the new library. The engine and helpers keep full compiler diagnostics.
+
+Xcode copies the already signed helpers, engine and XPC service intact. Dead code stripping still runs at link time. No target uses App Intents, so restore metadata extraction before adding any.

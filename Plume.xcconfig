@@ -45,6 +45,8 @@ SWIFT_COMPILATION_MODE[config=Release] = wholemodule
 // MARK: Building
 
 DEAD_CODE_STRIPPING = YES
+// The helpers, engine and XPC service are already signed when their parent embeds them.
+COPY_PHASE_STRIP = NO
 ALWAYS_SEARCH_USER_PATHS = NO
 // Apple silicon only. An explicit list must include the pointer-authenticated variant.
 ARCHS = arm64 arm64e
@@ -62,6 +64,8 @@ EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/*
 LOCALIZATION_PREFERS_STRING_CATALOGS = YES
 SWIFT_EMIT_LOC_STRINGS = YES
 OTHER_DOCC_FLAGS = --warnings-as-errors
+// No target declares App Intents. Restore extraction before adding the first intent.
+LM_SKIP_METADATA_EXTRACTION = YES
 
 // Your own team, and your own bundle identifier if you build a copy. Git ignores this file.
 #include? "Local.xcconfig"

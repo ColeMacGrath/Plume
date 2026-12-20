@@ -17,7 +17,26 @@
     { "kind": "folder", "path": "PlumeTests", "target-membership": [ "PlumeTests" ] },
     { "kind": "folder", "path": "PlumeUITests", "target-membership": [ "PlumeUITests" ] },
     { "kind": "folder", "path": "Lab", "target-membership": [ "Lab" ] },
-    { "kind": "folder", "path": "CEF", "target-membership": [ "CEFWrapper" ] },
+    {
+      "kind": "folder",
+      "path": "CEF",
+      "target-membership": [ "CEFWrapper" ],
+      "membership-exceptions": [
+        {
+          "target": "CEFWrapper",
+          "exclusions": [
+            "include/base/internal/cef_color_id_macros.inc",
+            "libcef_dll/cpptoc/test/api_version_test_ref_ptr_client_child_cpptoc.cc",
+            "libcef_dll/cpptoc/test/api_version_test_scoped_client_child_cpptoc.cc",
+            "libcef_dll/ctocpp/test/api_version_test_ref_ptr_library_child_child_ctocpp.cc",
+            "libcef_dll/ctocpp/test/api_version_test_ref_ptr_library_child_child_v1_ctocpp.cc",
+            "libcef_dll/ctocpp/test/api_version_test_scoped_library_child_child_ctocpp.cc",
+            "libcef_dll/ctocpp/test/api_version_test_scoped_library_child_child_v1_ctocpp.cc",
+            "libcef_dll/wrapper/libcef_dll_wrapper2.cc",
+          ],
+        },
+      ],
+    },
     {
       "kind": "folder",
       "path": "PlumeEngine",
@@ -194,8 +213,11 @@
           "WRAPPING_CEF_SHARED",
           "$(inherited)",
         ],
-        "GCC_WARN_INHIBIT_ALL_WARNINGS": "YES",
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
+        "OTHER_CPLUSPLUSFLAGS": [
+          "$(inherited)",
+          "-Wno-undefined-var-template",
+        ],
         "PRODUCT_NAME": "CEFWrapper",
         "RUN_DOCUMENTATION_COMPILER": "NO",
         "SKIP_INSTALL": "YES",
