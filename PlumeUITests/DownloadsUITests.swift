@@ -13,6 +13,17 @@ import XCUIAutomation
         let downloads = app.buttons["Downloads"]
         try #require(downloads.waitForExistence(timeout: 8))
         downloads.click()
+        let showAll = app.buttons["Show all downloads"].firstMatch
+        try #require(showAll.waitForExistence(timeout: 4))
+        #expect(app.buttons["Pause"].firstMatch.exists)
+        #expect(app.buttons["Resume"].firstMatch.exists)
+        #expect(app.progressIndicators.firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Downloads popover, \(appearance)")
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(showAll.waitForNonExistence(timeout: 4))
+        downloads.click()
+        try #require(showAll.waitForExistence(timeout: 4))
+        showAll.click()
         let window = app.windows["Downloads"].firstMatch
         try #require(window.waitForExistence(timeout: 4))
         window.buttons["Pause"].firstMatch.click()

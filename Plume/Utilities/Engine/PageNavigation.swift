@@ -57,12 +57,12 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Whether the owning ordinary window allows on-demand card pictures.
     @ObservationIgnored var allowsTabPicture = false
-    /// Requests one checked image with component inspection reserved for sidebar hover.
-    @ObservationIgnored var tabPicture: ((_ sidebar: Bool) async -> NSImage?)?
+    /// Requests one checked image, optionally inspecting readable components for temporary cards.
+    @ObservationIgnored var tabPicture: ((_ inspectComponents: Bool) async -> NSImage?)?
 
     /// The document eligible for a card, absent for private surfaces and sensitive page states.
     var pictureIdentity: UUID? {
-        guard allowsTabPicture, !previewOnly, finishAuthentication == nil, secureSite != nil,
+        guard allowsTabPicture, !previewOnly, finishAuthentication == nil, externalCallback == nil, secureSite != nil,
             !isLoading, !failed, failure == nil, !camera, !microphone, granted.isEmpty,
             locationSite == nil, peek == nil, exitWebsite == nil, !video.presenting, video.floatingSite == nil,
             panels.question == nil, panels.popup == nil, !showingAlerts, !showingScripts
@@ -91,6 +91,13 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Matches system callbacks only inside the dedicated sign-in window.
     @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?
+    /// One app-initiated code transaction tied to this live ordinary tab.
+    @ObservationIgnored var externalCallback: ExternalAppCallback?
+    /// Changes when a browser action or selection invalidates an in-flight app return.
+    @ObservationIgnored private(set) var externalCallbackRevision = 0
+
+    /// Invalidates a consent already being processed without affecting an ordinary site request.
+    func invalidateExternalCallback() { externalCallbackRevision &+= 1 }
 
     /// In-memory metadata supplied by the owning tab and retained while asleep.
     @ObservationIgnored var decoration = PageDecoration()
@@ -241,6 +248,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
+        invalidateExternalCallback()
         showingAlerts = false
         peek = nil
         exitWebsite?()
@@ -511,6 +519,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         failure = nil
         proxyDecision = .direct
         httpOffer = nil
+        externalCallback = nil
         retryAddress = nil
     }
 }

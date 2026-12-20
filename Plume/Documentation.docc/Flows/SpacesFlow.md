@@ -10,7 +10,7 @@ Use Settings → Spaces to edit the directory. Switch spaces from the sidebar. B
 
 Saved HTTP exceptions belong to this Mac and space. A rename or script rule change keeps the current list. Backups never authorize a cleartext visit. Earlier plaintext profiles predate exceptions. Migration stops if one claims to have an exception. See <doc:Security>.
 
-The app gives each window a ``SpacesModel``. Its pages share cookies, caches and site storage. Ordinary windows start in the initial space. Choose Manage Spaces to switch to another one. Each private window has its own temporary space.
+The app gives each window a ``SpacesModel``. Its pages share cookies, caches and site storage. Ordinary windows start in the initial space. Choose a dot at the bottom of the sidebar or use Manage Spaces to switch to another one. Each private window has its own temporary space.
 
 ### Opening a page
 
@@ -24,7 +24,7 @@ The first ordinary database access registers the existing profile in SwiftData. 
 
 ### Switching spaces
 
-Use Control-Command-M to create, rename, reorder or select a space. Choose one of five accents. With the pointer over the sidebar, swipe horizontally with two fingers. Control-Option-Command with Left or Right cycles in display order. The start page and sidebar fit the name on one line. Long names shrink first and then end with an ellipsis. The full name remains available to accessibility tools. Reveal the sidebar to check the space during compact browsing. Color alone never identifies a profile.
+Use Control-Command-M to create, rename, reorder or select a space. Choose one of five accents. The bottom of the sidebar shows the nearby spaces in display order. A filled dot marks the active space, and each button announces its name on focus and shows it in a tooltip. In a large directory use the adjacent arrows or Manage Spaces to reach every profile. With the pointer over the sidebar, swipe horizontally with two fingers. Control-Option-Command with Left or Right cycles in display order. The start page and sidebar fit the name on one line. Long names shrink first and then end with an ellipsis. The full name remains available to accessibility tools. Reveal the sidebar to check the space during compact browsing. Color alone never identifies a profile.
 
 ``SpaceDirectory`` opens secondary registries on demand. Each window retains its separate tab lists. Selecting a different space dismisses the old page’s prompts and revokes its live grants. Returning uses the existing model. A registry saves only its own window IDs. Closing a window keeps each space’s eligible HTTPS pins closed and removes its other tabs. Quitting preserves recoverable lists.
 

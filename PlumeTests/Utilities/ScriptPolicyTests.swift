@@ -103,6 +103,23 @@ import WebKit
         #expect(!reopened.canResume(site))
     }
 
+    @Test func `Autoplay is denied in the configuration before the first site loads`() async throws {
+        let address = try #require(AddressInput.destination("play.example"))
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: document)
+        engine.status.scripts = ScriptPolicy()
+        defer { engine.close() }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let preferences = try #require(view.configuration.defaultWebpagePreferences)
+        let supported = PrivateWebKit.live.setAutoplay(false, on: WKWebpagePreferences()).isApplied
+        #expect(view.configuration.mediaTypesRequiringUserActionForPlayback == .all)
+        if supported { #expect(PrivateWebKit.live.deniesAutoplay(on: preferences) == true) }
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(ready)
+        #expect(!engine.status.runningAutoplay)
+    }
+
     private let document = """
         <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; form-action 'none'">
         <title>Blocked</title><form><input><button>Record</button></form>

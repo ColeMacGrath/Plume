@@ -4,6 +4,8 @@ import SwiftUI
 struct TabGrid: View {
     /// The window owning all cards.
     let tabs: TabsModel
+    /// The open-tab order, refreshed when the tab list or its split layout changes.
+    let items: [Tab]
     /// The native pinch and keyboard state.
     let overview: TabOverview
     /// The unique presentation that can complete this animation.
@@ -19,13 +21,12 @@ struct TabGrid: View {
     @Environment(\.plumeTheme) private var theme
 
     var body: some View {
-        let items = tabs.session.tabs
         GeometryReader { geometry in
             let layout = OverviewLayout(size: geometry.size)
             let count = items.count
             let start = (min(max(0, count - 1), cursor) / layout.capacity) * layout.capacity
             let visible = items[start..<min(count, start + layout.capacity)]
-            let travel = still ? 1 : progress
+            let travel = still ? (overview.expanding ? 1.0 : 0.0) : progress
             ZStack(alignment: .topLeading) {
                 theme.surface.opacity(travel)
                 HStack(spacing: Theme.inset) {
@@ -51,10 +52,8 @@ struct TabGrid: View {
                 ForEach(visible) { tab in
                     let index = visible.firstIndex(where: { $0.id == tab.id }) ?? start
                     let moving = index == anchor
-                    let target = layout.frame(at: index)
+                    let frame = layout.frame(at: index, anchor: anchor, progress: travel)
                     let fraction = moving ? travel : 1
-                    let w = geometry.size.width + (target.width - geometry.size.width) * fraction
-                    let h = geometry.size.height + (target.height - geometry.size.height) * fraction
                     TabPicture(tabs: tabs, tab: tab) { image in
                         OverviewCard(
                             tab: tab, index: index, picture: image,
@@ -63,10 +62,10 @@ struct TabGrid: View {
                         ) {
                             if ready { overview.choose(tab.id) }
                         }
-                        .opacity(moving && image != nil ? 1 : travel)
+                        .opacity(moving && image != nil && !still ? 1 : travel)
                     }
-                    .frame(width: w, height: h)
-                    .position(x: target.minX * fraction + w / 2, y: target.minY * fraction + h / 2)
+                    .frame(width: frame.width, height: frame.height)
+                    .position(x: frame.midX, y: frame.midY)
                     .zIndex(moving ? 1 : 0)
                 }
             }
@@ -108,7 +107,7 @@ struct TabGrid: View {
         .onAppear {
             cursor = items.firstIndex { $0.id == tabs.session.selection } ?? 0
             anchor = cursor
-            focused = true
+            if overview.tracking == nil { focused = true }
         }
         .onChange(of: overview.tracking, initial: true) {
             if let tracking = overview.tracking { progress = tracking } else { settle() }
@@ -119,7 +118,7 @@ struct TabGrid: View {
     }
 
     private func move(_ delta: Int, count: Int) {
-        guard overview.expanding else { return }
+        guard overview.expanding, overview.tracking == nil else { return }
         cursor = min(max(0, count - 1), max(0, cursor + delta))
     }
 
@@ -128,7 +127,7 @@ struct TabGrid: View {
         let destination = overview.destination
         ready = false
         if !opening {
-            anchor = tabs.session.tabs.firstIndex { $0.id == (destination ?? tabs.session.selection) } ?? 0
+            anchor = tabs.openTabs.firstIndex { $0.id == (destination ?? tabs.session.selection) } ?? 0
             cursor = anchor
             // Switch behind the grid before it begins revealing the document.
             if let destination, destination != tabs.session.selection {
@@ -144,6 +143,7 @@ struct TabGrid: View {
         } completion: {
             guard overview.token == token, overview.expanding == opening else { return }
             if opening {
+                focused = true
                 ready = true
             } else {
                 overview.reset()

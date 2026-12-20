@@ -12,7 +12,7 @@ enum BrowserKeys {
         guard flags.contains(.command), let key = characters?.lowercased() else { return false }
         let modifiers = flags.intersection([.command, .option, .shift, .control])
         if modifiers == .command, key.utf8.count == 1, ("1"..."9").contains(key) { return true }
-        if modifiers == [.command, .control] && ["1", "2", "9", "s"].contains(key) { return true }
+        if modifiers == [.command, .control] && ["1", "2", "9", "s", "h"].contains(key) { return true }
         if modifiers == [.command, .option], key == "9" { return true }
         if modifiers == .command { return ["w", "q", "n", "t", "l", ",", "s"].contains(key) }
         if modifiers == [.command, .shift] { return ["t", "n", "w", "s", "\\", "|"].contains(key) }

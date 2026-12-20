@@ -350,6 +350,9 @@ import XCUIAutomation
         enter.click()
         try #require(app.webViews.buttons["Expanded"].waitForExistence(timeout: 8))
         try #require(exit.waitForExistence(timeout: 6))
+        defer {
+            if app.webViews.buttons["Expanded"].exists { app.typeKey(.escape, modifierFlags: []) }
+        }
         let identity = app.staticTexts["fullScreenSite"]
         try #require(identity.waitForExistence(timeout: 5))
         #expect(identity.value as? String == site || identity.label == site)
@@ -360,8 +363,21 @@ import XCUIAutomation
         let shot = notice.screenshot()
         #expect(appearance.matches(shot, sampleLeadingPadding: true))
         Attachment.record(shot.image, named: "Gallery, \(appearance)")
+        let bounds = notice.frame
+        let page = app.webViews.firstMatch
+        let origin = page.frame.origin
+        let reveal = page.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: bounds.midX - origin.x, dy: bounds.minY - origin.y + 3))
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
+        app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
+        try #require(exit.waitForNonExistence(timeout: 7))
+        if appearance == .dark {
+            app.typeKey(.escape, modifierFlags: [])
+        } else {
+            reveal.hover()
+            try #require(exit.waitForExistence(timeout: 3))
+            exit.click()
+        }
         try #require(exit.waitForNonExistence(timeout: 6))
         let returned = app.webViews.buttons["Returned to page"].waitForExistence(timeout: 6)
         try #require(app.buttons["Hide Sidebar"].waitForExistence(timeout: 4))
@@ -413,7 +429,13 @@ import XCUIAutomation
         #expect(try clipWidth(full) > inline)
         Attachment.record(full.image, named: "Video, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
+        if appearance == .dark {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
+            try #require(exit.waitForNonExistence(timeout: 7))
+            app.typeKey(.escape, modifierFlags: [])
+        } else {
+            exit.click()
+        }
         try #require(exit.waitForNonExistence(timeout: 5))
         try #require(field.waitForExistence(timeout: 5))
         #expect(!app.buttons["Full-screen video"].exists)
@@ -504,6 +526,23 @@ import XCUIAutomation
         try #require(stay.waitForExistence(timeout: 5))
         app.typeKey("l", modifierFlags: [.command, .shift])
         #expect(app.webViews.firstMatch.staticTexts["Next offline page"].waitForExistence(timeout: 8))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `A pending app return names the site and handler and Escape cancels`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-panels", "-uitest-external-callback"]
+        app.launch()
+        let open = app.buttons["Open app"]
+        try #require(open.waitForExistence(timeout: 10))
+        #expect(app.staticTexts["Return to app?"].exists)
+        #expect(app.staticTexts["Example (com.example.sample)"].exists)
+        #expect(app.buttons["Cancel"].isHittable)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "App return, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(open.waitForNonExistence(timeout: 4))
+        #expect(app.webViews.firstMatch.textViews.firstMatch.waitForExistence(timeout: 4))
     }
 
     @Test(arguments: Appearance.allCases)

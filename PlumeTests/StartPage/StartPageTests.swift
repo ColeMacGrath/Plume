@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import Plume
 
@@ -65,6 +66,49 @@ struct StartPageTests {
             }
         }
         #expect(ShelfLayout(count: 0, pointer: .nan, growth: 1, width: 748, tuning: tuning).pointed == nil)
+    }
+
+    @Test func `All shelf preferences leave room for their enlarged icons and paging arrows`() {
+        let settings = SettingsModel()
+        for size in SettingsModel.ShelfSize.allCases {
+            settings.shelfSize = size
+            for magnification in SettingsModel.ShelfMagnification.allCases {
+                settings.shelfMagnification = magnification
+                let tuning = settings.shelfTuning
+                #expect(tuning.plateHeight >= tuning.largest + 6)
+                for width in [464.0, 748.0] {
+                    let count = ShelfLayout.capacity(width: width, count: 100, tuning: tuning)
+                    for index in 0..<count {
+                        let x = ShelfLayout.center(of: index, count: count, width: width, tuning: tuning)
+                        let layout = ShelfLayout(count: count, pointer: x, growth: 1, width: width, tuning: tuning)
+                        #expect(layout.index(at: x) == index)
+                        #expect(layout.icons[index].side == tuning.largest)
+                        #expect(layout.plateLeft >= 34)
+                        #expect(layout.plateLeft + layout.plateWidth <= width - 34)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test func `Genie backdrop follows visible icon pixels and ignores transparency`() throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let bitmap = unsafe CGContext(
+            data: nil, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 0,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let context = try #require(bitmap)
+        let bounds = CGRect(x: 0, y: 0, width: 16, height: 16)
+        context.clear(bounds)
+        let empty = try #require(context.makeImage())
+        #expect(ShelfPin.dominantColor(empty) == nil)
+        context.setFillColor(red: 0.12, green: 0.3, blue: 0.9, alpha: 1)
+        context.fill(CGRect(x: 4, y: 4, width: 8, height: 8))
+        let image = try #require(context.makeImage())
+        let dominant = try #require(ShelfPin.dominantColor(image))
+        let color = dominant.resolve(in: EnvironmentValues())
+        #expect(abs(color.red - 0.12) < 0.03)
+        #expect(abs(color.green - 0.3) < 0.03)
+        #expect(abs(color.blue - 0.9) < 0.03)
     }
 
     @Test func `Restored pins use a short local name without changing the site`() {

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// App-wide keyboard preferences, independent of sites and spaces.
+/// App-wide preferences, independent of sites and spaces.
 @Observable final class SettingsModel {
     /// A stable destination in the standard Mac Settings toolbar.
     enum Pane: String, CaseIterable {
@@ -27,6 +27,62 @@ import SwiftUI
         }
     }
 
+    /// A bounded resting size for the Start Page shelf.
+    enum ShelfSize: Int, CaseIterable {
+        /// A compact 30-point image.
+        case small = 50
+        /// The original 42-point image.
+        case standard = 62
+        /// A larger 58-point image.
+        case large = 78
+    }
+
+    /// Additional target points as the shelf follows the pointer.
+    enum ShelfMagnification: Int, CaseIterable {
+        /// Keep every icon at rest.
+        case off = 0
+        /// The original eight-point target growth.
+        case standard = 8
+        /// A larger 24-point growth.
+        case strong = 24
+    }
+
+    /// The user's resting shelf size across windows.
+    var shelfSize: ShelfSize {
+        didSet { defaults?.set(shelfSize.rawValue, forKey: "shelfSize") }
+    }
+
+    /// The user's hover magnification across windows.
+    var shelfMagnification: ShelfMagnification {
+        didSet { defaults?.set(shelfMagnification.rawValue, forKey: "shelfMagnification") }
+    }
+
+    /// A validated pair of shelf sizes, including the compact plate padding.
+    var shelfTuning: ShelfTuning {
+        ShelfTuning(
+            rest: Double(shelfSize.rawValue),
+            largest: Double(shelfSize.rawValue + shelfMagnification.rawValue),
+            margin: ShelfTuning.compact.margin
+        )
+    }
+
+    /// The single live ordinary tracking default, passed to ordinary profile registries.
+    let trackingDefault: TrackingDefault
+
+    /// Whether ordinary HTTPS pages request Plume’s additional tracking restrictions by default.
+    var ordinaryExtraTracking: Bool {
+        get { trackingDefault.enabled }
+        set {
+            trackingDefault.enabled = newValue
+            defaults?.set(newValue, forKey: "ordinaryExtraTracking")
+        }
+    }
+
+    /// Permits ordinary downloads to keep flagged files without opening them.
+    var keepFlaggedDownloads: Bool {
+        didSet { defaults?.set(keepFlaggedDownloads, forKey: "keepFlaggedDownloads") }
+    }
+
     private let defaults: UserDefaults?
     private let key = "alternateMenuKeys"
     private var alternatives: Set<Shortcut>
@@ -36,8 +92,14 @@ import SwiftUI
     /// - Parameter defaults: Optional preference storage for the installed browser.
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults
+        keepFlaggedDownloads = defaults?.object(forKey: "keepFlaggedDownloads") as? Bool ?? false
+        trackingDefault = TrackingDefault(enabled: defaults?.object(forKey: "ordinaryExtraTracking") as? Bool ?? false)
         pane = defaults?.string(forKey: "settingsPane").flatMap(Pane.init(rawValue:)) ?? .general
         alternatives = Set((defaults?.stringArray(forKey: key) ?? []).compactMap(Shortcut.init(rawValue:)))
+        shelfSize = (defaults?.object(forKey: "shelfSize") as? Int).flatMap(ShelfSize.init(rawValue:)) ?? .standard
+        shelfMagnification =
+            (defaults?.object(forKey: "shelfMagnification") as? Int).flatMap(ShelfMagnification.init(rawValue:))
+            ?? .standard
     }
 
     /// Whether any command differs from its standard assignment.

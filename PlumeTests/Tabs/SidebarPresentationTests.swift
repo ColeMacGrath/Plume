@@ -14,13 +14,37 @@ import Testing
         #expect(route.change(-0.1, phase: .changed, scale: 1, allowed: true) == .none)
     }
 
+    @Test func `A pinch follows accumulated motion even after crossing the end of the grid`() {
+        var route = PagePinch()
+        #expect(route.change(-0.35, phase: .began, scale: 1, allowed: true) == .overview(1, false))
+        #expect(route.change(-0.35, phase: .changed, scale: 1, allowed: true) == .overview(1, false))
+        #expect(route.change(0.35, phase: .changed, scale: 1, allowed: true) == .overview(1, false))
+        #expect(route.change(0.175, phase: .changed, scale: 1, allowed: true) == .overview(0.5, false))
+        #expect(route.change(0.175, phase: .ended, scale: 1, allowed: true) == .overview(0, true))
+    }
+
+    @Test func `The overview cards move with the gesture and reach their exact grid frames`() {
+        let size = CGSize(width: 760, height: 550)
+        let layout = OverviewLayout(size: size)
+        let active = layout.frame(at: 1, anchor: 1, progress: 0)
+        #expect(active == CGRect(origin: .zero, size: size))
+        for index in 0..<layout.capacity {
+            let start = layout.frame(at: index, anchor: 1, progress: 0)
+            let end = layout.frame(at: index, anchor: 1, progress: 1)
+            let middle = layout.frame(at: index, anchor: 1, progress: 0.5)
+            #expect(end == layout.frame(at: index))
+            #expect(middle != start && middle != end)
+        }
+    }
+
     @Test(arguments: [0.1, 0.5, 1.0])
     func `A short pinch returns to the same document`(value: Double) {
         let grid = TabOverview()
         grid.pinch(value, ended: false)
-        #expect(grid.token != nil && grid.tracking == value)
+        #expect(grid.token != nil && grid.tracking == value && grid.isTracking)
         grid.pinch(value, ended: true)
         #expect(grid.expanding == (value >= 0.5))
+        #expect(!grid.isTracking)
         grid.reset()
         #expect(grid.tracking == nil && grid.token == nil && grid.destination == nil)
     }

@@ -29,6 +29,17 @@ import XCUIAutomation
         try #require(app.staticTexts["Studio"].firstMatch.waitForExistence(timeout: 4))
         app.typeKey(.leftArrow, modifierFlags: [.control, .option, .command])
         try #require(app.staticTexts["Personal"].firstMatch.waitForExistence(timeout: 4))
+        let dots = app.buttons.matching(identifier: "spaceDot")
+        let studio = dots.matching(NSPredicate(format: "label == %@", "Studio")).firstMatch
+        let personal = dots.matching(NSPredicate(format: "label == %@", "Personal")).firstMatch
+        try #require(studio.waitForExistence(timeout: 4))
+        #expect(personal.isSelected)
+        studio.click()
+        try #require(app.staticTexts["Studio"].firstMatch.waitForExistence(timeout: 4))
+        #expect(studio.isSelected)
+        #expect(!personal.isSelected)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space dots, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 
     @Test(arguments: Appearance.allCases)

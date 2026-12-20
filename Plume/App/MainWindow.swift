@@ -158,24 +158,25 @@ struct MainWindow: View {
         }
     }
 
-    private func keepIncoming(_ address: WebAddress, space: UUID) async -> Bool {
-        guard !isPrivate, !Task.isCancelled, tabs.ready, !command, library == nil, !editingSpaces,
-            !showingDownloads, recent.items.isEmpty, overview.token == nil, !sessions.permissions.showingQuitWarning,
-            let directory, directory.loaded, !directory.busy,
-            directory.listings.contains(where: { $0.id == space })
-        else { return false }
-        if let page = tabs.current?.navigation {
-            guard page.peek == nil, !page.video.presenting, !page.showingScripts, !page.showingAlerts,
-                page.panels.question == nil,
-                page.panels.popup == nil, sessions.permissions.prompt(for: page) == nil
+    private func keepIncoming(_ address: WebAddress, space: UUID, authorization: ExternalAppCallback?) async -> Bool {
+        func available() -> Bool {
+            guard !isPrivate, !Task.isCancelled, tabs.ready, !command, library == nil, !editingSpaces,
+                !showingDownloads, recent.items.isEmpty, overview.token == nil,
+                !sessions.permissions.showingQuitWarning,
+                let directory, directory.loaded, !directory.busy,
+                directory.listings.contains(where: { $0.id == space })
             else { return false }
+            if let page = tabs.current?.navigation {
+                return page.peek == nil && !page.video.presenting && !page.showingScripts && !page.showingAlerts
+                    && page.panels.question == nil && page.panels.popup == nil
+                    && sessions.permissions.prompt(for: page) == nil
+            }
+            return true
         }
+        guard available() else { return false }
         if space != currentProfile { await switchSpace(space) }
-        guard !Task.isCancelled, currentProfile == space, tabs.ready, tabs.session.tabs.count < 1000 else {
-            return false
-        }
-        tabs.add()
-        return tabs.visitFromStart(address)
+        guard currentProfile == space, available() else { return false }
+        return ExternalLinks.openTab(address, in: tabs, authorization: authorization, newTab: true)
     }
 
     private func advanceSpace(_ direction: Int) {
@@ -243,8 +244,7 @@ struct MainWindow: View {
                 if CommandLine.arguments.contains("-uitest-tab-picture"), let address = restoration.address {
                     let page = FakePage.preview("Saved page")
                     page.navigation.location = .web(address, secure: true)
-                    page.navigation.tabPicture = { sidebar in
-                        guard sidebar else { return nil }
+                    page.navigation.tabPicture = { _ in
                         return NSImage(size: CGSize(width: 260, height: 156), flipped: false) { rect in
                             NSColor.magenta.setFill()
                             rect.fill()
@@ -351,8 +351,7 @@ struct MainWindow: View {
                     </script></html>
                     """
                 return BrowserModel(
-                    engine: WebKitPage(
-                        storage: WebKitStorage(), restoration: PageRestoration(address: address), simulated: html))
+                    engine: space.page(restoring: PageRestoration(address: address), simulated: html))
             }
             if CommandLine.arguments.contains("-uitest-video"),
                 let encoded = ProcessInfo.processInfo.environment["PLUME_TEST_VIDEO"],
@@ -361,7 +360,7 @@ struct MainWindow: View {
             {
                 let html = """
                     <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
-                    <video controls muted loop aria-label="Teal" width="640" src="data:video/mp4;base64,\(clip.base64EncodedString())"></video>
+                    <video controls muted autoplay loop aria-label="Teal" width="640" src="data:video/mp4;base64,\(clip.base64EncodedString())"></video>
                     """
                 return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
             }
@@ -416,6 +415,16 @@ struct MainWindow: View {
     private func focusSearch() {
         if !sidebar.fixed { sidebar.reset() }
         searchRequest += 1
+    }
+
+    private func showStartPage() {
+        guard (tabs.current as? BrowserModel)?.relinquishInput() != false,
+            (tabs.companion as? BrowserModel)?.relinquishInput() != false,
+            tabs.showStartPage()
+        else { return }
+        captureID = nil
+        trip = nil
+        focusSearch()
     }
 
     private func openPin(_ pin: ShelfPin, icon: CGRect) {
@@ -537,6 +546,38 @@ struct MainWindow: View {
         }
     }
 
+    private func extensionActions(_ host: ExtensionHost) -> some View {
+        let origin = tabs.extensionWindow
+        let options: (BrowserAddon) async -> Bool = { [weak directory, weak host] addon in
+            guard let host, let directory else { return false }
+            return await directory.openSettings(addon, host: host, from: origin)
+        }
+        return ExtensionButtons(host: host, window: origin, options: options) {
+            preferences?.pane = .extensions
+            openSettings()
+        }
+    }
+
+    private func tabList(manage: (() -> Void)?, blocked: Bool) -> some View {
+        let start: (() -> Void)? = !blocked && tabs.canShowStartPage ? { showStartPage() } : nil
+        let choose: ((UUID) -> Void)? = directory?.busy == false && !blocked ? { id in requestedSpace = id } : nil
+        return TabsView(
+            model: tabs, privateWindow: isPrivate, spaceName: spaceName,
+            manageSpaces: manage, onBrowse: { sidebar.focus($0) },
+            browseOnAppearance: sidebar.focused && !editingAddress, browseRequest: browseRequest,
+            newTab: presentCommand,
+            showStartPage: start,
+            spaces: directory?.listings ?? [], selectedSpace: currentProfile,
+            chooseSpace: choose
+        ) {
+            if let privateDownloads {
+                DownloadButton(model: privateDownloads) { showingDownloads = true }
+            } else {
+                DownloadButton(model: sessions.downloads)
+            }
+        }
+    }
+
     private func sidebarContent(browser: BrowserModel?, back: (() -> Void)?, covered: Bool, blocked: Bool) -> some View
     {
         let manage: (() -> Void)? = isPrivate ? nil : { editingSpaces = true }
@@ -550,11 +591,8 @@ struct MainWindow: View {
                     editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back
                 ) {
                     if !isPrivate, let host = sessions.space.extensions {
-                        ExtensionButtons(host: host, window: tabs.extensionWindow) {
-                            preferences?.pane = .extensions
-                            openSettings()
-                        }
-                        .disabled(blocked || browser.phase != .ready)
+                        extensionActions(host)
+                            .disabled(blocked || browser.phase != .ready)
                     }
                 }
                 .disabled(browser.phase != .ready)
@@ -605,26 +643,15 @@ struct MainWindow: View {
             if covered {
                 Spacer()
             } else {
-                TabsView(
-                    model: tabs, privateWindow: isPrivate, spaceName: spaceName,
-                    manageSpaces: manage, onBrowse: { sidebar.focus($0) },
-                    browseOnAppearance: sidebar.focused && !editingAddress, browseRequest: browseRequest,
-                    newTab: presentCommand
-                ) {
-                    if let privateDownloads {
-                        DownloadButton(model: privateDownloads) { showingDownloads = true }
-                    } else {
-                        DownloadButton(model: sessions.downloads)
-                    }
-                }
-                .id(currentProfile)
-                .transition(
-                    still
-                        ? .identity
-                        : .asymmetric(
-                            insertion: .offset(x: Theme.margin), removal: .identity)
-                )
-                .animation(still ? nil : .smooth(duration: Theme.slide), value: currentProfile)
+                tabList(manage: manage, blocked: blocked)
+                    .id(currentProfile)
+                    .transition(
+                        still
+                            ? .identity
+                            : .asymmetric(
+                                insertion: .offset(x: Theme.margin), removal: .identity)
+                    )
+                    .animation(still ? nil : .smooth(duration: Theme.slide), value: currentProfile)
             }
             if !isPrivate, tabs.archiveFailed {
                 Label("Couldn’t archive tabs. They’re still open.", systemImage: "exclamationmark.triangle")
@@ -657,7 +684,7 @@ struct MainWindow: View {
         let shape = RoundedRectangle(cornerRadius: sidebar.fixed ? 0 : Theme.indent)
         return ZStack(alignment: .leading) {
             if !video && sidebar.visible {
-                sidebarContent(browser: browser, back: back, covered: covered, blocked: blocked || moving)
+                sidebarContent(browser: browser, back: back, covered: covered, blocked: blocked || moving || presenting)
                     .overlay(alignment: .topLeading) {
                         SidebarWindowButtons()
                             .frame(width: Theme.trafficLights, height: Theme.header)
@@ -838,6 +865,7 @@ struct MainWindow: View {
                 StartPageView(
                     name: isPrivate ? String(localized: "Private") : spaceName,
                     privateWindow: isPrivate, pins: pins, focusRequest: searchRequest,
+                    tuning: preferences?.shelfTuning ?? .compact,
                     submit: { input in
                         guard let address = AddressInput.destination(input) else { return false }
                         return tabs.visitFromStart(address)
@@ -937,7 +965,7 @@ struct MainWindow: View {
         let manage: (() -> Void)? = isPrivate ? nil : { editingSpaces = true }
         let advance: ((Int) -> Void)? = isPrivate ? nil : { direction in advanceSpace(direction) }
         let showOverview: (() -> Void)? =
-            cycling || interrupted || peeking || moving || presenting || tabs.session.tabs.isEmpty || !tabs.ready
+            cycling || interrupted || peeking || moving || presenting || tabs.openTabs.isEmpty || !tabs.ready
             ? nil : { overview.toggle() }
         let canCycle = !interrupted && !grid && !peeking && !moving && !command && tabs.ready
         let presented =
@@ -976,7 +1004,8 @@ struct MainWindow: View {
                         browseRequest += 1
                         editingAddress = false
                         sidebar.focus(true)
-                    }, returnToShelf: back, newTab: presentCommand, library: show,
+                    }, returnToShelf: back, newTab: presentCommand,
+                    showStartPage: tabs.canShowStartPage ? { showStartPage() } : nil, library: show,
                     spaces: manage, advanceSpace: advance, showOverview: showOverview, floatVideo: floatAction,
                     privateTransfers: isPrivate ? { showingDownloads = true } : nil)
             )
@@ -1028,7 +1057,7 @@ struct MainWindow: View {
                 if trip?.flight?.to == 1 { trip?.picture = nil }
                 captureID = nil
             }
-        return presented.font(Theme.body)
+        let decorated = presented.font(Theme.body)
             .background(Theme.canvas.opacity(covered ? 1 : 0))
             .frame(minWidth: size.width, minHeight: size.height)
             .overlay(alignment: .top) {
@@ -1059,7 +1088,7 @@ struct MainWindow: View {
                     .background(Theme.canvas)
                 }
             }
-            .task { await openWindow() }
+        return decorated.task { await openWindow() }
             .task(
                 id: active && tabs.ready && archiveDays > 0 && library == nil && !isPrivate
                     ? ArchiveTrigger(window: ObjectIdentifier(tabs), days: archiveDays) : nil
@@ -1181,7 +1210,8 @@ struct MainWindow: View {
                 if let destination = AddressInput.destination("stars.example") {
                     if CommandLine.arguments.contains("-preview-mini") {
                         if original.mini.enqueue(
-                            destination, owner: spaceWindow, scripts: sessions.scripts, open: keepIncoming)
+                            destination, owner: spaceWindow, scripts: sessions.scripts,
+                            open: { await keepIncoming($0, space: $1, authorization: nil) })
                         {
                             openPreview(id: "mini")
                         }

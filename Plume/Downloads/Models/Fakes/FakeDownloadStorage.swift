@@ -2,16 +2,28 @@
     import Foundation
 
     /// Exercises the real destination and removal paths with a forced quarantine failure.
-    nonisolated struct FakeDownloadStorage: DownloadStorage {
+    actor FakeDownloadStorage: DownloadStorage {
         /// A temporary destination supplied by the test.
         let disk: DownloadFiles
+        private var allowedSeals: Int
+
+        /// Creates a fake that fails quarantine verification after a limited number of successful checks.
+        /// - Parameters:
+        ///   - disk: A disposable directory using the normal storage implementation.
+        ///   - allowedSeals: The number of successful checks before the simulated failure.
+        init(disk: DownloadFiles, allowedSeals: Int = 0) {
+            self.disk = disk
+            self.allowedSeals = allowedSeals
+        }
 
         func prepare(_ suggestion: String, mime: String?) async throws -> URL {
             try await disk.prepare(suggestion, mime: mime)
         }
 
         func seal(_ url: URL) async throws -> Bool {
-            throw CocoaError(.fileWriteNoPermission)
+            guard allowedSeals > 0 else { throw CocoaError(.fileWriteNoPermission) }
+            allowedSeals -= 1
+            return try await disk.seal(url)
         }
 
         func discard(_ url: URL) async throws {

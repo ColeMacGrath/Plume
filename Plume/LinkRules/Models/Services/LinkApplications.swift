@@ -46,7 +46,8 @@ enum LinkApplications {
     }
 
     #if !DEBUG
-        @concurrent private static func identify(_ url: URL) async -> LinkBrowser? {
+        /// Returns the signature identity of a direct Applications bundle, or nil for an untrusted handler.
+        @concurrent static func identify(_ url: URL) async -> LinkBrowser? {
             let name = url.deletingPathExtension().lastPathComponent
             guard !Task.isCancelled, url.path() == "/Applications/\(name).app",
                 url.resolvingSymlinksInPath().path() == url.path()

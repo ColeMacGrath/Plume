@@ -24,6 +24,15 @@ struct RecentKeys: NSViewRepresentable {
                 return nil
             }
             guard enabled else { return event }
+            // The last entry in a short tab menu displays its positional shortcut.
+            // Preserve Command-9 as a second key without adding a duplicate menu row.
+            if event.type == .keyDown, flags.contains(.command), flags.isDisjoint(with: [.option, .shift, .control]),
+                event.charactersIgnoringModifiers == "9", tabs.openTabs.count <= 8
+            {
+                guard cycle.items.isEmpty, !event.isARepeat else { return nil }
+                tabs.selectOpenTab(9)
+                return nil
+            }
             // SwiftUI can miss the modifier release after WebKit yields to the switcher.
             if event.type == .flagsChanged {
                 if !flags.contains(.control), !cycle.items.isEmpty { cycle.finish(tabs) }

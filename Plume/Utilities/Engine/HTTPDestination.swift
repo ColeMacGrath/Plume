@@ -10,6 +10,8 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
     /// The exact ASCII host with an explicit port, including port 80.
     let site: String
     private let localDevelopment: Bool
+    /// Private network visits always require fresh confirmation.
+    var isPrivateNetwork: Bool { Self.privateIPv4(plain) }
 
     /// Derives a visit candidate only for a checked explicit link after optional tracking removal.
     ///
@@ -24,16 +26,36 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
             parts.scheme == "https", parts.encodedHost?.lowercased() == source.encodedHost?.lowercased(),
             parts.port == (original.port == 80 ? nil : original.port),
             parts.percentEncodedPath == source.percentEncodedPath,
-            parts.query == nil, parts.fragment == nil
+            parts.query == nil, parts.fragment == nil,
+            typed || !Self.privateIPv4(original)
         else { return nil }
         parts.scheme = "http"
         guard let url = parts.url, let address = WebAddress(url) else { return nil }
         localDevelopment =
-            typed && original.port != nil && original.port != 80 && original.port != 443
-            && ["localhost", "127.0.0.1", "[::1]"].contains(parts.encodedHost?.lowercased() ?? "")
+            typed
+            && (Self.privateIPv4(original)
+                || (original.port != nil && original.port != 80 && original.port != 443
+                    && ["localhost", "127.0.0.1", "[::1]"].contains(parts.encodedHost?.lowercased() ?? "")))
         plain = url
         secure = upgraded.url
         site = address.authority + (url.port == nil ? ":80" : "")
+    }
+
+    /// Recognizes only canonical RFC 1918 IPv4 literals, without resolving a hostname.
+    ///
+    /// - Parameter url: A previously validated web address.
+    /// - Returns: Whether its literal address belongs to the private IPv4 ranges.
+    static func privateIPv4(_ url: URL) -> Bool {
+        guard WebAddress(url) != nil, let host = url.host() else { return false }
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard labels.count == 4 else { return false }
+        let octets = labels.compactMap { label -> UInt8? in
+            guard let value = UInt8(label), String(value) == label else { return nil }
+            return value
+        }
+        guard octets.count == 4, let first = octets.first else { return false }
+        return first == 10 || first == 172 && (16...31).contains(octets[1])
+            || first == 192 && octets[1] == 168
     }
 
     /// Checks the failure of the original direct request before offering a choice.

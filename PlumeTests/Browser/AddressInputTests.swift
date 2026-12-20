@@ -40,11 +40,32 @@ struct AddressInputTests {
         "javascript:void(0)", "data:text/plain,example", "mailto:a@example.com", "app://example.com",
         "https://user:password@example.com", "user@example.com", "example.com:65536", "example.com:0",
         "https://example.com:", "https://example.com:00080", "https://%61.example", "127.1", "0177.0.0.1",
+        "010.0.0.1", "192.168.8.01", "192.168.8.1.", "0xc0.168.8.1",
         "https://example.com\\other", "exa\nmple.com", "https://safe.example/\u{202E}evil",
         "exam\u{2066}ple.com", "https://example..com", "bad host://example.com",
     ])
     func `Unusable or misleading input never becomes a search`(input: String) {
         #expect(AddressInput.destination(input) == nil)
+    }
+
+    @Test(arguments: ["10.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.8.1:8080"])
+    func `Direct private IPv4 input tries HTTPS with an isolated HTTP choice`(host: String) throws {
+        let address = try #require(AddressInput.destination(host))
+        #expect(address.url.scheme == "https")
+        let upgrade = try #require(address.upgrade)
+        #expect(upgrade.plain.scheme == "http")
+        let mismatch = URLError(.secureConnectionFailed, userInfo: [NSURLErrorFailingURLErrorKey: address.url])
+        #expect(upgrade.permits(mismatch))
+        #expect(AddressInput.destination("https://" + host)?.upgrade == nil)
+        #expect(WebAddress.submitted(upgrade.plain)?.upgrade == nil)
+    }
+
+    @Test(arguments: [
+        "172.15.0.1", "172.32.0.1", "192.169.0.1", "169.254.0.1", "192.168.1.1.example", "10.1.2.3.example",
+        "192.168.example.8.1.invalid",
+    ])
+    func `Other literal or named hosts retain the ordinary HTTPS policy`(host: String) {
+        #expect(AddressInput.destination(host)?.upgrade == nil)
     }
 
     @Test func `Both raw and encoded lengths are bounded`() {

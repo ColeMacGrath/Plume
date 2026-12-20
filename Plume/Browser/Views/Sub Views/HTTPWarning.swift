@@ -8,7 +8,6 @@ struct HTTPWarning: View {
     let cancel: () -> Void
     /// The pair of checked destinations attached to that request.
     let offer: HTTPDestination
-    @Environment(\.plumeTheme) private var theme
     @Environment(\.scenePhase) private var phase
     @State private var saving = false
 
@@ -20,8 +19,6 @@ struct HTTPWarning: View {
                 Text(verbatim: QuestionHeading.wrapped(offer.site))
                     .font(Theme.body.bold().monospaced())
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(Theme.space)
-                    .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.gap))
                     .accessibilityLabel(Text(verbatim: offer.site))
                     .accessibilityIdentifier("httpDestination")
                 Text(
@@ -37,7 +34,7 @@ struct HTTPWarning: View {
                 .controlSize(.large)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
-                if let list = page.httpExceptions {
+                if !offer.isPrivateNetwork, let list = page.httpExceptions {
                     if list.failed {
                         Text("Couldn’t update HTTP exceptions. Check site controls before trying again.")
                     } else {
@@ -48,7 +45,7 @@ struct HTTPWarning: View {
             .font(Theme.body)
         }
         .task(id: offer.plain) {
-            guard let list = page.httpExceptions else { return }
+            guard !offer.isPrivateNetwork, let list = page.httpExceptions else { return }
             await list.prepare()
             if list.allows(offer.site) { visit() }
         }
@@ -62,7 +59,7 @@ struct HTTPWarning: View {
         .keyboardShortcut(.cancelAction)
         Button("Visit once", role: .destructive) { visit() }
             .accessibilityIdentifier("visitHTTPOnce")
-        if let list = page.httpExceptions {
+        if !offer.isPrivateNetwork, let list = page.httpExceptions {
             Button("Allow in this space", role: .destructive) {
                 saving = true
                 Task {

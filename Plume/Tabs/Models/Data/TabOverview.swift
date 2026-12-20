@@ -6,6 +6,8 @@ import SwiftUI
     private(set) var token: UUID?
     /// Progress received directly from the trackpad, absent after release.
     private(set) var tracking: CGFloat?
+    /// Whether the native document still owns the gesture, independent of the current progress.
+    private(set) var isTracking = false
     /// The requested destination after lifting the fingers.
     private(set) var expanding = false
     /// The card that should grow back to the document frame.
@@ -27,13 +29,15 @@ import SwiftUI
         if token == nil {
             guard value > 0 else { return }
             token = UUID()
-        } else if tracking == nil {
+            isTracking = true
+        } else if !isTracking {
             return
         }
         tracking = value
         if ended {
             expanding = value >= 0.5
             tracking = nil
+            isTracking = false
         }
     }
 
@@ -44,6 +48,7 @@ import SwiftUI
         guard token != nil, destination == nil else { return }
         destination = id
         tracking = nil
+        isTracking = false
         expanding = false
     }
 
@@ -51,6 +56,7 @@ import SwiftUI
     func reset() {
         token = nil
         tracking = nil
+        isTracking = false
         expanding = false
         destination = nil
     }
@@ -80,4 +86,28 @@ struct OverviewLayout {
             y: Theme.header + gap + CGFloat(slot / columns) * (height + gap),
             width: width, height: height)
     }
+    /// The interactive frame at the current position of the fingers.
+    /// - Parameters:
+    ///   - index: The card being placed.
+    ///   - anchor: The card that expands to fill the document.
+    ///   - progress: A fraction from the document to the grid.
+    /// - Returns: The interpolated frame, with neighboring cards moving into view.
+    func frame(at index: Int, anchor: Int, progress: CGFloat) -> CGRect {
+        let target = frame(at: index)
+        let active = frame(at: anchor)
+        let start: CGRect
+        if index == anchor {
+            start = CGRect(origin: .zero, size: size)
+        } else {
+            let x = target.midX - active.midX
+            let y = target.midY - active.midY
+            start = target.offsetBy(dx: x, dy: y)
+        }
+        return CGRect(
+            x: start.minX + (target.minX - start.minX) * progress,
+            y: start.minY + (target.minY - start.minY) * progress,
+            width: start.width + (target.width - start.width) * progress,
+            height: start.height + (target.height - start.height) * progress)
+    }
+
 }

@@ -15,11 +15,13 @@ struct PinShelf: View {
     /// Updates the return destination when the shelf has moved.
     let locate: (CGRect) -> Void
 
+    /// The size and magnification chosen in Settings.
+    var tuning = ShelfTuning.compact
+
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var pointer: CGFloat?
     @State private var cursor = 0
-    private let tuning = ShelfTuning.compact
 
     var body: some View {
         GeometryReader { proxy in
@@ -37,7 +39,7 @@ struct PinShelf: View {
             let layout = ShelfLayout(
                 count: group.count, pointer: x, growth: !still && highlighted ? 1 : 0,
                 width: width, tuning: tuning)
-            let center = Theme.shelfArea - Theme.plate / 2
+            let center = Theme.shelfArea - tuning.plateHeight / 2
             let activate: (UUID) -> Void = { id in
                 guard let index = group.firstIndex(where: { $0.id == id }) else { return }
                 let icon = layout.icons[index - first]
@@ -51,7 +53,7 @@ struct PinShelf: View {
             let shape = RoundedRectangle(cornerRadius: Theme.cardRadius)
             ZStack {
                 shape.fill(opaque ? theme.field : .clear)
-                    .frame(width: layout.plateWidth, height: Theme.plate)
+                    .frame(width: layout.plateWidth, height: tuning.plateHeight)
                     .glassEffect(opaque ? .identity : .clear.tint(theme.selected), in: shape)
                     .overlay { shape.strokeBorder(theme.divider) }
                     .position(x: layout.plateLeft + layout.plateWidth / 2, y: center)
@@ -60,7 +62,7 @@ struct PinShelf: View {
                         let icon = layout.icons[index - first]
                         PinTile(
                             pin: pin, side: icon.side, hitMargin: tuning.gap / 2, focused: keyboard && index == current,
-                            select: activate
+                            select: activate, tuning: tuning
                         )
                         .accessibilityIdentifier("shelf-\(index + 1)")
                         .position(x: icon.center, y: center)
@@ -76,7 +78,7 @@ struct PinShelf: View {
                         .frame(width: half * 2)
                         .position(
                             x: min(width - half, max(half, layout.icons[index].center)),
-                            y: Theme.shelfArea - Theme.plate - Theme.margin
+                            y: Theme.shelfArea - tuning.plateHeight - Theme.margin
                         )
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -99,7 +101,7 @@ struct PinShelf: View {
             .animation(still ? nil : .smooth(duration: Theme.questionFade), value: current)
             .contentShape(Rectangle())
             .onContinuousHover { phase in
-                if case .active(let point) = phase, point.y >= Theme.shelfArea - Theme.plate,
+                if case .active(let point) = phase, point.y >= Theme.shelfArea - tuning.plateHeight,
                     layout.covers(point.x)
                 {
                     pointer = point.x

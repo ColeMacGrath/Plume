@@ -36,6 +36,7 @@ struct OrdinaryWindow: View {
             }
         #endif
         .onOpenURL(perform: links.receive)
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb, perform: links.continueBrowsing)
     }
 
     private func document(_ sessions: WindowSessions) -> some View {

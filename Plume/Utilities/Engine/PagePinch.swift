@@ -14,7 +14,7 @@ struct PagePinch {
 
     private enum Route { case idle, waiting, zoom, overview }
     private var route = Route.idle
-    private var progress: CGFloat = 0
+    private var displacement: CGFloat = 0
 
     /// Locks the route on the first nonzero delta until cancellation or release.
     ///
@@ -27,7 +27,7 @@ struct PagePinch {
     mutating func change(_ delta: CGFloat, phase: NSEvent.Phase, scale: CGFloat, allowed: Bool) -> Change {
         if phase.contains(.began) {
             route = .waiting
-            progress = 0
+            displacement = 0
         }
         guard route != .idle else { return .none }
         if phase.contains(.cancelled) || !delta.isFinite {
@@ -42,7 +42,8 @@ struct PagePinch {
         defer { if done { route = .idle } }
         switch route {
         case .overview:
-            progress = min(1, max(0, progress - delta / 0.35))
+            displacement -= delta
+            let progress = min(1, max(0, displacement / 0.35))
             return .overview(progress, done)
         case .zoom where delta != 0:
             return .zoom(min(5, max(1, scale + delta)))

@@ -52,6 +52,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var pendingAutoplay: String?
     private var firstFrameRevision: UUID?
     private var pendingProtection = DocumentProtection()
+    private var pendingProtectionRevision: Int?
+    // Only history loaded after a changed default needs explicit evidence. Weak,
+    // pointer-identity keys cannot migrate to another item at the same URL.
+    private let protectionHistory = NSHashTable<WKBackForwardListItem>(
+        options: [.weakMemory, .objectPointerPersonality], capacity: 0)
+    private var protectionHistoryRevision: Int?
     private var proxyRevision: UInt64 = 0
     private var pendingProxyDecision: ProxyDecision = .direct
     private var failingURL: URL?
@@ -175,6 +181,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.proxyController = storage?.proxy?.controller
         status.proxySpaceID = storage?.proxy?.spaceID
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        // Deny autoplay before the first document begins. Navigation preferences can
+        // subsequently grant an exception only for an authenticated site rule.
+        let autoplayReady: Bool
+        switch PrivateWebKit.live.setAutoplay(false, on: configuration.defaultWebpagePreferences) {
+        case .applied, .unavailable: autoplayReady = true
+        case .restorationFailed: autoplayReady = false
+        }
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.applicationNameForUserAgent =
             "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
@@ -188,7 +201,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             binding = nil
         }
         pageColors = binding
-        guard
+        guard autoplayReady,
             let view = boundary.makeView(
                 configuration: configuration, window: status.extensionWindow, pageColors: binding)
         else {
@@ -393,16 +406,29 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
     }
 
+    #if DEBUG
+        /// Allows the fixed, offline picture fixture to exercise WebKit's rendering without TLS.
+        var offlinePictureFixture = false
+    #endif
+
     private func cardPicture(maximumSide: CGFloat = 360, sidebar: Bool = false) async -> NSImage? {
         guard let page, let edits, let token = status.pictureIdentity, let url = page.url,
             case .web(let address, true) = status.location, address.url == url,
             !Self.signInAddress(url)
         else { return nil }
         let document = documentID
+        func transportVerified() -> Bool {
+            #if DEBUG
+                if offlinePictureFixture, simulated != nil, url.absoluteString == "https://picture.example/" {
+                    return true
+                }
+            #endif
+            return page.serverTrust != nil && page.hasOnlySecureContent
+        }
         func current() -> Bool {
             !Task.isCancelled && page === self.page && status.pictureIdentity == token && documentID == document
                 && hasDisplayedPage && report != nil && !provisional && !page.isLoading && page.url == url
-                && page.serverTrust != nil && page.hasOnlySecureContent
+                && transportVerified()
                 && page.cameraCaptureState == .none && page.microphoneCaptureState == .none
         }
         func eligible() async -> Bool {
@@ -412,12 +438,18 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         guard await eligible() else { return nil }
         let rect = page.bounds
-        guard !rect.isEmpty, rect.width.isFinite, rect.height.isFinite else { return nil }
+        guard !rect.isEmpty, rect.width.isFinite, rect.height.isFinite, rect.minX.isFinite, rect.minY.isFinite,
+            rect.width >= 1, rect.height >= 1
+        else { return nil }
         let configuration = WKSnapshotConfiguration()
         configuration.rect = rect
         configuration.snapshotWidth = NSNumber(
             value: Double(rect.width * min(1, maximumSide / max(rect.width, rect.height))))
-        guard let image = try? await page.takeSnapshot(configuration: configuration), await eligible() else {
+        // A detached background page must finish drawing the checked document too. Request fresh pixels.
+        configuration.afterScreenUpdates = true
+        guard let image = try? await page.takeSnapshot(configuration: configuration),
+            image.isValid, image.size.width > 0, image.size.height > 0, await eligible()
+        else {
             return nil
         }
         return image
@@ -536,6 +568,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         permittedResponse = nil
         hasDisplayedPage = false
         active = nil
+        pendingProtectionRevision = nil
+        protectionHistory.removeAllObjects()
+        protectionHistoryRevision = nil
         permitsLocalResponse = false
         clickedResource = nil
         provisional = false
@@ -571,6 +606,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             if uploadExample != nil { return }
         #endif
         guard hasDisplayedPage, let page, report != nil else { return }
+        status.externalCallback = nil
+        status.invalidateExternalCallback()
         upgrade = nil
         secureAttempt = nil
         if let isolatedVisit {
@@ -649,13 +686,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.failed = true
             return false
         }
-        if let target = WebAddress(item.url), let policy = storage?.protection,
-            !policy.canResume(DeviceRequest.authority(target))
-        {
-            status.failed = true
-            return false
+        pendingProtectionRevision = nil
+        if let target = WebAddress(item.url), let policy = storage?.protection {
+            let observed = protectionHistory.contains(item) ? protectionHistoryRevision : nil
+            guard policy.canResume(DeviceRequest.authority(target), observedRevision: observed) else {
+                status.failed = true
+                return false
+            }
+            pendingProtectionRevision = policy.revision
         }
-        pendingProtection = DocumentProtection()
+        pendingProtection = protection(for: item.url)
         permitsLocalResponse = item.url.absoluteString == "about:blank"
         missingScriptRules = false
         guard let rules = status.scripts, let address = WebAddress(item.url) else {
@@ -716,8 +756,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         pageColors?.select(action.request.url.flatMap(WebAddress.init))
         pendingProtection = protection(for: action.request.url)
+        pendingProtectionRevision = nil
         switch pendingProtection.apply(to: preferences) {
         case .applied:
+            pendingProtectionRevision = storage?.protection.revision
             status.fingerprintUnavailable = false
         case .unavailable:
             status.fingerprintUnavailable = true
@@ -783,6 +825,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .allow
         }
         if main == true, let url = action.request.url, status.finishAuthentication?(url) == true {
+            return .cancel
+        }
+        if main == true, status.finishAuthentication == nil, let callback = status.externalCallback,
+            let url = action.request.url, url.scheme == callback.endpoint.scheme
+        {
+            await returnToApp(webView, action: action, url: url, callback: callback)
             return .cancel
         }
         let link = TransferPolicy.link(
@@ -891,7 +939,6 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     && action.sourceFrame.webView === webView && status.secureSite != nil
                     && status.canAnswer() && !status.passive && !status.previewOnly
                     && action.request.url?.scheme == "https" && webView.url == current.url
-                    && PageEdits.signInRoute(current.url)
                 guard await mayLeave(webView, address: current, document: document, advancing: advancing),
                     webView === page, report != nil,
                     !provisional, documentID == document
@@ -919,9 +966,48 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return responsePolicy(response.response, main: response.isForMainFrame, displayable: response.canShowMIMEType)
     }
 
+    private func returnToApp(
+        _ view: WKWebView, action: WKNavigationAction, url: URL, callback: ExternalAppCallback
+    ) async {
+        // A server redirect received during a provisional load cannot attest to its
+        // own HTTPS issuer through sourceFrame. Keep the committed-source check.
+        guard !provisional, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
+            action.request.httpMethod == "GET", action.request.httpBody == nil, action.request.httpBodyStream == nil,
+            status.canAnswerDevice, status.extensionWindow != nil, let site = source(view, action.sourceFrame),
+            callback.matches(url, source: site)
+        else { return }
+        // The transaction is consumed even if the handler is missing, the offer is cancelled,
+        // or the selected document changes while waiting for the user.
+        status.externalCallback = nil
+        let document = documentID
+        let revision = status.externalCallbackRevision
+        guard let (application, identity) = await ExternalAppHandler.identify(callback.endpoint),
+            !Task.isCancelled, documentID == document, status.externalCallbackRevision == revision,
+            status.canAnswerDevice,
+            source(view, action.sourceFrame) == site, callback.matches(url, source: site)
+        else { return }
+        let answer: String? = await withCheckedContinuation { continuation in
+            status.panels.ask(site: site, kind: .externalApp, message: "\(identity.name) (\(identity.identifier))") {
+                value in
+                continuation.resume(returning: value)
+            }
+        }
+        guard answer != nil, !Task.isCancelled, documentID == document, status.externalCallbackRevision == revision,
+            status.canAnswerDevice,
+            source(view, action.sourceFrame) == site, callback.matches(url, source: site),
+            let (current, verified) = await ExternalAppHandler.identify(callback.endpoint),
+            current == application, verified == identity, !Task.isCancelled, documentID == document,
+            status.externalCallbackRevision == revision, status.canAnswerDevice,
+            source(view, action.sourceFrame) == site,
+            callback.matches(url, source: site)
+        else { return }
+        await ExternalAppHandler.open(url, application: application)
+    }
+
     private func protection(for url: URL?) -> DocumentProtection {
         guard let url, let address = WebAddress(url), let store = storage else { return DocumentProtection() }
-        return store.protection.document(address, isolated: status.previewOnly || status.finishAuthentication != nil)
+        let protected = status.previewOnly || status.finishAuthentication != nil || status.externalCallback != nil
+        return store.protection.document(address, isolated: protected)
     }
 
     /// Checks the final address against the policy sent to WebKit for this load.
@@ -1047,6 +1133,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard webView === page, navigation === active, report != nil else { return }
+        if let revision = pendingProtectionRevision, let policy = storage?.protection, revision != policy.revision {
+            webView.stopLoading()
+            fail(webView)
+            return
+        }
         upgrade = nil
         secureAttempt = nil
         edits?.committed()
@@ -1085,7 +1176,27 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             fail(webView)
             return
         }
+        recordProtectionRevision(webView)
         refresh(webView)
+    }
+
+    private func recordProtectionRevision(_ view: WKWebView) {
+        guard let policy = storage?.protection, policy.requiresHistoryRevision,
+            let revision = pendingProtectionRevision, revision == policy.revision
+        else {
+            pendingProtectionRevision = nil
+            return
+        }
+        // Some history changes are reflected in the list only after commit.
+        guard let item = view.backForwardList.currentItem, item.url == view.url else { return }
+        pendingProtectionRevision = nil
+        // Forget old generations and bound the bookkeeping even for very long sessions.
+        // An evicted item must go through a fresh navigation instead of Instant Back.
+        if protectionHistoryRevision != revision || protectionHistory.count >= 64 {
+            protectionHistory.removeAllObjects()
+            protectionHistoryRevision = revision
+        }
+        protectionHistory.add(item)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -1124,6 +1235,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             readSiteIcon(webView, document: documentID)
         }
         let shouldRecord = active != nil && active !== restoredNavigation && !provisional
+        if !provisional { recordProtectionRevision(webView) }
+        pendingProtectionRevision = nil
         position = nil
         active = nil
         status.progress = nil
@@ -1192,7 +1305,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                         guard prepared as? Bool == true else { return }
                     }
                     guard self.page === webView, documentID == document, !provisional else { return }
-                    status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in }
+                    if CommandLine.arguments.contains("-uitest-external-callback") {
+                        // This offline fixture has no callback or registered application.
+                        status.panels.ask(
+                            site: address.authority, kind: .externalApp, message: "Example (com.example.sample)"
+                        ) { _ in }
+                    } else {
+                        status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in
+                        }
+                    }
                 }
             }
         #endif

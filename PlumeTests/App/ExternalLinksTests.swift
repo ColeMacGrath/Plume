@@ -5,6 +5,143 @@ import Testing
 
 /// Checks outside link handling without registering a scheme or using a real account.
 @MainActor struct ExternalLinksTests {
+    @Test func `Handoff accepts only checked web activities in the receiving window`() throws {
+        let links = IncomingLinks()
+        let other = IncomingLinks()
+        let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+        links.continueBrowsing(activity)
+        #expect(links.rejected && links.pending.isEmpty)
+        let unrelated = NSUserActivity(activityType: "example.unrelated")
+        unrelated.webpageURL = URL(string: "https://example.com/")
+        links.continueBrowsing(unrelated)
+        #expect(links.pending.isEmpty)
+        activity.webpageURL = URL(string: "https://user@example.com/")
+        links.continueBrowsing(activity)
+        #expect(links.pending.isEmpty)
+        links.rejected = false
+        activity.webpageURL = URL(string: "https://example.com/guide?utm_source=sample")
+        links.continueBrowsing(activity)
+        guard case .web(let page) = links.pending.first else { Issue.record("Missing webpage"); return }
+        #expect(page.url.absoluteString == "https://example.com/guide")
+        #expect(!links.rejected && other.pending.isEmpty)
+        for _ in 0..<16 { links.continueBrowsing(activity) }
+        #expect(links.pending.count == 16 && links.rejected)
+    }
+
+    @Test func `Only an incoming app authorization binds its exact callback and state`() throws {
+        let initial = try #require(
+            URL(
+                string:
+                    "https://auth.example/authorize?response_type=code&redirect_uri=sample-app%3A%2F%2Fauth%2Fcallback&state=sample_state_12345"
+            ))
+        let address = try #require(WebAddress(initial))
+        let now = ContinuousClock.now
+        let transaction = try #require(ExternalAppCallback(address, now: now))
+        let result = try #require(URL(string: "sample-app://auth/callback?code=sample&state=sample_state_12345"))
+        #expect(transaction.matches(result, source: "auth.example", now: now))
+        #expect(transaction.authorizes(address, now: now))
+        #expect(!transaction.authorizes(address, now: now + .seconds(601)))
+        for text in [
+            initial.absoluteString.replacingOccurrences(of: "auth.example", with: "another.example"),
+            initial.absoluteString.replacingOccurrences(of: "sample_state_12345", with: "another_state_12345"),
+            initial.absoluteString.replacingOccurrences(of: "sample-app", with: "different-app"),
+        ] {
+            let changed = try #require(URL(string: text).flatMap(WebAddress.init))
+            #expect(!transaction.authorizes(changed, now: now))
+        }
+        #expect(!transaction.matches(result, source: "other.example", now: now))
+        let defaultPort = try #require(
+            URL(string: initial.absoluteString.replacingOccurrences(of: "auth.example/", with: "auth.example:443/")))
+        let normalized = try #require(WebAddress(defaultPort).flatMap { ExternalAppCallback($0, now: now) })
+        #expect(normalized.matches(result, source: "auth.example", now: now))
+        #expect(!normalized.matches(result, source: "auth.example:444", now: now))
+        #expect(!transaction.matches(result, source: "auth.example", now: now + .seconds(601)))
+        for url in [
+            "sample-app://auth/callback?code=sample&state=other",
+            "sample-app://auth/callback?code=sample&state=sample_state_12345&command=run",
+            "sample-app://auth/callback?code=sample&code=another&state=sample_state_12345",
+            "sample-app://auth/other?code=sample&state=sample_state_12345",
+            "sample-app://user:password@auth/callback?code=sample&state=sample_state_12345",
+            "sample-app://auth/callback?code=sample&state=sample_state_12345#fragment",
+            "sample-app://auth/callback?code=%00&state=sample_state_12345",
+        ] {
+            #expect(!transaction.matches(try #require(URL(string: url)), source: "auth.example", now: now))
+        }
+        let links = IncomingLinks()
+        links.receive(initial)
+        guard case .authorization(let checked, let callback) = links.pending.first else {
+            Issue.record("Missing authorization transaction")
+            return
+        }
+        #expect(checked.url == initial && callback.matches(result, source: "auth.example"))
+        let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+        activity.webpageURL = initial
+        links.continueBrowsing(activity)
+        guard case .web = links.pending.last else { Issue.record("Handoff must only open the website"); return }
+    }
+
+    @Test(arguments: [
+        "file:///callback", "x-apple.systempreferences://callback", "sample-app://auth/command",
+        "sample-app:/oauth2redirect/provider", "http://127.0.0.1:49152/callback",
+        "sample-app://auth/../callback", "sample-app://user:secret@auth/callback",
+        "sample-app://auth/callback?command=launch", "sample-app://auth/callback#sample",
+        "sample-app://auth/%63allback", "sample-app://auth:123/callback", "sample-app://auth//callback",
+    ])
+    func `Unsafe redirect endpoints cannot establish an authorization transaction`(redirect: String) throws {
+        var initial = URLComponents()
+        initial.scheme = "https"
+        initial.host = "auth.example"
+        initial.path = "/authorize"
+        initial.queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "redirect_uri", value: redirect),
+            URLQueryItem(name: "state", value: "sample_state_12345"),
+        ]
+        let address = try #require(initial.url.flatMap(WebAddress.init))
+        #expect(ExternalAppCallback(address) == nil)
+    }
+
+    @Test func `An authorization routed to another ordinary space attaches only to its new matching tab`() async throws
+    {
+        let source = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        var routes: [EngineKind?] = []
+        let target = TabsModel(store: FakeTabStore(), usesStartPage: true) { request in
+            routes.append(request.engine)
+            return FakeTabPage()
+        }
+        let secret = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
+        defer { source.shutdown(); target.shutdown(); secret.shutdown() }
+        await source.restore(UUID())
+        await target.restore(UUID())
+        await secret.restore(UUID())
+        let original = try #require(source.selected?.id)
+        let blank = try #require(target.selected?.id)
+        let url = try #require(
+            URL(
+                string:
+                    "https://auth.example/authorize?response_type=code&redirect_uri=sample-app%3A%2F%2Fauth%2Fcallback&state=sample_state_12345"
+            ))
+        let links = IncomingLinks()
+        links.receive(url)
+        guard case .authorization(let site, let callback) = links.pending.first else {
+            Issue.record("Missing authorization transaction")
+            return
+        }
+        #expect(!ExternalLinks.openTab(site, in: secret, authorization: callback, newTab: true))
+        #expect(ExternalLinks.openTab(site, in: target, authorization: callback, newTab: true))
+        #expect(target.selected?.id != blank && target.session.tabs.count == 2)
+        #expect(target.current?.navigation.externalCallback?.authority == "auth.example")
+        #expect(source.selected?.id == original && source.current == nil)
+        let authorized = try #require(target.selected?.id)
+        target.current?.navigation.location = .web(site, secure: true)
+        let other = try #require(AddressInput.destination("another.example/"))
+        #expect(ExternalLinks.openTab(other, in: target, authorization: callback, newTab: true))
+        #expect(target.current?.navigation.externalCallback == nil)
+        #expect(routes == [.webKit, nil])
+        target.select(authorized)
+        #expect(target.current?.navigation.externalCallback?.authority == "auth.example")
+    }
+
     @Test func receivingTab() async throws {
         let first = try #require(AddressInput.destination("birds.example/nest"))
         let link = try #require(AddressInput.destination("garden.example/field"))
