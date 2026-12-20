@@ -16,6 +16,53 @@ SUITES = ("ChromiumTests", "ChromiumTransferTests", "ProtectionTests", "UpdateTe
 SMOKE = "PlumeTests/ChromiumTests/embeddedChromiumRendersPages()"
 
 
+def failed_tests(report, root):
+    """Return public source identifiers only. Never forward test values, messages or paths."""
+    if not isinstance(report, dict):
+        return []
+    sources = {}
+    for path in (root / "PlumeTests").glob("*/*Tests.swift"):
+        if path.stem in SUITES and not path.is_symlink():
+            text = path.read_text()
+            names = set(re.findall(r"(?m)^    (?:@[\w]+ )*func ([A-Za-z_]\w*)\(", text))
+            sources[path.stem] = (path.relative_to(root).as_posix(), names, len(text.splitlines()))
+
+    def nodes(item):
+        children = item.get("children") if isinstance(item, dict) else None
+        if isinstance(children, list):
+            for child in children:
+                if isinstance(child, dict):
+                    yield child
+                    yield from nodes(child)
+
+    found = set()
+    for case in nodes({"children": report.get("testNodes")}):
+        if case.get("nodeType") != "Test Case" or case.get("result") != "Failed":
+            continue
+        identifier = case.get("nodeIdentifier")
+        if not isinstance(identifier, str):
+            continue
+        suite, _, signature = identifier.partition("/")
+        if suite not in SUITES:
+            continue
+        path, names, count = sources.get(suite, ("", set(), 0))
+        match = re.fullmatch(r"([A-Za-z_]\w*)\((?:[A-Za-z_]\w*:)*\)", signature)
+        if not match or match[1] not in names:
+            found.add(suite)
+            continue
+        name = suite + "/" + match[1]
+        lines = set()
+        for issue in nodes(case):
+            location = issue.get("sourceLocation")
+            if issue.get("nodeType") != "Failure Message" or not isinstance(location, dict):
+                continue
+            file, line = location.get("filePath"), location.get("lineNumber")
+            if isinstance(file, str) and file.endswith("/" + path) and type(line) is int and 1 <= line <= count:
+                lines.add(line)
+        found.update({f"{name}:{line}" for line in lines} or {name})
+    return sorted(found)
+
+
 def main():
     mode = sys.argv[1:] or ["all"]
     require(mode in (["prepare"], ["test"], ["all"]), "Expected prepare, test or no arguments.")
@@ -60,10 +107,8 @@ def main():
                       "-resultBundlePath", str(xc))
         except ValueError:
             if hosted and xc.exists():
-                for failure in get("summary").get("testFailures", []):
-                    suite = failure.get("testIdentifierString", "").split("/")[0]
-                    if suite in SUITES:
-                        print("Failed suite:", suite)
+                for name in failed_tests(get("tests"), root):
+                    print("Failed test:", name)
             raise
     with log.open(errors="replace") as stream:
         require(not any(re.search(r"(^|\s)warning:", line, re.I) for line in stream), "Inspect warnings in " + str(log))
