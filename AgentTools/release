@@ -18,7 +18,10 @@ security unlock-keychain -p "$password" "$chain"
 security list-keychains -d user -s "$chain"
 printf '%s' "$P12" | base64 -D > "$work/cert.p12"
 printf '%s' "$NOTARY_KEY" | base64 -D > "$work/key.p8"
-security import "$work/cert.p12" -k "$chain" -P "$P12_PASSWORD" -T /usr/bin/codesign
+# Keep modern PKCS#12 encryption. The system OpenSSL verifies its MAC and streams
+# the identity directly to Security without a plaintext file or password argument.
+/usr/bin/openssl pkcs12 -in "$work/cert.p12" -passin env:P12_PASSWORD -nodes |
+    /usr/bin/security import /dev/stdin -k "$chain" -f pemseq -t agg -x -T /usr/bin/codesign
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$chain" >/dev/null
 unset P12 P12_PASSWORD NOTARY_KEY password
 IDENTITY=$(security find-identity -v -p codesigning "$chain" | awk -v team="($TEAM)" '/Developer ID Application:/ && index($0,team) {print $2}')
