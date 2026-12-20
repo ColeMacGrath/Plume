@@ -18,14 +18,16 @@ Enable **Allow MCP assistants** in <doc:SettingsFlow> first. Start Plume’s exe
 | `find_text` | Supply `text` up to 256 bytes. Check the excerpt for a case-insensitive match. Only the result is shared. |
 | `go_back`, `go_forward`, `reload_page` | Use only this window’s temporary navigation history. |
 | `zoom_in`, `zoom_out`, `reset_zoom` | WebKit magnifies the rendered page without changing layout. Chromium uses its own page zoom. |
-| `page_status` | Check loading, failure, engine and zoom without reading a URL. |
+| `page_status` | Check loading, failure, engine, zoom and website JavaScript without reading a URL. Wait for a ready WebKit page before requesting scripts. |
 | `inspect_dom` | Read a bounded WebKit outline of visible semantic text. |
 | `scroll_page`, `reveal_text` | In WebKit supply `direction` as up, down, top or bottom, or `text` to reveal the first matching prose node. |
-| `enable_site_scripts` | Ask separately to run site JavaScript on this WebKit authority. Reloading replaces the current document and history. A different grant, engine switch or disconnect drops the grant. |
+| `enable_site_scripts` | WebKit only. When JavaScript is off, request a reload with site scripts. **Allow this site** covers the exact HTTPS authority until another grant, engine switch or disconnect. Reloading replaces the current document and history. Only the person reviewing the request can extend permission to the session. |
 | `switch_engine` | Give `engine` as webkit or chromium. Reopen the verified URL without transferring history or cookies between engines. Chromium has no DOM tools and rejects redirects. |
 | `create_space`, `change_space`, `edit_space` | Give the exact `space` name and, for rename, `newName`. Switching affects the confirming ordinary window only. |
 | `add_link`, `add_link_rule` | Give `space` and a public HTTPS `url` for a bookmark in the active space, or `domain` for a new incoming link rule. |
 | `add_proxy` | Provide `name` and `endpoint` with host and port. Saves an inactive endpoint without credentials. Saving changes the proxy policy and ends Release sessions. |
+
+On the first visit or a WebKit script request, select **JavaScript for this session** to allow site scripts across eligible WebKit pages. This starts off and is independent of automatic browsing. Scripts can make network requests. Chromium keeps them off. Returning to WebKit restores the session choice. End the session to clear it.
 
 To automate, select **Automatic browsing** on an open request and choose **Allow session**. Leave the temporary window visible. The floating MCP control stays above the page in full screen. The pause button restores **Ask every time** and **Stop** ends the session. Website elements cannot take over the screen. Pages can try to mislead the assistant. Data may go to its provider without another preview. Keep private information out of this window.
 

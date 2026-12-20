@@ -31,6 +31,8 @@ import WebKit
         #expect(BrowserTool.find.action(["text": "  "]) == nil)
         #expect(BrowserTool.find.action(["text": "birds"])?.detail == "birds")
         #expect(BrowserTool.open.action(["url": "https://birds.example/", "tab": 1]) == nil)
+        #expect(BrowserTool.open.action(["url": "https://birds.example/", "sessionScripts": true]) == nil)
+        #expect(BrowserTool.scripts.action(["session": true]) == nil)
     }
 
     @Test(arguments: [true, false])
@@ -79,9 +81,13 @@ import WebKit
             await server.receive(try frame("server/discover", ["_meta": meta], id: 1))
             #expect(try (result(0)["supportedVersions"] as? [String])?.first == "2026-07-28")
         }
+        let instructions = try #require(result(0)["instructions"] as? String)
+        #expect(instructions.contains("JavaScript requires WebKit"))
         await server.receive(try frame("tools/list", ["_meta": meta], id: 2))
         let tools = try #require(result(1)["tools"] as? [[String: Any]])
         #expect(tools.compactMap { $0["name"] as? String } == BrowserTool.allCases.map(\.rawValue))
+        let scripts = try #require(tools.first { $0["name"] as? String == "enable_site_scripts" })
+        #expect((scripts["description"] as? String)?.contains("WebKit only") == true)
         await server.receive(
             try frame(
                 "tools/call",
@@ -151,9 +157,10 @@ import WebKit
         let deadline = ContinuousClock.now + .seconds(2)
         while session.review == nil && .now < deadline { await Task.yield() }
         let item = try #require(session.review)
-        session.answer(item.id, allow: true, automatically: true)
+        session.answer(item.id, allow: true, options: .init(automatic: true))
         #expect(await result.value != nil)
         #expect(session.automatic)
+        #expect(!session.sessionScripts)
         // An unattached page is never visible enough for unattended reading.
         #expect(await session.perform(.init(tool: .read)) == nil)
         var prompted = false
@@ -184,8 +191,10 @@ import WebKit
         let deadline = ContinuousClock.now + .seconds(2)
         while session.review == nil && .now < deadline { await Task.yield() }
         let item = try #require(session.review)
-        other.answer(item.id, allow: true)
-        session.answer(UUID(), allow: true)
+        #expect(item.offersSessionScripts)
+        let options = BrowserAssistant.Options(sessionScripts: true)
+        other.answer(item.id, allow: true, options: options)
+        session.answer(UUID(), allow: true, options: options)
         #expect(session.review?.id == item.id)
         #expect(await session.perform(request) == nil)
         switch outcome {
@@ -194,8 +203,8 @@ import WebKit
         case "stop": session.stop()
         case "revoke":
             enabled = false
-            session.answer(item.id, allow: true)
-        default: session.answer(item.id, allow: outcome == "allow")
+            session.answer(item.id, allow: true, options: options)
+        default: session.answer(item.id, allow: outcome == "allow", options: options)
         }
         let value = await result.value
         if outcome == "revoke" { #expect(session.stopped) }
@@ -203,9 +212,17 @@ import WebKit
         #expect((value != nil) == (outcome == "allow"))
         #expect(session.review == nil)
         #expect((session.browser != nil) == (outcome == "allow"))
+        #expect(session.sessionScripts == (outcome == "allow"))
+        #expect(!session.automatic)
+        #expect(!other.sessionScripts)
         #expect(other.browser == nil)
         #expect(await session.perform(.init(tool: .read)) == nil)
+        if outcome == "allow" {
+            #expect(await session.perform(.init(tool: .status, client: "Claude")) == nil)
+            #expect(session.stopped)
+        }
         session.stop()
+        #expect(!session.sessionScripts)
         #expect(await session.perform(request) == nil)
     }
 
@@ -223,13 +240,16 @@ import WebKit
                 let browser = try #require(session.browser)
                 browser.navigation.replacedDocument()
             }
-            session.answer(item.id, allow: true)
+            session.answer(item.id, allow: true, options: .init(sessionScripts: replace))
             #expect((await result.value == nil) == replace)
+            #expect(!session.sessionScripts)
         }
     }
 
-    @Test func refusesUntrustedResponses() throws {
+    @Test(arguments: [false, true])
+    func refusesUntrustedResponses(sessionScripts: Bool) throws {
         let page = WebKitPage(assistant: true)
+        if sessionScripts { page.assistantScriptGrant = .session }
         for target in ["http://birds.example/", "https://127.0.0.1/", "https://birds.example/checkout"] {
             let url = try #require(URL(string: target))
             let response = URLResponse(url: url, mimeType: "text/html", expectedContentLength: 0, textEncodingName: nil)
@@ -238,8 +258,8 @@ import WebKit
     }
 
     /// A script-dependent offline page should retain its document and layout at a larger scale.
-    @Test(arguments: [true, false])
-    func siteGrantAndZoom(matching: Bool) async throws {
+    @Test(arguments: ["off", "site", "other", "session"])
+    func siteGrantAndZoom(grant: String) async throws {
         let site = try #require(AddressInput.destination("birds.example"))
         let html = """
             <title>Placeholder</title><h1>Birds</h1>
@@ -251,7 +271,12 @@ import WebKit
             """
         let engine = WebKitPage(restoration: PageRestoration(address: site), assistant: true, simulated: html)
         defer { engine.close() }
-        engine.assistantScriptSite = matching ? site.authority : "other.example"
+        switch grant {
+        case "session": engine.assistantScriptGrant = .session
+        case "site": engine.assistantScriptGrant = .site(site.authority)
+        case "other": engine.assistantScriptGrant = .site("other.example")
+        default: break
+        }
         var loaded: Bool?
         let view = try #require(engine.open { loaded = $0 } as? WKWebView)
         view.frame = CGRect(x: 0, y: 0, width: 800, height: 500)
@@ -260,7 +285,7 @@ import WebKit
         try #require(loaded == true)
         #expect(!view.configuration.websiteDataStore.isPersistent)
         #expect(!view.configuration.preferences.isElementFullscreenEnabled)
-        let title = matching ? "Ready" : "Placeholder"
+        let title = grant == "site" || grant == "session" ? "Ready" : "Placeholder"
         #expect(view.title == title)
         let identity = engine.status.searchIdentity
         engine.status.changeZoom?(1)
@@ -271,6 +296,21 @@ import WebKit
         #expect(engine.status.searchIdentity == identity)
         engine.status.changeZoom?(0)
         #expect(view.magnification == 1)
+
+        // Only a session grant may run the next site's own script.
+        let next = try #require(AddressInput.destination("second.example/"))
+        loaded = nil
+        view.loadSimulatedRequest(
+            URLRequest(url: next.url), responseHTML: "<title>Blocked</title><script>document.title='Allowed'</script>")
+        let expected = grant == "session" ? "Allowed" : "Blocked"
+        let end = ContinuousClock.now + .seconds(8)
+        while (loaded == nil || view.title != expected) && .now < end {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(loaded == true)
+        try #require(view.url == next.url)
+        #expect(view.title == expected)
+        #expect(engine.status.runningScripts == (grant == "session"))
     }
 
     @Test func reviewedTextExcludesControlsAndPrivateLinks() async throws {

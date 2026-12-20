@@ -26,9 +26,9 @@ struct AssistantWindow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Divider()
                     if let review = session.review {
-                        AssistantReview(review: review) { allow, automatic in
+                        AssistantReview(review: review) { allow, options in
                             session.answer(
-                                review.id, allow: allow && active && NSApp.isActive, automatically: automatic)
+                                review.id, allow: allow && active && NSApp.isActive, options: options)
                         }
                         .id(review.id)
                         .transition(.opacity)

@@ -59,7 +59,13 @@ import XCUIAutomation
             move(to: screen.minX + 24)
         }
         defer { if window.exists { move(to: original) } }
+        let scripts = app.checkBoxes["sessionScripts"]
+        try #require(scripts.exists)
+        #expect(scripts.value as? Int == 0)
         toggle.click()
+        #expect(scripts.value as? Int == 0)
+        scripts.click()
+        #expect(scripts.value as? Int == 1)
         app.buttons["allowAssistant"].click()
         let manual = app.buttons["manualAssistant"]
         try #require(manual.waitForExistence(timeout: 5))

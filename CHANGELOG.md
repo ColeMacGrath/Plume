@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Allow website JavaScript for one temporary MCP session. Assistants can check its status and see that scripts require WebKit.
+
 - About Plume checks for updates, shows download progress and explains how to retry. Quitting hides all windows once you confirm and lets the installer finish in the background.
 
 - MCP no longer requires Swift packages. Allow automatic browsing for one visible session, switch engines, inspect or scroll a page and request site scripts. Review changes to spaces, bookmarks, link rules and proxy endpoints in an ordinary window.

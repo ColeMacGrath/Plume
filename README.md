@@ -43,7 +43,7 @@ For manual setup in a trusted MCP client with local stdio support, set the comma
 
 Ask the client to open a public HTTPS page. In Plume’s separate window, choose **Allow once** or press Escape to decline. To browse without approving every tool, select **Automatic browsing** and then **Allow session**. Keep the window visible. **Ask every time** restores manual review and **Stop** ends the connection. An assistant can send page content to its provider. Avoid signing in or entering private data.
 
-Try “Show me the headings, scroll to the next paragraph and zoom in.” WebKit also supports a bounded DOM outline. For a site stuck on a placeholder, request `enable_site_scripts` and review the site before allowing a reload. Switch engines with `switch_engine`. Some sites require scripts or frames unavailable in the temporary window.
+Try “Show me the headings, scroll to the next paragraph and zoom in.” WebKit also supports a bounded DOM outline. Select **JavaScript for this session** on the first request to run website scripts on eligible WebKit pages until you disconnect. This choice is independent of automatic browsing. Otherwise, ask for `enable_site_scripts` on a page that needs it and choose **Allow this site** or select the session option. Use `page_status` to check JavaScript. In Chromium it is unavailable. Switch back with `switch_engine` using `webkit`. Some sites require scripts or frames unavailable in the temporary window.
 
 For spaces, bookmarks, incoming link rules and inactive proxies, open an ordinary Plume window from the same build and confirm each proposal there. These actions never expose ordinary tabs to the assistant. See [Browser](Plume/Documentation.docc/Flows/BrowserFlow.md) for arguments and limits.
 

@@ -5,10 +5,10 @@ struct AssistantReview: View {
     /// A single nontransferable request.
     let review: BrowserAssistant.Review
     /// Completes this request once.
-    let answer: (Bool, Bool) -> Void
+    let answer: (Bool, BrowserAssistant.Options) -> Void
     @Environment(\.appearsActive) private var active
     @Environment(\.plumeTheme) private var theme
-    @State private var automatic = false
+    @State private var options = BrowserAssistant.Options()
     @State private var ready = false
 
     private var title: LocalizedStringResource {
@@ -30,7 +30,7 @@ struct AssistantReview: View {
         case .scroll: "Scroll this page?"
         case .reveal: "Show this text on the page?"
         case .engine: "Switch engines and reload?"
-        case .scripts: "Allow this site’s scripts and reload?"
+        case .scripts: "Allow JavaScript and reload?"
         case .select, .create, .edit, .bookmark, .route, .proxy: "Review in Plume"
         }
     }
@@ -47,16 +47,20 @@ struct AssistantReview: View {
                 }
                 if review.action.tool == .open {
                     Divider()
-                    Toggle("Automatic browsing", isOn: $automatic)
+                    Toggle("Automatic browsing", isOn: $options.automatic)
                         .accessibilityIdentifier("automaticBrowsing")
                     Text(
-                        "Until you stop, the client can navigate and share page content with its provider without asking. Site scripts and saved changes still need approval."
+                        "The client can browse and share page content with its provider without asking. Saved changes still need approval."
                     )
                     .font(Theme.body.weight(.medium))
-                } else if review.action.tool == .scripts {
+                }
+                if review.offersSessionScripts {
+                    Toggle("JavaScript for this session", isOn: $options.sessionScripts)
+                        .accessibilityIdentifier("sessionScripts")
                     Text(
-                        "Scripts can send network requests. This grant ends when you switch engines or close the session."
+                        "Allow scripts on all WebKit sites until you end this session. Scripts can send network requests."
                     )
+                    .font(Theme.body.weight(.medium))
                 }
                 if let output = review.output {
                     Text("The client may send this information to its provider.").fontWeight(.medium)
@@ -69,11 +73,11 @@ struct AssistantReview: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         HStack {
-            Button("Decline") { answer(false, false) }
+            Button("Decline") { answer(false, .init()) }
                 .keyboardShortcut(.cancelAction)
                 .accessibilityIdentifier("declineAssistant")
-            Button(automatic ? LocalizedStringKey("Allow session") : LocalizedStringKey("Allow once")) {
-                answer(true, automatic)
+            Button(approvalLabel) {
+                answer(true, options)
             }
             .disabled(!ready || !active)
             .accessibilityIdentifier("allowAssistant")
@@ -83,6 +87,12 @@ struct AssistantReview: View {
             do { try await Task.sleep(for: Theme.shieldDelay) } catch { return }
             ready = true
         }
+    }
+
+    private var approvalLabel: LocalizedStringKey {
+        if options.automatic { return "Allow session" }
+        if options.sessionScripts { return "Allow" }
+        return review.action.tool == .scripts ? "Allow this site" : "Allow once"
     }
 }
 

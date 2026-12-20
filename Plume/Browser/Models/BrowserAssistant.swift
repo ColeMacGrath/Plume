@@ -13,6 +13,16 @@ import Observation
         let site: String?
         /// Exactly what leaves the browser for a read.
         let output: String?
+        /// Only the first visit and a WebKit script request can extend script permission.
+        var offersSessionScripts = false
+    }
+
+    /// Independent, local choices that never come from tool arguments.
+    struct Options {
+        /// Allow visible browsing requests without repeated confirmation.
+        var automatic = false
+        /// Enable website scripts for eligible WebKit loads until this session ends.
+        var sessionScripts = false
     }
 
     /// An optional page created only after the first approved visit.
@@ -28,13 +38,15 @@ import Observation
     /// Automatic browsing lasts only for this connection and its initial client family.
     private(set) var automatic = false
     private var automaticFamily: String?
-    private var allowSession = false
+    private var scriptFamily: String?
+    /// Whether this connection has an explicit session-wide WebKit script grant.
+    var sessionScripts: Bool { scriptFamily != nil }
     /// Routes settings proposals to the ordinary app, which requires its own confirmation.
     var propose: ((BrowserAction) async -> Bool)?
     /// Whether an ordinary Plume window must review a change.
     private(set) var waiting = false
     private var busy = false
-    private var reply: CheckedContinuation<Bool, Never>?
+    private var reply: CheckedContinuation<Options?, Never>?
     private var expiry: Task<Void, Never>?
     /// Only a fixed, unverified family label supplied over the pipe.
     var client: String?
@@ -59,27 +71,26 @@ import Observation
     /// - Parameters:
     ///   - id: The visible review's one-use identifier.
     ///   - allow: Whether the person approved this operation.
-    ///   - automatically: Allow subsequent browsing in this visible temporary window.
-    func answer(_ id: UUID, allow: Bool, automatically: Bool = false) {
+    ///   - options: Local choices for this review, ignored on refusal.
+    func answer(_ id: UUID, allow: Bool, options: Options = Options()) {
         guard review?.id == id, let reply else { return }
-        allowSession = allow && automatically && review?.action.tool == .open
         self.reply = nil
         expiry?.cancel()
         expiry = nil
         review = nil
-        reply.resume(returning: allow)
+        reply.resume(returning: allow ? options : nil)
     }
 
     /// Restores per-request consent without closing the temporary document.
     func askEveryTime() {
         automatic = false
         automaticFamily = nil
-        allowSession = false
     }
 
     /// Denies outstanding work and releases the only web view.
     func stop() {
         stopped = true
+        scriptFamily = nil
         askEveryTime()
         if let review { answer(review.id, allow: false) }
         browser?.close()
@@ -87,10 +98,10 @@ import Observation
         engine = nil
     }
 
-    private func ask(_ item: Review) async -> Bool {
+    private func ask(_ item: Review) async -> Options? {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
-                guard !Task.isCancelled, !stopped else { continuation.resume(returning: false); return }
+                guard !Task.isCancelled, !stopped else { continuation.resume(returning: nil); return }
                 reply = continuation
                 review = item
                 expiry = Task { [weak self, lifetime, id = item.id] in
@@ -110,7 +121,11 @@ import Observation
         switch kind {
         case .webKit:
             let web = WebKitPage(storage: storage, restoration: first, assistant: true)
-            if scripts { web.assistantScriptSite = address.authority }
+            if sessionScripts {
+                web.assistantScriptGrant = .session
+            } else if scripts {
+                web.assistantScriptGrant = .site(address.authority)
+            }
             next = web
         case .chromium:
             next = ChromiumPage(storage: storage, space: nil, restoration: first, assistant: true)
@@ -126,6 +141,10 @@ import Observation
         guard !stopped, !busy, !Task.isCancelled else { return nil }
         busy = true
         defer { busy = false }
+        if let scriptFamily, scriptFamily != (action.client ?? "") {
+            stop()
+            return nil
+        }
         if automatic, automaticFamily != action.client { askEveryTime() }
         let auto = automatic && action.tool != .scripts && !action.tool.ordinary
         let web = engine as? WebKitPage
@@ -141,7 +160,8 @@ import Observation
                     guard try LocalStorage.proxyEnvelope(value) == initialPolicy else { stop(); return false }
                 } catch { stop(); return false }
             #endif
-            guard !stopped, !Task.isCancelled, browser?.navigation === page else { return false }
+            guard !stopped, !Task.isCancelled, browser?.navigation === page, client == nil || client == action.client
+            else { return false }
             if action.tool.ordinary { return true }
             if auto {
                 guard automatic, web?.visibleAssistantWindow == true || chromium?.visibleAssistantWindow == true
@@ -182,7 +202,17 @@ import Observation
             let state =
                 page.failed || page.failure != nil
                 ? "failed" : page.isLoading || page.awaitingSiteCommit || browser?.phase != .ready ? "loading" : "ready"
-            output = "\(state) · \(page.engine.rawValue) · \(page.zoom)%"
+            let scripts: String
+            if web == nil {
+                scripts = "unavailable (WebKit only)"
+            } else if state != "ready" {
+                scripts = "unknown"
+            } else if page.runningScripts {
+                scripts = sessionScripts ? "on (session)" : "on (site)"
+            } else {
+                scripts = "off"
+            }
+            output = "\(state) · \(page.engine.rawValue) · \(page.zoom)% · JavaScript \(scripts)"
         case .scripts:
             guard web != nil, page?.runningScripts == false else { return nil }
             output = nil
@@ -208,14 +238,16 @@ import Observation
             }
         default: output = nil
         }
-        let item = Review(id: UUID(), action: action, site: page?.secureSite, output: output)
-        let allowed = auto ? true : await ask(item)
-        guard allowed, current(),
+        let item = Review(
+            id: UUID(), action: action, site: page?.secureSite, output: output,
+            offersSessionScripts: action.tool == .scripts || (action.tool == .open && page == nil))
+        let decision = auto ? Options() : await ask(item)
+        guard let decision, current(),
             auto || action.tool == .open || action.tool == .status || page?.canAnswerDevice == true
         else {
             approved = false; return nil
         }
-        if !auto, allowSession, action.tool == .open {
+        if decision.automatic, action.tool == .open {
             automaticFamily = action.client
             automatic = true
         }
@@ -224,6 +256,7 @@ import Observation
         switch action.tool {
         case .open:
             guard let address = action.address else { return nil }
+            if item.offersSessionScripts, decision.sessionScripts { scriptFamily = action.client ?? "" }
             if let browser, web != nil, browser.phase == .ready, !browser.navigation.failed,
                 browser.navigation.failure == nil
             {
@@ -235,6 +268,7 @@ import Observation
             guard case .web(let address, true) = location, await engine?.allowsDefaultSwitch() == true, current(),
                 auto || page?.canAnswerDevice == true
             else { return nil }
+            if action.tool == .scripts, decision.sessionScripts { scriptFamily = action.client ?? "" }
             replace(address, with: action.detail == "chromium" ? .chromium : .webKit, scripts: action.tool == .scripts)
         case .scroll, .reveal:
             guard

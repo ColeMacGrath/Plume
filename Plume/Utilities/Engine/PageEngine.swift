@@ -76,12 +76,24 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var upgrade: HTTPDestination?
     private weak var secureAttempt: WKNavigation?
     private let assistant: Bool
-    /// A single in-memory site grant on a temporary assistant page.
-    var assistantScriptSite: String?
+    /// The native decision applied only to validated assistant navigations.
+    enum AssistantScriptGrant {
+        /// One approved HTTPS authority.
+        case site(String)
+        /// All eligible main documents in this temporary connection.
+        case session
+    }
+
+    /// Absent unless the person explicitly allowed website scripts.
+    var assistantScriptGrant: AssistantScriptGrant?
 
     private func assistantScripts(_ url: URL?) -> Bool {
-        guard assistant, let assistantScriptSite, let url else { return false }
-        return WebAddress.assistantDestination(url)?.authority == assistantScriptSite
+        guard assistant, let assistantScriptGrant, let url, let address = WebAddress.assistantDestination(url)
+        else { return false }
+        switch assistantScriptGrant {
+        case .site(let authority): return address.authority == authority
+        case .session: return true
+        }
     }
 
     /// Requires a visible host even when checking the status of a provisional document.
