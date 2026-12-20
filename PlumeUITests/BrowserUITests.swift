@@ -311,6 +311,9 @@ import XCUIAutomation
         enter.click()
         try #require(app.webViews.buttons["Expanded"].waitForExistence(timeout: 8))
         try #require(exit.waitForExistence(timeout: 6))
+        defer {
+            if app.webViews.buttons["Expanded"].exists { app.typeKey(.escape, modifierFlags: []) }
+        }
         let identity = app.staticTexts["fullScreenSite"]
         try #require(identity.waitForExistence(timeout: 5))
         #expect(identity.value as? String == site || identity.label == site)
@@ -321,8 +324,21 @@ import XCUIAutomation
         let shot = notice.screenshot()
         #expect(appearance.matches(shot, sampleLeadingPadding: true))
         Attachment.record(shot.image, named: "Gallery, \(appearance)")
+        let bounds = notice.frame
+        let page = app.webViews.firstMatch
+        let origin = page.frame.origin
+        let reveal = page.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: bounds.midX - origin.x, dy: bounds.minY - origin.y + 3))
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
+        app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
+        try #require(exit.waitForNonExistence(timeout: 7))
+        if appearance == .dark {
+            app.typeKey(.escape, modifierFlags: [])
+        } else {
+            reveal.hover()
+            try #require(exit.waitForExistence(timeout: 3))
+            exit.click()
+        }
         try #require(exit.waitForNonExistence(timeout: 6))
         let returned = app.webViews.buttons["Returned to page"].waitForExistence(timeout: 6)
         try #require(app.buttons["Hide Sidebar"].waitForExistence(timeout: 4))
@@ -374,7 +390,13 @@ import XCUIAutomation
         #expect(try clipWidth(full) > inline)
         Attachment.record(full.image, named: "Video, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        if appearance == .dark { app.typeKey(.escape, modifierFlags: []) } else { exit.click() }
+        if appearance == .dark {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
+            try #require(exit.waitForNonExistence(timeout: 7))
+            app.typeKey(.escape, modifierFlags: [])
+        } else {
+            exit.click()
+        }
         try #require(exit.waitForNonExistence(timeout: 5))
         try #require(field.waitForExistence(timeout: 5))
         #expect(!app.buttons["Full-screen video"].exists)

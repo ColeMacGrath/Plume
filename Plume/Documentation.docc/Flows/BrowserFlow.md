@@ -94,6 +94,8 @@ Escape or the button restores the player. Unsubmitted address text stays in the 
 
 Use the page’s own control to expand a gallery, player or other element. WebKit checks for user interaction and moves the web view into a separate window. Once that window is active, ``WebKitPage`` places ``FullScreenNotice`` above the page. It shows the top page’s host and port, including when a player comes from an embedded site. Plume has no frame identity from this transition. The notice keeps the warning if WebKit lacks evidence of a secure connection.
 
+The notice uses regular Liquid Glass with a solid high-contrast fallback. It fades after four seconds unless the pointer or keyboard focus is on it or VoiceOver is active. Move the pointer to the top center to reveal it again.
+
 Press Escape or click Exit full screen. The button asks the controller of the current full-screen window to cancel. If the controller is unavailable, you click again, or the same presentation remains in full screen one second later, Plume closes WebKit’s media presentations. This fallback can also close picture in picture. Changing tabs, starting navigation or losing the current document requests an exit. Plume also requests an exit if it cannot verify the page and window, if a file choice or page question is open, or if a device grant could lose its indicator. See <doc:SitePanelFlow>.
 
 ### Links from other apps

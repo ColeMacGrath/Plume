@@ -60,16 +60,6 @@ struct BrowserView<Panel: View>: View {
                 FindBar(finder: model.finder, page: model.navigation)
                     .padding(.leading, documentInset == 0 ? Theme.trafficLights : 0)
             }
-            if !floating && model.navigation.video.presenting {
-                HStack {
-                    SiteIdentity(location: model.navigation.location)
-                    Button("Exit full screen (Esc)") { model.navigation.video.end() }
-                        .keyboardShortcut(.cancelAction)
-                }
-                .padding(Theme.gap)
-                .padding(.leading, Theme.trafficLights)
-                .background(theme.surface)
-            }
             ZStack {
                 if model.phase == .failed {
                     Theme.page
@@ -116,6 +106,20 @@ struct BrowserView<Panel: View>: View {
                 }
             }
             .background(Theme.page)
+            .overlay(alignment: .top) {
+                if !floating && model.navigation.video.presenting {
+                    FullScreenControls(exit: { model.navigation.video.end() }) {
+                        HStack {
+                            SiteIdentity(location: model.navigation.location)
+                            Button("Exit full screen (Esc)") { model.navigation.video.end() }
+                                .keyboardShortcut(.cancelAction)
+                                .buttonStyle(.glass)
+                        }
+                        .padding(Theme.gap)
+                    }
+                    .padding(.top, Theme.inset)
+                }
+            }
             .overlay(alignment: .top) {
                 if (visible || model.picture != nil) && !floating {
                     LoadProgress(status: model.navigation)

@@ -321,7 +321,7 @@ struct MainWindow: View {
             {
                 let html = """
                     <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
-                    <video controls muted loop aria-label="Teal" width="640" src="data:video/mp4;base64,\(clip.base64EncodedString())"></video>
+                    <video controls muted autoplay loop aria-label="Teal" width="640" src="data:video/mp4;base64,\(clip.base64EncodedString())"></video>
                     """
                 return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
             }

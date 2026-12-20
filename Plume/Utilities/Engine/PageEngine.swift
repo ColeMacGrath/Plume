@@ -158,6 +158,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         status.privacyStore = storage
         configuration.mediaTypesRequiringUserActionForPlayback = .all
+        // Deny autoplay before the first document begins. Navigation preferences can
+        // subsequently grant an exception only for an authenticated site rule.
+        let autoplayReady: Bool
+        switch PrivateWebKit.live.setAutoplay(false, on: configuration.defaultWebpagePreferences) {
+        case .applied, .unavailable: autoplayReady = true
+        case .restorationFailed: autoplayReady = false
+        }
         configuration.allowsAirPlayForMediaPlayback = false
         configuration.applicationNameForUserAgent =
             "Version/\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion).0 Safari/605.1.15"
@@ -171,7 +178,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             binding = nil
         }
         pageColors = binding
-        guard
+        guard autoplayReady,
             let view = boundary.makeView(
                 configuration: configuration, window: status.extensionWindow, pageColors: binding)
         else {

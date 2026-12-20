@@ -27,37 +27,34 @@ struct FullScreenNotice: View {
     }
 
     var body: some View {
-        HStack(spacing: Theme.indent) {
-            VStack(alignment: .leading, spacing: Theme.hair) {
-                HStack {
-                    Text("Top page", comment: "The containing site, which may embed a player from another site.")
-                    if !secure {
-                        Label("Not secure", systemImage: "exclamationmark.triangle")
-                            .font(Theme.body.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .background(.background)
+        FullScreenControls(exit: exit) {
+            HStack(spacing: Theme.indent) {
+                VStack(alignment: .leading, spacing: Theme.hair) {
+                    HStack {
+                        Text("Top page", comment: "The containing site, which may embed a player from another site.")
+                        if !secure {
+                            Label("Not secure", systemImage: "exclamationmark.triangle")
+                                .font(Theme.body.weight(.semibold))
+                        }
                     }
+                    .font(Theme.body)
+                    Text(verbatim: wrappedSite)
+                        .font(Theme.host)
+                        .frame(maxWidth: Theme.line, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityLabel(Text(verbatim: site))
+                        .accessibilityIdentifier("fullScreenSite")
                 }
-                .font(Theme.body)
-                Text(verbatim: wrappedSite)
-                    .font(Theme.host)
-                    .frame(maxWidth: Theme.line, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(Text(verbatim: site))
-                    .accessibilityIdentifier("fullScreenSite")
+                Button("Exit full screen (Esc)", systemImage: "arrow.down.right.and.arrow.up.left", action: exit)
+                    .keyboardShortcut(.cancelAction)
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .fixedSize()
             }
-            Button("Exit full screen (Esc)", systemImage: "arrow.down.right.and.arrow.up.left", action: exit)
-                .keyboardShortcut(.cancelAction)
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .fixedSize()
+            .padding(.leading, Theme.margin)
+            .padding(.trailing, Theme.inset)
+            .padding(.vertical, Theme.inset)
         }
-        .padding(.leading, Theme.margin)
-        .padding(.trailing, Theme.inset)
-        .padding(.vertical, Theme.inset)
-        .background(.background, in: .rect(cornerRadius: Theme.noticeRadius))
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("fullScreenNotice")
     }
 }
 

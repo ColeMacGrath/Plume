@@ -6,7 +6,7 @@ What Plume defends, from whom, and how.
 
 ### Page and file boundaries
 
-Autoplay requires an exact HTTPS top-level grant, a successful authenticated settings read and a verified signed WebKit setter and getter. The normal configuration still requires a gesture. Reject a response that would carry an exception to another authority. Older builds and backups cannot introduce grants. A private window keeps its own rules.
+Autoplay requires an exact HTTPS top-level grant, a successful authenticated settings read and a verified signed WebKit setter and getter. The initial configuration sets the explicit deny policy before creating the web view and still requires a gesture for media playback. Reject a response that would carry an exception to another authority. Older builds and backups cannot introduce grants. A private window keeps its own rules.
 
 Each local HTML tab uses a separate nonpersistent store. Its file and optional folder access end on tab or window close. The main page is confined to a regular HTML document. Only the owner can widen file read access by choosing its containing folder. Local scripts can use HTTPS, so treat the folder's contents as available to the page. Local documents never enter ordinary history or extension contexts.
 

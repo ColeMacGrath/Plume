@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Autoplay restrictions apply before a page starts loading. Website and video full-screen controls use Liquid Glass and fade out of the way.
+
 - Find saved pins alongside bookmarks, tabs and history in Command-T.
 
 - All Tabs now requests trackpad feedback while your fingers are still moving in either direction.
