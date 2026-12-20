@@ -2,7 +2,7 @@
   "sourceLanguage" : "en",
   "strings" : {
     "Plume remembers your choice until you quit. Calls continue across tabs. Use the sidebar to end a call." : {
-      "comment" : "Chromium camera and microphone consent.",
+      "comment" : "Main document camera and microphone consent.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -118,6 +118,216 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compartir una vez"
+          }
+        }
+      }
+    },
+    "Continue only if you started signing in to this app." : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continúa solo si has iniciado la sesión en esta app."
+          }
+        }
+      }
+    },
+    "Open app" : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir app"
+          }
+        }
+      }
+    },
+    "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicita protección adicional contra el rastreo de WebKit en páginas HTTPS normales. Las opciones por sitio siguen vigentes. Vuelve a cargar las páginas abiertas para aplicar el nuevo ajuste."
+          }
+        }
+      }
+    },
+    "Return to app?" : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a la app?"
+          }
+        }
+      }
+    },
+    "These files stay quarantined and never open automatically. Private windows always ask." : {
+      "comment" : "Explain the limits of the download preference.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos archivos permanecen en cuarentena y nunca se abren automáticamente. Las ventanas privadas siempre piden confirmación."
+          }
+        }
+      }
+    },
+    "Keep flagged downloads without asking" : {
+      "comment" : "Skip the keep or discard decision for ordinary downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservar las descargas marcadas sin preguntar"
+          }
+        }
+      }
+    },
+    "Discarded" : {
+      "comment" : "The downloaded file was removed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartado"
+          }
+        }
+      }
+    },
+    "Keep file" : {
+      "comment" : "Keep the quarantined file without opening it.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conservar archivo"
+          }
+        }
+      }
+    },
+    "Discard file" : {
+      "comment" : "Remove a quarantined download after review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descartar archivo"
+          }
+        }
+      }
+    },
+    "Settings for %@" : {
+      "comment" : "Open the named extension’s own options.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes de %@"
+          }
+        }
+      }
+    },
+    "Large" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grande"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada"
+          }
+        }
+      }
+    },
+    "Shelf icon size" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño de los iconos de la estantería"
+          }
+        }
+      }
+    },
+    "Shelf magnification" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ampliación de la estantería"
+          }
+        }
+      }
+    },
+    "Show all downloads" : {
+      "comment" : "Opens the full downloads list from the sidebar popover.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todas las descargas"
+          }
+        }
+      }
+    },
+    "Show Start Page" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar página de inicio"
+          }
+        }
+      }
+    },
+    "Small" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pequeño"
+          }
+        }
+      }
+    },
+    "Standard" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estándar"
+          }
+        }
+      }
+    },
+    "Start Page" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página de inicio"
+          }
+        }
+      }
+    },
+    "Strong" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alta"
           }
         }
       }
@@ -2914,16 +3124,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Última hora"
-          }
-        }
-      }
-    },
-    "Last open tab" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última pestaña abierta"
           }
         }
       }
@@ -5853,16 +6053,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sincronizando…"
-          }
-        }
-      }
-    },
-    "Tab %lld" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pestaña %lld"
           }
         }
       }

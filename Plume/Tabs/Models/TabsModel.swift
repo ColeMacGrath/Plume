@@ -84,7 +84,7 @@ import Observation
     private(set) var current: (any TabContent)?
     private weak var callOwner: PageNavigation?
 
-    /// This window's Chromium call, including when its document is in a background tab.
+    /// This window's approved call, including when its document is in a background tab.
     var call: PageNavigation? {
         guard let callOwner, callOwner.hasCall else { return nil }
         return callOwner
@@ -439,7 +439,7 @@ import Observation
     /// - Parameters:
     ///   - tab: A visible card.
     ///   - token: The document identity when its presentation began.
-    ///   - sidebar: Inspect components only while hovering a background row.
+    ///   - sidebar: Require a matching background hover when the request comes from the sidebar.
     /// - Returns: A temporary picture, or nil if cancelled, ineligible or replaced during capture.
     func picture(_ tab: Tab, token: UUID, sidebar: Bool = false) async -> NSImage? {
         guard !Task.isCancelled, token == pictureToken(tab), waitingForPicture.count < 9 else { return nil }
@@ -453,7 +453,7 @@ import Observation
         }
         guard !Task.isCancelled, token == pictureToken(tab), let page = pages[tab.id],
             !sidebar || hoverTab(tab.id) == tab,
-            let capture = page.navigation.tabPicture, let image = await capture(sidebar), !Task.isCancelled,
+            let capture = page.navigation.tabPicture, let image = await capture(true), !Task.isCancelled,
             !sidebar || hoverTab(tab.id) == tab,
             token == pictureToken(tab), pages[tab.id] === page
         else { return nil }
@@ -620,31 +620,44 @@ import Observation
         if visible.indices.contains(next) { select(visible[next]) }
     }
 
+    /// Open and sleeping tabs in sidebar order, including the left-to-right order of split pages.
+    var openTabs: [Tab] {
+        let tabs = session.tabs
+        if groups.isEmpty { return tabs.filter { $0.state != .closed } }
+        let byID = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        return sidebarOrder(includingClosed: false).compactMap { byID[$0] }.filter { $0.state != .closed }
+    }
+
+    /// The display caption used by tab commands, matching the corresponding sidebar row.
+    /// - Parameter tab: A tab belonging to this window.
+    /// - Returns: Its current display name or the native start page name.
+    func caption(for tab: Tab) -> String {
+        let badge = decoration(for: tab.id)
+        return tab.pinCaption ?? tab.address.map { PageDecoration.caption(title: badge.title, site: $0.authority) }
+            ?? badge.title ?? (usesStartPage ? String(localized: "Start page") : String(localized: "Offline article"))
+    }
+
+    /// Keyboard shortcut for an index in the current open-tab order.
+    /// - Parameters:
+    ///   - index: A zero-based position in the supplied open list.
+    ///   - count: The number of open tabs.
+    /// - Returns: One through eight, nine for the final entry, or nil in the middle of a longer list.
+    static func openTabShortcut(at index: Int, count: Int) -> Int? {
+        guard index >= 0, index < count else { return nil }
+        if index < 8 { return index + 1 }
+        return index == count - 1 ? 9 : nil
+    }
+
     /// Selects an open tab in sidebar order without reopening a closed pin.
     ///
     /// - Parameter number: A one-based position from one to eight, or nine for the final open tab.
     func selectOpenTab(_ number: Int) {
         guard ready, (1...9).contains(number) else { return }
-        if groups.isEmpty {
-            if number == 9 {
-                if let tab = session.tabs.last(where: { $0.state != .closed }) { select(tab.id) }
-                return
-            }
-            var position = 0
-            for tab in session.tabs where tab.state != .closed {
-                position += 1
-                if position == number {
-                    select(tab.id)
-                    return
-                }
-            }
-        } else {
-            let order = sidebarOrder(includingClosed: false)
-            if number == 9 {
-                if let last = order.last { select(last) }
-            } else if number <= order.count {
-                select(order[number - 1])
-            }
+        let order = openTabs
+        if number == 9 {
+            if let tab = order.last { select(tab.id) }
+        } else if number <= order.count {
+            select(order[number - 1].id)
         }
     }
 
@@ -699,6 +712,31 @@ import Observation
         save()
     }
 
+    private func isEmptyStart(_ tab: Tab) -> Bool {
+        !tab.transient && !tab.pinned && tab.address == nil && tab.state == .open
+            && pages[tab.id] == nil && sleeping[tab.id] == nil && groups[tab.id] == nil
+    }
+
+    /// Whether this window can show a native start page without replacing a document.
+    var canShowStartPage: Bool {
+        ready && usesStartPage
+            && (session.selection == nil || session.tabs.count < 1000 || session.tabs.contains(where: isEmptyStart))
+    }
+
+    /// Selects an empty start tab, creating one only if needed.
+    /// - Returns: Whether the shelf is visible and ready to accept a search.
+    @discardableResult
+    func showStartPage() -> Bool {
+        guard canShowStartPage else { return false }
+        if session.selection == nil || selected.map(isEmptyStart) == true { return true }
+        if let empty = session.tabs.first(where: isEmptyStart) {
+            select(empty.id)
+        } else {
+            add()
+        }
+        return selected.map(isEmptyStart) == true
+    }
+
     /// Checks whether a pin can return without replacing a page.
     ///
     /// - Parameter home: The original start tab, or nil for a fresh window.
@@ -706,7 +744,7 @@ import Observation
     func canReturnToShelf(_ home: UUID?) -> Bool {
         guard ready, usesStartPage, selected?.pinned == true else { return false }
         guard let home else { return session.tabs.count < 1000 }
-        return session.tabs.contains { $0.id == home && !$0.transient && !$0.pinned && $0.address == nil }
+        return session.tabs.contains { $0.id == home && isEmptyStart($0) }
     }
 
     /// Restores the shelf, creating a start tab only on the first return from a fresh window.
@@ -722,14 +760,21 @@ import Observation
 
     /// Starts an explicit visit without saving the address until it commits.
     ///
-    /// - Parameter address: The destination checked by the app for this submission.
+    /// - Parameters:
+    ///   - address: The destination checked by the app for this submission.
+    ///   - authorization: An incoming app request. Only a matching transaction needs the WebKit callback handler.
     /// - Returns: Whether there was room to start the visit.
-    func visitFromStart(_ address: WebAddress) -> Bool {
+    func visitFromStart(_ address: WebAddress, authorization: ExternalAppCallback? = nil) -> Bool {
         guard ready, usesStartPage, current == nil else { return false }
         if selected == nil { add() }
         guard var tab = selected, tab.address == nil, !tab.transient else { return false }
         tab.address = address
+        let callback = authorization.flatMap { $0.authorizes(address) ? $0 : nil }
+        if callback != nil {
+            sleeping[tab.id] = PageRestoration(address: address, engine: .webKit)
+        }
         activate(tab)
+        current?.navigation.externalCallback = callback
         current?.navigation.recordInitialVisit = true
         return current != nil
     }

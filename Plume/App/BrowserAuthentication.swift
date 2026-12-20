@@ -51,7 +51,7 @@ final class BrowserAuthentication: NSObject, ASWebAuthenticationSessionWebBrowse
         } else {
             space = sessions.space
         }
-        let restoration = PageRestoration(address: address)
+        let restoration = PageRestoration(address: address, engine: .webKit)
         let browser = BrowserModel(engine: space.page(restoring: restoration), restoration: restoration)
         page = browser
         browser.navigation.scripts = ephemeral ? ScriptPolicy() : sessions.scripts

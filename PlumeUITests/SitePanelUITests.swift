@@ -42,6 +42,28 @@ import XCUIAutomation
         }
     }
 
+    /// Exercises the WebKit permission presentation without accessing devices.
+    @Test(arguments: Appearance.allCases)
+    func webKitCall(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-permission", "-uitest-webkit-call"]
+        app.launch()
+        defer { app.terminate() }
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let allow = app.buttons["Allow"]
+        try #require(allow.waitForExistence(timeout: 8))
+        #expect(!app.buttons["Share once"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit call consent, \(appearance)")
+        allow.click()
+        let end = app.buttons["End call"]
+        try #require(end.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit sidebar, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        end.click()
+        #expect(end.waitForNonExistence(timeout: 4))
+    }
+
     // A popover closes if the test clicks a control outside its visible viewport.
     private func reveal(_ item: XCUIElement, in app: XCUIApplication) throws {
         let panel = app.popovers.firstMatch
@@ -76,6 +98,26 @@ import XCUIAutomation
         app.typeKey("j", modifierFlags: [.command, .option])
         let extra = app.descendants(matching: .any)["extra-tracking"].firstMatch
         let fingerprint = app.descendants(matching: .any)["fingerprinting"].firstMatch
+        try togglePrivacy(in: app)
+        try reveal(extra, in: app)
+        #expect(extra.value as? Int == 0)
+        #expect(fingerprint.value as? Int == 1)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.popovers.firstMatch.waitForNonExistence(timeout: 3))
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["General"]
+        try #require(settings.waitForExistence(timeout: 4))
+        settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -420)
+        let ordinary = settings.descendants(matching: .any)["ordinaryExtraTracking"].firstMatch
+        try #require(ordinary.waitForExistence(timeout: 4))
+        #expect(ordinary.value as? Int == 0)
+        ordinary.click()
+        #expect(ordinary.value as? Int == 1)
+        app.typeKey("w", modifierFlags: .command)
+        try #require(settings.waitForNonExistence(timeout: 4))
+        app.typeKey("r", modifierFlags: .command)
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        app.typeKey("j", modifierFlags: [.command, .option])
         try togglePrivacy(in: app)
         try reveal(extra, in: app)
         #expect(extra.value as? Int == 1)

@@ -317,7 +317,7 @@ import Observation
         page.devices = self
     }
 
-    /// Ends pending prompts on hide while preserving approved Chromium calls.
+    /// Ends pending prompts on hide while preserving approved main-document calls.
     ///
     /// - Parameter page: The departing tab.
     func detach(_ page: PageNavigation) {
@@ -495,6 +495,16 @@ import Observation
             let active = CommandLine.arguments.contains("-uitest-reduced-permission")
             page.camera = active
             page.canAnswer = { true }
+            if CommandLine.arguments.contains("-uitest-webkit-call"),
+                let devices = DeviceRequest(
+                    location: page.location, origin: "birds.example", frame: "birds.example",
+                    embedded: false, resource: .both)
+            {
+                request(devices, on: page) { [weak page] allowed in
+                    if allowed, let page, page.beginCall(devices) { page.checkCapture(video: true, audio: true) }
+                }
+                return
+            }
             if CommandLine.arguments.contains("-uitest-screen"),
                 let screen = DeviceRequest(
                     location: page.location, origin: "birds.example", frame: "birds.example",

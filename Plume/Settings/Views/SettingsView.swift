@@ -68,6 +68,38 @@ struct SettingsView<Browser: View, Detail: View>: View {
                     .foregroundStyle(theme.ink)
             }
             Section {
+                Toggle("Keep flagged downloads without asking", isOn: $model.keepFlaggedDownloads)
+            } header: {
+                Text("Downloads")
+            } footer: {
+                Text("These files stay quarantined and never open automatically. Private windows always ask.")
+            }
+            Section("Start Page") {
+                Picker("Shelf icon size", selection: $model.shelfSize) {
+                    Text("Small").tag(SettingsModel.ShelfSize.small)
+                    Text("Standard").tag(SettingsModel.ShelfSize.standard)
+                    Text("Large").tag(SettingsModel.ShelfSize.large)
+                }
+                .accessibilityIdentifier("shelfSize")
+                Picker("Shelf magnification", selection: $model.shelfMagnification) {
+                    Text("Off").tag(SettingsModel.ShelfMagnification.off)
+                    Text("Standard").tag(SettingsModel.ShelfMagnification.standard)
+                    Text("Strong").tag(SettingsModel.ShelfMagnification.strong)
+                }
+                .accessibilityIdentifier("shelfMagnification")
+            }
+            Section {
+                Toggle("Extra tracking protection", isOn: $model.ordinaryExtraTracking)
+                    .toggleStyle(.switch)
+                    .accessibilityIdentifier("ordinaryExtraTracking")
+            } footer: {
+                Text(
+                    "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default."
+                )
+                .font(.callout)
+                .foregroundStyle(theme.ink)
+            }
+            Section {
                 let choices = Picker("Archive sleeping tabs after", selection: $archiveDays) {
                     Text("Never").tag(0)
                     ForEach([7, 14, 30, 90], id: \.self) { days in Text("\(days) days").tag(days) }

@@ -148,7 +148,7 @@ import Testing
         model.receive(transfer)
         let item = try #require(model.items.first)
         let proposed = await transfer.observer?.destination(
-            name: "../../fake.pdf.app", mime: kind == "other" ? "text/plain" : "application/pdf")
+            name: "../../sample.pdf", mime: kind == "other" ? "text/plain" : "application/pdf")
         let file = try #require(proposed)
         #expect(!FileManager.default.fileExists(atPath: file.path()))
         if kind != "missing" {
@@ -169,6 +169,43 @@ import Testing
                 try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
         }
         #expect(opened == (kind == "pdf" || kind == "viewer" ? [file] : []))
+    }
+
+    @Test(arguments: ["keep", "discard", "remember", "private", "quit"])
+    func `Flagged files stay quarantined and never launch`(choice: String) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(privateWindow: choice == "private", files: DownloadFiles(root: root)) { _ in
+            Issue.record("A flagged file opened automatically")
+        }
+        model.keepFlagged = { choice == "remember" || choice == "private" }
+        let transfer = try transport()
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let proposed = await item.destination(name: "../../fake.pdf.app", mime: "application/pdf")
+        let file = try #require(proposed)
+        try Data("%PDF-1.4".utf8).write(to: file, options: .withoutOverwriting)
+        item.finished()
+        let end = ContinuousClock.now + .seconds(4)
+        while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(item.caution)
+        if choice != "remember" {
+            try #require(item.phase == .review && item.receipt == nil && model.unfinished)
+            if choice == "quit" {
+                await model.end()
+                #expect(!FileManager.default.fileExists(atPath: file.path()))
+                return
+            }
+            item.decide(keep: choice == "keep")
+            item.decide(keep: choice != "keep")
+            while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
+        }
+        if choice == "remember" || choice == "keep" {
+            #expect(item.phase == .saved(file))
+            #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        } else {
+            #expect(item.phase == .discarded)
+            #expect(!FileManager.default.fileExists(atPath: file.path()))
+        }
     }
 
     @Test func `A burst of updates is sampled and pause stops sampling`() async throws {
@@ -232,6 +269,54 @@ import Testing
         #expect(!item.cleanupFailed)
         #expect(!FileManager.default.fileExists(atPath: file.path()))
         #expect(try Data(contentsOf: sibling) == Data([1]))
+    }
+
+    @Test func `A failed second quarantine check discards a reviewed file immediately`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let disk = DownloadFiles(root: root)
+        let model = DownloadsModel(files: FakeDownloadStorage(disk: disk, allowedSeals: 1)) { _ in
+            Issue.record("Unexpected open")
+        }
+        let transfer = try transport()
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let proposed = await item.destination(name: "suspect.pdf.app", mime: "application/pdf")
+        let file = try #require(proposed)
+        let sibling = file.deletingLastPathComponent().appending(path: "other")
+        try Data("%PDF-1.4".utf8).write(to: file)
+        try Data([1]).write(to: sibling)
+        item.finished()
+        let firstDeadline = ContinuousClock.now + .seconds(4)
+        while item.phase == .checking && .now < firstDeadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(item.phase == .review)
+        item.decide(keep: true)
+        let secondDeadline = ContinuousClock.now + .seconds(4)
+        while item.phase == .checking && .now < secondDeadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(item.phase == .failed)
+        #expect(item.receipt == nil)
+        #expect(!item.cleanupFailed)
+        #expect(!FileManager.default.fileExists(atPath: file.path()))
+        #expect(try Data(contentsOf: sibling) == Data([1]))
+    }
+
+    @Test func `An older download awaiting review stays visible in a crowded popover`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = DownloadsModel(files: DownloadFiles(root: root)) { _ in Issue.record("Unexpected open") }
+        model.receive(try transport())
+        let item = try #require(model.items.first)
+        let proposed = await item.destination(name: "suspect.txt.command", mime: "text/plain")
+        let file = try #require(proposed)
+        try Data("notes".utf8).write(to: file)
+        for _ in 0..<6 { model.receive(try transport()) }
+        #expect(!model.recentItems.contains { $0 === item })
+        item.finished()
+        let end = ContinuousClock.now + .seconds(4)
+        while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(item.phase == .review)
+        #expect(model.recentItems.first === item)
+        #expect(model.recentItems.count == 5)
+        #expect(model.recentItems.dropFirst().map(\.id) == model.items.prefix(4).map(\.id))
+        await model.end()
     }
 
     @Test func `A symbolic link cannot stand in for a saved PDF`() async throws {

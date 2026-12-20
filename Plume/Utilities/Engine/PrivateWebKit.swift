@@ -273,6 +273,15 @@ nonisolated struct PrivateWebKit: Sendable, Equatable {
             allowed, on: preferences, setterName: "_setAutoplayPolicy:", getterName: "_autoplayPolicy")
     }
 
+    /// Reads whether these preferences explicitly deny automatic media playback.
+    ///
+    /// - Parameter preferences: The default or per-navigation preferences to inspect.
+    /// - Returns: Nil when the private getter cannot be verified.
+    @MainActor
+    func deniesAutoplay(on preferences: WKWebpagePreferences) -> Bool? {
+        RuntimeMethod.callIntGetter(on: preferences, selectorName: "_autoplayPolicy").map { $0 == 3 }
+    }
+
     /// Enables or disables WebKit's adaptive dark mode on a preferences object.
     ///
     /// WebKit also darkens pages in light mode when this is enabled, so callers must enable it only while macOS is in dark

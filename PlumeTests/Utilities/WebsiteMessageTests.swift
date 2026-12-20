@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 import WebKit
@@ -72,6 +73,52 @@ import WebKit
         if safe { #expect(await !edits.allowsPicture(view)) }
         edits.detach()
         #expect(await !edits.allowsPicture(view, sidebar: true))
+    }
+
+    @Test(arguments: [false, true])
+    func `A temporary card contains actual freshly rendered pixels only for a safe page`(sensitive: Bool) async throws {
+        let address = try #require(AddressInput.destination("picture.example/"))
+        let html = """
+            <!doctype html><meta name="color-scheme" content="light dark">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+            <style>html { background: #f000f0; }</style>
+            \(sensitive ? "<input type=password>" : "<article>Offline sample</article>")
+            """
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
+        defer { engine.close() }
+        engine.offlinePictureFixture = true
+        engine.status.allowsTabPicture = true
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let frame = CGRect(x: 0, y: 0, width: 500, height: 320)
+        view.frame = frame
+        let host = NSView(frame: frame)
+        host.addSubview(view)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !ready, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(ready)
+        engine.status.location = .web(address, secure: true)
+        // The selected view is about to be detached, as when switching tabs.
+        let live = await engine.status.tabPicture?(true)
+        view.removeFromSuperview()
+        let detached = await engine.status.tabPicture?(true)
+        if sensitive || ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 27 {
+            #expect(live == nil && detached == nil)
+        } else {
+            for image in [live, detached] {
+                let picture = try #require(image)
+                #expect(picture.size.width <= 360)
+                let data = try #require(picture.tiffRepresentation)
+                let bitmap = try #require(NSBitmapImageRep(data: data))
+                let color = try #require(
+                    bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+                #expect(color.redComponent > 0.75 && color.greenComponent < 0.4 && color.blueComponent > 0.75)
+            }
+        }
+        engine.offlinePictureFixture = false
+        #expect(await engine.status.tabPicture?(true) == nil)
     }
 
     @Test(arguments: ["login", "SIGN-IN", "oauth", "password", "checkout", "payment", "%73ignin"])

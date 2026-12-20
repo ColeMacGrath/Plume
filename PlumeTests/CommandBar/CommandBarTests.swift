@@ -5,6 +5,81 @@ import Testing
 
 /// Checks search privacy and stable navigation with no real service.
 @MainActor struct CommandBarTests {
+    @Test func `A closed pin matches its custom name and saved address without waking until chosen`() async throws {
+        let window = UUID()
+        let site = try #require(AddressInput.destination("atlas.example/shorebirds"))
+        let pin = Tab(address: site, pinned: true, customName: "Field guide", state: .closed)
+        let blank = Tab()
+        let store = FakeTabStore()
+        try await store.save(TabSession(tabs: [pin, blank], selection: blank.id), for: window)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(window)
+        let space = UUID()
+        let mark = LibraryEntry(address: "https://chart.example/", title: "Field chart")
+        let library = FakeLibraryStore(space: space, bookmarks: [mark])
+        let commands = WindowCommands(tabs: tabs, library: library, space: space)
+        let results = await commands.matches("field")
+        #expect(results.map(\.host) == ["atlas.example", "chart.example"])
+        #expect(await commands.matches("shorebirds").first?.action == .tab(pin.id))
+        #expect(tabs.session.tabs.first?.state == .closed)
+        if case .tab(let id) = results.first?.action { tabs.select(id) }
+        #expect(tabs.selected?.id == pin.id)
+        #expect(tabs.selected?.state == .open)
+    }
+
+    @Test func `Duplicate open addresses cannot occupy all the saved pin search slots`() async throws {
+        let window = UUID()
+        let addresses = try (1...5).map { index in
+            try #require(AddressInput.destination("coast\(index).example"))
+        }
+        let pins = addresses.map { Tab(address: $0, pinned: true, state: .closed) }
+        let open = addresses.prefix(4).map { Tab(address: $0) }
+        let store = FakeTabStore()
+        try await store.save(TabSession(tabs: pins + open, selection: open.first?.id), for: window)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        await tabs.restore(window)
+        defer { tabs.shutdown() }
+        let space = UUID()
+        let libraries: [(any LibraryStore)?] = [nil, FakeLibraryStore(space: space)]
+        for library in libraries {
+            let commands = WindowCommands(tabs: tabs, library: library, space: space)
+            let result = await commands.matches("coast")
+            #expect(result.map(\.host) == ["coast1.example", "coast2.example", "coast3.example", "coast5.example"])
+            #expect(result.last?.action == .tab(pins[4].id))
+        }
+        #expect(tabs.session.tabs.filter(\.pinned).allSatisfy { $0.state == .closed })
+    }
+
+    @Test func `Open and pinned URLs match the authority and path without query or fragment text`() async throws {
+        let window = UUID()
+        let firstURL = try #require(URL(string: "https://coast.example/openroute?hiddenquery=value#hiddenfragment"))
+        let secondURL = try #require(URL(string: "https://coast.example/pinroute?hiddenquery=value#hiddenfragment"))
+        let first = try #require(WebAddress(firstURL))
+        let second = try #require(WebAddress(secondURL))
+        let pin = Tab(address: second, pinned: true, customName: "Field guide", state: .closed)
+        let open = Tab(address: first)
+        let store = FakeTabStore()
+        try await store.save(TabSession(tabs: [pin, open], selection: open.id), for: window)
+        let tabs = TabsModel(store: store) { _ in FakeTabPage() }
+        await tabs.restore(window)
+        defer { tabs.shutdown() }
+        let commands = WindowCommands(tabs: tabs, library: nil, space: nil)
+        #expect(await commands.matches("coast.example").count == 2)
+        #expect(await commands.matches("openroute").first?.action == .tab(open.id))
+        #expect(await commands.matches("pinroute").first?.action == .tab(pin.id))
+        #expect(await commands.matches("hiddenquery").isEmpty)
+        #expect(await commands.matches("hiddenfragment").isEmpty)
+        let space = UUID()
+        let bookmark = LibraryEntry(
+            address: "https://bay.example/visitroute?hiddenquery=value#hiddenfragment", title: "Bay")
+        let library = FakeLibraryStore(space: space, bookmarks: [bookmark])
+        let withLibrary = WindowCommands(tabs: tabs, library: library, space: space)
+        #expect(await withLibrary.matches("visitroute").first?.host == "bay.example")
+        #expect(await withLibrary.matches("hiddenquery").isEmpty)
+        #expect(await withLibrary.matches("hiddenfragment").isEmpty)
+    }
+
     @Test func `Crowded tabs leave room for one bookmark and one visit from this space`() async throws {
         let space = UUID()
         let window = UUID()

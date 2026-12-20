@@ -12,6 +12,8 @@ struct PinTile: View {
     let focused: Bool
     /// Selects the original tab.
     let select: (UUID) -> Void
+    /// The configured icon and plate dimensions.
+    var tuning = ShelfTuning.compact
     @Environment(\.plumeTheme) private var theme
 
     var body: some View {
@@ -24,7 +26,7 @@ struct PinTile: View {
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .padding(ShelfTuning.compact.imageInset(for: side))
+                        .padding(tuning.imageInset(for: side))
                 } else if let example = pin.example {
                     Image(systemName: example.symbol)
                         .foregroundStyle(pin.color)
@@ -33,7 +35,7 @@ struct PinTile: View {
                         .foregroundStyle(theme.ink)
                 }
             }
-            .font(Theme.pinLetter)
+            .font(.system(size: 25 * side / ShelfTuning.compact.rest, weight: .semibold, design: .rounded))
             .frame(width: side, height: side)
             .padding(Theme.compact)
             .overlay {
@@ -41,7 +43,7 @@ struct PinTile: View {
                     .strokeBorder(focused ? theme.ink : .clear, lineWidth: Theme.hair)
                     .padding(Theme.compact)
             }
-            .frame(height: Theme.plate)
+            .frame(height: tuning.plateHeight)
             .overlay(alignment: .bottom) {
                 if pin.open {
                     Circle().fill(theme.ink).frame(width: Theme.status, height: Theme.status)

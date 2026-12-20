@@ -4,6 +4,10 @@
 <dict>
     <key>NSScreenCaptureUsageDescription</key>
     <string>Plume shares your screen during a call only when you approve the site’s request.</string>
+    <key>NSUserActivityTypes</key>
+    <array>
+        <string>NSUserActivityTypeBrowsingWeb</string>
+    </array>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>

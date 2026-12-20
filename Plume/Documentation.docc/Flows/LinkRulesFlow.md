@@ -4,9 +4,13 @@ Choose where an exact domain opens when another app sends a link to Plume.
 
 ## Overview
 
-Choose Settings → Links or Library → Link rules. Both open the same pane. Enter a domain such as meet.example, choose an ordinary space and choose Add rule. For another app, choose Find browsers in the destination menu. When discovery finishes, reopen the menu and select the signed app. Review the signer and full-link notice before adding the rule. Discovery alone never selects an app or sends a link. Remove a row to stop routing. An unmatched address opens in a full tab in the receiving ordinary space. A missing chosen space or changed application blocks the open. This applies to incoming links only. Ordinary clicks, typed destinations and private pages cannot send links through these rules.
+Choose Settings → Links or Library → Link rules. Both open the same pane. Enter a domain such as meet.example, choose an ordinary space and choose Add rule. For another app, choose Find browsers in the destination menu. When discovery finishes, reopen the menu and select the signed app. Review the signer and full-link notice before adding the rule. Discovery alone never selects an app or sends a link. Remove a row to stop routing. An unmatched address opens in a full tab in the receiving ordinary space. A missing chosen space or changed application blocks the open. An incoming authorization request keeps its one-use callback in the newly opened tab after a matching ordinary space rule and verified switch. The initiating authority, endpoint, state and expiry must still agree. This applies to incoming links only. Ordinary clicks, typed destinations and private pages cannot send links through these rules.
 
 The destination menu exposes each choice as a named accessibility action. Discovery still requires the Find browsers action.
+
+### Handoff
+
+Release declares the system browsing activity. When macOS sends a webpage to Plume, the receiving ordinary window checks the URL and applies its usual incoming link rules. Only the web address is used. The activity cannot supply a local file or complete a sign-in request. Plume does not advertise open pages to other devices.
 
 ### Boundaries
 

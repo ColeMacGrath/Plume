@@ -23,10 +23,13 @@ nonisolated enum AddressInput {
             || authority.lowercased() == "localhost" || lower.hasPrefix("localhost:")
 
         if explicit || (looksLikeHost && !words) {
-            guard let parts = URLComponents(string: explicit ? text : "https://" + text),
+            guard var parts = URLComponents(string: explicit ? text : "https://" + text),
                 let original = parts.url, WebAddress(original) != nil
             else { return nil }
-            return WebAddress.submitted(original, typed: true)
+            // A directly entered private IPv4 address can offer an isolated HTTP visit
+            // after its exact HTTPS upgrade fails. Explicit HTTPS always stays secure.
+            if !explicit, HTTPDestination.privateIPv4(original) { parts.scheme = "http" }
+            return parts.url.flatMap { WebAddress.submitted($0, typed: true) }
         }
         // Don't send a malformed address, app link or possible credential to search.
         guard !text.contains("//"), !authority.contains("@"),

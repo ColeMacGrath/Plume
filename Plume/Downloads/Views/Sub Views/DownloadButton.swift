@@ -12,6 +12,8 @@ struct DownloadButton: View {
     @Environment(\.plumeTheme) private var theme
     @State private var arrival: UUID?
     @State private var flying = false
+    @State private var bounced: UUID?
+    @State private var showing = false
 
     var body: some View {
         Group {
@@ -33,16 +35,20 @@ struct DownloadButton: View {
             }
         #endif
         .task(id: arrival) {
-            guard arrival != nil, !still, active else { return }
+            guard let event = arrival, !still, active else { return }
             withAnimation(.timingCurve(0.35, 0.04, 0.7, 1, duration: Theme.slide)) { flying = true }
             do { try await Task.sleep(for: .milliseconds(280)) } catch {
                 flying = false
                 return
             }
             withAnimation(.easeOut(duration: Theme.questionFade)) { flying = false }
+            if !still && active { bounced = event }
+        }
+        .onChange(of: model.items.first(where: { $0.phase == .review })?.id) { _, pending in
+            if active && pending != nil { showing = true }
         }
         .onChange(of: model.arrival) {
-            guard let event = model.arrival, active, !still, model.consume(event) else { return }
+            guard let event = model.arrival, active, model.consume(event), !still else { return }
             arrival = event
         }
     }
@@ -53,10 +59,11 @@ struct DownloadButton: View {
         let running = model.items.filter { $0.phase == .running }
         let progress = running.reduce(0.0) { $0 + ($1.progress ?? 0) } / Double(max(1, running.count))
         return Button {
-            if let present { present() } else { openWindow(id: "downloads") }
+            showing.toggle()
         } label: {
             ZStack {
                 Image(systemName: "arrow.down.to.line")
+                    .symbolEffect(.bounce.down, options: .nonRepeating, value: bounced)
                 if !running.isEmpty {
                     Circle().stroke(theme.divider, lineWidth: Theme.rule)
                     Circle().trim(from: 0, to: max(0.03, progress))
@@ -67,6 +74,12 @@ struct DownloadButton: View {
         }
         .accessibilityLabel("Downloads")
         .help("Downloads")
+        .popover(isPresented: $showing, arrowEdge: .trailing) {
+            DownloadPopover(model: model) {
+                showing = false
+                if let present { present() } else { openWindow(id: "downloads") }
+            }
+        }
         .overlay {
             if flying && !still && active {
                 Image(systemName: "doc.fill")

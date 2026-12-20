@@ -39,16 +39,56 @@ struct DocumentProtection: Equatable {
     }
 }
 
+/// The ordinary browsing default, shared across the app's ordinary spaces only.
+@Observable final class TrackingDefault {
+    /// Whether Plume adds WebKit's baseline tracking flag to ordinary HTTPS navigations.
+    var enabled: Bool {
+        didSet { if enabled != oldValue { revision += 1 } }
+    }
+
+    /// Changing the default invalidates previously suspended documents.
+    private(set) var revision = 0
+
+    /// Creates the ordinary tracking preference without reading site information.
+    /// - Parameter enabled: Whether the user opted in.
+    init(enabled: Bool = false) { self.enabled = enabled }
+}
+
 /// Session-only choices isolated by space or private window.
 @Observable final class ProtectionPolicy {
     private var values: [String: DocumentProtection] = [:]
+    private var trackingChoices: [String: Bool] = [:]
+    private var ordinaryDefault: TrackingDefault?
+    private var initialRevision = 0
     private var changed: Set<String> = []
+
+    /// Connects a new ordinary profile to the local app setting before opening documents.
+    /// - Parameter preference: The shared ordinary default. Private and isolated stores do not receive it.
+    func useOrdinaryDefault(_ preference: TrackingDefault) {
+        guard ordinaryDefault == nil else { return }
+        ordinaryDefault = preference
+        initialRevision = preference.revision
+    }
+
+    /// The current shared default generation, stable for isolated stores.
+    var revision: Int { ordinaryDefault?.revision ?? 0 }
+
+    /// Whether a cached item needs explicit evidence of the current generation.
+    var requiresHistoryRevision: Bool { revision != initialRevision }
+
+    private var standard: DocumentProtection {
+        DocumentProtection(extraTracking: ordinaryDefault?.enabled ?? true)
+    }
 
     /// Returns the protections requested for a normalized site.
     ///
     /// - Parameter site: The HTTPS authority.
-    /// - Returns: The site's choice or the protected default.
-    func rules(_ site: String) -> DocumentProtection { values[site] ?? DocumentProtection() }
+    /// - Returns: The site's choice or the default in its store.
+    func rules(_ site: String) -> DocumentProtection {
+        var result = values[site] ?? standard
+        result.extraTracking = trackingChoices[site] ?? standard.extraTracking
+        return result
+    }
 
     /// Resolves a document policy without transferring a form exception to an insecure or isolated page.
     ///
@@ -68,17 +108,27 @@ struct DocumentProtection: Equatable {
     ///   - site: The exact trusted authority.
     ///   - value: The settings selected by the user.
     func set(_ site: String, to value: DocumentProtection) {
-        guard rules(site) != value else { return }
+        let old = rules(site)
+        guard old != value else { return }
+        if old.extraTracking != value.extraTracking { trackingChoices[site] = value.extraTracking }
         changed.insert(site)
         values[site] = value
     }
 
     /// Checks if a suspended document can still use the original policy.
     ///
-    /// - Parameter site: The destination's authority.
-    /// - Returns: False for any site changed in this session.
-    func canResume(_ site: String) -> Bool { !changed.contains(site) && rules(site) == DocumentProtection() }
+    /// - Parameters:
+    ///   - site: The destination's authority.
+    ///   - observedRevision: The verified generation of this specific cached document, if known.
+    /// - Returns: False for a changed site or a document without evidence of the current ordinary default.
+    func canResume(_ site: String, observedRevision: Int? = nil) -> Bool {
+        !changed.contains(site) && rules(site) == standard
+            && (observedRevision ?? initialRevision) == revision
+    }
 
     /// Removes temporary preferences without trusting older cached documents.
-    func clear() { values.removeAll() }
+    func clear() {
+        values.removeAll()
+        trackingChoices.removeAll()
+    }
 }

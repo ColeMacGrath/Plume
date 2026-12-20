@@ -251,13 +251,14 @@ enum AddonState: Equatable {
     /// - Parameters:
     ///   - addon: The approved provider.
     ///   - id: The requesting ordinary window.
-    func perform(_ addon: BrowserAddon, in id: UUID) {
+    ///   - options: Opens the isolated settings tab after an action from the matching popup.
+    func perform(_ addon: BrowserAddon, in id: UUID, options: @escaping () async -> Bool) {
         guard let context = loaded[addon], case .loaded = states[addon] else { return }
         guard context.errors.isEmpty else {
             if stop(addon) { states[addon] = .failed }
             return
         }
-        windows.perform(context, in: id)
+        windows.perform(context, in: id, options: options)
     }
 
     @objc private func errorsChanged(_ notification: Notification) {

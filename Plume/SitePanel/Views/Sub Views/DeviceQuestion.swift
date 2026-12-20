@@ -45,7 +45,7 @@ struct DeviceQuestion: View {
                 }
                 .defaultFocus($denying, true)
             } else {
-                if page.engine == .chromium {
+                if !request.embedded {
                     Text(
                         "Plume remembers your choice until you quit. Calls continue across tabs. Use the sidebar to end a call."
                     )

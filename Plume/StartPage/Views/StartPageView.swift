@@ -10,6 +10,8 @@ struct StartPageView: View {
     let pins: [ShelfPin]
     /// A request from the address shortcut or the sidebar.
     let focusRequest: Int
+    /// The window-independent sizing preferences for the shelf.
+    var tuning = ShelfTuning.compact
     /// Validates and starts an explicit visit.
     let submit: (String) -> Bool
     /// Selects an existing pin by identity.
@@ -92,7 +94,7 @@ struct StartPageView: View {
             } else {
                 PinShelf(
                     pins: pins, opaque: opaque, focus: $focus, select: select, returning: returning,
-                    locate: locate
+                    locate: locate, tuning: tuning
                 )
                 .frame(height: Theme.shelfArea)
             }

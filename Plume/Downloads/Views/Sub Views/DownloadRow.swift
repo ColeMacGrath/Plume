@@ -37,6 +37,12 @@ struct DownloadRow: View {
             case .pausing: Text("Pausing…")
             case .restarting: Text("Restarting…")
             case .checking: Text("Checking file")
+            case .review:
+                VStack(alignment: .trailing, spacing: Theme.compact) {
+                    Button("Discard file", role: .destructive) { item.decide(keep: false) }
+                    Button("Keep file") { item.decide(keep: true) }
+                }
+            case .discarded: Text("Discarded")
             case .paused, .failed:
                 if item.phase == .failed { Text("Failed") } else { Text("Paused") }
                 if item.canResume { Button("Resume") { operation = .resume } }

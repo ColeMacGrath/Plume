@@ -7,6 +7,78 @@ import WebKit
 /// Exercises real pages without accessing the network.
 @Suite(.serialized)
 @MainActor struct PageEngineTests {
+    @Test func webKitMediaAcrossTabs() async throws {
+        let site = try #require(AddressInput.destination("birds.example"))
+        let engine = WebKitPage(restoration: PageRestoration(address: site), simulated: "<body>Birds</body>")
+        engine.status.scripts = ScriptPolicy()
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in BrowserModel(engine: engine) }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        try #require(tabs.visitFromStart(site))
+        let page = engine.status
+        try #require(tabs.current?.navigation === page)
+        var loaded: Bool?
+        let view = try #require(engine.open { loaded = $0 } as? WKWebView)
+        let limit = ContinuousClock.now + .seconds(10)
+        while loaded == nil, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(loaded == true)
+        let (main, _) = try await DocumentFrames.capture(in: view)
+        let model = SitePanelModel()
+        model.attach(page)
+        page.location = .web(site, secure: true)
+        page.canAnswer = { true }
+        var decisions: [WKPermissionDecision] = []
+        func ask() {
+            engine.webView(
+                view, requestMediaCapturePermissionFor: main.securityOrigin,
+                initiatedByFrame: main, type: .cameraAndMicrophone
+            ) { decisions.append($0) }
+        }
+        ask()
+        let prompt = try #require(model.question)
+        model.answer(prompt, on: page, allow: true)
+        try #require(decisions == [.grant])
+        page.checkCapture(video: false, audio: false)
+        #expect(tabs.call === page)
+        page.checkCapture(video: true, audio: true)
+        tabs.add()
+        model.detach(page)
+        #expect(tabs.call === page)
+        ask()
+        #expect(decisions == [.grant, .deny])
+        page.checkCapture(video: false, audio: true)
+        #expect(tabs.call === page)
+        #expect(await engine.prepareForSleep(allowPicture: true) == nil)
+        tabs.call?.endCall()
+        #expect(tabs.call == nil)
+        #expect(page.failure == .callEnded)
+        #expect(loaded == false)
+    }
+
+    @Test func webKitCompletedTracksReleaseTheSidebar() throws {
+        let page = PageNavigation()
+        let site = try #require(AddressInput.destination("calls.example"))
+        page.location = .web(site, secure: true)
+        page.reserveCall = { true }
+        let devices = try #require(
+            DeviceRequest(
+                location: page.location, origin: site.authority, frame: site.authority,
+                embedded: false, resource: .both))
+        let screen = try #require(
+            DeviceRequest(
+                location: page.location, origin: site.authority, frame: site.authority,
+                embedded: false, resource: .screen))
+        #expect(!page.beginCall(screen))
+        try #require(page.beginCall(devices))
+        page.checkCapture(video: true, audio: false)
+        page.checkCapture(video: false, audio: false)
+        #expect(!page.hasCall)
+        var stops = 0
+        page.stopCapture = { stops += 1 }
+        page.checkCapture(video: false, audio: true)
+        #expect(stops == 1)
+    }
+
     @Test func `Credential advances are trusted, single use and never erase a draft`() async throws {
         let list = WKUserContentController()
         let observer = PageEdits()
@@ -40,7 +112,9 @@ import WebKit
             click(true);
             if (!edited(false)) return false;
             click(true);
-            if (edited(true) || !edited(true)) return false;
+            if (!edited(true, false)) return false;
+            click(true);
+            if (edited(true, true) || !edited(true, true)) return false;
             click(true);
             now += 3100;
             if (!edited(true)) return false;
@@ -53,6 +127,54 @@ import WebKit
             return edited(true) && edited(false);
             """, contentWorld: .defaultClient)
         #expect(result as? Bool == true)
+    }
+
+    @Test func `Credential submissions require one form, a trusted action and a fresh gesture`() async throws {
+        let list = WKUserContentController()
+        let observer = PageEdits()
+        observer.install(in: list)
+        let source = try #require(list.userScripts.first?.source)
+        let view = WKWebView()
+        let result = try await view.callAsyncJavaScript(
+            """
+            const attempt = (hint, trusted, wait, draft, separate, key) => {
+                const listeners = {};
+                const window = {addEventListener: (type, f) => listeners[type] = f, removeEventListener: () => {}};
+                window.top = window;
+                const document = {visibilityState: 'visible', hasFocus: () => true};
+                const globalThis = {};
+                let now = 0;
+                const performance = {now: () => now};
+                \(source)
+                const edited = globalThis[Symbol.for('Plume.edited')];
+                const form = self.document.createElement('form');
+                const otherForm = self.document.createElement('form');
+                const input = self.document.createElement('input');
+                input.autocomplete = hint;
+                form.append(input);
+                const button = self.document.createElement('button');
+                (separate ? otherForm : form).append(button);
+                listeners.input({target: input, isTrusted: true});
+                if (draft) listeners.input({target: self.document.createElement('textarea'), isTrusted: true});
+                if (key) {
+                    listeners.keydown({target: input, key: 'Enter', isTrusted: trusted});
+                    if (key !== 'only') listeners.submit({target: button.form, isTrusted: trusted});
+                } else listeners.click({target: button, button: 0, isTrusted: trusted});
+                now += wait;
+                return [edited(true), edited(true)];
+            };
+            return [attempt('one-time-code',true,10,false,false,false),
+                attempt('username',true,10,false,false,true),
+                attempt('one-time-code',false,10,false,false,false),
+                attempt('one-time-code',true,3001,false,false,false),
+                attempt('one-time-code',true,10,true,false,false),
+                attempt('one-time-code',true,10,false,true,false),
+                attempt('username',true,10,false,false,'only'),
+                attempt('username',true,10,false,true,true),
+                attempt('off',true,10,false,false,false)];
+            """, contentWorld: .defaultClient)
+        let results = try #require(result as? [[Bool]])
+        #expect(results == [[false, true], [false, true]] + Array(repeating: [true, true], count: 7))
     }
 
     @Test func verificationAdvance() async throws {
@@ -112,6 +234,69 @@ import WebKit
             let url = try #require(URL(string: text))
             #expect(!PageEdits.signInRoute(url))
         }
+    }
+
+    @Test func `Incoming app authorization retains tracking protection and cannot create a tab picture`() async throws {
+        let initial = try #require(
+            URL(
+                string:
+                    "https://id.example/entry?response_type=code&redirect_uri=sample-app%3A%2F%2Fauth%2Fcallback&state=sample_state_12345"
+            ))
+        let address = try #require(WebAddress(initial))
+        let store = WebKitStorage()
+        store.protection.useOrdinaryDefault(TrackingDefault())
+        #expect(!store.protection.rules(address.authority).extraTracking)
+        let engine = WebKitPage(
+            storage: store, restoration: PageRestoration(address: address), simulated: "<title>Sign in</title>")
+        defer { engine.close() }
+        let callback = try #require(ExternalAppCallback(address))
+        engine.status.externalCallback = callback
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(15)) }
+        try #require(ready && view.url == initial)
+        #expect(engine.status.activeProtection.extraTracking)
+        engine.status.location = .web(address, secure: true)
+        engine.status.allowsTabPicture = true
+        #expect(engine.status.pictureIdentity == nil)
+        engine.status.externalCallback = nil
+        #expect(engine.status.pictureIdentity != nil)
+    }
+
+    @Test func `Instant Back rejects old default generations but accepts freshly loaded history`() async throws {
+        let initial = try #require(AddressInput.destination("first.example/"))
+        let second = try #require(AddressInput.destination("second.example/"))
+        let third = try #require(AddressInput.destination("third.example/"))
+        let store = WebKitStorage()
+        let preference = TrackingDefault()
+        store.protection.useOrdinaryDefault(preference)
+        let html = "<title>Offline history</title><p>Local example</p>"
+        let engine = WebKitPage(storage: store, restoration: PageRestoration(address: initial), simulated: html)
+        defer { engine.close() }
+        var ready = false
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        func finish(_ address: WebAddress) async throws {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(ready && view.url == address.url)
+        }
+        try await finish(initial)
+        let oldItem = try #require(view.backForwardList.currentItem)
+        preference.enabled = true
+        ready = false
+        view.loadSimulatedRequest(URLRequest(url: second.url), responseHTML: html)
+        try await finish(second)
+        let newItem = try #require(view.backForwardList.currentItem)
+        try #require(oldItem !== newItem)
+        ready = false
+        view.loadSimulatedRequest(URLRequest(url: third.url), responseHTML: html)
+        try await finish(third)
+        #expect(await engine.webView(view, shouldGoTo: newItem, willUseInstantBack: true))
+        #expect(await !engine.webView(view, shouldGoTo: oldItem, willUseInstantBack: true))
+        preference.enabled = false
+        #expect(await !engine.webView(view, shouldGoTo: newItem, willUseInstantBack: true))
+        #expect(await engine.webView(view, shouldGoTo: oldItem, willUseInstantBack: false))
     }
 
     @Test func `Icon lookup omits paths and rejects sensitive routes`() throws {

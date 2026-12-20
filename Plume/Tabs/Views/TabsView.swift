@@ -18,6 +18,14 @@ struct TabsView<Transfers: View>: View {
     var browseRequest = 0
     /// Presents the new-tab command bar in a normal browsing window.
     var newTab: (() -> Void)?
+    /// Reveals the native destination without closing any open tabs.
+    var showStartPage: (() -> Void)?
+    /// The window's ordinary profiles in display order.
+    var spaces: [SpaceListing] = []
+    /// The currently visible profile.
+    var selectedSpace: UUID?
+    /// Requests the same profile switch as the sidebar swipe.
+    var chooseSpace: ((UUID) -> Void)?
     /// The download summary provided by the app for this space.
     @ViewBuilder let transfers: () -> Transfers
     @FocusState private var browsing: Bool
@@ -87,10 +95,19 @@ struct TabsView<Transfers: View>: View {
                         .contentShape(Rectangle())
                 }
                 .disabled(model.session.tabs.count >= 1000)
+                if model.usesStartPage {
+                    Button("Show Start Page", systemImage: "house") { showStartPage?() }
+                        .labelStyle(.iconOnly)
+                        .help("Show Start Page")
+                        .disabled(showStartPage == nil)
+                }
                 transfers()
             }
             .padding(.horizontal, Theme.gap)
             .frame(height: Theme.row)
+            if !privateWindow, spaces.count > 1, let selectedSpace {
+                SpaceDots(spaces: spaces, selected: selectedSpace, choose: chooseSpace)
+            }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, Theme.inset)

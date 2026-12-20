@@ -24,8 +24,11 @@ import XCUIAutomation
         #expect(start.waitForExistence(timeout: 4))
     }
 
-    @Test func `Crowded command results include a saved page and a visit without changing the phrase`() throws {
-        let app = XCUIApplication.freshPlume(article: false)
+    @Test(arguments: Appearance.allCases)
+    func `Crowded command results include a saved page and a visit without changing the phrase`(appearance: Appearance)
+        throws
+    {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
         app.launchArguments += ["-uitest-sidebar", "YES", "-preview-command-library", "YES"]
         app.launch()
         defer { app.terminate() }
@@ -36,11 +39,14 @@ import XCUIAutomation
         app.typeText("example")
         let matches = app.buttons.matching(identifier: "commandMatch")
         try #require(matches.element(boundBy: 4).waitForExistence(timeout: 4))
+        #expect(matches.element(boundBy: 2).label.contains("maps.example"))
         #expect(matches.element(boundBy: 3).label.contains("chart.example"))
         #expect(matches.element(boundBy: 4).label.contains("cove.example"))
         app.typeKey(.upArrow, modifierFlags: [])
         #expect(field.value as? String == "example")
         #expect(matches.element(boundBy: 4).isSelected)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Search sources, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey(.escape, modifierFlags: [])
         #expect(field.waitForNonExistence(timeout: 4))
     }

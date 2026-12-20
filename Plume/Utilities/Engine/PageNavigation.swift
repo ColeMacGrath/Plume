@@ -57,12 +57,12 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Whether the owning ordinary window allows on-demand card pictures.
     @ObservationIgnored var allowsTabPicture = false
-    /// Requests one checked image with component inspection reserved for sidebar hover.
-    @ObservationIgnored var tabPicture: ((_ sidebar: Bool) async -> NSImage?)?
+    /// Requests one checked image, optionally inspecting readable components for temporary cards.
+    @ObservationIgnored var tabPicture: ((_ inspectComponents: Bool) async -> NSImage?)?
 
     /// The document eligible for a card, absent for private surfaces and sensitive page states.
     var pictureIdentity: UUID? {
-        guard allowsTabPicture, !previewOnly, finishAuthentication == nil, secureSite != nil,
+        guard allowsTabPicture, !previewOnly, finishAuthentication == nil, externalCallback == nil, secureSite != nil,
             !isLoading, !failed, failure == nil, !camera, !microphone, granted.isEmpty,
             locationSite == nil, peek == nil, exitWebsite == nil, !video.presenting, video.floatingSite == nil,
             panels.question == nil, panels.popup == nil, !showingAlerts, !showingScripts
@@ -91,6 +91,13 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Matches system callbacks only inside the dedicated sign-in window.
     @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?
+    /// One app-initiated code transaction tied to this live ordinary tab.
+    @ObservationIgnored var externalCallback: ExternalAppCallback?
+    /// Changes when a browser action or selection invalidates an in-flight app return.
+    @ObservationIgnored private(set) var externalCallbackRevision = 0
+
+    /// Invalidates a consent already being processed without affecting an ordinary site request.
+    func invalidateExternalCallback() { externalCallbackRevision &+= 1 }
 
     /// In-memory metadata supplied by the owning tab and retained while asleep.
     @ObservationIgnored var decoration = PageDecoration()
@@ -241,6 +248,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
+        invalidateExternalCallback()
         showingAlerts = false
         peek = nil
         exitWebsite?()
@@ -280,11 +288,21 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     private var granted = Set<DeviceRequest.Resource>()
 
-    /// Claims the containing window's call controls before allowing Chromium to start capture.
+    /// Claims the containing window’s call controls before starting capture.
     @ObservationIgnored var reserveCall: (() -> Bool)?
 
-    /// Whether a Chromium media grant needs a stop control, including while waiting for macOS.
-    var hasCall: Bool { engine == .chromium && !granted.isEmpty }
+    /// Releases the calling WebKit document, including any system-managed presentation.
+    @ObservationIgnored var endCallDocument: (() -> Void)?
+    @ObservationIgnored private var sawWebKitCapture = false
+
+    /// Whether an approved main document holds this window's call controls.
+    private(set) var hasCall = false
+
+    /// Ends the calling document on an explicit sidebar action, including from another tab.
+    func endCall() {
+        guard hasCall else { return }
+        if let endCallDocument { endCallDocument() } else { revoke() }
+    }
 
     /// Whether desktop video was approved during this call.
     var screenAccess: Bool { granted.contains(.screen) }
@@ -294,9 +312,11 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// - Parameter request: A foreground permission just approved for this document.
     /// - Returns: False for a stale page or a different call in this window.
     func beginCall(_ request: DeviceRequest) -> Bool {
-        guard engine == .chromium, request.resource != .location, !request.embedded,
-            secureSite == request.site, reserveCall?() == true
+        guard request.resource != .location, !request.embedded,
+            request.resource != .screen || engine == .chromium,
+            granted.isEmpty || hasCall, secureSite == request.site, reserveCall?() == true
         else { return false }
+        hasCall = true
         authorize(request)
         return true
     }
@@ -314,7 +334,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         // A combined video bit cannot establish that the camera is running during a presentation.
         camera = video && !screenAccess
         microphone = audio
-        if !video && !audio { granted.removeAll() }
+        if !video && !audio { clearMedia() }
     }
 
     /// Records the capabilities allowed for the live document before WebKit starts capture.
@@ -329,10 +349,16 @@ nonisolated enum PageLocation: Equatable, Sendable {
         granted.formUnion(request.capabilities.map(\.resource))
     }
 
+    private func clearMedia() {
+        granted.removeAll()
+        sawWebKitCapture = false
+        hasCall = false
+    }
+
     /// Ends even a pending grant, including streams waiting for macOS permission.
     func revoke() {
         guard !granted.isEmpty || camera || microphone else { return }
-        granted.removeAll()
+        clearMedia()
         stopCapture?()
     }
 
@@ -344,6 +370,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
     func checkCapture(video: Bool, audio: Bool) {
         if (video && !granted.contains(.camera)) || (audio && !granted.contains(.microphone)) {
             stopCapture?()
+        } else if hasCall {
+            // Other KVO changes can arrive while macOS still has a pending permission prompt.
+            if video || audio { sawWebKitCapture = true } else if sawWebKitCapture { clearMedia() }
         }
     }
 
@@ -539,6 +568,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         devices?.cancel(self)
         revoke()
         stopCapture = nil
+        endCallDocument = nil
         takeLinkAction = nil
         canAnswer = { false }
         camera = false
@@ -553,6 +583,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         failure = nil
         proxyDecision = .direct
         httpOffer = nil
+        externalCallback = nil
         retryAddress = nil
     }
 }

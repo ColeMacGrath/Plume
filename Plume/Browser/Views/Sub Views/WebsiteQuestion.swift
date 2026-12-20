@@ -16,6 +16,9 @@ struct WebsiteQuestion: View {
                 if item.kind == .leave {
                     QuestionHeading(
                         title: "Leave this page?", symbol: "square.and.pencil", site: item.site, compact: true)
+                } else if item.kind == .externalApp {
+                    QuestionHeading(
+                        title: "Return to app?", symbol: "app.badge.checkmark", site: item.site, compact: true)
                 } else {
                     QuestionHeading(
                         title: "Website message", symbol: "text.bubble.fill", site: item.site, compact: true)
@@ -23,13 +26,16 @@ struct WebsiteQuestion: View {
                 if item.kind == .leave {
                     Text("Leaving may discard changes you haven’t sent.")
                 } else {
+                    if item.kind == .externalApp {
+                        Text("Continue only if you started signing in to this app.")
+                            .font(Theme.body.weight(.medium))
+                    }
                     let message = Text(verbatim: item.message)
-                        .font(Theme.body.weight(.medium))
+                        .font(Theme.body.weight(item.kind == .externalApp ? .semibold : .medium))
                         .foregroundStyle(theme.ink)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Theme.gap)
                     ViewThatFits(in: .vertical) {
                         message
                         ScrollView { message.accessibilityHidden(true) }
@@ -40,7 +46,6 @@ struct WebsiteQuestion: View {
                     }
                     .frame(maxHeight: Theme.messageHeight)
                     .clipped()
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                 }
                 if case .prompt(let suggested) = item.kind {
                     TextField("Reply to website", text: $response)
@@ -53,6 +58,11 @@ struct WebsiteQuestion: View {
                             .focused($refusing)
                         Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
                             .keyboardShortcut("l", modifiers: [.command, .shift])
+                    } else if item.kind == .externalApp {
+                        Button("Cancel") { panels.finish(item, value: nil) }
+                            .keyboardShortcut(.cancelAction)
+                            .focused($refusing)
+                        Button("Open app") { panels.finish(item, value: "") }
                     } else {
                         if item.kind != .alert {
                             Button("Cancel") { panels.finish(item, value: nil) }

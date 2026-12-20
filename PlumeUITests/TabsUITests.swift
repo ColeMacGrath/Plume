@@ -59,8 +59,12 @@ import XCUIAutomation
         defer { app.terminate() }
         let row = app.buttons["tab-1"]
         try #require(row.waitForExistence(timeout: 8))
+        try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 10))
         row.click()
-        app.buttons["tab-2"].click()
+        try #require(row.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let other = app.buttons["tab-2"]
+        other.click()
+        try #require(other.wait(for: \.isSelected, toEqual: true, timeout: 5))
         let window = app.windows.firstMatch
         row.hover()
         try await Task.sleep(for: .milliseconds(900))
@@ -69,6 +73,16 @@ import XCUIAutomation
         #expect(try hasPicture(shot))
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
         try await Task.sleep(for: .milliseconds(400))
+        #expect(try !hasPicture(window.screenshot()))
+        app.typeKey(overviewKey, modifierFlags: [.command, .shift])
+        let card = app.buttons["overview-card-1"]
+        try #require(card.waitForExistence(timeout: 4))
+        try await Task.sleep(for: .milliseconds(600))
+        let grid = window.screenshot()
+        Attachment.record(grid.image, named: "All tabs picture \(appearance)")
+        #expect(try hasPicture(grid))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(card.waitForNonExistence(timeout: 4))
         #expect(try !hasPicture(window.screenshot()))
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
@@ -99,6 +113,18 @@ import XCUIAutomation
             try #require(tab.wait(for: \.isSelected, toEqual: true, timeout: 5))
         }
         for row in 4...6 { #expect(app.buttons["tab-\(row)"].label.contains("Closed")) }
+        let menu = app.menuBars.menuBarItems["Tabs"]
+        menu.click()
+        let submenu = menu.menuItems["Switch to tab"]
+        try #require(submenu.waitForExistence(timeout: 4))
+        submenu.hover()
+        // Pins use their saved display names, and the article is an actual open entry.
+        try #require(submenu.menuItems["Winter in the tide pools"].waitForExistence(timeout: 4))
+        #expect(!submenu.menuItems["Tab 1"].exists)
+        #expect(!submenu.menuItems["Maps"].exists)
+        #expect(!submenu.menuItems["Stays"].exists)
+        #expect(!submenu.menuItems["Trains"].exists)
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     @Test(arguments: Appearance.allCases)
@@ -115,9 +141,13 @@ import XCUIAutomation
         Attachment.record(overview.screenshot().image, named: "Localized All tabs shortcut, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
         app.typeKey(overviewKey, modifierFlags: [.command, .shift])
-        let selected = app.buttons["overview-card-7"]
+        let selected = app.buttons["overview-card-4"]
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "All tabs shortcut, \(appearance)")
         try #require(selected.waitForExistence(timeout: 4))
+        #expect(selected.label.contains("Winter in the tide pools"))
+        let labels = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "overview-card-"))
+            .allElementsBoundByIndex.map(\.label)
+        for closed in ["Maps", "Stays", "Trains"] { #expect(!labels.contains { $0.contains(closed) }) }
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey(.rightArrow, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
@@ -126,11 +156,11 @@ import XCUIAutomation
         app.typeKey("n", modifierFlags: [.command, .shift])
         try #require(app.descendants(matching: .any)["privateWindow"].firstMatch.waitForExistence(timeout: 5))
         app.typeKey(overviewKey, modifierFlags: [.command, .shift])
-        let card = app.buttons["private-card-7"]
+        let card = app.buttons["private-card-4"]
         try #require(card.waitForExistence(timeout: 4))
         #expect(!card.label.contains("tidewater"))
         #expect(!card.label.contains("Winter"))
-        #expect(!app.buttons["overview-card-7"].exists)
+        #expect(!app.buttons["overview-card-4"].exists)
         app.typeKey(.escape, modifierFlags: [])
         try #require(card.waitForNonExistence(timeout: 4))
     }

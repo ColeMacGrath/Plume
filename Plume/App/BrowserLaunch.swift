@@ -16,6 +16,13 @@ import Observation
     /// An offline control until ordinary storage and a signed Release service are ready.
     private(set) var sync = SyncModel()
 
+    /// One settings model for the menus, settings window and ordinary profile services.
+    #if DEBUG
+        let preferences = SettingsModel()
+    #else
+        let preferences = SettingsModel(defaults: .standard)
+    #endif
+
     /// The shared registry once the initial profile is safe to use.
     private(set) var sessions: WindowSessions?
     #if !DEBUG
@@ -26,7 +33,9 @@ import Observation
     override init() {
         super.init()
         #if DEBUG
-            sessions = WindowSessions()
+            let registry = WindowSessions()
+            registry.configurePreferences(preferences)
+            sessions = registry
             if CommandLine.arguments.contains("-uitest-sync") {
                 if CommandLine.arguments.contains("-uitest-sync-legacy"),
                     let fixture = UserDefaults(suiteName: "PlumeSyncFixture")
@@ -47,7 +56,9 @@ import Observation
             if UserDefaults.standard.string(forKey: "initialWebsiteProfile") != nil,
                 UserDefaults.standard.stringArray(forKey: "regularWindowIDs") != nil
             {
-                sessions = WindowSessions(registration: .persisted)
+                let registry = WindowSessions(registration: .persisted)
+                registry.configurePreferences(preferences)
+                sessions = registry
             }
         #endif
     }
@@ -85,6 +96,7 @@ import Observation
             Task {
                 let registration = await Self.recover { _ = try await BackupCommand.recover(database: LocalStorage()) }
                 let registry = WindowSessions(registration: registration)
+                registry.configurePreferences(preferences)
                 sessions = registry
                 start(registry)
             }

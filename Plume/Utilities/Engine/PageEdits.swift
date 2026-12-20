@@ -48,8 +48,12 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
             (() => {
                 let edited = false;
                 let otherEdit = false;
+                let credentialForm = null;
                 let verificationEdit = false;
+                let identifierEdit = false;
+                let emailOnly = true;
                 let advance = null;
+                let enter = null;
                 const child = window !== window.top;
                 const challenge = () => !child && location.origin === 'https://accounts.google.com' &&
                     /^[/](?:v[0-9]+[/])?signin[/](?:v[0-9]+[/])?challenge(?:[/]|$)/.test(location.pathname);
@@ -59,14 +63,27 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                     if (event.target instanceof HTMLMediaElement ||
                         (event.target instanceof HTMLInputElement && event.target.type === 'range')) return;
                     edited = true;
-                    advance = null;
+                    enter = advance = null;
                     const field = event.target;
-                    if (!child && field instanceof HTMLInputElement &&
-                        (field.type === 'password' || field.type === 'email' ||
-                         field.matches('[autocomplete~="username" i],[autocomplete~="current-password" i]'))) return;
-                    if (!child && field instanceof HTMLInputElement &&
-                        field.matches('#totpPin,#idvPin,[autocomplete~="one-time-code" i]') && challenge()) {
+                    if (!child && field instanceof HTMLInputElement && challenge() &&
+                        field.matches('#totpPin,#idvPin,[autocomplete~="one-time-code" i]')) {
                         verificationEdit = true;
+                        return;
+                    }
+                    if (!child && field instanceof HTMLInputElement && !field.form &&
+                        location.origin === 'https://accounts.google.com' &&
+                        (field.type === 'password' || field.type === 'email' ||
+                         field.matches('[autocomplete~="username" i],[autocomplete~="current-password" i]'))) {
+                        identifierEdit = true;
+                        return;
+                    }
+                    if (!child && field instanceof HTMLInputElement && field.form &&
+                        (field.type === 'password' || field.type === 'email' ||
+                         field.matches('[autocomplete~="username" i],[autocomplete~="current-password" i],' +
+                                       '[autocomplete~="one-time-code" i]')) &&
+                        (!credentialForm || credentialForm === field.form)) {
+                        credentialForm = field.form;
+                        if (field.type !== 'email' || field.matches('[autocomplete~="username" i]')) emailOnly = false;
                         return;
                     }
                     otherEdit = true;
@@ -81,10 +98,12 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         if (event.isTrusted && event.persisted && edited) signal();
                     });
                 } else {
-                    Object.defineProperty(globalThis, Symbol.for('Plume.edited'), {value: advancing => {
+                    Object.defineProperty(globalThis, Symbol.for('Plume.edited'), {value: (advancing, signIn) => {
                         const clickedNext = advance !== null && performance.now() - advance <= 3000;
-                        advance = null;
-                        return edited && !(advancing && !otherEdit && clickedNext && (!verificationEdit || challenge()) &&
+                        enter = advance = null;
+                        const eligible = verificationEdit ? challenge() :
+                            (identifierEdit ? signIn : credentialForm && (!emailOnly || signIn));
+                        return edited && !(advancing && eligible && !otherEdit && clickedNext &&
                             document.visibilityState === 'visible' && document.hasFocus());
                     }});
                 }
@@ -93,18 +112,36 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                 window.addEventListener('click', event => {
                     if (!event.isTrusted || event.button !== 0) return;
                     clicked = performance.now();
-                    advance = null;
-                    if (child || !edited || otherEdit || !(event.target instanceof Element)) return;
+                    enter = advance = null;
+                    if (child || !edited || otherEdit || !(event.target instanceof Element) ||
+                        event.target.closest(':disabled,[aria-disabled="true"]')) return;
                     if (verificationEdit) {
                         const next = event.target.closest('#totpNext,#idvPreregisteredPhoneNext,#idvPreregisteredEmailNext');
                         if (challenge() && next && !next.matches(':disabled,[aria-disabled="true"]') &&
                             !event.target.closest(':disabled,[aria-disabled="true"]')) advance = clicked;
                         return;
                     }
-                    const button = event.target.closest('button,input[type="submit"]');
-                    if (!button || button.disabled) return;
-                    if ((button.type === 'submit' && button.form) ||
-                        button.closest('#identifierNext,#passwordNext')) advance = clicked;
+                    if (location.origin === 'https://accounts.google.com' &&
+                        event.target.closest('#identifierNext,#passwordNext')) {
+                        advance = clicked;
+                        return;
+                    }
+                    if (!credentialForm) return;
+                    const button = event.target.closest('button,input[type="submit"],input[type="image"]');
+                    if (!button || button.disabled || button.form !== credentialForm) return;
+                    if (button.type === 'submit' || button.type === 'image') advance = clicked;
+                }, true);
+                window.addEventListener('keydown', event => {
+                    enter = null;
+                    if (!event.isTrusted || event.key !== 'Enter' || event.isComposing || child || otherEdit ||
+                        !credentialForm || !(event.target instanceof HTMLInputElement) ||
+                        event.target.form !== credentialForm) return;
+                    enter = performance.now();
+                }, true);
+                window.addEventListener('submit', event => {
+                    if (event.isTrusted && enter !== null && performance.now() - enter <= 500 &&
+                        credentialForm && event.target === credentialForm && !otherEdit) advance = enter;
+                    enter = null;
                 }, true);
                 window.addEventListener('contextmenu', event => {
                     if (!event.isTrusted) return;
@@ -113,7 +150,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         !link.username && !link.password ? link.href : '';
                     window.webkit.messageHandlers.\(channel).postMessage({link: href.length <= 8192 ? href : ''});
                 }, true);
-                const reset = () => { clicked = null; advance = null; };
+                const reset = () => { clicked = null; enter = advance = null; };
                 window.addEventListener('pagehide', reset, true);
                 window.addEventListener('blur', reset, true);
                 Object.defineProperty(globalThis, Symbol.for('Plume.takeClick'), {value: () => {
@@ -166,7 +203,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
     ///
     /// - Parameters:
     ///   - page: The exact document requesting a temporary card.
-    ///   - sidebar: Inspect readable descendants for a transient sidebar picture only.
+    ///   - sidebar: Inspect readable descendants for a transient live card.
     /// - Returns: True only when both the installed observer and the isolated check agree.
     func allowsPicture(_ page: WKWebView, sidebar: Bool = false) async -> Bool {
         guard #available(macOS 27, *), page === view, !childEdited, !Task.isCancelled else { return false }
@@ -220,12 +257,13 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
     ///
     /// - Parameters:
     ///   - page: The document on whose behalf navigation was requested.
-    ///   - advancing: Whether a foreground HTTPS sign-in may consume a recent trusted advance.
-    /// - Returns: True for a clean page or the permitted credential step, never for a child edit.
+    ///   - advancing: Whether a foreground HTTPS form may consume a recent trusted credential submission.
+    /// - Returns: True for a clean page or a verified credential submission, never for a child edit.
     func isClean(_ page: WKWebView, advancing: Bool = false) async -> Bool {
         guard page === view, !childEdited else { return false }
+        let signIn = page.url.map(Self.signInRoute) == true
         let result = try? await page.evaluateJavaScript(
-            "globalThis[Symbol.for('Plume.edited')]?.(\(advancing)) === false", in: nil, contentWorld: world)
+            "globalThis[Symbol.for('Plume.edited')]?.(\(advancing), \(signIn)) === false", in: nil, contentWorld: world)
         return page === view && !childEdited && result as? Bool == true
     }
 

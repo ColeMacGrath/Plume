@@ -4,9 +4,9 @@ Search, enter a site or switch tabs with Command-T.
 
 ## Overview
 
-Up and Down change the highlighted row without replacing your text. Press Return to activate that row. An empty field opens the start page. Escape cancels. The title, source and site appear separately. The typed action comes first, then matching tabs in this window, bookmarks, history and optional search phrases.
+Up and Down change the highlighted row without replacing your text. Press Return to activate that row. An empty field opens the start page. Escape cancels. The title, source and site appear separately. The typed action comes first, then matching tabs in this window, closed pins, bookmarks, history and optional search phrases.
 
-The native field editor keeps its text and selection as results arrive. Four local rows share the space below the typed action. When tabs, bookmarks and history each have distinct matches, you see up to two open tabs, one bookmark and one visit. A category without matches leaves room for the others. The command bar checks the first eight matches in each library collection and shows each destination once. Open tabs take priority over a duplicate bookmark or visit. Private windows only match their own tabs.
+The native field editor keeps its text and selection as results arrive. Four local rows share the space below the typed action. When tabs, bookmarks and history each have distinct matches, you see up to two open tabs, one bookmark and one visit. If closed pins also match, one row is reserved for a pin. A pin matches its saved name, authority or URL path and only reopens on selection. Open tabs also match their authority or URL path. Query strings and fragments are excluded from the command bar’s address matches, including entries from the local library. A matching open destination takes precedence over a duplicate closed pin. A category without matches leaves room for the others. The command bar checks the first eight matches in each library collection and shows each destination once. Open tabs take priority over a duplicate bookmark or visit. Private windows only match their own tabs.
 
 ### Search suggestions
 

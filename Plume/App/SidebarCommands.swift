@@ -30,6 +30,8 @@ struct SidebarActions {
     var returnToShelf: (() -> Void)?
     /// Opens the command bar even with the sidebar hidden.
     var newTab: (() -> Void)?
+    /// Reveals the native start page without closing open documents.
+    var showStartPage: (() -> Void)?
     /// Shows a space’s library, optionally starting a bookmark.
     var library: ((LibraryCollection, Bool) -> Void)?
     /// Opens the directory in an ordinary window.
@@ -96,6 +98,10 @@ struct SidebarCommands: Commands {
                 .disabled(tabs?.canReclose != true)
         }
         CommandMenu("Page") {
+            Button("Show Start Page") { active?.showStartPage?() }
+                .keyboardShortcut("h", modifiers: [.control, .command])
+                .disabled(active?.showStartPage == nil)
+
             if let locationPrompt {
                 Button("Allow Location Once", systemImage: "location") {
                     guard let page = actions?.browser?.navigation,
@@ -163,14 +169,28 @@ struct SidebarCommands: Commands {
         }
         CommandMenu("Tabs") {
             Menu("Switch to tab") {
-                ForEach(1...8, id: \.self) { number in
-                    Button("Tab \(number)") { tabs?.selectOpenTab(number) }
-                        .keyboardShortcut(KeyEquivalent(Character(String(number))))
+                if let tabs {
+                    let items = tabs.openTabs
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, tab in
+                        let command = Button {
+                            guard tabs.openTabs.contains(where: { $0.id == tab.id }) else { return }
+                            tabs.select(tab.id)
+                        } label: {
+                            if tab.id == tabs.session.selection {
+                                Label(tabs.caption(for: tab), systemImage: "checkmark")
+                            } else {
+                                Text(verbatim: tabs.caption(for: tab))
+                            }
+                        }
+                        if let number = TabsModel.openTabShortcut(at: index, count: items.count) {
+                            command.keyboardShortcut(KeyEquivalent(Character(String(number))))
+                        } else {
+                            command
+                        }
+                    }
                 }
-                Button("Last open tab") { tabs?.selectOpenTab(9) }
-                    .keyboardShortcut("9")
             }
-            .disabled(tabs == nil)
+            .disabled(tabs?.openTabs.isEmpty != false)
             Divider()
             Button {
                 if tabs?.grouped == true {
