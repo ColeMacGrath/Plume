@@ -54,13 +54,15 @@ After configuring local signing below, run `python3 -I PlumeEngine/runtime.py in
 
    Use your own individual signing team. Optional Release iCloud sync needs a provisioned CloudKit container. See [Sync](Plume/Documentation.docc/Flows/SyncFlow.md).
 
-2. Build the `Plume` scheme from the repository root. Use this command so Xcode applies the same minimum macOS version and pointer authentication to dependencies. A plain Xcode Run can build incompatible package slices. Replace Debug with Release for a Release build.
+2. Open `Plume.xcodeproj` and select the `Plume` scheme and **My Mac**. Reopen the project if Xcode was already open when the shared workspace settings changed. Debug follows the active Mac architecture. Release builds both Apple silicon variants, `arm64` and `arm64e`.
+
+   For a build with consistent pointer signing, run this command from the repository root. Replace Debug with Release for a Release build. Select the same Run configuration in Xcode and use **Product → Perform Action → Run Without Building** to launch that build.
 
    ```sh
    XCODE_XCCONFIG_FILE="$PWD/PackageBuild.xcconfig" xcodebuild -project Plume.xcodeproj -scheme Plume -configuration Debug -destination 'generic/platform=macOS' -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -scmProvider system -disablePackageRepositoryCache build
    ```
 
-   The first build needs the sources pinned in `Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The maintenance tools apply the same build settings and keep their own Git cache.
+   The shared workspace settings let Xcode compile MCP for Apple silicon. Xcode 27.3’s **Run** action still uses the packages’ older deployment targets and can report a `class_ro_t` pointer signing warning. The command above applies the macOS 26 minimum and security settings to all packages. The first build needs the sources pinned in `Plume.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`. The maintenance tools apply the same build settings and keep their own Git cache.
 
 Debug builds a separate app, Plume Debug, with its own data. The tests run only there.
 

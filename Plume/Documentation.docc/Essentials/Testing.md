@@ -25,6 +25,12 @@ Read Apple's `modernize-tests` skill before writing the first test of a session.
 
 Run `BrowserAssistantTests`, `ProtectionTests`, browser, navigation and proxy coverage, and `BrowserUITests/assistantConsent(appearance:)`. Use paired SDK transports and local fixtures. Check both protocol eras, invalid arguments, simultaneous calls, cancellation, stale approvals, timeout, separate windows, sensitive fields and denied navigation. In an isolated Debug process, check real standard streams for clean protocol output and exit on EOF. Review the narrow Spanish and English layouts and keyboard refusal. A simulated response has no real server trust. Keep the same TLS checks in place for live reads.
 
+### Building MCP in Xcode
+
+After changes to packages, architectures or Xcode, build the Plume scheme for **My Mac** in Debug and Release without setting `XCODE_XCCONFIG_FILE` or overriding architectures. Use fresh build products and the pinned package sources. Maintenance builds supply additional settings that can mask a missing workspace setting.
+
+Check the build log for matching Swift compiler targets in MCP and Plume. Debug needs the active Mac variant. Release needs both `arm64` and `arm64e`. Check the executable with `lipo -archs`, verify its signature and run `ProtectionTests` in Debug. See <doc:xcode-security-settings> for the workspace keys.
+
 ### Minimum coverage
 
 - A flow with code in `Models` has tests in `PlumeTests/<Flow>/`. Code in `Utilities` has tests in `PlumeTests/Utilities/`.
