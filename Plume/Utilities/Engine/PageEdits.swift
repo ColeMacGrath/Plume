@@ -214,11 +214,13 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
         let check = """
             (() => {
                 const sidebar = \(sidebar);
-                const sensitive = 'object,embed,[contenteditable],select,' +
+                const sensitive = 'object,embed,' +
                     '[autocomplete*="cc-" i],[autocomplete~="one-time-code" i],' +
                     '[autocomplete*="password" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
-                const input = 'textarea,input:not([type=hidden]):not([type=search])' +
-                    (sidebar ? ':not([type=button]):not([type=submit]):not([type=reset]),[role=textbox]' : '');
+                const input = 'textarea,input:not([type=hidden]):not([type=search])';
+                const editor = sidebar ? '[contenteditable]:not([contenteditable=false i]),[role=textbox i]' :
+                    'select,[contenteditable]';
+                const controls = ['button', 'submit', 'reset', 'checkbox', 'radio', 'range'];
                 function searchControl(node) {
                     if (!sidebar || !node.matches('input:not([type]),input[type=text i],input[type=search i],textarea'))
                         return false;
@@ -234,21 +236,28 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         (root.designMode === 'on' || root.readyState !== 'complete')) return false;
                     const nodes = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
                     for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
-                        if (--remaining < 0 || node.matches(sensitive) ||
-                            (node.matches(input) && !searchControl(node))) return false;
+                        if (--remaining < 0 || node.matches(sensitive)) return false;
+                        if (node.matches(editor) && !(sidebar &&
+                            node.matches('div[contenteditable=true i]:empty,div[contenteditable=""]:empty'))) return false;
+                        if (node.matches(input) && !(sidebar && controls.includes(node.type)) &&
+                            !searchControl(node)) return false;
                         // WebKit implements native text controls with its own editable shadow tree.
                         // These elements cannot host an author shadow tree. Check their host above.
                         if (sidebar && node.matches('input,textarea')) continue;
                         const shadow = node.shadowRoot;
                         if (shadow && (!sidebar || !safe(shadow, depth + 1))) return false;
                         if (node.matches('iframe,frame')) {
-                            // A hidden attribute can be overridden. Only skip frames with no layout box.
-                            if (sidebar && node.getClientRects().length === 0) continue;
+                            // A hidden attribute can be overridden. Check both layout and rendered size.
+                            if (sidebar && node.offsetWidth === 0 && node.offsetHeight === 0) {
+                                const box = node.getBoundingClientRect();
+                                if (box.width === 0 && box.height === 0) continue;
+                            }
                             if (!sidebar || node.hasAttribute('sandbox')) return false;
                             const child = node.contentDocument;
                             if (!child || child.contentType !== 'text/html') return false;
                             const url = child.URL;
-                            if (url !== 'about:srcdoc') {
+                            // contentDocument is available only if the parent can read the frame.
+                            if (url !== 'about:srcdoc' && url !== 'about:blank') {
                                 if (!url.startsWith('https://') || child.location.origin !== location.origin ||
                                     /login|log-in|sign[-_]?in|password|passkey|auth|checkout|payment|token=|code=|accounts[.]|sso[.]/i
                                         .test(decodeURIComponent(url))) return false;

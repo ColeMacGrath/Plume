@@ -14,6 +14,8 @@ struct ScriptControls: View {
     /// The ordinary space’s device choices.
     var permissions: SitePanelModel?
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
     var body: some View {
         let allowed = rules.allows(site)
         let temporary = rules.unsavedBlocks.contains(site)
@@ -148,8 +150,12 @@ struct ScriptControls: View {
         .frame(width: Theme.message + Theme.header)
         .frame(maxHeight: Theme.minimum.height + Theme.header)
         .fixedSize(horizontal: false, vertical: true)
-        // Keep a changing page from tinting the trusted permission labels.
-        .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.group))
+        // Keep the entire permission sheet readable while exposing the native glass rim and arrow.
+        .background {
+            RoundedRectangle(cornerRadius: Theme.group)
+                .fill(theme.surface)
+                .padding(opaque || theme.increased ? 0 : Theme.gap)
+        }
         .background(PresentationLabel(name: String(localized: "Site information")))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Site information")

@@ -25,6 +25,7 @@ struct FullScreenControls<Content: View>: View {
                 content()
                     .foregroundStyle(theme.ink)
                     .background {
+                        // The full-screen host must remain legible over both black and bright movie frames.
                         shape.fill(solid ? theme.surface : theme.floating)
                             .glassEffect(solid ? .identity : .regular, in: shape)
                             .allowsHitTesting(false)

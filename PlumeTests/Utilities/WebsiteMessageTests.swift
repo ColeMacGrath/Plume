@@ -48,6 +48,15 @@ import WebKit
         ("<div><template shadowrootmode=open>Article</template></div>", true),
         ("<div><template shadowrootmode=closed>Article</template></div>", true),
         ("<input type=submit>", true),
+        ("<input type=checkbox><input type=radio><input type=range>", true),
+        ("<input type=checkbox autocomplete=username>", false),
+        ("<select><option>Language</option></select>", true),
+        ("<select autocomplete=cc-exp-month></select>", false),
+        ("<div contenteditable=false>Menu</div>", true),
+        ("<div contenteditable=true role=textbox></div>", true),
+        ("<div contenteditable=true role=textbox>Draft</div>", false),
+        ("<div contenteditable=true><div contenteditable=false>Draft</div></div>", false),
+        ("<iframe></iframe>", true),
         ("<form role=search><input name=search_query type=text autocomplete=off></form>", true),
         ("<textarea role=combobox name=q autocomplete=off></textarea>", true),
         ("<input role=searchbox>", true),
@@ -63,6 +72,9 @@ import WebKit
         ("<input type=text>", false),
         ("<textarea role=combobox></textarea>", false),
         ("<div hidden><iframe sandbox srcdoc='Hidden'></iframe></div>", true),
+        ("<iframe sandbox width=0 height=0 frameborder=0></iframe>", true),
+        ("<iframe sandbox width=1 height=1 frameborder=0></iframe>", false),
+        ("<iframe sandbox style='transform:scale(0)'></iframe>", false),
         ("<iframe hidden style='display:block' sandbox srcdoc='Visible'></iframe>", false),
         ("<iframe style='opacity:0' sandbox srcdoc='Transparent'></iframe>", false),
         ("<div hidden><input type=password></div>", false),
@@ -101,6 +113,8 @@ import WebKit
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
             <style>html { background: #f000f0; }</style>
             <header><form role="search"><input name="search_query" type="text" autocomplete="off"></form></header>
+            <nav><input type=checkbox><div contenteditable=false>Menu</div></nav>
+            <video muted controls></video><input type=range>
             <div hidden><iframe sandbox></iframe></div>
             \(sensitive ? "<input type=password>" : "<article>Offline sample</article>")
             """

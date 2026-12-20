@@ -360,6 +360,9 @@ import XCUIAutomation
         let notice = app.groups["fullScreenNotice"]
         try #require(notice.exists)
         #expect(notice.staticTexts["Not secure"].exists)
+        // Keep the notice visible while the audit reads it. Moving away below must still start dismissal.
+        exit.hover()
+        try #require(notice.waitForExistence(timeout: 3))
         let shot = notice.screenshot()
         #expect(appearance.matches(shot, sampleLeadingPadding: true))
         Attachment.record(shot.image, named: "Gallery, \(appearance)")
@@ -369,6 +372,7 @@ import XCUIAutomation
         let reveal = page.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: bounds.midX - origin.x, dy: bounds.minY - origin.y + 3))
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        #expect(exit.exists)
         app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
         try #require(exit.waitForNonExistence(timeout: 7))
         if appearance == .dark {

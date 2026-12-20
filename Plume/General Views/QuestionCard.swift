@@ -41,7 +41,7 @@ struct QuestionCard<Content: View>: View {
             if motion {
                 QuestionGlass(immediate: presented) { presented = true }
             } else {
-                shape.fill(solid ? theme.surface : theme.floating)
+                shape.fill(solid ? theme.surface : .clear)
                     .glassEffect(solid ? .identity : .regular, in: shape)
                     .overlay { shape.strokeBorder(theme.divider) }
                     .shadow(color: opaque ? .clear : theme.shadow, radius: Theme.margin, y: Theme.gap)

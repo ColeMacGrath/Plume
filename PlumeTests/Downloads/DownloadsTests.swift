@@ -69,7 +69,7 @@ import Testing
         await model.end()
     }
 
-    @Test func `Only one window consumes a flight and quit stops three transfers`() async throws {
+    @Test func `Only one window consumes a notice and quit stops three transfers`() async throws {
         let model = DownloadsModel()
         for _ in 0..<3 {
             let source = try transport()

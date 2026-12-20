@@ -261,6 +261,8 @@ struct MainWindow: View {
                         </style>
                         <header><h1>\(title)</h1><p>Offline field notes</p></header>
                         <main><form role="search"><label>Search notes <input name="search_query" autocomplete="off"></label></form>
+                        <nav contenteditable="false"><label><input type="checkbox"> Filters</label></nav>
+                        <label>Volume <input type="range"></label>
                         <div hidden><iframe title="Hidden frame" sandbox></iframe></div>
                         <ul><li>Notes from the shore</li></ul></main>
                         """
@@ -1002,8 +1004,8 @@ struct MainWindow: View {
                 TabLift(model: tabs).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .overlayPreferenceValue(DownloadArrival.Target.self) { target in
-            DownloadArrival(model: privateDownloads ?? sessions.downloads, target: target, still: still)
+        .overlay {
+            DownloadArrival(model: privateDownloads ?? sessions.downloads)
                 .allowsHitTesting(false)
         }
         .overlayPreferenceValue(TabHover.Target.self) { target in

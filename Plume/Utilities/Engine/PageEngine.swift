@@ -458,6 +458,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         func eligible() async -> Bool {
             guard current(), await edits.allowsPicture(page, sidebar: sidebar), current() else { return false }
+            // Temporary cards can show inline playback. Sleeping pictures still require quiet media.
+            if sidebar { return true }
             let state = await page.requestMediaPlaybackState()
             return current() && (state == .none || state == .paused)
         }

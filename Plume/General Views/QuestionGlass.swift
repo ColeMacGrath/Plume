@@ -74,7 +74,7 @@ struct QuestionGlass: View {
     var body: some View {
         let expanded = immediate || changed != closing
         let lens = QuestionLens(progress: expanded ? 1 : 0, radius: Theme.cardRadius, margin: Theme.outer)
-        lens.fill(theme.floating)
+        lens.fill(.clear)
             .glassEffect(.regular, in: lens)
             .overlay {
                 lens.stroke(

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A sidebar target whose ring follows the active transfers without a separate timer.
+/// A sidebar button whose ring follows the active transfers without a separate timer.
 struct DownloadButton: View {
     /// The active window’s download list.
     let model: DownloadsModel
@@ -45,7 +45,6 @@ struct DownloadButton: View {
                 if let present { present() } else { openWindow(id: "downloads") }
             }
         }
-        .anchorPreference(key: DownloadArrival.Target.self, value: .bounds) { $0 }
     }
 }
 

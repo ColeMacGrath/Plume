@@ -38,15 +38,15 @@ import Observation
 
     /// Deadline for one brief announcement shared by downloads that start together.
     private(set) var arrival: ContinuousClock.Instant?
-    @ObservationIgnored private var animated: ContinuousClock.Instant?
+    @ObservationIgnored private var consumed: ContinuousClock.Instant?
 
-    /// Claims a single arrival animation for the active window, even with a hidden sidebar.
+    /// Claims one download announcement for the active window, even with a hidden sidebar.
     ///
     /// - Parameter id: The current announcement deadline.
-    /// - Returns: Whether this window should play it.
+    /// - Returns: Whether this window should show it.
     func consume(_ id: ContinuousClock.Instant) -> Bool {
-        guard id == arrival, animated != id, now() < id else { return false }
-        animated = id
+        guard id == arrival, consumed != id, now() < id else { return false }
+        consumed = id
         return true
     }
 
@@ -110,7 +110,7 @@ import Observation
             items.removeAll()
             previous.removeAll()
             arrival = nil
-            animated = nil
+            consumed = nil
         }
     }
 

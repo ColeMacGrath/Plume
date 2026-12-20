@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Downloads show a brief, stationary bubble. Site information and website questions let the page show through the glass.
+- WebKit previews in All Tabs and the sidebar can show pages during inline playback and pages with untouched menu controls.
+
 - Fixed Chromium tabs showing “This page stopped responding” when running Plume from Xcode.
 
 - If the first Chromium request fails, Try Again keeps the destination instead of returning to the start page.
