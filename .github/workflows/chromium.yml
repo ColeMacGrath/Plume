@@ -17,20 +17,34 @@ jobs:
   inspect:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.number.outputs.version }}
+      engine: ${{ steps.number.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: python3 -IB AgentTools/test_chromium.py
+      - run: python3 -IB AgentTools/test_release_version.py
       - name: Detect stable ARM64 releases and report candidate hashes
         run: python3 -IB AgentTools/chromium.py
       - name: Audit approved archives and vendor files on the daily run
         if: github.event_name == 'schedule'
         run: python3 -IB PlumeEngine/runtime.py audit
 
+      - name: Select the release version from the last immutable build
+        id: number
+        if: github.event_name != 'schedule' && github.repository == 'ColeMacGrath/Plume' && github.ref == 'refs/heads/main' && github.ref_protected && vars.PLUME_RELEASES == 'enabled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" |
+            python3 -IB AgentTools/release_version.py "$((GITHUB_RUN_NUMBER + 1))" | tee -a "$GITHUB_OUTPUT"
+
   compile:
     needs: inspect
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && needs.inspect.outputs.version == ''
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
@@ -44,8 +58,8 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
 
   sign:
-    needs: compile
-    if: github.repository == 'ColeMacGrath/Plume' && github.ref == 'refs/heads/main' && github.ref_protected && vars.PLUME_RELEASES == 'enabled'
+    needs: inspect
+    if: needs.inspect.outputs.version != '' && github.repository == 'ColeMacGrath/Plume' && github.ref == 'refs/heads/main' && github.ref_protected && vars.PLUME_RELEASES == 'enabled'
     environment: production-release
     runs-on: xcode-27
     env:
@@ -60,9 +74,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Sign, notarize, staple and verify the pinned build
+      - name: Build, test Chromium, sign, notarize and verify Plume
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          VERSION: ${{ needs.inspect.outputs.version }}
           TEAM: ${{ secrets.PERSONAL_TEAM }}
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
@@ -88,7 +103,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: sign
+    needs: [inspect, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -118,12 +133,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILD: ${{ needs.sign.outputs.build }}
+          VERSION: ${{ needs.inspect.outputs.version }}
+          ENGINE: ${{ needs.inspect.outputs.engine }}
         run: |
           [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
           [[ "$BUILD" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          [[ "$ENGINE" =~ ^[a-z0-9.+-]+$ ]]
           tags=$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[].name')
           while read -r tag; do
             if [[ "$tag" =~ ^build-([0-9]+)$ ]]; then (( BASH_REMATCH[1] < BUILD )); fi
           done <<< "$tags"
           gh release create "build-$BUILD" Plume.zip latest.json --target "$GITHUB_SHA" \
-            --title "Plume build $BUILD" --notes "Apple silicon · macOS 26 or later · $GITHUB_SHA" --latest
+            --title "Plume $VERSION (build $BUILD)" --latest \
+            --notes "$(printf 'Apple silicon · macOS 26 or later · %s\nCEF %s' "$GITHUB_SHA" "$ENGINE")"

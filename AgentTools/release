@@ -22,14 +22,18 @@ security import "$work/cert.p12" -k "$chain" -P "$P12_PASSWORD" -T /usr/bin/code
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$chain" >/dev/null
 unset P12 P12_PASSWORD NOTARY_KEY password
 IDENTITY=$(security find-identity -v -p codesigning "$chain" | awk -v team="($TEAM)" '/Developer ID Application:/ && index($0,team) {print $2}')
-[[ "$IDENTITY" =~ ^[0-9A-F]{40}$ ]] || exit 1
+[[ "$IDENTITY" =~ ^[0-9A-F]{40}$ ]] || { echo "Expected one valid personal signing identity." >&2; exit 1; }
 export IDENTITY
 root="$RUNNER_TEMP/plume-build"
 # Keep the update signing seeds out of the build and notarization subprocesses.
 ed="$ED_SEED"; ml="$ML_SEED"
 unset ED_SEED ML_SEED
 # Signing logs include personal certificate details. Keep them on the ephemeral runner.
+echo "Building Plume $VERSION (build $BUILD) with the pinned engine."
 if ! bash AgentTools/ci-build release > "$work/build.log" 2>&1; then
+    # Only expose fixed progress markers and counts from the private log.
+    grep -Fx -e 'Compiling update tools.' -e 'Verifying and signing pinned runtime.' -e 'Compiling app.' "$work/build.log" || true
+    echo "Diagnostics count: $(grep -Eic 'warning:|error:' "$work/build.log" || true)"
     echo 'The signed build or its warning check failed.' >&2
     exit 1
 fi
@@ -47,6 +51,7 @@ plutil -insert CFBundleExecutable -string Installer "$info"
 plutil -insert CFBundleIdentifier -string com.moisesCordova.Plume.Installer "$info"
 plutil -insert CFBundlePackageType -string APPL "$info"
 plutil -insert CFBundleVersion -string "$BUILD" "$info"
+plutil -insert CFBundleShortVersionString -string "$VERSION" "$info"
 plutil -insert LSMinimumSystemVersion -string 26.0 "$info"
 plutil -insert LSBackgroundOnly -bool true "$info"
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$helper"
@@ -72,12 +77,14 @@ ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" keys "$app/Contents/Resource
 codesign --force --preserve-metadata=entitlements,requirements --options runtime --timestamp --sign "$IDENTITY" "$app"
 codesign --verify --deep --strict --all-architectures "$app"
 [[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$BUILD" ]] || exit 1
+[[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$VERSION" ]] || exit 1
 for arch in arm64 arm64e; do
     codesign -d --arch "$arch" --entitlements - --xml "$app" > "$work/entitlements"
     [[ "$(plutil -extract com\\.apple\\.security\\.app-sandbox raw "$work/entitlements")" == true ]] || exit 1
     if grep -Eq 'get-task-allow|disable-library-validation|allow-unsigned-executable-memory' "$work/entitlements"; then exit 1; fi
 done
 ditto -c -k --keepParent "$app" "$work/submit.zip"
+echo "Submitting the signed app to Apple for notarization."
 xcrun notarytool submit "$work/submit.zip" --wait --key "$work/key.p8" --key-id "$NOTARY_ID" \
     --issuer "$NOTARY_ISSUER" --output-format json > "$work/result.json"
 [[ "$(plutil -extract status raw "$work/result.json")" == Accepted ]] || exit 1

@@ -8,7 +8,8 @@ PLUME_BUNDLE_ID = com.moisesCordova.Plume
 PLUME_BUNDLE_SUFFIX[config=Debug] = .debug
 PLUME_APP_NAME = Plume
 PLUME_APP_NAME[config=Debug] = Plume Debug
-MARKETING_VERSION = 0.1
+// Start each release line at patch zero. Published engine updates advance the patch.
+MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 
 // MARK: Platform

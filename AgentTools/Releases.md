@@ -8,7 +8,13 @@ The daily Linux job checks the stable Mac ARM64 minimal build. When upstream cha
 
 Check the release and source revisions independently. Update the reviewed SHA-256, size, SHA-1, URL and commits in PlumeEngine/Runtime.json, the matching CEF headers and wrapper, PLUME_CEF_VERSION and any changed build exclusions. Run the runtime installer and review Runtime.xcfilelist. Keep the license and review redistribution obligations for CEF and bundled extensions. Use the existing offline maintenance checks before accepting the change. Milestones require an API and sandbox review too.
 
-On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files, compiles the installer and builds Debug and Release with ad hoc signatures. These builds cannot update or publish themselves. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs apply PackageBuild.xcconfig and use the reviewed Swift package revisions in Package.resolved. Builds fail if the lockfile changes.
+On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files and compiles the installer. Publication runs build and test signed Debug and build the signed Release. Other runs use ad hoc compilation for both configurations and cannot publish. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs apply PackageBuild.xcconfig and use the reviewed Swift package revisions in Package.resolved. Builds fail if the lockfile changes.
+
+## Version numbers
+
+Set MARKETING_VERSION in Plume.xcconfig to the start of the release line, initially 0.1.0. A higher line such as 0.2.0 resets the patch to zero, including when the engine changes in the same push. Keep the local base at zero until the next line. The workflow compares the pinned CEF version with the last immutable release and increases the patch once for a new engine. For example, 0.1.999 becomes 0.1.1000. Other pushes retain the published version and get a higher internal build number. A failed attempt never consumes a patch number.
+
+The release title records the visible version and build. A separate CEF line in the notes records the engine. Missing or inconsistent history, engine rollbacks and older release lines block publication. Run `python3 -IB AgentTools/test_release_version.py` for offline examples.
 
 ## Test the browser
 
