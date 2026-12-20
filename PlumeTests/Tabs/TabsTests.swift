@@ -6,6 +6,30 @@ import Testing
 
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
+    @Test(arguments: EngineKind.allCases)
+    func proxyRetryFromShelf(engine: EngineKind) async throws {
+        var loads: [PageRestoration] = []
+        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+            loads.append(request)
+            return FakeTabPage()
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let address = try #require(AddressInput.destination("https://birds.example/flock?q=tide"))
+        try #require(tabs.visitFromStart(address))
+        let page = try #require(tabs.current?.navigation)
+        page.engine = engine
+        page.failure = .proxyBlocked
+        page.retryAddress = address
+        #expect(tabs.selected?.address == nil)
+        tabs.retrySelected()
+        #expect(loads.count == 2)
+        #expect(loads.last?.address == address)
+        #expect(loads.last?.engine == engine)
+        #expect(tabs.current?.navigation.recordInitialVisit == true)
+        #expect(tabs.selected?.address == nil)
+    }
+
     @Test func pinHomeSurvivesNavigation() async throws {
         let store = FakeTabStore()
         let window = UUID()

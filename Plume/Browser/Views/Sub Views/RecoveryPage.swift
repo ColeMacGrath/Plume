@@ -13,6 +13,10 @@ struct RecoveryPage: View {
     var newTab: (() -> Void)?
     /// Opens Proxy & Kill Switch settings when a proxy failure blocks loading.
     var openProxySettings: (() -> Void)?
+    /// Why the requested route failed, without exposing the destination.
+    var proxy: ProxyDecision = .direct
+    /// Whether endpoint preflight succeeded before the load failed.
+    var portAnswered = false
     /// The last committed document, distinct from a failed destination.
     var previous: PageLocation = .empty
     /// The failed TLS operation if supplied by the system.
@@ -20,9 +24,25 @@ struct RecoveryPage: View {
     @Environment(\.plumeTheme) private var theme
     @FocusState private var returning: Bool
 
+    private var explanation: LocalizedStringResource {
+        if reason == .certificate { return connection?.detail ?? reason.detail }
+        guard reason == .proxyBlocked else { return reason.detail }
+        if proxy == .blocked(.manualKillSwitch) {
+            return "The manual kill switch is on. Turn it off in Proxy settings before trying again."
+        }
+        if portAnswered {
+            return
+                "The proxy port answered, but the page couldn’t load through it. Check the protocol and sign-in details."
+        }
+        if case .blocked(.proxyUnreachable) = proxy {
+            return "The required proxy isn’t responding. Plume will check again while this tab is active."
+        }
+        return reason.detail
+    }
+
     var body: some View {
         RecoveryLayout(title: reason.title, symbol: reason.symbol) {
-            Text(reason == .certificate ? connection?.detail ?? reason.detail : reason.detail)
+            Text(explanation)
                 .font(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
             if back != nil, case .web = previous {
@@ -115,7 +135,7 @@ extension PageFailure {
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .terminated: "Your other tabs are still open. Reload this page when you’re ready."
         case .locationEnded: "Plume closed this page to stop sharing your location. Reopen it when you’re ready."
-        case .proxyBlocked: "The required proxy couldn’t be reached. Zero traffic left this Mac."
+        case .proxyBlocked: "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
         case .unavailable: "Try again in a moment or open a new tab."
         }
     }

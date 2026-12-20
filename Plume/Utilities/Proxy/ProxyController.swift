@@ -40,6 +40,13 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// On-demand reachability status keyed by endpoint identifier (never populated by polling).
     private(set) var probeStates: [UUID: ProxyProbeState] = [:]
 
+    @ObservationIgnored private var probes: [UUID: Task<ProxyProbeState, Never>] = [:]
+
+    #if DEBUG
+        /// Replaces the TCP handshake in offline recovery tests only.
+        @ObservationIgnored var fixtureProbe: ((ProxyEndpoint) async -> ProxyProbeState)?
+    #endif
+
     private let store: (any ProxyStore)?
     private let credentials: (any ProxyCredentialStore)?
     @ObservationIgnored private var memoryCredentials: [UUID: ProxyCredential] = [:]
@@ -65,7 +72,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     /// Snapshot of the active rule engine incorporating the current lockout posture.
     var engine: ProxyRuleEngine {
-        ProxyRuleEngine(configuration: configuration, lockedOut: lockedOut)
+        ProxyRuleEngine(configuration: configuration, lockedOut: lockedOut || !ready)
     }
 
     /// Loads encrypted proxy settings once, failing closed into ``lockedOut`` on corruption or decryption failure.
@@ -463,12 +470,25 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
             probeStates[endpointID] = .unreachable
             return .unreachable
         }
+        if let probe = probes[endpointID] { return await probe.value }
+        let version = revision
         probeStates[endpointID] = .checking
-        let state = await Self.checkTCPReachability(host: endpoint.host, port: endpoint.port)
-        if configuration.endpoint(id: endpointID) != nil {
+        let probe = Task {
+            let state = await check(endpoint)
+            guard revision == version, !Task.isCancelled else { return ProxyProbeState.unreachable }
+            probes[endpointID] = nil
             probeStates[endpointID] = state
+            return state
         }
-        return state
+        probes[endpointID] = probe
+        return await probe.value
+    }
+
+    private func check(_ endpoint: ProxyEndpoint) async -> ProxyProbeState {
+        #if DEBUG
+            if let fixtureProbe { return await fixtureProbe(endpoint) }
+        #endif
+        return await Self.checkTCPReachability(host: endpoint.host, port: endpoint.port)
     }
 
     /// Checks whether a proxy endpoint accepts a TCP connection within 2.5 seconds.
@@ -497,7 +517,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
                                 connection.cancel()
                                 continuation.resume(returning: .reachable(milliseconds: max(1, ms)))
                             }
-                        case .failed, .waiting:
+                        case .failed:
                             if gate.take() {
                                 connection.cancel()
                                 continuation.resume(returning: .unreachable)
@@ -506,7 +526,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
                             if gate.take() {
                                 continuation.resume(returning: .unreachable)
                             }
-                        case .setup, .preparing:
+                        case .setup, .preparing, .waiting:
                             break
                         @unknown default:
                             break
@@ -545,6 +565,9 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     private func notifyChange() {
         revision &+= 1
+        for probe in probes.values { probe.cancel() }
+        probes.removeAll()
+        probeStates.removeAll()
         for handler in Array(observers.values) { handler() }
     }
 

@@ -76,6 +76,9 @@ struct ProxyKillSwitchTests {
         #expect(succeeded == false)
         #expect(page.status.failure == .proxyBlocked)
         #expect(page.status.proxyDecision == .blocked(.proxyUnreachable("127.0.0.1:9")))
+        #expect(page.status.retryAddress == address)
+        #expect(page.status.recoveryEndpoint == deadEndpoint.id)
+        #expect(controller.probeStates[deadEndpoint.id] == .unreachable)
         #expect(page.status.httpOffer == nil)
     }
 
@@ -152,6 +155,7 @@ struct ProxyKillSwitchTests {
     func `Corrupted or tampered proxy storage engages automatic fail-closed lockout`() async throws {
         let failingStore = FakeFailingProxyStore()
         let controller = ProxyController(store: failingStore)
+        #expect(controller.decision(forAuthority: "example.com", spaceID: nil) == .blocked(.storageUnavailable))
         await controller.load()
 
         #expect(controller.ready == true)
@@ -277,6 +281,81 @@ struct ProxyKillSwitchTests {
     }
 
     @Test @MainActor
+    func retryRequiresSamePolicyAndForegroundGET() async throws {
+        let server = ProxyEndpoint(name: "Test", host: "127.0.0.1", port: 9090)
+        var config = ProxyConfigurationSet()
+        config.endpoints = [server]
+        config.globalRules = [try #require(ProxyRule(rawPattern: "coast.example", action: .proxy(server.id)))]
+        let controller = ProxyController(initial: config)
+        controller.fixtureProbe = { _ in .reachable(milliseconds: 3) }
+        let page = PageNavigation()
+        page.proxyController = controller
+        page.failure = .proxyBlocked
+        page.proxyDecision = .blocked(.proxyUnreachable(server.displayAddress))
+        let url = try #require(URL(string: "https://coast.example/birds"))
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        #expect(TransferPolicy.address(request) == nil)
+        request.httpMethod = "GET"
+        request.httpBody = Data([1])
+        #expect(TransferPolicy.address(request) == nil)
+        page.retryAddress = TransferPolicy.address(URLRequest(url: url))
+        page.armProxyRecovery()
+        #expect(!page.takeProxyRetry())
+        await controller.probeEndpoint(server.id)
+        page.passive = true
+        #expect(!page.takeProxyRetry())
+        page.passive = false
+        #expect(page.takeProxyRetry())
+        #expect(!page.takeProxyRetry())
+        page.armProxyRecovery()
+        await controller.setManualKillSwitch(true)
+        #expect(page.recoveryEndpoint == nil)
+        await controller.setManualKillSwitch(false)
+        await controller.probeEndpoint(server.id)
+        #expect(!page.takeProxyRetry())
+        controller.fixtureProbe = { _ in
+            await controller.setManualKillSwitch(true)
+            return .reachable(milliseconds: 1)
+        }
+        let bridge = WebKitProxyBridge(controller: controller, spaceID: nil)
+        let stale = await bridge.checkedDecision(for: url)
+        controller.fixtureProbe = nil
+        #expect(stale == .blocked(.manualKillSwitch))
+        #expect(controller.probeStates[server.id] == nil)
+    }
+
+    @Test @MainActor
+    func proxyRecoversAcrossViews() async throws {
+        let proxy = ProxyEndpoint(name: "Test", host: "127.0.0.1", port: 9090)
+        var config = ProxyConfigurationSet()
+        config.endpoints = [proxy]
+        config.globalRules = [try #require(ProxyRule(rawPattern: "coast.example", action: .proxy(proxy.id)))]
+        let controller = ProxyController(initial: config)
+        let bridge = WebKitProxyBridge(controller: controller, spaceID: nil) { _ in false }
+        let store = WKWebsiteDataStore.nonPersistent()
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = store
+        let first = WKWebView(frame: .zero, configuration: configuration)
+        let second = WKWebView(frame: .zero, configuration: configuration)
+        let url = try #require(URL(string: "https://coast.example/tide"))
+        #expect(bridge.classifyFailure(for: url, error: URLError(.notConnectedToInternet)) == nil)
+        #expect(bridge.classifyFailure(for: url, error: URLError(.serverCertificateUntrusted)) == nil)
+        #expect(bridge.classifyFailure(for: url, error: URLError(.cannotConnectToHost)) == .proxyBlocked)
+        let initial = await bridge.prepareNavigation(to: url, store: store, view: first)
+        #expect(initial == .block(.blocked(.proxyUnreachable(proxy.displayAddress))))
+        bridge.checkProxyReachability = { _ in true }
+        for page in [first, second] {
+            let prepared = await bridge.prepareNavigation(to: url, store: store, view: page)
+            #expect(prepared == .allow(.proxy(proxy, source: .globalRule("coast.example"))))
+            #expect(store.proxyConfigurations.first?.allowFailover == false)
+        }
+        await controller.setManualKillSwitch(true)
+        let blocked = await bridge.prepareNavigation(to: url, store: store, view: second)
+        #expect(blocked == .block(.blocked(.manualKillSwitch)))
+    }
+
+    @Test @MainActor
     func `Space rules isolate between spaces while global rules protect private windows`() async throws {
         let spaceWork = UUID()
         let spacePersonal = UUID()
@@ -373,6 +452,9 @@ struct ProxyKillSwitchTests {
         #expect(succeeded == false)
         #expect(page.status.failure == .proxyBlocked)
         #expect(page.status.proxyDecision == .blocked(.proxyUnreachable("127.0.0.1:9")))
+        #expect(page.status.retryAddress == address)
+        #expect(page.status.recoveryEndpoint == deadEndpoint.id)
+        #expect(controller.probeStates[deadEndpoint.id] == .unreachable)
         #expect(page.status.httpOffer == nil)
     }
 

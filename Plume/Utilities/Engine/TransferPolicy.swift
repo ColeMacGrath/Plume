@@ -8,7 +8,8 @@ enum TransferPolicy {
     /// - Parameter request: A network request provided by WebKit.
     /// - Returns: The checked address for an HTTPS GET only.
     static func address(_ request: URLRequest?) -> WebAddress? {
-        guard let request, request.httpMethod == "GET", let url = request.url,
+        guard let request, request.httpMethod == "GET", request.httpBody == nil,
+            request.httpBodyStream == nil, let url = request.url,
             url.scheme?.lowercased() == "https"
         else { return nil }
         return WebAddress(url)

@@ -106,6 +106,30 @@ struct MainWindow: View {
             #if DEBUG
                 if failOnce {
                     failOnce = false
+                    if CommandLine.arguments.contains("-uitest-proxy-return"),
+                        restoration.address?.authority == "tidewater.example"
+                    {
+                        let server = ProxyEndpoint(name: "Offline", host: "127.0.0.1", port: 9)
+                        var policy = ProxyConfigurationSet()
+                        policy.endpoints = [server]
+                        if let rule = ProxyRule(rawPattern: "tidewater.example", action: .proxy(server.id)) {
+                            policy.globalRules = [rule]
+                            let proxy = ProxyController(initial: policy)
+                            let storage = WebKitStorage()
+                            storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
+                            var offline = true
+                            proxy.fixtureProbe = { _ in
+                                defer { offline = CommandLine.arguments.contains("-uitest-stays-offline") }
+                                if !offline { try? await Task.sleep(for: .seconds(2)) }
+                                return offline ? .unreachable : .reachable(milliseconds: 1)
+                            }
+                            if CommandLine.arguments.contains("-uitest-proxy-cef") {
+                                let page = ChromiumPage(storage: storage, space: nil, restoration: restoration)
+                                return BrowserModel(engine: page)
+                            }
+                            return BrowserModel(engine: WebKitPage(storage: storage, restoration: restoration))
+                        }
+                    }
                     let model = FakePage.preview(phase: .failed)
                     model.navigation.failure = PageFailure.allCases.first {
                         CommandLine.arguments.contains("-uitest-" + $0.rawValue)
@@ -188,9 +212,14 @@ struct MainWindow: View {
 
     private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
         #if DEBUG
-            if let index = CommandLine.arguments.firstIndex(of: "-uitest-chromium"),
-                let input = CommandLine.arguments.dropFirst(index + 1).first,
-                let url = URL(string: input), url.absoluteString == "http://127.0.0.1:18081/fixture",
+            let chromiumRetry =
+                CommandLine.arguments.contains("-uitest-proxy-cef")
+                && restoration.address?.authority == "tidewater.example" && restoration.engine == .chromium
+            let chromiumFixture = CommandLine.arguments.firstIndex(of: "-uitest-chromium").flatMap {
+                CommandLine.arguments.dropFirst($0 + 1).first
+            }
+            if chromiumRetry || chromiumFixture == "http://127.0.0.1:18081/fixture",
+                let url = URL(string: "http://127.0.0.1:18081/fixture"),
                 url.path() == "/fixture", let address = WebAddress(url),
                 let visit = WebAddress.submitted(url, typed: true)?.upgrade
             {

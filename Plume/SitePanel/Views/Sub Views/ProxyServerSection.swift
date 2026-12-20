@@ -188,7 +188,7 @@ struct ProxyServerSection: View {
             ProgressView().controlSize(.small)
                 .accessibilityLabel("Testing proxy connection")
         case .reachable(let ms):
-            Label("\(ms) ms", systemImage: "checkmark.circle.fill")
+            Label("TCP · \(ms) ms", systemImage: "checkmark.circle.fill")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(okColor)
         case .unreachable:

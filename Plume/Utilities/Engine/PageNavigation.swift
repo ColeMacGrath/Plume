@@ -430,7 +430,41 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Replaces the engine only for a validated address submitted through native browser controls.
     @ObservationIgnored var routeSubmission: ((WebAddress) -> Bool)?
     /// A checked destination safe to retry as a GET.
-    var retryAddress: WebAddress?
+    var retryAddress: WebAddress? {
+        didSet { recoveryRevision = nil }
+    }
+
+    private var recoveryRevision: UInt64?
+
+    /// Arms automatic retry only for an unsent secure GET stopped by endpoint preflight.
+    func armProxyRecovery() {
+        guard failure == .proxyBlocked, case .blocked(.proxyUnreachable) = proxyDecision,
+            retryAddress?.url.scheme?.lowercased() == "https", finishAuthentication == nil, !previewOnly
+        else { return }
+        recoveryRevision = proxyController?.revision
+    }
+
+    /// The same forced endpoint while its policy and blocked request are still current.
+    var recoveryEndpoint: UUID? {
+        guard let recoveryRevision, let controller = proxyController, controller.revision == recoveryRevision,
+            !passive, !previewOnly, finishAuthentication == nil, failure == .proxyBlocked,
+            case .blocked(.proxyUnreachable(let expected)) = proxyDecision, let retryAddress,
+            let endpoint = controller.decision(for: retryAddress.url, spaceID: proxySpaceID).forcedEndpoint,
+            endpoint.displayAddress == expected
+        else { return nil }
+        return endpoint.id
+    }
+
+    /// Consumes one successful endpoint signal.
+    ///
+    /// The engine still verifies the route on retry.
+    ///
+    /// - Returns: True if the foreground page may start a fresh request.
+    func takeProxyRetry() -> Bool {
+        guard let id = recoveryEndpoint, case .reachable = proxyController?.probeStates[id] else { return false }
+        recoveryRevision = nil
+        return true
+    }
 
     /// Whether the latest requested navigation could not complete.
     var failed = false

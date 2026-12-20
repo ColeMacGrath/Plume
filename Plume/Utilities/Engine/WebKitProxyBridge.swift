@@ -23,6 +23,8 @@ final class WebKitProxyBridge {
     let spaceID: UUID?
 
     private var promotedHosts: [UUID: Set<String>] = [:]
+    private let configuredStores = NSHashTable<WKWebsiteDataStore>.weakObjects()
+    private var configuredRevision: UInt64?
     private var compiledRules: [String: WKContentRuleList] = [:]
     private var activeRuleLists: [ObjectIdentifier: WKContentRuleList] = [:]
     private var observerToken: UUID?
@@ -76,8 +78,15 @@ final class WebKitProxyBridge {
     ///
     /// - Parameter store: The WebKit data store to configure before creating views or starting loads.
     func apply(to store: WKWebsiteDataStore) {
-        let configs = controller.networkConfigurations(for: spaceID, promotedHosts: promotedHosts)
-        store.proxyConfigurations = configs
+        // Assigning identical configurations can interrupt other loads in this store.
+        if configuredRevision != revision {
+            configuredRevision = revision
+            configuredStores.removeAllObjects()
+            promotedHosts.removeAll()
+        }
+        guard !configuredStores.contains(store) else { return }
+        store.proxyConfigurations = controller.networkConfigurations(for: spaceID, promotedHosts: promotedHosts)
+        configuredStores.add(store)
     }
 
     /// Verifies TCP reachability of a forced proxy server before allowing navigation.
@@ -88,9 +97,27 @@ final class WebKitProxyBridge {
         if let checkProxyReachability {
             return await checkProxyReachability(endpoint)
         }
-        let probe = await ProxyController.checkTCPReachability(host: endpoint.host, port: endpoint.port)
+        let probe = await controller.probeEndpoint(endpoint.id)
         if case .reachable = probe { return true }
         return false
+    }
+
+    /// Checks the current route and rejects a probe completed under superseded rules.
+    ///
+    /// - Parameter url: A candidate navigation in this bridge's space.
+    /// - Returns: The evaluated decision, blocked if the required endpoint could not be confirmed.
+    func checkedDecision(for url: URL) async -> ProxyDecision {
+        if !controller.ready { await controller.load() }
+        let version = revision
+        let decision = controller.decision(for: url, spaceID: spaceID)
+        guard let endpoint = decision.forcedEndpoint else { return decision }
+        let reachable = await checkReachability(of: endpoint)
+        guard revision == version, !Task.isCancelled else {
+            let current = controller.decision(for: url, spaceID: spaceID)
+            if case .blocked = current { return current }
+            return .blocked(.storageUnavailable)
+        }
+        return reachable ? decision : .blocked(.proxyUnreachable(endpoint.displayAddress))
     }
 
     /// Evaluates a navigation URL, promotes dynamic hosts into `proxyConfigurations`, installs any required
@@ -106,36 +133,37 @@ final class WebKitProxyBridge {
         store: WKWebsiteDataStore,
         view: WKWebView
     ) async -> NavigationPreparation {
-        if !controller.ready {
-            await controller.load()
-        }
-        let decision = controller.decision(for: url, spaceID: spaceID)
+        let decision = await checkedDecision(for: url)
+        let version = revision
+        apply(to: store)
         if case .blocked = decision {
-            apply(to: store)
             _ = await syncSubresourceRules(on: view)
             return .block(decision)
         }
-        if case .proxy(let endpoint, _) = decision {
-            let reachable = await checkReachability(of: endpoint)
-            guard reachable else {
-                apply(to: store)
-                _ = await syncSubresourceRules(on: view)
-                return .block(.blocked(.proxyUnreachable(endpoint.displayAddress)))
-            }
-            if let rawHost = url.host() {
+        if case .proxy(let endpoint, let source) = decision {
+            if requiresPromotion(source), let rawHost = url.host() {
                 let host = ProxyEndpoint.cleanHost(rawHost)
-                if !host.isEmpty {
-                    promotedHosts[endpoint.id, default: []].insert(host)
+                if !host.isEmpty, promotedHosts[endpoint.id, default: []].insert(host).inserted {
+                    configuredStores.removeAllObjects()
+                    apply(to: store)
                 }
             }
         }
-        apply(to: store)
         let rulesInstalled = await syncSubresourceRules(on: view)
-        guard rulesInstalled else {
+        guard rulesInstalled, revision == version, !Task.isCancelled else {
             // Fail closed: if required subresource kill-switch rules could not compile, never allow the load.
             return .block(.blocked(.storageUnavailable))
         }
         return .allow(decision)
+    }
+
+    private func requiresPromotion(_ source: ProxyDecision.MatchSource) -> Bool {
+        switch source {
+        case .spaceAllTraffic: return false
+        case .globalRule(let pattern), .spaceRule(let pattern):
+            if case .domain = ProxyPatternParser.parseSingle(pattern)?.kind { return false }
+            return true
+        }
     }
 
     /// Compiles and installs (or removes) the subresource kill-switch `WKContentRuleList` on a `WKWebView`.
@@ -144,6 +172,7 @@ final class WebKitProxyBridge {
     /// - Returns: True if the required rule state is in place, or `false` if compilation failed.
     @discardableResult
     func syncSubresourceRules(on view: WKWebView) async -> Bool {
+        let version = revision
         let promoted = Set(promotedHosts.values.flatMap { $0 })
         let key = ObjectIdentifier(view)
         guard let json = controller.subresourceBlockListJSON(for: spaceID, promotedHosts: promoted) else {
@@ -170,6 +199,7 @@ final class WebKitProxyBridge {
             compiledRules[digest] = compiled
             ruleList = compiled
         }
+        guard version == revision, !Task.isCancelled else { return false }
         if let previous = activeRuleLists[key], previous !== ruleList {
             view.configuration.userContentController.remove(previous)
         }
@@ -209,13 +239,17 @@ final class WebKitProxyBridge {
         guard let url else { return nil }
         let decision = controller.decision(for: url, spaceID: spaceID)
         guard decision.isFailClosed else { return nil }
-        let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain || nsError.domain == "kCFErrorDomainCFNetwork"
-            || nsError.domain == WKErrorDomain
-        {
-            return .proxyBlocked
+        if case .blocked = decision { return .proxyBlocked }
+        // A website error, a lost internet connection and a rejected tunnel need different actions.
+        if let failure = error as? URLError {
+            switch failure.code {
+            case .cannotConnectToHost, .networkConnectionLost, .timedOut, .userAuthenticationRequired,
+                .cannotLoadFromNetwork, .badServerResponse, .unknown:
+                return .proxyBlocked
+            default: return nil
+            }
         }
-        return nil
+        return (error as NSError).domain == "kCFErrorDomainCFNetwork" ? .proxyBlocked : nil
     }
 
     private static func digest(for text: String) -> String {

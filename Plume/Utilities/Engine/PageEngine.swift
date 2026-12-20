@@ -109,7 +109,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         chosenEngine = restoration?.engine
         if restoration?.httpVisit != nil {
             let isolated = WebKitStorage()
-            isolated.proxy = storage?.proxy
+            if let proxy = storage?.proxy {
+                isolated.proxy = WebKitProxyBridge(
+                    controller: proxy.controller, spaceID: proxy.spaceID,
+                    checkProxyReachability: proxy.checkProxyReachability)
+            }
             self.storage = isolated
         } else {
             self.storage = storage
@@ -765,6 +769,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 action.navigationType == .other, let visit = permittedRequest, visit.matches(action.request)
             else { return .cancel }
             permittedRequest = nil
+            if let proxy = storage?.proxy {
+                let result = await proxy.prepareNavigation(
+                    to: visit.plain, store: webView.configuration.websiteDataStore, view: webView)
+                guard webView === page, report != nil else { return .cancel }
+                if case .block(let decision) = result {
+                    status.proxyDecision = decision
+                    fail(webView, reason: .proxyBlocked)
+                    return .cancel
+                }
+            }
             permittedResponse = visit
             return .allow
         }
@@ -838,12 +852,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     status.proxyDecision = decision
                     let retry = TransferPolicy.address(action.request)
                     if !hasDisplayedPage {
+                        pendingAddress = retry
                         fail(webView, reason: .proxyBlocked)
                     } else {
                         status.failed = true
                         status.failure = .proxyBlocked
                         status.retryAddress = retry
                     }
+                    status.armProxyRecovery()
                 }
                 return .cancel
             case .allow(let decision):
@@ -1198,7 +1214,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         let failedTarget = failingURL ?? pendingAddress?.url ?? view.url
         let proxyReason = storage?.proxy?.classifyFailure(for: failedTarget, error: error)
         let offer =
-            proxyReason == nil && beforeCommit && active != nil && active === secureAttempt ? upgrade : nil
+            proxyReason == nil && !pendingProxyDecision.isFailClosed && beforeCommit
+                && active != nil && active === secureAttempt ? upgrade : nil
         upgrade = nil
         secureAttempt = nil
         defer {
@@ -1484,7 +1501,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         awaitingInitialRequest = false
         active = nil
         status.reset()
-        if reason == .proxyBlocked { status.proxyDecision = savedProxy }
+        if reason == .proxyBlocked {
+            status.proxyDecision = savedProxy
+            status.retryAddress = pendingAddress
+        }
         status.failure = reason
         let notify = report
         report = nil

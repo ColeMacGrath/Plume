@@ -984,10 +984,18 @@ import Observation
         save()
     }
 
-    /// Replaces a failed page with a fresh load of this tab's last committed destination.
+    /// Retries a blocked HTTPS GET in its original engine, otherwise restores the committed tab.
     func retrySelected() {
         guard let tab = selected, let page = pages.removeValue(forKey: tab.id) else { return }
         let draft = page.draft
+        let navigation = page.navigation
+        if navigation.failure == .proxyBlocked, let target = navigation.retryAddress,
+            target.url.scheme?.lowercased() == "https"
+        {
+            // A shelf submission has no tab address until commit. Never persist the failed request.
+            sleeping[tab.id] = PageRestoration(address: target, engine: navigation.engine)
+            if tab.address == nil || navigation.recordInitialVisit { pendingVisits.insert(tab.id) }
+        }
         page.navigation.onLocation = nil
         page.close()
         activate(tab)

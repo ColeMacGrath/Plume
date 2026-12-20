@@ -681,6 +681,45 @@ import XCUIAutomation
         try #require(privacyWindow.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 4))
     }
 
+    @Test(arguments: [false, true], [false, true])
+    func proxyRetryFromStart(automatic: Bool, chromium: Bool) async throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        // The native backdrop fixture substitutes HTML before WebKit reaches the proxy delegate.
+        app.launchArguments = [
+            "-ApplePersistenceIgnoreState", "YES", "-uitest-start", "YES", "-uitest-page-failure", "YES",
+            "-uitest-proxy-return", "YES",
+        ]
+        if !automatic { app.launchArguments += ["-uitest-stays-offline", "YES"] }
+        if chromium { app.launchArguments += ["-uitest-proxy-cef", "YES"] }
+        app.launch()
+        defer { app.terminate() }
+        // A previous window can be closed at launch. Exercise the ordinary New Window route too.
+        if !app.windows.firstMatch.waitForExistence(timeout: 3) {
+            app.typeKey("n", modifierFlags: .command)
+        }
+        let search = app.textFields["startSearch"]
+        try #require(search.waitForExistence(timeout: 8))
+        search.click()
+        app.typeText("tidewater.example")
+        try #require(search.value as? String == "tidewater.example")
+        app.typeKey(.return, modifierFlags: [])
+        let retry = app.buttons["Try again"].firstMatch
+        try #require(retry.waitForExistence(timeout: 10))
+        if !automatic { retry.click() }
+        if chromium {
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 12))
+            for _ in 0..<100 where page.value as? String != "Tidal pools" {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            #expect(page.value as? String == "Tidal pools")
+        } else {
+            let title = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
+            try #require(title.waitForExistence(timeout: 12))
+        }
+        #expect(!search.exists)
+    }
+
     @Test(arguments: Appearance.allCases)
     func proxyKillSwitchRecovery(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
@@ -688,7 +727,10 @@ import XCUIAutomation
         app.launch()
         defer { app.terminate() }
         try #require(app.staticTexts["Blocked by Proxy Kill Switch."].waitForExistence(timeout: 8))
-        #expect(app.staticTexts["The required proxy couldn’t be reached. Zero traffic left this Mac."].exists)
+        #expect(
+            app.staticTexts[
+                "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
+            ].exists)
         let openSettings = app.buttons["recoveryProxySettings"]
         try #require(openSettings.waitForExistence(timeout: 4))
         let picture = app.windows.firstMatch.screenshot()

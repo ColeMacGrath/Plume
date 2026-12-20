@@ -29,6 +29,29 @@ struct BrowserView<Panel: View>: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var statusHeight: CGFloat = 0
     @State private var shielding = false
+    @Environment(\.appearsActive) private var active
+
+    private var recoveryEndpoint: UUID? {
+        guard active, !covered, !inTransit, model.phase != .loading else { return nil }
+        return model.navigation.recoveryEndpoint
+    }
+
+    private var portAnswered: Bool {
+        let page = model.navigation
+        guard let controller = page.proxyController else { return false }
+        let endpoint =
+            page.proxyDecision.forcedEndpoint
+            ?? page.retryAddress.flatMap { controller.decision(for: $0.url, spaceID: page.proxySpaceID).forcedEndpoint }
+        guard let endpoint, case .reachable = controller.probeStates[endpoint.id] else { return false }
+        return true
+    }
+
+    private var proxyReturned: Bool {
+        guard let id = recoveryEndpoint, case .reachable = model.navigation.proxyController?.probeStates[id]
+        else { return false }
+        return true
+    }
+
     /// Native site controls supplied by the window.
     @ViewBuilder let panel: () -> Panel
 
@@ -110,12 +133,14 @@ struct BrowserView<Panel: View>: View {
                     RecoveryPage(
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
+                        proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         connection: model.navigation.connectionFailure)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
                         back: { model.returnToPage() },
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
+                        proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         previous: model.navigation.location,
                         connection: model.navigation.connectionFailure)
                 } else if model.phase == .loading {
@@ -174,6 +199,19 @@ struct BrowserView<Panel: View>: View {
                 }
             }
         #endif
+        .task(id: recoveryEndpoint) {
+            guard let id = recoveryEndpoint, let controller = model.navigation.proxyController else { return }
+            // A short, finite recovery window. Reactivation and Settings can also signal a restart.
+            for delay in [1, 3, 10, 30] {
+                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                guard !Task.isCancelled, recoveryEndpoint == id, !proxyReturned else { return }
+                if case .reachable = await controller.probeEndpoint(id) { return }
+            }
+        }
+        .onChange(of: proxyReturned, initial: true) {
+            guard proxyReturned, model.navigation.takeProxyRetry() else { return }
+            if model.phase == .failed { retry?() } else { model.retryFailure() }
+        }
         .task(id: model.output) { await model.presentOutput() }
         .task(id: asking) {
             if asking {

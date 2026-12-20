@@ -208,13 +208,13 @@
         }
       }
     },
-    "%lld ms" : {
+    "TCP · %lld ms" : {
       "comment" : "Proxy reachability probe latency in milliseconds.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld ms"
+            "value" : "TCP · %lld ms"
           }
         }
       }
@@ -4753,13 +4753,13 @@
         }
       }
     },
-    "Required proxy %@ is unreachable. Zero traffic left this Mac." : {
+    "Required proxy %@ is unreachable. Check the server and try again." : {
       "comment" : "Site panel detail when required proxy failed reachability check.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El proxy requerido %@ no responde. No salió tráfico de esta Mac."
+            "value" : "El proxy requerido %@ no responde. Revisa el servidor y vuelve a intentarlo."
           }
         }
       }
@@ -5901,13 +5901,46 @@
         }
       }
     },
-    "The required proxy couldn’t be reached. Zero traffic left this Mac." : {
+    "Plume blocked this request under your proxy rules. Check the proxy settings and try again." : {
       "comment" : "Recovery page explanation when proxy kill switch blocks loading.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo conectar al proxy requerido. No salió tráfico de esta Mac."
+            "value" : "Plume bloqueó esta solicitud según tus reglas de proxy. Revisa la configuración del proxy y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "The manual kill switch is on. Turn it off in Proxy settings before trying again." : {
+      "comment" : "Proxy recovery detail.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El interruptor de corte manual está activado. Desactívalo en los ajustes de proxy antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "The proxy port answered, but the page couldn’t load through it. Check the protocol and sign-in details." : {
+      "comment" : "Proxy recovery detail.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El puerto del proxy respondió, pero la página no se pudo cargar. Revisa el protocolo y las credenciales."
+          }
+        }
+      }
+    },
+    "The required proxy isn’t responding. Plume will check again while this tab is active." : {
+      "comment" : "Proxy recovery detail.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El proxy requerido no responde. Plume volverá a comprobarlo mientras esta pestaña esté activa."
           }
         }
       }

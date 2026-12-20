@@ -126,7 +126,7 @@ struct SiteProxyControls: View {
             case .explicitBlockRule(let pattern):
                 return String(localized: "Blocked locally by rule \(pattern).")
             case .proxyUnreachable(let address):
-                return String(localized: "Required proxy \(address) is unreachable. Zero traffic left this Mac.")
+                return String(localized: "Required proxy \(address) is unreachable. Check the server and try again.")
             }
         case .localIntercept(let endpoint):
             return String(localized: "Non-forced traffic routed via \(endpoint.name) when available.")

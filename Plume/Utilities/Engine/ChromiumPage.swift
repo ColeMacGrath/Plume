@@ -243,31 +243,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         navigationTask?.cancel()
         navigationTask = Task { [weak self] in
             guard let self else { return }
-            if let bridge = storage?.proxy {
-                if !bridge.controller.ready {
-                    await bridge.controller.load()
-                }
-                guard !Task.isCancelled, attached else { return }
-                let decision = bridge.controller.decision(for: first, spaceID: proxySpaceID)
-                status.proxyDecision = decision
-                if case .blocked = decision {
-                    applyProxyBlock(decision)
-                    return
-                }
-                if case .proxy(let endpoint, _) = decision {
-                    let reachable = await bridge.checkReachability(of: endpoint)
-                    guard !Task.isCancelled, attached else { return }
-                    guard reachable else {
-                        let blocked = ProxyDecision.blocked(.proxyUnreachable(endpoint.displayAddress))
-                        status.proxyDecision = blocked
-                        applyProxyBlock(blocked)
-                        return
-                    }
-                }
-            }
-            guard !Task.isCancelled, attached else { return }
             await status.scripts?.prepare()
-            guard !Task.isCancelled, attached else { return }
+            guard !Task.isCancelled, attached, await permitsNavigation(to: first) else { return }
             created = true
             // Push fail-closed proxy configuration before creating the Chromium context or starting any load.
             sendProxyConfig(force: true)
@@ -310,11 +287,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard attached else { return }
         sendProxyConfig()
         guard let controller = storage?.proxy?.controller else { return }
-        if controller.lockedOut || controller.configuration.manualKillSwitch {
+        if created && (controller.lockedOut || controller.configuration.manualKillSwitch) {
             navigationTask?.cancel()
             navigationTask = nil
-            if created {
-                ChromiumEngine.shared.send(ChromiumMessage.stop, page: identifier)
+            ChromiumEngine.shared.send(ChromiumMessage.stop, page: identifier)
+            if loading {
+                applyProxyBlock(.blocked(controller.lockedOut ? .storageUnavailable : .manualKillSwitch))
+                return
             }
         }
         if let activeURL = committed ?? pendingAddress?.url {
@@ -348,30 +327,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         navigationTask?.cancel()
         navigationTask = Task { [weak self] in
             guard let self else { return }
-            if let bridge = storage?.proxy {
-                if !bridge.controller.ready {
-                    await bridge.controller.load()
-                }
-                guard !Task.isCancelled, created, attached else { return }
-                sendProxyConfig()
-                let decision = bridge.controller.decision(for: url, spaceID: proxySpaceID)
-                status.proxyDecision = decision
-                if case .blocked = decision {
-                    applyProxyBlock(decision)
-                    return
-                }
-                if case .proxy(let endpoint, _) = decision {
-                    let reachable = await bridge.checkReachability(of: endpoint)
-                    guard !Task.isCancelled, created, attached else { return }
-                    guard reachable else {
-                        let blocked = ProxyDecision.blocked(.proxyUnreachable(endpoint.displayAddress))
-                        status.proxyDecision = blocked
-                        applyProxyBlock(blocked)
-                        return
-                    }
-                }
-            }
-            guard !Task.isCancelled, created, attached else { return }
+            guard created, await permitsNavigation(to: url) else { return }
+            sendProxyConfig()
             updateScripts()
             ChromiumEngine.shared.send(ChromiumMessage.navigate, page: identifier) {
                 $0["url"] = url.absoluteString
@@ -382,37 +339,26 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     private func reloadWithProxyCheck() {
         updateScripts()
-        guard let target = committed ?? pendingAddress?.url, let bridge = storage?.proxy else {
-            ChromiumEngine.shared.send(ChromiumMessage.reload, page: identifier)
-            return
-        }
+        guard let target = committed ?? pendingAddress?.url else { return }
         navigationTask?.cancel()
         navigationTask = Task { [weak self] in
-            guard let self else { return }
-            if !bridge.controller.ready {
-                await bridge.controller.load()
-            }
-            guard !Task.isCancelled, created, attached else { return }
+            guard let self, created, await permitsNavigation(to: target) else { return }
             sendProxyConfig()
-            let decision = bridge.controller.decision(for: target, spaceID: proxySpaceID)
-            status.proxyDecision = decision
-            if case .blocked = decision {
-                applyProxyBlock(decision)
-                return
-            }
-            if case .proxy(let endpoint, _) = decision {
-                let reachable = await bridge.checkReachability(of: endpoint)
-                guard !Task.isCancelled, created, attached else { return }
-                guard reachable else {
-                    let blocked = ProxyDecision.blocked(.proxyUnreachable(endpoint.displayAddress))
-                    status.proxyDecision = blocked
-                    applyProxyBlock(blocked)
-                    return
-                }
-            }
-            guard !Task.isCancelled, created, attached else { return }
             ChromiumEngine.shared.send(ChromiumMessage.reload, page: identifier)
         }
+    }
+
+    private func permitsNavigation(to url: URL) async -> Bool {
+        guard !Task.isCancelled, attached else { return false }
+        guard let bridge = storage?.proxy else { return true }
+        let decision = await bridge.checkedDecision(for: url)
+        guard !Task.isCancelled, attached else { return false }
+        status.proxyDecision = decision
+        if case .blocked = decision {
+            applyProxyBlock(decision)
+            return false
+        }
+        return true
     }
 
     private func applyProxyBlock(_ decision: ProxyDecision) {
@@ -430,6 +376,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             status.failure = .proxyBlocked
             status.retryAddress = pendingAddress
         }
+        status.armProxyRecovery()
         pendingAddress = nil
     }
 
@@ -642,17 +589,18 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             }
         let proxyFailure =
             Self.isProxyError(code)
-            || (reason != nil && reason != .certificate && proxyDecision?.isFailClosed == true)
+            || (reason == .unreachable && proxyDecision?.isFailClosed == true)
         if proxyFailure {
             reason = .proxyBlocked
-            if case .proxy(let endpoint, _) = proxyDecision {
+            if Self.isProxyError(code), case .proxy(let endpoint, _) = proxyDecision {
                 status.proxyDecision = .blocked(.proxyUnreachable(endpoint.displayAddress))
             } else if let proxyDecision {
                 status.proxyDecision = proxyDecision
             }
         }
         let offer =
-            !proxyFailure && url != nil && url == secureAttempt && Self.permitsHTTP(code)
+            !proxyFailure && proxyDecision?.isFailClosed != true && url != nil && url == secureAttempt
+                && Self.permitsHTTP(code)
                 && !status.passive && !status.previewOnly && status.replacePage != nil ? upgrade : nil
         upgrade = nil
         secureAttempt = nil
@@ -872,6 +820,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         view?.clear()
         status.reset()
         status.proxyDecision = preservedProxy
+        if reason == .proxyBlocked, isolatedVisit == nil, let pendingAddress {
+            status.retryAddress = WebAddress(pendingAddress.url)
+        }
         status.failure = reason
         let notify = report
         report = nil
