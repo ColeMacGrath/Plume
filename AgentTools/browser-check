@@ -17,6 +17,8 @@ SMOKE = "PlumeTests/ChromiumTests/embeddedChromiumRendersPages()"
 
 
 def main():
+    mode = sys.argv[1:] or ["all"]
+    require(mode in (["prepare"], ["test"], ["all"]), "Expected prepare, test or no arguments.")
     root = Path(__file__).resolve().parents[1]
     os.chdir(root)
     # Other local maintenance runs may terminate their own test host during profiling.
@@ -25,12 +27,13 @@ def main():
     if hosted:
         require(os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted" and not Path("Local.xcconfig").exists(),
                 "Expected a fresh hosted runner.")
+    else:
+        require(Path("Local.xcconfig").is_file(), "Configure personal development signing in Local.xcconfig first.")
+    if hosted and mode != ["test"]:
         identity, team = os.environ["IDENTITY"], os.environ["TEAM"]
         require(re.fullmatch("[A-F0-9]{40}", identity) and re.fullmatch("[A-Z0-9]{10}", team),
                 "Missing signing identity for the XPC test.")
         flags += ["CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=" + identity, "DEVELOPMENT_TEAM=" + team]
-    else:
-        require(Path("Local.xcconfig").is_file(), "Configure personal development signing in Local.xcconfig first.")
 
     folder = Path(tempfile.mkdtemp(prefix="browser-check-", dir=private_dir()))
     log = folder / "test.log"
@@ -40,10 +43,21 @@ def main():
     def get(kind):
         return json.loads(output("xcrun", "xcresulttool", "get", "test-results", kind, "--path", str(xc)))
 
-    with tempfile.TemporaryDirectory() as derived:
+    if mode == ["prepare"]:
+        derived = Path(os.environ["RUNNER_TEMP"]) / "plume-tests"
+        require(not derived.exists(), "Test products already exist.")
+        build(root, derived, log, *flags, "build-for-testing")
+    else:
         try:
-            build(root, Path(derived), log, *flags, "test", *["-only-testing:" + item for item in selected],
-                  "-resultBundlePath", str(xc))
+            with tempfile.TemporaryDirectory() as fresh:
+                derived = Path(fresh)
+                action = "test"
+                if mode == ["test"]:
+                    derived = Path(os.environ["RUNNER_TEMP"]) / "plume-tests"
+                    require(derived.is_dir(), "Missing prepared browser.")
+                    action = "test-without-building"
+                build(root, derived, log, *flags, action, *["-only-testing:" + item for item in selected],
+                      "-resultBundlePath", str(xc))
         except ValueError:
             if hosted and xc.exists():
                 for failure in get("summary").get("testFailures", []):
@@ -54,6 +68,9 @@ def main():
     with log.open(errors="replace") as stream:
         require(not any(re.search(r"(^|\s)warning:", line, re.I) for line in stream), "Inspect warnings in " + str(log))
 
+    if mode == ["prepare"]:
+        print("Signed Debug browser prepared.")
+        return
     count = results(get("summary"), get("tests"), [*selected, SMOKE])
     print(f"Verified two embedded Chromium pages and {count} passing browser tests in total.")
 

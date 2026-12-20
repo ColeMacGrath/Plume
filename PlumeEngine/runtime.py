@@ -12,6 +12,7 @@ before it loads them.
 
     PlumeEngine/runtime.py install [--identity SHA1] [--release]
     PlumeEngine/runtime.py check
+    PlumeEngine/runtime.py ensure   # Plume scheme, install a missing personal development runtime
     PlumeEngine/runtime.py audit    # check upstream and vendored files without installing
     PlumeEngine/runtime.py remove
     PlumeEngine/runtime.py tree DIRECTORY     # prints an extension's tree digest
@@ -235,7 +236,7 @@ def audit():
                 verify_sources(package, cef)
 
 
-def install(identity, release):
+def install(identity, release, *, fresh=False):
     data = manifest()
     cef = data["cef"]
     target = RUNTIME / cef["version"]
@@ -294,14 +295,19 @@ def install(identity, release):
                     fail(f"{extension['name']}: unpacked files don't match the pinned tree digest")
                 read_only(folder)
 
-            if target.exists():
+            if fresh:
+                if target.exists() or target.is_symlink():
+                    fail("another installation is present")
+                if file_list(framework) != FILE_LIST.read_text():
+                    fail("unexpected framework layout, review Runtime.xcfilelist")
+            elif target.exists():
                 remove_tree(target)
             staging.rename(target)
         finally:
             if staging.exists():
                 remove_tree(staging)
     listing = file_list(target / FRAMEWORK)
-    if not FILE_LIST.exists() or FILE_LIST.read_text() != listing:
+    if not fresh and (not FILE_LIST.exists() or FILE_LIST.read_text() != listing):
         FILE_LIST.write_text(listing)
         print(f"Updated {FILE_LIST.relative_to(REPOSITORY)}. Commit it with the runtime change.")
     print(f"Installed {target}")
@@ -320,6 +326,32 @@ def check():
         if tree(target / "Extensions" / extension["name"]) != extension["tree"]:
             fail(f"{extension['name']} was changed after it was installed")
     print(f"Runtime {data['cef']['version']} is installed and intact")
+
+
+def ensure():
+    """Build pre-action for a trusted checkout. Never repair or overwrite an existing install silently."""
+    data = manifest()
+    version = data["cef"]["version"]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\+g[0-9a-f]{7,12}\+chromium-[0-9]+(?:\.[0-9]+){3}", version):
+        fail("invalid CEF version")
+    target = RUNTIME / version
+    if not (REPOSITORY / "Local.xcconfig").exists():
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            # The hosted runner has already installed a pinned build with explicit signing.
+            check()
+            return
+        fail("set your personal DEVELOPMENT_TEAM in Local.xcconfig before building")
+    personal = team()
+    if os.environ.get("DEVELOPMENT_TEAM", personal) != personal:
+        fail("Xcode signing team differs from Local.xcconfig")
+    if any(path.is_symlink() for path in (ENGINE_DATA, RUNTIME, target, target / FRAMEWORK)):
+        fail("refusing a linked runtime location")
+    if not target.exists():
+        install(None, False, fresh=True)
+    check()
+    requirement = f"anchor apple generic and certificate leaf[subject.OU] = \"{personal}\""
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement,
+                    str(target / FRAMEWORK)], check=True)
 
 
 def remove():
@@ -341,6 +373,11 @@ def main(arguments):
         elif rest:
             fail("usage: runtime.py install [--identity SHA1] [--release]")
         install(identity, release)
+    elif command == "ensure" and not rest:
+        try:
+            ensure()
+        except (OSError, subprocess.CalledProcessError):
+            fail("Chromium setup failed. Check the network, pinned files and personal signing identity.")
     elif command == "audit":
         audit()
     elif command == "check":
