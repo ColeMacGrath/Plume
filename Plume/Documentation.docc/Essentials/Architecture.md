@@ -158,6 +158,8 @@ The app assembles <doc:SyncFlow> from ordinary registries. The storage actor rea
 
 The space’s ``EngineChoice`` selects an engine for each new web page. ``ChromiumEngine`` connects to one embedded XPC service on demand. The service starts a separate signed application hosting CEF. ``ChromiumView`` displays shared IOSurfaces and forwards native input. Each space gets a separate request context. Hiding a page stops presentation. Closing the last Chromium page starts a cancellable 30-second idle period before shutdown. Reopening during the grace period reuses the connection.
 
+launchd stops an app’s XPC services as soon as the app exits. After the last quit decision, Plume asks the engine to save each profile’s cookies and exit, and waits up to six seconds for it to disconnect. The engine waits up to three seconds for the cookie writes before closing its pages. Without this, Chromium could lose its most recent cookie changes. Sites that rotate sign-in cookies, such as Google, then sign out on the next launch.
+
 The release workflow seals the reviewed extension starter files inside the outer app. A clean engine copies them once into version-specific storage, checks the tree before and after the copy and refuses a damaged installation.
 
 ### Updating Plume

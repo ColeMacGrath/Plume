@@ -134,6 +134,9 @@ class Engine {
   /// Called on the UI thread as soon as a space's request context finishes initializing.
   void ContextInitialized(const std::string& key, CefRefPtr<CefRequestContext> context);
 
+  /// Called on the UI thread when one profile's cookie store has reached disk during quit.
+  void CookiesSaved();
+
  private:
   struct PendingPage {
     std::string page;
@@ -163,6 +166,8 @@ class Engine {
   bool ApplyGlobalDnsPreferences();
   bool RemoveSpace(xpc_object_t message);
   void Quit();
+  // Closes every page once cookies are saved or the save deadline passes. Runs once.
+  void ClosePages();
   ContextEntry& Context(const std::string& space, bool in_memory);
 
   xpc_listener_t listener_ = nullptr;
@@ -174,6 +179,9 @@ class Engine {
   std::map<std::string, ContextEntry> contexts_;
   std::map<std::string, ProxySettings> proxy_settings_;
   bool quitting_ = false;
+  // Pages close only after this, so the message loop can't end before the cookie save finishes.
+  bool closing_ = false;
+  int unsaved_profiles_ = 0;
 };
 
 }  // namespace plume

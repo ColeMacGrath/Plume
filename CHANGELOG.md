@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Chromium keeps you signed in to Google and other sites after you quit and reopen Plume. Quitting now waits a moment for Chromium to save its cookies.
+
 - Privacy settings now group controls under Browser, Sites and Proxy. The Window menu opens location and proxy settings directly.
 
 - Let meeting sites use Plume’s microphone and camera prompt before joining a call. Resetting a saved device choice lets the site ask again immediately.

@@ -363,6 +363,48 @@ import XPC
         #expect(cancelled.navigation.location == .empty)
     }
 
+    /// Quitting waits until the engine saves its profiles and exits, before launchd would stop it.
+    @Test func quitWaitsForEngineExit() async throws {
+        let url = try #require(URL(string: "http://127.0.0.1:18081/fixture"))
+        let address = try #require(WebAddress(url))
+        let visit = try #require(WebAddress.submitted(url, typed: true)?.upgrade)
+        let request = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        defer { window.contentView = nil }
+        func load() async throws {
+            let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+            let page = BrowserModel(engine: engine, restoration: request)
+            let view = page.open()
+            view.frame = rect
+            host.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+            defer {
+                page.close()
+                view.removeFromSuperview()
+            }
+            for _ in 0..<400 where page.navigation.failure == nil {
+                if page.phase == .ready && page.navigation.decoration.title == "Tidal pools" { break }
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            try #require(page.navigation.failure == nil)
+            try #require(page.phase == .ready)
+        }
+        try await load()
+        try #require(ChromiumEngine.shared.running)
+        let started = ContinuousClock.now
+        await ChromiumEngine.shared.finish(within: .seconds(10))
+        // Still connected would mean the wait ran out instead of the engine exiting on its own.
+        #expect(!ChromiumEngine.shared.running)
+        #expect(started.duration(to: .now) < .seconds(10))
+        // Finishing twice is harmless, and the next page starts a fresh engine.
+        await ChromiumEngine.shared.finish()
+        try await load()
+        #expect(ChromiumEngine.shared.running)
+    }
+
     @Test func offlineMicrophone() async throws {
         let address = try #require(AddressInput.destination("https://plume-call.invalid/audio"))
         let initial = PageRestoration(address: address, engine: .chromium)

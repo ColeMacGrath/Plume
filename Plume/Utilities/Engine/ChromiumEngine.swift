@@ -42,6 +42,7 @@ final class ChromiumEngine {
     private var retiring = false
     private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
     private var erasures: [String: CheckedContinuation<Bool, Never>] = [:]
+    private var exits: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var deadline: Task<Void, Never>?
     private let service: String?
     private let peer: String?
@@ -62,6 +63,38 @@ final class ChromiumEngine {
     func prepareForSelection() {
         guard Self.installed, session == nil, !retiring, connect() else { return }
         scheduleQuit(after: .seconds(12))
+    }
+
+    /// Whether a connection to the engine process is open.
+    var running: Bool { session != nil }
+
+    /// Asks a running engine to save its profiles and exit, and waits until it has.
+    ///
+    /// Chromium writes cookie changes to disk in batches. launchd stops an app's XPC services as
+    /// soon as the app exits, so quitting without this can lose recent cookies. Sites that rotate
+    /// sign-in cookies, such as Google, then sign out on the next launch. The engine saves cookies
+    /// before closing its pages, and open pages end without a replay. The wait is asynchronous and
+    /// bounded, so a stuck engine cannot hold up quitting.
+    ///
+    /// - Parameter limit: The longest wait for the engine to disconnect.
+    func finish(within limit: Duration = .seconds(6)) async {
+        guard session != nil else { return }
+        idle?.cancel()
+        idle = nil
+        if !retiring {
+            send(ChromiumMessage.quit)
+            guard session != nil else { return }
+            retiring = true
+            version = nil
+            boundTransition()
+        }
+        let ticket = UUID()
+        let timeout = Task { [weak self] in
+            do { try await Task.sleep(for: limit) } catch { return }
+            self?.exits.removeValue(forKey: ticket)?.resume()
+        }
+        await withCheckedContinuation { exits[ticket] = $0 }
+        timeout.cancel()
     }
 
     /// Retires an unused engine after a switch, allowing rapid reversals without launchd throttling.
@@ -262,6 +295,9 @@ final class ChromiumEngine {
         erasures.removeAll()
         for reply in requests.values { reply.resume(returning: false) }
         ended.cancel(reason: "Plume closed its engine connection")
+        let finished = exits
+        exits.removeAll()
+        defer { for continuation in finished.values { continuation.resume() } }
         if retiring {
             retiring = false
             let suspended = waiting

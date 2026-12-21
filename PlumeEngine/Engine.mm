@@ -84,6 +84,17 @@ class CookieDeletion final : public CefDeleteCookiesCallback {
   IMPLEMENT_REFCOUNTING(CookieDeletion);
 };
 
+// Reports one profile's finished cookie write during quit.
+class CookieSave final : public CefCompletionCallback {
+ public:
+  void OnComplete() override { Engine::Shared().CookiesSaved(); }
+ private:
+  IMPLEMENT_REFCOUNTING(CookieSave);
+};
+
+// The longest quit waits for cookie writes before closing pages anyway.
+constexpr int64_t kCookieSaveSeconds = 3;
+
 void EraseHost(CefRefPtr<CefRequestContext> context, const std::string& host, const std::string& request) {
   const auto manager = context->GetCookieManager(nullptr);
   if (!manager || !manager->DeleteCookies("https://" + host + "/", "", new CookieDeletion(request))) {
@@ -722,7 +733,7 @@ void Engine::PageClosed(const std::string& page) {
     xpc_dictionary_set_string(message, message::kPage, page.c_str());
     Send(message);
   }
-  if (quitting_ && pages_.empty()) {
+  if (closing_ && pages_.empty()) {
     CefQuitMessageLoop();
   }
 }
@@ -744,6 +755,33 @@ void Engine::Quit() {
       entry.guard->credentials.clear();
     }
   }
+  // Chromium writes cookie changes to disk in batches. Write them now, before closing any page: Plume
+  // waits for this process to exit, and launchd stops the service as soon as Plume is gone. Sites that
+  // rotate sign-in cookies, such as Google, sign out after an older copy comes back.
+  for (auto& [_, entry] : contexts_) {
+    if (!entry.initialized || !entry.context) continue;
+    const auto manager = entry.context->GetCookieManager(nullptr);
+    if (manager && manager->FlushStore(new CookieSave())) ++unsaved_profiles_;
+  }
+  if (unsaved_profiles_ == 0) {
+    ClosePages();
+    return;
+  }
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, kCookieSaveSeconds * static_cast<int64_t>(NSEC_PER_SEC)),
+                 dispatch_get_main_queue(), ^{
+                   Engine::Shared().ClosePages();
+                 });
+}
+
+void Engine::CookiesSaved() {
+  if (unsaved_profiles_ > 0 && --unsaved_profiles_ == 0) ClosePages();
+}
+
+void Engine::ClosePages() {
+  if (!quitting_ || closing_) {
+    return;
+  }
+  closing_ = true;
   if (pages_.empty()) {
     CefQuitMessageLoop();
     return;

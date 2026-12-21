@@ -48,4 +48,4 @@ The private page factory has no ordinary registry, history writer, device permis
 
 ## Chromium website data
 
-Ordinary Release spaces keep website data unless you select temporary Chromium storage. Use new pages after switching. Temporary sign-ins may end when the last page closes or the engine exits. Switching back exposes the previously saved store. A separate confirmed reset targets that saved profile, including all its sign-ins. Close Chromium tabs and check any pending removal after restarting. Preserve WebKit, other spaces, history, bookmarks and downloaded files.
+Ordinary Release spaces keep website data unless you select temporary Chromium storage. Sign-ins survive quitting and reopening Plume: quitting waits briefly for Chromium to save its cookies. Use new pages after switching. Temporary sign-ins may end when the last page closes or the engine exits. Switching back exposes the previously saved store. A separate confirmed reset targets that saved profile, including all its sign-ins. Close Chromium tabs and check any pending removal after restarting. Preserve WebKit, other spaces, history, bookmarks and downloaded files.

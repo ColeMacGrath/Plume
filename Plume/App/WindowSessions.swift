@@ -569,6 +569,9 @@ final class WindowSessions: NSObject {
 
     /// Delays termination until outstanding writes finish and asks before losing temporary blocks.
     ///
+    /// After the last decision, Chromium gets a bounded wait to save its profiles and exit, because
+    /// launchd stops the engine service as soon as Plume exits.
+    ///
     /// - Parameter sender: The quitting application.
     /// - Returns: A request to wait for the asynchronous reply.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -646,6 +649,8 @@ final class WindowSessions: NSObject {
                 await downloads.end()
                 await self.prepareToQuit()
                 await closeForQuit()
+                // launchd stops the engine when Plume exits, so let Chromium save its cookies first.
+                await ChromiumEngine.shared.finish()
                 await updates.finish()
                 sender.reply(toApplicationShouldTerminate: true)
             }
