@@ -517,7 +517,7 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     Resize(message);
   } else if (operation == message::kVisible) {
     visible_ = xpc_dictionary_get_bool(message, "value");
-    host->WasHidden(!visible_);
+    host->WasHidden(!visible_ || covered_);
     if (!visible_) {
       CancelQuestions();
       download_navigation_.reset();
@@ -525,6 +525,9 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
       CancelDownloadHandoffs();
       host->SendCaptureLostEvent();
     }
+  } else if (operation == message::kCovered) {
+    covered_ = xpc_dictionary_get_bool(message, "value");
+    host->WasHidden(!visible_ || covered_);
   } else if (operation == message::kFocus) {
     host->SetFocus(xpc_dictionary_get_bool(message, "value"));
   } else if (operation == message::kMouse) {
@@ -1249,6 +1252,13 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       };
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(audio, sizeof(audio) - 1));
+  }
+  if (url == "https://plume-call.invalid/visibility") {
+    static char visibility[] = R"HTML(<title>visible</title><script>
+      document.onvisibilitychange = () => { document.title = document.visibilityState; };
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html",
+                                        CefStreamReader::CreateForData(visibility, sizeof(visibility) - 1));
   }
   if (url == "https://plume-call.invalid/priority") {
     // Wait until no request is being handled, then report the engine's own scheduling priority.

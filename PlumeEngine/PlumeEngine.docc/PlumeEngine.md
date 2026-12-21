@@ -8,9 +8,11 @@ Plume's isolated Chromium engine process, started on demand through `PlumeEngine
 
 Every request context defaults to fail-closed proxy enforcement until Plume supplies its validated zero-DNS PAC script, WebRTC UDP policy, DNS-over-HTTPS policy, and IO-thread kill-switch state.
 
-## Priority
+## Priority and drawing
 
 `PlumeEngine.xpc` replaces itself with this app, so launchd still manages the process as an XPC service. It gives a service background priority unless a message is outstanding. Keep the `create` message of every open page and release it in `PageClosed`. An engine without pages returns to background priority.
+
+`visible` follows the selected tab. Hiding a tab also ends its questions and pending downloads. `covered` follows the window and only stops drawing. Apply both through `WasHidden`, so selecting a tab in a covered window doesn’t start drawing.
 
 ## Request contexts and files
 

@@ -23,6 +23,7 @@ nonisolated enum ChromiumMessage {
     static let stop = "stop"
     static let resize = "resize"
     static let visible = "visible"
+    static let covered = "covered"
     static let focus = "focus"
     static let mouse = "mouse"
     static let key = "key"

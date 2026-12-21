@@ -336,6 +336,8 @@ class PageClient : public CefClient,
   int height_;
   double scale_;
   bool visible_;
+  // The tab is selected but nobody can see its window. Drawing stops and everything else continues.
+  bool covered_ = false;
   bool started_ = false;
   // Held on the browser UI thread until the signed app answers or the page closes.
   int64_t lookup_id_ = 0;

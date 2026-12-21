@@ -50,4 +50,20 @@ import XPC
         // macOS runs background work at 4. Ordinary apps start at 31.
         #expect(priority >= 31)
     }
+
+    /// A covered window stops drawing, even after switching tabs underneath it.
+    @Test func coveredWindowStopsDrawing() async throws {
+        let page = try Fixture("visibility")
+        defer { page.close() }
+        try await page.wait(for: "visible")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        view.cover(true)
+        try await page.wait(for: "hidden")
+        view.isHidden = true
+        view.isHidden = false
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(page.title == "hidden")
+        view.cover(false)
+        try await page.wait(for: "visible")
+    }
 }

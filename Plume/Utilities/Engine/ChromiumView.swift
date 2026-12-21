@@ -55,6 +55,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     private var sentSize = CGSize.zero
     private var sentScale = 0.0
     private var sentVisible: Bool?
+    private var sentCovered = false
     private var marked = ""
     private var handlingKey = false
     private var inserted: String?
@@ -276,6 +277,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         sentSize = .zero
         sentScale = 0
         sentVisible = nil
+        sentCovered = false
     }
 
     /// Changes the pointer the page asked for.
@@ -345,6 +347,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         super.viewDidMoveToWindow()
         reportSize()
         reportVisibility()
+        followWindow()
     }
 
     override func viewDidHide() {
@@ -380,14 +383,33 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         send(ChromiumMessage.visible) { $0["value"] = visible }
     }
 
-    /// Tells the engine whether the page can be seen, as when its window is hidden behind others.
+    /// Watches the current window only.
     ///
-    /// - Parameter occluded: Whether the page's window is completely hidden behind other windows.
-    func setOccluded(_ occluded: Bool) {
-        let visible = !occluded && host != nil && !isHiddenOrHasHiddenAncestor
-        guard visible != sentVisible else { return }
-        sentVisible = visible
-        send(ChromiumMessage.visible) { $0["value"] = visible }
+    /// A window macOS has never shown isn't covered, so its first frame can be ready when it appears.
+    private func followWindow() {
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        cover(false)
+        guard let window = host else { return }
+        center.addObserver(
+            self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification,
+            object: window)
+    }
+
+    @objc private func occlusionChanged() {
+        guard let window = host else { return }
+        cover(!window.occlusionState.contains(.visible))
+    }
+
+    /// Stops drawing while nobody can see the window, as when it is minimized, hidden or behind others.
+    ///
+    /// The page stays open. Sound, calls, questions and downloads continue, unlike in a hidden tab.
+    ///
+    /// - Parameter covered: Whether macOS reports that no part of the window is visible.
+    func cover(_ covered: Bool) {
+        guard covered != sentCovered else { return }
+        sentCovered = covered
+        send(ChromiumMessage.covered) { $0["value"] = covered }
     }
 
     // MARK: Focus

@@ -28,6 +28,7 @@ inline constexpr char kReload[] = "reload";
 inline constexpr char kStop[] = "stop";
 inline constexpr char kResize[] = "resize";        // width, height, scale
 inline constexpr char kVisible[] = "visible";      // value
+inline constexpr char kCovered[] = "covered";      // value
 inline constexpr char kFocus[] = "focus";          // value
 inline constexpr char kMouse[] = "mouse";          // kind, x, y, button, clicks, modifiers, dx, dy
 inline constexpr char kKey[] = "key";              // kind, code, character, unmodified, modifiers
