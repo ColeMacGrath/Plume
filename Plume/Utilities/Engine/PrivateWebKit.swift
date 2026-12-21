@@ -29,6 +29,13 @@ extension WebKitPage {
 /// and exact Objective-C method type encoding before invocation, and every setter returns a non-discardable ``SwitchResult``
 /// so a removed or changed private switch never crashes and never lowers protection silently.
 nonisolated struct PrivateWebKit: Sendable, Equatable {
+    /// Best-effort menu identifiers.
+    ///
+    /// Unrecognized versions still get an independent native save action.
+    static func downloadMenuIdentifier(image: Bool) -> String {
+        image ? "WKMenuItemIdentifierDownloadImage" : "WKMenuItemIdentifierDownloadLinkedFile"
+    }
+
     /// Objective-C selector names for Plume's private WebKit switches.
     ///
     /// Tests inject custom selector names to verify missing-switch and mismatched-signature fallbacks without mutating
@@ -299,6 +306,15 @@ nonisolated struct PrivateWebKit: Sendable, Equatable {
     @MainActor
     func deniesAutoplay(on preferences: WKWebpagePreferences) -> Bool? {
         RuntimeMethod.callIntGetter(on: preferences, selectorName: "_autoplayPolicy").map { $0 == 3 }
+    }
+
+    /// Disables peer connections before navigation when WebKit cannot guarantee the requested route.
+    ///
+    /// - Parameter preferences: The view's preferences, never shared with a direct space.
+    /// - Returns: Success only after checking both Objective-C signatures and reading the switch back.
+    @MainActor func disablePeerConnections(on preferences: WKPreferences) -> SwitchResult {
+        RuntimeMethod.applyBool(
+            false, on: preferences, setterName: "_setPeerConnectionEnabled:", getterName: "_peerConnectionEnabled")
     }
 
     /// Enables or disables WebKit's adaptive dark mode on a preferences object.

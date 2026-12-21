@@ -21,8 +21,13 @@ import SwiftUI
             AssistantApp.main()
             return
         }
+        if arguments.contains("--restore-legacy-backup") {
+            let message = String(localized: "Plume accepts encrypted backups only. Your files were left unchanged.")
+            try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
+            exit(EXIT_FAILURE)
+        }
         guard let option = arguments.first,
-            ["--export-backup", "--restore-backup", "--restore-legacy-backup"].contains(option)
+            ["--export-backup", "--restore-backup"].contains(option)
         else {
             // Enter the event loop before this task ever suspends. BrowserLaunch handles recovery.
             PlumeApp.main()
@@ -34,8 +39,7 @@ import SwiftUI
                     $0.isEqual(NSRunningApplication.current)
                 })
             else { throw LocalStorage.Failure.occupied }
-            try await BackupCommand.run(
-                restore: option != "--export-backup", legacy: option == "--restore-legacy-backup")
+            try await BackupCommand.run(restore: option == "--restore-backup")
             let message = String(localized: "Backup operation completed.")
             try FileHandle.standardOutput.write(contentsOf: Data((message + "\n").utf8))
         } catch {
@@ -53,14 +57,13 @@ nonisolated enum BackupCommand {
     ///
     /// - Parameters:
     ///   - restore: Whether to initialize an empty installation.
-    ///   - legacy: Whether the user explicitly selected a version-one plaintext import.
     ///   - database: An ordinary database or an isolated test store.
     ///   - directory: The app's support directory or a temporary test directory.
     ///   - registry: The window preference key, unique in tests.
     ///   - initial: The profile preference key, unique in tests.
     /// - Throws: A file, validation or storage error.
     @concurrent static func run(
-        restore: Bool, legacy: Bool = false, database: LocalStorage = LocalStorage(),
+        restore: Bool, database: LocalStorage = LocalStorage(),
         directory: URL = .applicationSupportDirectory,
         registry: String = "regularWindowIDs", initial: String = "initialWebsiteProfile"
     ) async throws {
@@ -74,7 +77,7 @@ nonisolated enum BackupCommand {
                 throw LocalStorage.Failure.occupied
             }
             let data = try read(file)
-            _ = try await database.restoreBackup(data, legacy: legacy)
+            _ = try await database.restoreBackup(data)
             _ = try await recover(database: database, registry: registry, initial: initial)
         } else {
             let ids = WindowRegistry(values).available
@@ -157,13 +160,17 @@ nonisolated enum BackupCommand {
     /// - Returns: Its untrusted bytes.
     /// - Throws: A read or validation error.
     static func read(_ file: URL) throws -> Data {
-        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard values.isSymbolicLink == false, values.isRegularFile == true,
-            let size = values.fileSize, (1...LocalBackup.limit).contains(size)
+        // Validate the opened descriptor itself so a path change cannot redirect a read.
+        let descriptor = unsafe open(file.path(percentEncoded: false), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { throw LocalStorage.Failure.invalid }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard unsafe fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+            info.st_size > 0, info.st_size <= LocalBackup.limit
         else { throw LocalStorage.Failure.invalid }
-        let handle = try FileHandle(forReadingFrom: file)
+        let size = Int(info.st_size)
         let data = try handle.read(upToCount: size + 1)
-        try handle.close()
         guard let data, data.count == size else { throw LocalStorage.Failure.invalid }
         return data
     }
@@ -176,12 +183,17 @@ nonisolated enum BackupCommand {
     /// - Throws: An encoding or file error.
     static func write(_ data: Data, to file: URL) throws {
         let staging = file.deletingLastPathComponent().appending(path: UUID().uuidString)
-        try data.write(to: staging, options: .withoutOverwriting)
-        do {
-            try FileManager.default.moveItem(at: staging, to: file)
-        } catch {
-            try FileManager.default.removeItem(at: staging)
-            throw error
-        }
+        let descriptor = unsafe open(
+            staging.path(percentEncoded: false), O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw LocalStorage.Failure.invalid }
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try handle.write(contentsOf: data)
+        try handle.synchronize()
+        try handle.close()
+        guard
+            unsafe renamex_np(
+                staging.path(percentEncoded: false), file.path(percentEncoded: false), UInt32(RENAME_EXCL)) == 0
+        else { throw LocalStorage.Failure.occupied }
     }
 }

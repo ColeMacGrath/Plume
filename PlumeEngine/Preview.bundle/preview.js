@@ -24,11 +24,7 @@
             for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
                 if (--remaining < 0 || node.matches(sensitive)) return false;
                 if (node.matches('object,embed') && node.getClientRects().length) return false;
-                if (node.matches('iframe,frame')) {
-                    if (getComputedStyle(node).visibility === "hidden") continue;
-                    const box = node.getBoundingClientRect();
-                    if (node.offsetWidth || node.offsetHeight || box.width || box.height) return false;
-                }
+                if (node.matches('iframe,frame')) return false;
                 if (node.matches('[contenteditable]:not([contenteditable=false i]),[role=textbox i]') &&
                     !node.matches('div[contenteditable=true i]:empty,div[contenteditable=""]:empty') &&
                     !(node.isContentEditable && node.childNodes.length === 1 && node.firstChild.nodeName === "BR") &&
@@ -38,9 +34,7 @@
                     if (["hidden","submit","reset","button","checkbox","radio","range"].includes(node.type)) continue;
                     if (!["text","search","textarea"].includes(node.type) ||
                         !node.matches(':not([autocomplete]),[autocomplete=""],[autocomplete=off i],[autocomplete=on i]') ||
-                        !(node.type === "search" || node.matches(":placeholder-shown") ||
-                          !node.getClientRects().length || node.matches('[role=searchbox i],[name=search i],[name=search_query i],[name=q i]') ||
-                          node.closest('search,form[role=search i]'))) return false;
+                        !(node.matches(":placeholder-shown") || !node.getClientRects().length)) return false;
                 }
                 // Inspect author hosts only. Internal browser controls have user-agent shadow trees.
                 if (node instanceof HTMLElement && (node.localName.includes("-") || node.matches(hosts))) {

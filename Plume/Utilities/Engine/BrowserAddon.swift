@@ -98,7 +98,15 @@ extension LocalStorage {
         guard rights.supported else { throw Failure.invalid }
         let encoded = try JSONEncoder().encode(rights)
         guard encoded.count <= 65536 else { throw Failure.invalid }
-        return try cipher().seal(encoded, for: approvalPurpose(addon, space))
+        let key = approvalPurpose(addon, space)
+        let data = try cipher().seal(encoded, for: key)
+        try DecisionReceipt.record(data, key: key)
+        return data
+    }
+
+    /// Replaces an extension receipt with a tombstone before a previous file could grant access again.
+    func revokeApproval(_ addon: BrowserAddon, space: UUID) throws {
+        try DecisionReceipt.record(Data(), key: approvalPurpose(addon, space))
     }
 
     /// Checks both the grant’s authenticity and the exact signed manifest requirements.
@@ -114,6 +122,7 @@ extension LocalStorage {
             let approved = try? JSONDecoder().decode(ExtensionRights.self, from: decoded)
         else { return false }
         return rights.matches(approved)
+            && (try? DecisionReceipt.matches(data, key: approvalPurpose(addon, space))) == true
     }
 
     private func approvalPurpose(_ addon: BrowserAddon, _ space: UUID) -> String {

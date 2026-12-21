@@ -260,9 +260,15 @@ struct SidebarCommands: Commands {
         }
         CommandGroup(after: .windowArrangement) {
             Button("Extensions") { show(.extensions) }
-            Button("Proxy & Kill Switch") { show(.privacy) }
+            Button("Proxy & Kill Switch") {
+                preferences.selectPrivacy(.proxy)
+                openSettings()
+            }
             if #available(macOS 27, *) {
-                Button("Location Access") { show(.privacy) }
+                Button("Location Access") {
+                    preferences.selectPrivacy(.sites)
+                    openSettings()
+                }
             }
         }
         CommandGroup(after: .sidebar) {

@@ -79,7 +79,13 @@ int FrameRing::Copy(IOSurfaceRef source, bool& fresh) {
   }
   const size_t width = IOSurfaceGetWidth(source);
   const size_t height = IOSurfaceGetHeight(source);
-  if (width == 0 || height == 0 || !Prepare(width, height)) {
+  // Bound each ring before allocating. Permit an 8K display and padded BGRA rows.
+  const size_t stride = IOSurfaceGetBytesPerRow(source);
+  const size_t allocation = IOSurfaceGetAllocSize(source);
+  if (!width || !height || width > 16384 || height > 16384 || width * height > 36'000'000 ||
+      IOSurfaceGetPlaneCount(source) != 0 || IOSurfaceGetPixelFormat(source) != 'BGRA' ||
+      IOSurfaceGetBytesPerElement(source) != 4 || stride < width * 4 || stride > width * 4 + 4096 ||
+      allocation < stride * height || allocation > 160 * 1024 * 1024 || !Prepare(width, height)) {
     return -1;
   }
   const int slot = next_;

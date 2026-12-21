@@ -53,6 +53,10 @@ final class WebKitStorage: WebsiteStorage {
         case inUse
         /// WebKit could not confirm both data stores were emptied.
         case incomplete
+        /// The separate Chromium process could not yet confirm profile deletion.
+        case chromiumPending
+        /// A provider retained data or could not verify its size.
+        case providerDataRemaining
     }
 
     /// The ordinary storage actor that authenticates this profile’s extension approvals.
@@ -75,9 +79,23 @@ final class WebKitStorage: WebsiteStorage {
             proxy.apply(to: store)
         }
         for view in views.allObjects {
+            if proxy.restrictPeers {
+                view.stopLoading()
+                if let page = view.navigationDelegate as? WebKitPage { page.stopProtectedCall() }
+                view.setCameraCaptureState(.none, completionHandler: nil)
+                view.setMicrophoneCaptureState(.none, completionHandler: nil)
+                if !PrivateWebKit.live.disablePeerConnections(on: view.configuration.preferences).isApplied {
+                    view.loadHTMLString("", baseURL: nil)
+                    continue
+                }
+            }
             Task { @MainActor [weak view] in
                 guard let view else { return }
-                await proxy.syncSubresourceRules(on: view)
+                let revision = proxy.revision
+                if !(await proxy.syncSubresourceRules(on: view)), revision == proxy.revision {
+                    view.stopLoading()
+                    view.loadHTMLString("", baseURL: nil)
+                }
             }
         }
         for page in chromiumPages.allObjects {
@@ -153,11 +171,12 @@ final class WebKitStorage: WebsiteStorage {
     #endif
 
     /// Creates a distinct session that can only use memory.
-    init() {
+    /// - Parameter preview: An ordinary Debug identity for routing, never a persistent store.
+    init(preview: UUID? = nil) {
         identifier = nil
         zoom = SiteZoom()
         colors = SiteColors()
-        engines = EngineChoice()
+        engines = EngineChoice(space: preview)
         chromiumSession = UUID().uuidString
     }
 
@@ -180,7 +199,9 @@ final class WebKitStorage: WebsiteStorage {
 
     func page(restoring restoration: PageRestoration) -> any PageEngine {
         let kind = restoration.engine ?? engines.engine(for: restoration.address)
-        guard kind == .chromium, engines.available, !retired, !removing, !purged else {
+        guard restoration.httpVisit == nil, restoration.address?.url.scheme == "https",
+            kind == .chromium, engines.available, !retired, !removing, !purged
+        else {
             return WebKitPage(storage: self, restoration: restoration)
         }
         return ChromiumPage(storage: self, space: identifier, restoration: restoration)
@@ -229,6 +250,11 @@ final class WebKitStorage: WebsiteStorage {
         let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
         proxy?.apply(to: store)
         data = store
+        if proxy?.restrictPeers == true,
+            !PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied
+        {
+            return nil
+        }
         configuration.websiteDataStore = store
         if window != nil { configuration.webExtensionController = extensions?.controller }
         let view = DocumentSurface(frame: .zero, configuration: configuration)
@@ -257,7 +283,8 @@ final class WebKitStorage: WebsiteStorage {
         let providersCleared = await host?.eraseProviderData() ?? (identifier == nil)
         await store.removeData(ofTypes: types, modifiedSince: .distantPast)
         let remaining = await store.dataRecords(ofTypes: types)
-        guard providersCleared, remaining.isEmpty else { throw Failure.incomplete }
+        guard providersCleared else { throw Failure.providerDataRemaining }
+        guard remaining.isEmpty else { throw Failure.incomplete }
     }
 
     func remove() async throws {
@@ -269,11 +296,15 @@ final class WebKitStorage: WebsiteStorage {
         // On macOS 27.3, deletion alone left cookies on immediate reuse. Retest without
         // this purge when the two-space test finds an empty jar on all supported systems.
         if !purged {
+            if identifier != nil, ChromiumEngine.installed {
+                guard !engines.resetting else { throw Failure.inUse }
+                await engines.resetProfile()
+                guard !engines.resetPending else { throw Failure.chromiumPending }
+            }
             existingExtensions = nil
             zoom.clear()
             colors.erase()
             engines.clear()
-            if let identifier, ChromiumEngine.installed { ChromiumEngine.shared.removeSpace(identifier) }
             data = nil
             purged = true
         }
@@ -315,14 +346,25 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
 
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
-        guard !shielded, let host = event.window, host.isKeyWindow, let action = gestureOwner?.takeLinkAction?() else {
-            return
+        guard !shielded, let host = event.window, host.isKeyWindow, let actions = gestureOwner?.takeLinkAction?()
+        else { return }
+        @MainActor func insert(_ title: String, _ action: (() -> Void)?, replacing identifier: String? = nil) {
+            guard let action else { return }
+            let item = NSMenuItem(title: title, action: #selector(openLink(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = action
+            if let identifier, let previous = menu.items.first(where: { $0.identifier?.rawValue == identifier }) {
+                menu.removeItem(previous)
+            }
+            menu.insertItem(item, at: 0)
         }
-        let item = NSMenuItem(
-            title: String(localized: "Open Link in New Tab"), action: #selector(openLink(_:)), keyEquivalent: "")
-        item.target = self
-        item.representedObject = action
-        menu.insertItem(item, at: 0)
+        insert(
+            String(localized: "Download Linked File"), actions.link,
+            replacing: PrivateWebKit.downloadMenuIdentifier(image: false))
+        insert(
+            String(localized: "Save Image"), actions.image,
+            replacing: PrivateWebKit.downloadMenuIdentifier(image: true))
+        insert(String(localized: "Open Link in New Tab"), actions.open)
     }
 
     @objc private func openLink(_ sender: NSMenuItem) {

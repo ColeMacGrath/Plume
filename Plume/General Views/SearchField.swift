@@ -19,7 +19,7 @@ struct SearchField: NSViewRepresentable {
     /// Distinguishes the active search surface in the accessibility tree.
     var identifier = "startSearch"
     /// The prompt and accessible name for this search mode.
-    var prompt = String(localized: "Search Google or enter an address")
+    var prompt = String(localized: "Search or enter address")
     @Environment(\.plumeTheme) private var theme
 
     func makeCoordinator() -> Editing { Editing(field: self) }

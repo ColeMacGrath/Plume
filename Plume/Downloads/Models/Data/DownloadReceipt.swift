@@ -2,6 +2,33 @@ import CoreTransferable
 import Foundation
 import UniformTypeIdentifiers
 
+/// A regular file revision captured at consent or delivery, independent of its path.
+nonisolated struct DownloadIdentity: Codable, Equatable, Sendable {
+    private let device: UInt64
+    private let inode: UInt64
+    private let modified: Date
+    /// Length in bytes, checked before installing a copy.
+    let size: UInt64
+
+    /// Reads fresh filesystem metadata for one plain file.
+    ///
+    /// - Parameter url: A destination or staged file.
+    /// - Throws: A file error for links, directories or unavailable metadata.
+    init(_ url: URL) throws {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+            let device = attributes[.systemNumber] as? NSNumber,
+            let inode = attributes[.systemFileNumber] as? NSNumber,
+            let modified = attributes[.modificationDate] as? Date,
+            let size = attributes[.size] as? NSNumber
+        else { throw CocoaError(.fileWriteFileExists) }
+        self.device = device.uint64Value
+        self.inode = inode.uint64Value
+        self.modified = modified
+        self.size = size.uint64Value
+    }
+}
+
 /// A completed download’s location and original server, without a request URL.
 nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendable {
     /// The unique staging directory allocated for this file, also its stable identity.
@@ -16,6 +43,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     let site: String
     /// Whether the original suggestion or content indicated potential active content.
     let caution: Bool
+    private let revision: DownloadIdentity?
 
     /// Reconstructs a receipt from a target under the current download root.
     ///
@@ -28,6 +56,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
         id = directory
         name = url.lastPathComponent
         folder = nil
+        revision = try? DownloadIdentity(url)
         self.site = site
         self.caution = caution
         guard destination == url else { return nil }
@@ -41,6 +70,8 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     ///   - site: The original server.
     ///   - caution: Whether the file could be active content.
     init?(id: UUID, delivered url: URL, site: String, caution: Bool) {
+        guard let revision = try? DownloadIdentity(url) else { return nil }
+        self.revision = revision
         self.id = id
         name = url.lastPathComponent
         folder = url.deletingLastPathComponent().path(percentEncoded: false)
@@ -73,7 +104,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     /// - Throws: A read error for a missing or substituted target.
     @concurrent func verified() async throws -> URL {
         guard let file = destination else { throw CocoaError(.fileReadInvalidFileName) }
-        let folders = folder == nil ? [DownloadFiles.directory, file.deletingLastPathComponent()] : []
+        let folders = (folder == nil ? [DownloadFiles.directory] : []) + [file.deletingLastPathComponent()]
         for folder in folders {
             let values = try folder.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
             guard values.isDirectory == true, values.isSymbolicLink == false else {
@@ -83,7 +114,25 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
         let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .quarantinePropertiesKey])
         guard info.isRegularFile == true, info.isSymbolicLink == false, info.quarantineProperties?.isEmpty == false
         else { throw CocoaError(.fileReadNoPermission) }
+        if let revision, try DownloadIdentity(file) != revision { throw CocoaError(.fileReadNoPermission) }
         return file
+    }
+
+    /// Whether this receipt can offer a new, explicit Preview request.
+    var canPreview: Bool { revision != nil && !caution && (name as NSString).pathExtension.lowercased() == "pdf" }
+
+    /// Rechecks the delivered file and PDF header immediately before handing it to Preview.
+    ///
+    /// - Returns: A verified PDF with its original quarantine.
+    /// - Throws: A file error for a changed, missing or ineligible file.
+    @concurrent func verifiedPDF() async throws -> URL {
+        guard canPreview else { throw CocoaError(.fileReadNoPermission) }
+        let url = try await verified()
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        guard try handle.read(upToCount: 5) == Data("%PDF-".utf8), try DownloadIdentity(url) == revision
+        else { throw CocoaError(.fileReadCorruptFile) }
+        return url
     }
 
     static var transferRepresentation: some TransferRepresentation {

@@ -54,6 +54,9 @@ nonisolated struct AppHandler: Sendable, Equatable {
     /// The signing team, or Apple for platform apps.
     let team: String
 
+    /// The code directory hash of the particular signed build presented for consent.
+    let build: Data
+
     /// The identity line shown in the native question.
     var summary: String { "\(identifier) · \(team)" }
 
@@ -63,7 +66,10 @@ nonisolated struct AppHandler: Sendable, Equatable {
     /// - Returns: Nil when no app is registered, the handler is Plume or its signature is not from Apple's chain.
     @MainActor static func find(for link: AppLink) async -> AppHandler? {
         guard let bundle = NSWorkspace.shared.urlForApplication(toOpen: link.url) else { return nil }
-        return await identify(bundle)
+        guard let handler = await identify(bundle), !Task.isCancelled,
+            NSWorkspace.shared.urlForApplication(toOpen: link.url) == bundle
+        else { return nil }
+        return handler
     }
 
     /// Opens the exact link with the exact app that the person approved.
@@ -84,8 +90,7 @@ nonisolated struct AppHandler: Sendable, Equatable {
 
     /// Checks that a bundle is signed by Apple, the App Store or a Developer ID, and reads its identity.
     ///
-    /// Resource validation is skipped to keep the check fast for large apps. Launch Services and
-    /// Gatekeeper still validate the whole bundle when the app opens.
+    /// Validate nested code and sealed resources off the main actor on both sides of consent.
     @concurrent static func identify(_ bundle: URL) async -> AppHandler? {
         guard !Task.isCancelled, bundle.isFileURL, bundle.pathExtension == "app",
             let info = Bundle(url: bundle), info.bundleIdentifier != Bundle.main.bundleIdentifier
@@ -94,16 +99,21 @@ nonisolated struct AppHandler: Sendable, Equatable {
         var platform: SecRequirement?
         var signed: SecRequirement?
         var details: CFDictionary?
-        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSDoNotValidateResources)
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
+        let distribution =
+            "anchor apple or (anchor apple generic and (certificate leaf[field.1.2.840.113635.100.6.1.9] exists "
+            + "or (certificate 1[field.1.2.840.113635.100.6.2.6] exists "
+            + "and certificate leaf[field.1.2.840.113635.100.6.1.13] exists)))"
         // The out parameters refer to local optional slots only during the Security calls.
         guard unsafe SecStaticCodeCreateWithPath(bundle as CFURL, [], &code) == errSecSuccess, let code,
             unsafe SecRequirementCreateWithString("anchor apple" as CFString, [], &platform) == errSecSuccess,
             let platform,
-            unsafe SecRequirementCreateWithString("anchor apple generic" as CFString, [], &signed) == errSecSuccess,
+            unsafe SecRequirementCreateWithString(distribution as CFString, [], &signed) == errSecSuccess,
             let signed, SecStaticCodeCheckValidity(code, flags, signed) == errSecSuccess,
             unsafe SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &details)
                 == errSecSuccess,
             let fields = details as? [String: Any],
+            let build = fields[kSecCodeInfoUnique as String] as? Data, !build.isEmpty,
             let identifier = fields[kSecCodeInfoIdentifier as String] as? String,
             identifier == info.bundleIdentifier, identifier.utf8.count <= 200,
             identifier.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || ".-_".contains($0)) })
@@ -122,6 +132,6 @@ nonisolated struct AppHandler: Sendable, Equatable {
         }
         let name = String(String.UnicodeScalarView(visible)).trimmingCharacters(in: .whitespaces)
         guard !name.isEmpty else { return nil }
-        return AppHandler(bundle: bundle, name: name, identifier: identifier, team: team)
+        return AppHandler(bundle: bundle, name: name, identifier: identifier, team: team, build: build)
     }
 }

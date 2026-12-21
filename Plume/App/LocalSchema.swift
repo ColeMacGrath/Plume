@@ -27,15 +27,19 @@ nonisolated enum ProtectedSchema: VersionedSchema {
     static var models: [any PersistentModel.Type] { LocalSchema.models + [StorageIdentity.self] }
 }
 
-/// Preserves earlier databases before the first protected write.
+/// Recognizes pre-encryption schemas only to stop before SwiftData edits their records.
 nonisolated enum LocalMigration: SchemaMigrationPlan {
-    /// Supported versions from oldest to newest.
+    /// Recognized layouts, from oldest to newest.
     static var schemas: [any VersionedSchema.Type] { [TabSchema.self, LocalSchema.self, ProtectedSchema.self] }
     /// Ordered steps between adjacent versions.
     static var stages: [MigrationStage] {
         [
-            .lightweight(fromVersion: TabSchema.self, toVersion: LocalSchema.self),
-            .lightweight(fromVersion: LocalSchema.self, toVersion: ProtectedSchema.self),
+            .custom(
+                fromVersion: TabSchema.self, toVersion: LocalSchema.self,
+                willMigrate: { _ in throw LocalStorage.Failure.invalid }, didMigrate: nil),
+            .custom(
+                fromVersion: LocalSchema.self, toVersion: ProtectedSchema.self,
+                willMigrate: { _ in throw LocalStorage.Failure.invalid }, didMigrate: nil),
         ]
     }
 }
@@ -65,7 +69,7 @@ extension LocalStorage {
             source = Self.storageKeys
         #endif
         self.init(
-            keys: keys ?? source, initialOwner: initialSpace,
+            keys: keys ?? source, initialOwner: initialSpace, acknowledge: acknowledge,
             open: {
                 let schema = Schema(versionedSchema: ProtectedSchema.self)
                 let config: ModelConfiguration
@@ -77,7 +81,6 @@ extension LocalStorage {
                 }
                 let database = try ModelContainer(
                     for: schema, migrationPlan: LocalMigration.self, configurations: [config])
-                if acknowledge { try RestoreRegistration.clear(in: ModelContext(database)) }
                 return database
             },
             verifyOwner: { id, context in
@@ -88,7 +91,7 @@ extension LocalStorage {
 }
 
 extension LocalStorage {
-    /// Opens the original key or converts a legacy store in one save before first use.
+    /// Requires an authenticated identity unless every application table is empty.
     ///
     /// - Returns: The cipher verified for this database.
     /// - Throws: A migration, Keychain or authentication error. Never retries with a different key.
@@ -99,58 +102,27 @@ extension LocalStorage {
         query.fetchLimit = 2
         let rows = try context.fetch(query)
         let key: StorageCipher
-        let legacySpaces: [SpaceArchive]
         if let row = rows.first {
             guard rows.count == 1 else { throw Failure.invalid }
             key = try keys.existing(row.account)
-            let version = try key.open(row.check, for: "identity", limit: 1)
-            guard version.isEmpty || version == Data([1]) else { throw Failure.invalid }
-            legacySpaces = version.isEmpty ? try verifiedLegacySpaces(in: context) : []
-            if version.isEmpty { row.check = try key.seal(Data([1]), for: "identity") }
+            guard try key.open(row.check, for: "identity", limit: 1) == Data([1]) else { throw Failure.invalid }
         } else {
-            legacySpaces = try verifiedLegacySpaces(in: context)
-            let windows = try context.fetch(FetchDescriptor<TabArchive>())
-            let blocks = try context.fetch(FetchDescriptor<LibraryBlock>())
-            for window in windows { _ = try SavedTabs.restore(window.payload) }
-            for block in blocks {
-                try Task.checkCancellation()
-                _ = try block.entries(using: nil)
-            }
+            guard try context.fetchCount(FetchDescriptor<SpaceArchive>()) == 0,
+                try context.fetchCount(FetchDescriptor<TabArchive>()) == 0,
+                try context.fetchCount(FetchDescriptor<LibraryBlock>()) == 0,
+                try context.fetchCount(FetchDescriptor<RestoreRegistration>()) == 0
+            else { throw Failure.invalid }
             try Task.checkCancellation()
             key = try keys.create()
-            for window in windows {
-                window.payload = try key.seal(window.payload, for: "window." + window.window.uuidString)
-            }
-            for block in blocks {
-                let replacement = try LibraryBlock(
-                    space: block.space,
-                    collection: block.kind == LibraryCollection.history.rawValue ? .history : .bookmarks,
-                    position: block.position, entries: block.entries(using: nil))
-                try replacement.protect(using: key)
-                context.delete(block)
-                context.insert(replacement)
-            }
             context.insert(try StorageIdentity(key))
         }
-        for record in legacySpaces {
-            try Task.checkCancellation()
-            record.payload = try key.seal(record.payload, for: "space." + record.id.uuidString)
+        if acknowledgeOnOpen {
+            for row in try context.fetch(FetchDescriptor<RestoreRegistration>()) { context.delete(row) }
         }
         if let initialOwner { try SpaceArchive.register(initialOwner, using: context, key: key) }
         try Task.checkCancellation()
         if context.hasChanges { try context.save() }
         verifiedCipher = key
         return key
-    }
-
-    private func verifiedLegacySpaces(in context: ModelContext) throws -> [SpaceArchive] {
-        // These profiles predate HTTP exceptions. Validate before creating a Keychain item.
-        let records = try context.fetch(FetchDescriptor<SpaceArchive>())
-        for record in records {
-            try Task.checkCancellation()
-            let details = try record.read()
-            guard details.httpSites.isEmpty, details.autoplaySites.isEmpty else { throw Failure.invalid }
-        }
-        return records
     }
 }

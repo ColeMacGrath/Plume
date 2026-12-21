@@ -244,6 +244,7 @@ import Observation
         }
         let state = try await SyncCheckpoint.exchange(
             local: local, previous: history.previous, service: service, boundAccount: history.account)
+        try Task.checkCancellation()
         guard try await service.account() == state.account else { throw SyncIssue.account }
         try Task.checkCancellation()
         guard !busy, retiring == nil, !links.busy, links.rows == original else { throw SyncIssue.busy }
@@ -310,6 +311,7 @@ import Observation
             #endif
             if let removed {
                 await root?.proxy.removeSpace(removed)
+                UserDefaults.standard.removeObject(forKey: "html.access." + removed.uuidString)
                 cached[removed] = nil
                 #if !DEBUG
                     UserDefaults.standard.removeObject(forKey: "spaceWindows." + removed.uuidString)

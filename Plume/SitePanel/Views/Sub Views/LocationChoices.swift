@@ -13,6 +13,8 @@ struct LocationChoices: View {
     let page: PageNavigation
     /// The exact request shown above these buttons.
     let prompt: SitePanelModel.Prompt
+    /// Enables grants after the native question has settled.
+    var ready = false
 
     @FocusState private var denying: Bool
 
@@ -53,11 +55,12 @@ struct LocationChoices: View {
                     Text("Allow").lineLimit(1)
                 }
                 .buttonStyle(.glass)
+                .disabled(!ready)
                 .accessibilityIdentifier("locationDuration")
                 .accessibilityHint("Choose how long to share your location.")
             }
             .defaultFocus($denying, true)
-            .focusedSceneValue(\.locationPrompt, prompt)
+            .focusedSceneValue(\.locationPrompt, ready ? prompt : nil)
         }
     }
 }

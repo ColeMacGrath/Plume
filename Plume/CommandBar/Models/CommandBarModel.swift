@@ -85,11 +85,13 @@ import Observation
     func complete(enabled: Bool, service: (any SearchSuggestions)?) async {
         remote = []
         let query = phrase
-        guard !pageText, enabled, let service, GoogleSuggestions.request(query) != nil else { return }
+        guard !pageText, SearchProviders.shared.choice == "g", enabled, let service,
+            GoogleSuggestions.request(query) != nil
+        else { return }
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-        guard !pageText, query == phrase, !Task.isCancelled else { return }
+        guard !pageText, SearchProviders.shared.choice == "g", query == phrase, !Task.isCancelled else { return }
         let values = await service.suggestions(for: query)
-        guard !pageText, !Task.isCancelled, phrase == query else { return }
+        guard !pageText, SearchProviders.shared.choice == "g", !Task.isCancelled, phrase == query else { return }
         remote = values.prefix(3).compactMap { value in
             guard let site = AddressInput.googleSearch(value) else { return nil }
             return CommandMatch(

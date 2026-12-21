@@ -43,7 +43,7 @@ struct CommandBarView: View {
                             pageLoading: pageLoading, identifier: "commandSearch",
                             prompt: model.pageText
                                 ? String(localized: "Find text in loaded tabs")
-                                : String(localized: "Search Google or enter an address")
+                                : String(localized: "Search or enter address")
                         )
                         .id(model.pageText)
                         Button {
@@ -146,7 +146,7 @@ struct CommandBarView: View {
             guard !Task.isCancelled, !model.pageText, phrase == model.phrase else { return }
             model.installLocal(result, for: phrase)
         }
-        .task(id: enabled && !model.pageText ? model.text : nil) {
+        .task(id: enabled && service != nil && !model.pageText ? model.text : nil) {
             await model.complete(enabled: enabled, service: service)
         }
     }

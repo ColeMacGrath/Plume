@@ -34,6 +34,12 @@ import Observation
         didSet { defaults?.set(asks, forKey: Self.asksKey) }
     }
 
+    /// Allows verified, explicitly requested PDFs to open after delivery in ordinary windows.
+    var opensPDFs: Bool {
+        didSet { defaults?.set(opensPDFs, forKey: Self.pdfKey) }
+    }
+
+    private static let pdfKey = "downloads.openVerifiedPDF"
     private static let bookmarkKey = "downloads.folderBookmark"
     private static let asksKey = "downloads.askEachTime"
     private let defaults: UserDefaults?
@@ -45,6 +51,7 @@ import Observation
     /// - Parameter defaults: Preference storage, or nil to keep choices in memory.
     init(defaults: UserDefaults?) {
         self.defaults = defaults
+        opensPDFs = defaults?.bool(forKey: Self.pdfKey) ?? false
         asks = defaults?.bool(forKey: Self.asksKey) ?? false
         let saved = defaults?.data(forKey: Self.bookmarkKey)
         bookmark = saved
@@ -76,7 +83,7 @@ import Observation
         guard
             let url = try? URL(
                 resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil,
-                bookmarkDataIsStale: &stale)
+                bookmarkDataIsStale: &stale), !stale
         else { return nil }
         return url
     }
@@ -125,11 +132,32 @@ import Observation
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
 
+    /// One destination and the file, if any, approved for replacement in the panel.
+    nonisolated struct Destination: Sendable {
+        /// The selected file URL.
+        let url: URL
+        /// The approved revision.
+        ///
+        /// Absence permits creation only.
+        let original: DownloadIdentity?
+
+        /// Records the panel decision without following a link or accepting an unreadable file.
+        ///
+        /// - Parameter url: The exact selection returned by the panel.
+        /// - Throws: A file error when the selection cannot be checked.
+        init(_ url: URL) throws {
+            self.url = url
+            do {
+                original = try DownloadIdentity(url)
+            } catch CocoaError.fileNoSuchFile { original = nil } catch CocoaError.fileReadNoSuchFile { original = nil }
+        }
+    }
+
     /// Asks where to save one file before the transfer starts.
     ///
     /// - Parameter name: The browser-selected safe name.
     /// - Returns: The file chosen in the save panel, or nil when the person cancels.
-    func ask(for name: String) async -> URL? {
+    func ask(for name: String) async -> Destination? {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.canCreateDirectories = true
@@ -139,7 +167,7 @@ import Observation
         guard await present(panel) == .OK, let url = panel.url, DownloadFiles.valid(url.lastPathComponent) else {
             return nil
         }
-        return url
+        return try? Destination(url)
     }
 
     /// Copies a verified file from staging to the person's folder, asking when the folder is unavailable.
@@ -148,20 +176,19 @@ import Observation
     ///   - staged: A sealed file under the app's staging folder.
     ///   - chosen: An exact file already approved in a save panel, if any.
     /// - Returns: The delivered quarantined file, or nil to keep the staged copy.
-    func deliver(_ staged: URL, chosen: URL?) async -> URL? {
-        if let chosen, let delivered = try? await Self.place(staged, at: chosen, replacing: true) {
-            return delivered
-        }
-        if chosen == nil, let folder, begin(folder),
+    func deliver(_ staged: URL, chosen: Destination?) async -> URL? {
+        if let chosen { return try? await Self.place(staged, selection: chosen) }
+        if let folder, begin(folder),
             let delivered = try? await Self.place(staged, in: folder)
         {
             unreachable = false
             return delivered
         }
         // The folder is missing or access was revoked. Ask once for this file.
+        guard !Task.isCancelled else { return nil }
         unreachable = true
         guard let picked = await ask(for: staged.lastPathComponent) else { return nil }
-        return try? await Self.place(staged, at: picked, replacing: true)
+        return try? await Self.place(staged, selection: picked)
     }
 
     // Keep one security scope open for the custom folder so later Show in Finder checks work.
@@ -205,7 +232,8 @@ import Observation
             let candidate = index == 1 ? name : "\(stem) \(index)" + (suffix.isEmpty ? "" : ".\(suffix)")
             let target = folder.appending(path: candidate, directoryHint: .notDirectory)
             do {
-                return try copy(staged, to: target, replacing: false)
+                if FileManager.default.fileExists(atPath: target.path(percentEncoded: false)) { continue }
+                return try copy(staged, to: target, original: nil)
             } catch CocoaError.fileWriteFileExists {
                 continue
             }
@@ -225,50 +253,65 @@ import Observation
     /// - Returns: The delivered, quarantined file.
     /// - Throws: A file error for an existing target, a link or a failed quarantine readback.
     @concurrent static func place(_ staged: URL, at target: URL, replacing: Bool) async throws -> URL {
-        try copy(staged, to: target, replacing: replacing)
+        try copy(staged, to: target, original: replacing ? Destination(target).original : nil)
     }
 
-    private nonisolated static func copy(_ staged: URL, to target: URL, replacing: Bool) throws -> URL {
+    @concurrent private static func place(_ staged: URL, selection: Destination) async throws -> URL {
+        try copy(staged, to: selection.url, original: selection.original)
+    }
+
+    private nonisolated static func copy(_ staged: URL, to target: URL, original: DownloadIdentity?) throws -> URL {
         let manager = FileManager.default
-        guard DownloadFiles.valid(target.lastPathComponent), target.isFileURL else {
-            throw CocoaError(.fileWriteInvalidFileName)
+        guard DownloadFiles.valid(target.lastPathComponent), target.isFileURL,
+            target.standardizedFileURL != staged.standardizedFileURL,
+            try target.deletingLastPathComponent().resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
+        else { throw CocoaError(.fileWriteInvalidFileName) }
+        try Task.checkCancellation()
+        let source = try DownloadIdentity(staged)
+        let scratch = try manager.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: target, create: true)
+        defer { try? manager.removeItem(at: scratch) }
+        let ready = scratch.appending(path: UUID().uuidString, directoryHint: .notDirectory)
+        try manager.copyItem(at: staged, to: ready)
+        let copy = try DownloadIdentity(ready)
+        guard copy.size == source.size, try DownloadIdentity(staged) == source else {
+            throw CocoaError(.fileReadCorruptFile)
         }
-        if replacing, let existing = try? target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) {
-            // The save panel already confirmed replacement. Never follow or remove anything but a plain file.
-            guard existing.isRegularFile == true, existing.isSymbolicLink == false else {
-                throw CocoaError(.fileWriteFileExists)
-            }
-            try manager.removeItem(at: target)
+        if try !quarantined(ready) {
+            var mark = URLResourceValues()
+            mark.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
+            var marked = ready
+            try marked.setResourceValues(mark)
         }
-        try manager.copyItem(at: staged, to: target)
-        do {
-            let values = try target.resourceValues(forKeys: [
-                .isRegularFileKey, .isSymbolicLinkKey, .quarantinePropertiesKey,
-            ])
-            guard values.isRegularFile == true, values.isSymbolicLink == false else {
-                throw CocoaError(.fileWriteInvalidFileName)
+        guard try quarantined(ready) else { throw CocoaError(.fileWriteUnknown) }
+        try Task.checkCancellation()
+        if let original {
+            guard try DownloadIdentity(target) == original else { throw CocoaError(.fileWriteFileExists) }
+            _ = try manager.replaceItemAt(target, withItemAt: ready, options: .usingNewMetadataOnly)
+        } else {
+            // Both paths are on the destination volume. Never overwrite a name claimed during the copy.
+            let from = ready.path(percentEncoded: false)
+            let to = target.path(percentEncoded: false)
+            guard unsafe renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 else {
+                throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown)
             }
-            if values.quarantineProperties?.isEmpty != false {
-                var mark = URLResourceValues()
-                mark.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
-                var marked = target
-                try marked.setResourceValues(mark)
-            }
-            let fresh = URL(filePath: target.path(percentEncoded: false))
-            guard try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false
-            else { throw CocoaError(.fileWriteUnknown) }
+        }
+        guard try DownloadIdentity(target) == copy, try quarantined(target) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        if (try? DownloadIdentity(staged)) == source {
             try? manager.removeItem(at: staged)
-            // Remove the per-transfer staging folder only when it is now empty.
             let folder = staged.deletingLastPathComponent()
-            if UUID(uuidString: folder.lastPathComponent) != nil,
-                (try? manager.contentsOfDirectory(atPath: folder.path(percentEncoded: false)))?.isEmpty == true
-            {
-                try? manager.removeItem(at: folder)
+            if UUID(uuidString: folder.lastPathComponent) != nil {
+                // rmdir refuses a nonempty folder, including files created since delivery.
+                _ = unsafe rmdir(folder.path(percentEncoded: false))
             }
-            return fresh
-        } catch {
-            try? manager.removeItem(at: target)
-            throw error
         }
+        return target
+    }
+
+    private nonisolated static func quarantined(_ url: URL) throws -> Bool {
+        let fresh = URL(filePath: url.path(percentEncoded: false))
+        return try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false
     }
 }

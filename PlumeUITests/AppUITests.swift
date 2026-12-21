@@ -90,6 +90,17 @@ struct AppUITests {
         #expect(folder.frame.minY > toggle.frame.maxY)
         #expect(window.buttons["Reload"].firstMatch.isHittable)
         button.click()
+        #expect(!window.webViews.firstMatch.buttons["Ready"].exists)
+        window.buttons["File permissions"].click()
+        let scripts = app.checkBoxes["Allow JavaScript"]
+        try #require(scripts.waitForExistence(timeout: 4))
+        #expect(scripts.value as? Int == 0)
+        #expect(app.checkBoxes["Allow internet access"].value as? Int == 0)
+        scripts.click()
+        app.buttons["Allow Once"].click()
+        try #require(scripts.waitForNonExistence(timeout: 5))
+        try #require(button.waitForExistence(timeout: 5))
+        button.click()
         let ready = window.webViews.firstMatch.buttons["Ready"]
         try #require(ready.waitForExistence(timeout: 5))
         let width = window.webViews.firstMatch.frame.width

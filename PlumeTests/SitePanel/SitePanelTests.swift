@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import Testing
 @testable import Plume
 
@@ -91,6 +92,65 @@ import Testing
         model.answer(try #require(model.question), on: page, allow: !allow)
         #expect(answers == [allow, allow, false, !allow])
         #expect(model.decision(for: request) == !allow)
+    }
+
+    @Test(arguments: [DeviceRequest.Resource.microphone, .camera])
+    func explicitResetAllowsImmediateRetry(_ resource: DeviceRequest.Resource) throws {
+        let request = try setup(resource)
+        let now = ContinuousClock.now
+        let session = SitePanelModel { now }
+        session.attach(page)
+        var replies = [Bool]()
+        session.request(request, on: page) { replies.append($0) }
+        let original = try #require(session.question)
+        session.answer(original, on: page, allow: false)
+        session.request(request, on: page) { replies.append($0) }
+        #expect(replies == [false, false])
+        session.reset(site)
+        #expect(session.question == nil)
+        session.request(request, on: page) { replies.append($0) }
+        let retry = try #require(session.question)
+        #expect(retry.id != original.id)
+        session.answer(original, on: page, allow: true)
+        #expect(session.question == retry)
+        session.cancel(page)
+        session.request(request, on: page) { replies.append($0) }
+        #expect(session.question == nil)
+        #expect(replies == [false, false, false, false])
+    }
+
+    @Test func systemDenialAndRetry() async throws {
+        let microphone = try setup(.microphone)
+        var types = [AVMediaType]()
+        let denied = await page.authorizeHardware(microphone) {
+            types.append($0); return false
+        }
+        #expect(!denied && page.systemDenial == .microphone)
+        #expect(!page.hasCall && !page.cameraAccess && !page.microphoneAccess)
+        let granted = await page.authorizeHardware(microphone) {
+            types.append($0); return true
+        }
+        #expect(granted && page.systemDenial == nil)
+        #expect(types == [.audio, .audio])
+        let stale = await page.authorizeHardware(microphone) { _ in
+            page.replacedDocument(); return true
+        }
+        #expect(!stale)
+    }
+
+    @Test func cameraDenialDoesNotSuppressMicrophone() throws {
+        let camera = try setup(.camera)
+        let microphone = try setup(.microphone)
+        var answers = [Bool]()
+        model.request(camera, on: page) { answers.append($0) }
+        model.answer(try #require(model.question), on: page, allow: false)
+        model.request(microphone, on: page) { answers.append($0) }
+        let question = try #require(model.question)
+        #expect(question.request == microphone)
+        model.answer(question, on: page, allow: true)
+        #expect(answers == [false, true])
+        #expect(model.decision(for: camera) == false)
+        #expect(model.decision(for: microphone) == true)
     }
 
     @Test func screenConsentIsSeparateAndSingleUse() throws {

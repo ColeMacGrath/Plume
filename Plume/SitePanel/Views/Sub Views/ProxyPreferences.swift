@@ -13,6 +13,8 @@ struct ProxyPreferences: View {
     @State private var confirmingReset = false
     @State private var serversExpanded = false
     @State private var rulesExpanded = false
+    @State private var servicesExpanded = false
+    @State private var confirmingCloud = false
 
     private var killSwitchArmed: Bool {
         controller.lockedOut || controller.configuration.manualKillSwitch
@@ -56,7 +58,7 @@ struct ProxyPreferences: View {
 
                     if controller.lockedOut {
                         Text(
-                            "Encrypted proxy settings couldn’t be verified. All remote traffic is blocked so nothing leaks directly."
+                            "Plume couldn’t verify the proxy settings. Browsing is paused until you restore or reset them."
                         )
                         .font(.callout.weight(.medium))
                         if confirmingReset {
@@ -78,7 +80,7 @@ struct ProxyPreferences: View {
                             .foregroundStyle(theme.muted)
                     } else {
                         Text(
-                            "Every forced proxy rule fails closed with zero fallback to direct connections. If a proxy is unreachable, no traffic leaves this Mac."
+                            "When a required proxy is unavailable, Plume pauses affected requests. Other apps and system services use their own connections."
                         )
                         .font(.callout)
                         .foregroundStyle(theme.muted)
@@ -88,6 +90,16 @@ struct ProxyPreferences: View {
                         Text("Couldn’t save proxy settings. Previous verified rules remain active.")
                             .font(.callout.weight(.medium))
                             .foregroundStyle(dangerColor)
+                    }
+                    Divider()
+                    DisclosureGroup(isExpanded: $servicesExpanded) {
+                        serviceOptions
+                            .disabled(!controller.ready || controller.busy || controller.lockedOut)
+                    } label: {
+                        Text("Services while using a proxy")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                            .onTapGesture { servicesExpanded.toggle() }
                     }
                     Divider()
                     DisclosureGroup(isExpanded: $serversExpanded) {
@@ -114,6 +126,106 @@ struct ProxyPreferences: View {
         }
         .task { await controller.load() }
     }
+    private var services: ProxyServices { controller.configuration.services ?? ProxyServices() }
+
+    private var serviceOptions: some View {
+        VStack(alignment: .leading, spacing: Theme.gap) {
+            Text("All spaces").font(.headline)
+            featureRow(.calls, "Calls and screen sharing", inherit: false)
+            featureRow(.downloads, "Downloads", inherit: false)
+            featureRow(.suggestions, "Search suggestions", inherit: false)
+            featureRow(.safeBrowsing, "Google Safe Browsing", inherit: false)
+            Text(
+                "Both engines pause calls when they can’t verify the proxy route. Changing protection can close active pages. Save edits first."
+            )
+            .font(.callout).foregroundStyle(theme.muted)
+            Divider()
+            Text(verbatim: spaceName).font(.headline)
+            featureRow(.calls, "Calls and screen sharing", inherit: true)
+            featureRow(.downloads, "Downloads", inherit: true)
+            featureRow(.suggestions, "Search suggestions", inherit: true)
+            featureRow(.safeBrowsing, "Google Safe Browsing", inherit: true)
+            Divider()
+            Text("Across Plume").font(.headline)
+            Picker(
+                "Updates and security notices",
+                selection: Binding(
+                    get: { services.pauseUpdates ? "pause" : services.updateEndpoint?.uuidString ?? "auto" },
+                    set: { value in
+                        Task {
+                            await controller.changeServices {
+                                $0.pauseUpdates = value == "pause"
+                                $0.updateEndpoint = UUID(uuidString: value)
+                            }
+                        }
+                    }
+                )
+            ) {
+                Text("Automatic route").tag("auto")
+                Text("Pause while protected").tag("pause")
+                ForEach(controller.configuration.endpoints) { endpoint in
+                    Text(verbatim: endpoint.name).tag(endpoint.id.uuidString)
+                }
+                if let id = services.updateEndpoint, controller.configuration.endpoint(id: id) == nil {
+                    Text("Missing proxy").tag(id.uuidString)
+                }
+            }
+            if controller.ready && !controller.busy && controller.updateRoute() == nil {
+                Text("Updates paused by routing rules.").font(.callout)
+            }
+            Toggle(
+                "Let iCloud use the Mac’s connection",
+                isOn: Binding(
+                    get: { services.independentCloud },
+                    set: { value in
+                        if value {
+                            confirmingCloud = true
+                        } else {
+                            Task { await controller.changeServices { $0.independentCloud = false } }
+                        }
+                    }
+                )
+            )
+            .confirmationDialog("Use iCloud outside the browsing proxy?", isPresented: $confirmingCloud) {
+                Button("Use Mac’s Connection") {
+                    Task { await controller.changeServices { $0.independentCloud = true } }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Apple may see your network address. The kill switch still pauses sync.")
+            }
+            Text("This does not enable sync. The kill switch always pauses Plume’s iCloud requests.")
+                .font(.callout).foregroundStyle(theme.muted)
+        }
+        .padding(.vertical, Theme.compact)
+    }
+
+    private func featureRow(_ feature: RoutedFeature, _ label: LocalizedStringKey, inherit: Bool) -> some View {
+        let global = services.paused[feature] ?? false
+        let local = controller.configuration.spaceConfig(for: spaceID).paused?[feature]
+        return Picker(
+            label,
+            selection: Binding(
+                get: { inherit ? local : Optional(global) },
+                set: { choice in
+                    Task {
+                        if inherit {
+                            await controller.setOverride(feature, paused: choice, in: spaceID)
+                        } else {
+                            await controller.changeServices { $0.paused[feature] = choice }
+                        }
+                    }
+                }
+            )
+        ) {
+            if inherit {
+                Text(global ? "Default (paused)" : "Default (verified route)").tag(Bool?.none)
+            }
+            Text("Use verified route").tag(Optional(false))
+            Text("Pause").tag(Optional(true))
+        }
+    }
+
 }
 
 #if DEBUG

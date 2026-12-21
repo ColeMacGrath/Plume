@@ -81,3 +81,7 @@ Plume skips private windows, pins, kept tabs, split pairs, live pages, local con
 ### Trackpad feedback
 
 The overview requests a single general tap at the first halfway crossing inward or when spreading past 1.12× on a ready grid. Request it during contact because AppKit may suppress feedback after lift. Release still decides whether to open the highlighted card. Cancelling or reversing never triggers a second tap. Native drop handlers request an alignment tap only after the tab actually changes position or enters a split. No gesture feedback is attached to page-driven changes. See <doc:Look>.
+
+## Private previews
+
+Treat page frames as untrusted. Suppress a preview when the document or frame cannot be verified. Bound surface size and row width before display. Use a placeholder when the isolated service cannot return validated pixels. A private window does not share permission or preview records with ordinary spaces.

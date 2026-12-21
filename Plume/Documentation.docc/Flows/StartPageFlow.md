@@ -35,3 +35,7 @@ See <doc:Look> for the window treatment and <doc:Performance> for the launch mea
 ### Temporary pins
 
 The private shelf identifies its window and warns that pins end with it. It does not import ordinary pins. See <doc:SpacesFlow>.
+
+## Search and pin images
+
+Start Page uses the same provider and one-search shortcuts as the <doc:CommandBarFlow>. Typing here stays local. Only submission creates a search request. Custom pin images pass through the sandboxed decoder. An unavailable decoder leaves the pin usable with a fallback image.

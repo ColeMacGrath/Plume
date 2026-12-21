@@ -237,15 +237,29 @@ import Testing
         #expect(transfer.attempts == [Data([1]), Data([2]), nil, nil])
     }
 
-    @Test(arguments: ["pdf", "spoof", "other", "failed", "missing", "viewer"])
+    @Test(arguments: ["pdf", "spoof", "other", "failed", "missing", "viewer", "default"])
     func `Quarantine precedes a possible PDF open`(kind: String) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try folder.bookmarkData(options: [.withSecurityScope]), forKey: "downloads.folderBookmark")
+        let location = DownloadLocation(defaults: defaults)
+        try #require(location.custom && location.folder?.standardizedFileURL == folder.standardizedFileURL)
+        try #require(!location.opensPDFs)
+        if kind != "default" { location.opensPDFs = true }
         var opened: [URL] = []
-        let model = DownloadsModel(files: DownloadFiles(root: root)) { file in
-            #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
-            opened.append(file)
-            if kind == "viewer" { throw CocoaError(.fileReadUnknown) }
-        }
+        let model = DownloadsModel(
+            files: DownloadFiles(root: root),
+            open: { file in
+                #expect(
+                    try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+                opened.append(file)
+                if kind == "viewer" { throw CocoaError(.fileReadUnknown) }
+            }, location: location)
         let transfer = try transport()
         model.receive(transfer)
         let item = try #require(model.items.first)
@@ -262,15 +276,16 @@ import Testing
         transfer.observer?.finished()
         let end = ContinuousClock.now + .seconds(4)
         while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
+        let delivered = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
         if kind == "failed" || kind == "missing" {
             #expect(item.phase == .failed)
         } else {
-            #expect(item.phase == (kind == "viewer" ? .previewFailed(file) : .saved(file)))
-            let fresh = URL(filePath: file.path(percentEncoded: false))
+            #expect(item.phase == (kind == "viewer" ? .previewFailed(delivered) : .saved(delivered)))
+            let fresh = URL(filePath: delivered.path(percentEncoded: false))
             #expect(
                 try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
         }
-        #expect(opened == (kind == "pdf" || kind == "viewer" ? [file] : []))
+        #expect(opened == (kind == "pdf" || kind == "viewer" ? [delivered] : []))
     }
 
     @Test(arguments: [true, false])

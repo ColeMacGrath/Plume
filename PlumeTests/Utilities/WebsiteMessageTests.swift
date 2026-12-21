@@ -53,7 +53,7 @@ import WebKit
         ("<input hidden type=file>", true),
         ("<input hidden type=email>", false),
         ("<input placeholder=Number autocomplete=cc-number>", false),
-        ("<iframe sandbox style='visibility:hidden'></iframe>", true),
+        ("<iframe sandbox style='visibility:hidden'></iframe>", false),
         ("<input type=submit>", true),
         ("<input type=checkbox><input type=radio><input type=range>", true),
         ("<input type=checkbox autocomplete=username>", false),
@@ -64,10 +64,12 @@ import WebKit
         ("<div contenteditable=true role=textbox>Draft</div>", false),
         ("<div contenteditable=true><div contenteditable=false>Draft</div></div>", false),
         ("<iframe></iframe>", true),
-        ("<form role=search><input name=search_query type=text autocomplete=off></form>", true),
-        ("<textarea role=combobox name=q autocomplete=off></textarea>", true),
-        ("<input role=searchbox>", true),
-        ("<input type=search>", true),
+        ("<form role=search><input name=search_query type=text autocomplete=off></form>", false),
+        ("<textarea role=combobox name=q autocomplete=off></textarea>", false),
+        ("<input role=searchbox>", false),
+        ("<input type=search>", false),
+        ("<input type=search placeholder=Search>", true),
+        ("<input type=search placeholder=Search value=Private>", false),
         ("<div><template shadowrootmode=closed><input name=q><input type=password></template></div>", false),
         ("<input type=text name=q autocomplete=email>", false),
         ("<input type=text name=q contenteditable>", false),
@@ -78,8 +80,8 @@ import WebKit
         ("<input type=email role=searchbox>", false),
         ("<input type=text>", false),
         ("<textarea role=combobox></textarea>", false),
-        ("<div hidden><iframe sandbox srcdoc='Hidden'></iframe></div>", true),
-        ("<iframe sandbox width=0 height=0 frameborder=0></iframe>", true),
+        ("<div hidden><iframe sandbox srcdoc='Hidden'></iframe></div>", false),
+        ("<iframe sandbox width=0 height=0 frameborder=0></iframe>", false),
         ("<iframe sandbox width=1 height=1 frameborder=0></iframe>", false),
         ("<iframe sandbox style='transform:scale(0)'></iframe>", false),
         ("<iframe hidden style='display:block' sandbox srcdoc='Visible'></iframe>", false),
@@ -119,10 +121,10 @@ import WebKit
             <!doctype html><meta name="color-scheme" content="light dark">
             <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
             <style>html { background: #f000f0; }</style>
-            <header><form role="search"><input name="search_query" type="text" autocomplete="off"></form></header>
+            <header><form role="search"><input name="search_query" type="text" autocomplete="off" placeholder="Search"></form></header>
             <nav><input type=checkbox><div contenteditable=false>Menu</div></nav>
             <video muted controls></video><input type=range>
-            <div hidden><iframe sandbox></iframe></div>
+            <iframe srcdoc="Offline"></iframe>
             \(sensitive ? "<input type=password>" : "<article>Offline sample</article>")
             """
         let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)

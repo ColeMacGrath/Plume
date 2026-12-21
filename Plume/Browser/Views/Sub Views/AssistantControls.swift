@@ -15,14 +15,17 @@ struct AssistantControls: View {
             if session.waiting {
                 Text("Review in Plume").font(.headline)
             } else {
-                Text(verbatim: "MCP").font(Theme.body.bold()).accessibilityLabel("Automatic browsing")
+                VStack(alignment: .leading, spacing: Theme.hair) {
+                    Text("Automatic reading").font(Theme.body.bold())
+                    Text(session.sessionScripts ? "WebKit JavaScript on" : "No session scripts").font(.caption)
+                }
             }
             SiteIdentity(location: location)
                 .fontWeight(.medium)
                 .frame(maxWidth: Theme.question)
-            Button("Ask every time", systemImage: "pause.fill", action: session.askEveryTime)
+            Button("Pause and close page", systemImage: "pause.fill", action: session.askEveryTime)
                 .labelStyle(.iconOnly)
-                .help("Ask every time")
+                .help("Pause and close page")
                 .accessibilityIdentifier("manualAssistant")
             Button("Stop", systemImage: "stop.circle.fill", action: end)
                 .labelStyle(.iconOnly)
@@ -31,7 +34,7 @@ struct AssistantControls: View {
                 .help("End session")
                 .accessibilityIdentifier("endSession")
         }
-        .fixedSize(horizontal: true, vertical: false)
+        .fixedSize(horizontal: false, vertical: true)
         .buttonStyle(.plain)
         .foregroundStyle(theme.ink)
         .padding(.horizontal, Theme.group)

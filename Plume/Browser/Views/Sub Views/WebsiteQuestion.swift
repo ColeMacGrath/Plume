@@ -15,7 +15,10 @@ struct WebsiteQuestion: View {
     }
 
     var body: some View {
-        QuestionCard(width: item.kind == .leave ? Theme.question : Theme.message) {
+        QuestionCard(
+            width: item.kind == .leave ? Theme.question : Theme.message,
+            readingSurface: item.kind == .leave ? theme.surface.opacity(0.72) : .clear
+        ) {
             VStack(alignment: .leading, spacing: Theme.inset) {
                 if item.kind == .leave {
                     QuestionHeading(
@@ -35,6 +38,7 @@ struct WebsiteQuestion: View {
                 }
                 if item.kind == .leave {
                     Text("Leaving may discard changes you haven’t sent.")
+                        .font(Theme.body.weight(.medium))
                 } else if item.kind == .generatedDownload {
                     Text("Only save this file if you requested it. It won’t open automatically.")
                 } else {

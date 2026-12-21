@@ -108,22 +108,24 @@ struct LocalStorageTests {
         try context.save()
     }
 
-    @Test func `A tab-only database migrates and reopens with new metadata`() async throws {
+    @Test func `Unprotected tabs stay unmodified across repeated refusals`() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
         let url = root.appending(path: "Tabs.store")
         let window = UUID()
         let original = TabSession.initial
         try legacy(url, window: window, session: original)
-        let space = SpaceDetails(id: UUID(), name: "Reading", position: 0, blockedScripts: ["example.com"])
-        do {
-            let store = LocalStorage(location: url, initialSpace: space.id)
-            #expect(try await store.load(window) == original)
-            try await store.saveSpace(space)
+        for _ in 0..<2 {
+            let store = LocalStorage(location: url, initialSpace: UUID())
+            await #expect(throws: SwiftDataError.self) { try await store.load(window) }
         }
-        let next = LocalStorage(location: url, initialSpace: space.id)
-        #expect(try await next.spaces() == [space])
-        #expect(try await next.load(window) == original)
+        let config = ModelConfiguration("Tabs", url: url, cloudKitDatabase: .none)
+        let database = try ModelContainer(for: TabArchive.self, configurations: config)
+        let context = ModelContext(database)
+        let rows = try context.fetch(FetchDescriptor<TabArchive>())
+        try #require(rows.count == 1)
+        #expect(rows.first?.window == window)
+        #expect(try SavedTabs.restore(rows[0].payload) == original)
     }
 
     @Test func `A space keeps local HTTP exceptions but a backup cannot grant them`() async throws {
@@ -203,7 +205,7 @@ struct LocalStorageTests {
         #expect(try await restored.search("", in: .history, space: profile) == [visit])
     }
 
-    @Test func `Only explicit legacy restore accepts unencrypted version one`() async throws {
+    @Test func `Restore refuses plaintext in both backup versions`() async throws {
         let store = LocalStorage(temporary: true)
         let space = SpaceDetails(id: UUID(), name: "Reading", position: 0)
         let other = SpaceDetails(id: UUID(), name: "Work", position: 1)
@@ -216,13 +218,11 @@ struct LocalStorageTests {
             initial: space.id, version: 2, spaces: [space, other], windows: [window], groups: [])
         try current.validate()
         let plaintext = try JSONEncoder().encode(current)
-        for legacyMode in [false, true] {
-            await #expect(throws: LocalStorage.Failure.invalid) {
-                try await store.restoreBackup(plaintext, legacy: legacyMode)
-            }
-        }
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(plaintext) }
+        await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(json) }
         #expect(try await store.spaces().isEmpty)
-        let imported = try await store.restoreBackup(json, legacy: true)
+        let sealed = try LocalBackup.seal(json, using: FakeStorageKeys().create())
+        let imported = try await store.restoreBackup(sealed)
         let newProfile = try #require(imported.initial)
         #expect(newProfile != space.id)
         #expect(try await store.spaces().map(\.id) == [newProfile])
@@ -237,23 +237,24 @@ struct LocalStorageTests {
         for _ in 0..<2 {
             let data = try JSONEncoder().encode(backup)
             await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(data) }
-            await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(data, legacy: true) }
+            let sealed = try LocalBackup.seal(data, using: FakeStorageKeys().create())
+            await #expect(throws: LocalStorage.Failure.invalid) { try await store.restoreBackup(sealed) }
             backup.groups = []
             backup.version = 99
         }
         #expect(try await store.spaces().isEmpty)
     }
 
-    @Test func `Offline export can be the first operation after a tab-only upgrade`() async throws {
+    @Test func `Export refuses an unprotected tab database before first use`() async throws {
         let root = try directory()
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appending(path: "Tabs.store")
         let window = UUID()
-        let space = UUID()
         try legacy(file, window: window, session: .initial)
-        let data = try await LocalStorage(location: file).exportBackup(windows: [window], initial: space)
-        let backup = try JSONDecoder().decode(LocalBackup.self, from: LocalBackup.open(data, using: FakeStorageKeys()))
-        #expect(backup.spaces.map(\.id) == [space])
-        #expect(backup.windows.map(\.id) == [window])
+        let store = LocalStorage(location: file)
+        await #expect(throws: SwiftDataError.self) {
+            try await store.exportBackup(windows: [window], initial: UUID())
+        }
+        #expect(FileManager.default.fileExists(atPath: file.path()))
     }
 }

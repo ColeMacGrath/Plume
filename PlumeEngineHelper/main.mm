@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -17,23 +18,44 @@
 
 namespace {
 
-// Adds the Global Privacy Control signal to every page, matching the header the engine sends.
+// Adds the Global Privacy Control signal only to HTTP and HTTPS documents, matching the header the engine sends.
 class HelperApp : public CefApp, public CefRenderProcessHandler {
  public:
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
+  void OnBrowserCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDictionaryValue> extra) override {
+    if (extra && extra->GetBool("allowPeers")) direct_.insert(browser->GetIdentifier());
+  }
+
+  void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override {
+    direct_.erase(browser->GetIdentifier());
+  }
+
   void OnContextCreated(CefRefPtr<CefBrowser> browser,
                         CefRefPtr<CefFrame> frame,
                         CefRefPtr<CefV8Context> context) override {
-    CefRefPtr<CefV8Value> result;
-    CefRefPtr<CefV8Exception> exception;
-    context->Eval(
-        "Object.defineProperty(Navigator.prototype,'globalPrivacyControl',"
-        "{get(){return true},configurable:true,enumerable:true})",
-        CefString(), 0, result, exception);
+    if (!frame || !context) return;
+    auto global = context->GetGlobal();
+    if (!global) return;
+    if (!browser || !direct_.contains(browser->GetIdentifier())) {
+      // Include blank and child frames. Never run source text in a page context.
+      for (auto key : {"RTCPeerConnection", "webkitRTCPeerConnection"}) {
+        global->SetValue(key, CefV8Value::CreateUndefined(),
+                         static_cast<cef_v8_propertyattribute_t>(V8_PROPERTY_ATTRIBUTE_READONLY |
+                                                                  V8_PROPERTY_ATTRIBUTE_DONTDELETE));
+      }
+    }
+    const std::string url = frame->GetURL().ToString();
+    if (url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0) return;
+    auto navigator = global->GetValue("navigator");
+    if (!navigator || !navigator->IsObject()) return;
+    navigator->SetValue("globalPrivacyControl", CefV8Value::CreateBool(true),
+                        static_cast<cef_v8_propertyattribute_t>(V8_PROPERTY_ATTRIBUTE_READONLY |
+                                                                V8_PROPERTY_ATTRIBUTE_DONTDELETE));
   }
 
  private:
+  std::set<int> direct_;
   IMPLEMENT_REFCOUNTING(HelperApp);
 };
 

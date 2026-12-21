@@ -414,6 +414,75 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         return await commit(next)
     }
 
+    /// Whether a CloudKit operation may use the system connection.
+    var allowsCloud: Bool {
+        ready && !lockedOut && !configuration.manualKillSwitch
+            && (!configuration.hasRoutingPolicy || configuration.services?.independentCloud == true)
+    }
+
+    /// Resolves a single route for the feed and all allowed redirects.
+    ///
+    /// - Returns: Nil for a blocked or conflicting route, or an empty list for permitted system routing.
+    func updateRoute() -> [ProxyConfiguration]? {
+        guard ready, !busy, !lockedOut, !saveFailed, !configuration.manualKillSwitch else { return nil }
+        let services = configuration.services ?? ProxyServices()
+        guard !services.pauseUpdates || !configuration.hasRoutingPolicy else { return nil }
+        var required = services.updateEndpoint
+        let hosts = ["github.com", "release-assets.githubusercontent.com"]
+        for host in hosts {
+            // Redirect paths are unknown until the response. A path rule cannot be ignored.
+            for rule in configuration.globalRules where rule.enabled {
+                if case .subpath(let domain, _) = rule.kind,
+                    domain.map({ ProxyRule.hostMatchesDomain(host, domain: $0) }) ?? true
+                {
+                    return nil
+                }
+            }
+            switch decision(forAuthority: host, spaceID: nil) {
+            case .blocked: return nil
+            case .direct: continue
+            case .localIntercept(let endpoint), .proxy(let endpoint, _):
+                guard required == nil || required == endpoint.id else { return nil }
+                required = endpoint.id
+            }
+        }
+        guard let required else { return [] }
+        guard let endpoint = configuration.endpoint(id: required) else { return nil }
+        let credential = currentCredentials()[required]
+        guard endpoint.credentialID == nil || credential != nil,
+            let route = ProxyNetworkConfig.makeConfiguration(
+                for: endpoint, allowFailover: false, credential: credential)
+        else { return nil }
+        return [route]
+    }
+
+    /// Persists a change to app-wide services under the existing authenticated policy.
+    ///
+    /// - Parameter edit: A synchronous edit to the current choices.
+    func changeServices(_ edit: (inout ProxyServices) -> Void) async {
+        var next = configuration
+        var services = next.services ?? ProxyServices()
+        edit(&services)
+        next.services = services
+        _ = await commit(next)
+    }
+
+    /// Saves a per-space pause preference or restores inheritance.
+    ///
+    /// - Parameters:
+    ///   - feature: The affected service.
+    ///   - paused: Nil to inherit.
+    ///   - spaceID: The owning space.
+    func setOverride(_ feature: RoutedFeature, paused: Bool?, in spaceID: UUID) async {
+        var next = configuration
+        var space = next.spaceConfig(for: spaceID)
+        var choices = space.paused ?? [:]
+        choices[feature] = paused
+        space.paused = choices.isEmpty ? nil : choices
+        next.spaces[spaceID] = space
+        _ = await commit(next)
+    }
+
     /// Arms or disarms the manual panic kill switch across all spaces and windows.
     ///
     /// - Parameter armed: True to block all non-local traffic immediately.
@@ -571,7 +640,8 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         for handler in Array(observers.values) { handler() }
     }
 
-    private func currentCredentials() -> [UUID: ProxyCredential] {
+    /// Resolves the endpoint credentials for one approved transport snapshot.
+    func currentCredentials() -> [UUID: ProxyCredential] {
         var map: [UUID: ProxyCredential] = [:]
         for endpoint in configuration.endpoints {
             guard let credID = endpoint.credentialID else { continue }

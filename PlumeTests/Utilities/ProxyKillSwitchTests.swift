@@ -12,6 +12,40 @@ import XPC
 @Suite(.serialized)
 struct ProxyKillSwitchTests {
     @Test(.timeLimit(.minutes(1))) @MainActor
+    func protectedPagesDenyPeers() async throws {
+        let endpoint = ProxyEndpoint(name: "Offline", scheme: .http, host: "127.0.0.1", port: 9)
+        var config = ProxyConfigurationSet()
+        config.endpoints = [endpoint]
+        config.globalRules = [try #require(ProxyRule(rawPattern: "protected.invalid", action: .proxy(endpoint.id)))]
+        let controller = ProxyController(initial: config)
+        let storage = WebKitStorage()
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: nil)
+        let view = try #require(storage.makeView(configuration: WKWebViewConfiguration()))
+        let available = try await view.evaluateJavaScript(
+            "typeof RTCPeerConnection === 'function' || typeof webkitRTCPeerConnection === 'function'",
+            in: nil, contentWorld: .page)
+        #expect(available as? Bool == false)
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/offer"))
+        let page = ChromiumPage(
+            storage: storage, space: nil,
+            restoration: PageRestoration(address: address, engine: .chromium))
+        let scripts = ScriptPolicy.preview(available: true, failure: nil)
+        page.status.scripts = scripts
+        let frame = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let surface = page.open { _ in }
+        defer { page.close(); window.contentView = nil }
+        surface.frame = frame
+        window.contentView = surface
+        surface.layoutSubtreeIfNeeded()
+        for _ in 0..<300 where page.status.decoration.title != "Peers disabled" && page.status.failure == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        #expect(page.status.decoration.title == "Peers disabled")
+        #expect(!page.status.showsDeviceAccess)
+    }
+
+    @Test(.timeLimit(.minutes(1))) @MainActor
     func isolatedHTTPHonorsPanicSwitch() async throws {
         var configuration = ProxyConfigurationSet()
         configuration.manualKillSwitch = true

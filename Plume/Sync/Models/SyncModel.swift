@@ -19,6 +19,26 @@ import Observation
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var operation: Task<Void, Never>?
     private var again = false
+    private weak var routing: ProxyController?
+    @ObservationIgnored private var routeObserver: UUID?
+
+    /// Whether an enabled sync must wait for the user's routing choice.
+    var pausedForProxy: Bool { routing?.allowsCloud == false }
+
+    /// Cancels in-flight work on a policy change and resumes when consent and routing agree.
+    ///
+    /// - Parameter proxy: The shared browser controller for this installation.
+    func observeRouting(_ proxy: ProxyController) {
+        if let routeObserver { routing?.removeObserver(routeObserver) }
+        routing = proxy
+        routeObserver = proxy.addObserver { [weak self] in
+            guard let self else { return }
+            pending?.cancel()
+            operation?.cancel()
+            again = false
+            if !pausedForProxy { changed() }
+        }
+    }
 
     /// Creates a disabled control unless a service was configured.
     ///
@@ -56,7 +76,7 @@ import Observation
 
     /// Schedules one transfer after a burst of ordinary edits.
     func changed() {
-        guard enabled else { return }
+        guard enabled, !pausedForProxy else { return }
         pending?.cancel()
         pending = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(3), tolerance: .seconds(1)) } catch { return }
@@ -66,7 +86,7 @@ import Observation
 
     /// Compares both replicas on activation or explicit retry without overlapping writes.
     func refresh() {
-        guard enabled, let run else { return }
+        guard enabled, !pausedForProxy, let run else { return }
         pending?.cancel()
         if running { again = true; return }
         running = true

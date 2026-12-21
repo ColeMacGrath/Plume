@@ -131,12 +131,12 @@ Check availability against the selected SDK and exercise the fallback on the old
 
 ### Data
 
-Pages, cookies and caches belong to WebKit: one `WKWebsiteDataStore(forIdentifier:)` per ordinary Release space. Debug browsing uses an in-memory store. See <doc:SpacesFlow>. Plume's own data (spaces, tabs, archived destinations, history,
+Keep cookies and caches with the engine that created them. Chromium uses its own request contexts. WebKit uses one `WKWebsiteDataStore(forIdentifier:)` per ordinary Release space. Debug browsing uses an in-memory store. See <doc:SpacesFlow>. Plume's own data (spaces, tabs, archived destinations, history,
 bookmarks) is in SwiftData, written off the main thread. Each flow keeps its records in `Models/Data` and its store in `Models/Services`. Private windows use `WKWebsiteDataStore.nonPersistent()` and keep browsing records in memory. A separate private download list writes only requested files with their required security metadata. See <doc:DownloadsFlow> and the cryptography policy in <doc:Security>.
 
 External link rules use a separate authenticated preference on the storage actor. See <doc:LinkRulesFlow>.
 
-``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The third schema adds ``StorageIdentity``. Before the first protected operation the app verifies the Keychain item or converts legacy tabs, space metadata and library blocks in a single transaction. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
+``LocalStorage`` serializes ordinary operations. Each call creates a fresh context on the actor and saves changes before returning. ``LocalMigration`` recognizes the tab-only store and adds space metadata and library blocks. The original configuration name stays the same. The third schema adds ``StorageIdentity``. Verify the Keychain item before reading protected data. Only an empty installation can initialize a key. Reject unencrypted records without importing them. The app joins these records for offline backup in ``LocalBackup``. See <doc:LibraryFlow>.
 
 ### Pinch gestures
 

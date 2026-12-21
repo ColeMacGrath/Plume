@@ -24,8 +24,15 @@ import WebKit
         prefix = "pageColors." + (id ?? UUID()).uuidString
         self.defaults = id == nil ? nil : defaults
         enabled = self.defaults?.object(forKey: prefix + ".enabled") as? Bool ?? true
-        if let saved = self.defaults?.stringArray(forKey: prefix), saved.count <= 1024 {
-            exceptions = Set(saved.filter { $0.utf8.count == 44 })
+        let stored: [String]? = ProtectedPreference.read(prefix, in: self.defaults)
+        let legacy =
+            self.defaults?.object(forKey: "protected." + prefix) == nil
+            ? self.defaults?.stringArray(forKey: prefix) : nil
+        if let saved = stored ?? legacy, saved.count <= 1024,
+            saved.allSatisfy({ $0.utf8.count == 44 && Data(base64Encoded: $0)?.count == 32 })
+        {
+            exceptions = Set(saved)
+            if legacy != nil { ProtectedPreference.write(saved, key: prefix, in: self.defaults) }
         }
     }
 
@@ -62,7 +69,7 @@ import WebKit
             if exceptions.count >= 1024, let first = exceptions.min() { exceptions.remove(first) }
             exceptions.insert(digest)
         }
-        defaults?.set(Array(exceptions), forKey: prefix)
+        ProtectedPreference.write(Array(exceptions), key: prefix, in: defaults)
         for page in pages.allObjects where page.site == site { page.refresh() }
     }
 
@@ -76,7 +83,7 @@ import WebKit
 
     /// Removes the preference records when deleting a space.
     func erase() {
-        defaults?.removeObject(forKey: prefix)
+        ProtectedPreference.clear(prefix, in: defaults)
         defaults?.removeObject(forKey: prefix + ".enabled")
         exceptions.removeAll()
     }

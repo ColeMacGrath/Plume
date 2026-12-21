@@ -18,12 +18,25 @@
                 """
             var code: SecStaticCode?
             var requirement: SecRequirement?
+            var info: CFDictionary?
             let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
             // The Security framework initializes the retained references synchronously.
             guard app.resolvingSymlinksInPath().path == app.path,
                 unsafe SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
                 unsafe SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
                 let requirement, SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess,
+                unsafe SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+                    == errSecSuccess,
+                let fields = info as? [String: Any],
+                let rights = fields[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
+                rights["com.apple.security.app-sandbox"] as? Bool == true,
+                rights["com.apple.security.get-task-allow"] == nil, rights["get-task-allow"] == nil,
+                rights["com.apple.security.cs.allow-jit"] == nil,
+                // plume-allow: Reject updates that disable library validation.
+                rights["com.apple.security.cs.disable-library-validation"] == nil,
+                // plume-allow: Reject updates that allow unsigned executable memory.
+                rights["com.apple.security.cs.allow-unsigned-executable-memory"] == nil,
+                rights["com.apple.security.cs.allow-dyld-environment-variables"] == nil,
                 let bundle = Bundle(url: app), bundle.bundleIdentifier == identifier,
                 let version = bundle.infoDictionary?["CFBundleVersion"] as? String, let build = Int(version), build > 0
             else { throw Failure.invalid }
@@ -91,18 +104,37 @@
             guard try update.stage(source, at: copy), regular(copy, limit: update.bytes) else { throw Failure.invalid }
             try run("/usr/bin/ditto", ["-x", "-k", copy.path, scratch.path])
             let replacement = scratch.appending(path: "Plume.app")
-            guard try validate(replacement, team: team) == update.build else { throw Failure.invalid }
+            let incoming = try UpdateKeys(app: replacement)
+            guard try validate(replacement, team: team) == update.build,
+                incoming.ed25519 == keys.ed25519, incoming.mlDSA65 == keys.mlDSA65,
+                let version = update.version,
+                Bundle(url: replacement)?.infoDictionary?["CFBundleShortVersionString"] as? String == version
+            else { throw Failure.invalid }
             try run("/usr/sbin/spctl", ["--assess", "--type", "execute", replacement.path])
-            guard try validate(app, team: team) == current, !running
+            guard try validate(app, team: team) == current, try validate(replacement, team: team) == update.build,
+                !running
             else { throw Failure.invalid }
             // Both paths are on the same volume. Never remove the original to make room.
             guard unsafe renamex_np(replacement.path, app.path, UInt32(RENAME_SWAP)) == 0 else {
                 throw Failure.invalid
             }
             swapped = true
+            guard (try? validate(app, team: team)) == update.build else {
+                // Only exchange back when both entries still belong to this transaction.
+                if (try? validate(replacement, team: team)) == current {
+                    _ = unsafe renamex_np(replacement.path, app.path, UInt32(RENAME_SWAP))
+                }
+                throw Failure.invalid
+            }
             try? files.removeItem(at: copy)
-            try? files.removeItem(at: source)
-            try? files.removeItem(at: feed)
+            if regular(source, limit: update.bytes), (try? update.matches(source)) == true {
+                try? files.removeItem(at: source)
+            }
+            if regular(feed, limit: 16384), let bytes = try? Data(contentsOf: feed),
+                UpdateManifest.authenticated(bytes, keys: keys) == update
+            {
+                try? files.removeItem(at: feed)
+            }
             // If Trash is unavailable, leave the previous app intact in the private staging directory.
             unsafe try files.trashItem(at: replacement, resultingItemURL: nil)
             try files.removeItem(at: scratch)

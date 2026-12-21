@@ -10,6 +10,8 @@ struct DeviceQuestion: View {
     let prompt: SitePanelModel.Prompt
 
     @FocusState private var denying: Bool
+    @Environment(\.appearsActive) private var active
+    @State private var ready: UUID?
 
     var body: some View {
         let request = prompt.request
@@ -31,7 +33,7 @@ struct DeviceQuestion: View {
                     .accessibilityLabel(Text("Embedded in \(request.site)"))
             }
             if request.resource == .location {
-                LocationChoices(model: model, page: page, prompt: prompt)
+                LocationChoices(model: model, page: page, prompt: prompt, ready: active && ready == prompt.id)
             } else if request.resource == .screen {
                 Text(
                     "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. Close this tab to stop sharing."
@@ -42,6 +44,7 @@ struct DeviceQuestion: View {
                         .keyboardShortcut(.cancelAction)
                         .focused($denying)
                     Button("Share once") { model.answer(prompt, on: page, allow: true) }
+                        .disabled(!active || ready != prompt.id)
                 }
                 .defaultFocus($denying, true)
             } else {
@@ -59,11 +62,19 @@ struct DeviceQuestion: View {
                         .keyboardShortcut(.cancelAction)
                         .focused($denying)
                     Button("Allow") { model.answer(prompt, on: page, allow: true) }
+                        .disabled(!active || ready != prompt.id)
                         .keyboardShortcut("a", modifiers: [.command, .shift])
                         .buttonStyle(.glass)
                 }
                 .defaultFocus($denying, true)
             }
+        }
+        .task(id: active ? prompt.id : nil) {
+            ready = nil
+            guard active else { return }
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            guard model.prompt(for: page) == prompt, !Task.isCancelled else { return }
+            ready = prompt.id
         }
         .font(.callout)
         .buttonStyle(.glass)

@@ -78,7 +78,10 @@ import XCUIAutomation
             {
                 return
             }
-            panel.scroll(byDeltaX: 0, deltaY: item.frame.midY > visible.midY ? -130 : 130)
+            panel.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: item.frame.midY > visible.midY ? -130 : 130)
+        }
+        if !panel.frame.contains(item.frame) {
+            Attachment.record(panel.screenshot().image, named: "Site control outside viewport")
         }
         try #require(panel.frame.contains(item.frame))
         try #require(item.isHittable)
@@ -318,6 +321,11 @@ import XCUIAutomation
         let remove = window.buttons["Remove location access"]
         try #require(remove.waitForExistence(timeout: 5))
         #expect(window.staticTexts["Until reset"].exists)
+        // The lookup grows after submitting. Include the full result and action in the capture.
+        for _ in 0..<5 where !window.frame.contains(remove.frame) || !remove.isHittable {
+            window.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -120)
+        }
+        try #require(window.frame.contains(remove.frame) && remove.isHittable)
         let picture = window.screenshot()
         #expect(appearance.matches(picture))
         Attachment.record(picture.image, named: "Location lookup, \(appearance)")
@@ -430,7 +438,7 @@ import XCUIAutomation
         let previous = String(describing: toggle.value)
         toggle.click()
         #expect(String(describing: toggle.value) != previous)
-        let clear = app.buttons["Clear space data…"]
+        let clear = app.buttons["Clear WebKit space data…"]
         try reveal(clear, in: app)
         clear.click()
         try #require(app.buttons["Clear data"].waitForExistence(timeout: 3))
@@ -477,7 +485,7 @@ import XCUIAutomation
         #expect(!app.buttons["Block JavaScript"].exists)
         #expect(!app.buttons["Reset site permissions"].exists)
         #expect(!app.buttons["Zoom In"].exists)
-        #expect(!app.buttons["Clear site data…"].exists)
+        #expect(!app.buttons["Clear WebKit site data…"].exists)
         Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Loading site information, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey(.escape, modifierFlags: [])
@@ -508,12 +516,12 @@ import XCUIAutomation
         let done = app.buttons["Done"].firstMatch
         try #require(done.waitForExistence(timeout: 4))
         #expect(app.buttons["Block JavaScript"].exists)
-        #expect(!app.buttons["Clear site data…"].exists)
+        #expect(!app.buttons["Clear WebKit site data…"].exists)
         #expect(!app.descendants(matching: .any)["extra-tracking"].firstMatch.exists)
         Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Site panel, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         try togglePrivacy(in: app)
-        let clear = app.buttons["Clear site data…"]
+        let clear = app.buttons["Clear WebKit site data…"]
         try #require(clear.waitForExistence(timeout: 4))
         #expect(!clear.isEnabled)
         app.typeKey(.escape, modifierFlags: [])
@@ -739,6 +747,16 @@ import XCUIAutomation
         app.menuItems["Proxy & Kill Switch"].firstMatch.click()
         let pane = app.windows["Privacy"]
         try #require(pane.waitForExistence(timeout: 6))
+        let browser = pane.descendants(matching: .any)["Browser"].firstMatch
+        try #require(browser.waitForExistence(timeout: 4))
+        browser.click()
+        let storage = pane.checkBoxes["Temporary Chromium storage"].firstMatch
+        try #require(storage.waitForExistence(timeout: 4))
+        #expect(pane.checkBoxes["Google Safe Browsing in Chromium"].exists)
+        Attachment.record(pane.screenshot().image, named: "Chromium privacy \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        pane.descendants(matching: .any)["Sites"].firstMatch.click()
+        try #require(storage.waitForNonExistence(timeout: 4))
         let field = pane.textFields["httpExceptionInput"]
         let review = pane.buttons["addHTTPException"]
         let confirm = app.buttons["Add Exception"].firstMatch
@@ -845,6 +863,7 @@ import XCUIAutomation
         }
         killToggle.click()
         try #require(privacyWindow.staticTexts["Kill Switch Armed · Zero Traffic Out"].waitForExistence(timeout: 4))
+        try #require(killToggle.isHittable)
         Attachment.record(privacyWindow.screenshot().image, named: "Proxy settings, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         killToggle.click()

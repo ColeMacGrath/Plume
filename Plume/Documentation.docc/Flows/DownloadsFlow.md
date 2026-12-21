@@ -1,6 +1,6 @@
 # Downloads
 
-An ordinary space can save a linked or generated file and send a directly requested PDF to Preview.
+Save linked and generated files. Open a verified downloaded PDF from Downloads or opt into automatic opening in ordinary windows.
 
 ## Overview
 
@@ -15,6 +15,8 @@ Show in Finder selects a verified file. Drag a saved row to export a copy. Both 
 Ordinary Release spaces keep up to 128 encrypted references in app preferences. Each ``DownloadReceipt`` holds the original server, a generated identifier, a safe filename, the folder that received the file and a caution flag. References saved before folder delivery have no folder and point to the app's own storage. The reference excludes the request path, query, cookies and resume data. Remove from List forgets one finished entry. Clear finished forgets eligible entries together. Neither action deletes saved files. Restored references have no request URL, so they offer Finder and removal only. Debug keeps its list in memory.
 
 ### Starting a transfer
+
+On a trusted HTTPS main document, use **Save Image** or **Download Linked File** to start a fresh HTTPS GET through the active space’s Downloads list. A linked image can have two different destinations. Plume checks the clicked target and the originating document again at selection. The normal folder, proxy and quarantine rules still apply. These actions exclude inline data, blob URLs and frame-only targets. A generated file uses the separate website download flow.
 
 The engine handles download links, PDF responses, attachments and unsupported types. A direct download link needs a trusted top-level source. A response needs a matching top-level link request. ``WebTransfer`` checks that WebKit attributed the download to the user and that it began as an HTTPS GET in the main frame. A redirect must remain an HTTPS GET. A WebKit policy interruption for the pending download keeps the previous page visible. Other errors still follow normal navigation recovery. An ordinary page load or restoration cannot automatically launch Preview. A PDF loaded directly from the address field can still display in WebKit.
 
@@ -46,7 +48,7 @@ On WebKit, Pause cancels the transfer and saves opaque resume data when availabl
 
 ``DownloadFiles`` makes a new staging directory for each destination. The name keeps the website's readable name and extension, such as `Plume-main.zip`, so the file opens with the right app. Plume removes path separators, colons, control and direction-changing characters, leading dots and trailing dots, and limits the result to a single component. Without a usable extension the response type chooses one. The original suggestion and type still decide the caution flag. Quarantine stays the protection for programs and scripts: macOS checks them with Gatekeeper when you open them. A completed file must be regular and quarantined. The browser preserves existing quarantine, adds it when absent and reads it back before reporting success. On a verification error it attempts to remove only the failed regular file. A refusal to remove it is recorded on the item.
 
-A PDF response also needs a PDF header to open automatically. This check identifies the format and cannot guarantee safe content. Only the system copy of Preview receives the file. A launch failure leaves the saved file available.
+Automatic opening starts off in Settings → General → Downloads. Keep generated and private files manual. A PDF response also needs a PDF header to open automatically. This check identifies the format and cannot guarantee safe content. Only the system copy of Preview receives the file. A launch failure leaves the saved file available.
 
 ### Private downloads
 
@@ -55,3 +57,7 @@ Each private window owns its own sheet, available from File → Downloads even w
 ### Chromium transfers
 
 For a linked file, Chromium checks the initiating HTTPS GET and its redirects. A request to download it again requires matching original and final URLs. The app chooses the destination and verifies the completed file through the same downloads model. Keep the tab open until it finishes. Pause and Resume wait for the native transfer’s state. A short-lived token identifies a single pause in memory. An unconfirmed stop cannot authorize partial-file removal. Download Again requires a one-use grant in the original live page. Chromium holds at most 128 grants per page and checks the exact HTTPS URL, page identity and proxy decision before accepting a new attempt. If the request expires or the page closes, use the original link again.
+
+## Delivery and interrupted transfers
+
+Keep the original file until a replacement has passed quarantine checks on the destination volume. Recheck the approved identity before replacing it. If a different file now occupies that path, withhold the replacement. A final identity check narrows the race with external writers. It cannot lock out an unrelated process. Revalidate receipts before opening the saved file. Cancel transfers affected by a policy change and require a fresh user action for a new request.

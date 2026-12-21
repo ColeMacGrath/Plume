@@ -26,7 +26,8 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     func validate() throws {
         guard id.uuidString != "00000000-0000-0000-0000-000000000000",
             (1...256).contains(name.utf8.count),
-            name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+            name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+                && !name.unicodeScalars.contains(where: { $0.properties.isBidiControl }),
             (0..<1000).contains(position), blockedScripts.count <= 10000,
             httpSites.count <= 256, httpSites.allSatisfy(HTTPDestination.valid),
             autoplaySites.count <= 256,
@@ -134,11 +135,11 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
 
     /// Decodes a space while checking its identity.
     ///
-    /// - Parameter key: The verified key, omitted only during legacy migration.
+    /// - Parameter key: The verified installation key.
     /// - Returns: Validated metadata.
     /// - Throws: An error for malformed or inconsistent data.
-    func read(key: StorageCipher? = nil) throws -> SpaceDetails {
-        let data = try key?.open(payload, for: "space." + id.uuidString, limit: Self.byteLimit) ?? payload
+    func read(key: StorageCipher) throws -> SpaceDetails {
+        let data = try key.open(payload, for: "space." + id.uuidString, limit: Self.byteLimit)
         guard data.count <= Self.byteLimit else { throw LocalStorage.Failure.invalid }
         let details = try JSONDecoder().decode(SpaceDetails.self, from: data)
         try details.validate()

@@ -22,6 +22,7 @@ enum DocumentExcerpt {
         const root = document.body;
         if (!root || document.designMode === "on" || root.isContentEditable) return null;
         if (document.querySelector('input[type=password],[autocomplete*="cc-" i],[autocomplete~="one-time-code" i]')) return null;
+        if (document.querySelector('input[autocomplete*="password" i],input[type=file],object,embed')) return null;
         if (kind === 'scroll') {
           const viewport = document.scrollingElement;
           if (!viewport) return null;
@@ -48,6 +49,14 @@ enum DocumentExcerpt {
             if (!element.matches('a[href]:not([download])')) continue;
           } else if (n.nodeType !== Node.TEXT_NODE || !element.closest(selector)) continue;
           if (element.closest(excluded) || !element.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
+          const style = getComputedStyle(element);
+          if (style.visibility !== 'visible' || style.opacity === '0' || style.color === 'rgba(0, 0, 0, 0)' ||
+              parseFloat(style.fontSize) < 6 || style.clipPath !== 'none') continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          const rect = range.getBoundingClientRect();
+          if (rect.width < 2 || rect.height < 2 || rect.right <= 0 || rect.bottom <= 0 ||
+              rect.left >= innerWidth || rect.top >= innerHeight) continue;
           if (kind === 'links') {
             const raw = element.getAttribute('href');
             if (!raw || raw.length > 1024) continue;
@@ -78,12 +87,14 @@ enum DocumentExcerpt {
     ///   - view: The session's current page.
     /// - Returns: Plain text or nil if the page cannot provide a safe excerpt.
     static func read(_ kind: Kind, value: String = "", from view: WKWebView) async -> String? {
-        guard !Task.isCancelled, !view.isLoading else { return nil }
+        guard !Task.isCancelled, !view.isLoading, let original = view.url else { return nil }
         do {
             let raw = try await view.callAsyncJavaScript(
                 program, arguments: ["kind": kind.rawValue, "value": value],
                 in: nil, contentWorld: .world(name: "Plume.DocumentExcerpt"))
-            guard !Task.isCancelled, let parts = raw as? [String], parts.count <= 256 else { return nil }
+            guard !Task.isCancelled, !view.isLoading, view.url == original, let parts = raw as? [String],
+                parts.count <= 256
+            else { return nil }
             var lines = [String]()
             var remaining = 6000
             for part in parts {

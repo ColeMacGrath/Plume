@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Observation
 
 /// A request from a native browser control.
@@ -105,8 +106,18 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var openClickedTab: ((WebAddress) -> Bool)?
     /// Enqueues a checked link in a dormant child without taking focus.
     @ObservationIgnored var openBackgroundTab: ((WebAddress) -> Bool)?
-    /// Consumes one trusted contextual link and returns its document-bound menu action.
-    @ObservationIgnored var takeLinkAction: (() -> (() -> Void)?)?
+    /// Native document-bound actions from one fresh, trusted context click.
+    struct ContextActions {
+        /// Open an HTTPS link in a new tab.
+        var open: (() -> Void)?
+        /// Save the clicked image through this space’s downloads.
+        var image: (() -> Void)?
+        /// Save the linked file without visiting the target.
+        var link: (() -> Void)?
+    }
+
+    /// Consumes the most recent trusted click once.
+    @ObservationIgnored var takeLinkAction: (() -> ContextActions?)?
     /// A checked link and its normalized source point for an in-window preview.
     var peek: PreviewLink?
     /// Whether the document must stay within an isolated preview surface.
@@ -327,12 +338,91 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Forgets document-only access after a different document replaces this one.
     func replacedDocument() {
+        systemDenial = nil
         endAlerts()
         showingAlerts = false
         alertsDenied = false
         searchIdentity = UUID()
         peek = nil
         locationSite = nil
+    }
+
+    /// The last device macOS withheld on the current document, for a native recovery notice.
+    private(set) var systemDenial: DeviceRequest.Resource?
+
+    #if DEBUG
+        /// Test-only substitute for macOS consent.
+        ///
+        /// Never open a system prompt from a simulated page.
+        @ObservationIgnored var fixtureHardwareAccess: ((AVMediaType) -> Bool)?
+    #endif
+
+    /// Rejects an impossible combined request before it consumes either site's device choice.
+    ///
+    /// A separate microphone-only request can then proceed even when macOS blocks video.
+    /// - Returns: Whether both devices can still be requested. Never prompts for system access.
+    func canRequestBothDevices() -> Bool {
+        #if DEBUG
+            if fixtureHardwareAccess != nil { return true }
+        #endif
+        for type: AVMediaType in [.audio, .video] {
+            let consent = AVCaptureDevice.authorizationStatus(for: type)
+            if consent == .denied || consent == .restricted {
+                systemDenial = type == .audio ? .microphone : .camera
+                return false
+            }
+        }
+        return true
+    }
+
+    /// Requests only the hardware the person already approved for this exact document.
+    /// - Parameters:
+    ///   - request: A site-approved device request. Screen sharing uses the system picker separately.
+    ///   - access: The system authorization check, replaceable by a hardware-free fixture.
+    /// - Returns: False after denial, navigation, focus loss or detachment.
+    func authorizeHardware(
+        _ request: DeviceRequest,
+        access: (AVMediaType) async -> Bool = { type in
+            switch AVCaptureDevice.authorizationStatus(for: type) {
+            case .authorized: true
+            case .notDetermined: await AVCaptureDevice.requestAccess(for: type)
+            default: false
+            }
+        }
+    ) async -> Bool {
+        let document = searchIdentity
+        let presenter = devices
+        func current() -> Bool {
+            !Task.isCancelled && presenter != nil && devices === presenter && document == searchIdentity
+                && secureSite == request.site && canAnswerDevice && !awaitingSiteCommit
+        }
+        guard current() else { return false }
+        if request.resource == .screen { return true }
+        systemDenial = nil
+        for capability in request.capabilities {
+            let type: AVMediaType
+            switch capability.resource {
+            case .microphone: type = .audio
+            case .camera: type = .video
+            default: return false
+            }
+            let granted: Bool
+            #if DEBUG
+                if let fixtureHardwareAccess {
+                    granted = fixtureHardwareAccess(type)
+                } else {
+                    granted = await access(type)
+                }
+            #else
+                granted = await access(type)
+            #endif
+            guard current() else { return false }
+            guard granted else {
+                systemDenial = capability.resource
+                return false
+            }
+        }
+        return true
     }
 
     private var granted = Set<DeviceRequest.Resource>()
@@ -520,6 +610,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var find: ((String, Bool, @escaping (Bool) -> Void) -> Void)?
     /// The engine drawing this page, fixed for the life of the page.
     var engine = EngineKind.webKit
+    /// Only a completed Google lookup for this Chromium document suppresses the unavailable status.
+    var threatChecked = false
+    /// Page-scoped lookup information with no key, URL or service error body.
+    var threatFailure = ThreatLookup.Failure.pending
+    /// A lookup is running for this document.
+    var checkingThreat = false
+    /// An automatic history check keeps the sidebar stable until it has a result.
+    var automaticThreatCheck = false
+    /// Check an existing page when protection becomes available.
+    @ObservationIgnored var resumeThreatCheck: (() -> Void)?
+    /// Retry without resubmitting the page or interrupting a call.
+    @ObservationIgnored var retryThreatCheck: (() -> Void)?
+    /// Erases only cookies in the Chromium context that actually rendered this tab.
+    @ObservationIgnored var removeChromiumCookies: ((WebAddress) async -> Bool)?
     /// The owning space's engine rules, absent outside ordinary and private browsing.
     var engines: EngineChoice? { privacyStore?.engines }
 
@@ -647,6 +751,13 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Clears evidence, history controls and loading state on close.
     func reset() {
+        systemDenial = nil
+        threatChecked = false
+        checkingThreat = false
+        threatFailure = .pending
+        automaticThreatCheck = false
+        resumeThreatCheck = nil
+        retryThreatCheck = nil
         endAlerts()
         showingAlerts = false
         alertsDenied = false

@@ -60,9 +60,11 @@ import XCUIAutomation
         }
         defer { if window.exists { move(to: original) } }
         let scripts = app.checkBoxes["sessionScripts"]
-        try #require(scripts.exists)
-        #expect(scripts.value as? Int == 0)
+        #expect(!scripts.exists)
         toggle.click()
+        try #require(scripts.waitForExistence(timeout: 3))
+        #expect(scripts.value as? Int == 1)
+        scripts.click()
         #expect(scripts.value as? Int == 0)
         scripts.click()
         #expect(scripts.value as? Int == 1)
@@ -158,6 +160,8 @@ import XCUIAutomation
         privacy.click()
         let settings = app.windows["Privacy"]
         try #require(settings.waitForExistence(timeout: 6))
+        try #require(settings.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 5))
+        settings.descendants(matching: .any)["Browser"].firstMatch.click()
         let chromium = settings.descendants(matching: .any)["Chromium"].firstMatch
         try #require(chromium.waitForExistence(timeout: 4))
         Attachment.record(settings.screenshot().image, named: "Space engine selection")

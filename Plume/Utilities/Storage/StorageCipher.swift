@@ -7,7 +7,7 @@ import SwiftData
 @Model nonisolated final class StorageIdentity {
     /// Random account name in the local Keychain.
     var account: UUID
-    /// The authenticated format byte, or an empty message for legacy stores.
+    /// The authenticated format byte required before opening this store.
     var check: Data
 
     /// Creates a reference for a newly protected store.

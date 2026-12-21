@@ -215,7 +215,7 @@ Reject 128- and 192-bit local keys. Open existing AES-256-GCM data, verify fresh
 
 ### Stored authority
 
-Verify normal restore rejects valid plaintext backups. The explicit legacy command must accept only validated version-one JSON and reject secondary-window archives. A failed import must leave the destination empty.
+Verify that all restore entry points refuse plaintext, including previously supported JSON. Preserve both the source and target after a failed import. Check that a populated store without a verified identity cannot initialize a fresh key.
 
 Try a legacy plaintext location grant, a changed tag and a grant from a different profile. The legacy case must require a fresh choice. The others must fail closed. Swap ciphertext across the backup, receipt, link and location purposes. Reject each substitution, invalid route preference types and oversized values before moving a link.
 
@@ -231,11 +231,13 @@ Run the WebKit call test in PageEngineTests with real offline frames and simulat
 
 ### Chromium fixture
 
+Run SafeBrowsingTests with synthetic credentials and replies only. Check public address expressions, private address exclusions, four-byte prefixes, full-hash matches, errors, credential placement and per-space proxy choices. Exercise unavailable checks without visiting malicious sites or sending a real key. Run ProxyKillSwitchTests with both engines. Confirm a protected page cannot create a peer connection, then compare the direct offline offer. These checks cannot verify a live ICE route.
+
 The shared Run action debugs Plume and leaves XPC services to launch normally. Keep `debugXPCServices` set to `NO`. Following the engine launcher through `execv` with LLDB can stop the signed Chromium process in dyld before its first instruction in `main`. For engine breakpoints, attach to Plume Engine after startup.
 
 Check this with Run in Xcode, since a command-line build alone misses the debugger handoff. Use an isolated test profile with Chromium as the space default and the proxy off. Keep Debug executable enabled. Verify the first page renders, then close the last Chromium tab, wait for the engine to exit and open another. Repeat with an isolated Release configuration and a local test page.
 
-Run ChromiumTests and the SitePanelUITests screenConsent case. The Debug engine serves a fixed in-memory WebRTC page on a reserved invalid host. It creates an audio and video offer and answer without ICE gathering. The test supplies simulated trust and denies the display request. The visible question uses a fake page with no capture devices. Verify that Escape declines, Share once shows the site and screen symbol, Command-S hides the indicator, and closing the tab removes it after reopening the sidebar. Check a microphone grant across tab changes, history updates, reload and same-site and cross-site document replacement. Verify that stale permission replies cannot restore access. These fixtures cannot establish hardware access, macOS consent or compatibility with a live provider.
+Run ChromiumTests and the SitePanelUITests screenConsent case. The isolated offline microphone test needs a Debug host with the separate '.offlineaudit.debug' suffix. Only this test engine requests simulated devices. The internal audio document checks the Chromium switch before invoking getUserMedia. Verify a live audio-only track, input enumeration and release. The system can still request microphone consent. Warn the operator first. Normal Debug checks that this fixture refuses to start without simulated devices. The Debug engine serves a fixed in-memory WebRTC page on a reserved invalid host. It creates an audio and video offer and answer without ICE gathering. The test supplies simulated trust and denies the display request. The visible question uses a fake page with no capture devices. Verify that Escape declines, Share once shows the site and screen symbol, Command-S hides the indicator, and closing the tab removes it after reopening the sidebar. Check a microphone grant across tab changes, history updates, reload and same-site and cross-site document replacement. Verify that stale permission replies cannot restore access. These fixtures cannot establish hardware access, macOS consent or compatibility with a live provider.
 
 BrowserUITests uses a fixed Debug-only loopback response served by CEF, with no listening socket. A form submission exercises the page surface, mouse, keyboard and HTTP script denial. It grants no HTTPS trust or device access. ChromiumTests checks routing, temporary blocks, malformed messages and transport errors.
 

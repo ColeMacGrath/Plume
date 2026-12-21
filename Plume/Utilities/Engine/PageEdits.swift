@@ -9,18 +9,23 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
     private let world = WKContentWorld.world(name: "Plume.Edits")
     private weak var view: WKWebView?
     private var childEdited = false
-    private var contextLink: (WebAddress, WKFrameInfo, ContinuousClock.Instant)?
+    /// Independent destinations for an image nested in a link.
+    struct Targets {
+        let link: WebAddress?
+        let image: WebAddress?
+        let frame: WKFrameInfo
+        let instant = ContinuousClock.now
+    }
+    private var contextLink: Targets?
     private var expiry: Task<Void, Never>?
 
-    /// Consumes one fresh HTTPS link and its source frame for the opening native menu.
-    ///
-    /// - Returns: The pressed link, or nil after a document change, timeout or earlier menu.
-    func takeContextLink() -> (WebAddress, WKFrameInfo)? {
+    /// Consumes the trusted click once, within its original view and one second.
+    func takeContextLink() -> Targets? {
         defer { clearContextLink() }
-        guard let (address, frame, time) = contextLink, time.duration(to: .now) < .seconds(1),
-            let view, frame.webView === view
+        guard let targets = contextLink, targets.instant.duration(to: .now) < .seconds(1),
+            let view, targets.frame.webView === view
         else { return nil }
-        return (address, frame)
+        return targets
     }
 
     private func clearContextLink() {
@@ -145,10 +150,15 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                 }, true);
                 window.addEventListener('contextmenu', event => {
                     if (!event.isTrusted) return;
-                    const link = event.composedPath().find(node => node instanceof HTMLAnchorElement);
-                    const href = link && !link.hasAttribute('download') && link.protocol === 'https:' &&
-                        !link.username && !link.password ? link.href : '';
-                    window.webkit.messageHandlers.\(channel).postMessage({link: href.length <= 8192 ? href : ''});
+                    const path = event.composedPath();
+                    const link = path.find(node => node instanceof HTMLAnchorElement);
+                    const image = path.find(node => node instanceof HTMLImageElement);
+                    const href = link && link.protocol === 'https:' && !link.username && !link.password ? link.href : '';
+                    const src = image && image.currentSrc || '';
+                    window.webkit.messageHandlers.\(channel).postMessage({
+                        link: href.length <= 8192 ? href : '',
+                        image: src.length <= 8192 && src.startsWith('https:') ? src : ''
+                    });
                 }, true);
                 const reset = () => { clicked = null; enter = advance = null; };
                 window.addEventListener('pagehide', reset, true);
@@ -217,7 +227,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                 const sensitive = 'input[type=password i],input[type=email i],:autofill,' +
                     '[autocomplete*="cc-" i],[autocomplete~="one-time-code" i],' +
                     '[autocomplete*="password" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
-                const input = 'textarea,input:not([type=hidden]):not([type=search])';
+                const input = 'textarea,input:not([type=hidden])';
                 const editor = sidebar ? '[contenteditable]:not([contenteditable=false i]),[role=textbox i]' :
                     'select,[contenteditable]';
                 const controls = ['button', 'submit', 'reset', 'checkbox', 'radio', 'range'];
@@ -226,9 +236,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         return false;
                     if (!node.matches(':not([autocomplete]),[autocomplete=""],[autocomplete=off i],[autocomplete=on i]'))
                         return false;
-                    return node.matches('[role=searchbox i],[name=search i],[name=search_query i],[name=q i]') ||
-                        node.matches(':placeholder-shown') || node.getClientRects().length === 0 ||
-                        node.closest('search,form[role=search i]') !== null;
+                    return node.matches(':placeholder-shown') || node.getClientRects().length === 0;
                 }
                 let remaining = 12000;
                 function safe(root, depth) {
@@ -252,12 +260,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         const shadow = node.shadowRoot;
                         if (shadow && (!sidebar || !safe(shadow, depth + 1))) return false;
                         if (node.matches('iframe,frame')) {
-                            // A hidden attribute can be overridden. Check both layout and rendered size.
-                            if (sidebar && getComputedStyle(node).visibility === 'hidden') continue;
-                            if (sidebar && node.offsetWidth === 0 && node.offsetHeight === 0) {
-                                const box = node.getBoundingClientRect();
-                                if (box.width === 0 && box.height === 0) continue;
-                            }
+                            // Frame visibility can change between the inspection and capture.
                             if (!sidebar || node.hasAttribute('sandbox')) return false;
                             const child = node.contentDocument;
                             if (!child || child.contentType !== 'text/html') return false;
@@ -303,10 +306,10 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
         else { return }
         if let payload = message.body as? [String: String] {
             clearContextLink()
-            guard let text = payload["link"], text.utf8.count <= 8192, let url = URL(string: text),
-                url.scheme == "https", let address = WebAddress(url)
-            else { return }
-            contextLink = (address, message.frameInfo, .now)
+            let link = TransferPolicy.menuTarget(payload["link"])
+            let image = TransferPolicy.menuTarget(payload["image"])
+            guard link != nil || image != nil else { return }
+            contextLink = Targets(link: link, image: image, frame: message.frameInfo)
             expiry = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 self?.contextLink = nil

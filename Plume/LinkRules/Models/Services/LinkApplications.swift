@@ -61,7 +61,7 @@ enum LinkApplications {
             var code: SecStaticCode?
             var requirement: SecRequirement?
             var info: CFDictionary?
-            let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate)
+            let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
             // The three out parameters refer to local optional slots only during the Security calls.
             guard unsafe SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
                 unsafe SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,

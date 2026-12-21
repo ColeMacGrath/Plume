@@ -8,6 +8,7 @@
 #ifdef __cplusplus
 
 #include <xpc/xpc.h>
+#include <uuid/uuid.h>
 
 #include <atomic>
 #include <map>
@@ -28,6 +29,27 @@ namespace plume {
 
 class PageClient;
 
+/// Only canonical space UUIDs may name profile directories or removal markers.
+inline bool IsSpaceIdentifier(const std::string& value) {
+  uuid_t identifier;
+  uuid_string_t canonical;
+  if (value.size() != 36 || uuid_parse(value.c_str(), identifier) != 0) return false;
+  uuid_unparse_upper(identifier, canonical);
+  return value == canonical;
+}
+
+/// Clears the owned bytes of proxy credentials when the context releases them.
+struct ProxySecret {
+  std::string username;
+  std::string password;
+
+  bool operator==(const ProxySecret&) const = default;
+  ~ProxySecret() {
+    for (volatile char& byte : username) byte = 0;
+    for (volatile char& byte : password) byte = 0;
+  }
+};
+
 /// IO-thread-safe proxy kill-switch state shared between a request context and its pages.
 struct ProxyGuard {
   // Shared by pages of this context. Only accessed on CEF's UI thread.
@@ -43,11 +65,15 @@ struct ProxyGuard {
   std::atomic<int> block_mode{kBlockAll};
   /// Becomes true only after proxy preferences have been applied to the CefRequestContext.
   std::atomic<bool> ready{false};
+  std::atomic<bool> block_third_party{true};
   /// Protects in-memory proxy credentials read on the IO thread during GetAuthCredentials.
   std::mutex auth_mutex;
   /// Lowercase "host:port" -> (username, password). Kept strictly in RAM and wiped on update or quit.
-  std::map<std::string, std::pair<std::string, std::string>> credentials;
+  std::map<std::string, ProxySecret> credentials;
 };
+
+/// Provides the same cookie gate for page requests and context workers.
+CefRefPtr<CefCookieAccessFilter> CookieFilter(const std::shared_ptr<ProxyGuard>& guard);
 
 /// Applies the small built-in tracker list even when an extension cannot run in memory-only browsing.
 bool IsStarterTracker(CefRefPtr<CefRequest> request);
@@ -64,7 +90,7 @@ struct ProxySettings {
   std::string doh_mode = "off";
   bool built_in_dns = false;
   int block_mode = ProxyGuard::kBlockAll;
-  std::map<std::string, std::pair<std::string, std::string>> credentials;
+  std::map<std::string, ProxySecret> credentials;
 
   bool operator==(const ProxySettings& other) const = default;
 };
@@ -96,6 +122,9 @@ class Engine {
   /// Sends a message to Plume if it is still connected.
   void Send(xpc_object_t message);
 
+  /// Mirrors an approved, active input in its memory-only context until the last owner stops.
+  void LiveMicrophone(const std::string& page, const std::string& origin, bool active);
+
   /// Called by a page after Chromium has released its browser.
   void PageClosed(const std::string& page);
 
@@ -112,11 +141,18 @@ class Engine {
     CefRefPtr<PageClient> client;
   };
 
+  struct MicrophoneUse {
+    cef_content_setting_values_t restore;
+    std::set<std::string> owners;
+  };
+
   struct ContextEntry {
     CefRefPtr<CefRequestContext> context;
     std::shared_ptr<ProxyGuard> guard;
     bool initialized = false;
     std::vector<PendingPage> waiting;
+    std::vector<std::pair<std::string, std::string>> pending_cookies;
+    std::map<std::string, MicrophoneUse> microphones;
   };
 
   Engine() = default;
@@ -124,8 +160,8 @@ class Engine {
   void Create(const std::string& page, xpc_object_t message);
   void UpdateProxy(xpc_object_t message);
   void ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_auth_cache);
-  void ApplyGlobalDnsPreferences();
-  void RemoveSpace(xpc_object_t message);
+  bool ApplyGlobalDnsPreferences();
+  bool RemoveSpace(xpc_object_t message);
   void Quit();
   ContextEntry& Context(const std::string& space, bool in_memory);
 
@@ -133,6 +169,8 @@ class Engine {
   xpc_session_t session_ = nullptr;
   std::string profiles_;
   std::map<std::string, CefRefPtr<PageClient>> pages_;
+  // Memory-only profiles are shared just until their last page closes.
+  std::map<std::string, std::string> ephemeral_pages_;
   std::map<std::string, ContextEntry> contexts_;
   std::map<std::string, ProxySettings> proxy_settings_;
   bool quitting_ = false;

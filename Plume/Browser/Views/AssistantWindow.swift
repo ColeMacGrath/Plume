@@ -86,7 +86,8 @@ struct AssistantWindow: View {
                 VStack(spacing: Theme.space) {
                     Coast().frame(width: Theme.coast.width, height: Theme.coast.height)
                         .accessibilityHidden(true)
-                    Text("No page open").font(.title2.bold())
+                    Text(session.paused ? "Browsing paused" : "No page open").font(.title2.bold())
+                    if session.paused { Text("Approve a new visit to resume. Session scripts are off.") }
                     Text("Ask your assistant to open an HTTPS page.")
                         .multilineTextAlignment(.center)
                 }

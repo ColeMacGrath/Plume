@@ -46,6 +46,7 @@ import Observation
         let usable =
             !name.isEmpty && name.utf8.count <= 1024
             && name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+            && !name.unicodeScalars.contains(where: { $0.properties.isBidiControl })
         guard pending.count < LibraryBlock.capacity else {
             missedVisit = true
             return

@@ -45,12 +45,15 @@ struct DownloadSettings: View {
             Toggle("Ask where to save each download", isOn: $location.asks)
                 .toggleStyle(.switch)
                 .accessibilityIdentifier("downloadAsks")
+            Toggle("Open downloaded PDFs in Preview", isOn: $location.opensPDFs)
+                .toggleStyle(.switch)
+                .accessibilityIdentifier("downloadOpenPDFs")
         } header: {
             Text("Downloads")
         } footer: {
             VStack(alignment: .leading, spacing: Theme.compact) {
                 Text(
-                    "Plume checks each file and keeps its quarantine before moving it here. Files never open on their own, except a PDF you clicked."
+                    "Plume keeps downloads quarantined. Only verified PDFs you request in ordinary windows can open automatically."
                 )
                 if location.unreachable {
                     Label(

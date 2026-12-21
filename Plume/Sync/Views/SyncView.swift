@@ -4,6 +4,8 @@ import SwiftUI
 struct SyncView: View {
     /// The ordinary installation's sync coordinator.
     let model: SyncModel
+    /// Navigates to the shared routing settings.
+    var showPrivacy: (() -> Void)?
     @Environment(\.plumeTheme) private var theme
 
     var body: some View {
@@ -15,7 +17,10 @@ struct SyncView: View {
             }
             if model.enabled {
                 HStack {
-                    if model.running {
+                    if model.pausedForProxy {
+                        Text("Sync paused by your proxy settings in Privacy.")
+                        if let showPrivacy { Button("Proxy settings", action: showPrivacy) }
+                    } else if model.running {
                         ProgressView().controlSize(.small)
                         Text("Syncing…")
                     } else if let issue = model.issue {
@@ -31,11 +36,15 @@ struct SyncView: View {
                         Text("Last synced \(date, format: .dateTime.month().day().hour().minute())")
                     }
                     Spacer()
-                    Button("Sync now") { model.refresh() }.disabled(model.running)
+                    Button("Sync now") { model.refresh() }.disabled(model.running || model.pausedForProxy)
                 }.font(.callout)
             }
         } footer: {
             if model.available {
+                Text(
+                    "Apple manages iCloud encryption and recovery. With Advanced Data Protection, only trusted devices hold the keys for this collection. Keep your recovery method up to date."
+                )
+                .foregroundStyle(theme.muted)
                 Text(
                     "Sync spaces, pins including custom names and icons, bookmarks and space link rules. History, private windows and site permissions stay on this Mac."
                 ).foregroundStyle(theme.muted)

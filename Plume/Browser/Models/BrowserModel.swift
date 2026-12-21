@@ -152,6 +152,19 @@ import Observation
             && navigation.externalCallback == nil && !navigation.previewOnly
     }
 
+    /// Reopens a stable, unedited Chromium page after a separate native confirmation.
+    /// - Parameter current: Rechecks the original tab after the engine reports its activity.
+    /// - Returns: False if a call, form, transfer or intervening navigation needs the tab.
+    func reopenInWebKit(while current: () -> Bool) async -> Bool {
+        let token = navigation.searchIdentity
+        guard current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil,
+            await engine.allowsDefaultSwitch(), !Task.isCancelled, token == navigation.searchIdentity,
+            current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil
+        else { return false }
+        swapEngine()
+        return true
+    }
+
     /// Reopens the committed page in the other engine, for this tab only.
     ///
     /// The tab keeps the choice while it sleeps. A site rule or the space default applies again
@@ -233,7 +246,7 @@ import Observation
     /// - Parameter text: The contents of the address field on Return.
     /// - Returns: False if the page is unavailable or the text could not safely become a request.
     func submit(_ text: String) -> Bool {
-        guard phase == .ready, let address = AddressInput.destination(text) else { return false }
+        guard phase == .ready, let address = SearchProviders.shared.resolve(text)?.address else { return false }
         if let offer = address.upgrade, offer.direct {
             guard !navigation.isLoading, !navigation.passive, !navigation.previewOnly,
                 navigation.finishAuthentication == nil, navigation.externalCallback == nil

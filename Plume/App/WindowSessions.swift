@@ -185,7 +185,8 @@ final class WindowSessions: NSObject {
             } else {
                 self.proxy = ProxyController()
             }
-            space = SpacesModel(storage: WebKitStorage())
+            let previewID = secondary ?? UUID()
+            space = SpacesModel(storage: WebKitStorage(preview: previewID), identifier: previewID)
             if CommandLine.arguments.contains("-uitest-history-failure") {
                 let unavailable = LocalStorage(
                     keys: FakeStorageKeys(), open: { throw LocalStorage.Failure.invalid },
@@ -248,6 +249,15 @@ final class WindowSessions: NSObject {
         self.store = store
         super.init()
         space.configureProxy(self.proxy, spaceID: secondary ?? space.identifier)
+        if let owner = secondary ?? space.identifier {
+            #if DEBUG
+                space.proxyBridge?.htmlPermissions = HTMLPermissions(space: owner, storage: nil)
+            #else
+                if let database = store as? LocalStorage {
+                    space.proxyBridge?.htmlPermissions = HTMLPermissions(space: owner, storage: database)
+                }
+            #endif
+        }
         #if !DEBUG
             if let owner = space.identifier, let storage = store as? LocalStorage {
                 space.configureApprovals(storage)

@@ -328,7 +328,8 @@ import Observation
     private let open: ((URL) async throws -> Void)?
     private let location: DownloadLocation?
     // The exact file approved in a save panel for this transfer.
-    private var chosen: URL?
+    private var chosen: DownloadLocation.Destination?
+    private var requestedPreview = false
     // Only a file the server also declared as a PDF may open automatically.
     private var declaredPDF = false
     private var target: URL?
@@ -427,9 +428,10 @@ import Observation
                 chosen = picked
             }
             caution = DownloadFiles.caution(name, mime: mime)
+            requestedPreview = location?.opensPDFs == true
             declaredPDF = mime?.lowercased() == "application/pdf"
             target = url
-            self.name = chosen?.lastPathComponent ?? url.lastPathComponent
+            self.name = chosen?.url.lastPathComponent ?? url.lastPathComponent
             return url
         } catch {
             if id == attempt { failed(resume: nil) }
@@ -584,10 +586,14 @@ import Observation
                     name = delivered.lastPathComponent
                 }
                 await record(file, staged: target)
-                if let open, !caution && pdf && declaredPDF,
-                    transfer.initiated && transfer.allowsAutomaticOpen && !ending
+                if let open, requestedPreview, location?.opensPDFs == true, file != target,
+                    let receipt, receipt.canPreview, pdf, declaredPDF,
+                    transfer.initiated, transfer.allowsAutomaticOpen, !ending, !Task.isCancelled
                 {
-                    do { try await open(file) } catch {
+                    do {
+                        let verified = try await receipt.verifiedPDF()
+                        if location?.opensPDFs == true, !ending, !Task.isCancelled { try await open(verified) }
+                    } catch {
                         phase = .previewFailed(file)
                         return
                     }

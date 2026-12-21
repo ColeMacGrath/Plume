@@ -1,5 +1,15 @@
 import SwiftUI
 
+/// The destination shared by the Settings scene and privacy shortcuts.
+enum PrivacySection: Hashable {
+    /// Engine choice, threat protection and Chromium storage.
+    case browser
+    /// HTTP exceptions, location, local files and playback.
+    case sites
+    /// Proxy routing and the kill switch.
+    case proxy
+}
+
 /// The SwiftUI application that opens the browser windows.
 ///
 /// The system restores browser windows using ``MainWindow``. Settings routes preferences to the last ordinary space.
@@ -114,7 +124,7 @@ struct PlumeApp: App {
         Settings {
             SettingsView(model: preferences) {
                 DefaultBrowser()
-                SyncView(model: launch.sync)
+                SyncView(model: launch.sync, showPrivacy: { preferences.selectPrivacy(.proxy) })
             } detail: { pane in
                 ready { sessions in
                     settingsDetail(pane, sessions: sessions)
@@ -179,10 +189,13 @@ struct PlumeApp: App {
                 )
                 .id(profile.id)
             case .privacy:
+                @Bindable var preferences = self.preferences
                 SitePreferences(
+                    section: $preferences.privacySection,
                     model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
                     proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines,
-                    selectEngine: { directory.selectEngine($0, for: current) }, spaceName: profile.name
+                    selectEngine: { directory.selectEngine($0, for: current) }, spaceName: profile.name,
+                    htmlPermissions: current.space.proxyBridge?.htmlPermissions
                 )
                 .id(profile.id)
             case .general, .shortcuts:

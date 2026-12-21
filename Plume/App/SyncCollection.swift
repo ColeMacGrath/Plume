@@ -161,6 +161,7 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
     @MainActor static func exchange(
         local: SyncCollection, previous: SyncCheckpoint?, service: any SyncService, boundAccount: String? = nil
     ) async throws -> Self {
+        try Task.checkCancellation()
         let user = try await service.account()
         guard !user.isEmpty, previous == nil || previous?.account == user,
             boundAccount == nil || boundAccount == user
@@ -169,6 +170,7 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
         let data = try await service.fetch(first: previous == nil)
         let (next, bytes) = try await prepare(local: local, previous: previous, data: data, user: user)
         if let bytes {
+            try Task.checkCancellation()
             guard try await service.account() == user else { throw SyncIssue.account }
             try Task.checkCancellation()
             try await service.save(bytes)

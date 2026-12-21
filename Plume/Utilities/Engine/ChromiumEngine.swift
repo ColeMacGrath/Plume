@@ -41,7 +41,7 @@ final class ChromiumEngine {
     private var earliestExit = ContinuousClock.now
     private var retiring = false
     private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
-    private var removals: Set<UUID> = []
+    private var erasures: [String: CheckedContinuation<Bool, Never>] = [:]
     private var deadline: Task<Void, Never>?
     private let service: String?
     private let peer: String?
@@ -66,7 +66,7 @@ final class ChromiumEngine {
 
     /// Retires an unused engine after a switch, allowing rapid reversals without launchd throttling.
     func releaseIfUnused() {
-        guard receivers.isEmpty, session != nil, !retiring else { return }
+        guard receivers.isEmpty, erasures.isEmpty, session != nil, !retiring else { return }
         idle?.cancel()
         idle = nil
         scheduleQuit(after: max(.seconds(1), ContinuousClock.now.duration(to: earliestExit)))
@@ -163,17 +163,34 @@ final class ChromiumEngine {
         }
     }
 
-    /// Deletes a removed space's Chromium data, starting the engine only if it has some.
+    /// Requests an exact host cookie removal or a confirmed reset of a saved profile.
     ///
-    /// - Parameter space: The removed ordinary space.
-    func removeSpace(_ space: UUID) {
-        if retiring {
-            removals.insert(space)
-            return
+    /// - Parameters:
+    ///   - space: Profile or ephemeral session UUID.
+    ///   - memory: Whether the profile is temporary.
+    ///   - host: The exact site host, or nil only for a full saved-profile reset.
+    /// - Returns: Whether CEF acknowledged cookie deletion or the saved directory is absent.
+    func erase(space: String, memory: Bool, host: String?) async -> Bool {
+        guard Self.installed, !retiring, UUID(uuidString: space) != nil, host != nil || !memory,
+            !Task.isCancelled, erasures.count < 16, connect()
+        else { return false }
+        idle?.cancel()
+        idle = nil
+        let request = UUID().uuidString
+        let timeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            self?.erasures.removeValue(forKey: request)?.resume(returning: false)
         }
-        guard Self.installed, connect() else { return }
-        send(ChromiumMessage.removeSpace) { $0["space"] = space.uuidString }
-        scheduleQuit()
+        defer { timeout.cancel(); scheduleQuit() }
+        return await withCheckedContinuation { continuation in
+            erasures[request] = continuation
+            send(host == nil ? ChromiumMessage.removeSpace : ChromiumMessage.eraseCookies) {
+                $0["request"] = request
+                $0["space"] = space
+                $0["private"] = memory
+                if let host { $0["host"] = host }
+            }
+        }
     }
 
     private func connect() -> Bool {
@@ -210,19 +227,16 @@ final class ChromiumEngine {
         boundTransition()
         send(ChromiumMessage.hello)
         guard session != nil else { return false }
-        if !removals.isEmpty {
-            let pending = removals
-            for space in pending {
-                send(ChromiumMessage.removeSpace) { $0["space"] = space.uuidString }
-                guard session != nil else { return false }
-                removals.remove(space)
-            }
-        }
         return true
     }
 
     private func receive(_ message: ChromiumEvent) {
         guard let operation = message.string(ChromiumMessage.operation, limit: 32) else { return }
+        if operation == ChromiumMessage.erased {
+            guard let id = message.string("request", limit: 36) else { return }
+            erasures.removeValue(forKey: id)?.resume(returning: message.flag("ok") == true)
+            return
+        }
         if operation == ChromiumMessage.hello {
             deadline?.cancel()
             deadline = nil
@@ -244,13 +258,16 @@ final class ChromiumEngine {
         deadline = nil
         idle?.cancel()
         idle = nil
+        let requests = erasures
+        erasures.removeAll()
+        for reply in requests.values { reply.resume(returning: false) }
         ended.cancel(reason: "Plume closed its engine connection")
         if retiring {
             retiring = false
             let suspended = waiting
             waiting.removeAll()
             defer { for continuation in suspended.values { continuation.resume() } }
-            guard !receivers.isEmpty || !removals.isEmpty else { return }
+            guard !receivers.isEmpty else { return }
             if connect() {
                 scheduleQuit()
                 return
@@ -263,7 +280,7 @@ final class ChromiumEngine {
 
     private func scheduleQuit(after delay: Duration = .seconds(30)) {
         receivers = receivers.filter { $0.value.value != nil }
-        guard receivers.isEmpty, idle == nil, session != nil, !retiring else { return }
+        guard receivers.isEmpty, erasures.isEmpty, idle == nil, session != nil, !retiring else { return }
         idle = Task { [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
             guard !Task.isCancelled else { return }
@@ -272,7 +289,7 @@ final class ChromiumEngine {
     }
 
     private func quitIfIdle() {
-        guard receivers.isEmpty, session != nil, !retiring else { return }
+        guard receivers.isEmpty, erasures.isEmpty, session != nil, !retiring else { return }
         idle?.cancel()
         idle = nil
         send(ChromiumMessage.quit)

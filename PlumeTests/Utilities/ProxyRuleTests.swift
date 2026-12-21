@@ -213,8 +213,8 @@ struct ProxyRuleTests {
         #expect(engine.decision(host: "direct.example", spaceID: spaceA) == .direct)
         #expect(engine.decision(host: "localhost", spaceID: spaceA) == .direct)
 
-        // Proxy's own IP never loops through itself.
-        #expect(engine.decision(host: "198.51.100.10", spaceID: spaceA) == .direct)
+        // A page targeting a saved server still follows the space's required route.
+        #expect(engine.decision(host: "198.51.100.10", spaceID: spaceA) == .proxy(serverB, source: .spaceAllTraffic))
 
         // Manual kill switch blocks all non-local traffic everywhere.
         var panicCfg = cfg
@@ -313,7 +313,7 @@ struct ProxyRuleTests {
         #expect(eval("https://ordinary.example/", "ordinary.example") == "PROXY 127.0.0.1:9090; DIRECT")
         #expect(eval("http://localhost:3000/", "localhost") == "DIRECT")
         #expect(eval("http://127.0.0.1:8080/", "127.0.0.1") == "DIRECT")
-        #expect(eval("https://198.51.100.10:9090/", "198.51.100.10") == "DIRECT")
+        #expect(eval("https://198.51.100.10:9090/", "198.51.100.10") == "PROXY 127.0.0.1:9090; DIRECT")
 
         // Verify Chromium preference descriptor locks down DoH, async DNS, WebRTC, and mandatory PAC.
         let chromium = ChromiumProxyConfig.build(engine: engine, spaceID: nil)
@@ -413,8 +413,8 @@ struct ProxyRuleTests {
         // With bypassLocalhost = false in allTraffic mode, even localhost routes to the space proxy.
         #expect(eval("http://localhost:8080/", "localhost") == "PROXY 198.51.100.10:9090")
         #expect(eval("http://127.0.0.1:8080/", "127.0.0.1") == "PROXY 198.51.100.10:9090")
-        // Proxy server's own host still bypasses to avoid a routing loop.
-        #expect(eval("https://198.51.100.10:9090/", "198.51.100.10") == "DIRECT")
+        // A page request does not get the proxy transport's implicit access.
+        #expect(eval("https://198.51.100.10:9090/", "198.51.100.10") == "PROXY 198.51.100.10:9090")
 
         // Verify ChromiumProxyConfig blockMode transitions.
         let normal = ChromiumProxyConfig.build(engine: engine, spaceID: space)

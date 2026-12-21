@@ -156,11 +156,11 @@ struct StorageKeyTests {
         }
         for _ in 0..<2 {
             let reader = LocalStorage(location: url, keys: FakeStorageKeys())
-            await #expect(throws: LocalStorage.Failure.invalid) { try await reader.spaces() }
+            await #expect(throws: SwiftDataError.self) { try await reader.spaces() }
         }
     }
 
-    @Test func `A legacy index is rebuilt and a failed migration leaves the original intact`() async throws {
+    @Test func `An unprotected index is refused before key lookup and left intact`() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
@@ -178,14 +178,18 @@ struct StorageKeyTests {
             context.insert(try SpaceArchive(SpaceDetails(id: space, name: "Lake", position: 0)))
             try context.save()
         }
-        let unavailable = LocalStorage(location: url, keys: WrongKeys())
-        await #expect(throws: LocalStorage.Failure.keyUnavailable) {
-            try await unavailable.search("", in: .history, space: space)
+        for reader in [LocalStorage(location: url, keys: WrongKeys()), LocalStorage(location: url)] {
+            await #expect(throws: SwiftDataError.self) {
+                try await reader.search("marsh", in: .history, space: space)
+            }
         }
-        let reader = LocalStorage(location: url)
-        #expect(try await reader.search("marsh", in: .history, space: space) == [entry])
-        #expect(try await LocalStorage(location: url).search("marsh", in: .history, space: space) == [entry])
-        let wrong = LocalStorage(location: url, keys: WrongKeys())
-        await #expect(throws: LocalStorage.Failure.invalid) { try await wrong.search("", in: .history, space: space) }
+        let schema = Schema(versionedSchema: LocalSchema.self)
+        let config = ModelConfiguration("Tabs", schema: schema, url: url, cloudKitDatabase: .none)
+        let database = try ModelContainer(for: schema, configurations: [config])
+        let context = ModelContext(database)
+        let blocks = try context.fetch(FetchDescriptor<LibraryBlock>())
+        try #require(blocks.count == 1)
+        #expect(blocks[0].index.isEmpty)
+        #expect(try JSONDecoder().decode([LibraryEntry].self, from: blocks[0].payload) == [entry])
     }
 }

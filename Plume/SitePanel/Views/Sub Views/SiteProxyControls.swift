@@ -36,9 +36,18 @@ struct SiteProxyControls: View {
                 }
             }
             Text(verbatim: statusDetail)
-                .font(.callout)
-                .foregroundStyle(theme.muted)
+                .font(.callout.weight(.medium))
+                .foregroundStyle(theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
+            if controller.lockedOut || controller.configuration.isActive(for: spaceID) {
+                if controller.configuration.permits(.calls, in: spaceID) && !controller.lockedOut {
+                    Label("Calls are paused because Plume can’t verify the WebRTC route.", systemImage: "phone.down")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Label("Calls are paused by your proxy settings.", systemImage: "phone.down")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+            }
             if let spaceID, !controller.lockedOut, !controller.configuration.manualKillSwitch {
                 HStack(spacing: Theme.gap) {
                     Text("This site")
@@ -118,7 +127,9 @@ struct SiteProxyControls: View {
         case .blocked(let reason):
             switch reason {
             case .manualKillSwitch:
-                return String(localized: "Manual kill switch is armed. Zero traffic leaves this Mac.")
+                return String(localized: "The kill switch is on. Plume blocks external browsing requests.")
+            case .routeChanged:
+                return String(localized: "Routing changed. Reload to use the new protection.")
             case .storageUnavailable:
                 return String(localized: "Proxy rules failed verification. Traffic fails closed.")
             case .missingEndpoint(let label):

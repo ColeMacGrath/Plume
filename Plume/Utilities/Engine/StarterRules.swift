@@ -39,12 +39,17 @@ final class StarterRules {
     ///   is removed after compilation to keep private addresses out of the shared rule store.
     static func routerRules(for visit: HTTPDestination) async -> WKContentRuleList? {
         guard let rules = routerSource(for: visit) else { return nil }
-        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        return await isolated(rules)
+    }
+
+    /// Compiles sensitive rules once, outside WebKit’s shared rule store.
+    /// - Parameter rules: Validated source containing private routing choices.
+    /// - Returns: The retained compiled list, or nil to deny the request.
+    static func isolated(_ rules: String) async -> WKContentRuleList? {
         do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            defer { try? FileManager.default.removeItem(at: directory) }
-            guard let store = WKContentRuleListStore(url: directory) else { return nil }
+            let directory = try SessionDirectory()
+            defer { withExtendedLifetime(directory) {} }
+            guard let store = WKContentRuleListStore(url: directory.url) else { return nil }
             return try await store.compileContentRuleList(forIdentifier: "local", encodedContentRuleList: rules)
         } catch { return nil }
     }

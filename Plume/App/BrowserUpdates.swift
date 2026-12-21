@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import Network
 import Observation
 
 /// Keeps update traffic separate from browser sessions and rejects unexpected redirect destinations.
@@ -75,13 +76,14 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
     ///
     /// - Throws: A transport or file error, including unexpected redirects, response status or size.
     static func fetch(
-        _ suffix: String, to destination: URL, limit: Int,
+        _ suffix: String, to destination: URL, limit: Int, route: [ProxyConfiguration],
         progress: @Sendable (Int) async -> Void = { _ in }
     ) async throws {
         guard let url = URL(string: "https://github.com/ColeMacGrath/Plume/releases/" + suffix) else {
             throw URLError(.badURL)
         }
         let config = URLSessionConfiguration.ephemeral
+        config.proxyConfigurations = route
         config.urlCredentialStorage = nil
         config.httpCookieStorage = nil
         config.urlCache = nil
@@ -160,9 +162,61 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var next = Date.distantPast
     private static let attempted = "update.attemptedBuild"
 
-    /// Defers all traffic while policy is unknown or a custom route could apply.
+    /// A confirmed decision is retained across network failures and update staging.
+    private(set) var chromiumWarning = false
+    /// Last successful verification of the release channel, independent of installation.
+    private(set) var checked: Date?
+    private static let advisoryKey = "update.signedChromiumAdvisory"
+    private static let dateKey = "update.lastVerified"
+
+    private struct Versions: Decodable {
+        struct CEF: Decodable { let version: String }
+        let cef: CEF
+    }
+
+    private static func decision(_ update: UpdateManifest, app: URL) -> Bool? {
+        guard let chromium = update.chromium else { return nil }
+        let file = app.appending(
+            path:
+                "Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app/Contents/Resources/Runtime.json"
+        )
+        guard let data = try? Data(contentsOf: file), data.count <= 65536,
+            let runtime = try? JSONDecoder().decode(Versions.self, from: data)
+        else { return nil }
+        return chromium[runtime.cef.version]
+    }
+
+    private func restoreWarning(_ app: URL) {
+        let defaults = UserDefaults.standard
+        if let date = defaults.object(forKey: Self.dateKey) as? Date, date <= .now { checked = date }
+        if let data = defaults.data(forKey: Self.advisoryKey), let keys = try? UpdateKeys(app: app),
+            let signed = UpdateManifest.authenticated(data, keys: keys)
+        {
+            chromiumWarning = Self.decision(signed, app: app) == true
+        }
+    }
+
+    private func accept(_ update: UpdateManifest, data: Data, keys: UpdateKeys, app: URL) throws {
+        try Task.checkCancellation()
+        let defaults = UserDefaults.standard
+        if let prior = defaults.data(forKey: Self.advisoryKey),
+            let old = UpdateManifest.authenticated(prior, keys: keys)
+        {
+            guard update.build >= old.build,
+                update.build != old.build || update == old
+            else { throw Issue.verification }
+        }
+        if let affected = Self.decision(update, app: app) {
+            defaults.set(data, forKey: Self.advisoryKey)
+            chromiumWarning = affected
+        }
+        checked = .now
+        defaults.set(checked, forKey: Self.dateKey)
+    }
+
+    /// Defers checks until all update destinations have an allowed, consistent route.
     static func permitted(_ proxy: ProxyController) -> Bool {
-        proxy.ready && !proxy.busy && !proxy.lockedOut && !proxy.saveFailed && proxy.configuration == .empty
+        proxy.updateRoute() != nil
     }
 
     /// Starts or joins a check.
@@ -204,6 +258,7 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
                 status = .failed(.location)
                 return
             }
+            if checked == nil { restoreWarning(app) }
             let last = UserDefaults.standard.integer(forKey: Self.attempted)
             unfinished = last > build ? last : nil
             if last > 0 && last <= build { UserDefaults.standard.removeObject(forKey: Self.attempted) }
@@ -211,7 +266,7 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
             job = Task(priority: .utility) { [self] in
                 defer { job = nil }
                 await proxy.load()
-                guard !Task.isCancelled, Self.permitted(proxy) else {
+                guard !Task.isCancelled, let route = proxy.updateRoute() else {
                     status = .failed(.policy)
                     return
                 }
@@ -221,7 +276,7 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
                 defer { proxy.removeObserver(token) }
                 let result: Status
                 do {
-                    result = try await stage(app: app, current: build)
+                    result = try await stage(app: app, current: build, route: route)
                 } catch let issue as Issue {
                     result = .failed(issue)
                 } catch URLError.dataLengthExceedsMaximum {
@@ -241,7 +296,7 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
         #endif
     }
 
-    @concurrent private func stage(app: URL, current: Int) async throws -> Status {
+    @concurrent private func stage(app: URL, current: Int, route: [ProxyConfiguration]) async throws -> Status {
         guard let keys = try? UpdateKeys(app: app) else { throw Issue.verification }
         let folder = URL.cachesDirectory.appending(path: "PlumeUpdate")
         let files = FileManager.default
@@ -250,11 +305,12 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
         let archive = folder.appending(path: "Plume.zip")
         let incoming = folder.appending(path: UUID().uuidString)
         defer { try? files.removeItem(at: incoming) }
-        try await UpdateTransport.fetch("latest/download/latest.json", to: incoming, limit: 16384)
+        try await UpdateTransport.fetch("latest/download/latest.json", to: incoming, limit: 16384, route: route)
         let data = try Data(contentsOf: incoming)
         guard let update = UpdateManifest.authenticated(data, keys: keys), update.build >= current else {
             throw Issue.verification
         }
+        try await accept(update, data: data, keys: keys, app: app)
         guard update.build > current else { return .current }
         try Task.checkCancellation()
         // An interrupted handoff can leave an intact archive. Never trust it without rechecking its digest.
@@ -272,7 +328,7 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
         try Task.checkCancellation()
         await show(.downloading(update, 0))
         try await UpdateTransport.fetch(
-            "download/build-\(update.build)/Plume.zip", to: archive, limit: update.bytes
+            "download/build-\(update.build)/Plume.zip", to: archive, limit: update.bytes, route: route
         ) { percent in
             await self.show(.downloading(update, percent))
         }

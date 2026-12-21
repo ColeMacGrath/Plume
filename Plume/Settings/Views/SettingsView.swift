@@ -77,9 +77,12 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
                     Toggle("Google suggestions", isOn: $suggestions).toggleStyle(.switch)
                 #endif
             } footer: {
-                Text("Sends search phrases of two or more words to Google while you type.").font(.callout)
+                Text(
+                    "Only the ordinary Command Bar sends eligible phrases to Google, and only when Google is the default."
+                ).font(.callout)
                     .foregroundStyle(theme.ink)
             }
+            SearchSettings()
             Section("Start Page") {
                 Picker("Shelf icon size", selection: $model.shelfSize) {
                     Text("Small").tag(SettingsModel.ShelfSize.small)

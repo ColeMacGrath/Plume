@@ -7,3 +7,23 @@ Plume's isolated Chromium engine process, started on demand through `PlumeEngine
 `Plume Engine` runs Chromium Embedded Framework outside Plume's App Sandbox with the Hardened Runtime while its renderer, GPU, and utility helpers run in Chromium's own Seatbelt sandbox. Only Plume, signed by the same developer team with its exact bundle identifier, may connect over XPC.
 
 Every request context defaults to fail-closed proxy enforcement until Plume supplies its validated zero-DNS PAC script, WebRTC UDP policy, DNS-over-HTTPS policy, and IO-thread kill-switch state.
+
+## Request contexts and files
+
+The signed XPC service and CEF browser run outside the app sandbox. The helpers enter Chromium’s own sandbox. Keep JIT limited to Renderer and GPU. Verify the context policy before loading. A successful proxy preference write alone cannot prove DNS or WebRTC routing. Treat protected calls as unavailable pending independent route evidence.
+
+Use separate memory contexts for private, temporary and isolated visits. Restrict cookies on private requests and apply the ordinary space preference independently. The request filter compares exact hosts and schemes, so it can also restrict sibling hosts. Host cookie removal leaves other kinds of site data. Confirm a whole-profile reset only after the saved directory is absent.
+
+CEF requires paths. For transfers, resolve the descriptor supplied by Plume and verify it against the filesystem entry. Keep uploads tied to temporary document snapshots and downloads to private staging. Discard per-launch extension copies and start from the checked resource tree. Shared frames must fit the approved dimensions, stride and total byte limits.
+
+### Device requests and contextual downloads
+
+Main-frame microphone and camera requests remain separate. One distinct single-device request can wait for the current answer. The main navigation event cancels outstanding decisions even on reload. Loading a subordinate frame does not cancel a prompt. Recheck the frame and origin before presenting the next request. The isolated Debug audio fixture requires the simulated-device switch before it can ask for a microphone. Screen sharing retains its separate approval.
+
+Disable Blink’s `UserMediaElement` and `CameraAndMicrophoneElements` at startup. The embedded controls reach `OnShowPermissionPrompt` without the initiating frame. Sites can feature-detect the missing controls and use `getUserMedia`, which supplies the frame to `OnRequestMediaAccessPermission`. Check both feature names against the pinned Blink runtime when updating Chromium.
+
+Dismiss secondary device prompts without saving a denial. For an approved microphone, mirror confirmed live capture only in an eligible memory-only request context at the exact HTTPS origin. Track each document separately and restore the prior setting when the last owner stops. A shared permission status never authorizes a new stream.
+
+For persistent spaces, the pinned extension contains an isolated preview check and a separate HTTPS main-frame microphone status adapter. Only the native handler can authorize capture. A live microphone can update the page’s permission status without saving browser permissions or opening another stream. Keep the bundle digest in sync with reviewed content.
+
+The native context menu sends a checked HTTPS target and source document. Recheck both, the visible main frame, TLS evidence and the proxy guard before starting the GET. The ordinary download handler owns delivery.

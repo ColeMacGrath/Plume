@@ -92,6 +92,9 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     weak var observer: (any TransferObserver)?
     private weak var view: WKWebView?
     private var active: WKDownload?
+    private weak var routing: ProxyController?
+    private var token: UUID?
+    private var revision: UInt64?
 
     /// Binds an initial, user-initiated GET to its original view.
     ///
@@ -105,6 +108,14 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
                 main: download.originatingFrame.isMainFrame)
         else { return nil }
         self.init(download, source: address, in: view)
+    }
+
+    /// Binds a native menu download to the exact GET approved in its originating view.
+    convenience init?(_ download: WKDownload, menuTarget: WebAddress, in view: WKWebView) {
+        guard download.webView === view, TransferPolicy.address(download.originalRequest) == menuTarget else {
+            return nil
+        }
+        self.init(download, source: menuTarget, in: view)
     }
 
     /// Binds a generated transfer to its originating document and delayed native approval.
@@ -131,7 +142,18 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
         self.view = view
         active = download
         super.init()
+        routing = (view.navigationDelegate as? WebKitPage)?.status.proxyController
+        revision = routing?.revision
+        token = routing?.addObserver { [weak self] in
+            guard let self, let download = self.active else { return }
+            download.cancel(nil)
+            self.fail(download)
+        }
         download.delegate = self
+    }
+
+    isolated deinit {
+        if let token { routing?.removeObserver(token) }
     }
 
     var fraction: Double? {
@@ -147,6 +169,11 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
         return page.downloadOwner(for: view)
     }
 
+    private func permitted(_ url: URL) -> Bool {
+        guard let page = view?.navigationDelegate as? WebKitPage else { return false }
+        return page.allowsDownload(url)
+    }
+
     var canDownloadAgain: Bool { generatedRequest == nil && active == nil && owner != nil }
 
     func invalidateDownloadAgain() {
@@ -154,12 +181,16 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     }
 
     func downloadAgain(into receiver: any TransferReceiver) async -> Bool {
-        guard generatedRequest == nil, let view, active == nil, owner === receiver, !Task.isCancelled else {
+        guard generatedRequest == nil, let view, active == nil, owner === receiver, permitted(source.url),
+            !Task.isCancelled
+        else {
             return false
         }
         // Repeat only the original checked GET. Never copy renderer headers or replace a completed file.
+        let version = routing?.revision
         let download = await view.startDownload(using: URLRequest(url: source.url))
-        guard !Task.isCancelled, owner === receiver, download.webView === view,
+        guard !Task.isCancelled, version == routing?.revision, permitted(source.url), owner === receiver,
+            download.webView === view,
             TransferPolicy.address(download.originalRequest) == source
         else {
             _ = await download.cancel()
@@ -189,13 +220,24 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
     }
 
     func restart(using data: Data?) async -> Bool {
-        guard generatedRequest == nil, active == nil, let view else { return false }
+        guard generatedRequest == nil, active == nil, let view, owner != nil, permitted(source.url) else {
+            return false
+        }
+        let version = routing?.revision
         let download: WKDownload
         if let data {
+            guard revision == version else { return false }
             download = await view.resumeDownload(fromResumeData: data)
         } else {
             download = await view.startDownload(using: URLRequest(url: source.url))
         }
+        guard !Task.isCancelled, version == routing?.revision, permitted(source.url),
+            owner != nil, download.webView === view, TransferPolicy.address(download.originalRequest) == source
+        else {
+            _ = await download.cancel()
+            return false
+        }
+        revision = version
         active = download
         download.delegate = self
         return true
@@ -248,7 +290,7 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
         _ download: WKDownload, decidedPolicyForHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> WKDownload.RedirectPolicy {
-        guard download === active, let address = TransferPolicy.address(request),
+        guard download === active, let address = TransferPolicy.address(request), permitted(address.url),
             generatedRequest?.url.scheme?.lowercased() != "blob",
             generatedRequest?.method != "POST"
                 || generatedRequest.map({ DeviceRequest.authority(address) == DeviceRequest.authority($0.source) })

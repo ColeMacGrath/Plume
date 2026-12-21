@@ -6,6 +6,9 @@ struct HTMLTab: View {
     /// The document retained by the tab list.
     @Bindable var page: LocalHTMLPage
 
+    @State private var rights = HTMLRights()
+    @State private var project = false
+
     var body: some View {
         VStack(spacing: 0) {
             if page.wrongFolder {
@@ -22,9 +25,59 @@ struct HTMLTab: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { page.display() }
         .onDisappear { page.hide() }
+        .sheet(isPresented: $page.reviewing) {
+            VStack(alignment: .leading, spacing: Theme.space) {
+                Label("File permissions", systemImage: "lock.shield").font(.headline)
+                Text(verbatim: page.name).lineLimit(2).truncationMode(.middle)
+                Toggle("Allow JavaScript", isOn: $rights.scripts)
+                Toggle("Allow internet access", isOn: $rights.network)
+                if let folder = page.folder {
+                    Text(verbatim: folder.path(percentEncoded: false)).font(.callout).textSelection(.enabled)
+                    Toggle("Read related files in this folder", isOn: $rights.assets)
+                    if page.permissions != nil {
+                        Toggle("Remember for all HTML files in this project", isOn: $project)
+                        if project { Text("Includes subfolders and HTML files added later.") }
+                    }
+                    if rights.network && rights.assets {
+                        Label(
+                            "This page could send private project files over the internet.",
+                            systemImage: "exclamationmark.triangle")
+                    }
+                } else {
+                    Button("Choose project folder…") {
+                        page.reviewing = false
+                        page.choosing = true
+                    }
+                }
+                if page.permissions?.failed == true || page.wrongFolder {
+                    Text("Couldn’t verify this permission. Choose the folder again or allow once.")
+                }
+                HStack {
+                    Button("Cancel") { page.reviewing = false }.keyboardShortcut(.cancelAction)
+                    Spacer()
+                    Button("Allow Once") {
+                        Task { await page.approve(rights, remember: false, project: false) }
+                    }
+                    if let permissions = page.permissions {
+                        Button(project ? "Remember Project" : "Remember File") {
+                            Task { await page.approve(rights, remember: true, project: project) }
+                        }.disabled(permissions.saving)
+                    }
+                }
+            }
+            .padding(Theme.outer)
+            .frame(width: Theme.commandHeight)
+            .onAppear {
+                rights = page.rights; project = false
+            }
+        }
         .fileImporter(isPresented: $page.choosing, allowedContentTypes: [.folder], allowsMultipleSelection: false) {
             result in
-            if let choice = try? result.get().first { page.load(folder: choice) }
+            if let choice = try? result.get().first {
+                page.restrict()
+                page.load(folder: choice)
+                page.reviewing = true
+            }
         }
     }
 }
