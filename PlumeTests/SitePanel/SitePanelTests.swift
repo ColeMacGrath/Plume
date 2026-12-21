@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import AVFoundation
 import Testing
 @testable import Plume
@@ -52,6 +52,51 @@ import Testing
         #expect(page.locationSite == nil)
         session.answer(current, on: page, allow: !allow)
         #expect(answers == [false, !allow])
+    }
+
+    /// A meeting site rewrites its address while its own question is open.
+    @Test(arguments: [DeviceRequest.Resource.microphone, .both])
+    func `An address change in the same document keeps the question`(resource: DeviceRequest.Resource) throws {
+        let request = try setup(resource)
+        var answers = [Bool]()
+        model.request(request, on: page) { answers.append($0) }
+        let question = try #require(model.question)
+        page.location = .web(try #require(AddressInput.destination("example.com/lobby")), secure: true)
+        #expect(model.prompt(for: page) == question)
+        #expect(answers.isEmpty)
+        model.answer(question, on: page, allow: true)
+        #expect(answers == [true])
+        page.location = .web(try #require(AddressInput.destination("other.example")), secure: true)
+        #expect(model.question == nil)
+    }
+
+    /// The question ends as soon as the site or its transport evidence changes.
+    @Test(arguments: ["other.example", "example.com"])
+    func `Another site or lost trust ends the question`(host: String) throws {
+        let request = try setup(.microphone)
+        var answers = [Bool]()
+        model.request(request, on: page) { answers.append($0) }
+        page.location = .web(try #require(AddressInput.destination(host + "/next")), secure: host == "other.example")
+        #expect(model.question == nil)
+        #expect(answers == [false])
+    }
+
+    /// A macOS prompt belongs to another process, so Plume isn't active when its answer arrives.
+    @Test(arguments: [true, false])
+    func `A macOS approval waits for the window to become key again`(returns: Bool) async throws {
+        let request = try setup(.microphone)
+        let page = page
+        let window = NSWindow()
+        let allowed = await page.authorizeHardware(request) { _ in
+            page.canAnswer = { false }
+            Task {
+                try? await Task.sleep(for: .milliseconds(120))
+                if returns { page.canAnswer = { true } } else { page.replacedDocument() }
+                NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+            }
+            return true
+        }
+        #expect(allowed == returns)
     }
 
     @Test(arguments: [true, false])

@@ -44,6 +44,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var loading = false
     private var mediaGeneration: UInt64 = 0
     private var committed: URL?
+    /// Whether the next address may belong to another document.
+    ///
+    /// A script can also change the address in place.
+    private var replacing = true
     private var upgrade: HTTPDestination?
     private var secureAttempt: URL?
     private var pendingAddress: WebAddress?
@@ -261,6 +265,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         hasFrame = false
         loading = false
         committed = nil
+        replacing = true
         title = nil
         upgrade = nil
         secureAttempt = nil
@@ -601,8 +606,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case "mainNavigation":
             cancelAddressCheck()
             mediaGeneration &+= 1
+            replacing = true
             status.awaitingSiteCommit = true
             status.devices?.cancel(status)
+        case "document":
+            replacing = true
         case "callDocumentEnded":
             // CEF has already committed a replacement. Revoking would close the new page.
             status.chromiumCapture(video: false, audio: false)
@@ -779,24 +787,24 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     private func commit(_ url: URL, verified: Bool) {
+        defer { replacing = false }
         guard url != committed else { return }
-        edited = false
         let location = PageLocation.committed(url, trusted: verified, encrypted: verified)
         guard location != .empty else { return }
         if location == .local, committed == nil { return }
         startFailure?.cancel()
         startFailure = nil
-        releaseUpload()
+        // Meeting and mail sites rewrite the address of a live document. Keep its title, edits, uploads
+        // and any open device question unless another document or site takes over.
+        let replaced = replacing || committed.flatMap(WebAddress.init)?.authority != WebAddress(url)?.authority
         cancelAddressCheck()
         committed = url
         status.threatChecked = Self.sameDestination(checkedAddress, url)
         let unchecked = !status.threatChecked && !Self.sameDestination(attemptedAddress, url)
         if unchecked { status.threatFailure = .pending }
-        title = nil
         upgrade = nil
         secureAttempt = nil
-        status.decoration.clear()
-        status.replacedDocument()
+        if replaced { replaceDocument() }
         status.showingScripts = false
         status.runningScripts = ScriptPolicy.allows(url, using: status.scripts)
         if let controller = storage?.proxy?.controller {
@@ -813,6 +821,15 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             status.showingScripts = rules.unsavedBlocks.contains(site) || rules.failedSite == site
         }
         presentIfReady()
+    }
+
+    private func replaceDocument() {
+        mediaGeneration &+= 1
+        edited = false
+        title = nil
+        releaseUpload()
+        status.decoration.clear()
+        status.replacedDocument()
     }
 
     private func security(_ message: ChromiumEvent) {

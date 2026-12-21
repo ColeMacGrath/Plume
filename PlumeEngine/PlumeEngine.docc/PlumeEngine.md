@@ -26,7 +26,7 @@ CEF requires paths. For transfers, resolve the descriptor supplied by Plume and 
 
 ### Device requests and contextual downloads
 
-Main-frame microphone and camera requests remain separate. One distinct single-device request can wait for the current answer. The main navigation event cancels outstanding decisions even on reload. Loading a subordinate frame does not cancel a prompt. Recheck the frame and origin before presenting the next request. The isolated Debug audio fixture requires the simulated-device switch before it can ask for a microphone. Screen sharing retains its separate approval.
+Main-frame microphone and camera requests remain separate. One distinct single-device request can wait for the current answer. The main navigation event cancels outstanding decisions even on reload. `OnLoadStart` also cancels them and sends `document`, because a page restored from history can commit without that event. Chromium reports the new address after `OnLoadStart`. A script that changes the address in place never reaches it. Loading a subordinate frame does not cancel a prompt. Recheck the frame and origin before presenting the next request. The isolated Debug audio fixture requires the simulated-device switch before it can ask for a microphone. Screen sharing retains its separate approval.
 
 Disable Blink’s `UserMediaElement` and `CameraAndMicrophoneElements` at startup. The embedded controls reach `OnShowPermissionPrompt` without the initiating frame. Sites can feature-detect the missing controls and use `getUserMedia`, which supplies the frame to `OnRequestMediaAccessPermission`. Check both feature names against the pinned Blink runtime when updating Chromium.
 

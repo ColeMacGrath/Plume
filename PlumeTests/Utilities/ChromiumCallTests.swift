@@ -51,6 +51,17 @@ import XPC
         #expect(priority >= 31)
     }
 
+    /// The engine's own events must renew the document for a visit, whatever order Chromium reports them in.
+    @Test func navigationRenewsDocument() async throws {
+        let page = try Fixture("offer")
+        defer { page.close() }
+        for _ in 0..<300 where page.title == nil { try await Task.sleep(for: .milliseconds(40)) }
+        let document = page.engine.status.searchIdentity
+        page.engine.perform(.visit(try #require(AddressInput.destination("https://plume-call.invalid/priority"))))
+        try await page.wait(for: "Priority")
+        #expect(page.engine.status.searchIdentity != document)
+    }
+
     /// A covered window stops drawing, even after switching tabs underneath it.
     @Test func coveredWindowStopsDrawing() async throws {
         let page = try Fixture("visibility")
@@ -65,5 +76,56 @@ import XPC
         #expect(page.title == "hidden")
         view.cover(false)
         try await page.wait(for: "visible")
+    }
+
+    /// Follows the engine's events for a script address change, then for a real navigation.
+    @Test func addressChangeKeepsDocument() throws {
+        let room = try #require(AddressInput.destination("https://calls.example/room"))
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: nil)
+        let model = BrowserModel(engine: engine)
+        defer { model.close() }
+        _ = model.open()
+        let status = engine.status
+        func send(_ operation: String, _ fill: (inout XPCDictionary) -> Void = { _ in }) {
+            var event = XPCDictionary()
+            fill(&event)
+            engine.receive(operation, ChromiumEvent(ChromiumSnapshot(event)))
+        }
+        func commit(_ url: String) {
+            send(ChromiumMessage.state) {
+                $0["url"] = url; $0["secure"] = true
+            }
+        }
+        send("document")
+        commit(room.url.absoluteString)
+        send(ChromiumMessage.state) { $0["title"] = "Standup" }
+        let permissions = SitePanelModel()
+        permissions.attach(status)
+        status.canAnswer = { true }
+        send("media") {
+            $0["url"] = room.url.absoluteString
+            $0["devices"] = Int64(1)
+            $0["id"] = Int64(3)
+        }
+        let question = try #require(permissions.question)
+        let document = status.searchIdentity
+
+        commit("https://calls.example/room/lobby")
+        #expect(status.searchIdentity == document)
+        #expect(status.decoration.title == "Standup")
+        #expect(permissions.question == question)
+
+        // A page restored from history can commit without announcing a navigation first.
+        send("document")
+        commit("https://calls.example/")
+        #expect(status.searchIdentity != document)
+        #expect(status.decoration.title == nil)
+        #expect(permissions.question == nil)
+
+        let restored = status.searchIdentity
+        send("mainNavigation")
+        send("document")
+        commit("https://calls.example/other")
+        #expect(status.searchIdentity != restored)
     }
 }

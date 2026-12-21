@@ -908,6 +908,9 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   download_approval_.reset();
   CancelDownloadHandoffs();
   EndMicrophone();
+  CancelQuestions();
+  // Chromium reports the new address next. Script address changes never reach this callback.
+  Engine::Shared().Send(Message("document"));
   if (!media_granted_) return;
   media_granted_ = false;
   Engine::Shared().Send(Message("callDocumentEnded"));

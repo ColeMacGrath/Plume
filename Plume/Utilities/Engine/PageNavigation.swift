@@ -338,6 +338,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Forgets document-only access after a different document replaces this one.
     func replacedDocument() {
+        devices?.cancel(self)
         systemDenial = nil
         endAlerts()
         showingAlerts = false
@@ -416,6 +417,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
             #else
                 granted = await access(type)
             #endif
+            // The system prompt belongs to another process and takes the focus until macOS returns it.
+            if granted, !canAnswerDevice { await focusReturn(document) }
             guard current() else { return false }
             guard granted else {
                 systemDenial = capability.resource
@@ -423,6 +426,25 @@ nonisolated enum PageLocation: Equatable, Sendable {
             }
         }
         return true
+    }
+
+    /// Waits briefly for the window to become key again after a macOS permission prompt.
+    ///
+    /// The caller checks the page again, so returning early never grants anything.
+    private func focusReturn(_ document: UUID) async {
+        let changes = NotificationCenter.default.notifications(named: NSWindow.didBecomeKeyNotification)
+        let focused = Task { [weak self] in
+            guard self?.canAnswerDevice == false else { return }
+            for await _ in changes.map({ _ in }) {
+                guard let self, document == searchIdentity, !canAnswerDevice else { return }
+            }
+        }
+        let limit = Task {
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            focused.cancel()
+        }
+        await focused.value
+        limit.cancel()
     }
 
     private var granted = Set<DeviceRequest.Resource>()
@@ -529,7 +551,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Whether WebKit reports active audio capture.
     var microphone = false
     /// The current trusted HTTPS authority, or nil without transport evidence.
-    var secureSite: String? {
+    var secureSite: String? { Self.site(location) }
+
+    private static func site(_ location: PageLocation) -> String? {
         guard case .web(let address, true) = location, address.url.scheme?.lowercased() == "https" else { return nil }
         return DeviceRequest.authority(address)
     }
@@ -547,7 +571,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
                 endAlerts()
                 showingAlerts = false
                 dismissPanels()
-                devices?.cancel(self)
+                // A script can change the address without leaving the document. The engines cancel a
+                // question themselves when another document replaces this one.
+                if secureSite == nil || Self.site(oldValue) != secureSite { devices?.cancel(self) }
                 if let locationSite, secureSite != locationSite { revokeLocation() }
                 if secureSite == nil && !granted.isEmpty { revoke() }
                 onLocation?(location)
