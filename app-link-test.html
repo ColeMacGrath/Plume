@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Plume app link test</title>
+<style>body{font:17px/1.6 system-ui;max-width:36em;margin:3em auto;padding:0 1em}a,button{font:inherit}</style>
+<h1>Plume app link test</h1>
+<p>Temporary page for testing. Do not merge.</p>
+<ol>
+<li><a href="claude://">Open Claude</a>: should ask “Open “Claude”?”.</li>
+<li><a href="mailto:someone@example.com">Write an email</a>: should ask to open Mail.</li>
+<li><a href="ssh://example.com">ssh link</a>: should do nothing.</li>
+<li><button onclick="location.href='claude://'">Open Claude from a script</button>: like a sign-in page’s button. Needs JavaScript allowed for this site.</li>
+</ol>
