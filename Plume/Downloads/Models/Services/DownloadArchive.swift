@@ -26,7 +26,7 @@ extension LocalStorage {
         try verifyOwner(space, context())
         guard let stored = UserDefaults.standard.object(forKey: name) else { return [] }
         guard let data = stored as? Data else { throw Failure.invalid }
-        let clear = try key.open(data, for: name, limit: 131072)
+        let clear = try key.open(data, for: name, limit: 262144)
         let records = try JSONDecoder().decode([DownloadReceipt].self, from: clear)
         guard records.count <= 128, Set(records.map(\.id)).count == records.count,
             records.allSatisfy({ $0.destination != nil })
@@ -44,7 +44,7 @@ extension LocalStorage {
         let name = "downloads." + space.uuidString
         let prior = try receipts(in: space).filter { $0.id != receipt.id }
         let data = try JSONEncoder().encode([receipt] + prior.prefix(127))
-        guard data.count <= 131072, receipt.destination != nil else { throw Failure.invalid }
+        guard data.count <= 262144, receipt.destination != nil else { throw Failure.invalid }
         UserDefaults.standard.set(try cipher().seal(data, for: name), forKey: name)
     }
 
@@ -77,7 +77,7 @@ extension LocalStorage {
             UserDefaults.standard.removeObject(forKey: name)
         } else {
             let data = try JSONEncoder().encode(records)
-            guard data.count <= 131072 else { throw Failure.invalid }
+            guard data.count <= 262144 else { throw Failure.invalid }
             UserDefaults.standard.set(try cipher().seal(data, for: name), forKey: name)
         }
     }
@@ -88,6 +88,7 @@ extension DownloadReceipt {
     /// - Parameter other: The selected or stored reference to compare.
     /// - Returns: True when the full references agree.
     nonisolated func matches(_ other: DownloadReceipt) -> Bool {
-        id == other.id && name == other.name && site == other.site && caution == other.caution
+        id == other.id && name == other.name && folder == other.folder && site == other.site
+            && caution == other.caution
     }
 }

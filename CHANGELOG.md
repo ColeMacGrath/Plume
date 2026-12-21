@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Downloads now go to your Downloads folder instead of Plume’s own Library folder. Choose another folder, or ask where to save each file, in Settings → General → Downloads. If Plume can’t reach the folder, it asks where to save.
+- Downloaded files keep their real name and extension, so a zip archive from GitHub arrives as a zip you can open.
+
 - Review a separate HTTP visit when a private router’s HTTPS connection fails. Local dashboards can receive live updates and keep their temporary session when you confirm another port on the same device. Manage saved HTTP exceptions in Settings → Privacy.
 
 - Fix a failure to reopen Plume after an update. The installer now checks the replacement with Gatekeeper before swapping apps.

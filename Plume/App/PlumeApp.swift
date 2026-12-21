@@ -120,6 +120,8 @@ struct PlumeApp: App {
                     settingsDetail(pane, sessions: sessions)
                         .task { await sessions.directory.load() }
                 }
+            } trailing: {
+                DownloadSettings(location: .shared)
             }
         }
         .windowResizability(.contentSize)

@@ -66,6 +66,9 @@ struct ProtectionTests {
             "com.apple.security.device.audio-input": true,
             "com.apple.security.personal-information.location": true,
             "com.apple.security.files.user-selected.read-write": true,
+            // Verified downloads go to the Downloads folder or a folder the person chose in Settings.
+            "com.apple.security.files.downloads.read-write": true,
+            "com.apple.security.files.bookmarks.app-scope": true,
             "com.apple.security.print": true,
             // Development signing adds it, so a debugger can attach. The app for daily use must not have it.
             "com.apple.security.get-task-allow": true,

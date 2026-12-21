@@ -49,6 +49,33 @@ import XCUIAutomation
         #expect(off.waitForExistence(timeout: 3))
     }
 
+    /// Downloads is the last section of General, after the assistant controls.
+    @Test(arguments: Appearance.allCases)
+    func `General ends with the download folder choice`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["com_apple_SwiftUI_Settings_window"]
+        try #require(settings.waitForExistence(timeout: 5))
+        let folder = settings.descendants(matching: .any)["downloadFolder"].firstMatch
+        let asks = settings.descendants(matching: .any)["downloadAsks"].firstMatch
+        try #require(folder.waitForExistence(timeout: 5))
+        for _ in 0..<10 where !settings.frame.contains(asks.frame) {
+            settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -200)
+        }
+        try #require(settings.frame.contains(folder.frame) && settings.frame.contains(asks.frame))
+        #expect(folder.frame.maxY < asks.frame.minY)
+        #expect(asks.value as? Int == 0)
+        Attachment.record(settings.screenshot().image, named: "Downloads settings \(appearance)")
+        // Audit the Downloads section. Sections above it have their own tests.
+        let top = folder.frame.minY - 32
+        try app.performAccessibilityAudit { issue in
+            app.isSystemContainer(issue) || (issue.element.map { $0.frame.maxY < top } ?? false)
+        }
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Standard menus expose the browser commands`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

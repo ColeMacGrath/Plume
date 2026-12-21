@@ -1,5 +1,6 @@
 import AppKit
 import CoreServices
+import UniformTypeIdentifiers
 
 /// The disk boundary of a download.
 nonisolated protocol DownloadStorage: Sendable {
@@ -53,28 +54,82 @@ nonisolated struct DownloadFiles: DownloadStorage {
     /// The app's download directory, replaced by a temporary directory in tests.
     let root: URL
 
-    /// Derives a single safe component from an untrusted suggestion and content type.
+    /// Derives a single safe file name from an untrusted suggestion and content type.
+    ///
+    /// Keeps the website's readable name and its extension, such as `Plume-main.zip`, so the
+    /// file opens with the right app. Path separators, colons, control and direction-changing
+    /// characters are removed, a leading dot cannot hide the file, and the result fits in a
+    /// single APFS component. When the suggestion has no usable extension, the content type
+    /// chooses one.
     ///
     /// - Parameters:
     ///   - suggestion: An untrusted name, possibly a disguised path.
     ///   - mime: The server's content type.
-    /// - Returns: A bounded name with an extension selected by the browser.
+    /// - Returns: A bounded, single component name. Never empty.
     static func name(_ suggestion: String, mime: String?) -> String {
-        let suffix =
-            switch mime?.lowercased() {
-            case "application/pdf": "pdf"
-            case "image/png": "png"
-            case "image/jpeg": "jpg"
-            case "text/plain": "txt"
-            default: "download"
+        var cleaned = String.UnicodeScalarView()
+        for scalar in suggestion.unicodeScalars.prefix(512) {
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned:
+                continue
+            default:
+                if "/\\:".unicodeScalars.contains(scalar) {
+                    cleaned.append("-")
+                } else if scalar.properties.isWhitespace {
+                    cleaned.append(" ")
+                } else {
+                    cleaned.append(scalar)
+                }
             }
-        let stem = suggestion.unicodeScalars.prefix(80).prefix { $0 != "." }
-        let safe = stem.filter {
-            (65...90).contains($0.value) || (97...122).contains($0.value)
-                || (48...57).contains($0.value) || $0 == "-" || $0 == "_"
         }
-        let base = safe.isEmpty || safe.count != stem.count ? "Download" : String(String.UnicodeScalarView(safe))
-        return base + "." + suffix
+        var text = String(cleaned).split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        while text.hasPrefix(".") || text.hasPrefix("-") || text.hasPrefix(" ") { text.removeFirst() }
+        while text.hasSuffix(".") || text.hasSuffix(" ") { text.removeLast() }
+        var stem = text
+        var suffix = ""
+        if let dot = text.lastIndex(of: "."), dot != text.startIndex {
+            let candidate = text[text.index(after: dot)...]
+            if (1...16).contains(candidate.utf8.count),
+                candidate.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+            {
+                stem = String(text[..<dot])
+                suffix = candidate.lowercased()
+            }
+        }
+        if suffix.isEmpty { suffix = extensionFor(mime) ?? "" }
+        while stem.hasSuffix(".") || stem.hasSuffix(" ") { stem.removeLast() }
+        // Leave room for a duplicate counter such as " 12" and the extension.
+        let budget = 200 - suffix.utf8.count
+        while stem.utf8.count > budget { stem.removeLast() }
+        if stem.isEmpty { stem = "Download" }
+        return suffix.isEmpty ? stem : stem + "." + suffix
+    }
+
+    /// Chooses an extension when the website did not supply a usable one.
+    ///
+    /// - Parameter mime: The untrusted server content type.
+    /// - Returns: A short ASCII extension, or nil for an unknown type.
+    static func extensionFor(_ mime: String?) -> String? {
+        guard let mime = mime?.lowercased().split(separator: ";").first?.trimmingCharacters(in: .whitespaces),
+            !mime.isEmpty, mime != "application/octet-stream",
+            let suffix = UTType(mimeType: mime)?.preferredFilenameExtension,
+            (1...16).contains(suffix.utf8.count), suffix.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+        else { return nil }
+        return suffix.lowercased()
+    }
+
+    /// Checks a stored or proposed name using the same rules as ``name(_:mime:)``.
+    ///
+    /// - Parameter name: A single path component.
+    /// - Returns: True when the component is bounded, visible and free of separators and controls.
+    static func valid(_ name: String) -> Bool {
+        !name.isEmpty && name.utf8.count <= 255 && name.first != "." && name.first != " "
+            && name != ".." && !name.hasSuffix(".")
+            && name.unicodeScalars.allSatisfy { scalar in
+                !"/\\:".unicodeScalars.contains(scalar)
+                    && ![.control, .format, .lineSeparator, .paragraphSeparator, .surrogate, .privateUse, .unassigned]
+                        .contains(scalar.properties.generalCategory)
+            }
     }
 
     /// Checks a small header for common program and interpreter signatures.
