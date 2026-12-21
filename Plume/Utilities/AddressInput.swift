@@ -14,7 +14,7 @@ nonisolated enum AddressInput {
         let text = input.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty, !text.hasPrefix("/") else { return nil }
         let lower = text.lowercased()
-        // plume-allow: Recognize typed HTTP only to upgrade it to HTTPS before loading.
+        // plume-allow: Identify explicitly typed schemes for the native HTTP consent check.
         let explicit = lower.hasPrefix("https://") || lower.hasPrefix("http://")
         let authority = text.prefix { !"/?#".contains($0) }
         let words = authority.contains(where: \.isWhitespace)
@@ -29,7 +29,9 @@ nonisolated enum AddressInput {
             // A directly entered private IPv4 address can offer an isolated HTTP visit
             // after its exact HTTPS upgrade fails. Explicit HTTPS always stays secure.
             if !explicit, HTTPDestination.privateIPv4(original) { parts.scheme = "http" }
-            return parts.url.flatMap { WebAddress.submitted($0, typed: true) }
+            return parts.url.flatMap {
+                WebAddress.submitted($0, typed: true, explicitHTTP: explicit && original.scheme?.lowercased() == "http")
+            }
         }
         // Don't send a malformed address, app link or possible credential to search.
         guard !text.contains("//"), !authority.contains("@"),

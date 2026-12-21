@@ -60,6 +60,28 @@ struct UpdateTests {
         #expect(try !release.matches(url))
     }
 
+    @Test func stagingRequiresExactBytesAndANewFile() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "download")
+        let copy = folder.appending(path: "payload")
+        let data = Data(repeating: 7, count: (1 << 20) + 1)
+        let release = UpdateManifest(
+            product: "Plume-macOS-arm64-stable-v1", build: 42, bytes: data.count,
+            digest: Data(SHA256.hash(data: data)), revision: String(repeating: "a", count: 64))
+        try data.write(to: source)
+        #expect(try release.stage(source, at: copy))
+        try Data([0]).write(to: source)
+        #expect(throws: (any Error).self) { try release.stage(source, at: copy) }
+        #expect(try release.matches(copy))
+        for invalid in [data.dropLast(), data + Data([0]), Data(repeating: 3, count: data.count)] {
+            try FileManager.default.removeItem(at: copy)
+            try invalid.write(to: source)
+            #expect(try !release.stage(source, at: copy))
+        }
+    }
+
     @MainActor @Test func trafficRespectsProxyPolicy() {
         #expect(BrowserUpdates.permitted(ProxyController()))
         var blocked = ProxyConfigurationSet.empty

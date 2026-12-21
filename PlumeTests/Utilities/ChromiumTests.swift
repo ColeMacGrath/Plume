@@ -93,6 +93,31 @@ import XPC
         #expect(ChromiumView.zoomCommand(nil, .command) == nil)
     }
 
+    /// A failed native router submission may present a warning but never opens HTTP by itself.
+    @Test(arguments: ["10.0.0.1", "https://10.0.0.1/"])
+    func routerCertificateReview(input: String) throws {
+        let address = try #require(AddressInput.destination(input))
+        let restoration = PageRestoration(address: address, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: restoration)
+        let model = BrowserModel(engine: engine, restoration: restoration)
+        defer { model.close() }
+        model.navigation.replacePage = { _ in Issue.record("Unexpected automatic HTTP request") }
+        let view = try #require(model.open() as? ChromiumView)
+        // Inject the error synchronously before the navigation task can start.
+        view.send(ChromiumMessage.resize) {
+            $0["width"] = Int64(640)
+            $0["height"] = Int64(480)
+            $0["scale"] = 1.0
+        }
+        var event = XPCDictionary()
+        event["code"] = Int64(-200)
+        event["url"] = "https://10.0.0.1/"
+        engine.receive(ChromiumMessage.failure, ChromiumEvent(ChromiumSnapshot(event)))
+        #expect(model.navigation.failure == .certificate)
+        #expect(model.navigation.routerReview?.site == "10.0.0.1:80")
+        #expect(model.navigation.retryAddress == nil && model.navigation.httpOffer == nil)
+    }
+
     /// An initial HTTPS GET may be retried explicitly unless TLS verification failed.
     @Test(arguments: [Int64(-105), -202])
     func retryInitialNavigation(code: Int64) throws {

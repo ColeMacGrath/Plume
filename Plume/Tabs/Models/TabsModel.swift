@@ -854,8 +854,15 @@ import Observation
                 current?.navigation === source, pages[id]?.navigation === source,
                 !source.passive, !source.isLoading, !source.previewOnly, source.finishAuthentication == nil
             else { return }
+            guard next.localSession == nil else { return }
+            var next = next
             if let visit = next.httpVisit {
-                guard source.httpOffer == visit, source.failure != nil, next.address?.url == visit.plain else { return }
+                guard source.currentHTTPVisit == visit, source.externalCallback == nil,
+                    next.address?.url == visit.plain, next.engine == .webKit
+                else { return }
+                if isolated, source.sharesLocalSession(with: visit) {
+                    next.localSession = source.localSession
+                }
             } else if next.engine != nil {
                 // An engine swap reopens exactly the committed secure page.
                 guard case .web(let committed, _) = source.location, next.address == committed,

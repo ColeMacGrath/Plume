@@ -57,6 +57,17 @@ struct BrowserView<Panel: View>: View {
 
     private var visible: Bool { model.phase == .ready && model.navigation.failure == nil }
 
+    private var reviewHTTP: (() -> Void)? {
+        let page = model.navigation
+        guard let review = page.routerReview else { return nil }
+        return {
+            guard page.routerReview == review, !page.passive,
+                !page.previewOnly, !page.isLoading, page.finishAuthentication == nil, page.externalCallback == nil
+            else { return }
+            page.httpOffer = review
+        }
+    }
+
     private var repeatRequest: (() -> Void)? {
         guard model.navigation.retryAddress != nil else { return nil }
         return { model.retryFailure() }
@@ -117,14 +128,21 @@ struct BrowserView<Panel: View>: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                         .task { await model.expirePicture() }
-                } else if let offer = model.navigation.httpOffer, model.navigation.failure == .unreachable {
-                    HTTPWarning(page: model.navigation, cancel: model.returnToPage, offer: offer)
+                } else if let offer = model.navigation.currentHTTPVisit {
+                    HTTPWarning(
+                        page: model.navigation,
+                        cancel: {
+                            if model.navigation.routerReview != nil { return }
+                            if model.phase == .failed { newTab?() } else { model.returnToPage() }
+                        }, offer: offer
+                    )
+                    .id(offer.plain)
                 } else if model.phase == .failed {
                     RecoveryPage(
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
-                        connection: model.navigation.connectionFailure)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
@@ -132,7 +150,7 @@ struct BrowserView<Panel: View>: View {
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         previous: model.navigation.location,
-                        connection: model.navigation.connectionFailure)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP)
                 } else if model.phase == .loading {
                     LoadingPage(status: model.navigation)
                 }

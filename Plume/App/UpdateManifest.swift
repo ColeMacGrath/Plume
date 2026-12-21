@@ -95,6 +95,32 @@ nonisolated struct UpdateManifest: Codable, Equatable {
         return value
     }
 
+    /// Writes only payload bytes into a new file in the installer’s private directory.
+    ///
+    /// Copying the download’s sandbox metadata can prevent macOS from opening the extracted app.
+    /// The caller discards the entire directory on any failure.
+    /// - Parameters:
+    ///   - source: The untrusted browser download.
+    ///   - copy: A fresh installer-owned destination.
+    /// - Returns: Whether the staged file matches the signed size and digest.
+    /// - Throws: File errors, including an existing destination, or cancellation.
+    func stage(_ source: URL, at copy: URL) throws -> Bool {
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        try Data().write(to: copy, options: .withoutOverwriting)
+        let output = try FileHandle(forWritingTo: copy)
+        defer { try? output.close() }
+        var remaining = bytes
+        while let block = try autoreleasepool(invoking: { try input.read(upToCount: 1 << 20) }), !block.isEmpty {
+            try Task.checkCancellation()
+            guard block.count <= remaining else { return false }
+            try output.write(contentsOf: block)
+            remaining -= block.count
+        }
+        try output.close()
+        return try remaining == 0 && matches(copy)
+    }
+
     /// Checks a private file copy in bounded chunks before extraction.
     ///
     /// - Parameter archive: Local archive to verify without following a feed-provided path.

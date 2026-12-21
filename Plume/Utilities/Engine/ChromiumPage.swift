@@ -436,8 +436,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     private func trackUpgrade(_ address: WebAddress) {
-        guard !status.previewOnly, status.finishAuthentication == nil, let request = address.upgrade else { return }
-        upgrade = request
+        guard !status.previewOnly, status.finishAuthentication == nil, status.externalCallback == nil,
+            address.upgrade != nil || address.canReviewRouter
+        else { return }
+        upgrade = address.upgrade
         secureAttempt = address.url
     }
 
@@ -762,10 +764,19 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 status.proxyDecision = proxyDecision
             }
         }
-        let offer =
-            !proxyFailure && proxyDecision?.isFailClosed != true && url != nil && url == secureAttempt
-                && Self.permitsHTTP(code)
-                && !status.passive && !status.previewOnly && status.replacePage != nil ? upgrade : nil
+        var offer: HTTPDestination?
+        var review: HTTPDestination?
+        if !proxyFailure, proxyDecision?.isFailClosed != true, let url, let secureAttempt,
+            HTTPDestination.same(url, secureAttempt), !status.passive, !status.previewOnly,
+            status.finishAuthentication == nil, status.externalCallback == nil, status.replacePage != nil
+        {
+            if upgrade?.secure == secureAttempt, Self.permitsHTTP(code) { offer = upgrade }
+            if reason == .certificate || (upgrade == nil && Self.permitsHTTP(code)),
+                Self.connection(code) != .client, pendingAddress?.url == secureAttempt
+            {
+                review = pendingAddress?.routerReview
+            }
+        }
         upgrade = nil
         secureAttempt = nil
         status.progress = nil
@@ -783,6 +794,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             status.failure = .unreachable
             status.connectionFailure = nil
             status.httpOffer = offer
+        } else {
+            status.offerRouterReview(review, failed: url)
         }
         pendingAddress = nil
     }

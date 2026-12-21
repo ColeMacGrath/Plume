@@ -1,6 +1,148 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "This service can use the same temporary cookies as the current page on this device. JavaScript and live updates are allowed on the displayed port." : {
+      "comment" : "Confirming a different service on the same private device.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servicio puede usar las mismas cookies temporales que la página actual de este dispositivo. Se permiten JavaScript y actualizaciones en tiempo real en el puerto indicado."
+          }
+        }
+      }
+    },
+    "Review HTTP visit…" : {
+      "comment" : "Private HTTP visit warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar visita por HTTP…"
+          }
+        }
+      }
+    },
+    "HTTPS stays blocked. This opens a separate HTTP visit." : {
+      "comment" : "Private HTTP visit warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTPS sigue bloqueado. Se abrirá una visita independiente por HTTP."
+          }
+        }
+      }
+    },
+    "This temporary visit allows JavaScript, live updates and redirects on this address and port. It starts without your cookies." : {
+      "comment" : "Private HTTP visit warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta visita temporal permite JavaScript, actualizaciones en tiempo real y redirecciones en esta dirección y puerto. Se inicia sin tus cookies."
+          }
+        }
+      }
+    },
+    "Plume won’t ask again when you type HTTP for %@ in this space. JavaScript and redirects on this address and port are allowed. Another network may have a different device here. Anyone on the network can read or change the page. Never enter passwords." : {
+      "comment" : "Private HTTP visit. %@ is the host and port.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no volverá a preguntar al escribir la dirección HTTP de %@ en este espacio. Se permiten JavaScript y redirecciones en esta dirección y puerto. En otra red, la dirección puede corresponder a otro dispositivo. Cualquiera en la red puede leer o modificar la página. Nunca introduzcas contraseñas."
+          }
+        }
+      }
+    },
+    "Add Exception" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir excepción"
+          }
+        }
+      }
+    },
+    "Add HTTP exception?" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir excepción HTTP?"
+          }
+        }
+      }
+    },
+    "Add HTTP Exception…" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir excepción HTTP…"
+          }
+        }
+      }
+    },
+    "Anyone on the network could read or change this page. Don’t enter passwords or personal information." : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquier persona de la red podría leer o modificar esta página. No introduzcas contraseñas ni información personal."
+          }
+        }
+      }
+    },
+    "Enter one host with an optional port. Leave out paths, passwords and query strings." : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduce un servidor y, si quieres, un puerto. Omite las rutas, las contraseñas y los parámetros de consulta."
+          }
+        }
+      }
+    },
+    "Host or HTTP address" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor o dirección HTTP"
+          }
+        }
+      }
+    },
+    "Manage exceptions in Settings → Privacy." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestiona las excepciones en Configuración → Privacidad."
+          }
+        }
+      }
+    },
+    "Plume won’t ask again for %@ in this space. Anyone on the network can read or change HTTP pages. The same address can belong to a different device on another network. Never enter passwords." : {
+      "comment" : "HTTP exception confirmation. %@ is the exact ASCII host and port.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no volverá a pedirte permiso para %@ en este espacio. Cualquier persona de la red puede leer o modificar las páginas HTTP. En otra red, la misma dirección puede pertenecer a otro dispositivo. Nunca introduzcas contraseñas."
+          }
+        }
+      }
+    },
     "Allow JavaScript and reload?" : {
       "comment" : "Local assistant controls and review.",
       "localizations" : {

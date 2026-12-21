@@ -12,8 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checks import results
 from project import build, output, private_dir, require
 
-SUITES = ("ChromiumTests", "ChromiumTransferTests", "ProtectionTests", "UpdateTests", "BrowserAssistantTests")
-SMOKE = "PlumeTests/ChromiumTests/embeddedChromiumRendersPages()"
+SUITES = ("ChromiumTests", "ChromiumTransferTests", "ProtectionTests", "UpdateTests", "BrowserAssistantTests",
+          "LinkPrivacyTests")
+REQUIRED = (
+    "PlumeTests/ChromiumTests/embeddedChromiumRendersPages()",
+    "PlumeTests/LinkPrivacyTests/temporarySessionRequiresTheSameLiveSpace()",
+    "PlumeTests/LinkPrivacyTests/confirmedLocalSessionSurvivesPortChange()",
+    "PlumeTests/LinkPrivacyTests/localResourceRulesMatchOnlyTheApprovedEndpoint()",
+)
 
 
 def failed_tests(report, root):
@@ -116,7 +122,7 @@ def main():
     if mode == ["prepare"]:
         print("Signed Debug browser prepared.")
         return
-    count = results(get("summary"), get("tests"), [*selected, SMOKE])
+    count = results(get("summary"), get("tests"), [*selected, *REQUIRED])
     print(f"Verified two embedded Chromium pages and {count} passing browser tests in total.")
 
 

@@ -13,6 +13,8 @@ Press Command-Comma to return to the last pane. Release remembers only the pane 
 - **Privacy** manages proxy servers, per-space routing modes, global and space kill-switch rules, and the manual panic kill switch via ``ProxyPreferences``, alongside HTTP exceptions, autoplay grants, and macOS 27 location lookup. Window → Proxy & Kill Switch and Window → Location Access open this pane. Test shows TCP latency to the proxy. A listening port can still reject a CONNECT tunnel or credentials. The active blocked tab checks again after short delays of 1, 3, 10 and 30 seconds. Returning to the tab or testing the proxy in Settings can restart recovery later. A site’s lock keeps per-page controls attached to the verified document. See <doc:SitePanelFlow>.
 - **Shortcuts** changes the keyboard commands listed below.
 
+Under **Privacy → HTTP exceptions**, enter a host or HTTP address with an optional port and choose **Add HTTP Exception…**. Confirm the exact destination and space. The list stays on this Mac. Remove an entry to ask again. A private IP may identify a different device on another network. See <doc:Security>.
+
 ### Local assistants
 
 In **General**, **Allow MCP assistants** starts off. ``AssistantSettings`` enables local launches without starting a listener. **Set Up…** shows ``AssistantSetup`` for this build. Copying places a path that may include your user name on the pasteboard. Plume never edits another app’s configuration. Merge entries with existing servers and restart your client.

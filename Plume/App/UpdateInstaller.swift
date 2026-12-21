@@ -88,18 +88,12 @@
             var swapped = false
             defer { if !swapped { try? files.removeItem(at: scratch) } }
             let copy = scratch.appending(path: "payload.zip")
-            try files.copyItem(at: source, to: copy)
-            guard regular(copy, limit: update.bytes), try update.matches(copy) else { throw Failure.invalid }
-
-            let unzip = Process()
-            unzip.executableURL = URL(filePath: "/usr/bin/ditto")
-            unzip.arguments = ["-x", "-k", copy.path, scratch.path]
-            unzip.environment = [:]
-            try unzip.run()
-            unzip.waitUntilExit()
+            guard try update.stage(source, at: copy), regular(copy, limit: update.bytes) else { throw Failure.invalid }
+            try run("/usr/bin/ditto", ["-x", "-k", copy.path, scratch.path])
             let replacement = scratch.appending(path: "Plume.app")
-            guard unzip.terminationStatus == 0, try validate(replacement, team: team) == update.build,
-                try validate(app, team: team) == current, !running
+            guard try validate(replacement, team: team) == update.build else { throw Failure.invalid }
+            try run("/usr/sbin/spctl", ["--assess", "--type", "execute", replacement.path])
+            guard try validate(app, team: team) == current, !running
             else { throw Failure.invalid }
             // Both paths are on the same volume. Never remove the original to make room.
             guard unsafe renamex_np(replacement.path, app.path, UInt32(RENAME_SWAP)) == 0 else {
@@ -112,6 +106,18 @@
             // If Trash is unavailable, leave the previous app intact in the private staging directory.
             unsafe try files.trashItem(at: replacement, resultingItemURL: nil)
             try files.removeItem(at: scratch)
+        }
+
+        private static func run(_ tool: String, _ arguments: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(filePath: tool)
+            process.arguments = arguments
+            process.environment = [:]
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationReason == .exit, process.terminationStatus == 0 else { throw Failure.invalid }
         }
 
         private static func regular(_ file: URL, limit: Int) -> Bool {

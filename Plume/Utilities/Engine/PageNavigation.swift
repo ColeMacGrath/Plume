@@ -552,9 +552,53 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// The system's reason for declining a connection, without remote diagnostic text.
     var connectionFailure: ConnectionFailure?
     /// The native failure surface, separate from an invalid input warning.
-    var failure: PageFailure?
+    var failure: PageFailure? {
+        didSet {
+            routerReview = nil
+            httpOffer = nil
+        }
+    }
+    /// An optional separate review, never a certificate exception or an automatic HTTP visit.
+    private(set) var routerReview: HTTPDestination?
+
+    /// Offers a review only while the failed, directly typed destination still owns the page.
+    ///
+    /// - Parameters:
+    ///   - visit: The private root from the initial submission.
+    ///   - failed: The engine’s actual failing address.
+    func offerRouterReview(_ visit: HTTPDestination?, failed: URL?) {
+        guard failure == .certificate || failure == .unreachable, let visit, visit.isRouter, let failed,
+            HTTPDestination.same(failed, visit.secure), !passive, !previewOnly,
+            finishAuthentication == nil, externalCallback == nil, replacePage != nil
+        else { return }
+        routerReview = visit
+    }
+
+    /// The authorized destination while its matching warning is visible.
+    var currentHTTPVisit: HTTPDestination? {
+        guard let httpOffer else { return nil }
+        if let routerReview { return routerReview == httpOffer ? httpOffer : nil }
+        guard failure == .unreachable else { return nil }
+        return httpOffer
+    }
+
     /// The exact failed upgrade currently offered by native recovery controls.
     var httpOffer: HTTPDestination?
+    /// A local tab’s ephemeral session with no cookies inherited from an ordinary space.
+    @ObservationIgnored var localSession: LocalHTTPSession?
+
+    /// Checks whether a new HTTP decision can keep the active local session.
+    ///
+    /// - Parameter visit: A candidate already checked for an exact literal host and port.
+    /// - Returns: True only for a live HTTP document on the same private device.
+    func sharesLocalSession(with visit: HTTPDestination) -> Bool {
+        guard let localSession, localSession.matches(visit), case .web(let source, false) = location,
+            source.url.scheme == "http", source.url.host() == visit.plain.host(),
+            !passive, !previewOnly, !isLoading, finishAuthentication == nil, externalCallback == nil
+        else { return false }
+        return true
+    }
+
     /// Ordinary local exceptions, absent from private and authentication windows.
     @ObservationIgnored var httpExceptions: HTTPExceptions?
     /// Replaces the selected document with a one-use, isolated HTTP visit or a fresh secure request.
@@ -646,6 +690,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         awaitingSiteCommit = false
         failed = false
         failure = nil
+        localSession = nil
         proxyDecision = .direct
         httpOffer = nil
         externalCallback = nil

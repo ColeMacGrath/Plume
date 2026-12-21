@@ -22,7 +22,7 @@ The release title records the visible version and build. A separate CEF line in 
 
 ## Test the browser
 
-Run `AgentTools/browser-check` from a personal development checkout. The release job prepares the same signed Debug host with `build-for-testing`. It then deletes the temporary keychain and ends the step holding credentials. A new step uses `test-without-building` before uploading either asset. It requires results for the two-page test as well as the Chromium, download, protection, update and assistant suites. A failed, skipped or missing test blocks publication.
+Run `AgentTools/browser-check` from a personal development checkout. The release job prepares the same signed Debug host with `build-for-testing`. It then deletes the temporary keychain and ends the step holding credentials. A new step uses `test-without-building` before uploading either asset. It requires results for the two-page test as well as the Chromium, download, protection, update, assistant and link privacy suites. The same-space session, confirmed port change and local resource filter tests must each report a pass. A failed, skipped or missing test blocks publication.
 
 The hosted runner reports a failed suite, a simple method name matched against the checked-in test source and a line number when available. Unrecognized method names fall back to the suite. Keep result bundles, test arguments, paths and assertion messages private. Reproduce failures locally with the same commit and test selection.
 
@@ -50,7 +50,7 @@ Verify the signing inputs and distribution rights. Test upgrades on disposable D
 
 ## Verify and recover
 
-The signed revision must match the full 64-character SHA-256 commit ID in this repository. Check both assets with GitHub CLI, for example `gh attestation verify Plume.zip --repo ColeMacGrath/Plume`. Inspect the signer workflow and revision. Verify the app with codesign and Gatekeeper. Confirm the new engine launches on a clean account without a preinstalled runtime. Test normal quit, cancelled quit, a quick relaunch, unwritable destinations, translocation, offline use and a deliberately altered fixture. The browser never asks for admin access. Move Plume.app into Applications before expecting updates. If automatic installation is unavailable, use a separately verified full download. A rollback requires a new higher build containing reviewed corrections.
+The signed revision must match the full 64-character SHA-256 commit ID in this repository. Check both assets with GitHub CLI, for example `gh attestation verify Plume.zip --repo ColeMacGrath/Plume`. Inspect the signer workflow and revision. Verify the extracted ZIP with codesign and Gatekeeper. In an isolated account, confirm that a sandbox-created download passes through the installer and the resulting app passes `spctl --assess --type execute`. A failed assessment must preserve the installed app. Older installers that copy sandbox metadata need a one-time manual replacement from a verified release. Confirm the new engine launches on a clean account without a preinstalled runtime. Test normal quit, cancelled quit, a quick relaunch, unwritable destinations, translocation, offline use and a deliberately altered fixture. The browser never asks for admin access. Move Plume.app into Applications before expecting updates. If automatic installation is unavailable, use a separately verified full download. A rollback requires a new higher build containing reviewed corrections.
 
 ### About and normal quit
 

@@ -363,6 +363,99 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 
+    @Test func localServiceLink() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-local-link", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let field = app.textFields["startSearch"]
+        try #require(field.waitForExistence(timeout: 6))
+        field.typeText("http")
+        field.typeKey(":", modifierFlags: [])
+        field.typeText("//172.20.2.3")
+        app.typeKey(.return, modifierFlags: [])
+        let visit = app.buttons["visitHTTPOnce"]
+        try #require(visit.waitForExistence(timeout: 4))
+        visit.click()
+        let link = app.webViews.firstMatch.links["Open service"]
+        try #require(link.waitForExistence(timeout: 8))
+        link.click()
+        try #require(visit.waitForExistence(timeout: 5))
+        let destination = app.staticTexts["httpDestination"].firstMatch
+        #expect(destination.label == "172.20.2.3:9001" || destination.value as? String == "172.20.2.3:9001")
+        visit.click()
+        #expect(app.webViews.firstMatch.staticTexts["Service loaded"].waitForExistence(timeout: 8))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func routerCertificateRecovery(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-router-certificate", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let field = app.textFields["startSearch"]
+        try #require(field.waitForExistence(timeout: 6))
+        field.typeText("10.0.0.1")
+        app.typeKey(.return, modifierFlags: [])
+        let review = app.buttons["reviewRouterHTTP"]
+        let visit = app.buttons["visitHTTPOnce"]
+        try #require(review.waitForExistence(timeout: 6))
+        #expect(!visit.exists)
+        review.click()
+        try #require(visit.waitForExistence(timeout: 4))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(review.waitForExistence(timeout: 4))
+        #expect(!visit.exists)
+        review.click()
+        try #require(visit.waitForExistence(timeout: 4))
+        visit.click()
+        #expect(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func privateHTTP(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launch()
+        defer { app.terminate() }
+        let field = app.textFields["startSearch"]
+        let once = app.buttons["visitHTTPOnce"]
+        let remember = app.buttons["allowHTTPInSpace"]
+        let loaded = app.staticTexts["Saved page"]
+        func submit() throws {
+            try #require(field.waitForExistence(timeout: 6))
+            field.typeText("http")
+            field.typeKey(":", modifierFlags: [])
+            field.typeText("//192.168.1.1")
+            try #require(field.value as? String == "http://192.168.1.1")
+            app.typeKey(.return, modifierFlags: [])
+        }
+        try submit()
+        try #require(once.waitForExistence(timeout: 5))
+        #expect(remember.isHittable)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Router \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        once.click()
+        try #require(loaded.waitForExistence(timeout: 5))
+        app.typeKey("h", modifierFlags: [.control, .command])
+        try submit()
+        try #require(remember.waitForExistence(timeout: 5))
+        remember.click()
+        let add = app.buttons["Add Exception"].firstMatch
+        try #require(add.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(add.waitForNonExistence(timeout: 4))
+        #expect(once.isHittable)
+        remember.click()
+        try #require(add.waitForExistence(timeout: 4))
+        add.click()
+        try #require(loaded.waitForExistence(timeout: 5))
+        app.typeKey("h", modifierFlags: [.control, .command])
+        try submit()
+        #expect(loaded.waitForExistence(timeout: 5))
+        #expect(!once.exists)
+    }
+
     @Test(arguments: Appearance.allCases)
     func `The HTTP warning has a complete heading and a safe escape`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
@@ -602,6 +695,7 @@ import XCUIAutomation
             #expect(appearance.matches(picture))
             try app.performAccessibilityAudit { app.isSystemContainer($0) }
             if reason == "certificate" {
+                #expect(!app.buttons["reviewRouterHTTP"].exists)
                 #expect(!app.buttons["Try again"].exists)
                 #expect(!app.buttons["Return to previous page"].exists)
                 let fresh = app.buttons["recoveryNewTab"]

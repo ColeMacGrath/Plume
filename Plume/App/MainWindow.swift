@@ -272,6 +272,29 @@ struct MainWindow: View {
                     engine.offlinePictureFixture = true
                     return BrowserModel(engine: engine)
                 }
+                if CommandLine.arguments.contains("-uitest-local-link"), let visit = restoration.httpVisit {
+                    // plume-allow: Both documents are simulated in memory with all external resources denied.
+                    let link = "http://172.20.2.3:9001/"
+                    let html = """
+                        <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'">
+                        <body><a target="_blank" rel="noopener" href="\(link)">Open service</a></body>
+                        """
+                    let response = visit.plain.port == 9001 ? "<body>Service loaded</body>" : html
+                    let engine = WebKitPage(restoration: restoration, simulated: response)
+                    return BrowserModel(engine: engine, restoration: restoration)
+                }
+                if CommandLine.arguments.contains("-uitest-router-certificate"),
+                    let review = restoration.address?.routerReview
+                {
+                    let model = FakePage.preview(phase: .failed)
+                    model.navigation.failure = .certificate
+                    model.navigation.replacePage = { _ in }
+                    model.navigation.offerRouterReview(review, failed: review.secure)
+                    return model
+                }
+                if restoration.address?.upgrade?.direct == true {
+                    return BrowserModel(engine: FakePage(), restoration: restoration)
+                }
                 let page = FakePage.preview("Saved page")
                 if let address = restoration.address { page.navigation.location = .web(address, secure: false) }
                 return page
@@ -560,6 +583,12 @@ struct MainWindow: View {
             browser.finder.text = phrase
         case .blank: tabs.add()
         case .visit(let site):
+            if let visit = site.upgrade, visit.direct, let browser = tabs.current as? BrowserModel,
+                browser.navigation.sharesLocalSession(with: visit), browser.navigation.failure == nil,
+                browser.submit(visit.plain.absoluteString)
+            {
+                return
+            }
             guard tabs.session.tabs.count < 1000 else { return }
             tabs.add()
             _ = tabs.visitFromStart(site)

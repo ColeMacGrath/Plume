@@ -15,20 +15,36 @@ nonisolated struct WebAddress: Sendable, Equatable {
     /// An explicit HTTP source retained for this submission only, never for a committed or decoded page.
     private(set) var upgrade: HTTPDestination?
 
+    /// Only a typed private root may start a separate review after a failed secure attempt.
+    private(set) var canReviewRouter = false
+
+    /// Builds an independent HTTP choice without carrying any HTTPS path or parameters.
+    var routerReview: HTTPDestination? {
+        guard canReviewRouter, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        parts.scheme = "http"
+        guard let plain = parts.url else { return nil }
+        return HTTPDestination(plain, upgraded: self, typed: true, explicitHTTP: false)
+    }
+
     /// Prepares a secure visit and preserves the source only for an explicit HTTP submission.
     ///
     /// - Parameters:
     ///   - url: The original address, before a scheme change.
     ///   - clean: Whether to remove recognized tracking fields.
     ///   - typed: True only for a direct submission from a browser field.
+    ///   - explicitHTTP: True only if the person entered the HTTP scheme.
     /// - Returns: A checked HTTPS address, or nil for invalid input.
-    static func submitted(_ url: URL, clean: Bool = true, typed: Bool = false) -> Self? {
+    static func submitted(_ url: URL, clean: Bool = true, typed: Bool = false, explicitHTTP: Bool = false) -> Self? {
         guard Self(url) != nil, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
         if parts.scheme?.lowercased() == "http", parts.port == 80 { parts.port = nil }
         parts.scheme = "https"
         guard let secure = parts.url.flatMap(Self.init) else { return nil }
         var result = clean ? LinkPrivacy.clean(secure) : secure
-        result.upgrade = HTTPDestination(url, upgraded: result, typed: typed)
+        result.canReviewRouter =
+            typed && !explicitHTTP && parts.query == nil && parts.fragment == nil
+            && (parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/") && parts.port == nil
+            && HTTPDestination.privateIPv4(url)
+        result.upgrade = HTTPDestination(url, upgraded: result, typed: typed, explicitHTTP: explicitHTTP)
         return result
     }
 
