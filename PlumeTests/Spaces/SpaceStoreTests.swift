@@ -60,7 +60,7 @@ struct SpaceStoreTests {
         let details = SpaceDetails(id: UUID(), name: "Reading", position: 0)
         let key = try FakeStorageKeys().create()
         let legacy = try SpaceArchive(details)
-        let row = try SpaceArchive(legacy.read(), key: key)
+        let row = try SpaceArchive(details, key: key)
         #expect(try row.read(key: key) == details)
         row.id = UUID()
         #expect(throws: (any Error).self) { try row.read(key: key) }
@@ -88,20 +88,23 @@ struct SpaceStoreTests {
         let rules = Set((10000..<20000).map { prefix + String($0) + suffix })
         let space = SpaceDetails(
             id: UUID(), name: String(repeating: "/", count: 256), position: 999, blockedScripts: rules)
-        let row = try SpaceArchive(space)
-        #expect(try row.read() == space)
+        let key = try FakeStorageKeys().create()
+        let row = try SpaceArchive(space, key: key)
+        #expect(try row.read(key: key) == space)
         row.payload = Data(repeating: 32, count: 3 * 1024 * 1024 + 1)
-        #expect(throws: LocalStorage.Failure.invalid) { try row.read() }
+        #expect(throws: LocalStorage.Failure.invalid) { try row.read(key: key) }
     }
 
     @Test func `Duplicate script rules cannot silently collapse when decoding`() throws {
         let id = UUID()
-        let row = try SpaceArchive(SpaceDetails(id: id, name: "Test", position: 0))
+        let key = try FakeStorageKeys().create()
+        let row = try SpaceArchive(SpaceDetails(id: id, name: "Test", position: 0), key: key)
         row.payload = Data(
             """
             {"id":"\(id.uuidString)","name":"Test","position":0,"blockedScripts":["example.com","example.com"]}
             """.utf8)
-        #expect(throws: LocalStorage.Failure.invalid) { try row.read() }
+        row.payload = try key.seal(row.payload, for: "space.\(id.uuidString)")
+        #expect(throws: LocalStorage.Failure.invalid) { try row.read(key: key) }
     }
 
     @Test func `An in-memory space store rejects private writes`() async throws {

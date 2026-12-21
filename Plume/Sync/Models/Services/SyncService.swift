@@ -19,11 +19,14 @@ final class CloudService: SyncService {
     private var current: CKRecord?
 
     func account() async throws -> String {
+        try Task.checkCancellation()
         guard try await container.accountStatus() == .available else { throw SyncIssue.account }
+        try Task.checkCancellation()
         return try await container.userRecordID().recordName
     }
 
     func fetch(first: Bool) async throws -> Data? {
+        try Task.checkCancellation()
         current = nil
         let id = CKRecord.ID(recordName: "collection", zoneID: zone.zoneID)
         let record: CKRecord
@@ -73,6 +76,7 @@ final class CloudService: SyncService {
     }
 
     func save(_ bytes: Data) async throws {
+        try Task.checkCancellation()
         guard let record = current else { throw SyncIssue.invalid }
         record.encryptedValues["sealed"] = bytes
         defer { current = nil }

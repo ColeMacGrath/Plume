@@ -14,6 +14,7 @@ Lab/                            offline design previews, built separately
 PlumeEngine/                    isolated browser process and engine catalog
 PlumeEngineHelper/              shared Chromium subprocess entry point
 PlumeEngineService/             XPC service that launches the engine
+PlumeImageService/              sandboxed image service with one Swift entry point, Decoder.swift
 CEF/                            pinned headers and wrapper sources
 Plume/                          the app
 ├── App/                        start-up, windows, menus, and what joins the flows together

@@ -30,11 +30,15 @@ struct WindowCommands {
 
     /// The approved provider, or nil when search suggestions are unavailable.
     var service: (any SearchSuggestions)? {
+        guard SearchProviders.shared.choice == "g" else { return nil }
         #if DEBUG
             return !tabs.isPrivate && space != nil && CommandLine.arguments.contains("-uitest-command")
                 ? FakeSuggestions() : nil
         #else
-            return tabs.isPrivate || space == nil ? nil : GoogleSuggestions(proxyEngine: proxy?.engine, spaceID: space)
+            guard !tabs.isPrivate, let space, let proxy, proxy.ready, !proxy.lockedOut,
+                proxy.configuration.permits(.suggestions, in: space)
+            else { return nil }
+            return RoutedSuggestions(proxy: proxy, space: space)
         #endif
     }
 
@@ -49,10 +53,10 @@ struct WindowCommands {
         var openByAddress: [URL: UUID] = [:]
         var openMatches: [URL: Int] = [:]
         var pinMatches: [URL: Int] = [:]
-        let search = AddressInput.googleSearch(phrase)
+        guard !phrase.hasPrefix(":") else { return [] }
         let urlPunctuation = CharacterSet(charactersIn: "/?#@:\\")
         let normalized =
-            search != nil && AddressInput.destination(phrase) == search
+            SearchProviders.shared.resolve(phrase)?.search == true
                 && phrase.rangeOfCharacter(from: urlPunctuation) == nil ? CommandMatch.normalized(phrase) : ""
         func matchesAddress(_ site: WebAddress) -> Bool {
             site.authority.localizedCaseInsensitiveContains(phrase)

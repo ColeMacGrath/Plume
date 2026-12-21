@@ -47,18 +47,27 @@ struct AssistantReview: View {
                 }
                 if review.action.tool == .open {
                     Divider()
-                    Toggle("Automatic browsing", isOn: $options.automatic)
-                        .accessibilityIdentifier("automaticBrowsing")
+                    Toggle(
+                        "Automatic browsing",
+                        isOn: Binding(
+                            get: { options.automatic },
+                            set: { enabled in
+                                options.automatic = enabled
+                                options.sessionScripts = enabled && review.offersSessionScripts
+                            }
+                        )
+                    )
+                    .accessibilityIdentifier("automaticBrowsing")
                     Text(
-                        "The client can browse and share page content with its provider without asking. Saved changes still need approval."
+                        "The client can read across sites and share content with its provider. Pages may contain misleading instructions. Saved changes still need approval."
                     )
                     .font(Theme.body.weight(.medium))
                 }
-                if review.offersSessionScripts {
+                if review.offersSessionScripts && options.automatic {
                     Toggle("JavaScript for this session", isOn: $options.sessionScripts)
                         .accessibilityIdentifier("sessionScripts")
                     Text(
-                        "Allow scripts on all WebKit sites until you end this session. Scripts can send network requests."
+                        "Scripts can send requests. Pause closes the page and may discard unsaved changes. Chromium stays script-free."
                     )
                     .font(Theme.body.weight(.medium))
                 }
@@ -90,8 +99,9 @@ struct AssistantReview: View {
     }
 
     private var approvalLabel: LocalizedStringKey {
-        if options.automatic { return "Allow session" }
-        if options.sessionScripts { return "Allow" }
+        if options.automatic {
+            return options.sessionScripts ? "Allow browsing and JavaScript" : "Allow automatic browsing"
+        }
         return review.action.tool == .scripts ? "Allow this site" : "Allow once"
     }
 }

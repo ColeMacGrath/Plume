@@ -1,0 +1,153 @@
+import Foundation
+import Network
+import Observation
+
+/// App-wide consent and cancellation.
+///
+/// Never share request results between pages or private windows.
+@Observable final class SafeBrowsing {
+    /// Settings and Chromium use the same authorization state.
+    static let shared = SafeBrowsing()
+    /// Mirrors the ordinary choice in private windows.
+    ///
+    /// The first connection still requires a user-supplied key.
+    var enabled = UserDefaults.standard.object(forKey: "chromium.safeBrowsing") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(enabled, forKey: "chromium.safeBrowsing")
+            invalidate()
+        }
+    }
+    /// Whether an individual credential is available, independent of server acceptance.
+    private(set) var connected = false
+    /// Serializes changes in Settings.
+    private(set) var saving = false
+    /// A storage error never falls back to an unprotected file.
+    private(set) var failed = false
+    private var revision = 0
+    @ObservationIgnored private var requests: [UUID: Task<Result<ThreatLookup.Answer, ThreatLookup.Failure>, Never>] =
+        [:]
+    private var loaded = false
+
+    private func invalidate() {
+        revision &+= 1
+        for task in requests.values { task.cancel() }
+        requests.removeAll()
+    }
+
+    /// Loads availability without revealing the stored credential to the view.
+    func prepare() async {
+        guard !loaded, !saving else { return }
+        let version = revision
+        let present = await BrowsingKey.shared.read() != nil
+        guard version == revision, !saving else { return }
+        connected = present
+        loaded = true
+    }
+
+    /// Replaces or forgets this user's key and cancels outstanding lookups.
+    /// - Parameter value: Explicitly submitted input, or nil for removal.
+    func change(_ value: String?) async {
+        guard !saving else { return }
+        saving = true
+        invalidate()
+        failed = !(await BrowsingKey.shared.replace(value))
+        saving = false
+        loaded = false
+        await prepare()
+    }
+
+    /// Match the destination's proxy requirements and the service's own route.
+    ///
+    /// Never use a debugging intercept.
+    /// - Returns: A single enforced proxy, an empty direct route, or nil to withhold the lookup.
+    static func route(page: URL, service: URL, controller: ProxyController, space: UUID?) -> [ProxyConfiguration]? {
+        guard controller.ready, !controller.busy, !controller.lockedOut, !controller.saveFailed,
+            controller.configuration.permits(.safeBrowsing, in: space)
+        else { return nil }
+        var selected: ProxyEndpoint?
+        for url in [page, service] {
+            switch controller.decision(for: url, spaceID: space) {
+            case .direct: continue
+            case .blocked, .localIntercept: return nil
+            case .proxy(let endpoint, _):
+                guard selected == nil || selected?.id == endpoint.id else { return nil }
+                selected = endpoint
+            }
+        }
+        guard let endpoint = selected else { return [] }
+        let credentials = controller.currentCredentials()[endpoint.id]
+        guard endpoint.credentialID == nil || credentials != nil,
+            let proxy = ProxyNetworkConfig.makeConfiguration(
+                for: endpoint, allowFailover: false, credential: credentials)
+        else { return nil }
+        return [proxy]
+    }
+
+    /// A cache belongs to exactly one live Chromium page and one consent generation.
+    final class Cache {
+        /// Last failure for this page, cleared on a new attempt.
+        fileprivate(set) var failure: ThreatLookup.Failure = .pending
+        fileprivate var generation = -1
+        fileprivate var policy: UInt64?
+        fileprivate var items: [Data: ThreatLookup.Answer] = [:]
+    }
+
+    /// Checks a public main document before CEF dispatches the request.
+    /// - Returns: True for a matching threat, false for a checked nonmatch and nil for no coverage.
+    func threat(_ url: URL, bridge: WebKitProxyBridge, cache: Cache) async -> Bool? {
+        cache.failure = .pending
+        guard enabled, !saving else { return nil }
+        let controller = bridge.controller
+        let policy = controller.revision
+        let version = revision
+        await prepare()
+        guard connected else { cache.failure = .missingKey; return nil }
+        guard enabled, revision == version, !Task.isCancelled,
+            controller.revision == policy, requests.count < 16
+        else { return nil }
+        let hashes = ThreatLookup.hashes(url)
+        guard !hashes.isEmpty else { cache.failure = .unsupported; return nil }
+        if cache.generation != version || cache.policy != policy {
+            cache.policy = policy
+            cache.items.removeAll()
+            cache.generation = version
+        }
+        var prefixes = Set<Data>()
+        for hash in hashes {
+            let prefix = Data(hash.prefix(4))
+            if let hit = cache.items[prefix], hit.expires > .now {
+                if hit.matches.contains(hash) { return true }
+            } else {
+                prefixes.insert(prefix)
+            }
+        }
+        guard !prefixes.isEmpty else { return false }
+        guard let service = ThreatLookup.destination(prefixes),
+            let route = Self.route(page: url, service: service, controller: controller, space: bridge.spaceID)
+        else { cache.failure = .withheld; return nil }
+        let ticket = UUID()
+        let query = Task { [prefixes] in await ThreatLookup.fetch(prefixes, via: route) }
+        requests[ticket] = query
+        let observer = controller.addObserver { query.cancel() }
+        defer {
+            controller.removeObserver(observer)
+            requests.removeValue(forKey: ticket)
+        }
+        let result = await withTaskCancellationHandler {
+            await query.value
+        } onCancel: {
+            query.cancel()
+        }
+        guard !query.isCancelled, !Task.isCancelled, policy == controller.revision,
+            version == revision, enabled
+        else { return nil }
+        let answer: ThreatLookup.Answer
+        switch result {
+        case .success(let reply): answer = reply
+        case .failure(let failure): cache.failure = failure; return nil
+        }
+        if cache.items.count + prefixes.count > 256 { cache.items.removeAll() }
+        for prefix in prefixes { cache.items[prefix] = answer }
+        return !answer.matches.isDisjoint(with: hashes)
+    }
+}

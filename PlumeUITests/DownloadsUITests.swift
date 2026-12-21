@@ -162,6 +162,8 @@ import XCUIAutomation
         app.menuItems["Downloads"].firstMatch.click()
         let empty = app.staticTexts["No downloads yet."]
         try #require(empty.waitForExistence(timeout: 5))
+        // The pointer stays where the menu item was, which can rest on a toolbar button and show its help tag.
+        empty.hover()
         try #require(app.helpTags.firstMatch.waitForNonExistence(timeout: 3))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Empty downloads, \(appearance)")
         app.separateWindowsForAudit()

@@ -19,6 +19,30 @@ nonisolated enum SpaceProxyMode: String, Codable, Hashable, Sendable, CaseIterab
     }
 }
 
+/// A browsing feature can pause when protection is active or follow the verified route.
+nonisolated enum RoutedFeature: String, Codable, CaseIterable, Sendable {
+    /// Online completions for an eligible search.
+    case suggestions
+    /// File transfers approved by the page owner.
+    case downloads
+    /// Camera, microphone and screen capture for calls.
+    case calls
+    /// Google Safe Browsing hash-prefix checks for eligible Chromium pages.
+    case safeBrowsing
+}
+
+/// App-wide policies stored with the encrypted proxy rules.
+nonisolated struct ProxyServices: Codable, Equatable, Sendable {
+    /// Pause selected features while a routing policy applies.
+    var paused: [RoutedFeature: Bool] = [:]
+    /// Explicit consent for the system iCloud route while browsing proxies are active.
+    var independentCloud = false
+    /// Temporarily stop automatic and manual checks while routing rules apply.
+    var pauseUpdates = false
+    /// An optional required endpoint for release checks, notices and downloads.
+    var updateEndpoint: UUID?
+}
+
 /// Per-space proxy preferences and site/domain overrides.
 nonisolated struct SpaceProxyConfig: Codable, Equatable, Sendable {
     /// Maximum number of explicit rules stored for one space.
@@ -32,6 +56,8 @@ nonisolated struct SpaceProxyConfig: Codable, Equatable, Sendable {
     var rules: [ProxyRule] = []
     /// Whether `localhost`, `127.0.0.0/8`, `::1`, and single-label hosts bypass the space default proxy.
     var bypassLocalhost: Bool = true
+    /// Missing entries inherit the app-wide choice.
+    var paused: [RoutedFeature: Bool]?
 }
 
 /// Complete validated proxy policy for all spaces, global kill-switch rules, and proxy endpoints.
@@ -57,6 +83,26 @@ nonisolated struct ProxyConfigurationSet: Codable, Equatable, Sendable {
     var manualKillSwitch: Bool = false
     /// Instructs engines (such as Chromium/CEF) to disable non-proxied WebRTC UDP whenever proxy rules are active.
     var blockWebRTCNonProxiedUDP: Bool = true
+
+    /// Missing from earlier records, which use the protective defaults.
+    var services: ProxyServices?
+
+    /// Whether any space or the global configuration has an active route policy.
+    var hasRoutingPolicy: Bool {
+        isActive(for: nil) || spaces.keys.contains { isActive(for: $0) }
+    }
+
+    /// Checks feature consent without overriding site rules, device prompts or a lockout.
+    ///
+    /// - Parameters:
+    ///   - feature: The requested browsing operation.
+    ///   - spaceID: The owning ordinary space or nil for an isolated session.
+    /// - Returns: Whether the feature may attempt its normal route checks.
+    func permits(_ feature: RoutedFeature, in spaceID: UUID?) -> Bool {
+        guard !manualKillSwitch else { return false }
+        guard isActive(for: spaceID) else { return true }
+        return !(spaceConfig(for: spaceID).paused?[feature] ?? services?.paused[feature] ?? false)
+    }
 
     /// Empty default configuration with no rules and no endpoints.
     static let empty = Self()
@@ -133,6 +179,8 @@ nonisolated enum ProxyDecision: Equatable, Sendable {
         case manualKillSwitch
         /// Encrypted proxy settings could not be verified, so traffic fails closed.
         case storageUnavailable
+        /// A previously direct renderer must close before a protected route is used.
+        case routeChanged
         /// A matching rule or all-traffic space points to a missing or invalid proxy server.
         case missingEndpoint(String)
         /// An explicit block rule matched the destination.
@@ -224,17 +272,7 @@ nonisolated struct ProxyRuleEngine: Equatable, Sendable {
             return ProxyEndpoint.isLoopbackHost(normalizedHost) ? .direct : .blocked(.manualKillSwitch)
         }
 
-        // Never route a proxy server's own address through itself.
-        if configuration.endpoints.contains(where: { endpoint in
-            guard endpoint.host == normalizedHost else { return false }
-            if ProxyEndpoint.isLoopbackHost(normalizedHost), let port {
-                return Int(endpoint.port) == port
-            }
-            return true
-        }) {
-            return .direct
-        }
-
+        // These are page requests. The transport opens its own connection to the selected proxy.
         let space = configuration.spaceConfig(for: spaceID)
 
         // 1. Global rules apply across every space and private window (cannot be bypassed).

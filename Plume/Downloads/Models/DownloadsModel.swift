@@ -9,6 +9,8 @@ import Observation
     private let tick: () async throws -> Void
     private let now: () -> ContinuousClock.Instant
     private let open: (URL) async throws -> Void
+    /// Where verified files are delivered, or nil to keep them in the app's own storage.
+    private let location: DownloadLocation?
 
     /// Completed records from earlier launches, presented only in this space.
     private(set) var previous: [DownloadReceipt] = []
@@ -197,15 +199,18 @@ import Observation
     ///   - now: The monotonic sample clock.
     ///   - files: A destination inside the sandbox.
     ///   - open: Opens only a completed, quarantined PDF.
+    ///   - location: The person's download folder. Tests leave it out to keep files in their temporary root.
     init(
         privateWindow: Bool = false,
         tick: @escaping () async throws -> Void = { try await Task.sleep(for: .milliseconds(100)) },
         now: @escaping () -> ContinuousClock.Instant = { .now },
         files: any DownloadStorage = DownloadFiles(
             root: URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)),
-        open: @escaping (URL) async throws -> Void = DownloadFiles.preview
+        open: @escaping (URL) async throws -> Void = DownloadFiles.preview,
+        location: DownloadLocation? = nil
     ) {
         self.privateWindow = privateWindow
+        self.location = location
         self.files = files
         self.open = open
         self.tick = tick
@@ -214,7 +219,8 @@ import Observation
 
     func receive(_ transfer: any FileTransfer) {
         guard !closing, transfer.initiated, transfer.source.url.scheme?.lowercased() == "https" else { return }
-        let item = DownloadItem(transfer, files: files, tick: tick, now: now, open: privateWindow ? nil : open)
+        let item = DownloadItem(
+            transfer, files: files, tick: tick, now: now, open: privateWindow ? nil : open, location: location)
         item.repeatDownload = { [weak self] transport in
             guard let self, !closing else { return false }
             return await transport.downloadAgain(into: self)
@@ -320,6 +326,12 @@ import Observation
     private let tick: () async throws -> Void
     private let now: () -> ContinuousClock.Instant
     private let open: ((URL) async throws -> Void)?
+    private let location: DownloadLocation?
+    // The exact file approved in a save panel for this transfer.
+    private var chosen: DownloadLocation.Destination?
+    private var requestedPreview = false
+    // Only a file the server also declared as a PDF may open automatically.
+    private var declaredPDF = false
     private var target: URL?
     private var partials: Set<URL> = []
     @ObservationIgnored private var preparing = false
@@ -343,11 +355,14 @@ import Observation
     ///   - tick: Suspends until the next progress sample.
     ///   - now: The monotonic sample clock.
     ///   - open: The PDF viewer, absent for private downloads.
+    ///   - location: Where the verified file is delivered, or nil to keep it in staging.
     init(
         _ transfer: any FileTransfer, files: any DownloadStorage, tick: @escaping () async throws -> Void,
-        now: @escaping () -> ContinuousClock.Instant, open: ((URL) async throws -> Void)?
+        now: @escaping () -> ContinuousClock.Instant, open: ((URL) async throws -> Void)?,
+        location: DownloadLocation? = nil
     ) {
         self.transfer = transfer
+        self.location = location
         supportsPause = transfer.supportsPause
         self.files = files
         self.open = open
@@ -397,9 +412,26 @@ import Observation
                 await discard(url)
                 return nil
             }
+            if let location, location.asks, chosen == nil {
+                // The transfer waits while the person decides. Cancelling the panel cancels the download.
+                let picked = await location.ask(for: url.lastPathComponent)
+                guard let picked, id == attempt, phase == .running, !ending else {
+                    await discard(url)
+                    if picked == nil, id == attempt, phase == .running {
+                        stopSampling()
+                        writerMayBeActive = false
+                        self.name = url.lastPathComponent
+                        phase = .cancelled
+                    }
+                    return nil
+                }
+                chosen = picked
+            }
             caution = DownloadFiles.caution(name, mime: mime)
+            requestedPreview = location?.opensPDFs == true
+            declaredPDF = mime?.lowercased() == "application/pdf"
             target = url
-            self.name = url.lastPathComponent
+            self.name = chosen?.url.lastPathComponent ?? url.lastPathComponent
             return url
         } catch {
             if id == attempt { failed(resume: nil) }
@@ -548,14 +580,25 @@ import Observation
                 if !caution && !pdf { caution = await DownloadFiles.program(target) }
                 progress = 1
                 partials.remove(target)
-                await record(target)
-                if let open, !caution && pdf && transfer.initiated && transfer.allowsAutomaticOpen && !ending {
-                    do { try await open(target) } catch {
-                        phase = .previewFailed(target)
+                var file = target
+                if let location, let delivered = await location.deliver(target, chosen: chosen) {
+                    file = delivered
+                    name = delivered.lastPathComponent
+                }
+                await record(file, staged: target)
+                if let open, requestedPreview, location?.opensPDFs == true, file != target,
+                    let receipt, receipt.canPreview, pdf, declaredPDF,
+                    transfer.initiated, transfer.allowsAutomaticOpen, !ending, !Task.isCancelled
+                {
+                    do {
+                        let verified = try await receipt.verifiedPDF()
+                        if location?.opensPDFs == true, !ending, !Task.isCancelled { try await open(verified) }
+                    } catch {
+                        phase = .previewFailed(file)
                         return
                     }
                 }
-                phase = .saved(target)
+                phase = .saved(file)
             } catch {
                 await self?.discard(target)
                 self?.phase = .failed
@@ -563,8 +606,16 @@ import Observation
         }
     }
 
-    private func record(_ target: URL) async {
-        if let record = DownloadReceipt(url: target, site: site, caution: caution) {
+    private func record(_ file: URL, staged: URL) async {
+        let record =
+            if file == staged {
+                DownloadReceipt(url: file, site: site, caution: caution)
+            } else if let id = UUID(uuidString: staged.deletingLastPathComponent().lastPathComponent) {
+                DownloadReceipt(id: id, delivered: file, site: site, caution: caution)
+            } else {
+                DownloadReceipt?.none
+            }
+        if let record {
             receipt = record
             await saved?(record)
         }

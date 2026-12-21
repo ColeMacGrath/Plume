@@ -5,6 +5,19 @@ import WebKit
 
 /// Tests the decisions used by the action, download and redirect delegates.
 @MainActor struct TransferPolicyTests {
+    @Test func contextMenuUsesOnlyExactSecureTargets() throws {
+        let target = try #require(TransferPolicy.menuTarget("https://cdn.example/photo.png?width=42#part"))
+        #expect(target.url.absoluteString == "https://cdn.example/photo.png?width=42")
+        #expect(TransferPolicy.address(URLRequest(url: target.url)) == target)
+        for bad in [
+            "", "file:///private/file", "javascript:void(0)", "data:text/plain,test",
+            "https://name:secret@example.com/image", "http://site.example/image",
+            "blob:https://site.example/abc", "https://site.example/" + String(repeating: "x", count: 8192),
+        ] {
+            #expect(TransferPolicy.menuTarget(bad) == nil)
+        }
+    }
+
     @Test func generatedFilesStayBoundToTheSource() throws {
         let url = try #require(URL(string: "https://birds.example/export"))
         let source = try #require(WebAddress(url))

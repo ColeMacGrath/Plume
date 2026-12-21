@@ -43,6 +43,24 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     /// Build remains the only ordering key.
     var version: String?
 
+    /// Optional, reviewed CEF decisions covered by both existing signatures.
+    ///
+    /// Missing entries have no effect on a previously confirmed warning.
+    var chromium: [String: Bool]?
+
+    /// Accepts only exact prebuilt versions.
+    ///
+    /// The server cannot supply display text or links.
+    var validAdvisory: Bool {
+        guard let chromium else { return true }
+        return (1...24).contains(chromium.count)
+            && chromium.keys.allSatisfy { version in
+                version.utf8.count <= 128
+                    && version.wholeMatch(of: /[0-9]+\.[0-9]+\.[0-9]+\+g[0-9a-f]{7,12}\+chromium-[0-9]+(\.[0-9]+){3}/)
+                        != nil
+            }
+    }
+
     private var validVersion: Bool {
         guard let version else { return true }
         let components = version.split(separator: ".", omittingEmptySubsequences: false)
@@ -87,7 +105,7 @@ nonisolated struct UpdateManifest: Codable, Equatable {
             classical.isValidSignature(envelope.ed25519, for: envelope.payload),
             quantum.isValidSignature(envelope.mlDSA65, for: envelope.payload),
             let value = try? JSONDecoder().decode(Self.self, from: envelope.payload),
-            value.product == "Plume-macOS-arm64-stable-v1", value.build > 0, value.validVersion,
+            value.product == "Plume-macOS-arm64-stable-v1", value.build > 0, value.validVersion, value.validAdvisory,
             (1...536870912).contains(value.bytes), value.digest.count == 32,
             value.revision.utf8.count == 64,
             value.revision.allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })

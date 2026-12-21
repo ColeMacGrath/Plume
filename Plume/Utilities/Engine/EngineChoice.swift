@@ -23,15 +23,30 @@ nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
 
 /// One space's default engine and its per-site exceptions.
 ///
-/// Sites are stored as salted digests, like ``SiteZoom``, so the preference file never lists visited sites.
+/// The authenticated table and default are bound to an ordinary space.
 @Observable final class EngineChoice {
     /// The engine for sites without their own rule.
     var standard: EngineKind {
         didSet {
             guard oldValue != standard else { return }
-            if let defaults { defaults.set(standard.rawValue, forKey: standardKey) }
+            ProtectedPreference.write(standard, key: standardKey, in: defaults)
         }
     }
+    /// Direct newly opened ordinary tabs to a separate in-memory context.
+    var temporary: Bool {
+        didSet { ProtectedPreference.write(temporary, key: "chromium.temporary." + space.uuidString, in: defaults) }
+    }
+    /// Block third-party cookie traffic in newly opened ordinary Chromium pages.
+    var blockThirdParty: Bool {
+        didSet { ProtectedPreference.write(blockThirdParty, key: "chromium.cookies." + space.uuidString, in: defaults) }
+    }
+    /// The current in-memory context, separate from private windows and saved data.
+    let memoryID = UUID().uuidString
+    /// Whether deletion of the saved profile still needs an engine acknowledgement.
+    private(set) var resetPending: Bool
+    /// Prevent duplicate requests for the same profile.
+    private(set) var resetting = false
+
     /// Whether the Chromium runtime is installed and intact enough to offer.
     let available: Bool
     private let space: UUID
@@ -54,9 +69,27 @@ nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
     init(space: UUID? = nil, defaults: UserDefaults? = nil, available: Bool = ChromiumEngine.installed) {
         self.space = space ?? UUID()
         self.defaults = space == nil ? nil : defaults
+        func restrictiveOption(_ name: String) -> Bool {
+            guard let space else { return true }
+            let key = "chromium." + name + "." + space.uuidString
+            let saved: Bool? = ProtectedPreference.read(key, in: defaults)
+            return saved ?? (defaults?.object(forKey: "protected." + key) != nil)
+        }
+        temporary = restrictiveOption("temporary")
+        blockThirdParty = restrictiveOption("cookies")
+        resetPending = space.map { defaults?.bool(forKey: "chromium.reset." + $0.uuidString) ?? false } ?? false
         self.available = available
-        let saved = self.defaults?.string(forKey: "engine." + self.space.uuidString).flatMap(EngineKind.init)
+        let saved: EngineKind? = ProtectedPreference.read("engine." + self.space.uuidString, in: self.defaults)
         standard = available ? saved ?? .webKit : .webKit
+        // An unauthenticated legacy choice must never opt a page into a different engine.
+        if ProtectedPreference.cipher != nil {
+            if self.defaults?.object(forKey: standardKey) != nil {
+                ProtectedPreference.write(standard, key: standardKey, in: self.defaults)
+            }
+            if self.defaults?.object(forKey: sitesKey) != nil {
+                ProtectedPreference.write(load(), key: sitesKey, in: self.defaults)
+            }
+        }
     }
 
     private func key(_ site: String) -> String {
@@ -66,8 +99,7 @@ nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
     private func load() -> [String: EngineKind] {
         if let sites { return sites }
         var loaded: [String: EngineKind] = [:]
-        if let data = defaults?.data(forKey: sitesKey), data.count <= 131_072,
-            let decoded = try? JSONDecoder().decode([String: EngineKind].self, from: data),
+        if let decoded: [String: EngineKind] = ProtectedPreference.read(sitesKey, in: defaults),
             decoded.count <= Self.limit,
             decoded.keys.allSatisfy({ Data(base64Encoded: $0)?.count == 32 })
         {
@@ -119,11 +151,24 @@ nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
         }
         sites = values
         revision &+= 1
-        guard let defaults else { return }
-        if values.isEmpty {
-            defaults.removeObject(forKey: sitesKey)
-        } else if let data = try? JSONEncoder().encode(values) {
-            defaults.set(data, forKey: sitesKey)
+        ProtectedPreference.write(values, key: sitesKey, in: defaults)
+    }
+
+    /// Requests removal after explicit confirmation.
+    ///
+    /// An open profile stays pending until a later check.
+    func resetProfile() async {
+        guard available, !resetting else { return }
+        resetting = true
+        defer { resetting = false }
+        let key = "chromium.reset." + space.uuidString
+        resetPending = true
+        defaults?.set(true, forKey: key)
+        if await ChromiumEngine.shared.erase(space: space.uuidString, memory: false, host: nil) {
+            resetPending = false
+            defaults?.removeObject(forKey: key)
+        } else {
+            ChromiumEngine.shared.releaseIfUnused()
         }
     }
 
@@ -131,7 +176,10 @@ nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
     func clear() {
         sites = [:]
         revision &+= 1
-        defaults?.removeObject(forKey: sitesKey)
-        defaults?.removeObject(forKey: standardKey)
+        ProtectedPreference.clear(sitesKey, in: defaults)
+        ProtectedPreference.clear(standardKey, in: defaults)
+        for prefix in ["chromium.temporary.", "chromium.cookies.", "chromium.reset."] {
+            ProtectedPreference.clear(prefix + space.uuidString, in: defaults)
+        }
     }
 }

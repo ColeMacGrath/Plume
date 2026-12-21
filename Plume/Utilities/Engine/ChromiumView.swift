@@ -12,12 +12,28 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     weak var gestureOwner: PageNavigation?
     // SwiftUI already sizes the CEF surface to the unobscured area.
     var leadingInset: CGFloat = 0
+    private var restoreAfterPermission = false
+
+    /// Restore document focus after a native permission sheet has stopped intercepting input.
+    ///
+    /// Keep keyboard focus in a text field or another tab if the user has moved there.
+    func resumeAfterPermission() {
+        if shielded { restoreAfterPermission = true; return }
+        restoreAfterPermission = false
+        guard let host, host.isKeyWindow, !isHiddenOrHasHiddenAncestor, gestureOwner?.canAnswerDevice == true,
+            !(host.firstResponder is NSTextView), host.attachedSheet == nil
+        else { return }
+        host.makeFirstResponder(self)
+    }
+
     var shielded = false {
         didSet {
             guard shielded != oldValue else { return }
             setAccessibilityElement(!shielded)
             if shielded, let window = host, window.firstResponder === self {
                 window.makeFirstResponder(nil)
+            } else if !shielded && restoreAfterPermission {
+                resumeAfterPermission()
             }
         }
     }
@@ -211,12 +227,20 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
             let scale = message.number("scale", in: 1...ChromiumMessage.maximumScale)
         else { return }
         let index = Int(slot)
-        if let surface = message.surface {
+        guard width <= 16_384, height <= 16_384, width * height <= 36_000_000,
+            let surface = message.surface ?? (popupFrame ? popupSurfaces[index] : surfaces[index]),
+            IOSurfaceGetWidth(surface) == Int(width), IOSurfaceGetHeight(surface) == Int(height),
+            IOSurfaceGetPlaneCount(surface) == 0, IOSurfaceGetPixelFormat(surface) == 0x4247_5241,
+            IOSurfaceGetBytesPerElement(surface) == 4
+        else { return }
+        let row = IOSurfaceGetBytesPerRow(surface)
+        let bytes = IOSurfaceGetAllocSize(surface)
+        guard row >= Int(width) * 4, row <= Int(width) * 4 + 4096,
+            bytes >= row * Int(height), bytes <= 160 * 1024 * 1024
+        else { return }
+        if message.surface != nil {
             if popupFrame { popupSurfaces[index] = surface } else { surfaces[index] = surface }
         }
-        guard let surface = popupFrame ? popupSurfaces[index] : surfaces[index],
-            IOSurfaceGetWidth(surface) == Int(width), IOSurfaceGetHeight(surface) == Int(height)
-        else { return }
         let target = popupFrame ? popup : page
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -252,22 +276,6 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         sentSize = .zero
         sentScale = 0
         sentVisible = nil
-    }
-
-    /// Takes a picture of the last frame for a sleeping tab's card.
-    ///
-    /// - Parameter maximumSide: The largest side of the picture, in pixels.
-    /// - Returns: A copy of the frame, or nil before the first one.
-    func picture(maximumSide: CGFloat) -> NSImage? {
-        guard let surface = page.contents.map({ $0 as AnyObject }) as? IOSurface else { return nil }
-        let image = CIImage(ioSurface: surface)
-        let extent = image.extent
-        guard extent.width > 0, extent.height > 0 else { return nil }
-        let factor = min(1, maximumSide / max(extent.width, extent.height))
-        let scaled = image.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
-        let context = CIContext(options: [.cacheIntermediates: false])
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return NSImage(cgImage: cgImage, size: NSSize(width: scaled.extent.width, height: scaled.extent.height))
     }
 
     /// Changes the pointer the page asked for.
@@ -665,6 +673,9 @@ struct ChromiumMenu {
     let link: WebAddress?
     /// The selected text, if any.
     let selection: String
+    /// Image and originating main document for native save actions.
+    var image: WebAddress?
+    var document: URL?
     /// Whether the click was in an editable field.
     let editable: Bool
 }

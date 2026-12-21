@@ -126,8 +126,10 @@ struct SpacesView: View {
                 }
             }
             if failed {
-                Text("Couldn’t save. Use a unique name and close the space in other windows before deleting.")
-                    .font(.callout)
+                Text(
+                    "Couldn’t save. Use a unique name. To delete a space, close its windows. If Chromium data is pending removal, restart Plume and try again."
+                )
+                .font(.callout)
             }
         }
         .padding(Theme.margin)

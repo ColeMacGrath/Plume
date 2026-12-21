@@ -13,6 +13,8 @@ def misplaced(src, rel):
     parts, stem = Path(rel).parts, Path(rel).stem
     top, p = parts[0], parts[1:]
     settings = Path(rel).suffix in (".xcconfig", ".entitlements", ".plist")
+    if rel == "PlumeImageService/Decoder.swift":
+        return None
     if top == "PlumeUITests" and p:
         flow = stem.removesuffix("UITests")
         ok = len(p) == 1 and (flow == stem or flow in (*flows(src), "App"))

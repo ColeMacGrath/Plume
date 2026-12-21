@@ -40,7 +40,7 @@ struct ExtensionCard: View {
                             .accessibilityIdentifier("extensionSettings-" + addon.rawValue)
                             .disabled(openingSettings)
                         }
-                        Button("Turn off") { host?.disable(addon) }
+                        Button("Turn off") { Task { await host?.disable(addon) } }
                     case .review, .restart:
                         EmptyView()
                     }
@@ -67,7 +67,7 @@ struct ExtensionCard: View {
                     }
                     if case .review = state {
                         HStack {
-                            Button("Cancel") { host?.disable(addon) }
+                            Button("Cancel") { Task { await host?.disable(addon) } }
                             Button("Allow in this space") { inspect(rights) }
                                 .buttonStyle(.glassProminent)
                         }
@@ -76,7 +76,7 @@ struct ExtensionCard: View {
                     }
                 case .failed:
                     Text("Couldn’t verify or start this extension. Check the app in Applications.")
-                    Button("Forget access") { host?.disable(addon) }
+                    Button("Forget access") { Task { await host?.disable(addon) } }
                 case .restart:
                     Text("Quit Plume now. The extension may still be running.")
                 case .waiting:

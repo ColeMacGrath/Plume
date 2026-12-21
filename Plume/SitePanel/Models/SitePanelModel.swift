@@ -295,8 +295,7 @@ import Observation
 
     private weak var presenting: PageNavigation?
     private var response: ((Bool) -> Void)?
-    private var lastScreenPrompt: [String: ContinuousClock.Instant] = [:]
-    private var lastPrompt: [String: ContinuousClock.Instant] = [:]
+    private var lastPrompt: [String: [DeviceRequest.Resource: ContinuousClock.Instant]] = [:]
 
     /// One presentation of a device request, even if another document asks for the same access.
     struct Prompt: Identifiable, Equatable {
@@ -375,12 +374,17 @@ import Observation
             }
         }
         let now = clock()
-        let previous = screen ? lastScreenPrompt[request.site] : lastPrompt[request.site]
-        guard previous.map({ now - $0 >= .seconds(5) }) ?? true else {
+        // Throttle each capability across frames without suppressing an independent microphone request.
+        let pending = request.capabilities.filter { choices[$0] == nil }
+        guard
+            pending.allSatisfy({ capability in
+                lastPrompt[request.site]?[capability.resource].map { now - $0 >= .seconds(5) } ?? true
+            })
+        else {
             reply(false)
             return
         }
-        if screen { lastScreenPrompt[request.site] = now } else { lastPrompt[request.site] = now }
+        for capability in pending { lastPrompt[request.site, default: [:]][capability.resource] = now }
         presenting = page
         response = reply
         question = Prompt(request: request)
@@ -474,10 +478,17 @@ import Observation
 
     /// Forgets this site's answers across all its frames and stops ongoing capture.
     ///
+    /// Resetting a saved camera or microphone choice allows an immediate new question.
+    ///
     /// - Parameter site: The top-level site in this space.
     func reset(_ site: String) {
         forgetLocation(site)
-        for key in history.removeValue(forKey: site) ?? [] { choices[key] = nil }
+        for key in history.removeValue(forKey: site) ?? [] {
+            choices[key] = nil
+            if key.resource == .microphone || key.resource == .camera {
+                lastPrompt[site]?[key.resource] = nil
+            }
+        }
         if question?.request.site == site { finish(false) }
         for page in pages.allObjects where page.secureSite == site {
             page.revoke()

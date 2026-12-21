@@ -100,7 +100,6 @@ nonisolated enum ProxyNetworkConfig {
         }
 
         let space = cfg.spaceConfig(for: spaceID)
-        let proxyHosts = Array(Set(cfg.endpoints.map(\.host))).sorted()
         let loopbackExclusions = ["localhost", "127.0.0.1", "::1"]
 
         var groupedDomains: [UUID: Set<String>] = [:]
@@ -113,8 +112,9 @@ nonisolated enum ProxyNetworkConfig {
                 switch rule.kind {
                 case .domain(let domain):
                     candidateDomain = domain
-                case .subpath(let host, _):
-                    candidateDomain = host.flatMap { ProxyPatternParser.isValidDomain($0) ? $0 : nil }
+                case .subpath:
+                    // A path exception must never turn into a domain-wide direct connection.
+                    candidateDomain = nil
                 case .token, .hostGlob, .cidr:
                     candidateDomain = nil
                 }
@@ -154,6 +154,14 @@ nonisolated enum ProxyNetworkConfig {
             }
         }
 
+        // A direct exclusion covers a whole subtree. Drop it if it intersects a protected domain.
+        let protected = Set(groupedDomains.values.flatMap { $0 }).union(blockedDomains)
+        explicitDirectDomains = explicitDirectDomains.filter { domain in
+            !protected.contains { forced in
+                ProxyRule.hostMatchesDomain(domain, domain: forced)
+                    || ProxyRule.hostMatchesDomain(forced, domain: domain)
+            }
+        }
         var result: [ProxyConfiguration] = []
 
         // 1. Fail-closed sink for explicitly blocked or broken-endpoint domains.
@@ -161,7 +169,7 @@ nonisolated enum ProxyNetworkConfig {
             result.append(
                 closedSinkConfiguration(
                     matchDomains: blockedDomains.sorted(),
-                    excludedDomains: proxyHosts
+                    excludedDomains: []
                 )
             )
         }
@@ -172,7 +180,7 @@ nonisolated enum ProxyNetworkConfig {
             if space.mode == .allTraffic && space.defaultEndpointID == endpoint.id {
                 continue
             }
-            let excluded = Array(Set(proxyHosts).union(explicitDirectDomains.subtracting(domains))).sorted()
+            let excluded = explicitDirectDomains.sorted()
             if let proxyConfig = makeConfiguration(
                 for: endpoint,
                 allowFailover: false,
@@ -182,13 +190,13 @@ nonisolated enum ProxyNetworkConfig {
             ) {
                 result.append(proxyConfig)
             } else {
-                result.append(closedSinkConfiguration(matchDomains: domains.sorted(), excludedDomains: proxyHosts))
+                result.append(closedSinkConfiguration(matchDomains: domains.sorted(), excludedDomains: []))
             }
         }
 
         // 3. Space-wide All Traffic mode (fail closed if default endpoint is missing or invalid).
         if space.mode == .allTraffic {
-            var excluded = Set(proxyHosts)
+            var excluded = Set<String>()
             if space.bypassLocalhost { excluded.formUnion(loopbackExclusions) }
             excluded.formUnion(explicitDirectDomains)
             for (endpointID, domains) in groupedDomains where endpointID != space.defaultEndpointID {
@@ -214,7 +222,6 @@ nonisolated enum ProxyNetworkConfig {
         // 4. Optional local intercept proxy for non-forced traffic only (may fail over to DIRECT when closed).
         if let local = cfg.endpoint(id: cfg.localInterceptEndpointID) {
             var excluded = Set(loopbackExclusions)
-            excluded.formUnion(proxyHosts)
             excluded.formUnion(blockedDomains)
             for domains in groupedDomains.values { excluded.formUnion(domains) }
             if let localConfig = makeConfiguration(
@@ -269,7 +276,10 @@ nonisolated enum ProxyNetworkConfig {
         }
         if engine.configuration.manualKillSwitch {
             return #"""
-                [{"trigger":{"url-filter":"^[a-z]+://","unless-domain":["localhost","127.0.0.1","::1"]},"action":{"type":"block"}}]
+                [{"trigger":{"url-filter":"^[a-z]+://"},"action":{"type":"block"}},
+                 {"trigger":{"url-filter":"^[a-z]+://localhost[:/]"},"action":{"type":"ignore-previous-rules"}},
+                 {"trigger":{"url-filter":"^[a-z]+://127\\.0\\.0\\.1[:/]"},"action":{"type":"ignore-previous-rules"}},
+                 {"trigger":{"url-filter":"^[a-z]+://\\[::1\\][:/]"},"action":{"type":"ignore-previous-rules"}}]
                 """#
         }
 
@@ -281,7 +291,7 @@ nonisolated enum ProxyNetworkConfig {
         }
 
         var entries: [[String: Any]] = []
-        let unless = promotedHosts.sorted()
+        var unconditional: [[String: Any]] = []
 
         for rule in rulesToInspect {
             let needsBlock: Bool
@@ -309,14 +319,27 @@ nonisolated enum ProxyNetworkConfig {
             }
             guard needsBlock else { continue }
             for filter in urlFilterRegexes(for: rule.kind) {
-                var trigger: [String: Any] = ["url-filter": filter]
-                if case .proxy(let endpointID) = rule.action, cfg.endpoint(id: endpointID) != nil, !unless.isEmpty {
-                    trigger["unless-domain"] = unless
+                let entry: [String: Any] = ["trigger": ["url-filter": filter], "action": ["type": "block"]]
+                if case .proxy(let id) = rule.action, cfg.endpoint(id: id) != nil {
+                    entries.append(entry)
+                } else {
+                    unconditional.append(entry)
                 }
-                entries.append(["trigger": trigger, "action": ["type": "block"]])
             }
         }
 
+        // WebKit's unless-domain matches the top document. Exempt only an actual request
+        // to an exact protected host, before appending blocks that can never be waived.
+        if !entries.isEmpty {
+            for host in promotedHosts.sorted() {
+                let authority = host.contains(":") ? "[\(host)]" : host
+                entries.append([
+                    "trigger": ["url-filter": "^[a-z]+://\(escapeRegex(authority))[:/]"],
+                    "action": ["type": "ignore-previous-rules"],
+                ])
+            }
+        }
+        entries.append(contentsOf: unconditional)
         guard !entries.isEmpty,
             let data = try? JSONSerialization.data(withJSONObject: entries, options: [.sortedKeys]),
             let json = String(data: data, encoding: .utf8)
@@ -352,7 +375,7 @@ nonisolated enum ProxyNetworkConfig {
             let escapedPath = escapeRegex(path)
             if let host {
                 let escapedHost = escapeRegex(host)
-                return ["^[a-z]+://([^/]+\\.)?\(escapedHost)[^?#]*\(escapedPath)"]
+                return ["^[a-z]+://([^/]+\\.)?\(escapedHost)(\\.[^/:?#]+)*(:[0-9]+)?(/[^?#]*)?\(escapedPath)"]
             }
             return ["^[a-z]+://[^/]+[^?#]*\(escapedPath)"]
         case .cidr(let range):
@@ -441,22 +464,20 @@ nonisolated enum ProxyPACGenerator {
         }
 
         let cfg = engine.configuration
+        let octet = "(?:0|[1-9][0-9]?|1[0-9]{2}|2[0-4][0-9]|25[0-5])"
+        let loopback = #"/^127(?:\.\#(octet)){3}$/"#
         if cfg.manualKillSwitch {
             return """
                 // Plume fail-closed PAC (manual kill switch armed)
                 function FindProxyForURL(url, host) {
                     host = (host || "").toLowerCase();
-                    if (host == "localhost" || host == "::1" || host == "[::1]" || /^127\\./.test(host) || /\\.localhost$/.test(host)) return "DIRECT";
+                    if (host == "localhost" || host == "::1" || host == "[::1]" || \(loopback).test(host) || /\\.localhost$/.test(host)) return "DIRECT";
                     return "\(closedDirective)";
                 }
                 """
         }
 
         let space = cfg.spaceConfig(for: spaceID)
-        let proxyHosts = Array(Set(cfg.endpoints.map(\.host).filter { !ProxyEndpoint.isLoopbackHost($0) })).sorted()
-        let loopbackProxyTargets = Array(
-            Set(cfg.endpoints.filter { ProxyEndpoint.isLoopbackHost($0.host) }.map(\.displayAddress))
-        ).sorted()
 
         func directive(for action: ProxyRuleAction) -> String {
             switch action {
@@ -502,8 +523,6 @@ nonisolated enum ProxyPACGenerator {
 
         let globalJS = encodeRules(cfg.globalRules)
         let spaceJS = space.mode == .direct ? "[]" : encodeRules(space.rules)
-        let proxyHostsJS = "[\(proxyHosts.map(jsString).joined(separator: ","))]"
-        let loopbackProxyTargetsJS = "[\(loopbackProxyTargets.map(jsString).joined(separator: ","))]"
         let defaultDirective: String
         if space.mode == .allTraffic {
             defaultDirective = cfg.endpoint(id: space.defaultEndpointID)?.pacDirective ?? closedDirective
@@ -515,8 +534,6 @@ nonisolated enum ProxyPACGenerator {
 
         return """
             // Generated by Plume (zero-DNS fail-closed PAC).
-            var proxyHosts = \(proxyHostsJS);
-            var loopbackProxyTargets = \(loopbackProxyTargetsJS);
             var globalRules = \(globalJS);
             var spaceRules = \(spaceJS);
             var bypassLocalhost = \(space.bypassLocalhost ? "true" : "false");
@@ -578,29 +595,20 @@ nonisolated enum ProxyPACGenerator {
             }
             function FindProxyForURL(url, host) {
                 host = (host || "").toLowerCase().replace(/^\\[/, "").replace(/\\]$/, "");
-                url = (url || "").toLowerCase();
+                url = (url || "").split(/[?#]/, 1)[0].toLowerCase();
                 while (host.charAt(host.length - 1) == ".") host = host.substring(0, host.length - 1);
-                for (var p = 0; p < proxyHosts.length; p++) {
-                    if (host == proxyHosts[p]) return "DIRECT";
-                }
                 var schemeIdx = url.indexOf("://");
-                var authority = "";
-                var pathPart = url;
+                var pathPart = "/";
                 if (schemeIdx != -1) {
-                    var afterScheme = url.substring(schemeIdx + 3);
-                    var slashIdx = afterScheme.indexOf("/");
-                    authority = (slashIdx != -1) ? afterScheme.substring(0, slashIdx) : afterScheme;
-                    pathPart = (slashIdx != -1) ? afterScheme.substring(slashIdx) : "/";
-                }
-                for (var lp = 0; lp < loopbackProxyTargets.length; lp++) {
-                    if (authority == loopbackProxyTargets[lp]) return "DIRECT";
+                    var pathStart = url.indexOf("/", schemeIdx + 3);
+                    if (pathStart != -1) pathPart = url.substring(pathStart);
                 }
                 var dottedHost = "." + host + ".";
                 var hit = plumeMatchList(globalRules, host, dottedHost, pathPart);
                 if (hit) return hit;
                 hit = plumeMatchList(spaceRules, host, dottedHost, pathPart);
                 if (hit) return hit;
-                var isLocal = (host == "localhost" || host == "::1" || /^127\\./.test(host) || /\\.localhost$/.test(host) || (host.indexOf(".") == -1 && host.indexOf(":") == -1));
+                var isLocal = (host == "localhost" || host == "::1" || \(loopback).test(host) || /\\.localhost$/.test(host) || (host.indexOf(".") == -1 && host.indexOf(":") == -1));
                 if (bypassLocalhost && isLocal) return "DIRECT";
                 if (!allTraffic && isLocal) return "DIRECT";
                 return fallbackRoute;
@@ -609,18 +617,11 @@ nonisolated enum ProxyPACGenerator {
     }
 
     private static func jsString(_ value: String) -> String {
-        var out = "\""
-        for ch in value {
-            switch ch {
-            case "\\": out.append("\\\\")
-            case "\"": out.append("\\\"")
-            case "\n": out.append("\\n")
-            case "\r": out.append("\\r")
-            default: out.append(ch)
-            }
-        }
-        out.append("\"")
-        return out
+        // JSON quoting handles every control scalar, including composed characters.
+        let data = try? JSONEncoder().encode(value)
+        return String(decoding: data ?? Data([34, 34]), as: UTF8.self)
+            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
     }
 }
 
@@ -677,8 +678,7 @@ nonisolated struct ChromiumProxyConfig: Equatable, Sendable {
             mode: "pac_script",
             pacDataURL: "data:application/x-ns-proxy-autoconfig;base64,\(encoded)",
             pacMandatory: true,
-            webRTCIPHandlingPolicy: engine.configuration.blockWebRTCNonProxiedUDP
-                ? "disable_non_proxied_udp" : "default",
+            webRTCIPHandlingPolicy: "disable_non_proxied_udp",
             dnsOverHTTPSMode: "off",
             builtInDNSClientEnabled: false,
             blockMode: blockMode

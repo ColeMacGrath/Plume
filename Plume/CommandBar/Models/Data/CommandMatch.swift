@@ -70,17 +70,16 @@ nonisolated struct CommandMatch: Identifiable, Equatable, Sendable {
     ///
     /// - Parameter text: The typed line.
     /// - Returns: A blank tab, a visit or a search, or nil for rejected input.
-    static func primary(_ text: String) -> Self? {
+    @MainActor static func primary(_ text: String) -> Self? {
         if text.isEmpty {
             return Self(
                 id: "primary", title: String(localized: "New tab"), host: "", source: "",
                 symbol: "plus", action: .blank)
         }
-        guard let site = AddressInput.destination(text) else { return nil }
-        let search = site == AddressInput.googleSearch(text)
+        guard let (site, search) = SearchProviders.shared.resolve(text) else { return nil }
         return Self(
             id: "primary", title: text, host: site.authority,
-            source: search ? String(localized: "Search Google") : String(localized: "Open"),
+            source: search ? String(localized: "Search") : String(localized: "Open"),
             symbol: search ? "magnifyingglass" : "globe", action: .visit(site))
     }
 }

@@ -142,6 +142,7 @@ extension LocalStorage {
         let context = try context()
         let rows = try context.fetch(FetchDescriptor<RestoreRegistration>())
         guard let row = rows.first else { return nil }
+        _ = try cipher()
         guard rows.count == 1, row.windows.count <= 90000 else { throw Failure.invalid }
         try verifyOwner(row.profile, context)
         let decoder = JSONDecoder()
@@ -167,7 +168,10 @@ extension LocalStorage {
     ///
     /// - Throws: A storage error.
     func acknowledgeRegistration() throws {
-        try RestoreRegistration.clear(in: context())
+        let context = try context()
+        guard try context.fetchCount(FetchDescriptor<RestoreRegistration>()) > 0 else { return }
+        _ = try cipher()
+        try RestoreRegistration.clear(in: context)
     }
 
     /// Exports the selected registry and all local collections without opening a website.
@@ -243,15 +247,12 @@ extension LocalStorage {
 
     /// Restores validated data into empty storage in one save.
     ///
-    /// - Parameters:
-    ///   - data: The untrusted backup.
-    ///   - legacy: Whether to accept only explicitly requested version-one plaintext JSON.
+    /// - Parameter data: The untrusted backup.
     /// - Returns: Restored windows and the new profile for the first browser launch.
     /// - Throws: A validation or storage error without replacing any existing records.
-    func restoreBackup(_ data: Data, legacy: Bool = false) throws -> (windows: [UUID], initial: UUID?) {
-        let contents = try legacy ? data : LocalBackup.open(data, using: keys)
+    func restoreBackup(_ data: Data) throws -> (windows: [UUID], initial: UUID?) {
+        let contents = try LocalBackup.open(data, using: keys)
         let backup = try BackupCommand.freshProfiles(from: contents)
-        guard !legacy || backup.version == 1 else { throw Failure.invalid }
         let context = try context()
         guard try context.fetchCount(FetchDescriptor<RestoreRegistration>()) == 0,
             try context.fetchCount(FetchDescriptor<TabArchive>()) == 0,

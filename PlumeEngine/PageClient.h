@@ -47,6 +47,7 @@ class PageClient : public CefClient,
 
   /// Missing policy and one-use HTTP documents disable scripts for the entire browser.
   bool enable_scripts = false;
+  bool allow_peers = false;
   /// Set before Start and immutable across CEF threads. Only this exact assistant document may load.
   std::optional<std::string> assistant_url;
   /// Only an ordinary persistent page may return a temporary picture.
@@ -193,6 +194,8 @@ class PageClient : public CefClient,
 #endif
 
   // CefResourceRequestHandler (IO thread)
+  CefRefPtr<CefCookieAccessFilter> GetCookieAccessFilter(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>) override;
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
                                    CefRefPtr<CefFrame> frame,
                                    CefRefPtr<CefRequest> request,
@@ -274,8 +277,20 @@ class PageClient : public CefClient,
   uint32_t requested_ = 0;
   bool multiple_ = false;
   bool media_granted_ = false;
+  void EndMicrophone();
+  std::string requested_origin_;
+  std::string approved_microphone_;
+  bool microphone_active_ = false;
   CefRefPtr<CefFileDialogCallback> picker_;
   CefRefPtr<CefMediaAccessCallback> media_;
+  // Some call sites request independent devices concurrently. Hold at most one distinct request.
+  struct WaitingDevice {
+    CefRefPtr<CefFrame> frame;
+    CefString origin;
+    uint32_t mask;
+    CefRefPtr<CefMediaAccessCallback> callback;
+  };
+  std::optional<WaitingDevice> waiting_device_;
   // A single native gesture leading from the current document to a download.
   struct DownloadIntent {
     std::string original;
@@ -322,6 +337,9 @@ class PageClient : public CefClient,
   double scale_;
   bool visible_;
   bool started_ = false;
+  // Held on the browser UI thread until the signed app answers or the page closes.
+  int64_t lookup_id_ = 0;
+  CefRefPtr<CefCallback> lookup_;
   bool closing_ = false;
   std::shared_ptr<ProxyGuard> proxy_guard_;
   std::string last_proxy_auth_key_;  // IO thread only: prevents infinite 407 loops on wrong credentials.

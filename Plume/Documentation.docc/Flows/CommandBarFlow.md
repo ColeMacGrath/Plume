@@ -10,9 +10,9 @@ The native field editor keeps its text and selection as results arrive. Four loc
 
 ### Search suggestions
 
-The Google suggestions switch appears below the results in ordinary browsing. When enabled, Google may receive the phrase before Return. Plume waits 250 milliseconds after typing and allows short searches containing at least two words, with letters and spaces only. These words can still be sensitive. Turn the switch off to keep edits local. The start page and address fields send nothing as you type.
+Only the ordinary Command Bar can request Google suggestions for eligible input when Google is selected. The switch is shared with Settings. Keep shortcuts and other providers local until submission. When suggestions are enabled, Google may receive the phrase before Return. Plume waits 250 milliseconds after typing and allows short searches containing at least two words, with letters and spaces only. These words can still be sensitive. Turn the switch off to keep edits local. The start page and address fields send nothing as you type.
 
-The isolated session requires TLS 1.3. The system and peer choose the key exchange. See <doc:Security>. The session refuses redirects and has no cookie, credential or cache store. A service reply must echo the phrase. Plume reads at most 32 KiB and offers up to three search completions. A suggestion always performs a Google search when confirmed. The provider gets no local results. Private windows have no provider.
+The isolated session requires TLS 1.3. The system and peer choose the key exchange. See <doc:Security>. The session refuses redirects and has no cookie, credential or cache store. A service reply must echo the phrase. Plume reads at most 32 KiB and offers up to three search completions. A suggestion always performs a Google search when confirmed. The provider gets no local results. Private windows send no suggestion requests. A submitted search can still use the selected provider.
 
 ### Keyboard and appearance
 
@@ -23,3 +23,7 @@ The current document gives up keyboard input before the command field opens. The
 Choose Page text in Command-T to search just this window. Switching modes clears the field. This mode has no web submission, history lookup or remote suggestions. Arrow keys move through matches six at a time. Return opens Find on the selected document if its identity still matches. Sleeping pages stay asleep.
 
 A match means the phrase appeared in the scanned main document. Hidden styling and spacing can differ from native Find. The search skips embedded frames, forms, editors and content beyond the scan limit.
+
+## Search destinations
+
+Google starts as the default. Settings → General also offers DuckDuckGo and Brave Search. Type `:g`, `:d` or `:b` and a space before a phrase for a single search. Custom providers require a unique shortcut and an HTTPS template with one `%s` placeholder outside the authority. Check the displayed host. The provider receives the encoded phrase on submission. Unsupported shortcuts must stay local. Proxy policy can independently pause online suggestions.

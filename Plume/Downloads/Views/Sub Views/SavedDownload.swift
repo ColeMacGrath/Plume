@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A verified download offered to Finder or a drag destination, never launched here.
+/// A verified download offered to Finder, a drag destination or Preview for eligible PDFs.
 struct SavedDownload: View {
     /// The space’s completed file reference.
     let file: DownloadReceipt
@@ -44,6 +44,16 @@ struct SavedDownload: View {
                         .contentShape(Rectangle())
                 }
                 .help("Show in Finder")
+                if file.canPreview {
+                    action("Open in Preview", symbol: "doc.richtext") {
+                        do {
+                            let url = try await file.verifiedPDF()
+                            guard !Task.isCancelled else { return }
+                            try await DownloadFiles.preview(url)
+                            missing = false
+                        } catch { missing = true }
+                    }
+                }
                 if let downloadAgain {
                     action("Download Again", symbol: "arrow.clockwise") { await downloadAgain() }
                 }

@@ -80,7 +80,7 @@ enum AddonState: Equatable {
         let current = await addon.signature()
         guard !Task.isCancelled, !clearing, loaded[addon] === context, hasOptions(addon) else { return nil }
         guard current == prior else {
-            disable(addon)
+            await disable(addon)
             if states[addon] != .restart { states[addon] = .failed }
             return nil
         }
@@ -124,8 +124,13 @@ enum AddonState: Equatable {
             let current = await addon.signature()
             guard !Task.isCancelled else { return }
             guard prior == signatures[addon], current != prior else { continue }
-            disable(addon)
-            if states[addon] != .restart { states[addon] = .failed }
+            guard stop(addon) else { continue }
+            guard current != nil else {
+                states[addon] = .failed
+                continue
+            }
+            states[addon] = .waiting
+            await inspect(addon)
         }
     }
 
@@ -177,6 +182,10 @@ enum AddonState: Equatable {
                 approval = saved
             } else {
                 guard token == generation[addon], !Task.isCancelled else { return }
+                if record(addon) != nil {
+                    try await approvals.revokeApproval(addon, space: profile)
+                    guard token == generation[addon], !Task.isCancelled else { return }
+                }
                 UserDefaults.standard.removeObject(forKey: key(addon))
                 states[addon] = .review(rights)
                 return
@@ -213,10 +222,16 @@ enum AddonState: Equatable {
     /// Disables a provider immediately and removes its permission record.
     ///
     /// - Parameter addon: The extension to disable.
-    func disable(_ addon: BrowserAddon) {
+    func disable(_ addon: BrowserAddon) async {
         generation[addon] = nil
         UserDefaults.standard.removeObject(forKey: key(addon))
-        if stop(addon) { states[addon] = .off }
+        guard stop(addon) else { return }
+        states[addon] = .off
+        do {
+            try await approvals?.revokeApproval(addon, space: profile)
+        } catch {
+            if states[addon] == .off { states[addon] = .failed }
+        }
     }
 
     /// Prevents a provider from reopening while its address or storage changes.
@@ -236,7 +251,7 @@ enum AddonState: Equatable {
     /// - Returns: True only when deletion reports no errors and no stored bytes remain.
     func eraseProviderData() async -> Bool {
         guard clearing, loaded.isEmpty else { return false }
-        for addon in BrowserAddon.allCases { disable(addon) }
+        for addon in BrowserAddon.allCases { await disable(addon) }
         let types = WKWebExtensionController.allExtensionDataTypes
         let records = await controller.dataRecords(ofTypes: types)
         let fetched = records.allSatisfy { $0.errors.isEmpty }

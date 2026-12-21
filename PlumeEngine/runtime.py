@@ -21,6 +21,7 @@ with the system trust store.
 """
 
 import hashlib
+import unicodedata
 import json
 import os
 import re
@@ -63,7 +64,7 @@ def download(url, destination, size):
         fail(f"refusing a download that isn't HTTPS: {url}")
     subprocess.run(
         ["/usr/bin/curl", "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
-         "--proto-redir", "=https", "--tlsv1.2", "--retry", "3", "--retry-all-errors", "--max-filesize", str(size),
+         "--max-redirs", "3", "--max-time", "300", "--proto-redir", "=https", "--tlsv1.2", "--retry", "3", "--retry-all-errors", "--max-filesize", str(size),
          "--output", str(destination), url],
         check=True)
 
@@ -88,7 +89,25 @@ def verify(path, entry):
 
 def safe_member(name):
     path = PurePosixPath(name)
-    return not path.is_absolute() and ".." not in path.parts
+    return (bool(path.parts) and not path.is_absolute() and ".." not in path.parts and "\\" not in name
+            and name.rstrip("/") == path.as_posix() and len(name.encode()) <= 1024
+            and all(ord(c) >= 32 and ord(c) != 127 for c in name))
+
+
+def bounded_members(entries, *, expanded):
+    """Reject ambiguous APFS names and excessively large inputs before writing any runtime bytes."""
+    names = set()
+    for item in entries:
+        archive = isinstance(item, tarfile.TarInfo)
+        name, size = (item.name, item.size) if archive else (item.filename, item.file_size)
+        normalized = unicodedata.normalize("NFD", name.rstrip("/")).casefold()
+        if len(names) >= 65536 or normalized in names or not safe_member(name):
+            fail("duplicate or unsafe archive member")
+        names.add(normalized)
+        if size < 0 or size > min(expanded, 768 << 20):
+            fail("archive exceeds expanded size limit")
+        expanded -= size
+        yield item
 
 
 def tree(directory):
@@ -196,11 +215,11 @@ def verify_sources(archive, cef):
     remaining = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
     prefix = cef["file"].removesuffix(".tar.xz") + "/"
     with tarfile.open(archive, "r:xz") as bundle:
-        for member in bundle:
+        for member in bounded_members(bundle, expanded=2 << 30):
             name = member.name.removeprefix(prefix)
             if not member.name.startswith(prefix) or name not in remaining:
                 continue
-            if not member.isfile() or (root / name).is_symlink():
+            if not member.isfile() or member.size > (16 << 20) or (root / name).is_symlink():
                 fail(f"unexpected source type: {name}")
             original = bundle.extractfile(member).read()
             if name in ("libcef_dll/wrapper/libcef_dll_dylib.cc", "libcef_dll/wrapper/libcef_dll_wrapper.cc"):
@@ -255,7 +274,7 @@ def install(identity, release, *, fresh=False):
         try:
             prefix = cef["file"].removesuffix(".tar.xz") + "/Release/" + FRAMEWORK
             with tarfile.open(archive, "r:xz") as bundle:
-                for member in bundle.getmembers():
+                for member in bounded_members(bundle, expanded=2 << 30):
                     if not (member.name == prefix or member.name.startswith(prefix + "/")):
                         continue
                     if not safe_member(member.name) or not (member.isfile() or member.isdir()):
@@ -265,7 +284,7 @@ def install(identity, release, *, fresh=False):
                         destination.mkdir(parents=True, exist_ok=True)
                         continue
                     destination.parent.mkdir(parents=True, exist_ok=True)
-                    with bundle.extractfile(member) as source, open(destination, "wb") as output:
+                    with bundle.extractfile(member) as source, open(destination, "xb") as output:
                         shutil.copyfileobj(source, output)
                     os.chmod(destination, 0o755 if member.mode & stat.S_IXUSR else 0o644)
             framework = staging / FRAMEWORK
@@ -283,9 +302,9 @@ def install(identity, release, *, fresh=False):
                 folder = staging / "Extensions" / extension["name"]
                 folder.mkdir(parents=True)
                 with zipfile.ZipFile(package) as bundle:
-                    for member in bundle.infolist():
+                    for member in bounded_members(bundle.infolist(), expanded=256 << 20):
                         mode = member.external_attr >> 16
-                        if not safe_member(member.filename) or stat.S_ISLNK(mode):
+                        if member.flag_bits & 1 or stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
                             fail(f"unsafe entry in {extension['name']}: {member.filename}")
                         if PurePosixPath(member.filename).parts[0] == SKIPPED_IN_TREE:
                             fail(f"{extension['name']} ships a {SKIPPED_IN_TREE} folder")

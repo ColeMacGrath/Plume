@@ -88,7 +88,13 @@ struct UpdateTests {
         blocked.manualKillSwitch = true
         #expect(!BrowserUpdates.permitted(ProxyController(initial: blocked)))
         blocked.manualKillSwitch = false
-        blocked.spaces[UUID()] = SpaceProxyConfig()
+        let space = UUID()
+        blocked.spaces[space] = SpaceProxyConfig()
+        #expect(BrowserUpdates.permitted(ProxyController(initial: blocked)))
+        blocked.services = ProxyServices(pauseUpdates: true)
+        blocked.spaces[space]?.mode = .allTraffic
+        #expect(!BrowserUpdates.permitted(ProxyController(initial: blocked)))
+        blocked.services = ProxyServices(updateEndpoint: UUID())
         #expect(!BrowserUpdates.permitted(ProxyController(initial: blocked)))
     }
 

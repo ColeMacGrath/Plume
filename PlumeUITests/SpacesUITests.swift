@@ -94,6 +94,11 @@ import XCUIAutomation
         app.typeKey(.escape, modifierFlags: [])
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey("w", modifierFlags: .command)
+        // Close Tab returns to the empty private start page. Close Window ends the session.
+        try #require(window.webViews.firstMatch.waitForNonExistence(timeout: 5))
+        try #require(field.waitForExistence(timeout: 5))
+        #expect(marker.exists)
+        app.typeKey("w", modifierFlags: [.command, .shift])
         try #require(marker.waitForNonExistence(timeout: 5))
         app.typeKey("n", modifierFlags: [.shift, .command])
         try #require(marker.waitForExistence(timeout: 5))

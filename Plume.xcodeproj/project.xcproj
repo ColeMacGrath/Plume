@@ -55,6 +55,7 @@
       ],
     },
     { "kind": "folder", "path": "PlumeEngineService", "target-membership": [ "PlumeEngineService" ] },
+    { "kind": "folder", "path": "PlumeImageService", "target-membership": [ "PlumeImageService" ] },
     { "kind": "folder", "path": "PlumeEngineHelper", "target-membership": [ "PlumeEngineHelper", "PlumeEngineHelperAlerts", "PlumeEngineHelperGPU", "PlumeEngineHelperRenderer" ] },
     {
       "kind": "group",
@@ -79,6 +80,7 @@
         },
         { "path": "<PRODUCTS>/Plume Engine.app", "id": "504C554D4500000000000018", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngineService/copy/Embed Engine", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/PlumeEngine.xpc", "id": "504C554D4500000000000011", "type": "wrapper.xpc-service", "index": false, "target-membership": [ { "build-phase": "Plume/copy/Embed XPC Services", "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/PlumeImages.xpc", "id": "504C554D450000000000002A", "type": "wrapper.xpc-service", "index": false, "target-membership": [ { "build-phase": "Plume/copy/Embed XPC Services", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper.app", "id": "504C554D4500000000000012", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper (GPU).app", "id": "504C554D4500000000000013", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper (Renderer).app", "id": "504C554D4500000000000014", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
@@ -94,6 +96,7 @@
       "product-type": "application",
       "dependencies": [
         "PlumeEngineService",
+        "PlumeImageService",
       ],
       "build-phases": [
         "compile-sources",
@@ -110,6 +113,7 @@
         "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CODE_SIGN_ENTITLEMENTS": "$(PLUME_ENTITLEMENTS)",
         "ENABLE_APP_SANDBOX": "YES",
+        "ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER": "readwrite",
         "ENABLE_INCOMING_NETWORK_CONNECTIONS": "NO",
         "ENABLE_OUTGOING_NETWORK_CONNECTIONS": "YES",
         "ENABLE_RESOURCE_ACCESS_AUDIO_INPUT": "YES",
@@ -434,6 +438,25 @@
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
         "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Engine.Browser.helper.alerts",
         "PRODUCT_NAME": "Plume Engine Helper (Alerts)",
+        "RUN_DOCUMENTATION_COMPILER": "NO",
+        "SKIP_INSTALL": "YES",
+      },
+    }, {
+      "name": "PlumeImageService",
+      "id": "504C554D450000000000002B",
+      "product": "Products/PlumeImages.xpc",
+      "product-type": "xpc-service",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+      ],
+      "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "PlumeImageService/PlumeImageService.entitlements",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_FILE": "PlumeImageService/Info.plist",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Images",
+        "PRODUCT_NAME": "PlumeImages",
         "RUN_DOCUMENTATION_COMPILER": "NO",
         "SKIP_INSTALL": "YES",
       },

@@ -136,7 +136,7 @@ struct AddressBar<Actions: View>: View {
                     Button("Edit address", systemImage: addressSymbol) { editAddress() }
                 }
                 TextField(
-                    "Search Google or enter an address", text: $model.draft, selection: $selection,
+                    "Search or enter address", text: $model.draft, selection: $selection,
                     prompt: showingSite || model.phase == .loading
                         ? Text(verbatim: "") : Text("Search or enter address").foregroundStyle(theme.muted)
                 )
@@ -158,8 +158,9 @@ struct AddressBar<Actions: View>: View {
                     }
                     onEdit(editing)
                 }
-                .accessibilityLabel("Search Google or enter an address")
+                .accessibilityLabel("Search or enter address")
                 .accessibilityIdentifier("address")
+                .help(SearchProviders.shared.provider(for: model.draft)?.host ?? "")
                 .allowsHitTesting(!showingSite)
                 .overlay(alignment: .leading) {
                     if let opening {
@@ -200,6 +201,14 @@ struct AddressBar<Actions: View>: View {
                     rejected = false
                     model.draft = ""
                     editing = false
+                }
+                if editing, model.draft.trimmingCharacters(in: .whitespaces).hasPrefix(":"),
+                    let host = SearchProviders.shared.provider(for: model.draft)?.host
+                {
+                    Text(verbatim: host)
+                        .font(.caption.weight(.medium)).lineLimit(1).truncationMode(.head)
+                        .foregroundStyle(theme.muted)
+                        .help(Text(verbatim: host))
                 }
                 if showingSite, model.navigation.proxyDecision.isFailClosed {
                     Button {

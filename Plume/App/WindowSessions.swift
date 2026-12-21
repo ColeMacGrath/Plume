@@ -58,8 +58,16 @@ final class WindowSessions: NSObject {
                 return DownloadsModel.example()
             }
         #endif
-        return DownloadsModel()
+        return DownloadsModel(location: WindowSessions.downloadLocation)
     }()
+
+    /// The person's download folder, absent while UI tests run so fixtures never write there.
+    static var downloadLocation: DownloadLocation? {
+        #if DEBUG
+            if CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) { return nil }
+        #endif
+        return .shared
+    }
     private var temporaryLists = [ObjectIdentifier: DownloadsModel]()
     private var draining = [ObjectIdentifier: Task<Void, Never>]()
 
@@ -177,7 +185,8 @@ final class WindowSessions: NSObject {
             } else {
                 self.proxy = ProxyController()
             }
-            space = SpacesModel(storage: WebKitStorage())
+            let previewID = secondary ?? UUID()
+            space = SpacesModel(storage: WebKitStorage(preview: previewID), identifier: previewID)
             if CommandLine.arguments.contains("-uitest-history-failure") {
                 let unavailable = LocalStorage(
                     keys: FakeStorageKeys(), open: { throw LocalStorage.Failure.invalid },
@@ -240,6 +249,15 @@ final class WindowSessions: NSObject {
         self.store = store
         super.init()
         space.configureProxy(self.proxy, spaceID: secondary ?? space.identifier)
+        if let owner = secondary ?? space.identifier {
+            #if DEBUG
+                space.proxyBridge?.htmlPermissions = HTMLPermissions(space: owner, storage: nil)
+            #else
+                if let database = store as? LocalStorage {
+                    space.proxyBridge?.htmlPermissions = HTMLPermissions(space: owner, storage: database)
+                }
+            #endif
+        }
         #if !DEBUG
             if let owner = space.identifier, let storage = store as? LocalStorage {
                 space.configureApprovals(storage)

@@ -3,6 +3,15 @@ import WebKit
 
 /// The main-frame, transport and interaction requirements for downloads.
 enum TransferPolicy {
+    /// Accept a bounded, credential-free HTTPS target from a native context menu.
+    /// - Returns: The exact resource without a document-only fragment, or nil for an unsupported target.
+    static func menuTarget(_ text: String?) -> WebAddress? {
+        guard let text, text.utf8.count <= WebAddress.limit, text.hasPrefix("https://"),
+            let url = URL(string: String(text.prefix { $0 != "#" }), encodingInvalidCharacters: false)
+        else { return nil }
+        return WebAddress(url)
+    }
+
     /// Checks both initial URLs and redirects.
     ///
     /// - Parameter request: A network request provided by WebKit.

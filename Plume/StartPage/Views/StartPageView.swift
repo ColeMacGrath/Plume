@@ -60,7 +60,13 @@ struct StartPageView: View {
                 )
                 .focused($focus, equals: .search)
                 .onChange(of: draft) { rejected = false }
-                Text(verbatim: "⌘T").foregroundStyle(theme.muted).accessibilityHidden(true)
+                if !draft.isEmpty, SearchProviders.shared.resolve(draft)?.search == true,
+                    let host = SearchProviders.shared.provider(for: draft)?.host
+                {
+                    Text(verbatim: host).font(.callout).lineLimit(1).truncationMode(.head)
+                } else {
+                    Text(verbatim: "⌘T").foregroundStyle(theme.muted).accessibilityHidden(true)
+                }
             }
             .font(Theme.date)
             .padding(.horizontal, Theme.outer)

@@ -5,7 +5,18 @@ import Testing
 
 /// Covers the binding space including defaults, alternatives and protected browser keys.
 @MainActor struct SettingsTests {
-    @Test func assistantAccess() throws {
+    @Test func assistantAccess() async throws {
+        // A freshly built test host can enter the suite before Launch Services lists it.
+        // Establish the same live-process prerequisite used by the Settings window.
+        let bundle = try #require(Bundle.main.bundleIdentifier)
+        let pid = ProcessInfo.processInfo.processIdentifier
+        func listed() -> Bool {
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
+                .contains { !$0.isTerminated && $0.processIdentifier == pid }
+        }
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !listed(), .now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(listed())
         let suite = "PlumeAssistant-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -17,6 +28,7 @@ import Testing
         let generation = UUID()
         defaults.set(generation.uuidString, forKey: AssistantAccess.key)
         AssistantAccess.report("Codex", generation: generation, in: defaults)
+        #expect(AssistantAccess.connections(in: defaults).map(\.id) == [pid])
         #expect(AssistantAccess.connections(in: defaults).map(\.family) == ["Codex"])
         AssistantAccess.disconnect(in: defaults)
         #expect(AssistantAccess.connections(in: defaults).isEmpty)

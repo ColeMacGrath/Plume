@@ -1,6 +1,15 @@
 #include "Engine.h"
 
+#if defined(PLUME_FIXTURES)
+#import <Foundation/Foundation.h>
+#endif
+
 #include <dispatch/dispatch.h>
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <algorithm>
 
 #include <filesystem>
 
@@ -53,15 +62,61 @@ bool IsLoopbackHost(std::string host) {
   if (host.size() > 10 && host.compare(host.size() - 10, 10, ".localhost") == 0) {
     return true;
   }
-  if (host.compare(0, 4, "127.") == 0) {
-    return true;
-  }
-  return false;
+  in_addr address{};
+  return host.find('\0') == std::string::npos && inet_pton(AF_INET, host.c_str(), &address) == 1 &&
+         (ntohl(address.s_addr) >> 24) == 127;
 }
+
+void ErasureReply(const std::string& request, bool ok) {
+  auto event = xpc_dictionary_create_empty();
+  xpc_dictionary_set_string(event, message::kOperation, message::kErased);
+  xpc_dictionary_set_string(event, "request", request.c_str());
+  xpc_dictionary_set_bool(event, "ok", ok);
+  Engine::Shared().Send(event);
+}
+
+class CookieDeletion final : public CefDeleteCookiesCallback {
+ public:
+  explicit CookieDeletion(std::string request) : request_(std::move(request)) {}
+  void OnComplete(int count) override { ErasureReply(request_, count >= 0); }
+ private:
+  const std::string request_;
+  IMPLEMENT_REFCOUNTING(CookieDeletion);
+};
+
+void EraseHost(CefRefPtr<CefRequestContext> context, const std::string& host, const std::string& request) {
+  const auto manager = context->GetCookieManager(nullptr);
+  if (!manager || !manager->DeleteCookies("https://" + host + "/", "", new CookieDeletion(request))) {
+    ErasureReply(request, false);
+  }
+}
+
+class FirstPartyCookies final : public CefCookieAccessFilter {
+ public:
+  bool CanSendCookie(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+                     const CefCookie&) override { return Permitted(request); }
+  bool CanSaveCookie(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
+                     CefRefPtr<CefResponse>, const CefCookie&) override { return Permitted(request); }
+ private:
+  static bool Permitted(CefRefPtr<CefRequest> request) {
+    if (!request) return false;
+    if (request->GetResourceType() == RT_MAIN_FRAME) return true;
+    CefURLParts top, target;
+    return CefParseURL(request->GetFirstPartyForCookies(), top) && CefParseURL(request->GetURL(), target) &&
+           !CefString(&top.host).empty() && CefString(&top.host) == CefString(&target.host) &&
+           CefString(&top.scheme) == CefString(&target.scheme);
+  }
+  IMPLEMENT_REFCOUNTING(FirstPartyCookies);
+};
 
 class ContextResourceHandler : public CefResourceRequestHandler {
  public:
   explicit ContextResourceHandler(std::shared_ptr<ProxyGuard> guard) : guard_(std::move(guard)) {}
+
+  CefRefPtr<CefCookieAccessFilter> GetCookieAccessFilter(
+      CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>) override {
+    return CookieFilter(guard_);
+  }
 
   ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
                                    CefRefPtr<CefFrame> frame,
@@ -122,6 +177,11 @@ bool IsIdentifier(const std::string& value) {
 
 }  // namespace
 
+CefRefPtr<CefCookieAccessFilter> CookieFilter(const std::shared_ptr<ProxyGuard>& guard) {
+  if (guard && !guard->block_third_party.load(std::memory_order_acquire)) return nullptr;
+  return new FirstPartyCookies();
+}
+
 std::optional<std::string> ReadString(xpc_object_t message, const char* key, size_t limit) {
   xpc_object_t object = xpc_dictionary_get_value(message, key);
   if (!object || xpc_get_type(object) != XPC_TYPE_STRING) {
@@ -179,6 +239,12 @@ void EngineApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   if (!process_type.empty()) {
     return;
   }
+#if defined(PLUME_FIXTURES)
+  // A separately identified offline test host may exercise the real media callback without any device.
+  if ([NSBundle.mainBundle.bundleIdentifier hasSuffix:@".offlineaudit.debug.Engine.Browser"]) {
+    command_line->AppendSwitch("use-fake-device-for-media-stream");
+  }
+#endif
   command_line->AppendSwitch("disable-background-networking");
   command_line->AppendSwitch("disable-component-update");
   // The on-device model installer ignores disable-component-update, so its update server points nowhere.
@@ -188,6 +254,9 @@ void EngineApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   command_line->AppendSwitch("disable-sync");
   command_line->AppendSwitch("disable-breakpad");
   command_line->AppendSwitchWithValue("disable-features", kQuietFeatures);
+  // Embedded media controls ask through OnShowPermissionPrompt without a frame.
+  // Let sites detect that limitation and use getUserMedia with verified native consent.
+  command_line->AppendSwitchWithValue("disable-blink-features", "UserMediaElement,CameraAndMicrophoneElements");
   command_line->AppendSwitchWithValue("autoplay-policy", "document-user-activation-required");
   // Route HTTP/proxy 401/407 challenges through CefRequestHandler::GetAuthCredentials instead of Chrome's Views dialog.
   command_line->AppendSwitch("disable-chrome-login-prompt");
@@ -264,7 +333,29 @@ void Engine::Receive(xpc_object_t message) {
     return;
   }
   if (*operation == message::kRemoveSpace) {
-    RemoveSpace(message);
+    const bool removed = RemoveSpace(message);
+    auto request = ReadString(message, "request", 36);
+    if (request && IsSpaceIdentifier(*request)) ErasureReply(*request, removed);
+    return;
+  }
+  if (*operation == message::kEraseCookies) {
+    auto request = ReadString(message, "request", 36);
+    auto space = ReadString(message, "space", 36);
+    auto host = ReadString(message, "host", 253);
+    if (!request || !IsSpaceIdentifier(*request)) return;
+    if (!space || !IsSpaceIdentifier(*space) || !host || host->empty() ||
+        host->find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != std::string::npos) {
+      return ErasureReply(*request, false);
+    }
+    const bool memory = xpc_dictionary_get_bool(message, "private");
+    if (memory && !contexts_.contains("private:" + *space)) return ErasureReply(*request, false);
+    auto& entry = Context(*space, memory);
+    if (!entry.initialized) {
+      if (entry.pending_cookies.size() >= 16) return ErasureReply(*request, false);
+      entry.pending_cookies.emplace_back(*host, *request);
+    } else {
+      EraseHost(entry.context, *host, *request);
+    }
     return;
   }
   if (*operation == message::kProxy) {
@@ -299,15 +390,21 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   const int64_t width = xpc_dictionary_get_int64(message, "width");
   const int64_t height = xpc_dictionary_get_int64(message, "height");
   const double scale = xpc_dictionary_get_double(message, "scale");
-  if (!space || !IsIdentifier(*space) || !url || width < 1 || height < 1 || width > message::kMaxViewPoints ||
+  if (!space || !IsSpaceIdentifier(*space) || !url || width < 1 || height < 1 || width > message::kMaxViewPoints ||
       height > message::kMaxViewPoints || !(scale >= 1 && scale <= message::kMaxScale)) {
     return;
   }
   const bool is_private = xpc_dictionary_get_bool(message, "private");
+  if (xpc_dictionary_get_value(message, "assistantURL") && !is_private) return;
   ContextEntry& entry = Context(*space, is_private);
   CefRefPtr<PageClient> client(new PageClient(page, static_cast<int>(width), static_cast<int>(height), scale,
                                               xpc_dictionary_get_bool(message, "visible"), entry.guard));
+  const auto cookie_policy = xpc_dictionary_get_value(message, "blockThirdParty");
+  const bool restrict = !cookie_policy || xpc_get_type(cookie_policy) != XPC_TYPE_BOOL ||
+                        xpc_bool_get_value(cookie_policy);
+  entry.guard->block_third_party.store(restrict, std::memory_order_release);
   client->enable_scripts = xpc_dictionary_get_bool(message, "scriptsEnabled");
+  client->allow_peers = client->enable_scripts && xpc_dictionary_get_bool(message, "allowPeers");
   if (xpc_dictionary_get_value(message, "assistantURL")) {
     const auto target = ReadString(message, "assistantURL", message::kMaxAddressBytes);
     CefURLParts parts;
@@ -319,6 +416,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
     if (fragment != std::string::npos) client->assistant_url->resize(fragment);
   }
   client->allow_previews = !is_private;
+  if (is_private) ephemeral_pages_[page] = "private:" + *space;
   pages_[page] = client;
   if (!entry.initialized) {
     // Wait until OnRequestContextInitialized has applied proxy preferences before creating the browser.
@@ -326,11 +424,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
     return;
   }
   if (!client->Start(*url, entry.context)) {
-    pages_.erase(page);
-    xpc_object_t failed = xpc_dictionary_create_empty();
-    xpc_dictionary_set_string(failed, message::kOperation, message::kClosed);
-    xpc_dictionary_set_string(failed, message::kPage, page.c_str());
-    Send(failed);
+    PageClosed(page);
   }
 }
 
@@ -349,13 +443,14 @@ Engine::ContextEntry& Engine::Context(const std::string& space, bool in_memory) 
   auto guard = std::make_shared<ProxyGuard>();
   CefRefPtr<ProxyContextHandler> handler(new ProxyContextHandler(key, guard));
   CefRefPtr<CefRequestContext> context = CefRequestContext::CreateContext(settings, handler);
-  auto [it, _] = contexts_.emplace(key, ContextEntry{context, std::move(guard), false, {}});
+  auto [it, _] = contexts_.emplace(key, ContextEntry{context, std::move(guard), false, {}, {}, {}});
   return it->second;
 }
 
 void Engine::ContextInitialized(const std::string& key, CefRefPtr<CefRequestContext> context) {
   auto found = contexts_.find(key);
-  if (found == contexts_.end()) {
+  // CEF may hand back a new wrapper for the same underlying context.
+  if (found == contexts_.end() || !context || !found->second.context || !found->second.context->IsSame(context)) {
     return;
   }
   ContextEntry& entry = found->second;
@@ -363,6 +458,8 @@ void Engine::ContextInitialized(const std::string& key, CefRefPtr<CefRequestCont
   entry.initialized = true;
   ApplyProxy(key, entry, false);
 
+  for (const auto& [host, request] : entry.pending_cookies) EraseHost(context, host, request);
+  entry.pending_cookies.clear();
   auto waiting = std::move(entry.waiting);
   entry.waiting.clear();
   for (auto& pending : waiting) {
@@ -370,19 +467,15 @@ void Engine::ContextInitialized(const std::string& key, CefRefPtr<CefRequestCont
       PageClosed(pending.page);
       continue;
     }
-    if (!pending.client->Start(pending.url, entry.context)) {
-      pages_.erase(pending.page);
-      xpc_object_t failed = xpc_dictionary_create_empty();
-      xpc_dictionary_set_string(failed, message::kOperation, message::kClosed);
-      xpc_dictionary_set_string(failed, message::kPage, pending.page.c_str());
-      Send(failed);
+    if (!pending.client->Start(pending.url, context)) {
+      PageClosed(pending.page);
     }
   }
 }
 
 void Engine::UpdateProxy(xpc_object_t message) {
   auto space = ReadString(message, "space", message::kMaxIdentifierBytes);
-  if (!space || !IsIdentifier(*space)) {
+  if (!space || !IsSpaceIdentifier(*space)) {
     return;
   }
   const bool in_memory = xpc_dictionary_get_bool(message, "private");
@@ -461,7 +554,8 @@ void Engine::UpdateProxy(xpc_object_t message) {
   if (unchanged) {
     return;
   }
-  proxy_settings_[key] = std::move(next);
+  proxy_settings_.erase(key);
+  proxy_settings_.emplace(key, std::move(next));
 
   auto found = contexts_.find(key);
   if (found != contexts_.end() && found->second.initialized) {
@@ -472,14 +566,14 @@ void Engine::UpdateProxy(xpc_object_t message) {
 }
 
 void Engine::ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_auth_cache) {
-  ProxySettings settings;
-  settings.pac_url = kFailClosedPacDataUrl;
-  if (auto found = proxy_settings_.find(key); found != proxy_settings_.end()) {
-    settings = found->second;
-  }
+  ProxySettings closed;
+  auto found = proxy_settings_.find(key);
+  const auto& settings = found == proxy_settings_.end() ? closed : found->second;
 
   if (entry.guard) {
+    entry.guard->ready.store(false, std::memory_order_release);
     std::lock_guard<std::mutex> lock(entry.guard->auth_mutex);
+    entry.guard->credentials.clear();
     entry.guard->credentials = settings.credentials;
   }
 
@@ -495,75 +589,133 @@ void Engine::ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_
     proxy_val->SetDictionary(proxy_dict);
     CefString error;
     proxy_ok = entry.context->SetPreference("proxy", proxy_val, error);
+    auto effective_proxy = entry.context->GetPreference("proxy");
+    proxy_ok = proxy_ok && effective_proxy && effective_proxy->IsEqual(proxy_val);
 
     CefRefPtr<CefValue> webrtc_val = CefValue::Create();
     webrtc_val->SetString(settings.webrtc_policy);
     CefString webrtc_error;
-    (void)entry.context->SetPreference("webrtc.ip_handling_policy", webrtc_val, webrtc_error);
+    const bool applied = entry.context->SetPreference("webrtc.ip_handling_policy", webrtc_val, webrtc_error);
+    if (settings.mode != "direct" || settings.webrtc_policy != "default") {
+      auto policy = entry.context->GetPreference("webrtc.ip_handling_policy");
+      proxy_ok = proxy_ok && applied && policy && policy->IsEqual(webrtc_val) &&
+                 settings.webrtc_policy == "disable_non_proxied_udp";
+    }
 
     if (clear_auth_cache) {
       entry.context->ClearHttpAuthCredentials(nullptr);
     }
   }
 
-  ApplyGlobalDnsPreferences();
+  const bool dns_ok = ApplyGlobalDnsPreferences();
+  proxy_ok = proxy_ok && (dns_ok || settings.mode == "direct");
 
   if (entry.guard) {
-    const int effective_block =
-        (!proxy_ok && (settings.mode != "direct" || settings.block_mode != ProxyGuard::kNormal))
-            ? ProxyGuard::kBlockAll
-            : settings.block_mode;
+    const int effective_block = proxy_ok ? settings.block_mode : ProxyGuard::kBlockAll;
     entry.guard->block_mode.store(effective_block, std::memory_order_release);
     entry.guard->ready.store(true, std::memory_order_release);
   }
 }
 
-void Engine::ApplyGlobalDnsPreferences() {
-  CefRefPtr<CefPreferenceManager> global = CefPreferenceManager::GetGlobalPreferenceManager();
-  if (!global) {
-    return;
-  }
-  bool protect_dns = false;
-  for (const auto& [_, settings] : proxy_settings_) {
-    if (settings.mode != "direct" || settings.block_mode != ProxyGuard::kNormal || settings.doh_mode == "off" ||
-        !settings.built_in_dns) {
-      protect_dns = true;
-      break;
-    }
-  }
-  CefString error;
-  if (global->CanSetPreference("dns_over_https.mode")) {
-    CefRefPtr<CefValue> doh_val = CefValue::Create();
-    doh_val->SetString(protect_dns ? "off" : "automatic");
-    (void)global->SetPreference("dns_over_https.mode", doh_val, error);
-  }
-  if (global->CanSetPreference("async_dns.enabled")) {
-    CefRefPtr<CefValue> dns_val = CefValue::Create();
-    dns_val->SetBool(!protect_dns);
-    (void)global->SetPreference("async_dns.enabled", dns_val, error);
-  }
-}
-
-void Engine::RemoveSpace(xpc_object_t message) {
-  auto space = ReadString(message, "space", message::kMaxIdentifierBytes);
-  if (!space || !IsIdentifier(*space) || contexts_.count(*space)) {
-    // A space whose profile is open this session is removed the next time the engine starts.
-    if (space && IsIdentifier(*space)) {
-      std::error_code ignored;
-      std::filesystem::create_directories(profiles_ + "/.removed", ignored);
-      FILE* marker = fopen((profiles_ + "/.removed/" + *space).c_str(), "w");
-      if (marker) {
-        fclose(marker);
+bool Engine::ApplyGlobalDnsPreferences() {
+  auto global = CefPreferenceManager::GetGlobalPreferenceManager();
+  const bool protect = std::any_of(proxy_settings_.begin(), proxy_settings_.end(), [](const auto& item) {
+    const auto& settings = item.second;
+    return settings.mode != "direct" || settings.block_mode != ProxyGuard::kNormal ||
+           settings.doh_mode == "off" || !settings.built_in_dns;
+  });
+  auto apply = [&](const char* key, CefRefPtr<CefValue> value) {
+    if (!global) return false;
+    auto effective = global->GetPreference(key);
+    if (effective && effective->IsEqual(value)) return true;
+    CefString error;
+    if (!global->CanSetPreference(key) || !global->SetPreference(key, value, error)) return false;
+    effective = global->GetPreference(key);
+    return effective && effective->IsEqual(value);
+  };
+  auto doh = CefValue::Create();
+  doh->SetString(protect ? "off" : "automatic");
+  auto client = CefValue::Create();
+  client->SetBool(!protect);
+  const bool doh_ok = apply("dns_over_https.mode", doh);
+  const bool client_ok = apply("async_dns.enabled", client);
+  if (protect && (!doh_ok || !client_ok)) {
+    for (const auto& [key, entry] : contexts_) {
+      const auto settings = proxy_settings_.find(key);
+      if (entry.guard && (settings == proxy_settings_.end() || settings->second.mode != "direct")) {
+        entry.guard->block_mode.store(ProxyGuard::kBlockAll, std::memory_order_release);
       }
     }
+    return false;
+  }
+  return true;
+}
+
+bool Engine::RemoveSpace(xpc_object_t message) {
+  auto space = ReadString(message, "space", message::kMaxIdentifierBytes);
+  if (!space || !IsSpaceIdentifier(*space)) return false;
+  const auto directory = profiles_ + "/.removed";
+  if (mkdir(directory.c_str(), 0700) != 0 && errno != EEXIST) return false;
+  const int parent = open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (parent < 0) return false;
+  const int marker = openat(parent, space->c_str(), O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_WRONLY, 0600);
+  if (marker >= 0) close(marker);
+  bool removed = false;
+  if ((marker >= 0 || errno == EEXIST) && !contexts_.count(*space)) {
+    std::error_code error;
+    std::filesystem::remove_all(profiles_ + "/" + *space, error);
+    if (!error && !std::filesystem::exists(profiles_ + "/" + *space, error) && !error) {
+      removed = unlinkat(parent, space->c_str(), 0) == 0;
+    }
+  }
+  close(parent);
+  return removed;
+}
+
+void Engine::LiveMicrophone(const std::string& page, const std::string& origin, bool active) {
+  const auto space = ephemeral_pages_.find(page);
+  if (space == ephemeral_pages_.end() || !origin.starts_with("https://")) return;
+  auto entry = contexts_.find(space->second);
+  if (entry == contexts_.end()) return;
+  auto context = entry->second.context;
+  if (!context || context->IsGlobal() || !context->GetCachePath().empty()) return;
+
+  // Scope the permission to one origin. Each live document holds one reference.
+  constexpr auto mic = CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC;
+  auto& uses = entry->second.microphones;
+  auto found = uses.find(origin);
+  if (!active) {
+    if (found == uses.end() || !found->second.owners.erase(page) || !found->second.owners.empty()) return;
+    const auto restore = found->second.restore;
+    uses.erase(found);
+    if (context->GetContentSetting(origin, origin, mic) == CEF_CONTENT_SETTING_VALUE_ALLOW) {
+      context->SetContentSetting(origin, origin, mic, restore);
+    }
     return;
   }
-  std::error_code ignored;
-  std::filesystem::remove_all(profiles_ + "/" + *space, ignored);
+  if (found != uses.end()) {
+    found->second.owners.insert(page);
+    return;
+  }
+  if (context->GetContentSetting({}, {}, mic) != CEF_CONTENT_SETTING_VALUE_ASK) return;
+  const auto previous = context->GetContentSetting(origin, origin, mic);
+  if (previous != CEF_CONTENT_SETTING_VALUE_ASK && previous != CEF_CONTENT_SETTING_VALUE_BLOCK) return;
+  const auto restore = previous == CEF_CONTENT_SETTING_VALUE_ASK ? CEF_CONTENT_SETTING_VALUE_DEFAULT : previous;
+  uses.emplace(origin, MicrophoneUse{restore, {page}});
+  context->SetContentSetting(origin, origin, mic, CEF_CONTENT_SETTING_VALUE_ALLOW);
 }
 
 void Engine::PageClosed(const std::string& page) {
   pages_.erase(page);
+  if (auto node = ephemeral_pages_.extract(page); !node.empty()) {
+    const auto& key = node.mapped();
+    if (std::none_of(ephemeral_pages_.begin(), ephemeral_pages_.end(),
+                     [&](const auto& other) { return other.second == key; })) {
+      contexts_.erase(key);
+      proxy_settings_.erase(key);
+      ApplyGlobalDnsPreferences();
+    }
+  }
   if (!quitting_) {
     xpc_object_t message = xpc_dictionary_create_empty();
     xpc_dictionary_set_string(message, message::kOperation, message::kClosed);

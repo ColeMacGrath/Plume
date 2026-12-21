@@ -21,7 +21,7 @@ struct LocalHTML: Identifiable {
         self.url = url
     }
 
-    /// Verifies a regular file and limits an optional user grant to its direct parent.
+    /// Verifies a regular file and limits an optional user grant to a selected ancestor.
     ///
     /// - Parameter folder: The folder explicitly selected in this viewer.
     /// - Returns: The maximum read scope for WebKit, or nil if validation fails.
@@ -35,8 +35,10 @@ struct LocalHTML: Identifiable {
             let info = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
             info.isDirectory == true, info.isSymbolicLink == false
         else { return nil }
-        let parent = url.resolvingSymlinksInPath().deletingLastPathComponent()
-        guard parent.pathComponents.count > 1, parent.pathComponents == folder.resolvingSymlinksInPath().pathComponents
+        let root = folder.resolvingSymlinksInPath().pathComponents
+        let child = url.resolvingSymlinksInPath().pathComponents
+        guard root.count > 1, child.count > root.count, child.starts(with: root),
+            child == url.standardizedFileURL.pathComponents, root == folder.standardizedFileURL.pathComponents
         else { return nil }
         return folder
     }
@@ -54,7 +56,19 @@ struct LocalHTML: Identifiable {
     private var loading: Task<Void, Never>?
     /// The mounted document, kept alive while another tab is selected.
     private(set) var content: NSView?
-    /// The direct parent explicitly chosen for this document.
+    /// The current rights, independent of a remembered decision.
+    private(set) var rights = HTMLRights()
+    /// Active saved decision, cleared on revocation.
+    private(set) var grantID: UUID?
+    /// The space's optional persistence service.
+    var permissions: HTMLPermissions? { proxy?.htmlPermissions }
+    /// The file name shown in the native approval.
+    var name: String { file.url.lastPathComponent }
+    /// Whether the local permissions sheet is visible.
+    var reviewing = false
+    private var checkedGrants = false
+    private var token: UUID?
+    /// A containing folder explicitly chosen for this document.
     private(set) var folder: URL?
     /// Whether the folder picker should be presented.
     var choosing = false
@@ -78,11 +92,75 @@ struct LocalHTML: Identifiable {
     /// Opens the document on first display without resetting a returning tab.
     func display() {
         visible = true
-        if content == nil && loading == nil && !failed { reload() }
+        guard content == nil, loading == nil, !failed, !closed else { return }
+        if token == nil {
+            token = proxy?.controller.addObserver { [weak self] in
+                if self?.rights.network == true { self?.restrict() }
+            }
+        }
+        guard !checkedGrants, let permissions else { reload(); return }
+        checkedGrants = true
+        permissions.observe(self)
+        loading = Task { [weak self] in
+            await permissions.load()
+            guard let self, !closed, !Task.isCancelled else { return }
+            loading = nil
+            let path = file.url.standardizedFileURL.path(percentEncoded: false)
+            let candidates = permissions.entries.filter {
+                $0.project ? path.hasPrefix($0.path + "/") : path == $0.path
+            }
+            if let grant = candidates.max(by: { $0.path.count < $1.path.count }) {
+                do {
+                    let scope = try grant.match(file)
+                    rights = grant.rights
+                    grantID = grant.id
+                    load(folder: scope)
+                    return
+                } catch { rights = HTMLRights() }
+            }
+            reload()
+        }
     }
 
     /// Prevents link activation after a space or tab switch.
     func hide() { visible = false }
+
+    /// Revokes all live rights and replaces the page with a restricted local load.
+    func restrict() {
+        rights = HTMLRights()
+        grantID = nil
+        load(folder: nil)
+    }
+
+    /// Applies only the choices just approved in the native sheet.
+    ///
+    /// - Parameters:
+    ///   - choice: The independent rights.
+    ///   - remember: Whether to persist them for this space.
+    ///   - project: Whether future HTML documents in the chosen folder inherit them.
+    func approve(_ choice: HTMLRights, remember: Bool, project: Bool) async {
+        guard !closed, visible, reviewing else { return }
+        let selected = folder
+        let revision = proxy?.revision
+        guard await file.scope(folder: selected) != nil, !closed, visible, reviewing,
+            folder == selected, revision == proxy?.revision,
+            !(choice.assets || project) || selected != nil
+        else { wrongFolder = true; return }
+        if remember, let permissions {
+            guard let grant = try? HTMLGrant(file: file, folder: selected, project: project, rights: choice)
+            else { wrongFolder = true; return }
+            await permissions.change(grant)
+            guard !closed, visible, reviewing, revision == proxy?.revision,
+                permissions.entries.contains(where: { $0.id == grant.id })
+            else { return }
+            grantID = grant.id
+        } else {
+            grantID = nil
+        }
+        rights = choice
+        reviewing = false
+        load(folder: selected)
+    }
 
     /// Rechecks the active grant before reloading from disk.
     func reload() { load(folder: folder) }
@@ -98,11 +176,12 @@ struct LocalHTML: Identifiable {
         failed = false
         wrongFolder = false
         folder = choice
+        if choice == nil { rights.assets = false }
         accessingFolder = choice?.startAccessingSecurityScopedResource() == true
         loading = Task { [weak self, file] in
             let scope = await file.scope(folder: choice)
             guard let self, !Task.isCancelled, !closed else { return }
-            loading = nil
+            defer { if !Task.isCancelled { loading = nil } }
             guard let scope else {
                 if choice != nil {
                     load(folder: nil)
@@ -114,28 +193,56 @@ struct LocalHTML: Identifiable {
             }
             let configuration = WKWebViewConfiguration()
             let store = WKWebsiteDataStore.nonPersistent()
-            proxy?.apply(to: store)
+            if rights.network {
+                guard let proxy, !proxy.controller.engine.lockedOut else { failed = true; return }
+                proxy.apply(to: store)
+            } else {
+                store.proxyConfigurations = [ProxyNetworkConfig.closedSinkConfiguration()]
+                // WebKit's content rule grammar does not support regular expression alternation.
+                let rules = """
+                    [
+                      {"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}},
+                      {"trigger":{"url-filter":"^wss?://"},"action":{"type":"block"}},
+                      {"trigger":{"url-filter":"^ftp://"},"action":{"type":"block"}}
+                    ]
+                    """
+                guard
+                    let list = try? await WKContentRuleListStore.default().compileContentRuleList(
+                        forIdentifier: "plume.local.offline", encodedContentRuleList: rules)
+                else { if !Task.isCancelled { failed = true }; return }
+                guard !Task.isCancelled, !closed else { return }
+                configuration.userContentController.add(list)
+            }
+            configuration.defaultWebpagePreferences.allowsContentJavaScript = rights.scripts
+            if rights.scripts, !PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied {
+                failed = true
+                return
+            }
             configuration.websiteDataStore = store
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.mediaTypesRequiringUserActionForPlayback = .all
             let view = WKWebView(frame: .zero, configuration: configuration)
-            if let proxy {
+            if rights.network, let proxy {
+                let revision = proxy.revision
                 let installed = await proxy.syncSubresourceRules(on: view)
-                guard installed, !Task.isCancelled, !closed else {
-                    failed = true
+                guard installed, !Task.isCancelled, !closed, revision == proxy.revision else {
+                    proxy.detach(view)
+                    if !Task.isCancelled && !closed { failed = true }
                     return
                 }
             }
             view.navigationDelegate = self
             view.uiDelegate = self
             content = view
-            if view.loadFileURL(file.url, allowingReadAccessTo: scope) == nil { fail(view) }
+            if view.loadFileURL(file.url, allowingReadAccessTo: rights.assets ? scope : file.url) == nil { fail(view) }
         }
     }
 
     /// Stops the document and balances security-scoped access when the tab or window closes.
     func close() {
         closed = true
+        if let token { proxy?.controller.removeObserver(token) }
+        token = nil
         loading?.cancel()
         loading = nil
         releaseView()
@@ -169,11 +276,13 @@ struct LocalHTML: Identifiable {
         else { return .cancel }
         if let frame = action.targetFrame {
             if url.isFileURL, url.standardizedFileURL == file.url.standardizedFileURL { return .allow }
-            if !frame.isMainFrame && (url.scheme == "https" || url.absoluteString == "about:blank") {
+            if !frame.isMainFrame && ((rights.network && url.scheme == "https") || url.absoluteString == "about:blank")
+            {
                 return .allow
             }
         }
-        if visible, action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+        if visible, rights.network, !rights.scripts, action.navigationType == .linkActivated,
+            action.sourceFrame.isMainFrame,
             url.scheme == "https", WebAddress(url) != nil
         {
             open(url)

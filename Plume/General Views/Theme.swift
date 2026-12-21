@@ -63,6 +63,8 @@ struct Theme {
     static let message: CGFloat = 400
     /// Maximum height of untrusted message text before it scrolls independently.
     static let messageHeight: CGFloat = 104
+    /// Limits the expanded site controls while leaving them scrollable on small screens.
+    static let siteDetailsHeight: CGFloat = 720
     /// Compact heading for a question beside its verified origin.
     static let questionTitle = Font.system(size: 15, weight: .semibold)
     /// Radius of a native question or command palette.

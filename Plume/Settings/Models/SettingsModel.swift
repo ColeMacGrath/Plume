@@ -18,6 +18,16 @@ import SwiftUI
         case shortcuts
     }
 
+    /// The selected Privacy section for this launch, without a site or space identity.
+    var privacySection: PrivacySection = .browser
+
+    /// Opens a specific section in the existing Privacy pane.
+    /// - Parameter section: The destination of a Settings shortcut.
+    func selectPrivacy(_ section: PrivacySection) {
+        privacySection = section
+        pane = .privacy
+    }
+
     /// The last pane, shared with direct menu actions.
     ///
     /// Never stores the selected space or site.

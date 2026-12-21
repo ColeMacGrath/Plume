@@ -79,6 +79,7 @@ struct BrowserView<Panel: View>: View {
         let inspecting = model.navigation.showingScripts && model.navigation.siteDetailsSite != nil
         let asking =
             model.navigation.showingAlerts || deviceQuestion != nil || panels.question != nil || panels.popup != nil
+            || panels.heldApp != nil
         let overlay = asking || inspecting
         VStack(spacing: 0) {
             if model.outputFailed && !asking {

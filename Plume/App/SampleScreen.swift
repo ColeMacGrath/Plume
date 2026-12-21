@@ -19,6 +19,8 @@
         case proxyBlocked
         /// Certificate rejected.
         case certificate
+        /// Safe Browsing warning.
+        case suspectedThreat
         /// Back after a failure.
         case previous
         /// Insecure connection.
@@ -69,6 +71,7 @@
             case .locationEnded: "Location ended"
             case .proxyBlocked: "Proxy kill switch"
             case .certificate: "Certificate rejected"
+            case .suspectedThreat: "This site may be dangerous."
             case .previous: "Back after a failure"
             case .insecure: "Insecure connection"
             case .loading: "Loading"

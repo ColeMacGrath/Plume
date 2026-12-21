@@ -48,7 +48,7 @@ Use the linked flow articles for implementation details and supported interactio
 - Tabs: spaces, pinned tabs, auto-archive, split view, recent tab switcher, nested tabs, search inside open tabs.
 - Getting around: Peek, full tabs for incoming links, link rules, custom shortcuts, two-finger back, pinch to see all tabs, page zoom.
 - Reading and media: floating video, dark mode for any site.
-- Page tools: full-page screenshot, the Mac's share menu, downloads window. PDFs download and open in the Mac's own app.
+- Page tools include a full-page screenshot, the Mac share menu and Downloads. Opening downloaded PDFs in Preview is manual by default.
 - Feel: colors that follow the page, a theme for each space, full page mode, trackpad haptics.
 - Optional <doc:SyncFlow> in the provisioned Release build.
 - Supported Safari extensions load from their installed providers. See <doc:ExtensionsFlow>.

@@ -1,13 +1,15 @@
 import SwiftUI
 
 /// The native Settings scene with a stable toolbar and one active detail.
-struct SettingsView<Browser: View, Detail: View>: View {
+struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
     /// Preferences shared by all windows and commands.
     @Bindable var model: SettingsModel
     /// The app’s default browser preference.
     @ViewBuilder let browser: () -> Browser
     /// Routes space-specific controls through the app.
     @ViewBuilder let detail: (SettingsModel.Pane) -> Detail
+    /// Sections owned by other flows, shown at the end of General.
+    @ViewBuilder let trailing: () -> Trailing
     @Environment(\.plumeTheme) private var theme
     @State private var assistantSetup = false
     @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
@@ -75,9 +77,12 @@ struct SettingsView<Browser: View, Detail: View>: View {
                     Toggle("Google suggestions", isOn: $suggestions).toggleStyle(.switch)
                 #endif
             } footer: {
-                Text("Sends search phrases of two or more words to Google while you type.").font(.callout)
+                Text(
+                    "Only the ordinary Command Bar sends eligible phrases to Google, and only when Google is the default."
+                ).font(.callout)
                     .foregroundStyle(theme.ink)
             }
+            SearchSettings()
             Section("Start Page") {
                 Picker("Shelf icon size", selection: $model.shelfSize) {
                     Text("Small").tag(SettingsModel.ShelfSize.small)
@@ -113,6 +118,7 @@ struct SettingsView<Browser: View, Detail: View>: View {
                 Text("Applies to all ordinary spaces. Restore tabs from Library → Archived tabs.").font(.callout)
                     .foregroundStyle(theme.ink)
             }
+            trailing()
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)

@@ -1,6 +1,4 @@
 import AppKit
-import ImageIO
-import UniformTypeIdentifiers
 import XPC
 
 /// A browser page drawn by Plume's Chromium engine.
@@ -38,11 +36,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var unavailable: NSView?
     private var report: ((Bool) -> Void)?
     private var created = false
+    private var startedWithPeers = false
     private var pendingSize: (width: Int64, height: Int64, scale: Double)?
     private var attached = false
     private var hasDisplayedPage = false
     private var hasFrame = false
     private var loading = false
+    private var mediaGeneration: UInt64 = 0
     private var committed: URL?
     private var upgrade: HTTPDestination?
     private var secureAttempt: URL?
@@ -51,6 +51,14 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var dialogOpen = false
     private var transfers: [Int64: ChromiumTransfer] = [:]
     private var transferGeneration = UUID()
+    private var uploads: [ChromiumUpload] = []
+    private var preparingUpload: Task<Void, Never>?
+
+    private func releaseUpload() {
+        preparingUpload?.cancel()
+        preparingUpload = nil
+        uploads.removeAll()
+    }
     private struct DownloadRetry {
         let id: Int64
         let source: WebAddress
@@ -66,6 +74,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var pictureTimeout: Task<Void, Never>?
     private var startFailure: Task<Void, Never>?
     private var navigationTask: Task<Void, Never>?
+    private var lookup: Task<Void, Never>?
+    private let threatCache = SafeBrowsing.Cache()
+    private var checkedAddress: URL?
+    private var attemptedAddress: URL?
+    private var addressCheck: Task<Void, Never>?
     private var lastProxyRevision: UInt64?
     private var skipNextVisit = false
     private var title: String?
@@ -83,9 +96,14 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         chosenEngine = restoration?.engine
         self.storage = storage
         // Keep the owning space's proxy policy even during an isolated one-time HTTP visit.
-        proxySpaceID = space
+        proxySpaceID = space ?? storage?.proxy?.spaceID
         // An HTTP visit always gets its own memory-only profile, as in WebKit pages.
-        if let space, isolatedVisit == nil, !assistant {
+        if let storage, space != nil, isolatedVisit == nil, !assistant,
+            storage.engines.temporary || storage.engines.resetPending
+        {
+            self.space = storage.engines.memoryID
+            persistent = false
+        } else if let space, isolatedVisit == nil, !assistant {
             self.space = space.uuidString
             persistent = true
         } else {
@@ -129,6 +147,14 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             return await self?.cardPicture()
         }
         status.privacyStore = storage
+        status.retryThreatCheck = { [weak self] in self?.retryCheck() }
+        status.resumeThreatCheck = { [weak self] in self?.retryCheck(automatic: true) }
+        status.removeChromiumCookies = { [weak self] address in
+            guard let self, attached, created, committed == address.url, status.secureSite != nil,
+                let host = address.url.host()
+            else { return false }
+            return await ChromiumEngine.shared.erase(space: space, memory: !persistent, host: host)
+        }
         status.proxyController = storage?.proxy?.controller
         status.proxySpaceID = proxySpaceID
         status.find = { [weak self] text, backwards, completion in
@@ -146,7 +172,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
         status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
         status.canAnswer = { [weak self, weak page] in
-            guard let self, let page, view === page, self.report != nil, created, !loading,
+            guard let self, let page, view === page, self.report != nil, created, !status.awaitingSiteCommit,
                 !status.passive, !status.previewOnly, status.peek == nil, status.exitWebsite == nil,
                 status.failure == nil, !page.isHiddenOrHasHiddenAncestor,
                 let content = NSApplication.shared.keyWindow?.contentView, page.isDescendant(of: content),
@@ -298,13 +324,18 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             }
             pendingSize = nil
             created = true
+            startedWithPeers = !assistant && !plain && mayStartCall
             // Push fail-closed proxy configuration before creating the Chromium context or starting any load.
             sendProxyConfig(force: true)
             ChromiumEngine.shared.send(ChromiumMessage.create, page: identifier) {
                 $0["space"] = self.space
                 $0["private"] = !self.persistent
+                $0["blockThirdParty"] =
+                    self.proxySpaceID == nil || self.assistant || plain
+                    || self.storage?.engines.blockThirdParty != false
                 $0["url"] = "about:blank"
                 if self.assistant { $0["assistantURL"] = first.absoluteString }
+                $0["allowPeers"] = self.startedWithPeers
                 $0["scriptsEnabled"] = !self.assistant && !plain && self.status.scripts?.ready == true
                 $0["width"] = size.width
                 $0["height"] = size.height
@@ -339,8 +370,21 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     /// Reapplies updated proxy rules immediately to this page's Chromium context and status indicator.
     func proxyRulesChanged() {
         guard attached else { return }
+        if created, startedWithPeers, !mayStartCall {
+            // Existing data channels cannot be rerouted safely. Retire their renderer.
+            status.proxyDecision =
+                storage?.proxy?.controller.lockedOut == true
+                ? .blocked(.storageUnavailable) : .blocked(.routeChanged)
+            fail(.proxyBlocked)
+            return
+        }
+        for transfer in Array(transfers.values) { transfer.routingChanged() }
+        transfers.removeAll()
         sendProxyConfig()
         guard let controller = storage?.proxy?.controller else { return }
+        if controller.lockedOut || controller.configuration.isActive(for: proxySpaceID) {
+            status.endCall()
+        }
         if created && (controller.lockedOut || controller.configuration.manualKillSwitch) {
             navigationTask?.cancel()
             navigationTask = nil
@@ -460,6 +504,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     private func endRequests() {
+        lookup?.cancel()
+        lookup = nil
+        cancelAddressCheck()
+        attemptedAddress = nil
+        checkedAddress = nil
+        releaseUpload()
         finishPicture(nil)
         status.scripts?.chromiumPages.remove(self)
         transferGeneration = UUID()
@@ -515,15 +565,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     @concurrent private static func decodePicture(_ data: Data) async -> CGImage? {
-        guard !Task.isCancelled, data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
-            let source = CGImageSourceCreateWithData(
-                data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-            CGImageSourceGetType(source) as String? == UTType.png.identifier, CGImageSourceGetCount(source) == 1,
-            let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let width = info[kCGImagePropertyPixelWidth] as? Int, (1...360).contains(width),
-            let height = info[kCGImagePropertyPixelHeight] as? Int, (1...360).contains(height)
-        else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        await IsolatedImage.preview.image(data)
     }
 
     private func changeZoom(_ direction: Int) {
@@ -554,7 +596,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     func receive(_ operation: String, _ message: ChromiumEvent) {
         guard report != nil else { return }
         switch operation {
+        case "lookup": checkDestination(message)
         case "upload", "media": question(operation, message)
+        case "mainNavigation":
+            cancelAddressCheck()
+            mediaGeneration &+= 1
+            status.awaitingSiteCommit = true
+            status.devices?.cancel(status)
         case "callDocumentEnded":
             // CEF has already committed a replacement. Revoking would close the new page.
             status.chromiumCapture(video: false, audio: false)
@@ -612,9 +660,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             if busy {
                 pictureRevision = nil
                 finishPicture(nil)
-                // Match CEF's cancellation of pending questions, including same-URL reloads.
-                status.devices?.cancel(status)
-                status.awaitingSiteCommit = true
+                // Subframes also trigger loading. Only mainNavigation retires a pending decision.
                 startFailure?.cancel()
                 startFailure = nil
                 if status.progress == nil { status.progress = 0.1 }
@@ -640,6 +686,98 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
     }
 
+    /// Ignores only a fragment, which never reaches the HTTP request or Google hash expressions.
+    static func sameDestination(_ checked: URL?, _ committed: URL) -> Bool {
+        guard let checked else { return false }
+        return checked.absoluteString.prefix { $0 != "#" } == committed.absoluteString.prefix { $0 != "#" }
+    }
+
+    private func cancelAddressCheck() {
+        guard let addressCheck else { return }
+        addressCheck.cancel()
+        self.addressCheck = nil
+        status.checkingThreat = false
+        status.automaticThreatCheck = false
+    }
+
+    // A history update can commit a different URL without a network request.
+    // Never replace the task holding CEF's navigation callback with a sidebar check.
+    private func retryCheck(automatic: Bool = false) {
+        guard !status.checkingThreat, !assistant, isolatedVisit == nil, created, attached,
+            let bridge = storage?.proxy, let url = committed, url.scheme == "https",
+            !status.awaitingSiteCommit, status.failure == nil, SafeBrowsing.shared.enabled,
+            automatic || status.canAnswerDevice
+        else { return }
+        let identity = status.searchIdentity
+        let revision = bridge.revision
+        status.automaticThreatCheck = automatic
+        status.checkingThreat = true
+        addressCheck = Task { [weak self] in
+            if automatic {
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            }
+            guard let self, !Task.isCancelled else { return }
+            defer {
+                if !Task.isCancelled {
+                    addressCheck = nil
+                    status.checkingThreat = false
+                    status.automaticThreatCheck = false
+                }
+            }
+            guard attached, created, committed == url, status.searchIdentity == identity,
+                !status.awaitingSiteCommit, revision == bridge.revision
+            else { return }
+            let match = await SafeBrowsing.shared.threat(url, bridge: bridge, cache: threatCache)
+            guard !Task.isCancelled, attached, created, committed == url,
+                status.searchIdentity == identity, !status.awaitingSiteCommit,
+                revision == bridge.revision
+            else { return }
+            if match == true { fail(.suspectedThreat); return }
+            status.threatFailure = threatCache.failure
+            status.threatChecked = match == false
+            attemptedAddress = url
+            checkedAddress = match == false ? url : nil
+        }
+    }
+
+    private func checkDestination(_ message: ChromiumEvent) {
+        guard let id = message.integer("id", in: 1...Int64.max), let url = message.url(),
+            url.scheme == "https", WebAddress(url) != nil, attached, created
+        else { fail(.unavailable); return }
+        cancelAddressCheck()
+        lookup?.cancel()
+        attemptedAddress = url
+        status.checkingThreat = true
+        checkedAddress = nil
+        let bridge = storage?.proxy
+        let revision = bridge?.revision
+        lookup = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            var match: Bool?
+            if let bridge, !assistant, isolatedVisit == nil {
+                match = await SafeBrowsing.shared.threat(url, bridge: bridge, cache: threatCache)
+            }
+            guard attached, created, !Task.isCancelled else { return }
+            status.checkingThreat = false
+            status.threatFailure = threatCache.failure
+            if revision != bridge?.revision {
+                status.proxyDecision = .blocked(.routeChanged)
+                fail(.proxyBlocked)
+                return
+            }
+            if match == true {
+                fail(.suspectedThreat)
+                return
+            }
+            if match == false { checkedAddress = url }
+            status.threatChecked = match == false
+            ChromiumEngine.shared.send("lookupReply", page: identifier) {
+                $0["id"] = id
+                $0["allow"] = true
+            }
+        }
+    }
+
     private func commit(_ url: URL, verified: Bool) {
         guard url != committed else { return }
         edited = false
@@ -648,7 +786,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if location == .local, committed == nil { return }
         startFailure?.cancel()
         startFailure = nil
+        releaseUpload()
+        cancelAddressCheck()
         committed = url
+        status.threatChecked = Self.sameDestination(checkedAddress, url)
+        let unchecked = !status.threatChecked && !Self.sameDestination(attemptedAddress, url)
+        if unchecked { status.threatFailure = .pending }
         title = nil
         upgrade = nil
         secureAttempt = nil
@@ -661,6 +804,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
         status.location = location
         status.awaitingSiteCommit = false
+        if unchecked { retryCheck(automatic: true) }
         status.zoom = storage?.zoom.percent(for: zoomSite) ?? 100
         view?.resetPinch()
         if status.zoom != 100 { sendZoom() }
@@ -839,44 +983,67 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
     }
 
+    private var mayStartCall: Bool {
+        guard let proxy = storage?.proxy else { return true }
+        // A preference readback alone does not attest the ICE route.
+        return !proxy.restrictPeers && proxy.controller.configuration.permits(.calls, in: proxySpaceID)
+    }
+
     private func question(_ operation: String, _ message: ChromiumEvent) {
         guard let id = message.integer("id", in: 1...Int64.max) else { return }
-        let reply: (Bool, [URL]) -> Void = { [identifier] accept, files in
+        let reply: (Bool, ChromiumUpload?) -> Void = { [identifier] accept, selection in
             ChromiumEngine.shared.send("answer", page: identifier) { answer in
                 answer["id"] = id
-                answer["accept"] = accept && files.count <= 64
-                if accept && !files.isEmpty && files.count <= 64 {
-                    let paths = xpc_array_create_empty()
-                    for file in files {
-                        unsafe xpc_array_append_value(paths, xpc_string_create(file.path(percentEncoded: false)))
-                    }
-                    answer["paths"] = XPCArray(paths)
-                }
+                answer["accept"] = accept
+                if accept { selection?.attach(to: &answer) }
             }
         }
         guard status.canAnswerDevice, let site = status.secureSite, let url = message.url(),
             url.scheme == "https", let source = WebAddress(url), DeviceRequest.authority(source) == site
-        else { return reply(false, []) }
+        else { return reply(false, nil) }
         if operation == "upload" {
-            guard url == committed, let window = view?.host, let multiple = message.flag("multiple")
-            else { return reply(false, []) }
-            status.selectFiles(in: window, site: site, multiple: multiple) { files in
-                reply(files != nil, files ?? [])
+            guard !loading, url == committed, let window = view?.host, let multiple = message.flag("multiple")
+            else { return reply(false, nil) }
+            let document = status.searchIdentity
+            let generation = transferGeneration
+            status.selectFiles(in: window, site: site, multiple: multiple) { [weak self] files in
+                guard let self, uploads.count < 8, let files, let inputs = ChromiumUpload.capture(files),
+                    document == status.searchIdentity, generation == transferGeneration
+                else { return reply(false, nil) }
+                preparingUpload?.cancel()
+                let budget = uploads.reduce(Int64(2_147_483_648)) { $0 - $1.byteCount }
+                preparingUpload = Task { [weak self, identifier] in
+                    guard let selection = try? await ChromiumUpload.prepare(inputs, page: identifier, budget: budget),
+                        let self, !Task.isCancelled, generation == transferGeneration,
+                        status.searchIdentity == document, status.canAnswerDevice, status.secureSite == site,
+                        committed == url, attached
+                    else { return reply(false, nil) }
+                    uploads.append(selection)
+                    reply(true, selection)
+                }
             }
             return
         }
-        guard let presenter = status.devices, let mask = message.integer("devices", in: 1...8),
+        guard mayStartCall, let presenter = status.devices, let mask = message.integer("devices", in: 1...8),
             let resource = DeviceRequest.Resource.chromium(mask),
             let request = DeviceRequest(
                 location: status.location, origin: site, frame: site, embedded: false,
                 resource: resource)
-        else { return reply(false, []) }
+        else { return reply(false, nil) }
         let document = status.searchIdentity
+        let generation = mediaGeneration
+        guard resource != .both || status.canRequestBothDevices() else { return reply(false, nil) }
         presenter.request(request, on: status) { [weak self, weak presenter] allowed in
-            guard allowed, let self, let presenter, status.canAnswerDevice, status.secureSite == site,
-                status.searchIdentity == document, status.devices === presenter, status.beginCall(request)
-            else { return reply(false, []) }
-            reply(true, [])
+            guard allowed else { return reply(false, nil) }
+            Task { @MainActor [weak self, weak presenter] in
+                guard let self, let presenter, mayStartCall, status.searchIdentity == document,
+                    generation == mediaGeneration, status.devices === presenter,
+                    await status.authorizeHardware(request), generation == mediaGeneration,
+                    mayStartCall, attached, created, status.beginCall(request)
+                else { return reply(false, nil) }
+                if resource != .screen { view?.resumeAfterPermission() }
+                reply(true, nil)
+            }
         }
     }
 
@@ -1013,6 +1180,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         _ id: Int64, source: WebAddress, name: String, mime: String, retry: Int64,
         generated: Bool, into receiver: any TransferReceiver
     ) {
+        if let proxy = storage?.proxy,
+            !proxy.controller.configuration.permits(.downloads, in: proxySpaceID)
+        {
+            ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
+            if retry != 0 { settleDownloadRetry(false) }
+            return
+        }
         let transfer = ChromiumTransfer(
             source: source, page: identifier, id: id, origin: self, generation: transferGeneration, generated: generated
         )
@@ -1066,7 +1240,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         showMenu(
             ChromiumMenu(
                 point: CGPoint(x: x, y: y), link: link, selection: selection,
-                editable: message.flag("editable") == true))
+                image: TransferPolicy.menuTarget(message.string("image", limit: WebAddress.limit)),
+                document: message.url("document"), editable: message.flag("editable") == true))
     }
 
     private func showMenu(_ item: ChromiumMenu) {
@@ -1087,6 +1262,29 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 NSPasteboard.general.setString(LinkPrivacy.clean(link).url.absoluteString, forType: .string)
             }
             menu.addItem(copy.item)
+        }
+        if let document = item.document, document == committed, status.secureSite != nil, !assistant,
+            status.finishAuthentication == nil, status.canAnswerDevice, status.downloads != nil
+        {
+            let identity = status.searchIdentity
+            let revision = storage?.proxy?.revision
+            @MainActor func addSave(_ title: String, _ target: WebAddress?) {
+                guard let target, storage?.proxy?.allowsDownload(target.url) != false else { return }
+                let save = ChromiumMenuAction(title) { [weak self] in
+                    guard let self, attached, created, committed == document, status.searchIdentity == identity,
+                        status.canAnswerDevice, status.secureSite != nil, status.downloads != nil,
+                        !status.proxyDecision.isFailClosed, revision == storage?.proxy?.revision,
+                        storage?.proxy?.allowsDownload(target.url) != false
+                    else { return }
+                    ChromiumEngine.shared.send("saveResource", page: identifier) {
+                        $0["url"] = target.url.absoluteString
+                        $0["document"] = document.absoluteString
+                    }
+                }
+                menu.addItem(save.item)
+            }
+            addSave(String(localized: "Save Image"), item.image)
+            addSave(String(localized: "Download Linked File"), TransferPolicy.menuTarget(item.link?.url.absoluteString))
         }
         if item.editable {
             if !menu.items.isEmpty { menu.addItem(.separator()) }

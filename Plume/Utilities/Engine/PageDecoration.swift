@@ -64,7 +64,7 @@ import UniformTypeIdentifiers
         var line = String.UnicodeScalarView()
         let invalid = CharacterSet.controlCharacters.union(.newlines)
         for scalar in (value ?? "").unicodeScalars.prefix(160) {
-            if !invalid.contains(scalar) { line.append(scalar) }
+            if !invalid.contains(scalar), !scalar.properties.isBidiControl { line.append(scalar) }
         }
         let text = String(line).trimmingCharacters(in: .whitespacesAndNewlines)
         let next = text.isEmpty ? nil : text
@@ -154,34 +154,6 @@ import UniformTypeIdentifiers
         guard !Task.isCancelled, encoded.utf8.count <= 65536, let data = Data(base64Encoded: encoded),
             !data.isEmpty
         else { return nil }
-        let png = data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10])
-        guard
-            png || (data.count >= 22 && data.starts(with: [0, 0, 1, 0]) && (1...8).contains(data[4]) && data[5] == 0),
-            let source = CGImageSourceCreateWithData(
-                data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-            CGImageSourceGetType(source) as String? == (png ? UTType.png.identifier : UTType.ico.identifier)
-        else { return nil }
-        let count = CGImageSourceGetCount(source)
-        guard count == (png ? 1 : Int(data[4])) else { return nil }
-        var best = 0
-        var distance = Int.max
-        for index in 0..<count {
-            guard !Task.isCancelled,
-                let info = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
-                let width = info[kCGImagePropertyPixelWidth] as? Int,
-                let height = info[kCGImagePropertyPixelHeight] as? Int,
-                (1...512).contains(width), (1...512).contains(height)
-            else { return nil }
-            let score = abs(max(width, height) - 54)
-            if score < distance {
-                best = index
-                distance = score
-            }
-        }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 54,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, best, options as CFDictionary)
+        return await IsolatedImage.icon.image(data)
     }
 }

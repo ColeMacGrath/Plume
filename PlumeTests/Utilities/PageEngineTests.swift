@@ -40,6 +40,7 @@ import WebKit
         model.attach(page)
         page.location = .web(site, secure: true)
         page.canAnswer = { true }
+        page.fixtureHardwareAccess = { _ in true }
         var decisions: [WKPermissionDecision] = []
         func ask() {
             engine.webView(
@@ -50,6 +51,7 @@ import WebKit
         ask()
         let prompt = try #require(model.question)
         model.answer(prompt, on: page, allow: true)
+        for _ in 0..<100 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         try #require(decisions == [.grant])
         page.checkCapture(video: false, audio: false)
         #expect(tabs.call === page)

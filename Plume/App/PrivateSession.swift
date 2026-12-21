@@ -8,7 +8,7 @@ final class PrivateSession {
     /// The per-window site blocks, never backed by persistent storage.
     let scripts = ScriptPolicy()
     /// Only completed, quarantined files survive this window.
-    let downloads = DownloadsModel(privateWindow: true)
+    let downloads = DownloadsModel(privateWindow: true, location: WindowSessions.downloadLocation)
 
     /// Creates a separate website data store for this window, enforcing global proxy rules and kill switch.
     ///

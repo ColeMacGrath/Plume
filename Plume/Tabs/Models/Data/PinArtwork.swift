@@ -1,7 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
-import UniformTypeIdentifiers
 
 /// A user-selected pin image reduced to a fixed square of sRGB pixels without file metadata.
 nonisolated struct PinArtwork: Codable, Equatable, Sendable {
@@ -66,34 +64,7 @@ nonisolated struct PinArtwork: Codable, Equatable, Sendable {
     /// - Parameter data: Untrusted input of at most eight MiB.
     /// - Returns: A centered thumbnail or nil on cancellation or decoding failure.
     @concurrent static func thumbnail(_ data: Data) async -> Self? {
-        guard !data.isEmpty, data.count <= limit, !Task.isCancelled,
-            let source = CGImageSourceCreateWithData(
-                data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-            let type = CGImageSourceGetType(source) as String?,
-            [UTType.png, .jpeg, .heic].contains(where: { $0.identifier == type }),
-            CGImageSourceGetCount(source) == 1,
-            let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            let width = info[kCGImagePropertyPixelWidth] as? Int,
-            let height = info[kCGImagePropertyPixelHeight] as? Int,
-            (1...8192).contains(width), (1...8192).contains(height), width * height <= 24_000_000
-        else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side,
-            kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
-        ]
-        guard let icon = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary), !Task.isCancelled,
-            let space = CGColorSpace(name: CGColorSpace.sRGB)
-        else { return nil }
-        let bitmap = unsafe CGContext(
-            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
-            bitmapInfo: format)
-        guard let bitmap else { return nil }
-        bitmap.clear(CGRect(x: 0, y: 0, width: side, height: side))
-        bitmap.draw(
-            icon,
-            in: CGRect(
-                x: (side - icon.width) / 2, y: (side - icon.height) / 2, width: icon.width, height: icon.height))
-        guard let bytes = bitmap.makeImage()?.dataProvider?.data as Data? else { return nil }
-        return Self(bytes)
+        guard let plane = await IsolatedImage.pin.decode(data) else { return nil }
+        return Self(plane.bytes)
     }
 }

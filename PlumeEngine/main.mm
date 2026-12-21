@@ -8,6 +8,10 @@
 #import <CommonCrypto/CommonDigest.h>
 
 #include <algorithm>
+#include <sys/stat.h>
+#include <sys/file.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include <filesystem>
 
@@ -82,11 +86,17 @@ std::string FileDigest(NSURL* url) {
 /// skipping the _metadata folder where Chromium keeps its own rule indexes. Empty on any surprise.
 std::string TreeDigest(NSURL* folder) {
   NSFileManager* files = NSFileManager.defaultManager;
+  if (![folder.URLByResolvingSymlinksInPath.path isEqualToString:folder.URLByStandardizingPath.path]) return {};
+  __block bool failed = false;
   NSArray<NSURLResourceKey>* keys = @[ NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey, NSURLIsDirectoryKey ];
   NSDirectoryEnumerator<NSURL*>* walker = [files enumeratorAtURL:folder
                                       includingPropertiesForKeys:keys
                                                          options:0
-                                                    errorHandler:nil];
+                                                    errorHandler:^BOOL(NSURL*, NSError*) {
+                                                      failed = true;
+                                                      return NO;
+                                                    }];
+  if (!walker) return {};
   const std::string root = folder.URLByStandardizingPath.path.UTF8String;
   std::vector<std::string> lines;
   for (NSURL* item in walker) {
@@ -100,7 +110,9 @@ std::string TreeDigest(NSURL* folder) {
       }
       continue;
     }
-    if (![values[NSURLIsRegularFileKey] boolValue]) {
+    struct stat info{};
+    if (![values[NSURLIsRegularFileKey] boolValue] || lstat(item.fileSystemRepresentation, &info) != 0 ||
+        !S_ISREG(info.st_mode) || info.st_nlink != 1 || info.st_size > (64LL << 20) || lines.size() >= 32768) {
       return std::string();
     }
     const std::string path = item.URLByStandardizingPath.path.UTF8String;
@@ -113,6 +125,7 @@ std::string TreeDigest(NSURL* folder) {
     }
     lines.push_back(path.substr(root.size() + 1) + std::string(1, '\0') + digest + "\n");
   }
+  if (failed || lines.empty()) return {};
   std::sort(lines.begin(), lines.end());
   CC_SHA256_CTX context;
   CC_SHA256_Init(&context);
@@ -124,30 +137,55 @@ std::string TreeDigest(NSURL* folder) {
   return Hex(digest, sizeof digest);
 }
 
-/// Distributed builds carry the reviewed starter files under the outer app signature. Give
-/// Chromium a writable metadata directory without ever loading an unchecked or partial copy.
-bool SeedExtension(NSBundle* engine, NSURL* folder, NSString* name, const std::string& expected) {
+// Keep a stable extension identity per profile family. Only the process holding the
+// directory lock can regenerate the Chromium indexes for this launch.
+struct ExtensionSession {
+  int lock = -1;
+  std::filesystem::path directory;
+  ~ExtensionSession() {
+    if (lock < 0) return;
+    std::error_code ignored;
+    if (!directory.empty()) std::filesystem::remove_all(directory, ignored);
+    close(lock);
+  }
+
+  bool Open(const std::filesystem::path& profiles) {
+    const int fd = open(profiles.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return false;
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+      close(fd);
+      return false;
+    }
+    lock = fd;
+    directory = profiles / ".plume-extensions";
+    std::error_code failure;
+    std::filesystem::remove_all(directory, failure);
+    return !failure && mkdir(directory.c_str(), 0700) == 0;
+  }
+};
+
+/// Regenerates writable caches from fully verified input. Never reuse existing metadata.
+bool SeedExtension(NSBundle* engine, NSURL* source, NSURL* folder, NSString* name, const std::string& expected) {
   NSFileManager* files = NSFileManager.defaultManager;
-  if ([files fileExistsAtPath:folder.path]) return true;
-  // Plume.app/Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app
   NSURL* app = engine.bundleURL;
   for (int i = 0; i < 6; ++i) app = app.URLByDeletingLastPathComponent;
   NSURL* seeds = [app URLByAppendingPathComponent:@"Contents/Resources/PlumeExtensions" isDirectory:YES];
-  NSURL* source = [seeds URLByAppendingPathComponent:name isDirectory:YES];
-  if (![files fileExistsAtPath:source.path] || TreeDigest(source) != expected) return false;
-  NSURL* parent = folder.URLByDeletingLastPathComponent;
-  if (![files createDirectoryAtURL:parent withIntermediateDirectories:YES
-                        attributes:@{NSFilePosixPermissions: @0700} error:nil]) return false;
-  NSURL* stage = [parent URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
-  if (![files copyItemAtURL:source toURL:stage error:nil]) return false;
-  if (TreeDigest(stage) == expected && [files moveItemAtURL:stage toURL:folder error:nil]) return true;
-  [files removeItemAtURL:stage error:nil];
-  return false;
+  if ([files fileExistsAtPath:seeds.path]) source = [seeds URLByAppendingPathComponent:name isDirectory:YES];
+  if (TreeDigest(source) != expected || mkdir(folder.fileSystemRepresentation, 0700) != 0) return false;
+  NSArray<NSURL*>* contents = [files contentsOfDirectoryAtURL:source includingPropertiesForKeys:nil options:0 error:nil];
+  if (!contents) return false;
+  for (NSURL* file in contents) {
+    if ([file.lastPathComponent isEqualToString:@"_metadata"]) continue;
+    NSURL* copy = [folder URLByAppendingPathComponent:file.lastPathComponent];
+    if (![files copyItemAtURL:file toURL:copy error:nil]) return false;
+  }
+  return ![files fileExistsAtPath:[folder URLByAppendingPathComponent:@"_metadata"].path] &&
+         TreeDigest(folder) == expected;
 }
 
 /// The extensions to load: each one pinned in the engine's signed Runtime.json whose files still match.
 /// Returns nothing when Runtime.json names another CEF version than the engine was built with.
-std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string& root) {
+std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string& root, NSURL* staging) {
   NSURL* manifestURL = [bundle URLForResource:@"Runtime" withExtension:@"json"];
   NSData* data = manifestURL ? [NSData dataWithContentsOfURL:manifestURL] : nil;
   NSDictionary* manifest = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
@@ -161,23 +199,23 @@ std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string
     NSString* name = extension[@"name"];
     NSString* tree = extension[@"tree"];
     if (![name isKindOfClass:[NSString class]] || ![tree isKindOfClass:[NSString class]] ||
-        [name containsString:@"/"] || [name hasPrefix:@"."]) {
+        !name.length || [name containsString:@"/"] || [name containsString:@","] || [name hasPrefix:@"."]) {
       return std::nullopt;
     }
-    NSURL* folder = [extensions URLByAppendingPathComponent:name isDirectory:YES];
-    if (SeedExtension(bundle, folder, name, tree.UTF8String) &&
-        TreeDigest(folder) == std::string(tree.UTF8String)) {
+    NSURL* source = [extensions URLByAppendingPathComponent:name isDirectory:YES];
+    NSURL* folder = [staging URLByAppendingPathComponent:name isDirectory:YES];
+    if (![folder.path containsString:@","] && SeedExtension(bundle, source, folder, name, tree.UTF8String)) {
       list += (list.empty() ? "" : ",") + std::string(folder.path.fileSystemRepresentation);
     } else {
       return std::nullopt;
     }
   }
   if (list.empty()) return std::nullopt;
-  // Only the bundled, pinned isolated script may answer a one-use tab preview check.
-  // If its bundle is absent or damaged the page still works, without a preview.
+  // Pin both the isolated preview check and the main-document microphone status adapter.
+  // A damaged bundle disables both. The engine still enforces every device decision.
   NSURL* preview = [bundle URLForResource:@"Preview" withExtension:@"bundle"];
   if (preview && ![preview.path containsString:@","] &&
-      TreeDigest(preview) == "0e68ec9678596fb9a900dde90b67339fd0ad5824cf18f309c55e10e56dacea0f") {
+      TreeDigest(preview) == "b381e3d00e7ceae79ffe49fa7db029cfcb0649cc6feec5961fdd2f0fbcc8d13f") {
     list += "," + std::string(preview.path.fileSystemRepresentation);
   }
   return list;
@@ -187,10 +225,18 @@ std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string
 void RemovePendingProfiles(const std::filesystem::path& profiles) {
   std::error_code error;
   const auto removed = profiles / ".removed";
-  for (const auto& entry : std::filesystem::directory_iterator(removed, error)) {
-    const auto name = entry.path().filename();
-    std::filesystem::remove_all(profiles / name, error);
-    std::filesystem::remove(entry.path(), error);
+  if (std::filesystem::symlink_status(removed, error).type() != std::filesystem::file_type::directory) return;
+  std::filesystem::directory_iterator it(removed, error);
+  while (!error && it != std::filesystem::directory_iterator{}) {
+    const auto marker = it->path();
+    it.increment(error);
+    const auto name = marker.filename().string();
+    struct stat info{};
+    if (!plume::IsSpaceIdentifier(name) || lstat(marker.c_str(), &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_uid != geteuid() || info.st_size != 0 || info.st_nlink != 1) continue;
+    std::error_code failure;
+    std::filesystem::remove_all(profiles / name, failure);
+    if (!failure) std::filesystem::remove(marker, failure);
   }
 }
 
@@ -217,12 +263,21 @@ int main(int argc, char* argv[]) {
     const std::filesystem::path profiles =
         engine_data / ([client hasSuffix:@".debug"] ? "Debug Profiles" : "Profiles");
     std::error_code error;
-    std::filesystem::create_directories(profiles, error);
-    std::filesystem::permissions(engine_data, std::filesystem::perms::owner_all,
-                                 std::filesystem::perm_options::replace, error);
+    if (engine_data.empty()) return 1;
+    for (const auto& directory : {engine_data, profiles}) {
+      std::filesystem::create_directories(directory, error);
+      struct stat info{};
+      if (error || lstat(directory.c_str(), &info) != 0 || !S_ISDIR(info.st_mode) ||
+          info.st_uid != geteuid() || chmod(directory.c_str(), 0700) != 0) return 1;
+    }
+    NSURL* profileURL = [NSURL fileURLWithFileSystemRepresentation:profiles.c_str() isDirectory:YES relativeToURL:nil];
+    if (![profileURL setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]) return 1;
+    ExtensionSession extensions;
+    if (!extensions.Open(profiles)) return 1;
     RemovePendingProfiles(profiles);
 
-    const std::optional<std::string> extension_list = TrustedExtensions(bundle, root);
+    const std::optional<std::string> extension_list = TrustedExtensions(bundle, root,
+        [profileURL URLByAppendingPathComponent:@".plume-extensions" isDirectory:YES]);
     if (!extension_list) {
       return 1;
     }

@@ -4,9 +4,11 @@ import Foundation
 nonisolated enum AddressInput {
     /// Parses a submitted line, preferring HTTPS for web addresses.
     ///
-    /// - Parameter input: The complete line from the address field.
-    /// - Returns: A checked address or Google search, or nil for unsafe or incomplete input.
-    static func destination(_ input: String) -> WebAddress? {
+    /// - Parameters:
+    ///   - input: The complete line from the address field.
+    ///   - search: Builds the selected engine's address after local address checks.
+    /// - Returns: A checked address or search, or nil for unsafe or incomplete input.
+    static func destination(_ input: String, search: (String) -> WebAddress? = googleSearch) -> WebAddress? {
         guard input.utf8.count <= WebAddress.limit,
             input.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
             !input.contains("\\")
@@ -37,7 +39,7 @@ nonisolated enum AddressInput {
         guard !text.contains("//"), !authority.contains("@"),
             !text.prefix(while: { !$0.isWhitespace }).contains(":")
         else { return nil }
-        return googleSearch(text)
+        return search(text)
     }
 
     /// Builds a search without ever treating a suggestion as a URL.

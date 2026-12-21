@@ -53,7 +53,7 @@ struct SiteSummary: View {
                 HStack {
                     HStack(spacing: Theme.gap) {
                         Image(systemName: "textformat.size").accessibilityHidden(true)
-                        Text("Page zoom")
+                        Text("Page zoom").font(Theme.body.weight(.medium))
                     }
                     Spacer()
                     Button("Zoom Out", systemImage: "minus") { zoom(-1) }

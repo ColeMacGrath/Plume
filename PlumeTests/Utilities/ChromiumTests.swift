@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import Foundation
 import Testing
 import XPC
@@ -362,6 +363,67 @@ import XPC
         #expect(cancelled.navigation.location == .empty)
     }
 
+    @Test func offlineMicrophone() async throws {
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/audio"))
+        let initial = PageRestoration(address: address, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: initial)
+        let policy = ScriptPolicy.preview(available: true, failure: nil)
+        engine.status.scripts = policy
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = engine.open { _ in }
+        defer { engine.close(); window.contentView = nil }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        let synthetic = Bundle.main.bundleIdentifier?.hasSuffix(".offlineaudit.debug") == true
+        let ready = synthetic ? "Ready" : "No simulated devices"
+        for _ in 0..<300 where engine.status.decoration.title != ready && engine.status.failure == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        try #require(engine.status.decoration.title == ready)
+        #expect(!engine.status.canAnswerDevice)
+        #expect(!engine.status.showsDeviceAccess)
+        guard synthetic else { return }
+        engine.status.fixtureHardwareAccess = { type in type == .audio }
+        engine.status.reserveCall = { true }
+        let model = SitePanelModel()
+        let surface = try #require(view as? ChromiumView)
+        engine.status.location = .web(address, secure: true)
+        engine.status.canAnswer = { true }
+        model.attach(engine.status)
+        defer { model.detach(engine.status) }
+        for kind in ["down", "up"] {
+            surface.send(ChromiumMessage.mouse) {
+                $0["kind"] = kind
+                $0["x"] = 40.0
+                $0["y"] = 40.0
+                $0["button"] = Int64(0)
+                $0["clicks"] = Int64(1)
+                $0["modifiers"] = Int64(0)
+            }
+        }
+        for _ in 0..<100 where model.question == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        let prompt = try #require(model.question)
+        #expect(prompt.request.resource == .microphone)
+        #expect(prompt.request.site == address.authority)
+        // The test window stays offscreen. Model the focus return after the native question.
+        surface.send(ChromiumMessage.focus) { $0["value"] = true }
+        model.answer(prompt, on: engine.status, allow: true)
+        let expected = "Audio ready"
+        for _ in 0..<300 where engine.status.decoration.title != expected {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        #expect(engine.status.decoration.title == expected)
+        for _ in 0..<100 where engine.status.showsDeviceAccess { try await Task.sleep(for: .milliseconds(40)) }
+        #expect(!engine.status.showsDeviceAccess)
+        withExtendedLifetime(policy) {}
+    }
+
     @Test func offlineMediaOffer() async throws {
         let address = try #require(AddressInput.destination("https://plume-call.invalid/offer"))
         let initial = PageRestoration(address: address, engine: .chromium)
@@ -478,6 +540,8 @@ import XPC
         }
         let prompt = try #require(permissions.question)
         send(ChromiumMessage.state) { $0["loading"] = true }
+        #expect(permissions.question == prompt)
+        send("mainNavigation")
         #expect(permissions.question == nil)
         #expect(tabs.call === page)
         send("callDocumentEnded")

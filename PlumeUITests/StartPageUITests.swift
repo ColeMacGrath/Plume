@@ -250,7 +250,7 @@ import XCTest
         let search = app.textFields["startSearch"]
         try #require(search.waitForExistence(timeout: 8))
         try #require(search.isEnabled && search.isHittable)
-        #expect(search.label == "Search Google or enter an address")
+        #expect(search.label == "Search or enter address")
         app.typeText("shore")
         try #require(search.value as? String == "shore")
         app.typeKey(.escape, modifierFlags: [])

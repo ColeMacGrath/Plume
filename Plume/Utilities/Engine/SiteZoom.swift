@@ -27,14 +27,19 @@ final class SiteZoom {
     private func load() {
         guard values == nil else { return }
         values = [:]
-        guard let data = defaults?.data(forKey: name), data.count <= 65536,
-            let decoded = try? JSONDecoder().decode([String: Int].self, from: data),
+        let saved: [String: Int]? = ProtectedPreference.read(name, in: defaults)
+        let legacy = defaults?.object(forKey: "protected." + name) == nil ? defaults?.data(forKey: name) : nil
+        let previous = legacy.flatMap { data in
+            data.count <= 65536 ? try? JSONDecoder().decode([String: Int].self, from: data) : nil
+        }
+        guard let decoded = saved ?? previous,
             decoded.count <= 1024,
             decoded.allSatisfy({
                 Data(base64Encoded: $0.key)?.count == 32 && Self.levels.contains($0.value)
             })
         else { return }
         values = decoded
+        if previous != nil { ProtectedPreference.write(decoded, key: name, in: defaults) }
     }
 
     /// Reads the explicit preference for an HTTPS authority.
@@ -66,16 +71,12 @@ final class SiteZoom {
             values?[digest] = percent
         }
         guard let defaults, let values else { return }
-        if values.isEmpty {
-            defaults.removeObject(forKey: name)
-        } else if let data = try? JSONEncoder().encode(values) {
-            defaults.set(data, forKey: name)
-        }
+        ProtectedPreference.write(values, key: name, in: defaults)
     }
 
     /// Clears all page preferences when the profile is retired.
     func clear() {
         values = [:]
-        defaults?.removeObject(forKey: name)
+        ProtectedPreference.clear(name, in: defaults)
     }
 }

@@ -22,6 +22,9 @@ final class WebKitProxyBridge {
     /// Owning ordinary space identifier, or `nil` for private, preview, sign-in, or local HTML sessions.
     let spaceID: UUID?
 
+    /// Local project decisions are present only for an ordinary space.
+    var htmlPermissions: HTMLPermissions?
+
     private var promotedHosts: [UUID: Set<String>] = [:]
     private let configuredStores = NSHashTable<WKWebsiteDataStore>.weakObjects()
     private var configuredRevision: UInt64?
@@ -61,6 +64,26 @@ final class WebKitProxyBridge {
 
     /// Current policy revision used to invalidate Instant Back caches when proxy rules change.
     var revision: UInt64 { controller.revision }
+
+    /// WebKit offers no route attestation for a peer connection.
+    var restrictPeers: Bool {
+        controller.engine.lockedOut || controller.configuration.isActive(for: spaceID)
+    }
+
+    /// Checks a transfer against its space before starting or following a redirect.
+    ///
+    /// - Parameter url: A verified HTTPS address.
+    /// - Returns: False for a paused feature, a denied route or a missing dynamic promotion.
+    func allowsDownload(_ url: URL) -> Bool {
+        guard controller.configuration.permits(.downloads, in: spaceID) else { return false }
+        switch controller.decision(for: url, spaceID: spaceID) {
+        case .blocked: return false
+        case .proxy(let endpoint, let source):
+            return !requiresPromotion(source)
+                || promotedHosts[endpoint.id]?.contains(ProxyEndpoint.cleanHost(url.host() ?? "")) == true
+        case .direct, .localIntercept: return true
+        }
+    }
 
     /// Starts forwarding live policy changes to a storage owner (such as ``WebKitStorage``).
     ///
@@ -133,6 +156,9 @@ final class WebKitProxyBridge {
         store: WKWebsiteDataStore,
         view: WKWebView
     ) async -> NavigationPreparation {
+        if restrictPeers, !PrivateWebKit.live.disablePeerConnections(on: view.configuration.preferences).isApplied {
+            return .block(.blocked(.storageUnavailable))
+        }
         let decision = await checkedDecision(for: url)
         let version = revision
         apply(to: store)
@@ -143,7 +169,11 @@ final class WebKitProxyBridge {
         if case .proxy(let endpoint, let source) = decision {
             if requiresPromotion(source), let rawHost = url.host() {
                 let host = ProxyEndpoint.cleanHost(rawHost)
-                if !host.isEmpty, promotedHosts[endpoint.id, default: []].insert(host).inserted {
+                guard !host.isEmpty,
+                    promotedHosts[endpoint.id]?.contains(host) == true
+                        || promotedHosts.values.reduce(0, { $0 + $1.count }) < 256
+                else { return .block(.blocked(.storageUnavailable)) }
+                if promotedHosts[endpoint.id, default: []].insert(host).inserted {
                     configuredStores.removeAllObjects()
                     apply(to: store)
                 }
@@ -186,15 +216,9 @@ final class WebKitProxyBridge {
         if let cached = compiledRules[digest] {
             ruleList = cached
         } else {
-            let identifier = "plume.proxy.sub.\(digest)"
-            guard
-                let compiled = try? await WKContentRuleListStore.default().compileContentRuleList(
-                    forIdentifier: identifier,
-                    encodedContentRuleList: json
-                )
-            else {
-                return false
-            }
+            guard let compiled = await StarterRules.isolated(json), !Task.isCancelled,
+                version == revision
+            else { return false }
             if compiledRules.count >= 32 { compiledRules.removeAll() }
             compiledRules[digest] = compiled
             ruleList = compiled

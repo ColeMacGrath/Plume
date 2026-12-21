@@ -235,7 +235,7 @@ import WebKit
         UserDefaults.standard.set(grant, forKey: names[1])
         let host = ExtensionHost(profile: a, store: .nonPersistent(), approvals: database)
         #expect(host.states[.blocker] == .waiting)
-        host.disable(.blocker)
+        await host.disable(.blocker)
         try host.retireOrigins()
         #expect(host.states[.blocker] == .off)
         #expect(UserDefaults.standard.data(forKey: names[0]) == nil)

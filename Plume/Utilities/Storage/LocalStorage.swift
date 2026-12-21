@@ -9,6 +9,8 @@ actor LocalStorage {
     var verifiedCipher: StorageCipher?
     /// The profile to register only after the storage key is verified.
     let initialOwner: UUID?
+    /// Clear completed recovery metadata only after verifying the store identity.
+    let acknowledgeOnOpen: Bool
     /// Receives only a change signal from an ordinary store after opt-in.
     var syncChanged: (@Sendable () -> Void)?
 
@@ -25,14 +27,16 @@ actor LocalStorage {
     /// - Parameters:
     ///   - keys: The key source, kept independent of the database.
     ///   - initialOwner: A first ordinary space when opening this store.
+    ///   - acknowledge: Whether launch already saw the restored preferences.
     ///   - open: Builds the persistent container on first use.
     ///   - verifyOwner: Validates a reference before accepting dependent records.
     init(
-        keys: any StorageKeys, initialOwner: UUID? = nil,
+        keys: any StorageKeys, initialOwner: UUID? = nil, acknowledge: Bool = false,
         open: @escaping @Sendable () throws -> ModelContainer,
         verifyOwner: @escaping @Sendable (UUID, ModelContext) throws -> Void
     ) {
         self.initialOwner = initialOwner
+        acknowledgeOnOpen = acknowledge
         self.keys = keys
         self.open = open
         self.verifyOwner = verifyOwner

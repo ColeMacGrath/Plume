@@ -29,8 +29,10 @@ nonisolated struct LibraryEntry: Codable, Equatable, Sendable {
     func validate() throws {
         guard address.utf8.count <= WebAddress.limit, title.utf8.count <= 1024,
             title.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+            !title.unicodeScalars.contains(where: { $0.properties.isBidiControl }),
             (folder?.utf8.count ?? 0) <= 128,
             folder?.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil,
+            folder?.unicodeScalars.contains(where: { $0.properties.isBidiControl }) != true,
             (picture?.count ?? 0) <= 65536,
             let url = URL(string: address, encodingInvalidCharacters: false), url.scheme?.lowercased() == "https",
             WebAddress(url) != nil, date.timeIntervalSinceReferenceDate.isFinite,
@@ -120,8 +122,7 @@ nonisolated enum LibraryCollection: Int, Codable, Sendable {
     /// - Parameter cipher: The verified database key.
     /// - Throws: An encryption error.
     func protect(using cipher: StorageCipher) throws {
-        // Canonicalize even older lowercase identifiers before authenticating the fast lookup format.
-        let names = try ids(using: nil).map { $0.uuidString.uppercased() }
+        let names = try Self.decodeIDs(identities).map { $0.uuidString.uppercased() }
         let canonical = Data(("[\"" + names.joined(separator: "\",\"") + "\"]").utf8)
         identities = try cipher.seal(canonical, for: label("ids"))
         index = try cipher.seal(index, for: label("index"))
@@ -156,11 +157,11 @@ nonisolated enum LibraryCollection: Int, Codable, Sendable {
 
     /// Reads the contents of one block.
     ///
-    /// - Parameter cipher: The verified database key, absent only for legacy import.
+    /// - Parameter cipher: The verified database key.
     /// - Returns: Stored entries in recording order.
     /// - Throws: A decoding or size error.
-    func entries(using cipher: StorageCipher?) throws -> [LibraryEntry] {
-        let payload = try cipher?.open(self.payload, for: label("entries"), limit: Self.byteLimit) ?? self.payload
+    func entries(using cipher: StorageCipher) throws -> [LibraryEntry] {
+        let payload = try cipher.open(self.payload, for: label("entries"), limit: Self.byteLimit)
         guard payload.count <= Self.byteLimit, position > 0, LibraryCollection(rawValue: kind) != nil
         else { throw LocalStorage.Failure.invalid }
         let values = try JSONDecoder().decode([LibraryEntry].self, from: payload)
@@ -174,12 +175,15 @@ nonisolated enum LibraryCollection: Int, Codable, Sendable {
 
     /// Reads the small identity list independently from the entries.
     ///
-    /// - Parameter cipher: The verified database key, absent only for legacy import.
+    /// - Parameter cipher: The verified database key.
     /// - Returns: The unique entry identifiers within this block.
     /// - Throws: A decoding or validation error.
-    func ids(using cipher: StorageCipher?) throws -> [UUID] {
-        let identities =
-            try cipher?.open(self.identities, for: label("ids"), limit: Self.textCapacity * 40) ?? self.identities
+    func ids(using cipher: StorageCipher) throws -> [UUID] {
+        let clear = try cipher.open(identities, for: label("ids"), limit: Self.textCapacity * 40)
+        return try Self.decodeIDs(clear)
+    }
+
+    private static func decodeIDs(_ identities: Data) throws -> [UUID] {
         guard identities.count <= Self.textCapacity * 40 else { throw LocalStorage.Failure.invalid }
         let ids = try JSONDecoder().decode([UUID].self, from: identities)
         guard !ids.isEmpty, ids.count <= Self.textCapacity, Set(ids).count == ids.count else {

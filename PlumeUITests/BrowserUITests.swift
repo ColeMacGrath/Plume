@@ -60,9 +60,11 @@ import XCUIAutomation
         }
         defer { if window.exists { move(to: original) } }
         let scripts = app.checkBoxes["sessionScripts"]
-        try #require(scripts.exists)
-        #expect(scripts.value as? Int == 0)
+        #expect(!scripts.exists)
         toggle.click()
+        try #require(scripts.waitForExistence(timeout: 3))
+        #expect(scripts.value as? Int == 1)
+        scripts.click()
         #expect(scripts.value as? Int == 0)
         scripts.click()
         #expect(scripts.value as? Int == 1)
@@ -158,6 +160,8 @@ import XCUIAutomation
         privacy.click()
         let settings = app.windows["Privacy"]
         try #require(settings.waitForExistence(timeout: 6))
+        try #require(settings.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 5))
+        settings.descendants(matching: .any)["Browser"].firstMatch.click()
         let chromium = settings.descendants(matching: .any)["Chromium"].firstMatch
         try #require(chromium.waitForExistence(timeout: 4))
         Attachment.record(settings.screenshot().image, named: "Space engine selection")
@@ -764,6 +768,30 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey(.escape, modifierFlags: [])
         #expect(open.waitForNonExistence(timeout: 4))
+        #expect(app.webViews.firstMatch.textViews.firstMatch.waitForExistence(timeout: 4))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `A website asking to open an app names it and a quick repeat is paused`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-panels", "-uitest-app-link"]
+        app.launch()
+        let open = app.buttons["openApp"]
+        try #require(open.waitForExistence(timeout: 10))
+        #expect(app.staticTexts["Open “Notes Example”?"].exists)
+        #expect(app.staticTexts["com.example.notes · EXAMPLE123"].exists)
+        #expect(app.buttons["Cancel"].isHittable)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Open app, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(open.waitForNonExistence(timeout: 4))
+        let review = app.buttons["reviewApp"]
+        try #require(review.waitForExistence(timeout: 4))
+        #expect(app.staticTexts["Request to open “Notes Example” paused"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Paused app, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(review.waitForNonExistence(timeout: 4))
         #expect(app.webViews.firstMatch.textViews.firstMatch.waitForExistence(timeout: 4))
     }
 

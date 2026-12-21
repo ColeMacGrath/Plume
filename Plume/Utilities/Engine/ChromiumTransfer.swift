@@ -1,4 +1,5 @@
 import Foundation
+import XPC
 
 /// A Chromium download bound to one page and one CEF download identifier.
 ///
@@ -78,9 +79,26 @@ final class ChromiumTransfer: FileTransfer {
                 if !(await cancel(allowAgain: false)) { observer?.failed(resume: nil) }
                 return
             }
-            ChromiumEngine.shared.send("destination", page: page) {
-                $0["id"] = id
-                $0["path"] = url.path(percentEncoded: false)
+            let directory = url.deletingLastPathComponent()
+            guard DownloadFiles.valid(url.lastPathComponent), UUID(uuidString: directory.lastPathComponent) != nil,
+                directory.deletingLastPathComponent().standardizedFileURL == DownloadFiles.directory.standardizedFileURL
+            else {
+                if !(await cancel(allowAgain: false)) { observer?.failed(resume: nil) }
+                return
+            }
+            // The directory descriptor grants only a fresh, app-owned staging directory.
+            let handle = unsafe open(directory.path(percentEncoded: false), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+            guard handle >= 0 else {
+                if !(await cancel(allowAgain: false)) { observer?.failed(resume: nil) }
+                return
+            }
+            defer { close(handle) }
+            ChromiumEngine.shared.send("destination", page: page) { message in
+                message["id"] = id
+                message["name"] = url.lastPathComponent
+                message.withUnsafeUnderlyingDictionary {
+                    unsafe xpc_dictionary_set_fd($0, ChromiumMessage.directory, handle)
+                }
             }
         }
     }
@@ -121,6 +139,13 @@ final class ChromiumTransfer: FileTransfer {
         timeout = nil
         cancellation?.resume(returning: stopped)
         cancellation = nil
+    }
+
+    /// Stops the transfer and discards all replay authority when routing changes.
+    func routingChanged() {
+        guard active else { return }
+        sendCommand("cancelDownload")
+        transportLost()
     }
 
     func cancel() async -> Bool { await cancel(allowAgain: true) }

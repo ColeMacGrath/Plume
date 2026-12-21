@@ -178,7 +178,7 @@ import WebKit
         #expect(BrowserTool.edit.action(["space": "A", "newName": "A\nB"]) == nil)
     }
 
-    @Test(arguments: ["deny", "allow", "cancel", "stop", "expire", "revoke"])
+    @Test(arguments: ["deny", "allow", "automatic", "cancel", "stop", "expire", "revoke"])
     func oneUseApproval(outcome: String) async throws {
         var enabled = true
         let session = BrowserAssistant(
@@ -192,7 +192,9 @@ import WebKit
         while session.review == nil && .now < deadline { await Task.yield() }
         let item = try #require(session.review)
         #expect(item.offersSessionScripts)
-        let options = BrowserAssistant.Options(sessionScripts: true)
+        let automatic = outcome == "automatic"
+        let accepted = outcome == "allow" || automatic
+        let options = BrowserAssistant.Options(automatic: automatic, sessionScripts: true)
         other.answer(item.id, allow: true, options: options)
         session.answer(UUID(), allow: true, options: options)
         #expect(session.review?.id == item.id)
@@ -204,20 +206,20 @@ import WebKit
         case "revoke":
             enabled = false
             session.answer(item.id, allow: true, options: options)
-        default: session.answer(item.id, allow: outcome == "allow", options: options)
+        default: session.answer(item.id, allow: accepted, options: options)
         }
         let value = await result.value
         if outcome == "revoke" { #expect(session.stopped) }
         session.answer(item.id, allow: true)
-        #expect((value != nil) == (outcome == "allow"))
+        #expect((value != nil) == accepted)
         #expect(session.review == nil)
-        #expect((session.browser != nil) == (outcome == "allow"))
-        #expect(session.sessionScripts == (outcome == "allow"))
-        #expect(!session.automatic)
+        #expect((session.browser != nil) == accepted)
+        #expect(session.sessionScripts == automatic)
+        #expect(session.automatic == automatic)
         #expect(!other.sessionScripts)
         #expect(other.browser == nil)
         #expect(await session.perform(.init(tool: .read)) == nil)
-        if outcome == "allow" {
+        if automatic {
             #expect(await session.perform(.init(tool: .status, client: "Claude")) == nil)
             #expect(session.stopped)
         }

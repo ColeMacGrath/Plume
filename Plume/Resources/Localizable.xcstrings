@@ -1,749 +1,152 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "This service can use the same temporary cookies as the current page on this device. JavaScript and live updates are allowed on the displayed port." : {
-      "comment" : "Confirming a different service on the same private device.",
+    "Check This Page" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este servicio puede usar las mismas cookies temporales que la página actual de este dispositivo. Se permiten JavaScript y actualizaciones en tiempo real en el puerto indicado."
+            "value" : "Comprobar esta página"
           }
         }
       }
     },
-    "Review HTTP visit…" : {
-      "comment" : "Private HTTP visit warning.",
+    "Checking with Google…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Revisar visita por HTTP…"
+            "value" : "Comprobando con Google…"
           }
         }
       }
     },
-    "HTTPS stays blocked. This opens a separate HTTP visit." : {
-      "comment" : "Private HTTP visit warning.",
+    "This page hasn’t been checked." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HTTPS sigue bloqueado. Se abrirá una visita independiente por HTTP."
+            "value" : "No se ha comprobado esta página."
           }
         }
       }
     },
-    "This temporary visit allows JavaScript, live updates and redirects on this address and port. It starts without your cookies." : {
-      "comment" : "Private HTTP visit warning.",
+    "This address can’t be checked." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Esta visita temporal permite JavaScript, actualizaciones en tiempo real y redirecciones en esta dirección y puerto. Se inicia sin tus cookies."
+            "value" : "No se puede comprobar esta dirección."
           }
         }
       }
     },
-    "Plume won’t ask again when you type HTTP for %@ in this space. JavaScript and redirects on this address and port are allowed. Another network may have a different device here. Anyone on the network can read or change the page. Never enter passwords." : {
-      "comment" : "Private HTTP visit. %@ is the host and port.",
+    "Safe Browsing paused by routing rules." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plume no volverá a preguntar al escribir la dirección HTTP de %@ en este espacio. Se permiten JavaScript y redirecciones en esta dirección y puerto. En otra red, la dirección puede corresponder a otro dispositivo. Cualquiera en la red puede leer o modificar la página. Nunca introduzcas contraseñas."
+            "value" : "Las reglas del proxy han pausado la Navegación segura."
           }
         }
       }
     },
-    "Add Exception" : {
-      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+    "Couldn’t verify Google’s response." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añadir excepción"
+            "value" : "No se pudo verificar la respuesta de Google."
           }
         }
       }
     },
-    "Add HTTP exception?" : {
-      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+    "Couldn’t reach Google Safe Browsing." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Añadir excepción HTTP?"
+            "value" : "No se pudo conectar con la Navegación segura de Google."
           }
         }
       }
     },
-    "Add HTTP Exception…" : {
-      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+    "Google Safe Browsing is temporarily unavailable." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Añadir excepción HTTP…"
+            "value" : "La Navegación segura de Google no está disponible temporalmente."
           }
         }
       }
     },
-    "Anyone on the network could read or change this page. Don’t enter passwords or personal information." : {
-      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+    "Google’s Safe Browsing quota was reached. Try again later." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cualquier persona de la red podría leer o modificar esta página. No introduzcas contraseñas ni información personal."
+            "value" : "Se agotó la cuota de Navegación segura de Google. Inténtalo más tarde."
           }
         }
       }
     },
-    "Enter one host with an optional port. Leave out paths, passwords and query strings." : {
-      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+    "Google rejected the request. Check the key and Safe Browsing API access." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduce un servidor y, si quieres, un puerto. Omite las rutas, las contraseñas y los parámetros de consulta."
+            "value" : "Google rechazó la solicitud. Revisa la clave y el acceso a la API de Navegación segura."
           }
         }
       }
     },
-    "Host or HTTP address" : {
-      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+    "Add your Safe Browsing key in Privacy." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Servidor o dirección HTTP"
+            "value" : "Añade tu clave de Navegación segura en Privacidad."
           }
         }
       }
     },
-    "Manage exceptions in Settings → Privacy." : {
+    "Download Linked File" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gestiona las excepciones en Configuración → Privacidad."
+            "value" : "Descargar archivo enlazado"
           }
         }
       }
     },
-    "Plume won’t ask again for %@ in this space. Anyone on the network can read or change HTTP pages. The same address can belong to a different device on another network. Never enter passwords." : {
-      "comment" : "HTTP exception confirmation. %@ is the exact ASCII host and port.",
+    "Save Image" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plume no volverá a pedirte permiso para %@ en este espacio. Cualquier persona de la red puede leer o modificar las páginas HTTP. En otra red, la misma dirección puede pertenecer a otro dispositivo. Nunca introduzcas contraseñas."
+            "value" : "Guardar imagen"
           }
         }
       }
     },
-    "Allow JavaScript and reload?" : {
-      "comment" : "Local assistant controls and review.",
+    "macOS blocked the camera. In System Settings → Privacy & Security → Camera, allow Plume, then retry the call." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Permitir JavaScript y recargar?"
+            "value" : "macOS bloqueó la cámara. En Ajustes del Sistema → Privacidad y seguridad → Cámara, permite el acceso a Plume y vuelve a intentar la llamada."
           }
         }
       }
     },
-    "Allow this site" : {
-      "comment" : "Local assistant controls and review.",
+    "macOS blocked the microphone. In System Settings → Privacy & Security → Microphone, allow Plume, then retry the call." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo este sitio"
-          }
-        }
-      }
-    },
-    "JavaScript for this session" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "JavaScript en esta sesión"
-          }
-        }
-      }
-    },
-    "Allow scripts on all WebKit sites until you end this session. Scripts can send network requests." : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite scripts en todos los sitios de WebKit hasta que cierres esta sesión. Los scripts pueden enviar solicitudes de red."
-          }
-        }
-      }
-    },
-    "The client can browse and share page content with its provider without asking. Saved changes still need approval." : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El cliente puede navegar y compartir contenido con su proveedor sin preguntar. Los cambios guardados requieren aprobación."
-          }
-        }
-      }
-    },
-    "About Plume" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acerca de Plume"
-          }
-        }
-      }
-    },
-    "Version %@ · Build %@" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Versión %@ · Compilación %@"
-          }
-        }
-      }
-    },
-    "Build %@" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compilación %@"
-          }
-        }
-      }
-    },
-    "Checking for updates…" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscando actualizaciones…"
-          }
-        }
-      }
-    },
-    "Plume is up to date" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume está actualizado"
-          }
-        }
-      }
-    },
-    "Downloading update" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descargando actualización"
-          }
-        }
-      }
-    },
-    "Verifying update…" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verificando la actualización…"
-          }
-        }
-      }
-    },
-    "Update ready to install" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualización lista para instalar"
-          }
-        }
-      }
-    },
-    "Updates unavailable in this build" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta compilación no admite actualizaciones"
-          }
-        }
-      }
-    },
-    "Move Plume to Applications" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mueve Plume a Aplicaciones"
-          }
-        }
-      }
-    },
-    "Updates paused" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualizaciones en pausa"
-          }
-        }
-      }
-    },
-    "Couldn’t reach GitHub" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo conectar con GitHub"
-          }
-        }
-      }
-    },
-    "Couldn’t verify the update" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo verificar la actualización"
-          }
-        }
-      }
-    },
-    "Couldn’t save the update" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo guardar la actualización"
-          }
-        }
-      }
-    },
-    "Build %@ didn’t install last time. Make sure you can replace Plume in Applications." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se instaló la compilación %@ en el intento anterior. Comprueba que tienes permiso para reemplazar Plume en Aplicaciones."
-          }
-        }
-      }
-    },
-    "Check for Updates" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar actualizaciones"
-          }
-        }
-      }
-    },
-    "Wait a few seconds before reopening Plume." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espera unos segundos antes de volver a abrir Plume."
-          }
-        }
-      }
-    },
-    "Quit to Update" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salir para actualizar"
-          }
-        }
-      }
-    },
-    "Try Again" : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reintentar"
-          }
-        }
-      }
-    },
-    "Automatic updates require a signed Plume release from GitHub." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las actualizaciones automáticas requieren una versión firmada de Plume publicada en GitHub."
-          }
-        }
-      }
-    },
-    "Quit, move Plume.app into Applications, then open it there." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sal de Plume, mueve Plume.app a Aplicaciones y ábrelo desde ahí."
-          }
-        }
-      }
-    },
-    "Plume can’t check for updates while proxy rules are active or unavailable." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume no puede buscar actualizaciones si hay reglas de proxy activas o si no puede consultarlas."
-          }
-        }
-      }
-    },
-    "Check your connection and try again on an unrestricted network." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comprueba tu conexión e inténtalo de nuevo en una red sin restricciones."
-          }
-        }
-      }
-    },
-    "Plume kept your current copy. Try again later." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume conservó tu versión actual. Vuelve a intentarlo más tarde."
-          }
-        }
-      }
-    },
-    "Check your available disk space and try again." : {
-      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comprueba el espacio disponible en el disco y vuelve a intentarlo."
-          }
-        }
-      }
-    },
-    "Only this temporary window is shared." : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solo se comparte esta ventana temporal."
-          }
-        }
-      }
-    },
-    "Review each request or allow automatic browsing in a temporary window. Turning this off ends all MCP sessions." : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revisa cada solicitud o permite la navegación automática en una ventana temporal. Al desactivar esta opción se cierran todas las sesiones MCP."
-          }
-        }
-      }
-    },
-    "Automatic browsing" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Navegación automática"
-          }
-        }
-      }
-    },
-    "Allow session" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir sesión"
-          }
-        }
-      }
-    },
-    "Ask every time" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preguntar siempre"
-          }
-        }
-      }
-    },
-    "Share page status?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir el estado de la página?"
-          }
-        }
-      }
-    },
-    "Share this page structure?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir la estructura de esta página?"
-          }
-        }
-      }
-    },
-    "Scroll this page?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Desplazarse por esta página?"
-          }
-        }
-      }
-    },
-    "Show this text on the page?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Mostrar este texto en la página?"
-          }
-        }
-      }
-    },
-    "Switch engines and reload?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Cambiar de motor y recargar?"
-          }
-        }
-      }
-    },
-    "Review in Plume" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revisar en Plume"
-          }
-        }
-      }
-    },
-    "Switch to an ordinary Plume window to review this change." : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambia a una ventana normal de Plume para revisar el cambio."
-          }
-        }
-      }
-    },
-    "Switch this window to another space?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Cambiar de espacio en esta ventana?"
-          }
-        }
-      }
-    },
-    "Create this space?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Crear este espacio?"
-          }
-        }
-      }
-    },
-    "Rename this space?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Cambiar el nombre de este espacio?"
-          }
-        }
-      }
-    },
-    "Add this bookmark to the named space?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Añadir este marcador al espacio indicado?"
-          }
-        }
-      }
-    },
-    "Route incoming links to this space?" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Abrir los enlaces entrantes en este espacio?"
-          }
-        }
-      }
-    },
-    "Save this inactive proxy? This ends MCP sessions." : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Guardar este proxy inactivo? Se cerrarán las sesiones MCP."
-          }
-        }
-      }
-    },
-    "MCP request · Ordinary Plume" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solicitud MCP · Ventana normal de Plume"
-          }
-        }
-      }
-    },
-    "Confirm change" : {
-      "comment" : "Local assistant controls and review.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmar cambio"
-          }
-        }
-      }
-    },
-    "Allow MCP assistants" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir asistentes MCP"
-          }
-        }
-      }
-    },
-    "Access is off" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acceso desactivado"
-          }
-        }
-      }
-    },
-    "No assistants connected" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay asistentes conectados"
-          }
-        }
-      }
-    },
-    "Connected · Unverified names" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conectados · Nombres sin verificar"
-          }
-        }
-      }
-    },
-    "Unknown client" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cliente desconocido"
+            "value" : "macOS bloqueó el micrófono. En Ajustes del Sistema → Privacidad y seguridad → Micrófono, permite el acceso a Plume y vuelve a intentar la llamada."
           }
         }
       }
@@ -770,601 +173,6 @@
         }
       }
     },
-    "Set Up…" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurar…"
-          }
-        }
-      }
-    },
-    "Set up an MCP assistant" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurar un asistente MCP"
-          }
-        }
-      }
-    },
-    "Client" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cliente"
-          }
-        }
-      }
-    },
-    "This build’s path can’t be copied safely." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se puede copiar la ruta de esta versión de forma segura."
-          }
-        }
-      }
-    },
-    "Use a trusted client. It can send approved results to its provider. Copy a new setup if Plume moves." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa un cliente de confianza. Puede enviar resultados aprobados a su proveedor. Si mueves Plume, vuelve a copiar la configuración."
-          }
-        }
-      }
-    },
-    "Copy Setup" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar configuración"
-          }
-        }
-      }
-    },
-    "Copied" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se copió"
-          }
-        }
-      }
-    },
-    "Copy failed" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se pudo copiar"
-          }
-        }
-      }
-    },
-    "Codex (app + CLI)" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codex (app y CLI)"
-          }
-        }
-      }
-    },
-    "Codex CLI (Terminal)" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CLI de Codex (Terminal)"
-          }
-        }
-      }
-    },
-    "Claude Desktop (Chat)" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude Desktop (Chat)"
-          }
-        }
-      }
-    },
-    "Claude Code (Code tab + CLI)" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Claude Code (pestaña Code y CLI)"
-          }
-        }
-      }
-    },
-    "Other clients (JSON)" : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otros clientes (JSON)"
-          }
-        }
-      }
-    },
-    "Add this section once to ~/.codex/config.toml. The app and CLI share it. Restart Codex." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade esta sección una sola vez a ~/.codex/config.toml. La app y la CLI comparten el archivo. Reinicia Codex."
-          }
-        }
-      }
-    },
-    "Run in Terminal if you have the Codex CLI. Skip this if you already set up the app." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ejecuta el comando en Terminal si tienes la CLI de Codex. Omite este paso si ya configuraste la app."
-          }
-        }
-      }
-    },
-    "In Claude Desktop → Settings → Developer → Edit Config, merge this entry into mcpServers. Quit and reopen Claude. The local Code tab can also use it." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En Claude Desktop → Configuración → Desarrollador → Editar configuración, integra esta entrada en mcpServers. Sal de Claude y vuelve a abrirlo. La pestaña Code local también puede usarla."
-          }
-        }
-      }
-    },
-    "Run in Terminal for all your Claude Code projects. The local Code tab and CLI share this setting. Chat has its own setup." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ejecuta el comando en Terminal para todos tus proyectos de Claude Code. La pestaña Code local y la CLI comparten este ajuste. Chat se configura por separado."
-          }
-        }
-      }
-    },
-    "Use this local stdio entry under the name plume in your client’s server list." : {
-      "comment" : "Local MCP assistant controls and setup.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa esta entrada stdio local con el nombre plume en la lista de servidores de tu cliente."
-          }
-        }
-      }
-    },
-    "Plume remembers your choice until you quit. Access continues across tabs. Close this tab to stop access." : {
-      "comment" : "Main document camera and microphone consent.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume recuerda tu elección hasta que salgas. El acceso continúa al cambiar de pestaña. Cierra esta pestaña para detenerlo."
-          }
-        }
-      }
-    },
-    "Capture stopped" : {
-      "comment" : "Device capture recovery.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captura detenida"
-          }
-        }
-      }
-    },
-    "Capture stopped." : {
-      "comment" : "Device capture recovery.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Captura detenida."
-          }
-        }
-      }
-    },
-    "Plume closed this page to stop all capture. Reopen it when you’re ready." : {
-      "comment" : "Chromium call and screen sharing controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume cerró esta página para detener toda captura. Puedes volver a abrirla cuando quieras."
-          }
-        }
-      }
-    },
-    "Screen access" : {
-      "comment" : "Chromium call and screen sharing controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acceso a la pantalla"
-          }
-        }
-      }
-    },
-    "Share your entire screen?" : {
-      "comment" : "Chromium call and screen sharing controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir toda la pantalla?"
-          }
-        }
-      }
-    },
-    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. Close this tab to stop sharing." : {
-      "comment" : "One-time screen sharing consent.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se pueden compartir todas las ventanas y notificaciones visibles, incluso al cambiar de pestaña. No se comparte el audio del sistema. Cierra esta pestaña para dejar de compartir."
-          }
-        }
-      }
-    },
-    "Share once" : {
-      "comment" : "Chromium call and screen sharing controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compartir una vez"
-          }
-        }
-      }
-    },
-    "Continue only if you started signing in to this app." : {
-      "comment" : "One-time application authorization return.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continúa solo si has iniciado la sesión en esta app."
-          }
-        }
-      }
-    },
-    "Open app" : {
-      "comment" : "One-time application authorization return.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir app"
-          }
-        }
-      }
-    },
-    "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solicita protección adicional contra el rastreo de WebKit en páginas HTTPS normales. Las opciones por sitio siguen vigentes. Vuelve a cargar las páginas abiertas para aplicar el nuevo ajuste."
-          }
-        }
-      }
-    },
-    "Return to app?" : {
-      "comment" : "One-time application authorization return.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Volver a la app?"
-          }
-        }
-      }
-    },
-    "Large" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grande"
-          }
-        }
-      }
-    },
-    "Off" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivada"
-          }
-        }
-      }
-    },
-    "Shelf icon size" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamaño de los iconos de la estantería"
-          }
-        }
-      }
-    },
-    "Shelf magnification" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ampliación de la estantería"
-          }
-        }
-      }
-    },
-    "Show all downloads" : {
-      "comment" : "Opens the full downloads list from the sidebar popover.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar todas las descargas"
-          }
-        }
-      }
-    },
-    "Show Start Page" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar página de inicio"
-          }
-        }
-      }
-    },
-    "Small" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pequeño"
-          }
-        }
-      }
-    },
-    "Standard" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estándar"
-          }
-        }
-      }
-    },
-    "Start Page" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página de inicio"
-          }
-        }
-      }
-    },
-    "Strong" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alta"
-          }
-        }
-      }
-    },
-    "Copy" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar"
-          }
-        }
-      }
-    },
-    "Paste" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pegar"
-          }
-        }
-      }
-    },
-    "Cut" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cortar"
-          }
-        }
-      }
-    },
-    "Copy Link" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copiar enlace"
-          }
-        }
-      }
-    },
-    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Use Page → Engine for This Site to set an exception." : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambiar de motor puede recargar la pestaña actual. Guarda tu trabajo antes. Cada motor conserva sus propias sesiones. Usa Página → Motor para este sitio para añadir una excepción."
-          }
-        }
-      }
-    },
-    "Chromium isn’t included in this copy of Plume." : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta copia de Plume no incluye Chromium."
-          }
-        }
-      }
-    },
-    "Web page" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página web"
-          }
-        }
-      }
-    },
-    "Open in Chromium" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir en Chromium"
-          }
-        }
-      }
-    },
-    "Open in WebKit" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir en WebKit"
-          }
-        }
-      }
-    },
-    "Same as Space" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Igual que el espacio"
-          }
-        }
-      }
-    },
-    "Engine for This Site" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Motor para este sitio"
-          }
-        }
-      }
-    },
-    "Chromium" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chromium"
-          }
-        }
-      }
-    },
-    "WebKit" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WebKit"
-          }
-        }
-      }
-    },
-    "Open pages with" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir páginas con"
-          }
-        }
-      }
-    },
-    "Browser engine" : {
-      "comment" : "Browser engine settings and native page controls.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Motor del navegador"
-          }
-        }
-      }
-    },
     "%@, Asleep" : {
       "localizations" : {
         "es" : {
@@ -1381,6 +189,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, cerrada"
+          }
+        }
+      }
+    },
+    "%@/s" : {
+      "comment" : "Download speed in formatted bytes per second.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@/s"
           }
         }
       }
@@ -1403,17 +222,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld pestañas con coincidencias · Usa ↑ y ↓ para explorar"
-          }
-        }
-      }
-    },
-    "TCP · %lld ms" : {
-      "comment" : "Proxy reachability probe latency in milliseconds.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TCP · %lld ms"
           }
         }
       }
@@ -1441,6 +249,28 @@
         }
       }
     },
+    "About Plume" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acerca de Plume"
+          }
+        }
+      }
+    },
+    "Access is off" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso desactivado"
+          }
+        }
+      }
+    },
     "Access the current tab when you use its button" : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -1448,6 +278,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Acceder a la pestaña actual al usar su botón"
+          }
+        }
+      }
+    },
+    "Across Plume" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En toda la app"
           }
         }
       }
@@ -1541,6 +381,39 @@
         }
       }
     },
+    "Add Exception" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir excepción"
+          }
+        }
+      }
+    },
+    "Add HTTP exception?" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir excepción HTTP?"
+          }
+        }
+      }
+    },
+    "Add HTTP Exception…" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir excepción HTTP…"
+          }
+        }
+      }
+    },
     "Add rule" : {
       "comment" : "Rules for web links sent to Plume by other apps.",
       "localizations" : {
@@ -1563,6 +436,16 @@
         }
       }
     },
+    "Add Search Engine…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agregar buscador…"
+          }
+        }
+      }
+    },
     "Add server" : {
       "comment" : "Button to add a new proxy server.",
       "localizations" : {
@@ -1581,6 +464,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Añadir espacio"
+          }
+        }
+      }
+    },
+    "Add this bookmark to the named space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir este marcador al espacio indicado?"
+          }
+        }
+      }
+    },
+    "Add this section once to ~/.codex/config.toml. The app and CLI share it. Restart Codex." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade esta sección una sola vez a ~/.codex/config.toml. La app y la CLI comparten el archivo. Reinicia Codex."
           }
         }
       }
@@ -1624,6 +529,26 @@
         }
       }
     },
+    "Advisory provided by Google" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aviso proporcionado por Google"
+          }
+        }
+      }
+    },
+    "All Chromium sites in %@ will sign out and lose saved website data. WebKit, bookmarks, history and files stay." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se cerrarán las sesiones de todos los sitios de Chromium en %@ y se eliminarán sus datos. Se conservan WebKit, los marcadores, el historial y los archivos."
+          }
+        }
+      }
+    },
     "All sites in this space since" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -1631,6 +556,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todos los sitios de este espacio desde"
+          }
+        }
+      }
+    },
+    "All spaces" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los espacios"
           }
         }
       }
@@ -1664,6 +599,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Todo el historial"
+          }
+        }
+      }
+    },
+    "All visible windows and notifications may be shared, even when you switch tabs. System audio stays off. Close this tab to stop sharing." : {
+      "comment" : "One-time screen sharing consent.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se pueden compartir todas las ventanas y notificaciones visibles, incluso al cambiar de pestaña. No se comparte el audio del sistema. Cierra esta pestaña para dejar de compartir."
           }
         }
       }
@@ -1712,12 +658,32 @@
         }
       }
     },
+    "Allow automatic browsing" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir navegación automática"
+          }
+        }
+      }
+    },
     "Allow autoplay" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permitir reproducción automática"
+          }
+        }
+      }
+    },
+    "Allow browsing and JavaScript" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir navegación y JavaScript"
           }
         }
       }
@@ -1766,6 +732,16 @@
         }
       }
     },
+    "Allow internet access" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir acceso a internet"
+          }
+        }
+      }
+    },
     "Allow JavaScript" : {
       "comment" : "Enable page scripts on the next load in this space.",
       "localizations" : {
@@ -1773,6 +749,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permitir JavaScript"
+          }
+        }
+      }
+    },
+    "Allow JavaScript and reload?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir JavaScript y recargar?"
           }
         }
       }
@@ -1788,6 +775,38 @@
         }
       }
     },
+    "Allow MCP assistants" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir asistentes MCP"
+          }
+        }
+      }
+    },
+    "Allow once" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir una vez"
+          }
+        }
+      }
+    },
+    "Allow Once" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir una vez"
+          }
+        }
+      }
+    },
     "Allow pop-ups in this tab" : {
       "comment" : "Make the Open tab action available for this origin.",
       "localizations" : {
@@ -1799,6 +818,30 @@
         }
       }
     },
+    "Allow scripts on all WebKit sites until you end this session. Scripts can send network requests." : {
+      "comment" : "Local assistant controls and review.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite scripts en todos los sitios de WebKit hasta que cierres esta sesión. Los scripts pueden enviar solicitudes de red."
+          }
+        }
+      }
+    },
+    "Allow session" : {
+      "comment" : "Local assistant controls and review.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir sesión"
+          }
+        }
+      }
+    },
     "Allow sleep" : {
       "comment" : "Let this page sleep after inactivity.",
       "localizations" : {
@@ -1806,6 +849,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permitir reposo"
+          }
+        }
+      }
+    },
+    "Allow this site" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo este sitio"
           }
         }
       }
@@ -1854,6 +908,17 @@
         }
       }
     },
+    "Anyone on the network could read or change this page. Don’t enter passwords or personal information." : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquier persona de la red podría leer o modificar esta página. No introduzcas contraseñas ni información personal."
+          }
+        }
+      }
+    },
     "Appearance" : {
       "comment" : "Offline Debug screen gallery.",
       "extractionState" : "stale",
@@ -1862,6 +927,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aspecto"
+          }
+        }
+      }
+    },
+    "Apple manages iCloud encryption and recovery. With Advanced Data Protection, only trusted devices hold the keys for this collection. Keep your recovery method up to date." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple gestiona el cifrado y la recuperación de iCloud. Con la Protección de Datos Avanzada, solo los dispositivos de confianza tienen las claves de esta colección. Mantén al día tu método de recuperación."
+          }
+        }
+      }
+    },
+    "Apple may see your network address. The kill switch still pauses sync." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple podría ver tu dirección de red. El bloqueo de tráfico seguirá pausando la sincronización."
           }
         }
       }
@@ -1887,6 +972,16 @@
         }
       }
     },
+    "Approve a new visit to resume. Session scripts are off." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprueba una nueva visita para reanudar. Los scripts de sesión están desactivados."
+          }
+        }
+      }
+    },
     "Archive sleeping tabs after" : {
       "comment" : "Search and restore saved sleeping tabs.",
       "localizations" : {
@@ -1905,6 +1000,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pestañas archivadas"
+          }
+        }
+      }
+    },
+    "Ask every time" : {
+      "comment" : "Local assistant controls and review.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar siempre"
+          }
+        }
+      }
+    },
+    "Ask where to save each download" : {
+      "comment" : "Settings → General → Downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar dónde guardar cada descarga"
+          }
+        }
+      }
+    },
+    "Ask your assistant to open an HTTPS page." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pídele al asistente que abra una página HTTPS."
           }
         }
       }
@@ -1939,6 +1068,48 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autenticación (Llavero)"
+          }
+        }
+      }
+    },
+    "Automatic browsing" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación automática"
+          }
+        }
+      }
+    },
+    "Automatic reading" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lectura automática"
+          }
+        }
+      }
+    },
+    "Automatic route" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ruta automática"
+          }
+        }
+      }
+    },
+    "Automatic updates require a signed Plume release from GitHub." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las actualizaciones automáticas requieren una versión firmada de Plume publicada en GitHub."
           }
         }
       }
@@ -2075,6 +1246,16 @@
         }
       }
     },
+    "Block third-party cookies in Chromium" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bloquear cookies de terceros en Chromium"
+          }
+        }
+      }
+    },
     "Block this site’s pop-ups" : {
       "comment" : "Require permission for this website again.",
       "localizations" : {
@@ -2152,6 +1333,69 @@
         }
       }
     },
+    "Both engines pause calls when they can’t verify the proxy route. Changing protection can close active pages. Save edits first." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ambos motores suspenden las llamadas si no pueden verificar la ruta del proxy. Al cambiar la protección se pueden cerrar páginas activas. Guarda tus cambios antes."
+          }
+        }
+      }
+    },
+    "Browser" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegador"
+          }
+        }
+      }
+    },
+    "Browser engine" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor del navegador"
+          }
+        }
+      }
+    },
+    "Browsing paused" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación en pausa"
+          }
+        }
+      }
+    },
+    "Build %@" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compilación %@"
+          }
+        }
+      }
+    },
+    "Build %@ didn’t install last time. Make sure you can replace Plume in Applications." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se instaló la compilación %@ en el intento anterior. Comprueba que tienes permiso para reemplazar Plume en Aplicaciones."
+          }
+        }
+      }
+    },
     "Bypass localhost and single-label hosts" : {
       "comment" : "Toggle to let local hosts bypass the space default proxy.",
       "localizations" : {
@@ -2159,6 +1403,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Omitir localhost y hosts locales simples"
+          }
+        }
+      }
+    },
+    "Calls and screen sharing" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llamadas y pantalla compartida"
+          }
+        }
+      }
+    },
+    "Calls are paused because Plume can’t verify the WebRTC route." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las llamadas están en pausa porque Plume no puede verificar la ruta de WebRTC."
+          }
+        }
+      }
+    },
+    "Calls are paused by your proxy settings." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los ajustes del proxy mantienen las llamadas en pausa."
           }
         }
       }
@@ -2217,6 +1491,73 @@
         }
       }
     },
+    "Cancel download" : {
+      "comment" : "Stop this transfer and remove its unfinished file.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar descarga"
+          }
+        }
+      }
+    },
+    "Cancel download and delete the partial file" : {
+      "comment" : "Help for the cancel button in a download row.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar la descarga y eliminar el archivo parcial"
+          }
+        }
+      }
+    },
+    "Cancelled" : {
+      "comment" : "Download transfer list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelada"
+          }
+        }
+      }
+    },
+    "Cancelling…" : {
+      "comment" : "Waiting for the transfer to stop.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelando…"
+          }
+        }
+      }
+    },
+    "Capture stopped" : {
+      "comment" : "Device capture recovery.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura detenida"
+          }
+        }
+      }
+    },
+    "Capture stopped." : {
+      "comment" : "Device capture recovery.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Captura detenida."
+          }
+        }
+      }
+    },
     "Certificate details unavailable." : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -2262,6 +1603,27 @@
         }
       }
     },
+    "Changes apply to new pages. Temporary sign-ins end when the engine closes. Switching back restores saved data. Private windows block third-party cookies." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los cambios se aplican a páginas nuevas. Las sesiones temporales terminan al cerrar el motor. Al volver se recuperan los datos guardados. Las ventanas privadas bloquean las cookies de terceros."
+          }
+        }
+      }
+    },
+    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Use Page → Engine for This Site to set an exception." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar de motor puede recargar la pestaña actual. Guarda tu trabajo antes. Cada motor conserva sus propias sesiones. Usa Página → Motor para este sitio para añadir una excepción."
+          }
+        }
+      }
+    },
     "Check" : {
       "comment" : "Check for remembered location access on this Mac without contacting the site.",
       "localizations" : {
@@ -2296,6 +1658,27 @@
         }
       }
     },
+    "Check for Updates" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizaciones"
+          }
+        }
+      }
+    },
+    "Check removal" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar eliminación"
+          }
+        }
+      }
+    },
     "Check the address and try again." : {
       "comment" : "Shown when input cannot safely open or become a search.",
       "localizations" : {
@@ -2314,6 +1697,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comprueba el navegador predeterminado en Configuración del Sistema. Algunos enlaces podrían abrirse en otra app."
+          }
+        }
+      }
+    },
+    "Check your available disk space and try again." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba el espacio disponible en el disco y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "Check your connection and try again on an unrestricted network." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba tu conexión e inténtalo de nuevo en una red sin restricciones."
           }
         }
       }
@@ -2349,6 +1754,17 @@
         }
       }
     },
+    "Checking for updates…" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando actualizaciones…"
+          }
+        }
+      }
+    },
     "Checking signature…" : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -2356,6 +1772,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verificando firma…"
+          }
+        }
+      }
+    },
+    "Choose" : {
+      "comment" : "Open panel button for the downloads folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir"
           }
         }
       }
@@ -2423,12 +1850,97 @@
         }
       }
     },
+    "Choose project folder…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir carpeta del proyecto…"
+          }
+        }
+      }
+    },
     "Choose the folder that contains this HTML file." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elige la carpeta que contiene este archivo HTML."
+          }
+        }
+      }
+    },
+    "Choose where Plume saves downloaded files." : {
+      "comment" : "Open panel message for the downloads folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige dónde guarda Plume los archivos descargados."
+          }
+        }
+      }
+    },
+    "Chromium" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium"
+          }
+        }
+      }
+    },
+    "Chromium could not confirm removal." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo confirmar la eliminación."
+          }
+        }
+      }
+    },
+    "Chromium isn’t included in this copy of Plume." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta copia de Plume no incluye Chromium."
+          }
+        }
+      }
+    },
+    "Chromium removed host cookies. Other data may remain. Reset saved Chromium data in Privacy." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium eliminó las cookies del servidor. Pueden quedar otros datos. Restablece los datos guardados de Chromium en Privacidad."
+          }
+        }
+      }
+    },
+    "Claude Code (Code tab + CLI)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code (pestaña Code y CLI)"
+          }
+        }
+      }
+    },
+    "Claude Desktop (Chat)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Desktop (Chat)"
           }
         }
       }
@@ -2444,24 +1956,12 @@
         }
       }
     },
-    "Clear all website data in this private window?" : {
-      "comment" : "Site privacy and data removal.",
+    "Clear Chromium cookies…" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Borrar los datos de todos los sitios de esta ventana privada?"
-          }
-        }
-      }
-    },
-    "Clear cookies, website data, extension storage and extension access in this space?" : {
-      "comment" : "Site privacy and data removal.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Borrar cookies, datos de sitios, almacenamiento y permisos de extensiones de este espacio?"
+            "value" : "Borrar cookies de Chromium…"
           }
         }
       }
@@ -2499,19 +1999,20 @@
         }
       }
     },
-    "Clear private data…" : {
+    "Clear private WebKit data…" : {
       "comment" : "Site privacy and data removal.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Borrar datos privados…"
+            "value" : "Borrar datos privados de WebKit…"
           }
         }
       }
     },
     "Clear site data…" : {
       "comment" : "Site privacy and data removal.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2521,13 +2022,45 @@
         }
       }
     },
-    "Clear space data…" : {
+    "Clear WebKit data in this private window? Close the window to end its Chromium session." : {
       "comment" : "Site privacy and data removal.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Borrar datos del espacio…"
+            "value" : "¿Borrar los datos de WebKit de esta ventana privada? Cierra la ventana para finalizar su sesión de Chromium."
+          }
+        }
+      }
+    },
+    "Clear WebKit data, extension access and HTTP exceptions in this space? Chromium storage stays." : {
+      "comment" : "Site privacy and data removal.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Borrar los datos de WebKit, el acceso de las extensiones y las excepciones HTTP de este espacio? Se conservan los datos de Chromium."
+          }
+        }
+      }
+    },
+    "Clear WebKit site data…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar datos del sitio de WebKit…"
+          }
+        }
+      }
+    },
+    "Clear WebKit space data…" : {
+      "comment" : "Site privacy and data removal.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar datos de WebKit del espacio…"
           }
         }
       }
@@ -2539,6 +2072,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Borrando datos…"
+          }
+        }
+      }
+    },
+    "Client" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cliente"
           }
         }
       }
@@ -2631,6 +2175,28 @@
         }
       }
     },
+    "Codex (app + CLI)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Codex (app y CLI)"
+          }
+        }
+      }
+    },
+    "Codex CLI (Terminal)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CLI de Codex (Terminal)"
+          }
+        }
+      }
+    },
     "Command-W closes the current tab. After the last page, press it again on Start to close the window. Shift-Command-W closes the whole window." : {
       "comment" : "Footer explaining the scope of keyboard settings",
       "localizations" : {
@@ -2642,6 +2208,61 @@
         }
       }
     },
+    "Confirm change" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmar cambio"
+          }
+        }
+      }
+    },
+    "Connected · Unverified names" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectados · Nombres sin verificar"
+          }
+        }
+      }
+    },
+    "Connection lost. Restart the assistant to reconnect." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdió la conexión. Reinicia el asistente para volver a conectarte."
+          }
+        }
+      }
+    },
+    "Continue only if you expected to open this app." : {
+      "comment" : "Question body when a website asks to open another app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continúa solo si esperabas abrir esta app."
+          }
+        }
+      }
+    },
+    "Continue only if you started signing in to this app." : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continúa solo si has iniciado la sesión en esta app."
+          }
+        }
+      }
+    },
     "Cookies" : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -2649,6 +2270,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cookies"
+          }
+        }
+      }
+    },
+    "Copied" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se copió"
+          }
+        }
+      }
+    },
+    "Copy" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar"
+          }
+        }
+      }
+    },
+    "Copy failed" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo copiar"
+          }
+        }
+      }
+    },
+    "Copy Link" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar enlace"
+          }
+        }
+      }
+    },
+    "Copy Setup" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar configuración"
           }
         }
       }
@@ -2729,13 +2405,13 @@
         }
       }
     },
-    "Couldn’t start another download." : {
-      "comment" : "Download transfer list.",
+    "Couldn’t reach GitHub" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo iniciar otra descarga."
+            "value" : "No se pudo conectar con GitHub"
           }
         }
       }
@@ -2783,6 +2459,17 @@
         }
       }
     },
+    "Couldn’t save the update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar la actualización"
+          }
+        }
+      }
+    },
     "Couldn’t save this change. Try again." : {
       "comment" : "The previous website script rule remains in effect.",
       "localizations" : {
@@ -2816,13 +2503,13 @@
         }
       }
     },
-    "Couldn’t save. Use a unique name and close the space in other windows before deleting." : {
+    "Couldn’t save. Use a unique name. To delete a space, close its windows. If Chromium data is pending removal, restart Plume and try again." : {
       "comment" : "Spaces manager and theme palette.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo guardar. Usa un nombre único y cierra el espacio en las otras ventanas antes de eliminarlo."
+            "value" : "No se pudo guardar. Usa un nombre único. Para eliminar un espacio, cierra sus ventanas. Si hay datos de Chromium pendientes de eliminar, reinicia Plume e inténtalo de nuevo."
           }
         }
       }
@@ -2834,6 +2521,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudieron activar los avisos. Revisa los ajustes o prueba otra página."
+          }
+        }
+      }
+    },
+    "Couldn’t start another download." : {
+      "comment" : "Download transfer list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo iniciar otra descarga."
           }
         }
       }
@@ -2889,6 +2587,38 @@
         }
       }
     },
+    "Couldn’t verify the update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo verificar la actualización"
+          }
+        }
+      }
+    },
+    "Couldn’t verify this permission. Choose the folder again or allow once." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo verificar este permiso. Vuelve a elegir la carpeta o permite el acceso una vez."
+          }
+        }
+      }
+    },
+    "Create this space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Crear este espacio?"
+          }
+        }
+      }
+    },
     "Credentials stored in Keychain" : {
       "comment" : "Tooltip for authenticated proxy icon.",
       "localizations" : {
@@ -2896,6 +2626,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Credenciales guardadas en el Llavero"
+          }
+        }
+      }
+    },
+    "Cut" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cortar"
           }
         }
       }
@@ -2935,6 +2676,37 @@
         }
       }
     },
+    "Decline" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechazar"
+          }
+        }
+      }
+    },
+    "Default (paused)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Predeterminado (en pausa)"
+          }
+        }
+      }
+    },
+    "Default (verified route)" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Predeterminado (ruta verificada)"
+          }
+        }
+      }
+    },
     "Default browser" : {
       "comment" : "Settings option for opening web links",
       "localizations" : {
@@ -2942,6 +2714,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navegador predeterminado"
+          }
+        }
+      }
+    },
+    "Default search engine" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscador predeterminado"
           }
         }
       }
@@ -3187,72 +2969,6 @@
         }
       }
     },
-    "Cancel download" : {
-      "comment" : "Stop this transfer and remove its unfinished file.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelar descarga"
-          }
-        }
-      }
-    },
-    "Cancel download and delete the partial file" : {
-      "comment" : "Help for the cancel button in a download row.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelar la descarga y eliminar el archivo parcial"
-          }
-        }
-      }
-    },
-    "Cancelled" : {
-      "comment" : "Download transfer list.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelada"
-          }
-        }
-      }
-    },
-    "Cancelling…" : {
-      "comment" : "Waiting for the transfer to stop.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancelando…"
-          }
-        }
-      }
-    },
-    "Download started" : {
-      "comment" : "A brief announcement when Plume accepts a new transfer.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descarga iniciada"
-          }
-        }
-      }
-    },
-    "%@/s" : {
-      "comment" : "Download speed in formatted bytes per second.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@/s"
-          }
-        }
-      }
-    },
     "Download Again" : {
       "comment" : "Download transfer list.",
       "localizations" : {
@@ -3275,6 +2991,17 @@
         }
       }
     },
+    "Download started" : {
+      "comment" : "A brief announcement when Plume accepts a new transfer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descarga iniciada"
+          }
+        }
+      }
+    },
     "Download this file?" : {
       "comment" : "One-time confirmation for a file generated by the current website.",
       "localizations" : {
@@ -3293,6 +3020,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Descargando"
+          }
+        }
+      }
+    },
+    "Downloading update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando actualización"
           }
         }
       }
@@ -3325,6 +3063,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cada espacio tiene sus propias pestañas, sesiones e historial."
+          }
+        }
+      }
+    },
+    "Edit" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Editar"
           }
         }
       }
@@ -3450,13 +3198,24 @@
         }
       }
     },
-    "Encrypted proxy settings couldn’t be verified. All remote traffic is blocked so nothing leaks directly." : {
-      "comment" : "Fail-closed lockout warning when encrypted proxy storage cannot be decrypted.",
+    "End session" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudieron verificar los ajustes cifrados del proxy. Todo el tráfico remoto está bloqueado para evitar fugas directas."
+            "value" : "Finalizar sesión"
+          }
+        }
+      }
+    },
+    "Engine for This Site" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor para este sitio"
           }
         }
       }
@@ -3505,13 +3264,13 @@
         }
       }
     },
-    "Every forced proxy rule fails closed with zero fallback to direct connections. If a proxy is unreachable, no traffic leaves this Mac." : {
-      "comment" : "Explanation of hard fail-closed proxy kill switch in Settings.",
+    "Enter one host with an optional port. Leave out paths, passwords and query strings." : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada regla de proxy forzado falla de forma cerrada sin respaldo directo. Si el proxy no responde, no sale tráfico de esta Mac."
+            "value" : "Introduce un servidor y, si quieres, un puerto. Omite las rutas, las contraseñas y los parámetros de consulta."
           }
         }
       }
@@ -3614,6 +3373,16 @@
         }
       }
     },
+    "File permissions" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permisos de archivos"
+          }
+        }
+      }
+    },
     "Find browsers…" : {
       "comment" : "On-demand browser discovery in Link rules.",
       "localizations" : {
@@ -3672,6 +3441,16 @@
     "Fingerprint protection is unavailable on this Mac." : {
 
     },
+    "Finish calls, edits and downloads before reopening this page." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finaliza las llamadas, ediciones y descargas antes de volver a abrir esta página."
+          }
+        }
+      }
+    },
     "Float video window" : {
       "comment" : "Compact video in the original browser window.",
       "localizations" : {
@@ -3715,6 +3494,16 @@
         }
       }
     },
+    "For personal, noncommercial use. Google receives short address hash prefixes and your connection’s IP for eligible HTTPS pages, including in private windows. Checks can miss threats or flag safe sites by mistake." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para uso personal y no comercial. Google recibe prefijos cortos de los hashes de las direcciones y la IP de tu conexión para las páginas HTTPS compatibles, incluso en ventanas privadas. Las comprobaciones pueden pasar por alto amenazas o marcar sitios seguros por error."
+          }
+        }
+      }
+    },
     "Force via %@" : {
       "comment" : "Menu option to force traffic through a named proxy server.",
       "localizations" : {
@@ -3754,6 +3543,26 @@
         }
       }
     },
+    "Forget Key" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Olvidar clave"
+          }
+        }
+      }
+    },
+    "Forget Key…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Olvidar clave…"
+          }
+        }
+      }
+    },
     "Forget site…" : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -3761,6 +3570,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Olvidar sitio…"
+          }
+        }
+      }
+    },
+    "Forget the Safe Browsing key on this Mac?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Olvidar la clave de Navegación segura en este Mac?"
           }
         }
       }
@@ -3804,6 +3623,48 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Las reglas globales se aplican a todos los espacios, ventanas privadas, vistas previas y archivos HTML locales."
+          }
+        }
+      }
+    },
+    "Go back one page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a la página anterior?"
+          }
+        }
+      }
+    },
+    "Go forward one page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ir a la página siguiente?"
+          }
+        }
+      }
+    },
+    "Google Safe Browsing" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación segura de Google"
+          }
+        }
+      }
+    },
+    "Google Safe Browsing in Chromium" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación segura de Google en Chromium"
           }
         }
       }
@@ -3863,6 +3724,17 @@
         }
       }
     },
+    "Host or HTTP address" : {
+      "comment" : "HTTP exceptions in Privacy settings and the navigation warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servidor o dirección HTTP"
+          }
+        }
+      }
+    },
     "Host:port (e.g. 127.0.0.1:9090)" : {
       "comment" : "Placeholder for proxy host and port field.",
       "localizations" : {
@@ -3905,6 +3777,27 @@
         }
       }
     },
+    "HTTPS search URL" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL de búsqueda HTTPS"
+          }
+        }
+      }
+    },
+    "HTTPS stays blocked. This opens a separate HTTP visit." : {
+      "comment" : "Private HTTP visit warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HTTPS sigue bloqueado. Se abrirá una visita independiente por HTTP."
+          }
+        }
+      }
+    },
     "HTTPS upgrade" : {
       "comment" : "Site privacy and data removal.",
       "extractionState" : "stale",
@@ -3913,6 +3806,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conexión HTTPS"
+          }
+        }
+      }
+    },
+    "In Claude Desktop → Settings → Developer → Edit Config, merge this entry into mcpServers. Quit and reopen Claude. The local Code tab can also use it." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En Claude Desktop → Configuración → Desarrollador → Editar configuración, integra esta entrada en mcpServers. Sal de Claude y vuelve a abrirlo. La pestaña Code local también puede usarla."
           }
         }
       }
@@ -3940,6 +3844,16 @@
         }
       }
     },
+    "Includes subfolders and HTML files added later." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluye subcarpetas y archivos HTML que agregues después."
+          }
+        }
+      }
+    },
     "Insecure connection" : {
       "comment" : "Example in the offline Debug gallery.",
       "extractionState" : "stale",
@@ -3952,6 +3866,16 @@
         }
       }
     },
+    "Internet access" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso a internet"
+          }
+        }
+      }
+    },
     "Iris" : {
       "comment" : "Spaces manager and theme palette.",
       "localizations" : {
@@ -3959,6 +3883,31 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lirio"
+          }
+        }
+      }
+    },
+    "It came right after your last answer. Review it only if you expected it." : {
+      "comment" : "Notice body for a paused app request.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llegó justo después de tu última respuesta. Revísala solo si la esperabas."
+          }
+        }
+      }
+    },
+    "JavaScript" : {
+
+    },
+    "JavaScript for this session" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript en esta sesión"
           }
         }
       }
@@ -4040,6 +3989,16 @@
         }
       }
     },
+    "Key added. Checks start on the next navigation." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clave añadida. Las comprobaciones se iniciarán al navegar a otra página."
+          }
+        }
+      }
+    },
     "Keyboard shortcuts" : {
       "comment" : "Heading in Settings",
       "localizations" : {
@@ -4073,6 +4032,16 @@
         }
       }
     },
+    "Large" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grande"
+          }
+        }
+      }
+    },
     "Last 24 hours" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -4101,6 +4070,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Última sincronización %@"
+          }
+        }
+      }
+    },
+    "Learn about unsafe sites" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más información sobre sitios peligrosos"
           }
         }
       }
@@ -4168,6 +4147,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Panel izquierdo"
+          }
+        }
+      }
+    },
+    "Let iCloud use the Mac’s connection" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir que iCloud use la conexión de la Mac"
           }
         }
       }
@@ -4486,6 +4475,16 @@
         }
       }
     },
+    "Manage exceptions in Settings → Privacy." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestiona las excepciones en Configuración → Privacidad."
+          }
+        }
+      }
+    },
     "Manage spaces" : {
       "comment" : "Spaces manager and theme palette.",
       "localizations" : {
@@ -4499,6 +4498,7 @@
     },
     "Manual kill switch is armed. Zero traffic leaves this Mac." : {
       "comment" : "Site panel detail when manual kill switch is active.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4519,6 +4519,17 @@
         }
       }
     },
+    "Match in excerpt." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coincidencia en el fragmento."
+          }
+        }
+      }
+    },
     "Matching archived tabs are deleted too." : {
       "comment" : "Search and restore saved sleeping tabs.",
       "localizations" : {
@@ -4526,6 +4537,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "También se eliminan las pestañas archivadas que coincidan."
+          }
+        }
+      }
+    },
+    "MCP request · Ordinary Plume" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud MCP · Ventana normal de Plume"
           }
         }
       }
@@ -4585,6 +4607,16 @@
         }
       }
     },
+    "Missing proxy" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy no disponible"
+          }
+        }
+      }
+    },
     "Missing proxy server · Blocking all matching traffic" : {
       "comment" : "Rule summary when its target proxy server was removed.",
       "localizations" : {
@@ -4625,6 +4657,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bajar"
+          }
+        }
+      }
+    },
+    "Move Plume to Applications" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mueve Plume a Aplicaciones"
           }
         }
       }
@@ -4784,6 +4827,17 @@
         }
       }
     },
+    "No assistants connected" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay asistentes conectados"
+          }
+        }
+      }
+    },
     "No downloads yet." : {
       "localizations" : {
         "es" : {
@@ -4837,6 +4891,17 @@
         }
       }
     },
+    "No match in excerpt." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin coincidencias en el fragmento."
+          }
+        }
+      }
+    },
     "No matches in loaded pages." : {
       "comment" : "Recent tabs and local text search in the current window.",
       "localizations" : {
@@ -4870,6 +4935,17 @@
         }
       }
     },
+    "No page open" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay ninguna página abierta"
+          }
+        }
+      }
+    },
     "No proxy rule matches this site." : {
       "comment" : "Site panel detail for a direct site.",
       "localizations" : {
@@ -4888,6 +4964,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No hay ningún servidor proxy seleccionado. Todo el tráfico no local de este espacio está bloqueado hasta que elijas uno."
+          }
+        }
+      }
+    },
+    "No remembered files or projects in this space." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay archivos o proyectos recordados en este espacio."
           }
         }
       }
@@ -4925,13 +5011,44 @@
         }
       }
     },
+    "No session scripts" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin scripts de sesión"
+          }
+        }
+      }
+    },
     "No stored data found for this site." : {
       "comment" : "Site panel or secure connection error.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se encontraron datos de este sitio."
+          }
+        }
+      }
+    },
+    "No verified update check yet." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no hay una comprobación de actualizaciones verificada."
+          }
+        }
+      }
+    },
+    "No WebKit data found for this site." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron datos de WebKit para este sitio."
           }
         }
       }
@@ -4987,6 +5104,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Océano"
+          }
+        }
+      }
+    },
+    "Off" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada"
+          }
+        }
+      }
+    },
+    "Off in ordinary and private Chromium windows. WebKit fraud warnings are separate." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada en ventanas normales y privadas de Chromium. Los avisos de fraude de WebKit son independientes."
           }
         }
       }
@@ -5048,6 +5185,16 @@
         }
       }
     },
+    "One file" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un archivo"
+          }
+        }
+      }
+    },
     "Only in this space. Private windows never share these extensions." : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -5070,6 +5217,27 @@
         }
       }
     },
+    "Only the ordinary Command Bar sends eligible phrases to Google, and only when Google is the default." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo la barra de comandos de las ventanas normales envía frases aptas a Google cuando es el buscador predeterminado."
+          }
+        }
+      }
+    },
+    "Only this temporary window is shared." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se comparte esta ventana temporal."
+          }
+        }
+      }
+    },
     "Open" : {
       "comment" : "An open tab, including one asleep.",
       "localizations" : {
@@ -5077,6 +5245,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abierta"
+          }
+        }
+      }
+    },
+    "Open “%@”?" : {
+      "comment" : "Question title when a website asks to open another app. The argument is the app name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir «%@»?"
+          }
+        }
+      }
+    },
+    "Open app" : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir app"
+          }
+        }
+      }
+    },
+    "Open downloaded PDFs in Preview" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir los PDF descargados en Vista Previa"
+          }
+        }
+      }
+    },
+    "Open in Chromium" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en Chromium"
+          }
+        }
+      }
+    },
+    "Open in Preview" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en Vista Previa"
           }
         }
       }
@@ -5099,6 +5320,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir en una pestaña"
+          }
+        }
+      }
+    },
+    "Open in WebKit" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en WebKit"
           }
         }
       }
@@ -5132,6 +5364,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir pestaña nueva"
+          }
+        }
+      }
+    },
+    "Open pages with" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir páginas con"
           }
         }
       }
@@ -5170,6 +5413,17 @@
         }
       }
     },
+    "Open this page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir esta página?"
+          }
+        }
+      }
+    },
     "Opening page…" : {
       "comment" : "No document has committed.",
       "localizations" : {
@@ -5199,6 +5453,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Proxy de depuración opcional (directo al cerrarse). Las reglas forzadas nunca lo usan."
+          }
+        }
+      }
+    },
+    "Other clients (JSON)" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otros clientes (JSON)"
+          }
+        }
+      }
+    },
+    "Other…" : {
+      "comment" : "Settings → General → Downloads folder menu.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra…"
           }
         }
       }
@@ -5293,6 +5569,17 @@
         }
       }
     },
+    "Paste" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pegar"
+          }
+        }
+      }
+    },
     "Pause" : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -5300,6 +5587,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pausar"
+          }
+        }
+      }
+    },
+    "Pause and close page" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar y cerrar la página"
+          }
+        }
+      }
+    },
+    "Pause while protected" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pausar con protección activa"
           }
         }
       }
@@ -5400,24 +5707,35 @@
         }
       }
     },
-    "Match in excerpt." : {
-      "comment" : "Status or guidance in the temporary MCP window.",
+    "Plume" : {
+      "comment" : "Product name",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Coincidencia en el fragmento."
+            "value" : "Plume"
           }
         }
       }
     },
-    "No match in excerpt." : {
-      "comment" : "Status or guidance in the temporary MCP window.",
+    "Plume accepts encrypted backups only. Your files were left unchanged." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin coincidencias en el fragmento."
+            "value" : "Plume solo acepta copias de seguridad cifradas. Tus archivos no se modificaron."
+          }
+        }
+      }
+    },
+    "Plume allowed this site. Your Mac still blocks the camera." : {
+      "comment" : "Offline Debug screen gallery.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume permitió el acceso a este sitio. El Mac sigue bloqueando la cámara."
           }
         }
       }
@@ -5433,278 +5751,35 @@
         }
       }
     },
-    "Temporary session" : {
-      "comment" : "Status or guidance in the temporary MCP window.",
+    "Plume blocked this request under your proxy rules. Check the proxy settings and try again." : {
+      "comment" : "Recovery page explanation when proxy kill switch blocks loading.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sesión temporal"
+            "value" : "Plume bloqueó esta solicitud según tus reglas de proxy. Revisa la configuración del proxy y vuelve a intentarlo."
           }
         }
       }
     },
-    "Connection lost. Restart the assistant to reconnect." : {
-      "comment" : "Status or guidance in the temporary MCP window.",
+    "Plume can’t check for updates while proxy rules are active or unavailable." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se perdió la conexión. Reinicia el asistente para volver a conectarte."
+            "value" : "Plume no puede buscar actualizaciones si hay reglas de proxy activas o si no puede consultarlas."
           }
         }
       }
     },
-    "Request approved" : {
-      "comment" : "Status or guidance in the temporary MCP window.",
+    "Plume closed this page to stop all capture. Reopen it when you’re ready." : {
+      "comment" : "Chromium call and screen sharing controls.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solicitud aprobada"
-          }
-        }
-      }
-    },
-    "Request declined" : {
-      "comment" : "Status or guidance in the temporary MCP window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Solicitud rechazada"
-          }
-        }
-      }
-    },
-    "Waiting for a request…" : {
-      "comment" : "Status or guidance in the temporary MCP window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esperando una solicitud…"
-          }
-        }
-      }
-    },
-    "End session" : {
-      "comment" : "Status or guidance in the temporary MCP window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finalizar sesión"
-          }
-        }
-      }
-    },
-    "No page open" : {
-      "comment" : "Status or guidance in the temporary MCP window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay ninguna página abierta"
-          }
-        }
-      }
-    },
-    "Ask your assistant to open an HTTPS page." : {
-      "comment" : "Status or guidance in the temporary MCP window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pídele al asistente que abra una página HTTPS."
-          }
-        }
-      }
-    },
-    "Open this page?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Abrir esta página?"
-          }
-        }
-      }
-    },
-    "Share this site?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir este sitio?"
-          }
-        }
-      }
-    },
-    "Share this excerpt?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir este fragmento?"
-          }
-        }
-      }
-    },
-    "Share these headings?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir estos encabezados?"
-          }
-        }
-      }
-    },
-    "Share these links?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir estos enlaces?"
-          }
-        }
-      }
-    },
-    "Share this search result?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Compartir este resultado de búsqueda?"
-          }
-        }
-      }
-    },
-    "Go back one page?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Volver a la página anterior?"
-          }
-        }
-      }
-    },
-    "Go forward one page?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Ir a la página siguiente?"
-          }
-        }
-      }
-    },
-    "Reload this page?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Volver a cargar esta página?"
-          }
-        }
-      }
-    },
-    "Zoom in?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Ampliar la página?"
-          }
-        }
-      }
-    },
-    "Zoom out?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Reducir la página?"
-          }
-        }
-      }
-    },
-    "Reset zoom?" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Restablecer el zoom?"
-          }
-        }
-      }
-    },
-    "The client may send this information to its provider." : {
-      "comment" : "Status or guidance in the temporary MCP window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El cliente puede enviar esta información a su proveedor."
-          }
-        }
-      }
-    },
-    "Decline" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechazar"
-          }
-        }
-      }
-    },
-    "Allow once" : {
-      "comment" : "One-use MCP decision in the temporary browser window.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir una vez"
-          }
-        }
-      }
-    },
-    "Plume" : {
-      "comment" : "Product name",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume"
-          }
-        }
-      }
-    },
-    "Plume allowed this site. Your Mac still blocks the camera." : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume permitió el acceso a este sitio. El Mac sigue bloqueando la cámara."
+            "value" : "Plume cerró esta página para detener toda captura. Puedes volver a abrirla cuando quieras."
           }
         }
       }
@@ -5731,6 +5806,38 @@
         }
       }
     },
+    "Plume couldn’t reach this folder last time and asked where to save instead." : {
+      "comment" : "Settings → General → Downloads footer when the folder was unavailable.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo acceder a esta carpeta la última vez y preguntó dónde guardar."
+          }
+        }
+      }
+    },
+    "Plume couldn’t update the key. Check Keychain access and try again." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo actualizar la clave. Revisa el acceso al llavero y vuelve a intentarlo."
+          }
+        }
+      }
+    },
+    "Plume couldn’t verify the proxy settings. Browsing is paused until you restore or reset them." : {
+      "comment" : "Fail-closed lockout warning when encrypted proxy storage cannot be decrypted.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo verificar los ajustes del proxy. La navegación se pausa hasta que los recuperes o restablezcas."
+          }
+        }
+      }
+    },
     "Plume couldn’t verify this connection. Open a new tab to visit another site." : {
       "comment" : "Explanation on a browser recovery page.",
       "localizations" : {
@@ -5738,6 +5845,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plume no pudo verificar esta conexión. Abre otra pestaña para visitar un sitio diferente."
+          }
+        }
+      }
+    },
+    "Plume is up to date" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume está actualizado"
+          }
+        }
+      }
+    },
+    "Plume keeps downloads quarantined. Only verified PDFs you request in ordinary windows can open automatically." : {
+      "comment" : "Settings → General → Downloads footer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume mantiene las descargas en cuarentena. Solo los PDF verificados que solicites en ventanas normales pueden abrirse automáticamente."
+          }
+        }
+      }
+    },
+    "Plume kept your current copy. Try again later." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume conservó tu versión actual. Vuelve a intentarlo más tarde."
           }
         }
       }
@@ -5759,6 +5899,49 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plume recordará tu decisión en este espacio hasta que cierres la app."
+          }
+        }
+      }
+    },
+    "Plume remembers your choice until you quit. Access continues across tabs. Close this tab to stop access." : {
+      "comment" : "Main document camera and microphone consent.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume recuerda tu elección hasta que salgas. El acceso continúa al cambiar de pestaña. Cierra esta pestaña para detenerlo."
+          }
+        }
+      }
+    },
+    "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume bloqueó esta página porque podría contener software malicioso o intentar robar información. Google puede pasar por alto amenazas o marcar sitios seguros por error."
+          }
+        }
+      }
+    },
+    "Plume won’t ask again for %@ in this space. Anyone on the network can read or change HTTP pages. The same address can belong to a different device on another network. Never enter passwords." : {
+      "comment" : "HTTP exception confirmation. %@ is the exact ASCII host and port.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no volverá a pedirte permiso para %@ en este espacio. Cualquier persona de la red puede leer o modificar las páginas HTTP. En otra red, la misma dirección puede pertenecer a otro dispositivo. Nunca introduzcas contraseñas."
+          }
+        }
+      }
+    },
+    "Plume won’t ask again when you type HTTP for %@ in this space. JavaScript and redirects on this address and port are allowed. Another network may have a different device here. Anyone on the network can read or change the page. Never enter passwords." : {
+      "comment" : "Private HTTP visit. %@ is the host and port.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no volverá a preguntar al escribir la dirección HTTP de %@ en este espacio. Se permiten JavaScript y redirecciones en esta dirección y puerto. En otra red, la dirección puede corresponder a otro dispositivo. Cualquiera en la red puede leer o modificar la página. Nunca introduzcas contraseñas."
           }
         }
       }
@@ -5915,6 +6098,16 @@
         }
       }
     },
+    "Project and subfolders" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proyecto y subcarpetas"
+          }
+        }
+      }
+    },
     "Protocol" : {
       "comment" : "Label for proxy scheme picker.",
       "extractionState" : "stale",
@@ -6030,6 +6223,16 @@
         }
       }
     },
+    "Proxy" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proxy"
+          }
+        }
+      }
+    },
     "Proxy settings" : {
       "comment" : "Button on recovery screen opening Proxy settings.",
       "localizations" : {
@@ -6063,6 +6266,17 @@
         }
       }
     },
+    "Quit to Update" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salir para actualizar"
+          }
+        }
+      }
+    },
     "Quit Without Saving" : {
       "comment" : "Discard temporary script restrictions and quit.",
       "localizations" : {
@@ -6085,6 +6299,17 @@
         }
       }
     },
+    "Quit, move Plume.app into Applications, then open it there." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sal de Plume, mueve Plume.app a Aplicaciones y ábrelo desde ahí."
+          }
+        }
+      }
+    },
     "Read and change pages on" : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -6092,6 +6317,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Leer y cambiar páginas en"
+          }
+        }
+      }
+    },
+    "Read related files in this folder" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer archivos relacionados en esta carpeta"
           }
         }
       }
@@ -6118,6 +6353,16 @@
         }
       }
     },
+    "Related files" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos relacionados"
+          }
+        }
+      }
+    },
     "Related tab" : {
       "comment" : "A child tab in the list.",
       "extractionState" : "stale",
@@ -6137,6 +6382,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recargar"
+          }
+        }
+      }
+    },
+    "Reload this page?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a cargar esta página?"
           }
         }
       }
@@ -6184,6 +6440,36 @@
         }
       }
     },
+    "Remember File" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordar archivo"
+          }
+        }
+      }
+    },
+    "Remember for all HTML files in this project" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordar para todos los archivos HTML de este proyecto"
+          }
+        }
+      }
+    },
+    "Remember Project" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordar proyecto"
+          }
+        }
+      }
+    },
     "Remembered sites" : {
       "comment" : "Heading for remembered website location permissions.",
       "extractionState" : "stale",
@@ -6192,6 +6478,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sitios guardados"
+          }
+        }
+      }
+    },
+    "Removal pending. Close Chromium tabs, restart Plume and check again. New pages use temporary storage." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminación pendiente. Cierra las pestañas de Chromium, reinicia Plume y vuelve a comprobar. Las páginas nuevas usan almacenamiento temporal."
           }
         }
       }
@@ -6206,13 +6502,23 @@
         }
       }
     },
-    "Remove from List" : {
-      "comment" : "Download transfer list.",
+    "Remove Chromium host cookies? Shared domain cookies and other storage may remain." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eliminar de la lista"
+            "value" : "¿Eliminar las cookies del servidor en Chromium? Podrían quedar cookies de dominio compartidas y otros datos."
+          }
+        }
+      }
+    },
+    "Remove exceptions in Site information on any secure page in this space." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina las excepciones desde Información del sitio en cualquier página segura de este espacio."
           }
         }
       }
@@ -6228,34 +6534,13 @@
         }
       }
     },
-    "Remove cookies and storage for this group of sites? Extension settings stay." : {
-      "comment" : "Site privacy and data removal.",
+    "Remove from List" : {
+      "comment" : "Download transfer list.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Borrar cookies y almacenamiento de este grupo de sitios? Se conservan los ajustes de extensiones."
-          }
-        }
-      }
-    },
-    "Remove exceptions in Site information on any secure page in this space." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elimina las excepciones desde Información del sitio en cualquier página segura de este espacio."
-          }
-        }
-      }
-    },
-    "Remove group data, visits to this site, device permissions and zoom?" : {
-      "comment" : "Site panel or secure connection error.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Borrar los datos del grupo, las visitas a este sitio, los permisos y el zoom?"
+            "value" : "Eliminar de la lista"
           }
         }
       }
@@ -6293,6 +6578,28 @@
         }
       }
     },
+    "Remove WebKit cookies and storage for this group of sites? Extension settings stay." : {
+      "comment" : "Site privacy and data removal.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Borrar las cookies y el almacenamiento de WebKit de este grupo de sitios? Se conservan los ajustes de las extensiones."
+          }
+        }
+      }
+    },
+    "Remove WebKit group data, visits to this site, device permissions and zoom? Chromium storage stays." : {
+      "comment" : "Site panel or secure connection error.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Borrar los datos del grupo de WebKit, las visitas a este sitio, los permisos y el zoom? Se conservan los datos de Chromium."
+          }
+        }
+      }
+    },
     "Removing access closes pages using this permission. Save edits first." : {
       "comment" : "Warn before revoking ongoing location access.",
       "localizations" : {
@@ -6304,6 +6611,47 @@
         }
       }
     },
+    "Rename this space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar el nombre de este espacio?"
+          }
+        }
+      }
+    },
+    "Reopen in WebKit" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a abrir en WebKit"
+          }
+        }
+      }
+    },
+    "Reopen in WebKit?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a abrir en WebKit?"
+          }
+        }
+      }
+    },
+    "Reopen in WebKit…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a abrir en WebKit…"
+          }
+        }
+      }
+    },
     "Reopen pinned tab" : {
       "comment" : "Open the first closed pin.",
       "localizations" : {
@@ -6311,6 +6659,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reabrir pestaña fijada"
+          }
+        }
+      }
+    },
+    "Replace Key…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplazar clave…"
           }
         }
       }
@@ -6334,6 +6692,49 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Responder al sitio"
+          }
+        }
+      }
+    },
+    "Request approved" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud aprobada"
+          }
+        }
+      }
+    },
+    "Request declined" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud rechazada"
+          }
+        }
+      }
+    },
+    "Request to open “%@” paused" : {
+      "comment" : "Notice when a website asked to open an app during the pause after an earlier answer. The argument is the app name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud para abrir «%@» en pausa"
+          }
+        }
+      }
+    },
+    "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicita protección adicional contra el rastreo de WebKit en páginas HTTPS normales. Las opciones por sitio siguen vigentes. Vuelve a cargar las páginas abiertas para aplicar el nuevo ajuste."
           }
         }
       }
@@ -6402,6 +6803,26 @@
         }
       }
     },
+    "Reset saved Chromium data?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Restablecer los datos guardados de Chromium?"
+          }
+        }
+      }
+    },
+    "Reset saved Chromium data…" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restablecer datos guardados de Chromium…"
+          }
+        }
+      }
+    },
     "Reset site permissions" : {
       "comment" : "Forget choices for this site in this space.",
       "localizations" : {
@@ -6409,6 +6830,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restablecer permisos del sitio"
+          }
+        }
+      }
+    },
+    "Reset zoom?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Restablecer el zoom?"
           }
         }
       }
@@ -6479,6 +6911,17 @@
         }
       }
     },
+    "Return to app?" : {
+      "comment" : "One-time application authorization return.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Volver a la app?"
+          }
+        }
+      }
+    },
     "Return to previous page" : {
       "comment" : "Dismiss an unsuccessful navigation.",
       "localizations" : {
@@ -6497,6 +6940,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revisar acceso"
+          }
+        }
+      }
+    },
+    "Review each request or allow automatic browsing in a temporary window. Turning this off ends all MCP sessions." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa cada solicitud o permite la navegación automática en una ventana temporal. Al desactivar esta opción se cierran todas las sesiones MCP."
+          }
+        }
+      }
+    },
+    "Review HTTP visit…" : {
+      "comment" : "Private HTTP visit warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar visita por HTTP…"
+          }
+        }
+      }
+    },
+    "Review in Plume" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar en Plume"
+          }
+        }
+      }
+    },
+    "Review…" : {
+      "comment" : "Button that reopens a paused request to open an app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar…"
           }
         }
       }
@@ -6523,6 +7010,17 @@
         }
       }
     },
+    "Route incoming links to this space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir los enlaces entrantes en este espacio?"
+          }
+        }
+      }
+    },
     "Routing & kill-switch rules" : {
       "comment" : "Heading for proxy routing rules section.",
       "localizations" : {
@@ -6530,6 +7028,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reglas de enrutamiento y corte"
+          }
+        }
+      }
+    },
+    "Routing changed. Reload to use the new protection." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La ruta ha cambiado. Vuelve a cargar para usar la nueva protección."
           }
         }
       }
@@ -6567,6 +7075,28 @@
         }
       }
     },
+    "Run in Terminal for all your Claude Code projects. The local Code tab and CLI share this setting. Chat has its own setup." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecuta el comando en Terminal para todos tus proyectos de Claude Code. La pestaña Code local y la CLI comparten este ajuste. Chat se configura por separado."
+          }
+        }
+      }
+    },
+    "Run in Terminal if you have the Codex CLI. Skip this if you already set up the app." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecuta el comando en Terminal si tienes la CLI de Codex. Omite este paso si ya configuraste la app."
+          }
+        }
+      }
+    },
     "Run scripts on allowed pages" : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -6574,6 +7104,47 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ejecutar scripts en páginas permitidas"
+          }
+        }
+      }
+    },
+    "Safe Browsing API key" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clave de la API de Navegación segura"
+          }
+        }
+      }
+    },
+    "Safe Browsing unavailable" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación segura no disponible"
+          }
+        }
+      }
+    },
+    "Safe Browsing unavailable. Plume can’t check this page for phishing or malware right now." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación segura no disponible. Plume no puede comprobar si esta página contiene suplantación de identidad o software malicioso en este momento."
+          }
+        }
+      }
+    },
+    "Same as Space" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Igual que el espacio"
           }
         }
       }
@@ -6624,6 +7195,17 @@
         }
       }
     },
+    "Save downloads to" : {
+      "comment" : "Settings → General → Downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar descargas en"
+          }
+        }
+      }
+    },
     "Save Full Page as PDF…" : {
       "comment" : "Export a paginated PDF.",
       "localizations" : {
@@ -6631,6 +7213,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar toda la página en PDF…"
+          }
+        }
+      }
+    },
+    "Save this inactive proxy? This ends MCP sessions." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Guardar este proxy inactivo? Se cerrarán las sesiones MCP."
           }
         }
       }
@@ -6657,6 +7250,26 @@
         }
       }
     },
+    "Saved only in this Mac’s Keychain. The key never goes to Chromium." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se guarda en el llavero de este Mac. La clave nunca se envía a Chromium."
+          }
+        }
+      }
+    },
+    "Saved permissions unavailable. Local files open restricted." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los permisos guardados no están disponibles. Los archivos locales se abren con restricciones."
+          }
+        }
+      }
+    },
     "Schedule background work" : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -6679,6 +7292,17 @@
         }
       }
     },
+    "Screen access" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso a la pantalla"
+          }
+        }
+      }
+    },
     "Scripts blocked" : {
       "comment" : "Example in the offline Debug gallery.",
       "extractionState" : "stale",
@@ -6691,8 +7315,50 @@
         }
       }
     },
+    "Scripts can send requests. Pause closes the page and may discard unsaved changes. Chromium stays script-free." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los scripts pueden enviar solicitudes. Al pausar se cierra la página y puedes perder cambios sin guardar. Chromium sigue sin scripts."
+          }
+        }
+      }
+    },
+    "Scroll this page?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Desplazarse por esta página?"
+          }
+        }
+      }
+    },
+    "Search" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar"
+          }
+        }
+      }
+    },
+    "Search destination" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Destino de la búsqueda"
+          }
+        }
+      }
+    },
     "Search Google" : {
       "comment" : "Command for a submitted search.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6704,6 +7370,7 @@
     },
     "Search Google or enter an address" : {
       "comment" : "Address field placeholder and accessibility label.",
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6731,6 +7398,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buscar o ir a un sitio"
+          }
+        }
+      }
+    },
+    "Search suggestions" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sugerencias de búsqueda"
           }
         }
       }
@@ -6768,6 +7445,16 @@
         }
       }
     },
+    "Security issue confirmed in this Chromium build. WebKit is recommended." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Problema de seguridad confirmado en esta versión de Chromium. Se recomienda WebKit."
+          }
+        }
+      }
+    },
     "Sends search phrases of two or more words to Google while you type." : {
       "comment" : "Explains the suggestion preference.",
       "localizations" : {
@@ -6775,6 +7462,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envía frases de dos o más palabras a Google mientras escribes."
+          }
+        }
+      }
+    },
+    "Services while using a proxy" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Servicios al usar un proxy"
+          }
+        }
+      }
+    },
+    "Set up an MCP assistant" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar un asistente MCP"
+          }
+        }
+      }
+    },
+    "Set Up…" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurar…"
           }
         }
       }
@@ -6823,6 +7542,28 @@
         }
       }
     },
+    "Share once" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compartir una vez"
+          }
+        }
+      }
+    },
+    "Share page status?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir el estado de la página?"
+          }
+        }
+      }
+    },
     "Share selected files with %@?" : {
       "comment" : "The placeholder names the receiving website.",
       "localizations" : {
@@ -6830,6 +7571,103 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Compartir los archivos seleccionados con %@?"
+          }
+        }
+      }
+    },
+    "Share these headings?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir estos encabezados?"
+          }
+        }
+      }
+    },
+    "Share these links?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir estos enlaces?"
+          }
+        }
+      }
+    },
+    "Share this excerpt?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir este fragmento?"
+          }
+        }
+      }
+    },
+    "Share this page structure?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir la estructura de esta página?"
+          }
+        }
+      }
+    },
+    "Share this search result?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir este resultado de búsqueda?"
+          }
+        }
+      }
+    },
+    "Share this site?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir este sitio?"
+          }
+        }
+      }
+    },
+    "Share your entire screen?" : {
+      "comment" : "Chromium call and screen sharing controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Compartir toda la pantalla?"
+          }
+        }
+      }
+    },
+    "Shelf icon size" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño de los iconos de la estantería"
+          }
+        }
+      }
+    },
+    "Shelf magnification" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ampliación de la estantería"
           }
         }
       }
@@ -6846,12 +7684,33 @@
         }
       }
     },
+    "Shortcut without the colon" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atajo sin los dos puntos"
+          }
+        }
+      }
+    },
     "Shortcuts" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atajos"
+          }
+        }
+      }
+    },
+    "Show all downloads" : {
+      "comment" : "Opens the full downloads list from the sidebar popover.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todas las descargas"
           }
         }
       }
@@ -6889,6 +7748,27 @@
         }
       }
     },
+    "Show Start Page" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar página de inicio"
+          }
+        }
+      }
+    },
+    "Show this text on the page?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Mostrar este texto en la página?"
+          }
+        }
+      }
+    },
     "Sign in" : {
       "comment" : "Title of a system web sign-in",
       "localizations" : {
@@ -6896,6 +7776,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Iniciar sesión"
+          }
+        }
+      }
+    },
+    "Signed feed verified %@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fuente firmada verificada el %@"
           }
         }
       }
@@ -6945,6 +7835,16 @@
         }
       }
     },
+    "Sites" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitios"
+          }
+        }
+      }
+    },
     "Site permissions" : {
       "localizations" : {
         "es" : {
@@ -6985,6 +7885,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Patrones inválidos o autobloqueantes omitidos: %@"
+          }
+        }
+      }
+    },
+    "Small" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pequeño"
           }
         }
       }
@@ -7130,8 +8040,28 @@
         }
       }
     },
+    "Standard" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estándar"
+          }
+        }
+      }
+    },
     "Start page" : {
       "comment" : "A blank tab with the native shelf.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página de inicio"
+          }
+        }
+      }
+    },
+    "Start Page" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7159,6 +8089,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Detener"
+          }
+        }
+      }
+    },
+    "Stop access" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener acceso"
+          }
+        }
+      }
+    },
+    "Stop access and close the calling page" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener el acceso y cerrar la página de la llamada"
           }
         }
       }
@@ -7218,6 +8168,16 @@
         }
       }
     },
+    "Strong" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alta"
+          }
+        }
+      }
+    },
     "Suggestion" : {
       "comment" : "Search phrase supplied by Google.",
       "localizations" : {
@@ -7240,6 +8200,17 @@
         }
       }
     },
+    "Switch engines and reload?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar de motor y recargar?"
+          }
+        }
+      }
+    },
     "Switch sides" : {
       "comment" : "Split view controls.",
       "localizations" : {
@@ -7247,6 +8218,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cambiar de lado"
+          }
+        }
+      }
+    },
+    "Switch this window to another space?" : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Cambiar de espacio en esta ventana?"
+          }
+        }
+      }
+    },
+    "Switch to an ordinary Plume window to review this change." : {
+      "comment" : "Local assistant controls and review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia a una ventana normal de Plume para revisar el cambio."
           }
         }
       }
@@ -7267,6 +8260,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sincronizar ahora"
+          }
+        }
+      }
+    },
+    "Sync paused by your proxy settings in Privacy." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sincronización en pausa por la configuración del proxy en Privacidad."
           }
         }
       }
@@ -7397,6 +8400,38 @@
         }
       }
     },
+    "TCP · %lld ms" : {
+      "comment" : "Proxy reachability probe latency in milliseconds.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TCP · %lld ms"
+          }
+        }
+      }
+    },
+    "Temporary Chromium storage" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Almacenamiento temporal de Chromium"
+          }
+        }
+      }
+    },
+    "Temporary session" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sesión temporal"
+          }
+        }
+      }
+    },
     "Test" : {
       "comment" : "Button to test TCP reachability to a proxy server.",
       "localizations" : {
@@ -7442,6 +8477,39 @@
         }
       }
     },
+    "The client can browse and share page content with its provider without asking. Saved changes still need approval." : {
+      "comment" : "Local assistant controls and review.",
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El cliente puede navegar y compartir contenido con su proveedor sin preguntar. Los cambios guardados requieren aprobación."
+          }
+        }
+      }
+    },
+    "The client can read across sites and share content with its provider. Pages may contain misleading instructions. Saved changes still need approval." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El cliente puede leer varios sitios y compartir contenido con su proveedor. Las páginas pueden incluir instrucciones engañosas. Guardar cambios requiere aprobación."
+          }
+        }
+      }
+    },
+    "The client may send this information to its provider." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El cliente puede enviar esta información a su proveedor."
+          }
+        }
+      }
+    },
     "The connection isn’t secure." : {
       "comment" : "Explanation on a browser recovery page.",
       "localizations" : {
@@ -7475,13 +8543,12 @@
         }
       }
     },
-    "Plume blocked this request under your proxy rules. Check the proxy settings and try again." : {
-      "comment" : "Recovery page explanation when proxy kill switch blocks loading.",
+    "The kill switch is on. Plume blocks external browsing requests." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plume bloqueó esta solicitud según tus reglas de proxy. Revisa la configuración del proxy y vuelve a intentarlo."
+            "value" : "El bloqueo de emergencia está activo. Plume bloquea las solicitudes de navegación externas."
           }
         }
       }
@@ -7531,6 +8598,27 @@
         }
       }
     },
+    "This build keeps the key in memory until you quit Plume." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta versión conserva la clave en la memoria hasta que sales de Plume."
+          }
+        }
+      }
+    },
+    "This build’s path can’t be copied safely." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede copiar la ruta de esta versión de forma segura."
+          }
+        }
+      }
+    },
     "This can’t be undone. Bookmarks and separate backups stay intact." : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -7573,6 +8661,16 @@
         }
       }
     },
+    "This does not enable sync. The kill switch always pauses Plume’s iCloud requests." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esto no activa la sincronización. El bloqueo de tráfico siempre pausa las solicitudes de Plume a iCloud."
+          }
+        }
+      }
+    },
     "This example never requests device access." : {
       "comment" : "Offline Debug screen gallery.",
       "extractionState" : "stale",
@@ -7604,6 +8702,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este enlace usa HTTP. Plume puede intentar usar HTTPS. Si falla, el sitio no se abrirá."
+          }
+        }
+      }
+    },
+    "This page could send private project files over the internet." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página podría enviar archivos privados del proyecto por internet."
           }
         }
       }
@@ -7651,6 +8759,17 @@
         }
       }
     },
+    "This service can use the same temporary cookies as the current page on this device. JavaScript and live updates are allowed on the displayed port." : {
+      "comment" : "Confirming a different service on the same private device.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este servicio puede usar las mismas cookies temporales que la página actual de este dispositivo. Se permiten JavaScript y actualizaciones en tiempo real en el puerto indicado."
+          }
+        }
+      }
+    },
     "This site" : {
       "comment" : "Label for per-site proxy override menu.",
       "localizations" : {
@@ -7673,6 +8792,16 @@
         }
       }
     },
+    "This site may be dangerous." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio podría ser peligroso."
+          }
+        }
+      }
+    },
     "This site requires a valid client certificate." : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -7691,6 +8820,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Solo este sitio y esta sesión. El control global de privacidad sigue activo."
+          }
+        }
+      }
+    },
+    "This temporary visit allows JavaScript, live updates and redirects on this address and port. It starts without your cookies." : {
+      "comment" : "Private HTTP visit warning.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta visita temporal permite JavaScript, actualizaciones en tiempo real y redirecciones en esta dirección y puerto. Se inicia sin tus cookies."
           }
         }
       }
@@ -7751,6 +8891,17 @@
         }
       }
     },
+    "Try Again" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
+          }
+        }
+      }
+    },
     "Try again in a moment or open a new tab." : {
       "comment" : "Explanation on a browser recovery page.",
       "localizations" : {
@@ -7807,6 +8958,16 @@
         }
       }
     },
+    "Unavailable until you add your own Safe Browsing API key." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No disponible hasta que añadas tu propia clave de la API de Navegación segura."
+          }
+        }
+      }
+    },
     "Undo Close Tab" : {
       "comment" : "Recovers a closed tab",
       "localizations" : {
@@ -7818,6 +8979,16 @@
         }
       }
     },
+    "Unencrypted HTTP connection to %@." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conexión HTTP sin cifrar a %@."
+          }
+        }
+      }
+    },
     "Ungroup" : {
       "comment" : "Split view controls.",
       "localizations" : {
@@ -7825,6 +8996,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desagrupar"
+          }
+        }
+      }
+    },
+    "Unknown client" : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cliente desconocido"
           }
         }
       }
@@ -7884,6 +9066,120 @@
         }
       }
     },
+    "Update ready to install" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización lista para instalar"
+          }
+        }
+      }
+    },
+    "Updates and security notices" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizaciones y avisos de seguridad"
+          }
+        }
+      }
+    },
+    "Updates paused" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizaciones en pausa"
+          }
+        }
+      }
+    },
+    "Updates paused by routing rules." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las reglas de enrutamiento han pausado las actualizaciones."
+          }
+        }
+      }
+    },
+    "Updates unavailable in this build" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta compilación no admite actualizaciones"
+          }
+        }
+      }
+    },
+    "Use :g, :d or :b before a phrase to search once with Google, DuckDuckGo or Brave Search." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe :g, :d o :b antes de una frase para buscarla en Google, DuckDuckGo o Brave Search."
+          }
+        }
+      }
+    },
+    "Use a trusted client. It can send approved results to its provider. Copy a new setup if Plume moves." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un cliente de confianza. Puede enviar resultados aprobados a su proveedor. Si mueves Plume, vuelve a copiar la configuración."
+          }
+        }
+      }
+    },
+    "Use a unique shortcut with lowercase letters or digits and one %s in the URL." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa un atajo único con letras minúsculas o dígitos e incluye %s una sola vez en la URL."
+          }
+        }
+      }
+    },
+    "Use iCloud outside the browsing proxy?" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar iCloud sin el proxy de navegación?"
+          }
+        }
+      }
+    },
+    "Use Key" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar clave"
+          }
+        }
+      }
+    },
+    "Use Mac’s Connection" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar la conexión de la Mac"
+          }
+        }
+      }
+    },
     "Use the lock beside an address to manage that site’s permissions and data." : {
       "localizations" : {
         "es" : {
@@ -7894,12 +9190,33 @@
         }
       }
     },
+    "Use this local stdio entry under the name plume in your client’s server list." : {
+      "comment" : "Local MCP assistant controls and setup.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa esta entrada stdio local con el nombre plume en la lista de servidores de tu cliente."
+          }
+        }
+      }
+    },
     "Use up to 64 characters." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Usa hasta 64 caracteres."
+          }
+        }
+      }
+    },
+    "Use verified route" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar ruta verificada"
           }
         }
       }
@@ -7980,6 +9297,28 @@
         }
       }
     },
+    "Verifying update…" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verificando la actualización…"
+          }
+        }
+      }
+    },
+    "Version %@ · Build %@" : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@ · Compilación %@"
+          }
+        }
+      }
+    },
     "Via %@ · Global rule %@. Reload after changing." : {
       "comment" : "Site panel detail for a global proxy rule match.",
       "localizations" : {
@@ -8035,6 +9374,28 @@
         }
       }
     },
+    "Wait a few seconds before reopening Plume." : {
+      "comment" : "About Plume and signed software updates. Build and version identifiers use their original digits.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espera unos segundos antes de volver a abrir Plume."
+          }
+        }
+      }
+    },
+    "Waiting for a request…" : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esperando una solicitud…"
+          }
+        }
+      }
+    },
     "Waiting for the page to settle." : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -8075,6 +9436,59 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Web"
+          }
+        }
+      }
+    },
+    "Web page" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página web"
+          }
+        }
+      }
+    },
+    "WebKit" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit"
+          }
+        }
+      }
+    },
+    "WebKit JavaScript on" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript activo en WebKit"
+          }
+        }
+      }
+    },
+    "WebKit pauses peer connections when it can’t verify the proxy route. Site permissions still apply." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit pausa las conexiones entre pares si no puede verificar la ruta del proxy. Se mantienen los permisos de cada sitio."
+          }
+        }
+      }
+    },
+    "WebKit requests this page again. Sign-ins and form edits stay with Chromium." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit volverá a solicitar esta página. Las sesiones y los formularios no se transfieren."
           }
         }
       }
@@ -8147,6 +9561,17 @@
         }
       }
     },
+    "When a required proxy is unavailable, Plume pauses affected requests. Other apps and system services use their own connections." : {
+      "comment" : "Explanation of hard fail-closed proxy kill switch in Settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si un proxy obligatorio no está disponible, Plume pausa las solicitudes afectadas. Otras apps y servicios del sistema usan sus propias conexiones."
+          }
+        }
+      }
+    },
     "You’re offline." : {
       "comment" : "Explanation on a browser recovery page.",
       "localizations" : {
@@ -8202,6 +9627,17 @@
         }
       }
     },
+    "Zoom in?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Ampliar la página?"
+          }
+        }
+      }
+    },
     "Zoom Out" : {
       "comment" : "Decrease layout scale.",
       "localizations" : {
@@ -8209,6 +9645,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alejar"
+          }
+        }
+      }
+    },
+    "Zoom out?" : {
+      "comment" : "One-use MCP decision in the temporary browser window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Reducir la página?"
           }
         }
       }

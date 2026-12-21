@@ -6,7 +6,7 @@ Manage Plume in one native Mac Settings window.
 
 Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
 
-- **General** has the default browser, optional <doc:SyncFlow>, Google suggestions, Start Page shelf sizing and magnification, and when to archive sleeping tabs. Suggestions and changing the default browser are available in Release. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
+- **General** has the default browser, optional <doc:SyncFlow>, suggestions, search providers and shortcuts, Start Page shelf sizing and magnification, when to archive sleeping tabs and, last, download location and optional PDF opening. Suggestions and changing the default browser are available in Release. VoiceOver presents the search engine choices as radio buttons that share the selection shown in the pop-up menu. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
 - **Spaces** manages names, colors, ordering and removal. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
@@ -51,7 +51,7 @@ Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default 
 
 ### Local HTML
 
-Each HTML or HTM file opened from Finder appears in a full tab in the receiving window. Use the folder button beside Local HTML in the sidebar to manage access to related files. Command-R reloads the file and Command-W closes its tab. JavaScript and HTTPS assets work without the space’s cookies or extensions. Only open files you trust. Choose asset folder gives that page read access to its containing folder, including files it could send over the network. Disconnect folder reloads with access to the document alone. Downloads, device requests, file uploads and automatic top-level web navigation are unavailable in this viewer. A direct HTTPS link goes through ordinary external link handling. Regular files up to 32 MiB are accepted.
+Each HTML or HTM file opens as an isolated document. Use File permissions in the sidebar to allow JavaScript, internet access or related files separately. The project picker accepts a folder containing this file. Allow Once is temporary. Remember File applies to one document. Remember Project also covers future HTML files and subfolders. Granting both internet and folder access can expose private files. Review or revoke a remembered grant in Privacy. Private windows cannot remember it. Command-R reloads the file and Command-W closes its tab. The viewer accepts regular files up to 32 MiB. Downloads, device requests, uploads and automatic top-level web navigation stay unavailable. A direct HTTPS link needs internet permission and a script-free page.
 
 ### Autoplay
 
@@ -60,3 +60,11 @@ Use the address lock to allow playback on a trusted site. Settings → Privacy l
 ### Browser engine
 
 Settings → Privacy → Browser engine chooses the default for new pages in this space. Page → Engine for This Site sets an exact HTTPS authority override. Same as Space clears the override. An explicit port other than 443 has its own rule.
+
+## Per-space and shared choices
+
+Under Privacy → Proxy expand Services while using a proxy. Set defaults for calls, downloads and suggestions, then override or inherit each choice in the current space. A verified route remains necessary even after choosing to allow a feature. Device and website consent stay separate.
+
+Updates and security notices share an app-wide selection of automatic routing, a saved endpoint or pause while protected. Conflicts stop the check. The iCloud choice requires explicit confirmation and does not enable sync. The kill switch overrides both services.
+
+The Sites section lists HTTP exceptions, location access, local document grants and autoplay choices. Window → Location Access opens Sites. Proxy shortcuts open the Proxy section directly. Select **Browser** in Privacy to manage Safe Browsing, cookies and local storage. Google Safe Browsing applies to both window types. Paste an individual API key into the secure field and choose Use Key. A stored key does not confirm a successful check. Replace or forget the key here. Debug forgets it on quit. In Proxy & Kill Switch, pause Google checks under protection or use a compatible route, globally or per space. See <doc:Security>. Temporary storage and cookie choices apply to newly opened Chromium pages. Confirm a saved profile reset only after checking the named space.

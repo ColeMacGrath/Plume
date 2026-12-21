@@ -52,7 +52,8 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
         guard let text else { return nil }
         let invalid = CharacterSet.controlCharacters.union(.newlines)
         var line = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars.prefix(64) where !invalid.contains(scalar) {
+        for scalar in text.unicodeScalars.prefix(64) where !invalid.contains(scalar) && !scalar.properties.isBidiControl
+        {
             line.append(scalar)
         }
         let name = String(line).trimmingCharacters(in: .whitespacesAndNewlines)

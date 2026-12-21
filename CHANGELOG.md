@@ -4,6 +4,32 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Privacy settings now group controls under Browser, Sites and Proxy. The Window menu opens location and proxy settings directly.
+
+- Let meeting sites use Plume’s microphone and camera prompt before joining a call. Resetting a saved device choice lets the site ask again immediately.
+
+- Keep Chromium’s microphone status in sync with active calls in temporary spaces. Secondary device prompts no longer record an automatic refusal.
+- Automatically check new addresses when a site changes its path or query without reloading.
+- Keep microphone prompts open while embedded frames load. Call sites can see an approved live microphone even with the camera off. Plume explains when macOS blocks a device.
+- Save an HTTPS image or linked file from the context menu in either engine.
+- Request the correct Google Safe Browsing response format and retry an unavailable check from the sidebar without reloading the page.
+
+- Choose Google, DuckDuckGo, Brave Search or a custom search engine. Use a shortcut for one search.
+- Set proxy preferences for calls, downloads and suggestions across Plume or by space. Choose separately how updates and iCloud connect.
+- See a brief notice when using a saved HTTP exception or when Chromium phishing checks are unavailable.
+- Add your own Google Safe Browsing key in Privacy to check eligible HTTPS pages in ordinary and private Chromium windows. You can pause checks under proxy protection or turn them off.
+- Open local HTML with restricted access. Allow scripts, network use or related files once or remember your choices for a file or project.
+- Choose temporary Chromium storage for a space. Clear host cookies or confirm a separate reset of saved Chromium data.
+- Review JavaScript when allowing automatic assistant browsing. Pausing ends both permissions and can close a scripted page.
+- Plume now requires protected local data and encrypted backups. Keep your original Mac Keychain and any older files.
+
+- PDFs stay in Downloads until you choose Open in Preview. To open verified PDFs automatically in ordinary windows, turn on the option in Settings → General → Downloads.
+- Plume checks the selected file again before replacing it and checks the signed app again before handing off a link.
+
+- Downloads now go to your Downloads folder instead of Plume’s own Library folder. Choose another folder, or ask where to save each file, in Settings → General → Downloads. If Plume can’t reach the folder, it asks where to save.
+- Downloaded files keep their real name and extension, so a zip archive from GitHub arrives as a zip you can open.
+- A website can open another app, such as a Return to app button after signing in. Plume first asks, naming the site and the signed app, and opens nothing on its own.
+
 - Review a separate HTTP visit when a private router’s HTTPS connection fails. Local dashboards can receive live updates and keep their temporary session when you confirm another port on the same device. Manage saved HTTP exceptions in Settings → Privacy.
 
 - Fix a failure to reopen Plume after an update. The installer now checks the replacement with Gatekeeper before swapping apps.

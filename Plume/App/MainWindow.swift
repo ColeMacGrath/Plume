@@ -56,6 +56,7 @@ struct MainWindow: View {
     @State private var library: LibraryBrowser?
     @State private var trip: ShelfTrip?
     @State private var revealingPage = false
+    private var safeBrowsing: Bool { SafeBrowsing.shared.enabled }
     @State private var captureID: UUID?
     @State private var searchRequest = 0
     @State private var editRequest = 0
@@ -260,12 +261,13 @@ struct MainWindow: View {
                         body {margin:0;font:18px/1.5 system-ui;background:light-dark(white,#17191c);color:light-dark(#16191c,#f5f5f5)}
                         header {padding:24px 32px;min-height:35vh;box-sizing:border-box;background:\(color);color:black}
                         main {padding:24px 32px} h1 {margin-top:0} input {font:inherit;padding:8px}
+                        input::placeholder {color:light-dark(#474d54,#d0d5da);opacity:1}
                         </style>
                         <header><h1>\(title)</h1><p>Offline field notes</p></header>
-                        <main><form role="search"><label>Search notes <input name="search_query" autocomplete="off"></label></form>
+                        <main><form role="search"><label>Search notes <input type="search" name="search_query" placeholder="Filter" autocomplete="off"></label></form>
                         <nav contenteditable="false"><label><input type="checkbox"> Filters</label></nav>
                         <label>Volume <input type="range"></label>
-                        <div hidden><iframe title="Hidden frame" sandbox></iframe></div>
+                        <div hidden><iframe title="Hidden frame" srcdoc="Offline notes"></iframe></div>
                         <ul><li>Notes from the shore</li></ul></main>
                         """
                     let engine = WebKitPage(restoration: PageRestoration(address: fixture), simulated: html)
@@ -676,11 +678,13 @@ struct MainWindow: View {
                     Label("Local HTML", systemImage: "doc.richtext").lineLimit(1)
                         .accessibilityIdentifier("localFileLabel")
                     Spacer(minLength: 0)
+                    Button("File permissions", systemImage: "lock.shield") { file.reviewing = true }
+                        .labelStyle(.iconOnly).help("File permissions")
                     if file.folder == nil {
                         Button("Choose asset folder…", systemImage: "folder.badge.plus") { file.choosing = true }
                             .labelStyle(.iconOnly).help("Choose asset folder…")
                     } else {
-                        Button("Disconnect folder", systemImage: "folder.badge.minus") { file.load(folder: nil) }
+                        Button("Disconnect folder", systemImage: "folder.badge.minus") { file.restrict() }
                             .labelStyle(.iconOnly).help("Disconnect folder")
                     }
                     Button("Reload", systemImage: "arrow.clockwise") { file.reload() }
@@ -702,6 +706,36 @@ struct MainWindow: View {
             if covered {
                 Spacer()
             } else {
+                if let browser, browser.navigation.engine == .chromium, sessions.updates.chromiumWarning {
+                    ChromiumWarning(browser: browser) { tabs.current === browser && sessions.updates.chromiumWarning }
+                        .id(browser.navigation.searchIdentity)
+                }
+                if safeBrowsing, let page = browser?.navigation, page.engine == .chromium,
+                    !page.threatChecked, !page.automaticThreatCheck, page.failure == nil, case .web = page.location
+                {
+                    VStack(alignment: .leading, spacing: Theme.gap) {
+                        if page.checkingThreat {
+                            Label("Checking with Google…", systemImage: "shield")
+                        } else {
+                            Label("Safe Browsing unavailable", systemImage: "exclamationmark.shield")
+                            let problem: ThreatLookup.Failure =
+                                page.threatFailure == .missingKey && SafeBrowsing.shared.connected
+                                ? .pending : page.threatFailure
+                            Text(problem.explanation).foregroundStyle(theme.ink)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if SafeBrowsing.shared.connected, page.threatFailure != .unsupported {
+                                Button("Check This Page") { page.retryThreatCheck?() }
+                                    .disabled(page.awaitingSiteCommit)
+                            }
+                        }
+                    }
+                    .font(.callout).foregroundStyle(theme.ink)
+                    .padding(Theme.gap)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.gap))
+                    .padding(.horizontal, Theme.gap)
+                    .padding(.top, Theme.gap)
+                }
                 if let call = tabs.call, let site = call.secureSite {
                     HStack(spacing: Theme.gap) {
                         if call.microphoneAccess { Label("Microphone", systemImage: "mic.fill") }
@@ -713,6 +747,8 @@ struct MainWindow: View {
                             .help(Text(verbatim: site))
                             .accessibilityIdentifier("captureSite")
                         Spacer(minLength: 0)
+                        Button("Stop access", systemImage: "stop.circle.fill") { call.endCall() }
+                            .help("Stop access and close the calling page")
                     }
                     .labelStyle(.iconOnly)
                     .font(.callout.weight(.medium))
@@ -905,7 +941,7 @@ struct MainWindow: View {
                     retry: tabs.retrySelected,
                     newTab: emptyTab,
                     openProxySettings: {
-                        preferences?.pane = .privacy
+                        preferences?.selectPrivacy(.proxy)
                         openSettings()
                     },
                     openChild: { tabs.openChild($0, from: browser.navigation) },
@@ -916,7 +952,7 @@ struct MainWindow: View {
                 .id(ObjectIdentifier(browser))
                 .onAppear {
                     browser.navigation.openProxySettings = {
-                        preferences?.pane = .privacy
+                        preferences?.selectPrivacy(.proxy)
                         openSettings()
                     }
                 }
@@ -944,7 +980,7 @@ struct MainWindow: View {
                     privateWindow: isPrivate, pins: pins, focusRequest: searchRequest,
                     tuning: preferences?.shelfTuning ?? .compact,
                     submit: { input in
-                        guard let address = AddressInput.destination(input) else { return false }
+                        guard let address = SearchProviders.shared.resolve(input)?.address else { return false }
                         return tabs.visitFromStart(address)
                     }, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
                     locate: { rect in
@@ -1007,8 +1043,22 @@ struct MainWindow: View {
                     .accessibilityIdentifier("committedSite")
             }
         }
+        .modifier(
+            BrowsingNotice(
+                page: page, visible: !blocked && !moving && !presenting && browser?.phase == .ready,
+                safeBrowsing: safeBrowsing)
+        )
         .overlay(alignment: .topTrailing) {
-            if let page, let site = page.secureSite, page.showsDeviceAccess, !page.hasCall, !isPrivate, !asking,
+            if let call = tabs.call, let site = call.secureSite, !sidebar.visible || video {
+                HStack {
+                    Text(verbatim: QuestionHeading.wrapped(site)).font(Theme.host)
+                    Button("Stop access", systemImage: "stop.circle.fill") { call.endCall() }
+                        .help("Stop access and close the calling page")
+                }
+                .padding(Theme.inset)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.noticeRadius))
+                .padding(Theme.gap)
+            } else if let page, let site = page.secureSite, page.showsDeviceAccess, !page.hasCall, !isPrivate, !asking,
                 !sidebar.visible || page.scriptSite == nil
             {
                 PermissionIndicators(page: page, iconsOnly: true) { sessions.permissions.reset(site) }
@@ -1133,6 +1183,12 @@ struct MainWindow: View {
                 guard sidebar.waiting else { return }
                 do { try await Task.sleep(for: SidebarPresentation.dwell) } catch { return }
                 if !Task.isCancelled { sidebar.reveal() }
+            }
+            .onChange(of: safeBrowsing && SafeBrowsing.shared.connected && active) {
+                guard active, safeBrowsing, SafeBrowsing.shared.connected, let page, !page.threatChecked,
+                    page.threatFailure == .missingKey || page.threatFailure == .pending
+                else { return }
+                page.resumeThreatCheck?()
             }
             .onChange(of: active, initial: true) {
                 if active { directory?.focused = sessions }

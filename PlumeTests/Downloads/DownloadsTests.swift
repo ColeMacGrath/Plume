@@ -44,9 +44,25 @@ import Testing
     }
 
     @Test(arguments: ["tool.command", "receipt.pdf.app", "run.PY", "setup.pkg", "shell.sh.txt"])
-    func `A risky proposed name is recognized even after a safe rename`(name: String) {
+    func `A risky proposed name keeps its caution flag and its own extension`(name: String) {
         #expect(DownloadFiles.caution(name, mime: "text/plain"))
-        #expect(DownloadFiles.name(name, mime: "text/plain").hasSuffix(".txt"))
+        let saved = DownloadFiles.name(name, mime: "text/plain")
+        #expect(saved.lowercased() == name.lowercased())
+        #expect(DownloadFiles.valid(saved))
+    }
+
+    @Test(
+        arguments: [
+            ("Plume-main.zip", "application/zip", "Plume-main.zip"),
+            ("Plume-main", "application/zip", "Plume-main.zip"),
+            ("Field Notes (final).tar.gz", "application/gzip", "Field Notes (final).tar.gz"),
+            ("Résumé.PDF", "application/pdf", "Résumé.pdf"),
+            ("", "application/pdf", "Download.pdf"),
+            ("notes", "application/octet-stream", "notes"),
+            ("photo.jpg", nil, "photo.jpg"),
+        ] as [(String, String?, String)])
+    func `A download keeps its readable name and real extension`(suggestion: String, mime: String?, expected: String) {
+        #expect(DownloadFiles.name(suggestion, mime: mime) == expected)
     }
 
     @Test func `A burst cannot prolong or replay the download notice`() async throws {
@@ -110,13 +126,79 @@ import Testing
         "../x", ".app", "invoice.pdf.app", "report.sh.pdf", "notes/../../test", "a\\b", "\u{202e}exe.pdf", "test:app",
         ".", "..", "a\u{0}b", String(repeating: "a", count: 300),
     ])
-    func `A suggested name cannot choose its path or extension`(suggestion: String) {
+    func `A suggested name cannot choose its path or hide itself`(suggestion: String) {
         let name = DownloadFiles.name(suggestion, mime: "application/octet-stream")
-        #expect(name.hasSuffix(".download"))
-        #expect(name.filter { $0 == "." }.count == 1)
-        #expect(name.utf8.count <= 89)
-        #expect(name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0)) })
-        #expect(!name.hasPrefix("."))
+        #expect(DownloadFiles.valid(name))
+        #expect(!name.contains("/") && !name.contains(":") && !name.contains("\\"))
+        #expect(name.utf8.count <= 216)
+        #expect(!name.hasPrefix(".") && !name.hasPrefix(" ") && !name.hasSuffix("."))
+        #expect(!name.unicodeScalars.contains { $0.properties.generalCategory == .format || $0.value == 0 })
+        #expect(URL(filePath: "/tmp/plume").appending(path: name).deletingLastPathComponent().path() == "/tmp/plume/")
+    }
+
+    @Test(arguments: ["", ".hidden", "a/b", "a:b", "a\\b", "\u{202e}gpj.exe", "..", "name.", " lead"])
+    func `A stored or chosen name is rejected when unsafe`(name: String) {
+        #expect(!DownloadFiles.valid(name))
+    }
+
+    @Test func `A verified file reaches the chosen folder with a free name and keeps its quarantine`() async throws {
+        let folder = root.appending(path: "Chosen", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("taken".utf8).write(to: folder.appending(path: "Plume-main.zip"))
+        let files = DownloadFiles(root: root)
+        let staged = try await files.prepare("Plume-main.zip", mime: "application/zip")
+        try Data("PK".utf8).write(to: staged, options: .withoutOverwriting)
+        _ = try await files.seal(staged)
+        let delivered = try await DownloadLocation.place(staged, in: folder)
+        #expect(delivered.lastPathComponent == "Plume-main 2.zip")
+        #expect(try Data(contentsOf: folder.appending(path: "Plume-main.zip")) == Data("taken".utf8))
+        let values = try delivered.resourceValues(forKeys: [.quarantinePropertiesKey, .isRegularFileKey])
+        #expect(values.isRegularFile == true && values.quarantineProperties?.isEmpty == false)
+        #expect(!FileManager.default.fileExists(atPath: staged.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: staged.deletingLastPathComponent().path(percentEncoded: false)))
+        let id = try #require(UUID(uuidString: staged.deletingLastPathComponent().lastPathComponent))
+        let receipt = try #require(
+            DownloadReceipt(id: id, delivered: delivered, site: "birds.example", caution: true))
+        #expect(try await receipt.verified().standardizedFileURL == delivered.standardizedFileURL)
+        let decoded = try JSONDecoder().decode(DownloadReceipt.self, from: JSONEncoder().encode(receipt))
+        #expect(decoded.matches(receipt) && decoded.destination != nil)
+    }
+
+    @Test func `Delivery never replaces a link or follows it`() async throws {
+        let folder = root.appending(path: "Chosen", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let elsewhere = root.appending(path: "elsewhere.txt")
+        try Data("keep".utf8).write(to: elsewhere)
+        let link = folder.appending(path: "notes.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: elsewhere)
+        let files = DownloadFiles(root: root)
+        let staged = try await files.prepare("notes.txt", mime: "text/plain")
+        try Data("new".utf8).write(to: staged, options: .withoutOverwriting)
+        _ = try await files.seal(staged)
+        await #expect(throws: (any Error).self) {
+            try await DownloadLocation.place(staged, at: link, replacing: true)
+        }
+        #expect(try Data(contentsOf: elsewhere) == Data("keep".utf8))
+        #expect(FileManager.default.fileExists(atPath: staged.path(percentEncoded: false)))
+    }
+
+    @Test func `A receipt saved before folder delivery still decodes`() throws {
+        let id = UUID()
+        let legacy = Data(
+            #"{"id":"\#(id.uuidString)","name":"FieldNotes.download","site":"trail.example","caution":true}"#.utf8)
+        let receipt = try JSONDecoder().decode(DownloadReceipt.self, from: legacy)
+        #expect(receipt.folder == nil)
+        #expect(receipt.destination?.deletingLastPathComponent().lastPathComponent == id.uuidString)
+    }
+
+    @Test(arguments: ["relative/folder", "/a/../b", "/a/./b", ""])
+    func `A receipt rejects a malformed delivery folder`(folder: String) throws {
+        let json =
+            #"{"id":"\#(UUID().uuidString)","name":"a.zip","folder":"\#(folder)","site":"trail.example","caution":true}"#
+        let receipt = try JSONDecoder().decode(DownloadReceipt.self, from: Data(json.utf8))
+        #expect(receipt.destination == nil)
     }
 
     @Test func `Only a click can create an item`() throws {
@@ -155,15 +237,29 @@ import Testing
         #expect(transfer.attempts == [Data([1]), Data([2]), nil, nil])
     }
 
-    @Test(arguments: ["pdf", "spoof", "other", "failed", "missing", "viewer"])
+    @Test(arguments: ["pdf", "spoof", "other", "failed", "missing", "viewer", "default"])
     func `Quarantine precedes a possible PDF open`(kind: String) async throws {
         defer { try? FileManager.default.removeItem(at: root) }
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(try folder.bookmarkData(options: [.withSecurityScope]), forKey: "downloads.folderBookmark")
+        let location = DownloadLocation(defaults: defaults)
+        try #require(location.custom && location.folder?.standardizedFileURL == folder.standardizedFileURL)
+        try #require(!location.opensPDFs)
+        if kind != "default" { location.opensPDFs = true }
         var opened: [URL] = []
-        let model = DownloadsModel(files: DownloadFiles(root: root)) { file in
-            #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
-            opened.append(file)
-            if kind == "viewer" { throw CocoaError(.fileReadUnknown) }
-        }
+        let model = DownloadsModel(
+            files: DownloadFiles(root: root),
+            open: { file in
+                #expect(
+                    try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+                opened.append(file)
+                if kind == "viewer" { throw CocoaError(.fileReadUnknown) }
+            }, location: location)
         let transfer = try transport()
         model.receive(transfer)
         let item = try #require(model.items.first)
@@ -180,15 +276,16 @@ import Testing
         transfer.observer?.finished()
         let end = ContinuousClock.now + .seconds(4)
         while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
+        let delivered = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
         if kind == "failed" || kind == "missing" {
             #expect(item.phase == .failed)
         } else {
-            #expect(item.phase == (kind == "viewer" ? .previewFailed(file) : .saved(file)))
-            let fresh = URL(filePath: file.path(percentEncoded: false))
+            #expect(item.phase == (kind == "viewer" ? .previewFailed(delivered) : .saved(delivered)))
+            let fresh = URL(filePath: delivered.path(percentEncoded: false))
             #expect(
                 try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
         }
-        #expect(opened == (kind == "pdf" || kind == "viewer" ? [file] : []))
+        #expect(opened == (kind == "pdf" || kind == "viewer" ? [delivered] : []))
     }
 
     @Test(arguments: [true, false])

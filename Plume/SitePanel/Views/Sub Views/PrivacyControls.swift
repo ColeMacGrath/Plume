@@ -18,7 +18,8 @@ struct PrivacyControls: View {
     @State private var clearing = false
     @State private var result: Bool?
     @State private var lookup = true
-    private enum Scope { case site, space, forget }
+    @State private var clearedCookies: Bool?
+    private enum Scope { case site, space, forget, chromium }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
@@ -105,22 +106,29 @@ struct PrivacyControls: View {
                     if group.otherStorage { Label("Site storage", systemImage: "externaldrive") }
                 }
             } else if !lookup {
-                Text("No stored data found for this site.").font(.callout.weight(.medium))
+                Text("No WebKit data found for this site.").font(.callout.weight(.medium))
             }
             if clearing {
                 ProgressView("Clearing data…").controlSize(.small)
             } else if let scope {
-                if scope == .forget {
+                if scope == .chromium {
+                    Text(verbatim: site).bold()
+                    Text("Remove Chromium host cookies? Shared domain cookies and other storage may remain.")
+                } else if scope == .forget {
                     if let group { Text(verbatim: group.domain).bold() }
-                    Text("Remove group data, visits to this site, device permissions and zoom?")
+                    Text(
+                        "Remove WebKit group data, visits to this site, device permissions and zoom? Chromium storage stays."
+                    )
                     Text("Tabs, files, bookmarks and security restrictions stay.").font(.callout)
                 } else if scope == .site, let group {
                     Text(verbatim: group.domain).bold()
-                    Text("Remove cookies and storage for this group of sites? Extension settings stay.")
+                    Text("Remove WebKit cookies and storage for this group of sites? Extension settings stay.")
                 } else if privateWindow {
-                    Text("Clear all website data in this private window?")
+                    Text("Clear WebKit data in this private window? Close the window to end its Chromium session.")
                 } else {
-                    Text("Clear cookies, website data, extension storage and extension access in this space?")
+                    Text(
+                        "Clear WebKit data, extension access and HTTP exceptions in this space? Chromium storage stays."
+                    )
                 }
                 if scope != .forget {
                     Text("Open tabs can save new data. History and saved files stay.").font(.callout)
@@ -134,7 +142,15 @@ struct PrivacyControls: View {
                     HStack { choices }
                     VStack(alignment: .leading) { choices }
                 }
-                if let result {
+                if let clearedCookies {
+                    if clearedCookies {
+                        Text(
+                            "Chromium removed host cookies. Other data may remain. Reset saved Chromium data in Privacy."
+                        )
+                    } else {
+                        Text("Chromium could not confirm removal.")
+                    }
+                } else if let result {
                     if result {
                         Label("Data cleared", systemImage: "checkmark.circle")
                     } else {
@@ -152,7 +168,12 @@ struct PrivacyControls: View {
         .task(id: clearing) {
             guard clearing, current, let scope else { return }
             do {
+                result = nil
+                clearedCookies = nil
                 switch scope {
+                case .chromium:
+                    guard case .web(let address, _) = page.location else { throw WebKitStorage.Failure.incomplete }
+                    clearedCookies = await page.removeChromiumCookies?(address) ?? false
                 case .forget:
                     guard let permissions, let forget = page.forgetVisits, page.secureSite == site else {
                         throw WebKitStorage.Failure.incomplete
@@ -182,7 +203,7 @@ struct PrivacyControls: View {
                     }
                     try await store.clearBrowsingData()
                 }
-                result = true
+                if scope != .chromium { result = true }
             } catch {
                 result = false
             }
@@ -197,12 +218,15 @@ struct PrivacyControls: View {
             Button("Forget site…") { if current { scope = .forget } }
                 .disabled(lookup)
         }
-        Button("Clear site data…") { if current, group != nil { scope = .site } }
+        if page.engine == .chromium {
+            Button("Clear Chromium cookies…") { if current { scope = .chromium } }
+        }
+        Button("Clear WebKit site data…") { if current, group != nil { scope = .site } }
             .disabled(lookup || group == nil)
         Button {
             if current { scope = .space }
         } label: {
-            if privateWindow { Text("Clear private data…") } else { Text("Clear space data…") }
+            if privateWindow { Text("Clear private WebKit data…") } else { Text("Clear WebKit space data…") }
         }
     }
 

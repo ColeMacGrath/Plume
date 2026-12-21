@@ -11,6 +11,35 @@ protocol SearchSuggestions: Sendable {
     func suggestions(for phrase: String) async -> [String]
 }
 
+/// Reads live routing settings for every edit and drops results if the policy changes in flight.
+final class RoutedSuggestions: SearchSuggestions {
+    private weak var proxy: ProxyController?
+    private let space: UUID
+
+    /// Binds requests to one ordinary space.
+    init(proxy: ProxyController, space: UUID) {
+        self.proxy = proxy
+        self.space = space
+    }
+
+    func suggestions(for phrase: String) async -> [String] {
+        guard let proxy, proxy.ready, !proxy.lockedOut, SearchProviders.shared.choice == "g",
+            proxy.configuration.permits(.suggestions, in: space)
+        else { return [] }
+        let service = GoogleSuggestions(
+            proxyEngine: proxy.engine, spaceID: space, credentials: proxy.currentCredentials())
+        let task = Task { await service.suggestions(for: phrase) }
+        let token = proxy.addObserver { task.cancel() }
+        defer { proxy.removeObserver(token) }
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
+        return task.isCancelled || SearchProviders.shared.choice != "g" ? [] : result
+    }
+}
+
 /// An isolated transport that never follows the service to another URL.
 nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessionTaskDelegate {
     private let proxyEngine: ProxyRuleEngine?
@@ -103,6 +132,8 @@ nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessi
         configuration.timeoutIntervalForResource = 4
         configuration.tlsMinimumSupportedProtocolVersion = .TLSv13
         if let proxyEngine {
+            guard !proxyEngine.lockedOut, proxyEngine.configuration.permits(.suggestions, in: spaceID)
+            else { return nil }
             let checkURL = url ?? URL(string: "https://www.google.com/complete/search")
             if let checkURL {
                 let decision = proxyEngine.decision(for: checkURL, spaceID: spaceID)

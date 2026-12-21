@@ -76,6 +76,13 @@ class Rules(unittest.TestCase):
         self.assertEqual(cli["apple_url"](f"<{doc}>"), cli["apple_url"](doc))
         self.assertEqual(cli["apple_url"](method + "#discussion"), cli["apple_url"](method))
 
+    def test_image_service_only_permits_the_decoder(self):
+        self.assertIsNone(misplaced(HERE.parent, "PlumeImageService/Decoder.swift"))
+        for name in ("PlumeImageService/Other.swift", "PlumeImageService/Nested/Decoder.swift",
+                     "PlumeImageService/decoder.swift", "Other/Decoder.swift"):
+            with self.subTest(path=name):
+                self.assertIsNotNone(misplaced(HERE.parent, name))
+
     def test_lab_layout_only_permits_offline_previews(self):
         for name in ("Lab/LabApp.swift", "Lab/LabView.swift", "Lab/Shelf/ShelfView.swift",
                      "Lab/Surfaces/SurfaceOption.swift", "Plume/App/PlumeApp.swift"):

@@ -14,7 +14,6 @@ struct ScriptControls: View {
     /// The ordinary space’s device choices.
     var permissions: SitePanelModel?
     @Environment(\.plumeTheme) private var theme
-    @Environment(\.accessibilityReduceTransparency) private var opaque
 
     var body: some View {
         let allowed = rules.allows(site)
@@ -148,16 +147,10 @@ struct ScriptControls: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: Theme.message + Theme.header)
-        .frame(maxHeight: Theme.minimum.height + Theme.header)
+        .frame(maxHeight: Theme.siteDetailsHeight)
         .fixedSize(horizontal: false, vertical: true)
-        // Light glass can sit over a dark page. Tint the whole pane so the origin stays legible.
-        .background {
-            if opaque || theme.increased {
-                theme.surface
-            } else if !theme.dark {
-                theme.surface.opacity(0.36)
-            }
-        }
+        // Keep the origin and device controls legible over both bright and dark pages.
+        .background(theme.surface)
         .background(PresentationLabel(name: String(localized: "Site information")))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Site information")

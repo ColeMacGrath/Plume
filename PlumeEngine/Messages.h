@@ -19,7 +19,7 @@ inline constexpr char kPage[] = "page";
 
 // Plume → engine.
 inline constexpr char kHello[] = "hello";          // reply: version, ready
-inline constexpr char kCreate[] = "create";        // space, private, url, width, height, scale, visible
+inline constexpr char kCreate[] = "create";        // space, private, url, size, scale, visible, scriptsEnabled, allowPeers, blockThirdParty
 inline constexpr char kClose[] = "close";
 inline constexpr char kNavigate[] = "navigate";    // url, http (one exact origin allowed over HTTP)
 inline constexpr char kBack[] = "back";
@@ -38,7 +38,12 @@ inline constexpr char kScripts[] = "scripts";      // site, value
 inline constexpr char kProxy[] = "proxy";          // space, private, mode, pacUrl, pacMandatory, webrtcPolicy, dohMode, builtInDns, blockMode, credentials
 inline constexpr char kDialogReply[] = "dialogReply";  // accept, text
 inline constexpr char kFind[] = "find";            // text, forward, next
-inline constexpr char kRemoveSpace[] = "removeSpace";  // space
+inline constexpr char kRemoveSpace[] = "removeSpace";  // space, optional request
+inline constexpr char kEraseCookies[] = "eraseCookies";  // request, space, private, host
+inline constexpr char kErased[] = "erased";  // request, ok
+// A path-only CEF operation receives a descriptor for a scoped app-owned staging object.
+inline constexpr char kDirectory[] = "directory";  // destination: directory FD, id, single name
+inline constexpr char kFiles[] = "files";          // answer: array of read-only snapshot FDs, id
 inline constexpr char kQuit[] = "quit";
 
 // Engine → Plume.

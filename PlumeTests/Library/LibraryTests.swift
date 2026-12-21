@@ -306,7 +306,10 @@ struct LibraryTests {
     @Test func `A malformed block cannot supply a search result`() throws {
         let invalid = LibraryEntry(address: "file:///sample", title: "Fake")
         let block = try LibraryBlock(space: UUID(), collection: .history, position: 1, entries: [invalid])
-        #expect(throws: LocalStorage.Failure.invalid) { try block.entries(using: nil) }
+        let key = try FakeStorageKeys().create()
+        #expect(throws: LocalStorage.Failure.invalid) { try block.entries(using: key) }
+        try block.protect(using: key)
+        #expect(throws: LocalStorage.Failure.invalid) { try block.entries(using: key) }
     }
 }
 

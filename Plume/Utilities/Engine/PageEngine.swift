@@ -157,6 +157,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             document: UUID, generated: TransferPolicy.GeneratedRequest?, ordinary: Bool
         )?
     private var documentID = UUID()
+    // A provisional navigation cancelled because it redirected to another app.
+    private var appHandoff: WKNavigation?
+    private var appOffer: Task<Void, Never>?
     private var iconDocument: UUID?
     private var edits: PageEdits?
     private var provisional = false {
@@ -423,15 +426,43 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
         }
         status.takeLinkAction = { [weak self, weak view] in
-            guard let self, let view, let (link, frame) = edits?.takeContextLink(),
-                let site = childSource(view, frame)
+            guard let self, let view, let targets = edits?.takeContextLink(),
+                let site = childSource(view, targets.frame)
             else { return nil }
             let document = documentID
-            return { [weak self, weak view] in
-                guard let self, let view, document == documentID, childSource(view, frame) == site else { return }
-                let target = storage?.links.cleans(site) == false ? link : LinkPrivacy.clean(link)
-                _ = status.openBackgroundTab?(target)
+            let revision = storage?.proxy?.revision
+            var actions = PageNavigation.ContextActions()
+            if let link = targets.link {
+                actions.open = { [weak self, weak view] in
+                    guard let self, let view, document == documentID, childSource(view, targets.frame) == site else {
+                        return
+                    }
+                    let target = storage?.links.cleans(site) == false ? link : LinkPrivacy.clean(link)
+                    _ = status.openBackgroundTab?(target)
+                }
             }
+            @MainActor func save(_ target: WebAddress?) -> (() -> Void)? {
+                guard let target, targets.frame.isMainFrame, downloadOwner(for: view) != nil,
+                    allowsDownload(target.url)
+                else { return nil }
+                return { [weak self, weak view] in
+                    guard let self, let view, document == documentID, childSource(view, targets.frame) == site,
+                        revision == storage?.proxy?.revision, allowsDownload(target.url),
+                        let owner = downloadOwner(for: view)
+                    else { return }
+                    view.startDownload(using: URLRequest(url: target.url)) {
+                        [weak self, weak view, weak owner] download in
+                        guard let self, let view, let owner, document == documentID, downloadOwner(for: view) === owner,
+                            revision == storage?.proxy?.revision, allowsDownload(target.url),
+                            let transfer = WebTransfer(download, menuTarget: target, in: view)
+                        else { download.cancel(nil); return }
+                        owner.receive(transfer)
+                    }
+                }
+            }
+            actions.image = save(targets.image)
+            actions.link = save(targets.link)
+            return actions
         }
         status.video.attach(view)
         status.video.acceptsFloating = { [weak self, weak view] site in
@@ -720,6 +751,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         position = nil
         startFailure?.cancel()
         startFailure = nil
+        appOffer?.cancel()
+        appOffer = nil
+        appHandoff = nil
         report = nil
         awaitingInitialRequest = false
         nativeNavigation = false
@@ -1138,6 +1172,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             await requestChild(webView, action: action)
             return .cancel
         }
+        if main == true, let appLink = AppLink(action.request.url) {
+            offerApp(webView, action: action, link: appLink)
+            return .cancel
+        }
         let local =
             awaitingInitialRequest || action.navigationType == .backForward
             || (action.navigationType == .reload && status.location == .local)
@@ -1298,6 +1336,72 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             callback.matches(url, source: site)
         else { return }
         await ExternalAppHandler.open(url, application: application)
+    }
+
+    /// Asks before a verified page opens another app through a custom URL scheme.
+    ///
+    /// A committed main-frame document is identified by its verified site. A server redirect during
+    /// a clicked navigation, such as an Authorize button, is attributed to the HTTPS server that
+    /// issued it. The navigation is cancelled immediately, so the current page stays visible.
+    private func offerApp(_ view: WKWebView, action: WKNavigationAction, link: AppLink) {
+        guard !assistant, !status.previewOnly, !status.passive, status.finishAuthentication == nil,
+            !action.shouldPerformDownload, !action.isContentRuleListRedirect,
+            action.request.httpMethod == nil || action.request.httpMethod == "GET",
+            action.request.httpBody == nil, action.request.httpBodyStream == nil, status.canAnswerDevice
+        else { return }
+        let site: String
+        var clicked = false
+        if provisional {
+            guard continuesClickedNavigation(action), let issuer = pendingAddress, issuer.url.scheme == "https",
+                let host = issuer.url.host(percentEncoded: true)?.lowercased()
+            else { return }
+            let port = issuer.url.port.map { $0 == 443 ? "" : ":\($0)" } ?? ""
+            site = host + port
+            appHandoff = active
+            clicked = true
+        } else {
+            guard let verified = source(view, action.sourceFrame) else { return }
+            site = verified
+        }
+        let document = documentID
+        let frame = action.sourceFrame
+        appOffer?.cancel()
+        appOffer = Task { [weak self] in
+            // A link or script counts as the person's click only with a fresh, single-use click in its
+            // frame. A script can also activate a link, so the navigation type alone is not enough.
+            var fromClick = clicked
+            if !fromClick, let edits = self?.edits { fromClick = await edits.takeClick(view, in: frame) }
+            await self?.askToOpen(view, link: link, site: site, document: document, clicked: fromClick)
+        }
+    }
+
+    private func askToOpen(_ view: WKWebView, link: AppLink, site: String, document: UUID, clicked: Bool) async {
+        guard let handler = await AppHandler.find(for: link), !Task.isCancelled, page === view,
+            documentID == document, status.canAnswerDevice
+        else { return }
+        if !clicked, status.panels.pausing {
+            // Don't drop the request silently or interrupt again right away. Show a quiet notice instead.
+            status.panels.hold(site: site, app: handler.name) { [weak self] in
+                self?.appOffer?.cancel()
+                self?.appOffer = Task { [weak self] in
+                    await self?.askToOpen(view, link: link, site: site, document: document, clicked: true)
+                }
+            }
+            return
+        }
+        let answer: String? = await withCheckedContinuation { continuation in
+            status.panels.ask(
+                site: site, kind: .appLink(handler.name), message: handler.summary, clicked: clicked
+            ) { value in
+                continuation.resume(returning: value)
+            }
+        }
+        // Recheck the document and the handler after consent: the app could have been replaced meanwhile.
+        guard answer != nil, !Task.isCancelled, page === view, documentID == document, status.canAnswer(),
+            let current = await AppHandler.find(for: link), current == handler,
+            !Task.isCancelled, page === view, documentID == document, !provisional, status.canAnswer()
+        else { return }
+        await AppHandler.open(link, with: handler)
     }
 
     private func protection(for url: URL?) -> DocumentProtection {
@@ -1467,11 +1571,25 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// - Parameter view: The web view that accepted the original transfer.
     /// - Returns: The current download list, or nil after closure, replacement or loss of access.
     func downloadOwner(for view: WKWebView) -> (any TransferReceiver)? {
+        if let proxy = storage?.proxy,
+            !proxy.controller.configuration.permits(.downloads, in: proxy.spaceID)
+        {
+            return nil
+        }
         guard view === page, report != nil, !status.passive, !status.previewOnly,
             status.finishAuthentication == nil, !status.proxyDecision.isFailClosed
         else { return nil }
         return status.downloads
     }
+
+    /// Releases active call permissions when a new routing policy cannot carry them.
+    func stopProtectedCall() { status.endCall() }
+
+    /// Revalidates the exact URL before starting or redirecting a transfer.
+    ///
+    /// - Parameter url: A validated download URL.
+    /// - Returns: Whether the current proxy policy can carry this request.
+    func allowsDownload(_ url: URL) -> Bool { storage?.proxy?.allowsDownload(url) ?? true }
 
     private func accept(
         _ download: WKDownload, in webView: WKWebView, generated: TransferPolicy.GeneratedRequest?, ordinary: Bool
@@ -1480,7 +1598,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             download.cancel(nil)
             return
         }
-        if ordinary, let transfer = WebTransfer(download, in: webView) {
+        if ordinary, let transfer = WebTransfer(download, in: webView), allowsDownload(transfer.source.url) {
             receiver.receive(transfer)
             return
         }
@@ -1828,6 +1946,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                         status.panels.ask(
                             site: address.authority, kind: .externalApp, message: "Example (com.example.sample)"
                         ) { _ in }
+                    } else if CommandLine.arguments.contains("-uitest-app-link") {
+                        // A fixed question and paused notice. No link or application is involved.
+                        status.panels.ask(
+                            site: address.authority, kind: .appLink("Notes Example"),
+                            message: "com.example.notes · EXAMPLE123"
+                        ) { [panels = status.panels] _ in
+                            panels.hold(site: address.authority, app: "Notes Example") {}
+                        }
                     } else {
                         status.panels.ask(site: address.authority, kind: .alert, message: "Your draft is ready.") { _ in
                         }
@@ -1855,6 +1981,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         // Its legacy SDK constants are deprecated. Only the recorded download may consume it.
         let interruption = failure.domain == "WebKitErrorDomain" && failure.code == 102
         if beforeCommit, hasDisplayedPage {
+            // A redirect to another app keeps the current document, like a download.
+            if let handoff = appHandoff, handoff === active, interruption || (error as? URLError)?.code == .cancelled {
+                appHandoff = nil
+                finishDownloadNavigation(view)
+                return
+            }
             if let handoff = downloadHandoff, handoff.document == documentID, handoff.navigation === active,
                 interruption || (error as? URLError)?.code == .cancelled
             {
@@ -2447,7 +2579,8 @@ extension WebKitPage: WKUIDelegate {
             decisionHandler(.deny)
             return
         }
-        guard webView === page, frame.webView === webView, let presenter = status.devices,
+        guard storage?.proxy?.restrictPeers != true,
+            webView === page, frame.webView === webView, let presenter = status.devices,
             let top = Self.authority(origin), let requester = Self.authority(frame.securityOrigin),
             let request = DeviceRequest(
                 location: status.location, origin: top, frame: requester,
@@ -2458,21 +2591,26 @@ extension WebKitPage: WKUIDelegate {
         }
         let document = documentID
         presenter.request(request, on: status) { [weak self, weak webView, weak presenter] allowed in
-            guard allowed, let self, let webView, webView === page, status.canAnswerDevice,
-                let presenter, status.devices === presenter, documentID == document,
-                status.secureSite == request.site
-            else {
-                decisionHandler(.deny)
-                return
+            guard allowed else { return decisionHandler(.deny) }
+            Task { @MainActor [weak self, weak webView, weak presenter] in
+                guard let self, let webView, webView === page, status.canAnswerDevice,
+                    storage?.proxy?.restrictPeers != true, let presenter, status.devices === presenter,
+                    documentID == document, status.secureSite == request.site,
+                    await status.authorizeHardware(request), webView === page, documentID == document,
+                    storage?.proxy?.restrictPeers != true
+                else {
+                    decisionHandler(.deny)
+                    return
+                }
+                if request.embedded {
+                    // Embedded frames keep foreground-only access and cannot join another document's call.
+                    guard !status.hasCall else { return decisionHandler(.deny) }
+                    status.authorize(request)
+                } else if !status.beginCall(request) {
+                    return decisionHandler(.deny)
+                }
+                decisionHandler(.grant)
             }
-            if request.embedded {
-                // Embedded frames keep foreground-only access and cannot join another document's call.
-                guard !status.hasCall else { return decisionHandler(.deny) }
-                status.authorize(request)
-            } else if !status.beginCall(request) {
-                return decisionHandler(.deny)
-            }
-            decisionHandler(.grant)
         }
     }
 

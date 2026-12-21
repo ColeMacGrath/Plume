@@ -17,7 +17,7 @@ struct LocationAccess: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.group) {
+        VStack(alignment: .leading, spacing: Theme.gap) {
             Label("Location Access", systemImage: "location")
                 .font(Theme.questionTitle)
             Text("Check a site without visiting it. Include the port if the site uses one.")
@@ -38,15 +38,19 @@ struct LocationAccess: View {
             } else if !model.locationReady {
                 ProgressView("Loading site permissions…")
             } else if let site = checked, input.isEmpty {
-                Text(verbatim: site)
-                    .font(Theme.host)
-                    .textSelection(.enabled)
-                if let duration = model.locationDuration(for: site) {
-                    switch duration {
-                    case .until(let end):
-                        Text("Until \(end, format: .dateTime.hour().minute().month().day())")
-                    case .untilReset: Text("Until reset")
+                let permission = model.locationDuration(for: site)
+                HStack {
+                    Text(verbatim: site).font(Theme.host).textSelection(.enabled)
+                    Spacer()
+                    if let permission {
+                        switch permission {
+                        case .until(let end):
+                            Text("Until \(end, format: .dateTime.hour().minute().month().day())")
+                        case .untilReset: Text("Until reset")
+                        }
                     }
+                }
+                if permission != nil {
                     Text("Removing access closes pages using this permission. Save edits first.")
                     Button("Remove location access", role: .destructive) {
                         model.forgetLocation(site)

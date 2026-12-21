@@ -1,0 +1,85 @@
+import CoreGraphics
+import Foundation
+import XPC
+
+/// Constrains both sides of each image request independently of the decoder.
+nonisolated enum IsolatedImage: String {
+    case pin, icon, preview
+
+    private var limit: Int {
+        switch self {
+        case .pin: 8 * 1024 * 1024
+        case .icon: 49_152
+        case .preview: 524_288
+        }
+    }
+
+    /// Copies only an exact, tightly packed, size-checked sRGB plane.
+    /// - Parameter data: Compressed bytes without paths or browser context.
+    /// - Returns: Dimensions and RGBA data, or nil if the service fails or exceeds the deadline.
+    @concurrent func decode(_ data: Data) async -> (width: Int, height: Int, bytes: Data)? {
+        guard !Task.isCancelled, (1...limit).contains(data.count),
+            let host = Bundle.main.bundleIdentifier
+        else { return nil }
+        let name = host + ".Images"
+        guard
+            let session = try? XPCSession(
+                xpcService: name, requirement: .isFromSameTeam(andMatchesSigningIdentifier: name))
+        else { return nil }
+        defer { session.cancel(reason: "Finished") }
+        let deadline = Task {
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            session.cancel(reason: "Timeout")
+        }
+        defer { deadline.cancel() }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let request = XPCDictionary()
+                request.withUnsafeUnderlyingDictionary { dictionary in
+                    unsafe xpc_dictionary_set_string(dictionary, "kind", rawValue)
+                    unsafe data.withUnsafeBytes { buffer in
+                        if let address = buffer.baseAddress {
+                            unsafe xpc_dictionary_set_data(dictionary, "data", address, buffer.count)
+                        }
+                    }
+                }
+                session.send(message: request) { result in
+                    guard case .success(let reply) = result,
+                        let width: Int = reply["width"], let height: Int = reply["height"],
+                        valid(width), valid(height), let pixels: xpc_object_t = reply["pixels"],
+                        unsafe xpc_get_type(pixels) == XPC_TYPE_DATA,
+                        xpc_data_get_length(pixels) == width * height * 4,
+                        let ptr = unsafe xpc_data_get_bytes_ptr(pixels)
+                    else { return continuation.resume(returning: nil) }
+                    let bytes = unsafe Data(bytes: ptr, count: width * height * 4)
+                    continuation.resume(returning: (width, height, bytes))
+                }
+            }
+        } onCancel: {
+            session.cancel(reason: "Cancelled")
+        }
+    }
+
+    private func valid(_ length: Int) -> Bool {
+        switch self {
+        case .pin: length == 32
+        case .icon: (1...54).contains(length)
+        case .preview: (1...360).contains(length)
+        }
+    }
+
+    /// Wraps verified raw pixels without running a file decoder in Plume.
+    /// - Parameter data: A bounded icon or preview.
+    /// - Returns: A display image, or nil to use the native placeholder.
+    @concurrent func image(_ data: Data) async -> CGImage? {
+        guard let plane = await decode(data), !Task.isCancelled,
+            let provider = CGDataProvider(data: plane.bytes as CFData),
+            let space = CGColorSpace(name: CGColorSpace.sRGB)
+        else { return nil }
+        return unsafe CGImage(
+            width: plane.width, height: plane.height, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: plane.width * 4, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+}

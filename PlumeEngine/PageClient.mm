@@ -5,11 +5,16 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <filesystem>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "Engine.h"
 #include "Messages.h"
 #include "include/cef_parser.h"
 #if defined(PLUME_FIXTURES)
+#include "include/cef_command_line.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
 #endif
 #include "include/cef_request_context.h"
@@ -24,6 +29,24 @@ constexpr uint32_t kCertificateErrors = 0xFFFF & ~(CERT_STATUS_NO_REVOCATION_MEC
                                                   CERT_STATUS_UNABLE_TO_CHECK_REVOCATION);
 
 constexpr int kErrorAborted = -3;
+
+// CEF requires paths. Resolve only a descriptor owned by this user and recheck the
+// directory entry immediately before returning it. No client-supplied absolute path is used.
+std::optional<std::filesystem::path> StagingObject(xpc_object_t object, bool directory) {
+  if (!object || xpc_get_type(object) != XPC_TYPE_FD) return std::nullopt;
+  const int fd = xpc_fd_dup(object);
+  if (fd < 0) return std::nullopt;
+  char name[PATH_MAX]{};
+  struct stat info{}, actual{};
+  const bool valid = fstat(fd, &info) == 0 && info.st_uid == geteuid() &&
+      (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDONLY &&
+      (directory ? S_ISDIR(info.st_mode) : (S_ISREG(info.st_mode) && info.st_nlink == 1)) &&
+      (info.st_mode & 0077) == 0 && fcntl(fd, F_GETPATH, name) == 0 && name[0] == '/' &&
+      lstat(name, &actual) == 0 && info.st_dev == actual.st_dev && info.st_ino == actual.st_ino;
+  close(fd);
+  if (!valid) return std::nullopt;
+  return std::filesystem::path(name);
+}
 
 bool SecureEntry(CefRefPtr<CefNavigationEntry> entry) {
   bool secure = false;
@@ -391,7 +414,9 @@ bool PageClient::Start(const std::string& url, CefRefPtr<CefRequestContext> cont
   if (auto address = Parse(url); address && address->scheme == "https") {
     first = url;
   }
-  started_ = CefBrowserHost::CreateBrowser(window, this, first, settings, nullptr, context);
+  auto extra = CefDictionaryValue::Create();
+  extra->SetBool("allowPeers", allow_peers);
+  started_ = CefBrowserHost::CreateBrowser(window, this, first, settings, extra, context);
   return started_;
 }
 
@@ -400,6 +425,8 @@ void PageClient::Close() {
     return;
   }
   closing_ = true;
+  EndMicrophone();
+  if (lookup_) std::exchange(lookup_, nullptr)->Cancel();
   InvalidatePreview();
   CancelQuestions();
   download_navigation_.reset();
@@ -442,7 +469,30 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     return;
   }
   CefRefPtr<CefBrowserHost> host = browser_->GetHost();
-  if (operation == "preview") {
+  if (operation == "saveResource") {
+    const auto destination = ReadString(message, "url", message::kMaxAddressBytes);
+    const auto document = ReadString(message, "document", message::kMaxAddressBytes);
+    auto main = browser_->GetMainFrame();
+    auto focused = browser_->GetFocusedFrame();
+    const auto entry = host->GetVisibleNavigationEntry();
+    if (assistant_url || !visible_ || closing_ || !main || !focused || !focused->IsMain() ||
+        !document || !destination || !document->starts_with("https://") ||
+        !destination->starts_with("https://") || main->GetURL().ToString() != *document ||
+        !entry || !entry->IsValid() || entry->GetURL().ToString() != *document || !SecureEntry(entry) ||
+        !DownloadAddress(*destination, *document) || !proxy_guard_ ||
+        ShouldCancelForProxy(*document, *proxy_guard_) || ShouldCancelForProxy(*destination, *proxy_guard_) ||
+        pending_retry_ || downloads_.size() >= 16) return;
+    // StartDownload bypasses CanDownload. Only the exact foreground document and GET may finish.
+    download_approval_ = DownloadIntent{*destination, *destination, *document, false};
+    download_approval_->expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    host->StartDownload(*destination);
+  } else if (operation == "lookupReply") {
+    if (lookup_ && xpc_dictionary_get_int64(message, "id") == lookup_id_) {
+      auto callback = std::exchange(lookup_, nullptr);
+      if (xpc_dictionary_get_bool(message, "allow")) callback->Continue();
+      else callback->Cancel();
+    }
+  } else if (operation == "preview") {
     RequestPreview(message);
   } else if (operation == "answer") {
     Answer(message);
@@ -853,6 +903,7 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   download_navigation_.reset();
   download_approval_.reset();
   CancelDownloadHandoffs();
+  EndMicrophone();
   if (!media_granted_) return;
   media_granted_ = false;
   Engine::Shared().Send(Message("callDocumentEnded"));
@@ -968,6 +1019,8 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 }
 
 void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+  EndMicrophone();
+  if (lookup_) std::exchange(lookup_, nullptr)->Cancel();
   InvalidatePreview();
   CancelQuestions();
   browser_ = nullptr;
@@ -984,6 +1037,7 @@ void PageClient::OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser,
                                            const CefString& error_string) {
   preview_committed_ = false;
   InvalidatePreview();
+  EndMicrophone();
   Engine::Shared().Send(Message(message::kCrashed));
 }
 
@@ -1002,6 +1056,9 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
   if (frame->IsMain()) {
     InvalidatePreview();
     CancelQuestions();
+    // Browser-wide loading also covers child frames. Only a main navigation
+    // invalidates the native device prompt, including a same-address reload.
+    Engine::Shared().Send(Message("mainNavigation"));
     download_approval_.reset();
     CancelDownloadHandoffs();
     auto prior = std::exchange(download_navigation_, std::nullopt);
@@ -1127,7 +1184,8 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
                                     CefRefPtr<CefAuthCallback> callback) {
   // Never supply proxy credentials to origin servers, and always cancel explicitly
   // so Chromium's windowless runtime never creates a Views modal login dialog.
-  if (!is_proxy || !proxy_guard_ || port < 1 || port > 65535) {
+  if (!is_proxy || !proxy_guard_ || !proxy_guard_->ready.load(std::memory_order_acquire) ||
+      proxy_guard_->block_mode.load(std::memory_order_acquire) != ProxyGuard::kNormal || port < 1 || port > 65535) {
     callback->Cancel();
     return true;
   }
@@ -1144,7 +1202,7 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
     callback->Cancel();
     return true;
   }
-  std::pair<std::string, std::string> credential;
+  ProxySecret credential;
   {
     std::lock_guard<std::mutex> lock(proxy_guard_->auth_mutex);
     auto found = proxy_guard_->credentials.find(key);
@@ -1155,7 +1213,7 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
     credential = found->second;
   }
   last_proxy_auth_key_ = attempt;
-  callback->Continue(credential.first, credential.second);
+  callback->Continue(credential.username, credential.password);
   return true;
 }
 
@@ -1164,6 +1222,33 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
 CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                                             CefRefPtr<CefRequest> request) {
   auto url = request->GetURL().ToString();
+  if (url == "https://plume-call.invalid/audio") {
+    auto command = CefCommandLine::GetGlobalCommandLine();
+    if (!command || !command->HasSwitch("use-fake-device-for-media-stream")) {
+      // Verify the same feature detection a pre-join page uses without starting a stream.
+      static char unavailable[] = R"HTML(<title>Checking media controls</title><script>
+        const embedded = ['HTMLUserMediaElement', 'HTMLCameraElement', 'HTMLMicrophoneElement'];
+        document.title = embedded.some(name => name in window) ? 'Unsupported media control exposed'
+            : typeof navigator.mediaDevices?.getUserMedia === 'function' ? 'No simulated devices' : 'Missing media API';
+      </script>)HTML";
+      return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(unavailable, sizeof(unavailable) - 1));
+    }
+    static char audio[] = R"HTML(<title>Ready</title><script>
+      document.onclick = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+          document.title = 'Track acquired';
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const mic = devices.some(d => d.kind === 'audioinput' && d.label.length > 0);
+          const track = stream.getAudioTracks()[0];
+          document.title = track?.readyState === 'live' && !stream.getVideoTracks().length
+              ? (mic ? 'Audio ready' : 'No input label') : 'Missing track';
+          stream.getTracks().forEach(track => track.stop());
+        } catch (error) { document.title = error.name; }
+      };
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(audio, sizeof(audio) - 1));
+  }
   if (url == "https://plume-call.invalid/offer") {
     // No devices, ICE gathering or remote peers. Negotiate both media kinds inside a single renderer.
     static char offer[] = R"HTML(<title>Starting</title><script>
@@ -1175,6 +1260,10 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
         } catch (error) { document.title = error.name; }
       };
       (async () => {
+        if (typeof RTCPeerConnection === 'undefined' && typeof webkitRTCPeerConnection === 'undefined') {
+          document.title = 'Peers disabled';
+          return;
+        }
         const a = new RTCPeerConnection({iceServers:[]}), b = new RTCPeerConnection({iceServers:[]});
         try {
           a.addTransceiver('audio');
@@ -1201,6 +1290,11 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
   return new CefStreamResourceHandler("text/html", stream);
 }
 #endif
+
+CefRefPtr<CefCookieAccessFilter> PageClient::GetCookieAccessFilter(
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>) {
+  return CookieFilter(proxy_guard_);
+}
 
 CefResourceRequestHandler::ReturnValue PageClient::OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser,
                                                                         CefRefPtr<CefFrame> frame,
@@ -1229,6 +1323,24 @@ CefResourceRequestHandler::ReturnValue PageClient::OnBeforeResourceLoad(CefRefPt
   if (IsStarterTracker(request)) return RV_CANCEL;
   // Global Privacy Control, as Plume's WebKit pages send it.
   request->SetHeaderByName("Sec-GPC", "1", true);
+  if (request->GetResourceType() == RT_MAIN_FRAME && url.ToString().starts_with("https://")) {
+    const auto destination = Bounded(url, message::kMaxAddressBytes);
+    if (destination.empty() || !callback) return RV_CANCEL;
+    CefRefPtr<PageClient> self(this);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (self->closing_ || !self->browser_) {
+        callback->Cancel();
+        return;
+      }
+      if (self->lookup_) std::exchange(self->lookup_, nullptr)->Cancel();
+      self->lookup_ = callback;
+      auto event = self->Message("lookup");
+      xpc_dictionary_set_int64(event, "id", ++self->lookup_id_);
+      xpc_dictionary_set_string(event, "url", destination.c_str());
+      Engine::Shared().Send(event);
+    });
+    return RV_CONTINUE_ASYNC;
+  }
   return RV_CONTINUE;
 }
 
@@ -1288,7 +1400,8 @@ void PageClient::DownloadRequest(const std::string& operation, xpc_object_t mess
   }
   if (it == downloads_.end()) return;
   auto& download = it->second;
-  auto path = ReadString(message, "path", 4096);
+  const auto name = ReadString(message, "name", 255);
+  const auto folder = StagingObject(xpc_dictionary_get_value(message, message::kDirectory), true);
   bool current = true;
   if (download.generated) {
     auto frame = browser_->GetMainFrame();
@@ -1299,11 +1412,26 @@ void PageClient::DownloadRequest(const std::string& operation, xpc_object_t mess
               !ShouldCancelForProxy(download.document, *proxy_guard_) &&
               !ShouldCancelForProxy(download.target, *proxy_guard_);
   }
-  if (operation == "destination" && download.start && path && path->starts_with("/") &&
-      path->find("/../") == std::string::npos && !download.cancelled && current) {
-    download.path = *path;
+  if (operation == "destination" && download.start && !download.cancelled && current && folder &&
+      IsSpaceIdentifier(folder->filename().string()) && folder->parent_path().filename() == "Downloads" &&
+      folder->parent_path().parent_path().filename() == "Application Support" &&
+      name && !name->empty() && name->front() != '.' && name->find_first_of("/:\\") == std::string::npos &&
+      std::none_of(name->begin(), name->end(), [](unsigned char c) { return c < 32 || c == 127; })) {
+    download.path = (*folder / *name).string();
+    struct stat info{};
+    if (lstat(download.path.c_str(), &info) == 0 || errno != ENOENT) {
+      download.path.clear();
+      download.cancelled = true;
+      download.start = nullptr;
+      auto refused = Message("progress");
+      xpc_dictionary_set_int64(refused, "id", id);
+      xpc_dictionary_set_bool(refused, "complete", false);
+      downloads_.erase(it);
+      Engine::Shared().Send(refused);
+      return;
+    }
     auto start = std::move(download.start);
-    start->Continue(*path, false);
+    start->Continue(download.path, false);
   } else {
     download.stopped_by_user = download.stopped_by_user || operation == "stopDownload";
     download.cancelled = true;
@@ -1549,6 +1677,8 @@ void PageClient::CancelQuestions() {
   ++question_;
   auto picker = std::move(picker_);
   auto media = std::move(media_);
+  auto waiting = std::exchange(waiting_device_, std::nullopt);
+  if (waiting) waiting->callback->Cancel();
   if (picker) picker->Cancel();
   if (media) media->Cancel();
 }
@@ -1580,27 +1710,65 @@ bool PageClient::OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode
 
 void PageClient::Answer(xpc_object_t reply) {
   if (xpc_dictionary_get_int64(reply, "id") != question_) return;
-  if (!visible_ || !xpc_dictionary_get_bool(reply, "accept")) return CancelQuestions();
+  if (!visible_ || closing_) return CancelQuestions();
+  const bool accepted = xpc_dictionary_get_bool(reply, "accept");
   if (media_) {
     auto media = std::move(media_);
-    media_granted_ = true;
-    media->Continue(requested_);
+    if (accepted) {
+      const auto frame = browser_ ? browser_->GetMainFrame() : nullptr;
+      const auto top = frame && frame->IsValid() ? Parse(frame->GetURL()) : std::nullopt;
+      if (!top || top->origin != requested_origin_) {
+        media->Cancel();
+        return CancelQuestions();
+      }
+      media_granted_ = true;
+      if (requested_ & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) approved_microphone_ = requested_origin_;
+      media->Continue(requested_);
+    } else {
+      media->Cancel();
+    }
+    if (auto next = std::exchange(waiting_device_, std::nullopt)) {
+      if (!browser_ || !next->frame->IsValid() || media_) next->callback->Cancel();
+      else OnRequestMediaAccessPermission(browser_, next->frame, next->origin, next->mask, next->callback);
+    }
   } else if (picker_) {
-    auto list = xpc_dictionary_get_array(reply, "paths");
+    if (!accepted) return CancelQuestions();
+    auto list = xpc_dictionary_get_array(reply, message::kFiles);
     if (!SingleMainFrame() || !list || !xpc_array_get_count(list) ||
         xpc_array_get_count(list) > (multiple_ ? 64 : 1)) return CancelQuestions();
     std::vector<CefString> paths;
     for (size_t i = 0; i < xpc_array_get_count(list); ++i) {
-      const char* path = xpc_array_get_string(list, i);
-      if (!path || path[0] != '/' || strnlen(path, 4097) > 4096) return CancelQuestions();
-      paths.emplace_back(path);
+      const auto file = StagingObject(xpc_array_get_value(list, i), false);
+      if (!file || !IsSpaceIdentifier(file->parent_path().filename().string())) return CancelQuestions();
+      const auto root = file->parent_path().parent_path().filename().string();
+      const auto prefix = "PlumeUpload-" + identifier_ + "-";
+      if (!root.starts_with(prefix) || !IsSpaceIdentifier(root.substr(prefix.size()))) return CancelQuestions();
+      paths.emplace_back(file->string());
     }
     auto picker = std::move(picker_);
     picker->Continue(paths);
   }
 }
 
-void PageClient::OnMediaAccessChange(CefRefPtr<CefBrowser>, bool video, bool audio) {
+void PageClient::EndMicrophone() {
+  const auto origin = std::exchange(approved_microphone_, {});
+  if (std::exchange(microphone_active_, false)) Engine::Shared().LiveMicrophone(identifier_, origin, false);
+}
+
+void PageClient::OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool video, bool audio) {
+  if (!audio && (microphone_active_ || !video)) {
+    EndMicrophone();
+  } else if (audio && !microphone_active_ && !closing_ && media_granted_ && allow_peers &&
+             browser_ && browser_->IsSame(browser) && !approved_microphone_.empty()) {
+    const auto frame = browser->GetMainFrame();
+    const auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+    const auto top = frame && frame->IsValid() ? Parse(frame->GetURL()) : std::nullopt;
+    if (top && top->origin == approved_microphone_ && entry && entry->IsValid() &&
+        entry->GetURL() == frame->GetURL() && SecureEntry(entry)) {
+      microphone_active_ = true;
+      Engine::Shared().LiveMicrophone(identifier_, approved_microphone_, true);
+    }
+  }
   preview_capture_active_ = video || audio;
   if (preview_capture_active_) InvalidatePreview();
   if (!video && !audio) media_granted_ = false;
@@ -1621,14 +1789,26 @@ bool PageClient::OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser,
   if (requested == (screen | CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE)) requested = screen;
   auto source = Parse(origin);
   auto top = Parse(browser->GetMainFrame()->GetURL());
-  if (!visible_ || closing_ || picker_ || media_ || !frame || !frame->IsMain() ||
+  if (!visible_ || closing_ || picker_ || !frame || !frame->IsValid() || !frame->IsMain() ||
       !source || !top || source->scheme != "https" || source->origin != top->origin ||
       !requested || (requested != screen && (requested & ~devices))) {
     callback->Cancel();
     return true;
   }
+  if (media_) {
+    // Hold a separate device request, including a microphone-only fallback
+    // while combined audio/video consent is pending. Never split a CEF mask.
+    if (!waiting_device_ && requested_ != screen && requested != screen && requested_ != requested &&
+        requested != devices) {
+      waiting_device_ = WaitingDevice{frame, origin, requested, callback};
+    } else {
+      callback->Cancel();
+    }
+    return true;
+  }
   media_ = callback;
   requested_ = requested;
+  requested_origin_ = source->origin;
   auto event = Message("media");
   xpc_dictionary_set_int64(event, "id", ++question_);
   xpc_dictionary_set_int64(event, "devices", requested);
@@ -1642,7 +1822,11 @@ bool PageClient::OnShowPermissionPrompt(CefRefPtr<CefBrowser> browser,
                                         const CefString& origin,
                                         uint32_t requested,
                                         CefRefPtr<CefPermissionPromptCallback> callback) {
-  callback->Continue(CEF_PERMISSION_RESULT_DENY);
+  // The secondary prompt lacks frame proof. Only the verified capture flow can
+  // grant devices. Dismiss duplicates without recording a denial for the site.
+  constexpr uint32_t media = CEF_PERMISSION_TYPE_MIC_STREAM | CEF_PERMISSION_TYPE_CAMERA_STREAM;
+  callback->Continue(requested && !(requested & ~media) ? CEF_PERMISSION_RESULT_DISMISS
+                                                        : CEF_PERMISSION_RESULT_DENY);
   return true;
 }
 
@@ -1693,6 +1877,12 @@ void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
   xpc_dictionary_set_int64(message, "x", params->GetXCoord());
   xpc_dictionary_set_int64(message, "y", params->GetYCoord());
   xpc_dictionary_set_string(message, "link", Bounded(params->GetLinkUrl(), message::kMaxAddressBytes).c_str());
+  if (frame && frame->IsMain()) {
+    xpc_dictionary_set_string(message, "document", Bounded(frame->GetURL(), message::kMaxAddressBytes).c_str());
+    if (params->GetMediaType() == CM_MEDIATYPE_IMAGE) {
+      xpc_dictionary_set_string(message, "image", Bounded(params->GetSourceUrl(), message::kMaxAddressBytes).c_str());
+    }
+  }
   xpc_dictionary_set_string(message, "selection",
                             Bounded(params->GetSelectionText(), message::kMaxTextBytes).c_str());
   xpc_dictionary_set_bool(message, "editable", params->IsEditable());

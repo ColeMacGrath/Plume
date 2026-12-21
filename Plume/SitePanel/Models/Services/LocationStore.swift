@@ -58,16 +58,14 @@ actor LocalLocationStore: LocationStore {
     }
 
     func read() async throws -> [String: LocationGrant] {
-        let handle: FileHandle
-        do {
-            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink == false else {
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            handle = try FileHandle(forReadingFrom: file)
-        } catch CocoaError.fileReadNoSuchFile {
-            return [:]
-        }
+        let descriptor = unsafe open(file.path(percentEncoded: false), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        if descriptor < 0 && errno == ENOENT { return [:] }
+        guard descriptor >= 0 else { throw CocoaError(.fileReadUnknown) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard unsafe fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+            info.st_uid == getuid(), info.st_nlink == 1
+        else { throw CocoaError(.fileReadCorruptFile) }
         defer { try? handle.close() }
         guard let data = try handle.read(upToCount: 262145), data.count <= 262144 else {
             throw CocoaError(.fileReadCorruptFile)
@@ -87,6 +85,7 @@ actor LocalLocationStore: LocationStore {
         guard record.space == space, record.grants.count <= 1024,
             record.grants.keys.allSatisfy({ Data(base64Encoded: $0)?.count == 32 })
         else { throw CocoaError(.fileReadCorruptFile) }
+        guard try DecisionReceipt.matches(data, key: "location." + space.uuidString) else { return [:] }
         return record.grants
     }
 
@@ -100,7 +99,18 @@ actor LocalLocationStore: LocationStore {
         let data = prefix + encrypted
         guard data.count <= 262144 else { throw CocoaError(.fileWriteOutOfSpace) }
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try data.write(to: file, options: .atomic)
+        let staging = file.deletingLastPathComponent().appending(path: UUID().uuidString)
+        let descriptor = unsafe open(
+            staging.path(percentEncoded: false), O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_WRONLY, 0o600)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        try handle.write(contentsOf: data)
+        try handle.synchronize()
+        try handle.close()
+        try DecisionReceipt.record(data, key: "location." + space.uuidString)
+        guard unsafe rename(staging.path(percentEncoded: false), file.path(percentEncoded: false)) == 0
+        else { throw CocoaError(.fileWriteUnknown) }
     }
 
     /// Derives a lookup key without storing the site's name in clear text.

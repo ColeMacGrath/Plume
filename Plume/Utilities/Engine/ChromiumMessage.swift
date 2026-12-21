@@ -34,6 +34,12 @@ nonisolated enum ChromiumMessage {
     static let dialogReply = "dialogReply"
     static let find = "find"
     static let removeSpace = "removeSpace"
+    static let eraseCookies = "eraseCookies"
+    static let erased = "erased"
+    /// One destination directory descriptor for a browser-created transfer.
+    static let directory = "directory"
+    /// Read-only upload descriptors for one confirmed picker.
+    static let files = "files"
     static let quit = "quit"
 
     // Engine → Plume.

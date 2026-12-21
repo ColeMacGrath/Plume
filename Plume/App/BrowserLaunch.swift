@@ -29,9 +29,12 @@ import Observation
         private let authentication = BrowserAuthentication()
     #endif
 
-    /// Creates the registry immediately when no recovery read is necessary.
+    /// Prepares offline Debug sessions immediately.
+    ///
+    /// Ordinary sessions wait for the installation key.
     override init() {
         super.init()
+        Task.detached(priority: .background) { SessionDirectory.reclaimAbandoned() }
         #if DEBUG
             let registry = WindowSessions()
             registry.configurePreferences(preferences)
@@ -52,14 +55,6 @@ import Observation
                     sync = SyncModel {}
                 }
             }
-        #else
-            if UserDefaults.standard.string(forKey: "initialWebsiteProfile") != nil,
-                UserDefaults.standard.stringArray(forKey: "regularWindowIDs") != nil
-            {
-                let registry = WindowSessions(registration: .persisted)
-                registry.configurePreferences(preferences)
-                sessions = registry
-            }
         #endif
     }
 
@@ -76,6 +71,7 @@ import Observation
                     guard let registry else { throw SyncIssue.busy }
                     try await registry.directory.synchronize(using: service, environment: environment)
                 }
+                model.observeRouting(registry.proxy)
                 sync = model
                 registry.pinUpdate = { [weak model] in model?.changed() }
                 Task {
@@ -93,12 +89,16 @@ import Observation
         }
 
         func applicationDidFinishLaunching(_ notification: Notification) {
-            if let sessions {
-                start(sessions)
-                return
-            }
             Task {
-                let registration = await Self.recover { _ = try await BackupCommand.recover(database: LocalStorage()) }
+                let database = LocalStorage()
+                let persisted =
+                    UserDefaults.standard.string(forKey: "initialWebsiteProfile") != nil
+                    && UserDefaults.standard.stringArray(forKey: "regularWindowIDs") != nil
+                let result = await Self.recover {
+                    try await ProtectedPreference.prepare(database)
+                    if !persisted { _ = try await BackupCommand.recover(database: database) }
+                }
+                let registration: Registration = result == .pending && persisted ? .persisted : result
                 let registry = WindowSessions(registration: registration)
                 registry.configurePreferences(preferences)
                 sessions = registry
