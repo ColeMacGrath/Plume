@@ -10,7 +10,7 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from chromium import BASE, candidate, fetch, versions
+from chromium import BASE, candidate, fetch, track, versions
 import runtime
 
 
@@ -61,9 +61,10 @@ def header(original, entry, number):
 def apply(entry, number):
     """Materialize an exact version in this disposable checkout only."""
     data = runtime.manifest()
+    require(set(data) == {"cef_track", "cef", "extensions"}, "Unexpected engine manifest fields")
     record = dict(name=entry["file"], size=entry["bytes"], type="minimal", sha1=entry["sha1"])
     item = dict(channel="stable", cef_version=entry["version"], files=[record])
-    expected = candidate(dict(macosarm64=dict(versions=[item])), data["cef"])
+    expected = candidate(dict(macosarm64=dict(versions=[item])), data["cef"], track(data))
     require(expected and all(entry[key] == value for key, value in expected.items())
             and set(entry) == set(expected) | {"sha256", "cef_commit", "chromium_commit"}
             and re.fullmatch("[a-f0-9]{64}", entry["sha256"])
@@ -80,9 +81,9 @@ def apply(entry, number):
     runtime.MANIFEST.write_text(json.dumps(data, indent=2) + "\n")
 
 
-def inspect(folder, index, pin):
+def inspect(folder, index, data):
     """Cross-check source metadata and compare the complete vendored subset before signing."""
-    entry = candidate(index, pin)
+    entry = candidate(index, data["cef"], track(data))
     if entry is None:
         return None
 
@@ -153,7 +154,7 @@ def main():
         folder = Path(tmp)
         index = folder / "index"
         fetch(BASE + "index.json", index, 64 << 20)
-        update = inspect(folder, json.loads(index.read_bytes()), runtime.manifest()["cef"])
+        update = inspect(folder, json.loads(index.read_bytes()), runtime.manifest())
         revision = commit() if update else os.environ["GITHUB_SHA"]
         require(re.fullmatch("[0-9a-f]{64}", revision), "Invalid revision")
         print("revision=" + revision)

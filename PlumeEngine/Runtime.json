@@ -1,4 +1,9 @@
 {
+  "cef_track": {
+    "channel": "extended",
+    "milestone": 156,
+    "branch": 8078
+  },
   "cef": {
     "version": "156.0.35+gee5e2fa+chromium-156.0.8078.149",
     "file": "cef_binary_156.0.35+gee5e2fa+chromium-156.0.8078.149_macosarm64_minimal.tar.xz",

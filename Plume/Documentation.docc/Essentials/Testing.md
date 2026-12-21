@@ -41,7 +41,7 @@ Build the Plume scheme for **My Mac** in Debug and Release with no package confi
 
 ### Chromium releases
 
-Test the Plume scheme with an empty runtime directory in an isolated account. Verify that Run installs the checkout’s pinned version, a second build works offline and modified resources stop the build. Run `AgentTools/browser-check` for the same browser assertions used before publication. The tests require a signed Debug host and in-memory pages. Check the automated version and engine fixtures with `python3 -IB AgentTools/test_release_version.py` and `python3 -IB AgentTools/test_automatic_cef.py`.
+Test the Plume scheme with an empty runtime directory in an isolated account. Verify that Run installs the checkout’s pinned version, a second build works offline and modified resources stop the build. Run `AgentTools/browser-check` for the same browser assertions used before publication. The tests require a signed Debug host and in-memory pages. Check the automated version and engine fixtures with `python3 -IB AgentTools/test_release_version.py`, `python3 -IB AgentTools/test_chromium.py` and `python3 -IB AgentTools/test_automatic_cef.py`. The selector cases shuffle the index, list other branches first, mix archive formats and conflicting records and attempt rollbacks. The freshness cases cover lag, a due migration, an ended branch and malformed replies, all offline.
 
 ### Minimum coverage
 

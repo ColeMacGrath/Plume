@@ -239,13 +239,13 @@ def audit():
         folder = Path(scratch)
         index = folder / "index.json"
         download("https://cef-builds.spotifycdn.com/index.json", index, 64 << 20)
-        stable = next(v for v in json.loads(index.read_bytes())["macosarm64"]["versions"]
-                      if v["channel"] == "stable")
-        if stable["cef_version"] != cef["version"]:
-            fail("review the new stable CEF version before changing pins")
-        record = next(item for item in stable["files"] if item["name"] == cef["file"])
-        if record["sha1"] != cef["sha1"] or record["size"] != cef["bytes"]:
-            fail("CEF index mismatch")
+        sys.path.insert(0, str(REPOSITORY / "AgentTools"))
+        import chromium  # The same tracked-branch selection as the automatic update, never list order.
+        try:
+            if chromium.candidate(json.loads(index.read_bytes()), cef, chromium.track(data)) is not None:
+                fail("review the newer CEF build on the tracked branch before changing pins")
+        except (KeyError, TypeError, ValueError) as error:
+            fail(f"CEF index check failed: {error}")
         for entry in [cef, *data["extensions"]]:
             package = folder / "package"
             download(entry["url"], package, entry["bytes"])

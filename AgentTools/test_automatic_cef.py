@@ -75,6 +75,64 @@ class AutomaticEngine(unittest.TestCase):
                     runtime.ensure()
                 self.assertEqual(install.call_count, 1)
 
+    def bump(self, step, short):
+        """A later build on the pinned branch: CEF patch + step, Chromium patch + 10 * step."""
+        chrome, cef = auto.versions(self.version)
+        return "%d.%d.%d+g%s+chromium-%d.%d.%d.%d" % (*cef[:2], cef[2] + step, short, *chrome[:3], chrome[3] + 10 * step)
+
+    def stable(self, version, pin=None):
+        pin = pin or dict(file=f"cef_binary_{version}_macosarm64_minimal.tar.xz", bytes=1024, sha1="b" * 40)
+        record = dict(type="minimal", name=pin["file"], size=pin["bytes"], sha1=pin["sha1"])
+        return dict(channel="stable", cef_version=version, files=[record])
+
+    def entry(self, version):
+        name = f"cef_binary_{version}_macosarm64_minimal.tar.xz"
+        short = version.split("+")[1][1:]
+        return dict(version=version, file=name, url=auto.BASE + name.replace("+", "%2B"), sha1="b" * 40,
+                    bytes=1024, sha256="c" * 64, cef_commit=short + "0" * (40 - len(short)), chromium_commit="d" * 40)
+
+    def test_apply_changes_the_pin_but_never_the_track(self):
+        data = runtime.manifest()
+        entry = self.entry(self.bump(1, "abc1234"))
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder)
+            for relative in ["PlumeEngine/Runtime.json", "CEF/include/cef_version.h", "Plume.xcodeproj/project.xcproj"]:
+                (tmp / relative).parent.mkdir(parents=True, exist_ok=True)
+                (tmp / relative).write_bytes((runtime.REPOSITORY / relative).read_bytes())
+            manifest = tmp / "PlumeEngine/Runtime.json"
+            with patch.object(runtime, "REPOSITORY", tmp), patch.object(runtime, "MANIFEST", manifest), \
+                    patch.object(runtime, "HEADER", tmp / "CEF/include/cef_version.h"):
+                auto.apply(dict(entry), "1234")
+                written = json.loads(manifest.read_text())
+                self.assertEqual(written["cef_track"], data["cef_track"])
+                self.assertEqual(written["cef"], entry)
+                self.assertEqual(written["extensions"], data["extensions"])
+                with self.assertRaises(ValueError):
+                    auto.apply(self.entry("158.0.8+g1111111+chromium-158.0.8127.120"), "1235")
+                written["unreviewed"] = True
+                manifest.write_text(json.dumps(written))
+                with self.assertRaises(ValueError):
+                    auto.apply(self.entry(self.bump(2, "abc1235")), "1236")
+
+    def test_audit_uses_the_tracked_selector(self):
+        downloads = []
+
+        def download(url, destination, size):
+            downloads.append(url)
+            destination.write_bytes(json.dumps(self.index).encode() if url.endswith("index.json") else b"")
+
+        other = self.stable("158.0.8+g1111111+chromium-158.0.8127.120")
+        with patch.object(runtime, "download", download), patch.object(runtime, "verify"), \
+                patch.object(runtime, "verify_sources"):
+            self.index = dict(macosarm64=dict(versions=[other, self.stable(self.version, self.pin)]))
+            runtime.audit()
+            self.assertGreater(len(downloads), 1)
+            downloads.clear()
+            self.index["macosarm64"]["versions"].insert(1, self.stable(self.bump(1, "abc1234")))
+            with self.assertRaises(SystemExit):
+                runtime.audit()
+            self.assertEqual(len(downloads), 1)
+
     def test_reject_different_team(self):
         with patch.object(runtime, "REPOSITORY", Path("PlumeEngine")), \
                 patch.object(runtime, "team", return_value=self.team), \
