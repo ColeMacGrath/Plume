@@ -433,6 +433,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   client->allow_previews = !is_private;
   if (is_private) ephemeral_pages_[page] = "private:" + *space;
   pages_[page] = client;
+  activity_[page] = message;
   if (!entry.initialized) {
     // Wait until OnRequestContextInitialized has applied proxy preferences before creating the browser.
     entry.waiting.push_back(PendingPage{page, *url, client});
@@ -749,6 +750,7 @@ void Engine::LiveMicrophone(const std::string& page, const std::string& origin, 
 
 void Engine::PageClosed(const std::string& page) {
   pages_.erase(page);
+  activity_.erase(page);
   if (auto node = ephemeral_pages_.extract(page); !node.empty()) {
     const auto& key = node.mapped();
     if (std::none_of(ephemeral_pages_.begin(), ephemeral_pages_.end(),

@@ -179,6 +179,9 @@ class Engine {
   xpc_session_t session_ = nullptr;
   std::string profiles_;
   std::map<std::string, CefRefPtr<PageClient>> pages_;
+  // Each page's opening message, held until the page closes. launchd runs an XPC service at background
+  // priority unless a message is outstanding, and Chromium's audio then misses its deadlines.
+  std::map<std::string, xpc_object_t> activity_;
   // Memory-only profiles are shared just until their last page closes.
   std::map<std::string, std::string> ephemeral_pages_;
   std::map<std::string, ContextEntry> contexts_;

@@ -14,6 +14,7 @@
 #include "Messages.h"
 #include "include/cef_parser.h"
 #if defined(PLUME_FIXTURES)
+#include <libproc.h>
 #include "include/cef_command_line.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
 #endif
@@ -1248,6 +1249,21 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       };
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(audio, sizeof(audio) - 1));
+  }
+  if (url == "https://plume-call.invalid/priority") {
+    // Wait until no request is being handled, then report the engine's own scheduling priority.
+    static char priority[] = R"HTML(<title>Measuring</title><script>
+      setTimeout(async () => {
+        document.title = `Priority ${await (await fetch('/priority/value')).text()}`;
+      }, 2500);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(priority, sizeof(priority) - 1));
+  }
+  if (url == "https://plume-call.invalid/priority/value") {
+    proc_taskinfo info{};
+    proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &info, sizeof info);
+    auto value = std::to_string(info.pti_priority);
+    return new CefStreamResourceHandler("text/plain", CefStreamReader::CreateForData(value.data(), value.size()));
   }
   if (url == "https://plume-call.invalid/offer") {
     // No devices, ICE gathering or remote peers. Negotiate both media kinds inside a single renderer.

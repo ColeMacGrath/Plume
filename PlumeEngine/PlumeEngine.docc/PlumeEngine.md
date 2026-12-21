@@ -8,6 +8,10 @@ Plume's isolated Chromium engine process, started on demand through `PlumeEngine
 
 Every request context defaults to fail-closed proxy enforcement until Plume supplies its validated zero-DNS PAC script, WebRTC UDP policy, DNS-over-HTTPS policy, and IO-thread kill-switch state.
 
+## Priority
+
+`PlumeEngine.xpc` replaces itself with this app, so launchd still manages the process as an XPC service. It gives a service background priority unless a message is outstanding. Keep the `create` message of every open page and release it in `PageClosed`. An engine without pages returns to background priority.
+
 ## Request contexts and files
 
 The signed XPC service and CEF browser run outside the app sandbox. The helpers enter Chromium’s own sandbox. Keep JIT limited to Renderer and GPU. Verify the context policy before loading. A successful proxy preference write alone cannot prove DNS or WebRTC routing. Treat protected calls as unavailable pending independent route evidence.

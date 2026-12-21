@@ -160,6 +160,8 @@ The space’s ``EngineChoice`` selects an engine for each new web page: the most
 
 launchd stops an app’s XPC services as soon as the app exits. After the last quit decision, Plume asks the engine to save each profile’s cookies and exit, and waits up to six seconds for it to disconnect. The engine waits up to three seconds for the cookie writes before closing its pages. Without this, Chromium could lose its most recent cookie changes. Sites that rotate sign-in cookies, such as Google, then sign out on the next launch.
 
+launchd also runs an XPC service at background priority while no message is outstanding. The engine keeps each page’s opening message until that page closes, which holds the service at the priority of the app that uses it. Without this, Chromium’s audio threads start late and calls crackle.
+
 The release workflow seals the reviewed extension starter files inside the outer app. A clean engine copies them once into version-specific storage, checks the tree before and after the copy and refuses a damaged installation.
 
 ### Updating Plume
