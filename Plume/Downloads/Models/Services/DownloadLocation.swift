@@ -189,7 +189,13 @@ import Observation
     }
 
     /// Copies into a folder with the first free name, such as `Notes 2.zip`.
-    @concurrent private static func place(_ staged: URL, in folder: URL) async throws -> URL {
+    ///
+    /// - Parameters:
+    ///   - staged: A sealed file in its staging directory.
+    ///   - folder: The destination folder, already accessible.
+    /// - Returns: The delivered, quarantined file.
+    /// - Throws: A file error when the folder is missing, all 500 names are taken or verification fails.
+    @concurrent static func place(_ staged: URL, in folder: URL) async throws -> URL {
         let values = try folder.resourceValues(forKeys: [.isDirectoryKey])
         guard values.isDirectory == true else { throw CocoaError(.fileNoSuchFile) }
         let name = staged.lastPathComponent
@@ -211,7 +217,14 @@ import Observation
     ///
     /// A copy on the same APFS volume is a clone. On a verification failure the copy is removed
     /// and the staged file stays available.
-    @concurrent private static func place(_ staged: URL, at target: URL, replacing: Bool) async throws -> URL {
+    ///
+    /// - Parameters:
+    ///   - staged: A sealed file in its staging directory.
+    ///   - target: The exact destination.
+    ///   - replacing: Whether a save panel already confirmed replacing a regular file there.
+    /// - Returns: The delivered, quarantined file.
+    /// - Throws: A file error for an existing target, a link or a failed quarantine readback.
+    @concurrent static func place(_ staged: URL, at target: URL, replacing: Bool) async throws -> URL {
         try copy(staged, to: target, replacing: replacing)
     }
 
