@@ -76,9 +76,14 @@ struct Popup: Equatable, Identifiable {
     ///   - site: The verified source.
     ///   - kind: The requested interaction.
     ///   - message: Plain page text.
+    ///   - clicked: Whether the person's own click caused the request. A click skips the short
+    ///     pause after the previous answer, which only exists to stop pages from repeating questions.
     ///   - answer: Receives nil on cancellation, otherwise the user's answer.
-    func ask(site: String, kind: PageQuestion.Kind, message: String, answer: @escaping (String?) -> Void) {
-        guard question == nil, kind == .leave || ContinuousClock.now >= nextMessage else {
+    func ask(
+        site: String, kind: PageQuestion.Kind, message: String, clicked: Bool = false,
+        answer: @escaping (String?) -> Void
+    ) {
+        guard question == nil, kind == .leave || clicked || ContinuousClock.now >= nextMessage else {
             answer(nil)
             return
         }

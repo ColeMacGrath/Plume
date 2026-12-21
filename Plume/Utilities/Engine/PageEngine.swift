@@ -1255,6 +1255,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             action.request.httpBody == nil, action.request.httpBodyStream == nil, status.canAnswerDevice
         else { return }
         let site: String
+        var clicked = false
         if provisional {
             guard continuesClickedNavigation(action), let issuer = pendingAddress, issuer.url.scheme == "https",
                 let host = issuer.url.host(percentEncoded: true)?.lowercased()
@@ -1262,23 +1263,31 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             let port = issuer.url.port.map { $0 == 443 ? "" : ":\($0)" } ?? ""
             site = host + port
             appHandoff = active
+            clicked = true
         } else {
             guard let verified = source(view, action.sourceFrame) else { return }
             site = verified
         }
         let document = documentID
+        let frame = action.sourceFrame
         appOffer?.cancel()
         appOffer = Task { [weak self] in
-            await self?.askToOpen(view, link: link, site: site, document: document)
+            // A link or script counts as the person's click only with a fresh, single-use click in its
+            // frame. A script can also activate a link, so the navigation type alone is not enough.
+            var fromClick = clicked
+            if !fromClick, let edits = self?.edits { fromClick = await edits.takeClick(view, in: frame) }
+            await self?.askToOpen(view, link: link, site: site, document: document, clicked: fromClick)
         }
     }
 
-    private func askToOpen(_ view: WKWebView, link: AppLink, site: String, document: UUID) async {
+    private func askToOpen(_ view: WKWebView, link: AppLink, site: String, document: UUID, clicked: Bool) async {
         guard let handler = await AppHandler.find(for: link), !Task.isCancelled, page === view,
             documentID == document, status.canAnswerDevice
         else { return }
         let answer: String? = await withCheckedContinuation { continuation in
-            status.panels.ask(site: site, kind: .appLink(handler.name), message: handler.summary) { value in
+            status.panels.ask(
+                site: site, kind: .appLink(handler.name), message: handler.summary, clicked: clicked
+            ) { value in
                 continuation.resume(returning: value)
             }
         }
