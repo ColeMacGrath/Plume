@@ -102,6 +102,7 @@ void EraseHost(CefRefPtr<CefRequestContext> context, const std::string& host, co
   }
 }
 
+// Used only until Chromium's own site-based blocking is verified: cookies for the page's exact host.
 class FirstPartyCookies final : public CefCookieAccessFilter {
  public:
   bool CanSendCookie(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request,
@@ -190,6 +191,8 @@ bool IsIdentifier(const std::string& value) {
 
 CefRefPtr<CefCookieAccessFilter> CookieFilter(const std::shared_ptr<ProxyGuard>& guard) {
   if (guard && !guard->block_third_party.load(std::memory_order_acquire)) return nullptr;
+  // Chromium already blocks by site, so subdomains of the page's site keep their cookies.
+  if (guard && guard->site_cookies.load(std::memory_order_acquire)) return nullptr;
   return new FirstPartyCookies();
 }
 
@@ -414,6 +417,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   const bool restrict = !cookie_policy || xpc_get_type(cookie_policy) != XPC_TYPE_BOOL ||
                         xpc_bool_get_value(cookie_policy);
   entry.guard->block_third_party.store(restrict, std::memory_order_release);
+  ApplyCookiePolicy(entry);
   client->enable_scripts = xpc_dictionary_get_bool(message, "scriptsEnabled");
   client->allow_peers = client->enable_scripts && xpc_dictionary_get_bool(message, "allowPeers");
   if (xpc_dictionary_get_value(message, "assistantURL")) {
@@ -468,6 +472,7 @@ void Engine::ContextInitialized(const std::string& key, CefRefPtr<CefRequestCont
   entry.context = context;
   entry.initialized = true;
   ApplyProxy(key, entry, false);
+  ApplyCookiePolicy(entry);
 
   for (const auto& [host, request] : entry.pending_cookies) EraseHost(context, host, request);
   entry.pending_cookies.clear();
@@ -626,6 +631,32 @@ void Engine::ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_
     entry.guard->block_mode.store(effective_block, std::memory_order_release);
     entry.guard->ready.store(true, std::memory_order_release);
   }
+}
+
+void Engine::ApplyCookiePolicy(ContextEntry& entry) {
+  if (!entry.initialized || !entry.context || !entry.guard) return;
+  // Chromium's CookieControlsMode: 0 allows third-party cookies, 1 blocks them in every context.
+  constexpr int kAllowThirdParty = 0;
+  constexpr int kBlockThirdParty = 1;
+  const bool block = entry.guard->block_third_party.load(std::memory_order_acquire);
+  // Use the exact-host filter until Chromium confirms the new choice, so a failure never relaxes blocking.
+  entry.guard->site_cookies.store(false, std::memory_order_release);
+  auto apply = [&](const char* key, CefRefPtr<CefValue> value) {
+    auto effective = entry.context->GetPreference(key);
+    if (effective && effective->IsEqual(value)) return true;
+    CefString error;
+    if (!entry.context->CanSetPreference(key) || !entry.context->SetPreference(key, value, error)) return false;
+    effective = entry.context->GetPreference(key);
+    return effective && effective->IsEqual(value);
+  };
+  // Related Website Sets would let a declared group of sites share cookies without asking.
+  auto related = CefValue::Create();
+  related->SetBool(false);
+  auto mode = CefValue::Create();
+  mode->SetInt(block ? kBlockThirdParty : kAllowThirdParty);
+  const bool verified = apply("privacy_sandbox.first_party_sets_enabled", related) &&
+                        apply("profile.cookie_controls_mode", mode);
+  entry.guard->site_cookies.store(block && verified, std::memory_order_release);
 }
 
 bool Engine::ApplyGlobalDnsPreferences() {

@@ -405,6 +405,45 @@ import XPC
         #expect(ChromiumEngine.shared.running)
     }
 
+    /// Blocks other sites' cookies by site, so a page's own subdomains keep theirs, including cookies scripts set.
+    ///
+    /// Uses a disposable saved Debug profile, because Chromium already blocks these cookies in memory-only ones.
+    @Test func siteCookies() async throws {
+        let space = UUID()
+        let storage = WebKitStorage()
+        let address = try #require(AddressInput.destination("https://www.example.com/cookies"))
+        func title(blocking: Bool) async throws -> String? {
+            storage.engines.blockThirdParty = blocking
+            let page = ChromiumPage(
+                storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
+            page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
+            let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+            let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+            let host = NSView(frame: rect)
+            window.contentView = host
+            let view = page.open { _ in }
+            defer {
+                page.close()
+                window.contentView = nil
+            }
+            view.frame = rect
+            host.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+            for _ in 0..<300
+            where page.status.decoration.title?.hasPrefix("same") != true && page.status.failure == nil {
+                try await Task.sleep(for: .milliseconds(40))
+            }
+            return page.status.decoration.title
+        }
+        let blocked = try await title(blocking: true)
+        let allowed = try await title(blocking: false)
+        try await Task.sleep(for: .milliseconds(200))
+        let erased = await ChromiumEngine.shared.erase(space: space.uuidString, memory: false, host: nil)
+        #expect(blocked == "same kept, cross blocked")
+        #expect(allowed == "same kept, cross kept")
+        #expect(erased)
+    }
+
     @Test func offlineMicrophone() async throws {
         let address = try #require(AddressInput.destination("https://plume-call.invalid/audio"))
         let initial = PageRestoration(address: address, engine: .chromium)

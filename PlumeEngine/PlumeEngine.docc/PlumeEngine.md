@@ -14,7 +14,7 @@ The signed XPC service and CEF browser run outside the app sandbox. The helpers 
 
 On quit, flush every initialized profile’s cookie store before closing pages and wait at most three seconds for the writes. Plume waits for the process to exit because launchd stops the service with its host.
 
-Use separate memory contexts for private, temporary and isolated visits. Restrict cookies on private requests and apply the ordinary space preference independently. The request filter compares exact hosts and schemes, so it can also restrict sibling hosts. Host cookie removal leaves other kinds of site data. Confirm a whole-profile reset only after the saved directory is absent.
+Use separate memory contexts for private, temporary and isolated visits. Restrict cookies on private requests and apply the ordinary space preference independently. Set Chromium’s own third-party cookie blocking on each profile and turn off Related Website Sets, then read both preferences back. Chromium compares sites, so a page’s subdomains keep their cookies, and the block also covers cookies that scripts read and write. Until both preferences read back as set, a request filter that compares exact hosts and schemes blocks instead. It is stricter and can sign people out of sites that span subdomains. Host cookie removal leaves other kinds of site data. Confirm a whole-profile reset only after the saved directory is absent.
 
 CEF requires paths. For transfers, resolve the descriptor supplied by Plume and verify it against the filesystem entry. Keep uploads tied to temporary document snapshots and downloads to private staging. Discard per-launch extension copies and start from the checked resource tree. Shared frames must fit the approved dimensions, stride and total byte limits.
 

@@ -1277,6 +1277,29 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(offer, sizeof(offer) - 1));
   }
+  if (url == "https://www.example.com/cookies") {
+    // A page on one site embeds a frame from its own site and one from another site. Each frame tries to
+    // keep a cookie through script, and the title reports what each could read back.
+    static char page[] = R"HTML(<title>Checking cookies</title>
+      <iframe src="https://shop.example.com/cookie-frame"></iframe>
+      <iframe src="https://plume-tracker.invalid/cookie-frame"></iframe>
+      <script>
+        const seen = {};
+        addEventListener('message', event => {
+          seen[new URL(event.origin).hostname] = event.data;
+          if (Object.keys(seen).length === 2)
+            document.title = `same ${seen['shop.example.com']}, cross ${seen['plume-tracker.invalid']}`;
+        });
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(page, sizeof(page) - 1));
+  }
+  if (url == "https://shop.example.com/cookie-frame" || url == "https://plume-tracker.invalid/cookie-frame") {
+    static char frame[] = R"HTML(<script>
+      document.cookie = 'probe=1; SameSite=None; Secure; Path=/';
+      parent.postMessage(document.cookie.includes('probe=1') ? 'kept' : 'blocked', '*');
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(frame, sizeof(frame) - 1));
+  }
   if (!url.starts_with("http://127.0.0.1:18081/")) return nullptr;
   static char form[] = R"HTML(<title>Tidal pools</title><script>document.title="Scripts ran"</script>
     <style>body{display:grid;place-items:center;background:#f2f8fc;color:#123}input{width:50vw;height:25vh}</style>

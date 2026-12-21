@@ -66,6 +66,10 @@ struct ProxyGuard {
   /// Becomes true only after proxy preferences have been applied to the CefRequestContext.
   std::atomic<bool> ready{false};
   std::atomic<bool> block_third_party{true};
+  /// True only while Chromium's own third-party cookie blocking is verified on for this context. Chromium
+  /// compares sites, so a page's subdomains keep their cookies, and it also covers cookies scripts read and
+  /// write. At any other moment while blocking is wanted, the stricter exact-host filter applies instead.
+  std::atomic<bool> site_cookies{false};
   /// Protects in-memory proxy credentials read on the IO thread during GetAuthCredentials.
   std::mutex auth_mutex;
   /// Lowercase "host:port" -> (username, password). Kept strictly in RAM and wiped on update or quit.
@@ -163,6 +167,7 @@ class Engine {
   void Create(const std::string& page, xpc_object_t message);
   void UpdateProxy(xpc_object_t message);
   void ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_auth_cache);
+  void ApplyCookiePolicy(ContextEntry& entry);
   bool ApplyGlobalDnsPreferences();
   bool RemoveSpace(xpc_object_t message);
   void Quit();

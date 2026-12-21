@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- With Block third-party cookies in Chromium on, sites that use several subdomains, such as Google, keep you signed in. Embedded sites also can no longer keep cookies through scripts.
 - Settings → Privacy → Browser lists site rules. Choose which sites open in Chromium or WebKit, and a rule now covers subdomains too.
 - Chromium keeps you signed in to Google and other sites after you quit and reopen Plume. Quitting now waits a moment for Chromium to save its cookies.
 
