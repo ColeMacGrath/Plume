@@ -201,7 +201,7 @@ import Observation
     }
 
     private func canFollowDefault(_ choice: EngineChoice) -> Bool {
-        navigation.engines === choice && choice.standard != navigation.engine && canSwapEngine && siteEngine == nil
+        navigation.engines === choice && choice.standard != navigation.engine && canSwapEngine && siteMatch == nil
             && navigation.canPreview && navigation.peek == nil && !navigation.showingAlerts
             && navigation.video.floatingSite == nil && draft.isEmpty && output == nil
     }
@@ -210,6 +210,18 @@ import Observation
     var siteEngine: EngineKind? {
         guard let site = navigation.secureSite else { return nil }
         return navigation.engines?.rule(for: site)
+    }
+
+    /// The rule that decides the current site, its own or a parent domain's, or nil when it follows the space.
+    var siteMatch: EngineRule? {
+        guard let site = navigation.secureSite else { return nil }
+        return navigation.engines?.match(for: site)
+    }
+
+    /// The parent domain's rule that applies when the current site has none of its own.
+    var inheritedEngine: EngineRule? {
+        guard let site = navigation.secureSite else { return nil }
+        return navigation.engines?.inherited(for: site)
     }
 
     /// Saves the current site's engine rule and reopens the page if its engine changes.

@@ -1613,13 +1613,13 @@
         }
       }
     },
-    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Use Page → Engine for This Site to set an exception." : {
+    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Site rules below, or Page → Engine for This Site, set exceptions." : {
       "comment" : "Browser engine settings and native page controls.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cambiar de motor puede recargar la pestaña actual. Guarda tu trabajo antes. Cada motor conserva sus propias sesiones. Usa Página → Motor para este sitio para añadir una excepción."
+            "value" : "Cambiar de motor puede recargar la pestaña actual. Guarda tu trabajo antes. Cada motor conserva sus propias sesiones. Las reglas por sitio de abajo, o Página → Motor para este sitio, añaden excepciones."
           }
         }
       }
@@ -9656,6 +9656,168 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Reducir la página?"
+          }
+        }
+      }
+    },
+    "Site rules" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reglas por sitio"
+          }
+        }
+      }
+    },
+    "Open these sites and their subdomains with a chosen engine. Other sites use the default above." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre estos sitios y sus subdominios con el motor que elijas. Los demás sitios usan el predeterminado de arriba."
+          }
+        }
+      }
+    },
+    "Site, like example.com" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitio, como example.com"
+          }
+        }
+      }
+    },
+    "Engine for the new rule" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor para la nueva regla"
+          }
+        }
+      }
+    },
+    "Add Rule" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir regla"
+          }
+        }
+      }
+    },
+    "Enter a site such as example.com, or paste its address. Leave out passwords." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe un sitio como example.com o pega su dirección. No incluyas contraseñas."
+          }
+        }
+      }
+    },
+    "This space has the most site rules it can keep. Remove one to add another." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este espacio ya tiene el máximo de reglas por sitio. Elimina una para añadir otra."
+          }
+        }
+      }
+    },
+    "No site rules. Every site opens with %@." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay reglas por sitio. Todos los sitios se abren con %@."
+          }
+        }
+      }
+    },
+    "Remove Earlier Rules" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar reglas anteriores"
+          }
+        }
+      }
+    },
+    "Engine for %@" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor para %@"
+          }
+        }
+      }
+    },
+    "Same as %@" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Igual que %@"
+          }
+        }
+      }
+    },
+    "%lld earlier rules aren’t listed yet. Each appears here the next time you open its site." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier rule isn’t listed yet. It appears here the next time you open its site."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier rules aren’t listed yet. Each appears here the next time you open its site."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld regla anterior aún no aparece. Aparecerá aquí la próxima vez que abras su sitio."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld reglas anteriores aún no aparecen. Cada una aparecerá aquí la próxima vez que abras su sitio."
+                }
+              }
+            }
           }
         }
       }

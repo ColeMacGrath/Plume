@@ -103,7 +103,7 @@ WebKit presents its own display chooser separately. Plume does not intercept tha
 
 ### Change the default engine
 
-Changing the space default can reopen the selected HTTPS page of the window that opened Settings. Other tabs keep their engine. A site rule takes precedence. Plume rechecks the selection and document after checking for edits. Loading pages, private windows, sign-in callbacks, active device access and pending questions stay where they are. Save work first. Sign-ins and forms do not move between engines.
+Changing the space default can reopen the selected HTTPS page of the window that opened Settings. Other tabs keep their engine. A site rule, including one for a parent domain, takes precedence. Plume rechecks the selection and document after checking for edits. Loading pages, private windows, sign-in callbacks, active device access and pending questions stay where they are. Save work first. Sign-ins and forms do not move between engines.
 
 ### Chromium permissions
 

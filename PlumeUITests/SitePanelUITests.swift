@@ -754,7 +754,8 @@ import XCUIAutomation
         try #require(storage.waitForExistence(timeout: 4))
         #expect(pane.checkBoxes["Google Safe Browsing in Chromium"].exists)
         Attachment.record(pane.screenshot().image, named: "Chromium privacy \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        let content = pane.scrollViews.firstMatch
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: content) }
         pane.descendants(matching: .any)["Sites"].firstMatch.click()
         try #require(storage.waitForNonExistence(timeout: 4))
         let field = pane.textFields["httpExceptionInput"]
@@ -786,6 +787,86 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         remove.click()
         #expect(remove.waitForNonExistence(timeout: 4))
+    }
+
+    /// Adds, rejects, changes and removes a site engine rule with the keyboard and pointer.
+    @Test(arguments: Appearance.allCases)
+    func engineRuleSettings(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Proxy & Kill Switch"].firstMatch.click()
+        let pane = app.windows["Privacy"]
+        try #require(pane.waitForExistence(timeout: 6))
+        let browser = pane.descendants(matching: .any)["Browser"].firstMatch
+        try #require(browser.waitForExistence(timeout: 4))
+        browser.click()
+        let field = pane.textFields["engineRuleInput"]
+        let add = pane.buttons["addEngineRule"]
+        let empty = pane.staticTexts["engineRulesEmpty"]
+        let remove = pane.buttons["removeEngineRule"].firstMatch
+        let scroll = pane.scrollViews.firstMatch
+        try #require(field.waitForExistence(timeout: 4))
+        for _ in 0..<6 where !field.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -200)
+        }
+        try #require(field.isHittable)
+        #expect(empty.exists)
+        #expect(!add.isEnabled)
+        // Type each colon as a key press. typeText can drop it on some keyboard layouts.
+        func enter(_ text: String) {
+            for (index, part) in text.split(separator: ":", omittingEmptySubsequences: false).enumerated() {
+                if index > 0 { field.typeKey(":", modifierFlags: []) }
+                if !part.isEmpty { field.typeText(String(part)) }
+            }
+        }
+        field.click()
+        enter("https://user:pw@example.com")
+        app.typeKey(.return, modifierFlags: [])
+        let hint = pane.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Enter a site", "Enter a site")
+        ).firstMatch
+        try #require(hint.waitForExistence(timeout: 3))
+        #expect(!remove.exists)
+        field.typeKey("a", modifierFlags: .command)
+        enter("https://Docs.Tidal.example/notes?id=1")
+        app.typeKey(.return, modifierFlags: [])
+        try #require(remove.waitForExistence(timeout: 4))
+        #expect(pane.staticTexts["docs.tidal.example"].exists)
+        #expect(!empty.exists)
+        #expect(field.value as? String != "https://Docs.Tidal.example/notes?id=1")
+        field.click()
+        enter("tidal.example")
+        add.click()
+        try #require(pane.staticTexts["tidal.example"].waitForExistence(timeout: 4))
+        #expect(pane.buttons.matching(identifier: "removeEngineRule").count == 2)
+        let choice = pane.buttons.matching(identifier: "engineRuleChoice").firstMatch
+        try #require(choice.exists)
+        // Bring the last row into view in small steps so the audit can sample every row.
+        let last = pane.buttons.matching(identifier: "removeEngineRule").element(boundBy: 1)
+        for _ in 0..<8 where !last.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -40)
+        }
+        try #require(choice.isHittable && last.isHittable && field.isHittable)
+        // Rest the pointer on the field, away from a site name's tooltip, before sampling the screen.
+        field.hover()
+        Attachment.record(pane.screenshot().image, named: "Engine rules \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: scroll) }
+        choice.click()
+        // The Page menu has a WebKit item too, so choose from the menu this button opened.
+        let webKit = pane.menus.menuItems["WebKit"].firstMatch
+        try #require(webKit.waitForExistence(timeout: 3))
+        webKit.click()
+        #expect(choice.value as? String == "WebKit")
+        for _ in 0..<3 where remove.exists {
+            remove.click()
+            _ = remove.waitForNonExistence(timeout: 1)
+        }
+        #expect(empty.waitForExistence(timeout: 4))
     }
 
     @Test(arguments: Appearance.allCases)

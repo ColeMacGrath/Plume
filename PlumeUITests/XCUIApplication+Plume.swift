@@ -117,4 +117,23 @@ extension XCUIApplication {
         guard issue.auditType == .sufficientElementDescription, let element = issue.element else { return false }
         return element.elementType == .group && windows.allElementsBoundByIndex.contains { $0.frame == element.frame }
     }
+
+    /// Returns whether a contrast or action finding is about an element that a scroll view's edge cuts off.
+    ///
+    /// The audit samples screen pixels and acts on screen points, so content that a scroll view leaves partly
+    /// or wholly out of view reports contrast and action failures that a person can't meet there. Audit such an
+    /// element again after scrolling it into view. Elements outside the scroll view are never excused.
+    ///
+    /// - Parameters:
+    ///   - issue: A finding from `performAccessibilityAudit`.
+    ///   - scroll: The scroll view that owns the content.
+    /// - Returns: True only for contrast and action findings on the scroll view's content outside its visible frame.
+    func isClipped(_ issue: XCUIAccessibilityAuditIssue, in scroll: XCUIElement) -> Bool {
+        guard [.contrast, .action].contains(issue.auditType), let element = issue.element,
+            !scroll.frame.contains(element.frame)
+        else { return false }
+        return scroll.descendants(matching: element.elementType).allElementsBoundByIndex.contains {
+            $0.frame == element.frame
+        }
+    }
 }

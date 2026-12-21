@@ -51,6 +51,9 @@ struct SitePreferences: View {
                                 EngineSettings(choice: engines, select: selectEngine, spaceName: spaceName)
                                     .padding(Theme.inset)
                             }
+                            if engines.available {
+                                GroupBox { EngineRules(choice: engines).padding(Theme.inset) }
+                            }
                         }
                     case .sites:
                         sites

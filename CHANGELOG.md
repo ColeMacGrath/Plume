@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Settings → Privacy → Browser lists site rules. Choose which sites open in Chromium or WebKit, and a rule now covers subdomains too.
 - Chromium keeps you signed in to Google and other sites after you quit and reopen Plume. Quitting now waits a moment for Chromium to save its cookies.
 
 - Privacy settings now group controls under Browser, Sites and Proxy. The Window menu opens location and proxy settings directly.

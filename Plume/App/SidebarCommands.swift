@@ -151,7 +151,11 @@ struct SidebarCommands: Commands {
                 "Engine for This Site",
                 selection: Binding(get: { page?.siteEngine }, set: { page?.setSiteEngine($0) })
             ) {
-                Text("Same as Space").tag(EngineKind?.none)
+                if let parent = page?.inheritedEngine {
+                    Text("Same as \(parent.site)").tag(EngineKind?.none)
+                } else {
+                    Text("Same as Space").tag(EngineKind?.none)
+                }
                 ForEach(EngineKind.allCases, id: \.self) { kind in
                     Text(kind.title).tag(EngineKind?.some(kind))
                 }

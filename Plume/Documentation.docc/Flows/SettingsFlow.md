@@ -59,7 +59,9 @@ Use the address lock to allow playback on a trusted site. Settings → Privacy l
 
 ### Browser engine
 
-Settings → Privacy → Browser engine chooses the default for new pages in this space. Page → Engine for This Site sets an exact HTTPS authority override. Same as Space clears the override. An explicit port other than 443 has its own rule.
+Settings → Privacy → Browser engine chooses the default for new pages in this space. Site rules below it list the exceptions. Type a site such as `example.com`, or paste its address, choose an engine and press Return or Add Rule. A rule covers the site and its subdomains, and the most specific rule wins, so `docs.example.com` can stay in WebKit while the rest of `example.com` opens in Chromium. A rule with a port other than 443, or for an IP address, covers only that exact authority. Change a rule’s engine in its row or remove it. Each space keeps up to 256 rules. Rules apply to newly opened pages and typed addresses. Links followed inside a page stay in its engine.
+
+Page → Engine for This Site sets or clears the current site’s own rule and reopens the page when its engine changes. When a parent domain has a rule, the clearing option is named after that domain instead of Same as Space. Rules from earlier versions were stored only as digests. They keep working and appear in the list the next time their site opens. Remove Earlier Rules discards the ones that haven’t appeared yet.
 
 ## Per-space and shared choices
 
