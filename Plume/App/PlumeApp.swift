@@ -115,6 +115,7 @@ struct PlumeApp: App {
             SettingsView(model: preferences) {
                 DefaultBrowser()
                 SyncView(model: launch.sync)
+                DownloadSettings(location: .shared)
             } detail: { pane in
                 ready { sessions in
                     settingsDetail(pane, sessions: sessions)

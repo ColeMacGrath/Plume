@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Downloads now go to your Downloads folder instead of Plume’s own Library folder. Choose another folder, or ask where to save each file, in Settings → General → Downloads. If Plume can’t reach the folder, it asks where to save.
+- Downloaded files keep their real name and extension, so a zip archive from GitHub arrives as a zip you can open.
+
 - Allow website JavaScript for one temporary MCP session. Assistants can check its status and see that scripts require WebKit.
 
 - About Plume checks for updates, shows download progress and explains how to retry. Quitting hides all windows once you confirm and lets the installer finish in the background.

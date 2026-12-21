@@ -58,8 +58,16 @@ final class WindowSessions: NSObject {
                 return DownloadsModel.example()
             }
         #endif
-        return DownloadsModel()
+        return DownloadsModel(location: WindowSessions.downloadLocation)
     }()
+
+    /// The person's download folder, absent while UI tests run so fixtures never write there.
+    static var downloadLocation: DownloadLocation? {
+        #if DEBUG
+            if CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) { return nil }
+        #endif
+        return .shared
+    }
     private var temporaryLists = [ObjectIdentifier: DownloadsModel]()
     private var draining = [ObjectIdentifier: Task<Void, Never>]()
 

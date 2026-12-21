@@ -8070,6 +8070,83 @@
           }
         }
       }
+    },
+    "Save downloads to" : {
+      "comment" : "Settings → General → Downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar descargas en"
+          }
+        }
+      }
+    },
+    "Other…" : {
+      "comment" : "Settings → General → Downloads folder menu.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otra…"
+          }
+        }
+      }
+    },
+    "Ask where to save each download" : {
+      "comment" : "Settings → General → Downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar dónde guardar cada descarga"
+          }
+        }
+      }
+    },
+    "Plume checks each file and keeps its quarantine before moving it here. Files never open on their own, except a PDF you clicked." : {
+      "comment" : "Settings → General → Downloads footer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume revisa cada archivo y conserva su cuarentena antes de moverlo aquí. Los archivos nunca se abren solos, salvo un PDF en el que hiciste clic."
+          }
+        }
+      }
+    },
+    "Plume couldn’t reach this folder last time and asked where to save instead." : {
+      "comment" : "Settings → General → Downloads footer when the folder was unavailable.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo acceder a esta carpeta la última vez y preguntó dónde guardar."
+          }
+        }
+      }
+    },
+    "Choose" : {
+      "comment" : "Open panel button for the downloads folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elegir"
+          }
+        }
+      }
+    },
+    "Choose where Plume saves downloaded files." : {
+      "comment" : "Open panel message for the downloads folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige dónde guarda Plume los archivos descargados."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
