@@ -41,6 +41,7 @@ PY
         /usr/bin/python3 -IB PlumeEngine/runtime.py install --identity "$IDENTITY" --release
         [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
         signing+=("MARKETING_VERSION=$VERSION" "CODE_SIGN_IDENTITY=$IDENTITY" "DEVELOPMENT_TEAM=$TEAM" "CURRENT_PROJECT_VERSION=$BUILD"
+                  'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PLUME_CLOUD'
                   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp)
         configs=(Release)
         ;;

@@ -11,6 +11,8 @@ umask 077
 work=$(mktemp -d "$RUNNER_TEMP/plume-sign.XXXXXXXX")
 chain="$work/signing.keychain-db"
 trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+printf '%s' "$CLOUD_PROFILE" | base64 -D > "$work/Plume.provisionprofile"
+unset CLOUD_PROFILE
 password=$(openssl rand -hex 32)
 security create-keychain -p "$password" "$chain"
 security set-keychain-settings -lut 3600 "$chain"
@@ -78,7 +80,11 @@ cp CEF/LICENSE.txt "$notices/CEF.txt"
 version=$(plutil -extract cef.version raw PlumeEngine/Runtime.json)
 ditto "$HOME/Library/Application Support/Plume Engine/Runtime/$version/Extensions" "$app/Contents/Resources/PlumeExtensions"
 ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" keys "$app/Contents/Resources/UpdateKeys.json"
-codesign --force --preserve-metadata=entitlements,requirements --options runtime --timestamp --sign "$IDENTITY" "$app"
+# Add the restricted grants only to the distribution browser, never to a helper or test host.
+/usr/bin/python3 -IB AgentTools/cloud_release.py prepare "$work" "$app"
+codesign --force --preserve-metadata=requirements --entitlements "$work/production.plist" \
+    --generate-entitlement-der --options runtime --timestamp --sign "$IDENTITY" "$app"
+/usr/bin/python3 -IB AgentTools/cloud_release.py verify "$work" "$app"
 codesign --verify --deep --strict --all-architectures "$app"
 [[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$BUILD" ]] || exit 1
 [[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$VERSION" ]] || exit 1
@@ -106,5 +112,6 @@ ditto -x -k "$root/assets/Plume.zip" "$work/verify"
 verified="$work/verify/Plume.app"
 codesign --verify --deep --strict --all-architectures -R='notarized' "$verified"
 xcrun stapler validate "$verified"
+/usr/bin/python3 -IB AgentTools/cloud_release.py verify "$work" "$verified"
 "$root/components/sign" verify "$root/assets" "$verified"
 (cd "$root/assets" && shasum -a 256 Plume.zip latest.json) > "$root/checksums"
