@@ -21,6 +21,8 @@ struct RecoveryPage: View {
     var previous: PageLocation = .empty
     /// The failed TLS operation if supplied by the system.
     var connection: ConnectionFailure?
+    /// Opens a separate local HTTP warning without retrying or trusting the failed HTTPS connection.
+    var reviewHTTP: (() -> Void)?
     @Environment(\.plumeTheme) private var theme
     @FocusState private var returning: Bool
 
@@ -78,6 +80,11 @@ struct RecoveryPage: View {
             Button("Open new tab", action: newTab)
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("recoveryNewTab")
+        }
+        if let reviewHTTP {
+            Button("Review HTTP visit…", action: reviewHTTP)
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("reviewRouterHTTP")
         }
         if reason == .proxyBlocked, let openProxySettings {
             Button("Proxy settings", action: openProxySettings)

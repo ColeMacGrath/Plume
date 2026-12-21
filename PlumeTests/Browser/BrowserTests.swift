@@ -4,6 +4,35 @@ import Testing
 
 /// Checks the window's presentation independently of WebKit.
 @MainActor struct BrowserTests {
+    @Test func explicitPrivateHTTPRequiresAChoiceBeforeLoading() throws {
+        let address = try #require(AddressInput.destination("http://192.168.1.1:8080/panel"))
+        let offer = try #require(address.upgrade)
+        let engine = FakePage()
+        let first = BrowserModel(engine: engine, restoration: PageRestoration(address: address))
+        defer { first.close() }
+        #expect(first.phase == .failed)
+        #expect(first.navigation.httpOffer == offer)
+        #expect(!first.navigation.isLoading)
+        #expect(engine.report == nil)
+        let page = FakePage.website()
+        defer { page.close() }
+        let previous = page.navigation.location
+        #expect(page.submit("http://192.168.1.1:8080/panel"))
+        #expect(page.navigation.httpOffer == offer)
+        #expect(page.navigation.location == previous)
+        page.returnToPage()
+        #expect(page.navigation.httpOffer == nil)
+        #expect(page.submit("http://192.168.1.1:8080/panel"))
+        #expect(page.navigation.httpOffer == offer)
+        for text in ["192.168.1.1", "https://192.168.1.1", "http://birds.example", "http://10.0.0.1/?token=abc"] {
+            let checked = try #require(AddressInput.destination(text))
+            let secure = BrowserModel(engine: FakePage(), restoration: PageRestoration(address: checked))
+            #expect(secure.navigation.httpOffer == nil)
+            #expect(secure.phase == .loading)
+            secure.close()
+        }
+    }
+
     @Test func `Opening a first address reveals only its authority until a different site commits`() throws {
         let target = try #require(AddressInput.destination("https://birds.example:8443/nest?q=red#egg"))
         let redirected = try #require(AddressInput.destination("https://shore.example"))

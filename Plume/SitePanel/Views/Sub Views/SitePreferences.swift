@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Reviews saved exceptions without loading the sites or granting new access.
+/// Manages permissions and confirmed HTTP exceptions without loading the sites.
 struct SitePreferences: View {
     /// The ordinary space’s device choices.
     let model: SitePanelModel
@@ -19,6 +19,10 @@ struct SitePreferences: View {
     /// The ordinary profile that owns these permissions.
     let spaceName: String
     @Environment(\.plumeTheme) private var theme
+    @State private var input = ""
+    @State private var pending: String?
+    @State private var invalid = false
+    @FocusState private var editing: Bool
 
     var body: some View {
         ScrollView {
@@ -32,6 +36,50 @@ struct SitePreferences: View {
                     .foregroundStyle(theme.muted)
                 if let engines {
                     GroupBox { EngineSettings(choice: engines, select: selectEngine).padding(Theme.inset) }
+                }
+                GroupBox {
+                    VStack(alignment: .leading, spacing: Theme.space) {
+                        Label("HTTP exceptions", systemImage: "lock.open").font(Theme.questionTitle)
+                        HStack {
+                            TextField("Host or HTTP address", text: $input)
+                                .autocorrectionDisabled()
+                                .focused($editing)
+                                .accessibilityLabel("Host or HTTP address")
+                                .accessibilityIdentifier("httpExceptionInput")
+                                .onChange(of: input) { invalid = false }
+                                .onSubmit(review)
+                            Button("Add HTTP Exception…", action: review)
+                                .disabled(input.isEmpty)
+                                .accessibilityIdentifier("addHTTPException")
+                        }
+                        .controlSize(.large)
+                        .disabled(exceptions.busy)
+                        if invalid {
+                            Text("Enter one host with an optional port. Leave out paths, passwords and query strings.")
+                        }
+                        if exceptions.failed {
+                            Text("Couldn’t update HTTP exceptions. No exceptions will be used until this is resolved.")
+                        } else if exceptions.busy {
+                            ProgressView().controlSize(.small)
+                        } else if exceptions.sites.isEmpty {
+                            Text("No HTTP exceptions in this space.").foregroundStyle(theme.muted)
+                        }
+                        ForEach(exceptions.sites.sorted(), id: \.self) { site in
+                            Divider()
+                            HStack {
+                                Text(verbatim: site).font(Theme.host).textSelection(.enabled)
+                                Spacer()
+                                Button("Remove") {
+                                    Task { await exceptions.change(site, allow: false) }
+                                }
+                                .disabled(exceptions.busy)
+                                .accessibilityIdentifier("removeHTTPException")
+                                .accessibilityHint(Text(verbatim: site))
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.inset)
                 }
                 if #available(macOS 27, *) {
                     GroupBox { LocationAccess(model: model).padding(Theme.inset) }
@@ -62,38 +110,34 @@ struct SitePreferences: View {
                         .padding(Theme.inset)
                     }
                 }
-                GroupBox {
-                    VStack(alignment: .leading, spacing: Theme.space) {
-                        Label("HTTP exceptions", systemImage: "lock.open").font(Theme.questionTitle)
-                        if exceptions.failed {
-                            Text("Couldn’t update HTTP exceptions. No exceptions will be used until this is resolved.")
-                        } else if exceptions.busy {
-                            ProgressView().controlSize(.small)
-                        } else if exceptions.sites.isEmpty {
-                            Text("No HTTP exceptions in this space.").foregroundStyle(theme.muted)
-                        }
-                        ForEach(exceptions.sites.sorted(), id: \.self) { site in
-                            Divider()
-                            HStack {
-                                Text(verbatim: site).font(Theme.host).textSelection(.enabled)
-                                Spacer()
-                                Button("Remove") {
-                                    Task { await exceptions.change(site, allow: false) }
-                                }
-                                .disabled(exceptions.busy)
-                                .accessibilityHint(Text(verbatim: site))
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Theme.inset)
-                }
             }
             .padding(Theme.margin)
         }
         .foregroundStyle(theme.ink)
         .privacySensitive()
-        .task { await exceptions.prepare() }
+        .task(id: spaceID) {
+            input = ""
+            pending = nil
+            invalid = false
+            await exceptions.prepare()
+        }
+        .confirmHTTPException($pending) { site in
+            guard HTTPDestination.exception(input) == site else { return }
+            let draft = input
+            Task {
+                if await exceptions.change(site, allow: true), input == draft { input = "" }
+            }
+        }
         .task { await rules?.prepare() }
+    }
+
+    private func review() {
+        guard !exceptions.busy, !input.isEmpty else { return }
+        guard let site = HTTPDestination.exception(input) else {
+            invalid = true
+            return
+        }
+        editing = false
+        pending = site
     }
 }

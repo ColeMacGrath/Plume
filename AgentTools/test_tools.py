@@ -143,6 +143,21 @@ class Rules(unittest.TestCase):
         self.assertRaises(ValueError, results, summary, tests, ["PlumeUITests/Birds"])
         self.assertRaises(ValueError, results, summary, tests, ["PlumeTests/Birds/other()"])
 
+    def test_release_requires_local_session_and_filter_results(self):
+        check = runpy.run_path(str(HERE / "browser-check"))
+        self.assertIn("LinkPrivacyTests", check["SUITES"])
+        required = check["REQUIRED"]
+        self.assertIn("PlumeTests/ChromiumTests/embeddedChromiumRendersPages()", required)
+        cases = [dict(nodeType="Test Case", nodeIdentifier=item.split("/", 1)[1], result="Passed")
+                 for item in required]
+        for name in ("temporarySessionRequiresTheSameLiveSpace", "confirmedLocalSessionSurvivesPortChange",
+                     "localResourceRulesMatchOnlyTheApprovedEndpoint"):
+            missing = "LinkPrivacyTests/" + name + "()"
+            subset = [case for case in cases if case["nodeIdentifier"] != missing]
+            summary = dict(result="Passed", passedTests=len(subset), failedTests=0, skippedTests=0)
+            tests = dict(testNodes=[dict(nodeType="Unit test bundle", name="PlumeTests", children=subset)])
+            self.assertRaises(ValueError, results, summary, tests, required)
+
     def test_release_diagnostics_never_print_fixture_or_runner_data(self):
         failures = runpy.run_path(str(HERE / "browser-check"))["failed_tests"]
         suite = "BrowserAssistantTests"

@@ -47,6 +47,28 @@ extension PageEngine {
     }
 }
 
+/// A per-tab, in-memory store for services on one private device.
+///
+/// The tab hands it off directly without serialization or host lookup.
+final class LocalHTTPSession {
+    fileprivate let storage = WebKitStorage()
+    fileprivate weak var owner: WebKitStorage?
+    private let host: String?
+
+    fileprivate init(_ visit: HTTPDestination, owner: WebKitStorage?) {
+        host = visit.plain.host()
+        self.owner = owner
+    }
+
+    /// Checks a destination before the selected tab passes its session to another service.
+    ///
+    /// - Parameter visit: The pending native HTTP choice.
+    /// - Returns: True for the same private IP, regardless of the separately approved port.
+    func matches(_ visit: HTTPDestination) -> Bool {
+        visit.isRouter && host != nil && visit.plain.host() == host
+    }
+}
+
 /// A browser page bound to one website data store.
 final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     let status = PageNavigation()
@@ -74,7 +96,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
     private var upgrade: HTTPDestination?
-    private weak var secureAttempt: WKNavigation?
+    private var routerReview: HTTPDestination?
+    private weak var secureAttempt: WKNavigation? {
+        didSet { if secureAttempt == nil { routerReview = nil } }
+    }
     private let assistant: Bool
     /// The native decision applied only to validated assistant navigations.
     enum AssistantScriptGrant {
@@ -176,9 +201,17 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         self.assistant = assistant
         isolatedVisit = restoration?.httpVisit
         chosenEngine = restoration?.engine
-        if restoration?.httpVisit != nil {
-            let isolated = WebKitStorage()
-            if let proxy = storage?.proxy {
+        var local: LocalHTTPSession?
+        if let visit = restoration?.httpVisit {
+            if visit.isRouter {
+                if let storage, let prior = restoration?.localSession, prior.owner === storage, prior.matches(visit) {
+                    local = prior
+                } else {
+                    local = LocalHTTPSession(visit, owner: storage)
+                }
+            }
+            let isolated = local?.storage ?? WebKitStorage()
+            if isolated.proxy == nil, let proxy = storage?.proxy {
                 isolated.proxy = WebKitProxyBridge(
                     controller: proxy.controller, spaceID: proxy.spaceID,
                     checkProxyReachability: proxy.checkProxyReachability)
@@ -198,6 +231,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         #endif
         self.start = start
         super.init()
+        status.localSession = local
     }
 
     private static let document = """
@@ -416,6 +450,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 guard let self, let view, !Task.isCancelled, self.page === view else { return }
                 guard let rules else { self.fail(view); return }
                 self.install(rules, in: view)
+                if let visit = self.isolatedVisit, visit.isRouter {
+                    let filter = await StarterRules.routerRules(for: visit)
+                    guard !Task.isCancelled, self.page === view, self.report != nil else { return }
+                    guard let filter else { self.fail(view); return }
+                    view.configuration.userContentController.add(filter)
+                }
                 self.begin(view)
             }
         } else {
@@ -434,10 +474,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if let address = restoration?.address {
             awaitingInitialRequest = false
             if let isolatedVisit, isolatedVisit.plain == address.url {
-                var request = URLRequest(url: address.url)
-                request.httpShouldHandleCookies = false
+                let continuing = status.localSession != nil && status.localSession === restoration?.localSession
+                let request = isolatedVisit.initialRequest(continuing: continuing)
                 permittedRequest = isolatedVisit
-                active = view.load(request)
+                if let simulated {
+                    active = view.loadSimulatedRequest(request, responseHTML: simulated)
+                } else {
+                    active = view.load(request)
+                }
             } else if NavigationPolicy.allows(address.url, mainFrame: true, allowsLocal: false) {
                 if let simulated {
                     active = view.loadSimulatedRequest(URLRequest(url: address.url), responseHTML: simulated)
@@ -756,7 +800,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             case .visit(let address):
                 status.replacePage?(PageRestoration(address: address))
             case .reload:
-                if let address = WebAddress.submitted(isolatedVisit.plain) {
+                if isolatedVisit.containsRouterURL(page.url) {
+                    page.reload()
+                } else if let address = WebAddress.submitted(isolatedVisit.plain) {
                     status.replacePage?(PageRestoration(address: address))
                 }
             case .stop: page.stopLoading()
@@ -885,7 +931,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return (decision, preferences)
         }
         let sourceDocument = documentID
-        if action.request.url?.scheme?.lowercased() == "https" {
+        if action.request.url?.scheme?.lowercased() == "https" || permittedResponse?.isRouter == true {
             await status.scripts?.prepare()
         }
         guard webView === page, report != nil, documentID == sourceDocument else { return (.cancel, preferences) }
@@ -893,9 +939,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             preferences.preferredHTTPSNavigationPolicy = .keepAsRequested
         }
         missingScriptRules = status.scripts?.ready == false
-        pendingScripts =
-            assistant
-            ? assistantScripts(action.request.url) : ScriptPolicy.allows(action.request.url, using: status.scripts)
+        if let visit = isolatedVisit {
+            guard permittedResponse == visit else { return (.cancel, preferences) }
+            pendingScripts = routerScripts(visit, at: action.request.url)
+        } else {
+            pendingScripts =
+                assistant
+                ? assistantScripts(action.request.url) : ScriptPolicy.allows(action.request.url, using: status.scripts)
+        }
         preferences.allowsContentJavaScript = pendingScripts
         pendingAutoplay = nil
         pendingAutoplayPreferences = nil
@@ -961,6 +1012,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 WebAddress.assistantDestination(url) != nil
             else { return .cancel }
         }
+        if let visit = isolatedVisit, visit.isRouter,
+            action.targetFrame == nil
+                || (action.targetFrame?.isMainFrame == true && !visit.containsRouterURL(action.request.url))
+        {
+            await requestLocalService(webView, action: action, from: visit)
+            return .cancel
+        }
         if action.navigationType == .linkActivated,
             action.modifierFlags.intersection([.shift, .command, .option, .control]) == .command
         {
@@ -973,14 +1031,23 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
         #endif
         let main = action.targetFrame?.isMainFrame
-        if isolatedVisit != nil {
+        if let visit = isolatedVisit {
             guard main == true, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
-                action.navigationType == .other, let visit = permittedRequest, visit.matches(action.request)
+                let target = action.request.url
             else { return .cancel }
-            permittedRequest = nil
+            if let first = permittedRequest {
+                guard first == visit, action.navigationType == .other, first.matches(action.request) else {
+                    return .cancel
+                }
+                permittedRequest = nil
+            } else {
+                guard action.navigationType != .formSubmitted, action.navigationType != .formResubmitted,
+                    visit.allowsRouterNavigation(action.request)
+                else { return .cancel }
+            }
             if let proxy = storage?.proxy {
                 let result = await proxy.prepareNavigation(
-                    to: visit.plain, store: webView.configuration.websiteDataStore, view: webView)
+                    to: target, store: webView.configuration.websiteDataStore, view: webView)
                 guard webView === page, report != nil else { return .cancel }
                 if case .block(let decision) = result {
                     status.proxyDecision = decision
@@ -1239,6 +1306,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return store.protection.document(address, isolated: protected)
     }
 
+    private func routerScripts(_ visit: HTTPDestination, at url: URL?) -> Bool {
+        guard !assistant, !status.previewOnly, status.finishAuthentication == nil, status.externalCallback == nil,
+            visit.containsRouterURL(url), let rules = status.scripts, !rules.saving
+        else { return false }
+        return ScriptPolicy.allows(visit.secure, using: rules)
+    }
+
     /// Checks the final address against the policy sent to WebKit for this load.
     ///
     /// - Parameters:
@@ -1252,11 +1326,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 WebAddress.assistantDestination(url) != nil
             else { return .cancel }
         }
-        if isolatedVisit != nil {
-            guard main, let visit = permittedResponse, let url = response.url,
-                HTTPDestination.same(url, visit.plain), displayable, !pendingScripts
-            else { return .cancel }
+        if let visit = isolatedVisit {
+            guard main, permittedResponse == visit, let url = response.url, displayable else { return .cancel }
             permittedResponse = nil
+            if visit.isRouter {
+                guard visit.containsRouterURL(url), pendingScripts == routerScripts(visit, at: url) else {
+                    return .cancel
+                }
+            } else {
+                guard HTTPDestination.same(url, visit.plain), !pendingScripts else { return .cancel }
+            }
             return .allow
         }
         guard NavigationPolicy.allows(response.url, mainFrame: main, allowsLocal: permitsLocalResponse)
@@ -1461,17 +1540,21 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         -> (URLSession.AuthChallengeDisposition, URLCredential?)
     {
         guard webView === page, isolatedVisit == nil else { return (.cancelAuthenticationChallenge, nil) }
-        // Any trust or credentials challenge ends downgrade eligibility. WebKit retains its normal validation.
+        // A challenge ends ordinary upgrade eligibility. Server trust still uses WebKit validation.
+        // Only an independent, manually confirmed private visit can survive a server trust failure.
         upgrade = nil
-        secureAttempt = nil
+        if challenge.protectionSpace.authenticationMethod != NSURLAuthenticationMethodServerTrust {
+            secureAttempt = nil
+        }
         return (.performDefaultHandling, nil)
     }
 
     private func trackUpgrade(_ address: WebAddress, navigation: WKNavigation?) {
-        guard status.finishAuthentication == nil, !status.previewOnly,
-            let request = address.upgrade, let navigation
+        guard status.finishAuthentication == nil, status.externalCallback == nil, !status.previewOnly,
+            address.upgrade != nil || address.canReviewRouter, let navigation
         else { return }
-        upgrade = request
+        upgrade = address.upgrade
+        routerReview = address.routerReview
         secureAttempt = navigation
     }
 
@@ -1479,7 +1562,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard webView === page, navigation === active else { return }
         upgrade = nil
         secureAttempt = nil
-        if isolatedVisit != nil {
+        if let visit = isolatedVisit {
+            // The resource filter and final response gate also check the redirected origin.
+            if permittedResponse == visit, visit.containsRouterURL(webView.url) { return }
             permittedResponse = nil
             webView.stopLoading()
             fail(webView)
@@ -1786,18 +1871,27 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         clickedNavigation = nil
         let failedTarget = failingURL ?? pendingAddress?.url ?? view.url
         let proxyReason = storage?.proxy?.classifyFailure(for: failedTarget, error: error)
-        let offer =
+        let matched =
             proxyReason == nil && !pendingProxyDecision.isFailClosed && beforeCommit
-                && active != nil && active === secureAttempt ? upgrade : nil
+            && active != nil && active === secureAttempt && status.externalCallback == nil
+        let offer = matched ? upgrade : nil
+        let review = matched ? routerReview : nil
         upgrade = nil
         secureAttempt = nil
         defer {
             if let offer, offer.permits(error), status.failure != nil, !status.passive,
+                !(review != nil && (error as? URLError)?.code == .secureConnectionFailed),
                 !status.previewOnly, status.finishAuthentication == nil, status.replacePage != nil
             {
                 status.failure = .unreachable
                 status.connectionFailure = nil
                 status.httpOffer = offer
+            } else if let review, let issue = error as? URLError,
+                issue.code != .appTransportSecurityRequiresSecureConnection,
+                ConnectionFailure.reason(error) != .client,
+                PageFailure.reason(error) == .certificate || (offer == nil && review.permits(error))
+            {
+                status.offerRouterReview(review, failed: issue.failingURL ?? failedTarget)
             }
         }
         active = nil
@@ -2126,7 +2220,40 @@ extension WebKitPage: WKUIDelegate {
         return nil
     }
 
+    private func requestLocalService(_ view: WKWebView, action: WKNavigationAction, from visit: HTTPDestination) async {
+        let frame = action.sourceFrame
+        let document = documentID
+        func current() -> Bool {
+            guard view === page, report != nil, documentID == document, !provisional, hasDisplayedPage,
+                status.failure == nil, status.replacePage != nil, status.sharesLocalSession(with: visit),
+                !view.isHiddenOrHasHiddenAncestor, let window = unsafe view.window, window.isKeyWindow,
+                window.attachedSheet == nil, visit.containsRouterURL(view.url),
+                frame.webView === view, frame.isMainFrame, frame.securityOrigin.`protocol` == "http",
+                frame.securityOrigin.host == visit.plain.host()
+            else { return false }
+            let port = frame.securityOrigin.port
+            return (port == 0 ? 80 : port) == (visit.plain.port ?? 80)
+        }
+        guard action.navigationType == .linkActivated || action.navigationType == .other,
+            !action.shouldPerformDownload, !action.isContentRuleListRedirect, current(),
+            let target = visit.localLink(action.request),
+            await edits?.takeClick(view, in: frame) == true, !Task.isCancelled, current()
+        else { return }
+        if target.site == visit.site {
+            view.load(URLRequest(url: target.plain))
+        } else {
+            status.retryAddress = nil
+            status.connectionFailure = nil
+            status.failure = .unreachable
+            status.httpOffer = target
+        }
+    }
+
     private func requestChild(_ view: WKWebView, action: WKNavigationAction, background: Bool = false) async {
+        if let visit = isolatedVisit {
+            if visit.isRouter { await requestLocalService(view, action: action, from: visit) }
+            return
+        }
         let frame = action.sourceFrame
         guard background || action.targetFrame == nil, !action.shouldPerformDownload, !action.isContentRuleListRedirect,
             let site = childSource(view, frame), let address = NavigationPolicy.child(action.request)

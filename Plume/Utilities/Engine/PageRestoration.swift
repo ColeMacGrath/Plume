@@ -10,8 +10,10 @@ struct PageRestoration {
     var interaction: Any?
     /// A temporary, noninteractive picture of a completed page.
     var picture: NSImage?
-    /// A single owner-authorized request used only to create a fresh, isolated view.
+    /// The confirmed HTTP destination used to create a fresh, isolated view.
     var httpVisit: HTTPDestination?
+    /// A temporary store passed only between confirmed services in the same local tab.
+    var localSession: LocalHTTPSession?
     /// The engine the person picked for this tab with the swap command, overriding the space's rules.
     var engine: EngineKind?
 }

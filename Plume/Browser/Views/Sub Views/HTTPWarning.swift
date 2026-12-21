@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A transport decision shown only when the exact requested HTTP destination failed to upgrade.
+/// A transport decision for a typed private HTTP address or an eligible failed upgrade.
 struct HTTPWarning: View {
     /// The selected document that initiated the secure request.
     let page: PageNavigation
@@ -10,6 +10,7 @@ struct HTTPWarning: View {
     let offer: HTTPDestination
     @Environment(\.scenePhase) private var phase
     @State private var saving = false
+    @State private var pending: String?
 
     var body: some View {
         RecoveryLayout(
@@ -21,11 +22,34 @@ struct HTTPWarning: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(Text(verbatim: offer.site))
                     .accessibilityIdentifier("httpDestination")
-                Text(
-                    "HTTPS didn’t connect. Anyone on the network could read or change this page. Don’t enter passwords or personal information."
-                )
-                Text("Plume opens it without your cookies or JavaScript. Redirects stay blocked.")
-                    .font(.callout)
+                if offer.direct {
+                    Text(
+                        "Anyone on the network could read or change this page. Don’t enter passwords or personal information."
+                    )
+                } else {
+                    Text(
+                        "HTTPS didn’t connect. Anyone on the network could read or change this page. Don’t enter passwords or personal information."
+                    )
+                }
+                if offer.isRouter {
+                    if page.routerReview != nil {
+                        Text("HTTPS stays blocked. This opens a separate HTTP visit.")
+                    }
+                    if page.sharesLocalSession(with: offer) {
+                        Text(
+                            "This service can use the same temporary cookies as the current page on this device. JavaScript and live updates are allowed on the displayed port."
+                        )
+                        .font(.callout)
+                    } else {
+                        Text(
+                            "This temporary visit allows JavaScript, live updates and redirects on this address and port. It starts without your cookies."
+                        )
+                        .font(.callout)
+                    }
+                } else {
+                    Text("Plume opens it without your cookies or JavaScript. Redirects stay blocked.")
+                        .font(.callout)
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Theme.space) { choices }.fixedSize()
                     VStack(spacing: Theme.space) { choices }
@@ -34,20 +58,29 @@ struct HTTPWarning: View {
                 .controlSize(.large)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.capsule)
-                if !offer.isPrivateNetwork, let list = page.httpExceptions {
+                if let list = page.httpExceptions {
                     if list.failed {
                         Text("Couldn’t update HTTP exceptions. Check site controls before trying again.")
                     } else {
-                        Text("Remove exceptions in Site information on any secure page in this space.")
+                        Text("Manage exceptions in Settings → Privacy.")
                     }
                 }
             }
             .font(Theme.body)
         }
-        .task(id: offer.plain) {
-            guard !offer.isPrivateNetwork, let list = page.httpExceptions else { return }
+        .confirmHTTPException($pending) { site in
+            guard site == offer.site, valid, let list = page.httpExceptions else { return }
+            saving = true
+            Task {
+                defer { saving = false }
+                if await list.change(site, allow: true), list.allows(site), page.httpExceptions === list { visit() }
+            }
+        }
+        .task(id: phase) {
+            guard phase == .active else { return }
+            guard let list = page.httpExceptions else { return }
             await list.prepare()
-            if list.allows(offer.site) { visit() }
+            if page.routerReview == nil, list.allows(offer.site), page.httpExceptions === list { visit() }
         }
     }
 
@@ -59,23 +92,21 @@ struct HTTPWarning: View {
         .keyboardShortcut(.cancelAction)
         Button("Visit once", role: .destructive) { visit() }
             .accessibilityIdentifier("visitHTTPOnce")
-        if !offer.isPrivateNetwork, let list = page.httpExceptions {
-            Button("Allow in this space", role: .destructive) {
-                saving = true
-                Task {
-                    defer { saving = false }
-                    if await list.change(offer.site, allow: true), list.allows(offer.site) { visit() }
-                }
-            }
-            .disabled(list.busy)
-            .accessibilityIdentifier("allowHTTPInSpace")
+        if let list = page.httpExceptions, !list.allows(offer.site) {
+            Button("Add HTTP Exception…") { pending = offer.site }
+                .disabled(list.busy)
+                .accessibilityIdentifier("allowHTTPInSpace")
         }
     }
 
+    private var valid: Bool {
+        !Task.isCancelled && phase == .active && !page.passive && !page.previewOnly && !page.isLoading
+            && page.finishAuthentication == nil && page.externalCallback == nil
+            && page.currentHTTPVisit == offer
+    }
+
     private func visit() {
-        guard !Task.isCancelled, phase == .active, !page.passive, page.httpOffer == offer,
-            page.failure == .unreachable, let target = WebAddress(offer.plain)
-        else { return }
-        page.replacePage?(PageRestoration(address: target, httpVisit: offer))
+        guard valid, let target = WebAddress(offer.plain) else { return }
+        page.replacePage?(PageRestoration(address: target, httpVisit: offer, engine: .webKit))
     }
 }

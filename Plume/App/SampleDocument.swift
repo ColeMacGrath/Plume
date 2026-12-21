@@ -103,10 +103,10 @@
                 let text = String(localized: "Look for the small shorebirds beside the water. ")
                 page.panels.ask(site: site, kind: .alert, message: String(repeating: text, count: 12)) { _ in }
             case .upgrade:
+                page.failure = .unreachable
                 // plume-allow: Reserved offline name for a native warning with no networking.
                 page.httpOffer = AddressInput.destination("http://archive.example")?.upgrade
                 page.httpExceptions = HTTPExceptions()
-                page.failure = .unreachable
                 page.replacePage = { _ in restored = true }
             case .leave: page.panels.ask(site: site, kind: .leave, message: "") { _ in }
             case .camera, .microphone, .embedded, .location, .denied, .system, .active:

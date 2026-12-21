@@ -6,6 +6,255 @@ import WebKit
 
 /// Exercises privacy defaults and preservation of the original destination.
 @MainActor struct LinkPrivacyTests {
+    @Test func temporarySessionRequiresTheSameLiveSpace() throws {
+        let visit = try #require(AddressInput.destination("http://10.5.4.3:8080/")?.upgrade)
+        var handoff = PageRestoration(address: WebAddress(visit.plain), httpVisit: visit, engine: .webKit)
+        var owner: WebKitStorage? = WebKitStorage()
+        let session = try #require(WebKitPage(storage: owner, restoration: handoff).status.localSession)
+        handoff.localSession = session
+        #expect(WebKitPage(storage: owner, restoration: handoff).status.localSession === session)
+        #expect(WebKitPage(storage: WebKitStorage(), restoration: handoff).status.localSession !== session)
+        owner = nil
+        #expect(WebKitPage(restoration: handoff).status.localSession !== session)
+    }
+
+    @Test func confirmedLocalSessionSurvivesPortChange() async throws {
+        let first = try #require(AddressInput.destination("http://172.20.2.3:8080/")?.upgrade)
+        let second = try #require(AddressInput.destination("http://172.20.2.3:9001/")?.upgrade)
+        let storage = WebKitStorage()
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { restoration in
+            let engine = WebKitPage(storage: storage, restoration: restoration, simulated: "<title>Local</title>")
+            engine.status.scripts = ScriptPolicy()
+            return BrowserModel(engine: engine, restoration: restoration)
+        }
+        await tabs.restore(UUID(), fresh: true)
+        let input = try #require(AddressInput.destination("http://172.20.2.3:8080/"))
+        try #require(tabs.visitFromStart(input))
+        func confirm(_ visit: HTTPDestination) async throws -> WKWebView {
+            let source = try #require(tabs.current?.navigation)
+            try #require(source.currentHTTPVisit == visit)
+            source.replacePage?(PageRestoration(address: WebAddress(visit.plain), httpVisit: visit, engine: .webKit))
+            let model = try #require(tabs.current as? BrowserModel)
+            let view = try #require(model.open() as? WKWebView)
+            let deadline = ContinuousClock.now + .seconds(8)
+            while model.phase == .loading && .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(model.phase == .ready)
+            return view
+        }
+        let firstView = try await confirm(first)
+        let cookie = try #require(
+            HTTPCookie(properties: [
+                .name: "fixture", .value: "local", .domain: "172.20.2.3", .path: "/",
+            ]))
+        await firstView.configuration.websiteDataStore.httpCookieStore.setCookies([cookie])
+        #expect(!first.initialRequest(continuing: false).httpShouldHandleCookies)
+        #expect(second.initialRequest(continuing: true).httpShouldHandleCookies)
+        let model = try #require(tabs.current as? BrowserModel)
+        try #require(model.submit(second.plain.absoluteString))
+        let replace = try #require(model.navigation.replacePage)
+        let request = PageRestoration(address: WebAddress(second.plain), httpVisit: second, engine: .webKit)
+        var injected = request
+        let originalSession = try #require(model.navigation.localSession)
+        injected.localSession = originalSession
+        replace(injected)
+        replace(PageRestoration(address: WebAddress(first.plain), httpVisit: second, engine: .webKit))
+        replace(PageRestoration(address: WebAddress(second.plain), httpVisit: second, engine: .chromium))
+        try #require(tabs.current?.navigation === model.navigation)
+        let next = try await confirm(second)
+        let active = try #require(tabs.current?.navigation)
+        replace(request)
+        #expect(tabs.current?.navigation === active)
+        #expect(firstView !== next)
+        #expect(firstView.configuration.websiteDataStore === next.configuration.websiteDataStore)
+        #expect(!next.configuration.websiteDataStore.isPersistent)
+        #expect(
+            await next.configuration.websiteDataStore.httpCookieStore.allCookies().contains { $0.name == "fixture" })
+        let other = try #require(AddressInput.destination("http://172.20.2.4:8080/")?.upgrade)
+        let current = try #require(tabs.current as? BrowserModel)
+        try #require(current.submit(other.plain.absoluteString))
+        let separate = try await confirm(other)
+        #expect(separate.configuration.websiteDataStore !== next.configuration.websiteDataStore)
+        #expect(await separate.configuration.websiteDataStore.httpCookieStore.allCookies().isEmpty)
+        tabs.current?.close()
+        tabs.add()
+        try #require(tabs.visitFromStart(input))
+        let fresh = try await confirm(first)
+        #expect(fresh.configuration.websiteDataStore !== firstView.configuration.websiteDataStore)
+        #expect(await fresh.configuration.websiteDataStore.httpCookieStore.allCookies().isEmpty)
+        tabs.current?.close()
+    }
+
+    @Test func routerReviewRequiresAnExactTypedRoot() throws {
+        let page = PageNavigation()
+        page.replacePage = { _ in Issue.record("Review must not navigate") }
+        let root = try #require(URL(string: "https://10.0.0.1/"))
+        #expect(WebAddress.submitted(root)?.routerReview == nil)
+        #expect(WebAddress(root)?.routerReview == nil)
+        for text in ["10.0.0.1", "https://10.0.0.1/"] {
+            let review = try #require(AddressInput.destination(text)?.routerReview)
+            page.failure = .certificate
+            page.offerRouterReview(review, failed: URL(string: "https://10.0.0.2/"))
+            #expect(page.routerReview == nil)
+            page.passive = true
+            page.offerRouterReview(review, failed: root)
+            #expect(page.routerReview == nil)
+            page.passive = false
+            page.offerRouterReview(review, failed: root)
+            #expect(page.routerReview == review)
+            #expect(page.httpOffer == nil)
+            page.httpOffer = review
+            #expect(page.currentHTTPVisit == review)
+            page.failure = .proxyBlocked
+            #expect(page.currentHTTPVisit == nil && page.routerReview == nil)
+        }
+        for text in [
+            "https://birds.example/", "https://10.0.0.1:8443/", "10.0.0.1/token", "10.0.0.1?utm_source=one",
+            "10.0.0.1#secret", "127.0.0.1", "172.32.0.1", "http://10.0.0.1", "https://10.0.0.01/",
+        ] {
+            #expect(AddressInput.destination(text)?.routerReview == nil)
+        }
+    }
+
+    @Test func localServiceLinksRequireAnIndependentPortDecision() throws {
+        let origin = try #require(AddressInput.destination("http://10.20.30.40/")?.upgrade)
+        let destination = try #require(URL(string: "http://10.20.30.40:8081/panel"))
+        var request = URLRequest(url: destination)
+        #expect(!origin.allowsRouterNavigation(request))
+        let candidate = try #require(origin.localLink(request))
+        #expect(candidate.plain == destination && candidate.direct)
+        #expect(candidate.site == "10.20.30.40:8081")
+        for target in [
+            "http://10.20.30.41:8081", "http://10.20.30.40.example", "http://user@10.20.30.40:8081",
+            "https://10.20.30.40/", "http://10.20.30.40:8081/?token=example", "http://10.20.30.40:8081/#secret",
+        ] {
+            let url = try #require(URL(string: target))
+            #expect(origin.localLink(URLRequest(url: url)) == nil)
+        }
+        request.setValue("sample", forHTTPHeaderField: "Authorization")
+        #expect(origin.localLink(request) == nil)
+        request = URLRequest(url: destination)
+        request.setValue("sample", forHTTPHeaderField: "Proxy-Authorization")
+        #expect(origin.localLink(request) == nil)
+        request = URLRequest(url: destination)
+        request.httpBodyStream = InputStream(data: Data([1]))
+        #expect(origin.localLink(request) == nil)
+        request = URLRequest(url: destination)
+        request.setValue("sample", forHTTPHeaderField: "Cookie")
+        request.setValue("sample", forHTTPHeaderField: "Referer")
+        let fresh = try #require(origin.localLink(request)).initialRequest(continuing: true)
+        #expect(fresh.value(forHTTPHeaderField: "Cookie") == nil)
+        #expect(fresh.value(forHTTPHeaderField: "Referer") == nil)
+        request = URLRequest(url: destination)
+        request.httpMethod = "POST"
+        #expect(origin.localLink(request) == nil)
+        let external = try #require(AddressInput.destination("http://birds.example")?.upgrade)
+        #expect(external.localLink(URLRequest(url: destination)) == nil)
+        #expect(!external.initialRequest(continuing: true).httpShouldHandleCookies)
+    }
+
+    @Test func localResourceRulesMatchOnlyTheApprovedEndpoint() async throws {
+        let ordinary = try #require(AddressInput.destination("http://birds.example/")?.upgrade)
+        #expect(StarterRules.routerSource(for: ordinary) == nil)
+        for suffix in ["", ":8080"] {
+            let host = "10.20.30.40" + suffix
+            let visit = try #require(AddressInput.destination("http://" + host + "/")?.upgrade)
+            let source = try #require(StarterRules.routerSource(for: visit))
+            let rules = try JSONDecoder().decode([[String: [String: String]]].self, from: Data(source.utf8))
+            try #require(rules.count == 3)
+            #expect(rules[0]["action"]?["type"] == "block")
+            #expect(rules[0]["trigger"]?["url-filter"] == ".*")
+            for (index, scheme) in [(1, "http"), (2, "ws")] {
+                #expect(rules[index]["action"]?["type"] == "ignore-previous-rules")
+                let pattern = try #require(rules[index]["trigger"]?["url-filter"])
+                let prefix = scheme + "://"
+                #expect((prefix + host + "/status").range(of: pattern, options: .regularExpression) != nil)
+                for target in [
+                    prefix + "10.20.30.41" + suffix + "/", prefix + "10.20.30.40:8081/",
+                    prefix + host + ".example/", prefix + host + "@birds.example/",
+                    prefix + "10x20x30x40" + suffix + "/", "https://birds.example/" + prefix + host + "/",
+                ] {
+                    #expect(target.range(of: pattern, options: .regularExpression) == nil)
+                }
+            }
+            #expect(await StarterRules.routerRules(for: visit) != nil)
+        }
+    }
+
+    @Test func routerNavigationStaysWithTheApprovedDevice() throws {
+        let visit = try #require(AddressInput.destination("http://10.0.0.1:8080")?.upgrade)
+        let url = try #require(URL(string: "http://10.0.0.1:8080/dashboard?tab=home"))
+        var request = URLRequest(url: url)
+        #expect(!visit.matches(request))
+        #expect(visit.allowsRouterNavigation(request))
+        request.httpMethod = "POST"
+        #expect(!visit.allowsRouterNavigation(request))
+        request.httpMethod = "GET"
+        request.setValue("sample", forHTTPHeaderField: "Authorization")
+        #expect(!visit.allowsRouterNavigation(request))
+        for other in [
+            "http://10.0.0.1/", "http://10.0.0.2:8080/", "https://10.0.0.1:8080/",
+            "http://10.0.0.1.example:8080/", "http://user@10.0.0.1:8080/", "file:///dashboard",
+        ] {
+            #expect(!visit.containsRouterURL(URL(string: other)))
+        }
+        let ordinary = try #require(AddressInput.destination("http://birds.example")?.upgrade)
+        #expect(!ordinary.allowsRouterNavigation(URLRequest(url: ordinary.plain)))
+    }
+
+    @Test(arguments: [true, false])
+    func isolatedRouterRespectsScriptBlocks(blocked: Bool) async throws {
+        let visit = try #require(AddressInput.destination("http://10.0.0.1/")?.upgrade)
+        let address = try #require(WebAddress(visit.plain))
+        let example = """
+            <!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+            <title>Static</title><script>document.title = 'Dashboard'</script>
+            """
+        let engine = WebKitPage(
+            restoration: PageRestoration(address: address, httpVisit: visit, engine: .webKit), simulated: example)
+        defer { engine.close() }
+        engine.status.scripts = ScriptPolicy(read: { blocked ? ["10.0.0.1"] : [] })
+        var result: Bool?
+        let view = try #require(engine.open { result = $0 } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while result == nil && .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        try #require(result == true)
+        let expected = blocked ? "Static" : "Dashboard"
+        while view.title != expected && .now < deadline { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(view.title == expected)
+        #expect(engine.status.runningScripts == !blocked)
+        #expect(engine.status.secureSite == nil)
+        #expect(!view.configuration.websiteDataStore.isPersistent)
+    }
+
+    @Test func settingsAcceptOnlyExactHTTPAuthorities() async throws {
+        for text in [
+            "", "https://10.0.0.1", "*.example", "birds.example/a", "birds.example?token=one",
+            "user@example.org", "birds.example#start", "10.0.0.01", "10.0.0.1:0", "10.0.0.1:65536",
+            "10.0.0.1:080", "birds.example%2Fevil", "bird s", "birds.example\n", "//birds.example",
+        ] {
+            #expect(HTTPDestination.exception(text) == nil)
+        }
+        #expect(HTTPDestination.exception("  BIRDS.example ") == "birds.example:80")
+        #expect(HTTPDestination.exception("http://[::1]:8080/") == "[::1]:8080")
+        let site = try #require(HTTPDestination.exception("http://10.0.0.1/"))
+        let offer = try #require(AddressInput.destination("http://10.0.0.1/panel")?.upgrade)
+        #expect(offer.site == site)
+        #expect(offer.direct)
+        let list = HTTPExceptions()
+        #expect(await list.change(site, allow: true))
+        #expect(list.allows(offer.site))
+        #expect(!list.allows("10.0.0.1:8080"))
+        #expect(await list.change(site, allow: false))
+        #expect(!list.allows(offer.site))
+        let bare = try #require(AddressInput.destination("10.0.0.1")?.upgrade)
+        #expect(!bare.direct)
+        #expect(HTTPDestination.same(try #require(URL(string: "https://10.0.0.1/")), bare.secure))
+        for other in ["http://10.0.0.1", "https://10.0.0.2/", "https://10.0.0.1:8080/", "https://10.0.0.1/a"] {
+            let url = try #require(URL(string: other))
+            #expect(!HTTPDestination.same(url, bare.secure))
+        }
+    }
+
     @Test(arguments: [
         ("?utm_source=a", ""),
         ("?keep=a+b&utm_campaign=x&keep=%2F#part", "?keep=a+b&keep=%2F#part"),

@@ -57,6 +57,20 @@ import Observation
         snapshot = restoration?.picture
         source = restoration?.address
         self.engine = engine
+        if restoration?.httpVisit == nil, let offer = source?.upgrade, offer.direct {
+            // Do not mount an engine before the person has made a choice.
+            snapshot = nil
+            navigation.progress = nil
+            presentHTTP(offer)
+            phase = .failed
+        }
+    }
+
+    private func presentHTTP(_ offer: HTTPDestination) {
+        navigation.retryAddress = nil
+        navigation.connectionFailure = nil
+        navigation.failure = .unreachable
+        navigation.httpOffer = offer
     }
 
     /// Returns the native view to borrow for the lifetime of this page.
@@ -220,6 +234,13 @@ import Observation
     /// - Returns: False if the page is unavailable or the text could not safely become a request.
     func submit(_ text: String) -> Bool {
         guard phase == .ready, let address = AddressInput.destination(text) else { return false }
+        if let offer = address.upgrade, offer.direct {
+            guard !navigation.isLoading, !navigation.passive, !navigation.previewOnly,
+                navigation.finishAuthentication == nil, navigation.externalCallback == nil
+            else { return false }
+            presentHTTP(offer)
+            return true
+        }
         if navigation.routeSubmission?(address) == true { return true }
         perform(.visit(address))
         return true

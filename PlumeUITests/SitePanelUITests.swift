@@ -728,6 +728,49 @@ import XCUIAutomation
     }
 
     @Test(arguments: Appearance.allCases)
+    func httpSettings(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Proxy & Kill Switch"].firstMatch.click()
+        let pane = app.windows["Privacy"]
+        try #require(pane.waitForExistence(timeout: 6))
+        let field = pane.textFields["httpExceptionInput"]
+        let review = pane.buttons["addHTTPException"]
+        let confirm = app.buttons["Add Exception"].firstMatch
+        let remove = pane.buttons["removeHTTPException"].firstMatch
+        let scroll = pane.scrollViews.firstMatch
+        for _ in 0..<6 where !field.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -200)
+        }
+        try #require(field.isHittable)
+        #expect(!review.isEnabled)
+        field.click()
+        field.typeText("10.0.0.1")
+        field.typeKey(":", modifierFlags: [])
+        field.typeText("8080")
+        try #require(field.value as? String == "10.0.0.1:8080")
+        app.typeKey(.return, modifierFlags: [])
+        try #require(confirm.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(confirm.waitForNonExistence(timeout: 4))
+        #expect(!remove.exists)
+        review.click()
+        try #require(confirm.waitForExistence(timeout: 4))
+        confirm.click()
+        try #require(remove.waitForExistence(timeout: 4))
+        #expect(pane.staticTexts["10.0.0.1:8080"].exists)
+        Attachment.record(pane.screenshot().image, named: "Exceptions \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        remove.click()
+        #expect(remove.waitForNonExistence(timeout: 4))
+    }
+
+    @Test(arguments: Appearance.allCases)
     func proxySettings(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-proxy", "YES"]

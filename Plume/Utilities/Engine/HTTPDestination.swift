@@ -5,13 +5,15 @@ import Observation
 nonisolated struct HTTPDestination: Sendable, Equatable {
     /// The approved target, without credentials, query parameters or fragments.
     let plain: URL
-    /// The secure address that must be tried first.
+    /// The secure address paired with this submission.
     let secure: URL
     /// The exact ASCII host with an explicit port, including port 80.
     let site: String
     private let localDevelopment: Bool
-    /// Private network visits always require fresh confirmation.
-    var isPrivateNetwork: Bool { Self.privateIPv4(plain) }
+    /// Only a person typing the HTTP scheme and a private IPv4 address can ask before a secure attempt.
+    let direct: Bool
+    /// Only a directly entered private literal may run an interactive, isolated document.
+    let isRouter: Bool
 
     /// Derives a visit candidate only for a checked explicit link after optional tracking removal.
     ///
@@ -19,23 +21,27 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
     ///   - original: The supplied HTTP URL.
     ///   - upgraded: Its already cleaned HTTPS equivalent.
     ///   - typed: Whether this came from an explicit submission in Plume’s own address controls.
-    init?(_ original: URL, upgraded: WebAddress, typed: Bool) {
+    ///   - explicitHTTP: Whether the person supplied the scheme rather than just an address.
+    init?(_ original: URL, upgraded: WebAddress, typed: Bool, explicitHTTP: Bool) {
         guard original.scheme?.lowercased() == "http", WebAddress(original) != nil,
             let source = URLComponents(url: original, resolvingAgainstBaseURL: false),
             var parts = URLComponents(url: upgraded.url, resolvingAgainstBaseURL: false),
             parts.scheme == "https", parts.encodedHost?.lowercased() == source.encodedHost?.lowercased(),
             parts.port == (original.port == 80 ? nil : original.port),
             parts.percentEncodedPath == source.percentEncodedPath,
-            parts.query == nil, parts.fragment == nil,
-            typed || !Self.privateIPv4(original)
+            parts.query == nil, parts.fragment == nil
         else { return nil }
+        let isRouter = Self.privateIPv4(original)
+        self.isRouter = isRouter
+        guard !isRouter || (typed && source.query == nil && source.fragment == nil) else { return nil }
         parts.scheme = "http"
         guard let url = parts.url, let address = WebAddress(url) else { return nil }
         localDevelopment =
             typed
-            && (Self.privateIPv4(original)
+            && (isRouter
                 || (original.port != nil && original.port != 80 && original.port != 443
                     && ["localhost", "127.0.0.1", "[::1]"].contains(parts.encodedHost?.lowercased() ?? "")))
+        direct = isRouter && explicitHTTP
         plain = url
         secure = upgraded.url
         site = address.authority + (url.port == nil ? ":80" : "")
@@ -58,6 +64,40 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
             || first == 192 && octets[1] == 168
     }
 
+    /// Checks the final destination of an interactive request, including the effective HTTP port.
+    ///
+    /// - Parameter url: An untrusted destination supplied by WebKit.
+    /// - Returns: True only for the exact private origin in this temporary visit.
+    func containsRouterURL(_ url: URL?) -> Bool {
+        guard isRouter, let url, WebAddress(url) != nil, url.scheme?.lowercased() == "http" else { return false }
+        return url.host() == plain.host() && (url.port ?? 80) == (plain.port ?? 80)
+    }
+
+    /// Checks a subsequent main-frame request after the initial credential-free GET.
+    ///
+    /// - Parameter request: A link, script navigation or redirect in the temporary page.
+    /// - Returns: Whether this GET can stay within the same private origin.
+    func allowsRouterNavigation(_ request: URLRequest) -> Bool {
+        containsRouterURL(request.url) && request.httpMethod == "GET"
+            && request.httpBody == nil && request.httpBodyStream == nil
+            && request.value(forHTTPHeaderField: "Authorization") == nil
+            && request.value(forHTTPHeaderField: "Proxy-Authorization") == nil
+    }
+
+    /// Checks an explicit link to another HTTP service on the selected private device.
+    ///
+    /// - Parameter request: A browser navigation, never a subresource or a form submission.
+    /// - Returns: A candidate for a separate native decision, without replaying headers or a body.
+    func localLink(_ request: URLRequest) -> HTTPDestination? {
+        guard isRouter, let url = request.url, url.scheme?.lowercased() == "http",
+            url.host() == plain.host(), WebAddress(url) != nil, url.query() == nil, url.fragment() == nil,
+            request.httpMethod == "GET", request.httpBody == nil, request.httpBodyStream == nil,
+            request.value(forHTTPHeaderField: "Authorization") == nil,
+            request.value(forHTTPHeaderField: "Proxy-Authorization") == nil
+        else { return nil }
+        return WebAddress.submitted(url, clean: false, typed: true, explicitHTTP: true)?.upgrade
+    }
+
     /// Checks the failure of the original direct request before offering a choice.
     ///
     /// - Parameter error: The pre-commit network error from WebKit.
@@ -68,7 +108,7 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
                 || (localDevelopment && issue.code == .secureConnectionFailed)
         else { return false }
         // Foundation reports both a primary cause and parallel failures. A trust
-        // failure on any branch rules out HTTP. Keep the eight-error limit across the tree.
+        // failure on any branch rules out an ordinary offer. Keep the eight-error limit across the tree.
         var pending = [error as NSError]
         for remaining in (0..<8).reversed() {
             guard let cause = pending.popLast() else { return true }
@@ -85,6 +125,16 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
             for child in children { pending.append(child as NSError) }
         }
         return pending.isEmpty
+    }
+
+    /// Builds the first request without copying any website-supplied headers.
+    ///
+    /// - Parameter continuing: Whether a confirmed handoff retained this device’s ephemeral store.
+    /// - Returns: A new GET with cookie handling limited to that in-memory session.
+    func initialRequest(continuing: Bool) -> URLRequest {
+        var request = URLRequest(url: plain)
+        request.httpShouldHandleCookies = isRouter && continuing
+        return request
     }
 
     /// Matches only the initial credential-free GET in a fresh ephemeral page.
@@ -112,6 +162,24 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
             url.query() == nil, url.fragment() == nil, target.query() == nil, target.fragment() == nil
         else { return false }
         return (url.path().isEmpty ? "/" : url.path()) == (target.path().isEmpty ? "/" : target.path())
+    }
+
+    /// Normalizes Settings input without contacting the host or treating it as a search.
+    ///
+    /// - Parameter input: One ASCII host with an optional port and HTTP scheme.
+    /// - Returns: The exact host and port or nil for a path, credentials or ambiguous input.
+    static func exception(_ input: String) -> String? {
+        guard input.utf8.count <= 272, input.utf8.allSatisfy({ (32...126).contains($0) }) else { return nil }
+        let text = input.trimmingCharacters(in: .whitespaces)
+        // plume-allow: Parse an HTTP authority locally without requesting the URL.
+        let prefix = "http://"
+        let candidate = text.lowercased().hasPrefix(prefix) ? text : prefix + text
+        guard let url = URL(string: candidate, encodingInvalidCharacters: false),
+            let address = WebAddress(url), url.query() == nil, url.fragment() == nil,
+            url.path().isEmpty || url.path() == "/"
+        else { return nil }
+        let site = address.authority + (url.port == nil ? ":80" : "")
+        return valid(site) ? site : nil
     }
 
     /// Checks a saved exception without accepting implicit ports, wildcards or paths.

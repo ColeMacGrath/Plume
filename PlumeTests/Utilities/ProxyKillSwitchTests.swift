@@ -11,6 +11,32 @@ import XPC
 /// End-to-end sandboxed kill-switch tests proving zero failover when a forced proxy is off, unreachable, or locked out.
 @Suite(.serialized)
 struct ProxyKillSwitchTests {
+    @Test(.timeLimit(.minutes(1))) @MainActor
+    func isolatedHTTPHonorsPanicSwitch() async throws {
+        var configuration = ProxyConfigurationSet()
+        configuration.manualKillSwitch = true
+        let controller = ProxyController(initial: configuration)
+        let storage = WebKitStorage()
+        storage.proxy = WebKitProxyBridge(controller: controller, spaceID: UUID())
+        let offer = try #require(AddressInput.destination("http://blocked-by-panic.invalid/")?.upgrade)
+        let address = try #require(WebAddress(offer.plain))
+        let page = WebKitPage(
+            storage: storage, restoration: PageRestoration(address: address, httpVisit: offer, engine: .webKit))
+        defer { page.close() }
+        let loaded = await withCheckedContinuation { continuation in
+            let resumed = Atomic<Bool>(false)
+            _ = page.open { ok in
+                if resumed.compareExchange(expected: false, desired: true, ordering: .acquiringAndReleasing).exchanged {
+                    continuation.resume(returning: ok)
+                }
+            }
+        }
+        #expect(!loaded)
+        #expect(page.status.failure == .proxyBlocked)
+        #expect(page.status.proxyDecision == .blocked(.manualKillSwitch))
+        #expect(page.status.httpOffer == nil)
+    }
+
     @Test
     func `URLSession fails closed immediately when forced proxy on discard port is unreachable`() async throws {
         // RFC 863 port 9 has no listener on macOS and immediately refuses TCP locally.

@@ -15,6 +15,40 @@ final class StarterRules {
         ]
         """#
 
+    /// Constructs the deny-by-default resource rules for one approved local endpoint.
+    ///
+    /// - Parameter visit: A checked private IPv4 literal and port.
+    /// - Returns: Encoded WebKit rules, or nil for an ineligible visit.
+    static func routerSource(for visit: HTTPDestination) -> String? {
+        guard visit.isRouter, let address = WebAddress(visit.plain) else { return nil }
+        // Only canonical decimal octets and an optional numeric port reach this expression.
+        let origin = address.authority.replacingOccurrences(of: ".", with: "[.]")
+        return #"""
+            [
+              {"trigger":{"url-filter":".*"},"action":{"type":"block"}},
+              {"trigger":{"url-filter":"^http://\#(origin)/"},"action":{"type":"ignore-previous-rules"}},
+              {"trigger":{"url-filter":"^ws://\#(origin)/"},"action":{"type":"ignore-previous-rules"}}
+            ]
+            """#
+    }
+
+    /// Compiles a separate origin filter for a confirmed private visit.
+    ///
+    /// - Parameter visit: A checked private IPv4 literal and port.
+    /// - Returns: A resource filter or nil if WebKit cannot enforce it. The staging directory
+    ///   is removed after compilation to keep private addresses out of the shared rule store.
+    static func routerRules(for visit: HTTPDestination) async -> WKContentRuleList? {
+        guard let rules = routerSource(for: visit) else { return nil }
+        let directory = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        do {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { try? FileManager.default.removeItem(at: directory) }
+            guard let store = WKContentRuleListStore(url: directory) else { return nil }
+            return try await store.compileContentRuleList(forIdentifier: "local", encodedContentRuleList: rules)
+        } catch { return nil }
+    }
+
     private var compiling: Task<WKContentRuleList?, Never>?
     private var ready: WKContentRuleList?
     private let compile: () async throws -> WKContentRuleList?

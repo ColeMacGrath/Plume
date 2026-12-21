@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Review a separate HTTP visit when a private router’s HTTPS connection fails. Local dashboards can receive live updates and keep their temporary session when you confirm another port on the same device. Manage saved HTTP exceptions in Settings → Privacy.
+
 - Fix a failure to reopen Plume after an update. The installer now checks the replacement with Gatekeeper before swapping apps.
 
 - Enable optional iCloud sync in signed GitHub releases. Turn it on in Settings → General.
