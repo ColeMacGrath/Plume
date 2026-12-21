@@ -46,10 +46,11 @@ import Observation
     init(defaults: UserDefaults?) {
         self.defaults = defaults
         asks = defaults?.bool(forKey: Self.asksKey) ?? false
-        bookmark = defaults?.data(forKey: Self.bookmarkKey)
-        custom = bookmark != nil
+        let saved = defaults?.data(forKey: Self.bookmarkKey)
+        bookmark = saved
+        custom = saved != nil
         folderName = String(localized: "Downloads")
-        if let bookmark, let url = Self.resolve(bookmark) {
+        if let saved, let url = Self.resolve(saved) {
             folderName = FileManager.default.displayName(atPath: url.path(percentEncoded: false))
             // Earlier files in this folder stay verifiable for Show in Finder.
             _ = begin(url)
