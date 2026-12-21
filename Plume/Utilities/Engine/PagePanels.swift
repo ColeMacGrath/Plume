@@ -17,6 +17,8 @@ struct PageQuestion: Equatable, Identifiable {
         case externalApp
         /// A one-use save decision for a site-generated file.
         case generatedDownload
+        /// A website link that asks to open the named app through its custom URL scheme.
+        case appLink(String)
     }
 
     /// The unique presentation, even for identical messages.

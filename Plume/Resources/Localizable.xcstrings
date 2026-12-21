@@ -8147,6 +8147,28 @@
           }
         }
       }
+    },
+    "Open “%@”?" : {
+      "comment" : "Question title when a website asks to open another app. The argument is the app name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir «%@»?"
+          }
+        }
+      }
+    },
+    "This website wants to open another app. Continue only if you expected it." : {
+      "comment" : "Question body when a website asks to open another app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio web quiere abrir otra app. Continúa solo si lo esperabas."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -132,6 +132,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             document: UUID, generated: TransferPolicy.GeneratedRequest?, ordinary: Bool
         )?
     private var documentID = UUID()
+    // A provisional navigation cancelled because it redirected to another app.
+    private var appHandoff: WKNavigation?
+    private var appOffer: Task<Void, Never>?
     private var iconDocument: UUID?
     private var edits: PageEdits?
     private var provisional = false {
@@ -676,6 +679,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         position = nil
         startFailure?.cancel()
         startFailure = nil
+        appOffer?.cancel()
+        appOffer = nil
+        appHandoff = nil
         report = nil
         awaitingInitialRequest = false
         nativeNavigation = false
@@ -1071,6 +1077,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             await requestChild(webView, action: action)
             return .cancel
         }
+        if main == true, let appLink = AppLink(action.request.url) {
+            offerApp(webView, action: action, link: appLink)
+            return .cancel
+        }
         let local =
             awaitingInitialRequest || action.navigationType == .backForward
             || (action.navigationType == .reload && status.location == .local)
@@ -1231,6 +1241,53 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             callback.matches(url, source: site)
         else { return }
         await ExternalAppHandler.open(url, application: application)
+    }
+
+    /// Asks before a verified page opens another app through a custom URL scheme.
+    ///
+    /// A committed main-frame document is identified by its verified site. A server redirect during
+    /// a clicked navigation, such as an Authorize button, is attributed to the HTTPS server that
+    /// issued it. The navigation is cancelled immediately, so the current page stays visible.
+    private func offerApp(_ view: WKWebView, action: WKNavigationAction, link: AppLink) {
+        guard !assistant, !status.previewOnly, !status.passive, status.finishAuthentication == nil,
+            !action.shouldPerformDownload, !action.isContentRuleListRedirect,
+            action.request.httpMethod == nil || action.request.httpMethod == "GET",
+            action.request.httpBody == nil, action.request.httpBodyStream == nil, status.canAnswerDevice
+        else { return }
+        let site: String
+        if provisional {
+            guard continuesClickedNavigation(action), let issuer = pendingAddress, issuer.url.scheme == "https",
+                let host = issuer.url.host(percentEncoded: true)?.lowercased()
+            else { return }
+            let port = issuer.url.port.map { $0 == 443 ? "" : ":\($0)" } ?? ""
+            site = host + port
+            appHandoff = active
+        } else {
+            guard let verified = source(view, action.sourceFrame) else { return }
+            site = verified
+        }
+        let document = documentID
+        appOffer?.cancel()
+        appOffer = Task { [weak self] in
+            await self?.askToOpen(view, link: link, site: site, document: document)
+        }
+    }
+
+    private func askToOpen(_ view: WKWebView, link: AppLink, site: String, document: UUID) async {
+        guard let handler = await AppHandler.find(for: link), !Task.isCancelled, page === view,
+            documentID == document, status.canAnswerDevice
+        else { return }
+        let answer: String? = await withCheckedContinuation { continuation in
+            status.panels.ask(site: site, kind: .appLink(handler.name), message: handler.summary) { value in
+                continuation.resume(returning: value)
+            }
+        }
+        // Recheck the document and the handler after consent: the app could have been replaced meanwhile.
+        guard answer != nil, !Task.isCancelled, page === view, documentID == document, status.canAnswer(),
+            let current = await AppHandler.find(for: link), current == handler,
+            !Task.isCancelled, page === view, documentID == document
+        else { return }
+        await AppHandler.open(link, with: handler)
     }
 
     private func protection(for url: URL?) -> DocumentProtection {
@@ -1770,6 +1827,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         // Its legacy SDK constants are deprecated. Only the recorded download may consume it.
         let interruption = failure.domain == "WebKitErrorDomain" && failure.code == 102
         if beforeCommit, hasDisplayedPage {
+            // A redirect to another app keeps the current document, like a download.
+            if let handoff = appHandoff, handoff === active, interruption || (error as? URLError)?.code == .cancelled {
+                appHandoff = nil
+                finishDownloadNavigation(view)
+                return
+            }
             if let handoff = downloadHandoff, handoff.document == documentID, handoff.navigation === active,
                 interruption || (error as? URLError)?.code == .cancelled
             {
