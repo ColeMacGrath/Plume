@@ -29,6 +29,7 @@ jobs:
           persist-credentials: false
       - run: python3 -IB AgentTools/test_chromium.py
       - run: python3 -IB AgentTools/test_release_version.py
+      - run: python3 -IB AgentTools/test_cloud_release.py
       - run: python3 -IB AgentTools/test_automatic_cef.py
       - run: python3 -IB AgentTools/test_engine_pr.py
       - name: Resolve stable ARM64 against CEF and Chromium sources
@@ -94,6 +95,7 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           VERSION: ${{ needs.inspect.outputs.version }}
           TEAM: ${{ secrets.PERSONAL_TEAM }}
+          CLOUD_PROFILE: ${{ secrets.DEVELOPER_ID_PROFILE }}
           P12: ${{ secrets.DEVELOPER_ID_P12 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
           NOTARY_KEY: ${{ secrets.NOTARY_KEY }}

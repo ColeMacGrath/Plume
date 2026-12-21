@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Enable optional iCloud sync in signed GitHub releases. Turn it on in Settings → General.
+
 - Keep the shelf and glass previews in the separate Lab scheme. Lab now runs offline and no longer includes website, extension, sign-in or screenshot experiments.
 
 - Allow website JavaScript for one temporary MCP session. Assistants can check its status and see that scripts require WebKit.

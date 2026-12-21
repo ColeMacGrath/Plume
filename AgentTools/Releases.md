@@ -37,11 +37,14 @@ Require a pull request to update main with no bypass, deletion or force pushes. 
 | Environment secret | Value |
 |---|---|
 | PERSONAL_TEAM | Personal Apple team identifier |
+| DEVELOPER_ID_PROFILE | Base64 of the macOS Developer ID provisioning profile for the Plume app ID, production CloudKit container and signing certificate |
 | DEVELOPER_ID_P12 and P12_PASSWORD | Base64 of the password-protected Developer ID Application PKCS#12 export, and its password |
 | NOTARY_KEY, NOTARY_ID and NOTARY_ISSUER | Base64 of the personal team's App Store Connect API private key, its key ID and issuer UUID |
 | ED_SEED and ML_SEED | Two independent Base64-encoded 32-byte random seeds, generated once and backed up securely offline |
 
 Keep all credentials out of files in Git, shell history, logs and chat. Keep the same seeds between builds. The public keys are derived during signing and sealed in Plume. Changing either seed without a transition release strands existing clients. If a key is lost or compromised, disable publishing and deliver a newly verified installation manually. Do not relax signature checks.
+
+When renewing the Developer ID certificate, issue a matching profile and update both secrets together. Verify that the production schema contains the encrypted bytes field `PlumeCollection.sealed`. Keep the profile outside the checkout. Its public authorization is embedded in the signed browser. The release job checks the certificate, team, expiration, production services and CloudKit linkage on both architectures before notarization and checks the entitlements and embedded profile again after extracting the final ZIP. Run `python3 -IB AgentTools/test_cloud_release.py` for offline rejection cases.
 
 Verify the signing inputs and distribution rights. Test upgrades on disposable Developer ID installations on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the verified inputs, embeds extension starter files and the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
 
