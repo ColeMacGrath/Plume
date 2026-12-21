@@ -1284,6 +1284,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard let handler = await AppHandler.find(for: link), !Task.isCancelled, page === view,
             documentID == document, status.canAnswerDevice
         else { return }
+        if !clicked, status.panels.pausing {
+            // Don't drop the request silently or interrupt again right away. Show a quiet notice instead.
+            status.panels.hold(site: site, app: handler.name) { [weak self] in
+                self?.appOffer?.cancel()
+                self?.appOffer = Task { [weak self] in
+                    await self?.askToOpen(view, link: link, site: site, document: document, clicked: true)
+                }
+            }
+            return
+        }
         let answer: String? = await withCheckedContinuation { continuation in
             status.panels.ask(
                 site: site, kind: .appLink(handler.name), message: handler.summary, clicked: clicked
