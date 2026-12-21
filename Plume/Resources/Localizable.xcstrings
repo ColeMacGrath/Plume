@@ -8289,6 +8289,61 @@
           }
         }
       }
+    },
+    "Open “%@”?" : {
+      "comment" : "Question title when a website asks to open another app. The argument is the app name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Abrir «%@»?"
+          }
+        }
+      }
+    },
+    "Continue only if you expected to open this app." : {
+      "comment" : "Question body when a website asks to open another app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continúa solo si esperabas abrir esta app."
+          }
+        }
+      }
+    },
+    "Request to open “%@” paused" : {
+      "comment" : "Notice when a website asked to open an app during the pause after an earlier answer. The argument is the app name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud para abrir «%@» en pausa"
+          }
+        }
+      }
+    },
+    "It came right after your last answer. Review it only if you expected it." : {
+      "comment" : "Notice body for a paused app request.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llegó justo después de tu última respuesta. Revísala solo si la esperabas."
+          }
+        }
+      }
+    },
+    "Review…" : {
+      "comment" : "Button that reopens a paused request to open an app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisar…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

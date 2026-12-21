@@ -6,6 +6,7 @@ What changed for the person using Plume, newest first.
 
 - Downloads now go to your Downloads folder instead of Plume’s own Library folder. Choose another folder, or ask where to save each file, in Settings → General → Downloads. If Plume can’t reach the folder, it asks where to save.
 - Downloaded files keep their real name and extension, so a zip archive from GitHub arrives as a zip you can open.
+- A website can open another app, such as a Return to app button after signing in. Plume first asks, naming the site and the signed app, and opens nothing on its own.
 
 - Review a separate HTTP visit when a private router’s HTTPS connection fails. Local dashboards can receive live updates and keep their temporary session when you confirm another port on the same device. Manage saved HTTP exceptions in Settings → Privacy.
 

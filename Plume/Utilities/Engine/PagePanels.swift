@@ -17,6 +17,8 @@ struct PageQuestion: Equatable, Identifiable {
         case externalApp
         /// A one-use save decision for a site-generated file.
         case generatedDownload
+        /// A website link that asks to open the named app through its custom URL scheme.
+        case appLink(String)
     }
 
     /// The unique presentation, even for identical messages.
@@ -54,6 +56,16 @@ struct Popup: Equatable, Identifiable {
     let destination: WebAddress
 }
 
+/// A request to open an app that arrived during the pause after an earlier answer.
+struct HeldApp: Equatable, Identifiable {
+    /// The request identity protects against stale clicks.
+    let id = UUID()
+    /// The verified requesting site.
+    let site: String
+    /// The signed app's display name.
+    let app: String
+}
+
 /// One pending answer per page with no queue for repeated requests.
 @Observable final class PagePanels {
     /// Gives this panel exclusive use of Escape after accepting a request.
@@ -64,6 +76,12 @@ struct Popup: Equatable, Identifiable {
     private(set) var popup: Popup?
     /// The site allowed to offer links in this tab.
     private(set) var permittedSite: String?
+    /// An app request held back instead of interrupting right after an answer.
+    private(set) var heldApp: HeldApp?
+    @ObservationIgnored private var resumeHeld: (() -> Void)?
+
+    /// Whether a request that wasn't caused by a fresh click must wait.
+    var pausing: Bool { ContinuousClock.now < nextMessage }
     private var reply: ((String?) -> Void)?
     private var nextMessage = ContinuousClock.now
     private var nextPopup = ContinuousClock.now
@@ -74,9 +92,14 @@ struct Popup: Equatable, Identifiable {
     ///   - site: The verified source.
     ///   - kind: The requested interaction.
     ///   - message: Plain page text.
+    ///   - clicked: Whether the person's own click caused the request. A click skips the short
+    ///     pause after the previous answer, which only exists to stop pages from repeating questions.
     ///   - answer: Receives nil on cancellation, otherwise the user's answer.
-    func ask(site: String, kind: PageQuestion.Kind, message: String, answer: @escaping (String?) -> Void) {
-        guard question == nil, kind == .leave || ContinuousClock.now >= nextMessage else {
+    func ask(
+        site: String, kind: PageQuestion.Kind, message: String, clicked: Bool = false,
+        answer: @escaping (String?) -> Void
+    ) {
+        guard question == nil, kind == .leave || clicked || ContinuousClock.now >= nextMessage else {
             answer(nil)
             return
         }
@@ -139,9 +162,39 @@ struct Popup: Equatable, Identifiable {
         nextPopup = .now + .seconds(2)
     }
 
+    /// Shows a quiet notice for an app request that arrived during the pause, replacing an older one.
+    ///
+    /// - Parameters:
+    ///   - site: The verified requesting site.
+    ///   - app: The signed handler's name.
+    ///   - resume: Asks the full question again after the person chooses Review.
+    func hold(site: String, app: String, resume: @escaping () -> Void) {
+        guard question == nil else { return }
+        heldApp = HeldApp(site: site, app: app)
+        resumeHeld = resume
+        didPresent?()
+    }
+
+    /// Reopens the question for the exact notice still on screen.
+    ///
+    /// - Parameter item: The rendered notice.
+    func review(_ item: HeldApp) {
+        guard heldApp?.id == item.id, question == nil else { return }
+        let resume = resumeHeld
+        dismissHeld()
+        resume?()
+    }
+
+    /// Clears the held notice without opening anything.
+    func dismissHeld() {
+        heldApp = nil
+        resumeHeld = nil
+    }
+
     /// Cancels pending answers when the document or selection changes.
     func cancel() {
         popup = nil
+        dismissHeld()
         if let question { finish(question, value: nil) }
     }
 }

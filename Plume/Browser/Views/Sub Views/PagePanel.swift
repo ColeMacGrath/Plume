@@ -14,6 +14,26 @@ struct PagePanel: View {
         if let question = panels.question {
             WebsiteQuestion(item: question, panels: panels)
                 .id(question.id)
+        } else if let held = panels.heldApp {
+            QuestionCard(width: Theme.message) {
+                VStack(alignment: .leading, spacing: Theme.space) {
+                    QuestionHeading(
+                        title: "Request to open “\(held.app)” paused", symbol: "hand.raised", site: held.site,
+                        compact: true)
+                    Text("It came right after your last answer. Review it only if you expected it.")
+                    HStack(spacing: Theme.gap) {
+                        Button("Dismiss") { panels.dismissHeld() }
+                            .keyboardShortcut(.cancelAction)
+                            .focused($dismissing)
+                        Button("Review…") { panels.review(held) }
+                            .accessibilityIdentifier("reviewApp")
+                    }
+                }
+                .defaultFocus($dismissing, true)
+                .buttonStyle(.glass)
+                .controlSize(.regular)
+            }
+            .id(held.id)
         } else if let item = panels.popup {
             QuestionCard(width: Theme.message) {
                 VStack(alignment: .leading, spacing: Theme.space) {
@@ -47,6 +67,11 @@ struct PagePanel: View {
 
 #if DEBUG
     #Preview("Empty") { PagePanel(page: PageNavigation()) { _ in } }
+    #Preview("Paused app") {
+        let page = FakePage.website().navigation
+        let _ = page.panels.hold(site: "birds.example", app: "Notes Example") {}
+        PagePanel(page: page) { _ in }
+    }
     #Preview("Blocked") {
         let page = FakePage.website().navigation
         let _ = page.panels.offer(from: "birds.example", url: URL(string: "https://notes.example"))
