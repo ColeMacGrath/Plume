@@ -8,7 +8,7 @@ import XPC
 ///
 /// No files, URLs or security scopes cross XPC.
 @main nonisolated enum ImageDecoder {
-    private static let side = 32
+    private static let side = 112
     private static let limit = 8 * 1024 * 1024
 
     /// Accepts only the enclosing app with the matching Debug or Release identity.
@@ -35,7 +35,7 @@ import XPC
         let decoder: (Data) -> CGImage?
         switch kind {
         case "pin": (cap, maximum, decoder) = (limit, side, pin)
-        case "icon": (cap, maximum, decoder) = (49_152, 54, icon)
+        case "icon": (cap, maximum, decoder) = (49_152, side, icon)
         case "preview": (cap, maximum, decoder) = (524_288, 360, preview)
         default: return nil
         }
@@ -52,10 +52,11 @@ import XPC
                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         bitmap.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        bitmap.draw(
-            image,
-            in: CGRect(
-                x: (width - image.width) / 2, y: (height - image.height) / 2, width: image.width, height: image.height))
+        let scale = kind == "pin" ? CGFloat(side) / CGFloat(max(image.width, image.height)) : 1
+        let w = CGFloat(image.width) * scale
+        let h = CGFloat(image.height) * scale
+        bitmap.interpolationQuality = .high
+        bitmap.draw(image, in: CGRect(x: (CGFloat(width) - w) / 2, y: (CGFloat(height) - h) / 2, width: w, height: h))
         guard let pixels = unsafe bitmap.data else { return nil }
         var reply = XPCDictionary()
         reply["width"] = width
@@ -106,14 +107,16 @@ import XPC
                 let height = info[kCGImagePropertyPixelHeight] as? Int,
                 (1...512).contains(width), (1...512).contains(height)
             else { return nil }
-            let score = abs(max(width, height) - 54)
+            // Prefer downsampling the smallest adequate frame over stretching a tiny favicon.
+            let size = max(width, height)
+            let score = size >= side ? size - side : 512 + side - size
             if score < distance {
                 best = index
                 distance = score
             }
         }
         let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 54,
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side,
             kCGImageSourceShouldCacheImmediately: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, best, options as CFDictionary)

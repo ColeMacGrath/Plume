@@ -56,6 +56,13 @@ import XCTest
         #expect(maps.value as? String == "Closed")
         #expect(app.buttons["shelf-1"].value as? String == "Open")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        let pins = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-'"))
+        let last = try #require(pins.allElementsBoundByIndex.compactMap { Int($0.identifier.dropFirst(6)) }.max())
+        for index in [1, last] {
+            app.buttons["shelf-\(index)"].hover()
+            try await Task.sleep(for: .milliseconds(250))
+            Attachment.record(window.screenshot().image, named: "Edge \(index), \(appearance)")
+        }
         maps.hover()
         // Capture the settled glass and label after the entry animation.
         try await Task.sleep(for: .milliseconds(250))

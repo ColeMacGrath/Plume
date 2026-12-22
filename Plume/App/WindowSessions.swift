@@ -476,7 +476,7 @@ final class WindowSessions: NSObject {
                     additions.map { pin in
                         if var old = previousTabs[pin.id], old.address == pin.address {
                             old.customName = pin.customName
-                            old.artwork = pin.artwork
+                            if old.artwork != pin.artwork { old.artwork = pin.artwork }
                             return old
                         }
                         return pin

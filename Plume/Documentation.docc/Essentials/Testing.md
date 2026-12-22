@@ -27,7 +27,7 @@ When a fix or feature changes shelf interaction, window materials or their acces
 
 Run the `Lab` scheme on My Mac. Choose a preview or add launch arguments in a local, unshared scheme. Use **All Previews** or press Escape to return to the picker.
 
-- `-lab-experiment shelf -lab-focus 2` previews keyboard focus. Check Tab, the arrow keys, Space, pointer motion, Reset to Defaults and Reduce Motion. For a bounded Instruments run, use `-lab-experiment shelf -lab-sweep 3`.
+- `-lab-experiment shelf -lab-focus 2` previews keyboard focus. Check Tab, the arrow keys, Space, pointer motion, Reset to Defaults and Reduce Motion. Hover the first and last icons and verify that each name stays centered and inside the row throughout magnification. For a bounded Instruments run, use `-lab-experiment shelf -lab-sweep 3`.
 - `-lab-experiment surfaces -lab-backdrop busy` shows window materials over a synthetic wallpaper. Check the sidebar and start page in both appearances, then enable Reduce Transparency.
 - Use `-lab-look light` or `-lab-look dark` for repeatable comparisons. Record local measurements and captures privately. Build Lab in Debug and Release and verify the signed entitlements. Run the maintenance tests for layout and network restrictions.
 

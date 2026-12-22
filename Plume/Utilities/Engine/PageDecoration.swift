@@ -122,8 +122,9 @@ import UniformTypeIdentifiers
     /// - Parameter image: A small decoded icon.
     /// - Returns: At most 4 KiB of PNG, or nil if the input or output exceeds the budget.
     @concurrent static func savedIcon(_ image: CGImage) async -> Data? {
-        guard image.width <= 54, image.height <= 54 else { return nil }
-        for side in [54, 28] {
+        guard IsolatedImage.fitsIcon(image) else { return nil }
+        for side in [IsolatedImage.iconSide, 54, 28]
+        where side == IsolatedImage.iconSide || max(image.width, image.height) > side {
             guard !Task.isCancelled else { return nil }
             let scale = min(1, Double(side) / Double(max(image.width, image.height)))
             let width = max(1, Int(Double(image.width) * scale))
@@ -149,7 +150,7 @@ import UniformTypeIdentifiers
     /// Decodes a single small PNG or one bounded icon representation without fetching an address or drawing on the main actor.
     ///
     /// - Parameter encoded: At most 64 KiB of Base64 text.
-    /// - Returns: A raster no larger than 54 pixels per side, or nil for malformed or excessive input.
+    /// - Returns: A raster no larger than 112 pixels per side, or nil for malformed or excessive input.
     @concurrent static func thumbnail(_ encoded: String) async -> CGImage? {
         guard !Task.isCancelled, encoded.utf8.count <= 65536, let data = Data(base64Encoded: encoded),
             !data.isEmpty

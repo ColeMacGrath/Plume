@@ -145,7 +145,10 @@ import Testing
         let rep = try #require(NSBitmapImageRep(data: tiff))
         let png = try #require(rep.representation(using: .png, properties: [:]))
         let icon = try #require(await PinArtwork.thumbnail(png))
-        #expect(icon.image.width == 32 && icon.image.height == 32)
+        #expect(icon.image.width == 112 && icon.image.height == 112)
+        let compact = try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(icon))
+        #expect(compact.image.width == 32 && compact.image.height == 32)
+        #expect(compact.restoringDetail(Data([1])).image.width == 32)
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".png")
         try png.write(to: url, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: url) }
@@ -186,6 +189,13 @@ import Testing
         #expect(tabs.retainPinsOnClose())
         let data = try JSONEncoder().encode(SavedTabs(tabs.session, includingIcons: true))
         let saved = try #require(try SavedTabs.restore(data).tabs.first)
+        #expect(saved.artwork?.image.width == 112)
+        let many = (0..<12).map { _ in
+            Tab(address: address, pinned: true, artwork: icon, state: .closed)
+        }
+        let session = TabSession(tabs: many, selection: nil)
+        let restored = try SavedTabs.restore(JSONEncoder().encode(SavedTabs(session, includingIcons: true)))
+        #expect(restored.tabs.compactMap { $0.artwork?.image.width } == Array(repeating: 112, count: 10) + [32, 32])
         #expect(saved.pinCaption == "Garden" && saved.artwork == icon && saved.state == .closed)
         let backup = try JSONEncoder().encode(SavedTabs(tabs.session))
         let exported = try #require(try SavedTabs.restore(backup).tabs.first)

@@ -36,7 +36,7 @@ struct ShelfPin: Identifiable {
         let caption = PageDecoration.caption(title: trimmed, site: self.site)
         name = String(caption.unicodeScalars.prefix(64))
         initial = PageDecoration.initial(title: trimmed, site: self.site) ?? ""
-        self.image = image.flatMap { $0.width <= 54 && $0.height <= 54 ? $0 : nil }
+        self.image = image.flatMap { IsolatedImage.fitsIcon($0) ? $0 : nil }
         self.open = open
     }
 }
