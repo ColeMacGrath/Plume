@@ -119,7 +119,7 @@ Switching tabs keeps capture available. The sidebar shows which devices the site
 
 Following a link that replaces the document ends its streams and opens the destination normally, even on the same site. The new page needs its own permission request. Changing a fragment or history state inside the same secure document can keep the session active.
 
-The native upload picker accepts regular files only on an unambiguous, single-frame ordinary page.
+The native upload picker accepts regular files only on an unambiguous ordinary page. In Chromium, a file request doesn’t say which frame made it. Every frame must therefore share the page’s verified origin or be blank. A page with another site’s frame can’t open the picker.
 
 ## Consent and clearing
 

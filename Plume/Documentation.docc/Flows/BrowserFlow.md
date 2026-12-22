@@ -79,6 +79,12 @@ When you use a website’s file control, check the site named by the Mac file pi
 
 Plume accepts regular files for the current HTTPS page. Folders, aliases, symbolic links and embedded frames are excluded. If one item fails validation, the whole selection is cancelled. The sheet closes if the page goes away or a competing question takes over. Return to the page and select again after navigation or a loss of focus.
 
+You can also drop up to 64 files from Finder on a Chromium page. The pointer shows a copy badge only where the page accepts files. The page learns how many files you are holding, but not their names or contents, until you let go. Plume then gives it private copies under the same rules as the picker. A folder or app refuses the whole drop.
+
+### Dragging inside Chromium pages
+
+Cards, rows and pictures can be dragged within one page. ``ChromiumView`` shows the item under the pointer. Letting go where the page doesn’t accept it, or pressing Escape, returns the item to its place. Reduce Motion skips the return. An item can’t leave its page.
+
 ### Ownership
 
 Each ``MainWindow`` supplies a ``BrowserModel`` and a ``PageEngine`` for each live tab. The app supplies the space that owns the page’s website data. The window supplies native device controls below the address. See <doc:TabsFlow>, <doc:SpacesFlow> and <doc:SitePanelFlow>. The model starts with no web view. When SwiftUI asks ``PageView`` for a native view, ``WebKitPage`` creates one. Later requests borrow the same view.

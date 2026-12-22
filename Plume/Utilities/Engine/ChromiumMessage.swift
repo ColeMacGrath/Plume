@@ -55,6 +55,8 @@ nonisolated enum ChromiumMessage {
     static let cursor = "cursor"
     static let openTab = "openTab"
     static let dialog = "dialog"
+    /// Something is dragged over the page: files from another app, or the page's own item.
+    static let drag = "drag"
     /// A password-protected site asks for a name and password, and Plume's answer.
     static let signIn = "signIn"
     static let menu = "menu"
@@ -70,6 +72,8 @@ nonisolated enum ChromiumMessage {
     static let identifier = 64
     static let viewPoints = 16384
     static let maximumScale = 4.0
+    /// The most frames a page may draw each second.
+    static let maximumRate = 120
     /// Each side of the largest pointer image a website can supply.
     static let cursorPixels = 256
     static let maximumPages = 256

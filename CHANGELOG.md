@@ -10,6 +10,9 @@ What changed for the person using Plume, newest first.
 - Websites in Chromium can use the whole display for videos, slides and games. Press Escape to return.
 - Sites that need a name and password before opening now ask in a native question, in both engines.
 - Chromium warns before you leave a page with unsent work, and shows a website’s own mouse pointer.
+- Drop files from Finder on Chromium pages, and drag cards, rows and pictures within a page.
+- Chromium pages scroll and move at the full rate of 120 Hz displays, and use your Mac’s language instead of always asking sites for English.
+- Chromium pages with frames from their own site can use the file picker, and long sessions no longer stop accepting files.
 - With Block third-party cookies in Chromium on, sites that use several subdomains, such as Google, keep you signed in. Embedded sites also can no longer keep cookies through scripts.
 - Settings → Privacy → Browser lists site rules. Choose which sites open in Chromium or WebKit, and a rule now covers subdomains too.
 - Chromium keeps you signed in to Google and other sites after you quit and reopen Plume. Quitting now waits a moment for Chromium to save its cookies.

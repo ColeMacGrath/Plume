@@ -152,10 +152,12 @@ nonisolated enum PageLocation: Equatable, Sendable {
     }
 
     /// Whether a permission decision can take keyboard focus on this page.
-    var canAnswerDevice: Bool {
+    var canAnswerDevice: Bool { undisturbed && canAnswer() }
+
+    /// Whether no other question, panel or presentation of this page is waiting for the person.
+    var undisturbed: Bool {
         !previewOnly && !passive && exitWebsite == nil && panels.question == nil && panels.popup == nil
-            && !video.presenting && failure == nil
-            && selection == nil && canAnswer()
+            && !video.presenting && failure == nil && selection == nil
     }
 
     /// Creates a notice from the committed host, transport evidence and exit action.

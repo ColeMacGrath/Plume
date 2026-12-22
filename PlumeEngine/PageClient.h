@@ -48,6 +48,8 @@ class PageClient : public CefClient,
   /// Missing policy and one-use HTTP documents disable scripts for the entire browser.
   bool enable_scripts = false;
   bool allow_peers = false;
+  /// Reads the display's frame rate from a create or resize message.
+  void ReadRate(xpc_object_t message);
   /// Set before Start and immutable across CEF threads. Only this exact assistant document may load.
   std::optional<std::string> assistant_url;
   /// Only an ordinary persistent page may return a temporary picture.
@@ -118,6 +120,9 @@ class PageClient : public CefClient,
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
   void OnLoadingProgressChange(CefRefPtr<CefBrowser> browser, double progress) override;
+  bool StartDragging(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDragData> data, DragOperationsMask allowed, int x,
+                     int y) override;
+  void UpdateDragCursor(CefRefPtr<CefBrowser> browser, DragOperation operation) override;
   bool OnCursorChange(CefRefPtr<CefBrowser> browser,
                       CefCursorHandle cursor,
                       cef_cursor_type_t type,
@@ -271,11 +276,24 @@ class PageClient : public CefClient,
   void Blocked(const std::string& url, const char* reason);
 
   void CancelQuestions();
+  /// Tells Plume whether the page takes the dragged item where it is now.
+  void SendDragAllowed(bool allowed);
+  /// Moves something dragged from this page.
+  void MoveDrag(const CefMouseEvent& event);
+  /// Releases the dragged item, then finishes once the page has answered or after a short limit.
+  void DropDrag(const CefMouseEvent& event);
+  /// Ends the drag now, delivering the item only when the page accepts it at `event`.
+  void EndDrag(const CefMouseEvent& event, bool drop);
+  /// Shows files from another app over the page, then delivers Plume's private copies on a drop.
+  void DragFiles(xpc_object_t message);
+  /// Resolves at most `limit` private upload copies made by Plume for this page.
+  std::optional<std::vector<CefString>> StagedFiles(xpc_object_t list, size_t limit) const;
   /// Ends an unanswered sign-in when its navigation, page or person has gone.
   void CancelSignIn();
   /// Asks Plume for a name and password when the page being opened itself requires them.
   void AskSignIn(const std::string& origin, const std::string& host, int port, CefRefPtr<CefAuthCallback> callback);
-  bool SingleMainFrame() const;
+  /// Whether the visible page and all its frames share one verified origin, or are blank.
+  bool OneSite() const;
   void Answer(xpc_object_t message);
   int64_t question_ = 0;
   uint32_t requested_ = 0;
@@ -354,6 +372,20 @@ class PageClient : public CefClient,
   FrameRing popup_;
   CefRect popup_rect_;
   CefRefPtr<CefJSDialogCallback> dialog_;
+  // Something dragged from this page, which never leaves it. It enters the page with the next pointer move.
+  CefRefPtr<CefDragData> dragged_;
+  DragOperationsMask drag_allowed_ = DRAG_OPERATION_NONE;
+  DragOperation drag_operation_ = DRAG_OPERATION_NONE;
+  bool drag_inside_ = false;
+  // Drag positions the page has not answered yet. A drop waits for them, because the last answer decides it.
+  int drag_waiting_ = 0;
+  std::optional<CefMouseEvent> drop_at_;
+  // The latest pointer position and whether the left button is down, for a drag that starts after a quick flick.
+  CefMouseEvent pointer_;
+  bool held_ = false;
+  int rate_ = 60;
+  // Files from another app are over the page. Their names stay out of the engine until the drop.
+  bool files_inside_ = false;
   // The HTTPS main navigation still waiting for its response, and its unanswered sign-in.
   std::string opening_;
   int sign_in_attempts_ = 0;

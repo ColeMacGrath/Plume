@@ -37,16 +37,20 @@ import XPC
 
         /// Gives the page the trusted click Chromium requires.
         func click() throws {
+            try mouse("down", y: 40)
+            try mouse("up", y: 40)
+        }
+
+        func mouse(_ kind: String, y: Double) throws {
             let view = try #require(window.contentView?.subviews.first as? ChromiumView)
-            for kind in ["down", "up"] {
-                view.send(ChromiumMessage.mouse) {
-                    $0["kind"] = kind
-                    $0["x"] = 40.0
-                    $0["y"] = 40.0
-                    $0["button"] = Int64(0)
-                    $0["clicks"] = Int64(1)
-                    $0["modifiers"] = Int64(0)
-                }
+            view.send(ChromiumMessage.mouse) {
+                $0["kind"] = kind
+                $0["x"] = 60.0
+                $0["y"] = y
+                $0["button"] = Int64(0)
+                $0["clicks"] = Int64(1)
+                // Chromium's own flag for a held left button.
+                $0["modifiers"] = UInt64(kind == "up" ? 0 : 1 << 4)
             }
         }
 
@@ -103,6 +107,95 @@ import XPC
         try await page.wait(for: "Returned")
         #expect(page.engine.status.exitWebsite == nil)
         #expect(page.window.contentView?.subviews.first is ChromiumView)
+    }
+
+    /// Pages see the Mac's first language, not a fixed English one, and run at the display's pace.
+    @Test func languageAndPace() async throws {
+        let page = try Fixture("pace")
+        defer { page.close() }
+        page.window.orderFrontRegardless()
+        let first = try #require(Locale.preferredLanguages.first)
+        let base = try #require(Locale(identifier: first).language.languageCode?.identifier)
+        try await page.wait(for: base)
+        let pace = try #require(page.title?.split(separator: " ").last.flatMap { Int($0) })
+        #expect(pace <= (page.window.screen?.maximumFramesPerSecond ?? 60) + 2)
+
+        // A faster display needs no new page.
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        view.send(ChromiumMessage.resize) {
+            $0["width"] = Int64(640)
+            $0["height"] = Int64(480)
+            $0["scale"] = Double(page.window.backingScaleFactor)
+            $0["rate"] = Int64(120)
+        }
+        try page.click()
+        try await page.wait(for: "Again")
+        let faster = try #require(page.title?.split(separator: " ").last.flatMap { Int($0) })
+        #expect(faster > 90)
+    }
+
+    /// A page's own item can reach another part of the page, and returns if it is dropped elsewhere.
+    @Test(arguments: [(260.0, "Dropped heron"), (440.0, "Returned")])
+    func dragInsidePage(end: Double, outcome: String) async throws {
+        let page = try Fixture("drag")
+        defer { page.close() }
+        try await page.wait(for: "Ready")
+        try page.mouse("down", y: 50)
+        // A quick flick ends before the engine reports the drag, and must still arrive.
+        for step in stride(from: 54.0, through: end, by: 12) { try page.mouse("move", y: step) }
+        try page.mouse("up", y: end)
+        try await page.wait(for: outcome)
+    }
+
+    /// Files from another app arrive as private copies, and only where the page asks for them.
+    @Test func dropFiles() async throws {
+        let page = try Fixture("drag")
+        defer { page.close() }
+        try await page.wait(for: "Ready")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let note = folder.appending(path: "note.txt")
+        try Data("marsh".utf8).write(to: note)
+        let drag = FileDrag([note], at: view.convert(CGPoint(x: 60, y: 260), to: nil))
+        defer { drag.draggingPasteboard.releaseGlobally() }
+
+        var received: ([URL], CGPoint)?
+        view.onDrop = { received = ($0, $1) }
+        view.canReceiveFiles = { false }
+        #expect(view.draggingEntered(drag) == [] && !view.performDragOperation(drag))
+        #expect(received == nil)
+
+        view.canReceiveFiles = { true }
+        _ = view.draggingEntered(drag)
+        try await page.wait(for: "Over 1")
+        for _ in 0..<50 where view.draggingUpdated(drag) != .copy {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(view.performDragOperation(drag))
+        #expect(received?.0.map(\.lastPathComponent) == ["note.txt"])
+
+        let inputs = try #require(ChromiumUpload.capture([note]))
+        let copies = try await ChromiumUpload.prepare(inputs, page: page.engine.identifier, budget: 1024)
+        for address in ["https://plume-call.invalid/other", "https://plume-call.invalid/drag"] {
+            view.send(ChromiumMessage.drag) {
+                $0["kind"] = "drop"
+                $0["url"] = address
+                $0["x"] = 60.0
+                $0["y"] = 260.0
+                copies.attach(to: &$0)
+            }
+            if address.hasSuffix("other") {
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(page.title == "Over 1")
+            }
+        }
+        try await page.wait(for: "Received note.txt=marsh")
+
+        let folders = FileDrag([folder], at: drag.draggingLocation)
+        defer { folders.draggingPasteboard.releaseGlobally() }
+        #expect(!view.performDragOperation(folders))
     }
 
     /// Nobody can answer in an inactive window, so a leave warning must not trap the tab.
@@ -202,4 +295,36 @@ import XPC
         commit("https://calls.example/other")
         #expect(status.searchIdentity != restored)
     }
+}
+
+/// A file drag that never touches the shared drag pasteboard.
+@MainActor private final class FileDrag: NSObject, NSDraggingInfo {
+    let draggingPasteboard = NSPasteboard.withUniqueName()
+    let draggingLocation: NSPoint
+    let draggingDestinationWindow: NSWindow? = nil
+    let draggingSourceOperationMask: NSDragOperation = [.copy, .generic]
+    let draggedImageLocation = NSPoint.zero
+    let draggedImage: NSImage? = nil
+    let draggingSource: Any? = nil
+    let draggingSequenceNumber = 1
+    let springLoadingHighlight = NSSpringLoadingHighlight.none
+    var draggingFormation = NSDraggingFormation.none
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+
+    init(_ files: [URL], at location: NSPoint) {
+        draggingLocation = location
+        super.init()
+        draggingPasteboard.writeObjects(files as [NSURL])
+    }
+
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+
+    func enumerateDraggingItems(
+        options: NSDraggingItemEnumerationOptions, for view: NSView?, classes: [AnyClass],
+        searchOptions: [NSPasteboard.ReadingOptionKey: Any],
+        using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {}
+
+    func resetSpringLoading() {}
 }

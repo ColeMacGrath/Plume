@@ -240,6 +240,18 @@ void RemovePendingProfiles(const std::filesystem::path& profiles) {
   }
 }
 
+/// The Mac's first language and its base, such as `es-MX,es`.
+///
+/// A longer list would answer no extra question for a site, but would make the Mac easier to recognize.
+std::string PreferredLanguage() {
+  NSLocale* locale = [NSLocale localeWithLocaleIdentifier:NSLocale.preferredLanguages.firstObject ?: @"en-US"];
+  const std::string language = locale.languageCode.UTF8String ?: "en";
+  NSString* region = locale.regionCode;
+  // Websites expect Chinese by region, not by script.
+  if (language == "zh" && !region) region = [locale.scriptCode isEqualToString:@"Hant"] ? @"TW" : @"CN";
+  return region ? language + "-" + region.UTF8String + "," + language : language;
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -290,6 +302,7 @@ int main(int argc, char* argv[]) {
     // Chromium's log can include addresses and page details, so it stays off.
     settings.log_severity = LOGSEVERITY_DISABLE;
     settings.background_color = 0xFFFFFFFF;
+    CefString(&settings.accept_language_list) = PreferredLanguage();
     // Chromium otherwise takes the outermost .app in the path, which is Plume.app, as its main bundle.
     CefString(&settings.main_bundle_path) = bundle.bundlePath.fileSystemRepresentation;
     CefString(&settings.root_cache_path) = profiles.string();

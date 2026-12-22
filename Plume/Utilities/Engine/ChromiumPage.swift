@@ -10,7 +10,8 @@ import XPC
 final class ChromiumPage: PageEngine, ChromiumReceiver {
     let status = PageNavigation()
 
-    private let identifier = UUID().uuidString
+    /// Names this page in engine messages and in its private upload folder.
+    let identifier = UUID().uuidString
     private let storage: WebKitStorage?
     private let proxySpaceID: UUID?
     private let space: String
@@ -37,7 +38,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var report: ((Bool) -> Void)?
     private var created = false
     private var startedWithPeers = false
-    private var pendingSize: (width: Int64, height: Int64, scale: Double)?
+    private var pendingSize: (width: Int64, height: Int64, scale: Double, rate: Int64)?
     private var attached = false
     private var hasDisplayedPage = false
     private var hasFrame = false
@@ -151,6 +152,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         page.send = { [weak self] operation, fill in self?.fromView(operation, fill) }
         page.onFirstFrame = { [weak self] in self?.firstFrame() }
         page.onMenu = { [weak self] menu in self?.showMenu(menu) }
+        page.canReceiveFiles = { [weak self] in
+            guard let self else { return false }
+            return canReceiveFiles
+        }
+        page.onDrop = { [weak self] files, place in self?.receiveFiles(files, at: place) }
         view = page
         status.tabPicture = { [weak self] temporary in
             guard temporary else { return nil }
@@ -182,13 +188,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
         status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
         status.canAnswer = { [weak self, weak page] in
-            guard let self, let page, view === page, self.report != nil, created, !status.awaitingSiteCommit,
-                !status.passive, !status.previewOnly, status.peek == nil, status.exitWebsite == nil,
-                status.failure == nil, !page.isHiddenOrHasHiddenAncestor,
-                let content = NSApplication.shared.keyWindow?.contentView, page.isDescendant(of: content),
-                let committed, let address = WebAddress(committed), committed.scheme == "https"
+            guard let self, let page, showsVerifiedSite(page),
+                let content = NSApplication.shared.keyWindow?.contentView
             else { return false }
-            return status.secureSite == DeviceRequest.authority(address)
+            return page.isDescendant(of: content)
         }
         status.stopCapture = { [weak self] in
             // CEF has no stop-stream API. Tear down the document even for a pending hardware grant.
@@ -302,7 +305,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         fill(&size)
         guard let width: Int64 = size["width"], let height: Int64 = size["height"], let scale: Double = size["scale"]
         else { return }
-        pendingSize = (width, height, scale)
+        pendingSize = (width, height, scale, size["rate"] ?? 60)
         if restoration != nil { create() }
     }
 
@@ -354,6 +357,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["width"] = size.width
                 $0["height"] = size.height
                 $0["scale"] = size.scale
+                $0["rate"] = size.rate
                 $0["visible"] = self.view?.host != nil && self.view?.isHiddenOrHasHiddenAncestor == false
             }
             if !plain {
@@ -659,6 +663,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.dialog: dialog(message)
         case ChromiumMessage.dialogReply: status.panels.cancel()
         case ChromiumMessage.signIn: signIn(message)
+        case ChromiumMessage.drag: view?.drag(message)
         case ChromiumMessage.menu: menu(message)
         case ChromiumMessage.findResult:
             finding?(message.flag("found") == true)
@@ -1071,24 +1076,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             url.scheme == "https", let source = WebAddress(url), DeviceRequest.authority(source) == site
         else { return reply(false, nil) }
         if operation == "upload" {
-            guard !loading, url == committed, let window = view?.host, let multiple = message.flag("multiple")
+            // Frames and live connections can keep a finished page loading.
+            guard url == committed, let window = view?.host, let multiple = message.flag("multiple")
             else { return reply(false, nil) }
             let document = status.searchIdentity
             let generation = transferGeneration
             status.selectFiles(in: window, site: site, multiple: multiple) { [weak self] files in
-                guard let self, uploads.count < 8, let files, let inputs = ChromiumUpload.capture(files),
-                    document == status.searchIdentity, generation == transferGeneration
+                guard let self, let files, document == status.searchIdentity, generation == transferGeneration
                 else { return reply(false, nil) }
-                preparingUpload?.cancel()
-                let budget = uploads.reduce(Int64(2_147_483_648)) { $0 - $1.byteCount }
-                preparingUpload = Task { [weak self, identifier] in
-                    guard let selection = try? await ChromiumUpload.prepare(inputs, page: identifier, budget: budget),
-                        let self, !Task.isCancelled, generation == transferGeneration,
-                        status.searchIdentity == document, status.canAnswerDevice, status.secureSite == site,
-                        committed == url, attached
-                    else { return reply(false, nil) }
-                    uploads.append(selection)
-                    reply(true, selection)
+                stage(files, site: site, url: url, while: { [weak self] in self?.status.canAnswerDevice == true }) {
+                    reply($0 != nil, $0)
                 }
             }
             return
@@ -1112,6 +1109,72 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 else { return reply(false, nil) }
                 if resource != .screen { view?.resumeAfterPermission() }
                 reply(true, nil)
+            }
+        }
+    }
+
+    /// Copies approved files for the current document, then checks that nothing changed meanwhile.
+    ///
+    /// - Parameters:
+    ///   - files: Files the person chose or dropped here.
+    ///   - site: The verified site that receives them.
+    ///   - url: Its committed address.
+    ///   - allowed: Whether the page may still receive them, checked after copying.
+    ///   - done: Receives the copies, or nil when the page changed or a file can't be used.
+    private func stage(
+        _ files: [URL], site: String, url: URL, while allowed: @escaping () -> Bool,
+        done: @escaping (ChromiumUpload?) -> Void
+    ) {
+        // A mail or meeting page can stay open all day, so allow many small selections.
+        guard uploads.count < 256, let inputs = ChromiumUpload.capture(files) else { return done(nil) }
+        let document = status.searchIdentity
+        let generation = transferGeneration
+        let budget = uploads.reduce(Int64(2_147_483_648)) { $0 - $1.byteCount }
+        preparingUpload?.cancel()
+        preparingUpload = Task { [weak self, identifier] in
+            guard let selection = try? await ChromiumUpload.prepare(inputs, page: identifier, budget: budget),
+                let self, !Task.isCancelled, generation == transferGeneration,
+                status.searchIdentity == document, allowed(), status.secureSite == site,
+                committed == url, attached
+            else { return done(nil) }
+            uploads.append(selection)
+            done(selection)
+        }
+    }
+
+    /// Whether this view shows the committed page of the site named in the address field.
+    private func showsVerifiedSite(_ page: ChromiumView) -> Bool {
+        guard view === page, report != nil, created, !status.awaitingSiteCommit, !status.passive,
+            !status.previewOnly, status.peek == nil, status.exitWebsite == nil, status.failure == nil,
+            !page.isHiddenOrHasHiddenAncestor, let committed, let address = WebAddress(committed),
+            committed.scheme == "https"
+        else { return false }
+        return status.secureSite == DeviceRequest.authority(address)
+    }
+
+    /// Whether files from another app may be dropped on the page.
+    ///
+    /// The other app is active during a drag, so this asks for a visible page instead of the active window.
+    private var canReceiveFiles: Bool {
+        guard let view, view.host?.isVisible == true, !assistant, isolatedVisit == nil else { return false }
+        return status.undisturbed && showsVerifiedSite(view)
+    }
+
+    /// Delivers files dropped on the page as private copies.
+    private func receiveFiles(_ files: [URL], at place: CGPoint) {
+        let cancel: () -> Void = { [identifier] in
+            ChromiumEngine.shared.send(ChromiumMessage.drag, page: identifier) { $0["kind"] = "exit" }
+        }
+        guard canReceiveFiles, let site = status.secureSite, let url = committed, attached else { return cancel() }
+        stage(files, site: site, url: url, while: { [weak self] in self?.canReceiveFiles == true }) {
+            [identifier] selection in
+            guard let selection else { return cancel() }
+            ChromiumEngine.shared.send(ChromiumMessage.drag, page: identifier) {
+                $0["kind"] = "drop"
+                $0["url"] = url.absoluteString
+                $0["x"] = max(0, Double(place.x))
+                $0["y"] = max(0, Double(place.y))
+                selection.attach(to: &$0)
             }
         }
     }

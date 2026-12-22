@@ -1,6 +1,7 @@
 import AppKit
 import IOSurface
 import QuartzCore
+import UniformTypeIdentifiers
 import XPC
 
 /// Shows a Chromium page's frames and passes input back to the engine.
@@ -54,6 +55,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     private var popupSurfaces = [IOSurfaceRef?](repeating: nil, count: ChromiumMessage.surfaceSlots)
     private var sentSize = CGSize.zero
     private var sentScale = 0.0
+    private var sentRate = 0
     private var sentVisible: Bool?
     private var sentCovered = false
     /// Takes the Escape key before the website while the page fills the display.
@@ -65,6 +67,15 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     private var scrollRemainder = CGPoint.zero
     private var tracking: NSTrackingArea?
     private var cursor = NSCursor.arrow
+    /// The picture of an item dragged inside the page, clipped by the page's own edges.
+    private let dragged = CALayer()
+    private var dragSpot = CGPoint.zero
+    private var dragOrigin: CGPoint?
+    private var acceptsDrop = false
+    /// Whether the page may receive files from another app now.
+    var canReceiveFiles: (() -> Bool)?
+    /// Receives dropped files and the position, in document points.
+    var onDrop: (([URL], CGPoint) -> Void)?
 
     /// Creates an empty page surface.
     init() {
@@ -77,6 +88,8 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
             item.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "hidden": NSNull()]
         }
         popup.isHidden = true
+        dragged.isHidden = true
+        registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityIdentifier("chromiumDocument")
         setAccessibilityRole(.group)
@@ -206,6 +219,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         viewport.position = .zero
         viewport.addSublayer(page)
         viewport.addSublayer(popup)
+        viewport.addSublayer(dragged)
         root.addSublayer(viewport)
         return root
     }
@@ -302,17 +316,16 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         composition = rect
     }
 
-    /// Builds a website's own pointer, refusing sizes that could cover Plume's controls.
+    /// Decodes a small picture from the engine.
     ///
-    /// - Parameter message: A cursor message with straight rows of premultiplied BGRA pixels.
-    /// - Returns: The pointer, or nil for a standard one or a malformed image.
-    static func cursor(_ message: ChromiumEvent) -> NSCursor? {
-        let side = Int64(ChromiumMessage.cursorPixels)
+    /// - Parameters:
+    ///   - message: A message with straight rows of premultiplied BGRA pixels.
+    ///   - side: The most pixels accepted on each side.
+    /// - Returns: The image and its pixels per point, or nil when it is missing or malformed.
+    private static func picture(_ message: ChromiumEvent, side: Int64) -> (image: CGImage, scale: Double)? {
         guard let pixels = message.pixels, let width = message.integer("width", in: 1...side),
             let height = message.integer("height", in: 1...side), pixels.count == Int(width * height * 4),
             let scale = message.number("scale", in: 0.5...ChromiumMessage.maximumScale),
-            Double(max(width, height)) / scale <= 128,
-            let x = message.integer("x", in: 0...width - 1), let y = message.integer("y", in: 0...height - 1),
             let provider = CGDataProvider(data: pixels as CFData),
             let image = unsafe CGImage(
                 width: Int(width), height: Int(height), bitsPerComponent: 8, bitsPerPixel: 32,
@@ -322,7 +335,20 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
                     rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
                 provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
-        let size = NSSize(width: Double(width) / scale, height: Double(height) / scale)
+        return (image, scale)
+    }
+
+    /// Builds a website's own pointer, refusing sizes that could cover Plume's controls.
+    ///
+    /// - Parameter message: A cursor message.
+    /// - Returns: The pointer, or nil for a standard one or a malformed image.
+    static func cursor(_ message: ChromiumEvent) -> NSCursor? {
+        guard let (image, scale) = picture(message, side: Int64(ChromiumMessage.cursorPixels)),
+            Double(max(image.width, image.height)) / scale <= 128,
+            let x = message.integer("x", in: 0...Int64(image.width - 1)),
+            let y = message.integer("y", in: 0...Int64(image.height - 1))
+        else { return nil }
+        let size = NSSize(width: Double(image.width) / scale, height: Double(image.height) / scale)
         return NSCursor(
             image: NSImage(cgImage: image, size: size),
             hotSpot: NSPoint(x: Double(x) / scale, y: Double(y) / scale))
@@ -396,15 +422,22 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         guard let window = host else { return }
         let size = bounds.size
         let scale = window.backingScaleFactor
+        // Match the display, as Safari and Chrome do when scrolling, but save energy when the person asks.
+        let rate =
+            ProcessInfo.processInfo.isLowPowerModeEnabled
+            ? 60 : min(max(window.screen?.maximumFramesPerSecond ?? 60, 60), ChromiumMessage.maximumRate)
         guard size.width >= 1, size.height >= 1, size.width <= CGFloat(ChromiumMessage.viewPoints),
-            size.height <= CGFloat(ChromiumMessage.viewPoints), size != sentSize || scale != sentScale
+            size.height <= CGFloat(ChromiumMessage.viewPoints),
+            size != sentSize || scale != sentScale || rate != sentRate
         else { return }
+        sentRate = rate
         sentSize = size
         sentScale = scale
         send(ChromiumMessage.resize) {
             $0["width"] = Int64(size.width.rounded())
             $0["height"] = Int64(size.height.rounded())
             $0["scale"] = Double(scale)
+            $0["rate"] = Int64(rate)
         }
     }
 
@@ -421,15 +454,24 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     private func followWindow() {
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
         cover(false)
         guard let window = host else { return }
         center.addObserver(
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification,
             object: window)
+        center.addObserver(
+            self, selector: #selector(screenChanged), name: NSWindow.didChangeScreenNotification, object: window)
+    }
+
+    @objc private func screenChanged() {
+        reportSize()
     }
 
     @objc private func occlusionChanged() {
         guard let window = host else { return }
+        // Low Power Mode may have changed since the window was last seen.
+        reportSize()
         cover(!window.occlusionState.contains(.visible))
     }
 
@@ -518,8 +560,133 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         }
     }
 
+    // MARK: Dragging
+
+    /// Follows an item the page started dragging, or records whether the page takes what is over it.
+    ///
+    /// - Parameter message: A drag message from the engine.
+    func drag(_ message: ChromiumEvent) {
+        switch message.string("kind", limit: 16) {
+        case "allowed":
+            acceptsDrop = message.flag("value") == true
+            if dragOrigin != nil { setCursor(acceptsDrop ? .closedHand : .operationNotAllowed) }
+        case "start":
+            guard let host else { return }
+            let location = convert(host.mouseLocationOutsideOfEventStream, from: nil)
+                .applying(presentation.inverted())
+            acceptsDrop = false
+            dragOrigin = location
+            dragSpot = CGPoint(
+                x: message.number("x", in: -4096...4096) ?? 0, y: message.number("y", in: -4096...4096) ?? 0)
+            setCursor(.closedHand)
+            guard let (image, scale) = Self.picture(message, side: 2048) else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            dragged.removeAllAnimations()
+            dragged.contents = image
+            dragged.contentsScale = scale
+            dragged.anchorPoint = .zero
+            dragged.bounds.size = CGSize(width: Double(image.width) / scale, height: Double(image.height) / scale)
+            dragged.opacity = 0.85
+            dragged.isHidden = false
+            CATransaction.commit()
+            followDrag(location)
+        case "end":
+            endDrag(delivered: message.flag("value") == true)
+        default: break
+        }
+    }
+
+    private func followDrag(_ location: CGPoint) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dragged.position = CGPoint(x: location.x - dragSpot.x, y: location.y - dragSpot.y)
+        CATransaction.commit()
+    }
+
+    /// Removes the picture, first returning a refused item to its place as macOS does.
+    private func endDrag(delivered: Bool) {
+        guard let origin = dragOrigin else { return }
+        dragOrigin = nil
+        setCursor(.arrow)
+        guard !delivered, !dragged.isHidden, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            dragged.isHidden = true
+            dragged.contents = nil
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.22)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        CATransaction.setCompletionBlock { [weak self] in
+            // Another drag can start before this one settles.
+            guard let self, dragOrigin == nil else { return }
+            dragged.isHidden = true
+            dragged.contents = nil
+        }
+        dragged.position = CGPoint(x: origin.x - dragSpot.x, y: origin.y - dragSpot.y)
+        dragged.opacity = 0
+        CATransaction.commit()
+    }
+
+    private func filesAbove(_ sender: any NSDraggingInfo) -> [URL] {
+        guard sender.draggingSourceOperationMask.contains(.copy), !shielded, canReceiveFiles?() == true else {
+            return []
+        }
+        // Folders and app bundles aren't data, so refuse a drag that contains one instead of dropping part of it.
+        let found = sender.draggingPasteboard.readObjects(
+            forClasses: [NSURL.self],
+            options: [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.data.identifier]])
+        let files = found as? [URL] ?? []
+        guard files.count == sender.draggingPasteboard.pasteboardItems?.count else { return [] }
+        return (1...64).contains(files.count) ? files : []
+    }
+
+    private func place(_ sender: any NSDraggingInfo) -> CGPoint {
+        convert(sender.draggingLocation, from: nil).applying(presentation.inverted())
+    }
+
+    private func sendDrag(_ kind: String, _ sender: any NSDraggingInfo, count: Int = 0) {
+        let location = place(sender)
+        send(ChromiumMessage.drag) {
+            $0["kind"] = kind
+            $0["x"] = max(0, Double(location.x))
+            $0["y"] = max(0, Double(location.y))
+            if count > 0 { $0["count"] = Int64(count) }
+        }
+    }
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        let files = filesAbove(sender)
+        acceptsDrop = false
+        guard !files.isEmpty else { return [] }
+        sendDrag("enter", sender, count: files.count)
+        return []
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        sendDrag("over", sender)
+        return acceptsDrop ? .copy : []
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        acceptsDrop = false
+        send(ChromiumMessage.drag) { $0["kind"] = "exit" }
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = filesAbove(sender)
+        guard acceptsDrop, !files.isEmpty, let onDrop else {
+            draggingExited(sender)
+            return false
+        }
+        acceptsDrop = false
+        onDrop(files, place(sender))
+        return true
+    }
+
     private func move(_ event: NSEvent, leaving: Bool) {
         let location = point(event)
+        if dragOrigin != nil { followDrag(location) }
         let flags = Self.modifiers(event) | Self.buttons()
         send(ChromiumMessage.mouse) {
             $0["kind"] = leaving ? "leave" : "move"

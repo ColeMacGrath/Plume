@@ -419,6 +419,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   entry.guard->block_third_party.store(restrict, std::memory_order_release);
   ApplyCookiePolicy(entry);
   client->enable_scripts = xpc_dictionary_get_bool(message, "scriptsEnabled");
+  client->ReadRate(message);
   client->allow_peers = client->enable_scripts && xpc_dictionary_get_bool(message, "allowPeers");
   if (xpc_dictionary_get_value(message, "assistantURL")) {
     const auto target = ReadString(message, "assistantURL", message::kMaxAddressBytes);

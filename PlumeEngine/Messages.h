@@ -26,7 +26,7 @@ inline constexpr char kBack[] = "back";
 inline constexpr char kForward[] = "forward";
 inline constexpr char kReload[] = "reload";
 inline constexpr char kStop[] = "stop";
-inline constexpr char kResize[] = "resize";        // width, height, scale
+inline constexpr char kResize[] = "resize";        // width, height, scale, rate
 inline constexpr char kVisible[] = "visible";      // value
 inline constexpr char kCovered[] = "covered";      // value
 inline constexpr char kFocus[] = "focus";          // value
@@ -58,6 +58,9 @@ inline constexpr char kFailure[] = "failure";      // code, url
 inline constexpr char kBlocked[] = "blocked";      // url, reason
 inline constexpr char kCursor[] = "cursor";        // type
 inline constexpr char kOpenTab[] = "openTab";      // url, background
+// Something is dragged over the page. Plume sends enter, over, exit and drop for files from other apps.
+// The engine sends start, allowed and end, for its own drags as well.
+inline constexpr char kDrag[] = "drag";            // kind, x, y, count, files; reply: kind, value, image
 // A password-protected site needs a name and password. Plume answers with the same name.
 inline constexpr char kSignIn[] = "signIn";        // site, retry; reply: accept, user, password
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
@@ -75,9 +78,11 @@ inline constexpr size_t kMaxIdentifierBytes = 64;
 inline constexpr size_t kMaxPacBytes = 262144;
 inline constexpr size_t kMaxCredentialBytes = 256;
 inline constexpr size_t kMaxCredentials = 64;
+inline constexpr size_t kMaxDragBytes = 524288;  // The picture that follows a dragged item.
 inline constexpr int kMaxCursorPixels = 256;  // Each side, for a website's own pointer.
 inline constexpr int kMaxViewPoints = 16384;
 inline constexpr double kMaxScale = 4.0;
+inline constexpr int kMaxRate = 120;  // Frames each second.
 inline constexpr size_t kMaxPages = 256;
 
 }  // namespace plume::message

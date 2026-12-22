@@ -32,6 +32,18 @@ Chromium asks for HTTP credentials without naming a frame. Accept only a basic o
 
 `OnBeforeUnloadDialog` sends the `leave` question for a visible page and continues at once otherwise. A pointer image travels as raw pixels of at most 256 by 256. Plume refuses one that is incomplete or larger than 128 points and shows the arrow.
 
+### Language and pace
+
+Pages see the Mac’s first language and its base, such as `es-MX,es`, in requests and scripts. The rest of the language list would make the Mac easier to recognize. The engine reads it once at launch.
+
+`create` and `resize` carry the display’s frame rate, from 60 to 120. Plume sends 60 in Low Power Mode, and checks again when the window changes display, changes size or becomes visible.
+
+### Dragging
+
+`StartDragging` keeps the page’s drag data in the engine and sends only its picture. Pointer messages then become `DragTarget` calls. The page answers each position later through `UpdateDragCursor`, so a drop waits for the last answer, at most half a second. A quick flick can release the button before `StartDragging` arrives. Finish that drag where the pointer stopped.
+
+For files from another app, `enter` carries a count and the engine uses placeholder paths. `drop` carries descriptors for Plume’s private copies, which `StagedFiles` checks as it does for the picker, together with the page’s address.
+
 ### Device requests and contextual downloads
 
 Main-frame microphone and camera requests remain separate. One distinct single-device request can wait for the current answer. The main navigation event cancels outstanding decisions even on reload. `OnLoadStart` also cancels them and sends `document`, because a page restored from history can commit without that event. Chromium reports the new address after `OnLoadStart`. A script that changes the address in place never reaches it. Loading a subordinate frame does not cancel a prompt. Recheck the frame and origin before presenting the next request. The isolated Debug audio fixture requires the simulated-device switch before it can ask for a microphone. Screen sharing retains its separate approval.

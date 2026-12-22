@@ -407,7 +407,7 @@ bool PageClient::Start(const std::string& url, CefRefPtr<CefRequestContext> cont
   if (!enable_scripts) {
     settings.javascript = STATE_DISABLED;
   }
-  settings.windowless_frame_rate = 60;
+  settings.windowless_frame_rate = rate_;
   settings.background_color = 0xFFFFFFFF;
 
   // Plume chooses the first address with the same rules as every later visit.
@@ -522,6 +522,7 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     if (!visible_) {
       CancelQuestions();
       CancelSignIn();
+      EndDrag(CefMouseEvent(), false);
       download_navigation_.reset();
       download_approval_.reset();
       CancelDownloadHandoffs();
@@ -537,6 +538,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     host->SetFocus(xpc_dictionary_get_bool(message, "value"));
   } else if (operation == message::kMouse) {
     Mouse(message);
+  } else if (operation == message::kDrag) {
+    DragFiles(message);
   } else if (operation == message::kKey) {
     Key(message);
   } else if (operation == message::kIme) {
@@ -673,6 +676,13 @@ void PageClient::Navigate(xpc_object_t message) {
   browser_->GetMainFrame()->LoadURL(*url);
 }
 
+void PageClient::ReadRate(xpc_object_t message) {
+  int rate = 0;
+  if (!ReadInt(message, "rate", 60, message::kMaxRate, rate) || rate == rate_) return;
+  rate_ = rate;
+  if (browser_) browser_->GetHost()->SetWindowlessFrameRate(rate);
+}
+
 void PageClient::Resize(xpc_object_t message) {
   int width = 0;
   int height = 0;
@@ -682,6 +692,7 @@ void PageClient::Resize(xpc_object_t message) {
       !ReadDouble(message, "scale", 1, message::kMaxScale, scale)) {
     return;
   }
+  ReadRate(message);
   const bool rescaled = scale != scale_;
   width_ = width;
   height_ = height;
@@ -706,6 +717,19 @@ void PageClient::Mouse(xpc_object_t message) {
   event.modifiers = ReadModifiers(message);
   CefRefPtr<CefBrowserHost> host = browser_->GetHost();
 
+  // Chromium expects drag events instead of mouse events until the button is released.
+  if (*kind != "wheel") {
+    pointer_ = event;
+    held_ = (event.modifiers & EVENTFLAG_LEFT_MOUSE_BUTTON) && *kind != "up";
+  }
+  if (drop_at_ && *kind == "down") EndDrag(*drop_at_, true);
+  if (dragged_ && *kind != "wheel") {
+    if (drop_at_) return;
+    if (*kind == "up") DropDrag(event);
+    else if (*kind == "down") EndDrag(event, false);
+    else MoveDrag(event);
+    return;
+  }
   if (*kind == "move" || *kind == "leave") {
     host->SendMouseMoveEvent(event, *kind == "leave");
   } else if (*kind == "down" || *kind == "up") {
@@ -725,6 +749,167 @@ void PageClient::Mouse(xpc_object_t message) {
   }
 }
 
+// MARK: Dragging
+
+bool PageClient::StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData> data, DragOperationsMask allowed, int,
+                               int) {
+  if (closing_ || !visible_ || assistant_url || dragged_ || files_inside_) return false;
+  // Dropping a path grants the page access to that file. Only Plume's own drop may carry one.
+  std::vector<CefString> files;
+  if (data->GetFilePaths(files) && !files.empty()) return false;
+  dragged_ = data->Clone();
+  // Chromium refuses file contents that come back into a page.
+  dragged_->ResetFileContents();
+  drag_allowed_ = allowed;
+  drag_operation_ = DRAG_OPERATION_NONE;
+  drag_inside_ = false;
+  drag_waiting_ = 0;
+  drop_at_.reset();
+  auto message = Message(message::kDrag);
+  xpc_dictionary_set_string(message, "kind", "start");
+  if (data->HasImage()) {
+    for (const double scale : {scale_, 1.0}) {
+      int width = 0, height = 0;
+      const auto bitmap = data->GetImage()->GetAsBitmap(static_cast<float>(scale), CEF_COLOR_TYPE_BGRA_8888,
+                                                        CEF_ALPHA_TYPE_PREMULTIPLIED, width, height);
+      if (!bitmap || bitmap->GetSize() > message::kMaxDragBytes) continue;
+      const auto spot = data->GetImageHotspot();
+      xpc_dictionary_set_data(message, "pixels", bitmap->GetRawData(), bitmap->GetSize());
+      xpc_dictionary_set_int64(message, "width", width);
+      xpc_dictionary_set_int64(message, "height", height);
+      xpc_dictionary_set_double(message, "scale", scale);
+      xpc_dictionary_set_double(message, "x", spot.x);
+      xpc_dictionary_set_double(message, "y", spot.y);
+      break;
+    }
+  }
+  Engine::Shared().Send(message);
+  // A quick flick can end before Chromium reports the drag. Finish it where the pointer stopped.
+  if (!held_) {
+    const CefRefPtr<PageClient> self(this);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (self->dragged_ && !self->drop_at_ && !self->held_) self->DropDrag(self->pointer_);
+    });
+  }
+  return true;
+}
+
+void PageClient::UpdateDragCursor(CefRefPtr<CefBrowser>, DragOperation operation) {
+  const bool changed = (operation == DRAG_OPERATION_NONE) != (drag_operation_ == DRAG_OPERATION_NONE);
+  drag_operation_ = operation;
+  if (drag_waiting_ > 0) --drag_waiting_;
+  if (drop_at_ && !drag_waiting_) return EndDrag(*drop_at_, true);
+  if (changed) SendDragAllowed(operation != DRAG_OPERATION_NONE);
+}
+
+void PageClient::SendDragAllowed(bool allowed) {
+  auto message = Message(message::kDrag);
+  xpc_dictionary_set_string(message, "kind", "allowed");
+  xpc_dictionary_set_bool(message, "value", allowed);
+  Engine::Shared().Send(message);
+}
+
+void PageClient::MoveDrag(const CefMouseEvent& event) {
+  const auto host = browser_->GetHost();
+  const bool inside = event.x >= 0 && event.y >= 0 && event.x < width_ && event.y < height_;
+  if (inside && !drag_inside_) {
+    host->DragTargetDragEnter(dragged_, event, drag_allowed_);
+    ++drag_waiting_;
+  }
+  if (inside) {
+    host->DragTargetDragOver(event, drag_allowed_);
+    ++drag_waiting_;
+  }
+  if (!inside && drag_inside_) {
+    host->DragTargetDragLeave();
+    drag_waiting_ = 0;
+    if (std::exchange(drag_operation_, DRAG_OPERATION_NONE) != DRAG_OPERATION_NONE) SendDragAllowed(false);
+  }
+  drag_inside_ = inside;
+}
+
+void PageClient::DropDrag(const CefMouseEvent& event) {
+  MoveDrag(event);
+  if (!drag_inside_ || !drag_waiting_) return EndDrag(event, true);
+  drop_at_ = event;
+  // A busy page must not hold the item for long.
+  const CefRefPtr<PageClient> self(this);
+  const auto item = dragged_;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
+    if (self->drop_at_ && self->dragged_ == item) self->EndDrag(*self->drop_at_, true);
+  });
+}
+
+void PageClient::EndDrag(const CefMouseEvent& event, bool drop) {
+  drop_at_.reset();
+  if (!std::exchange(dragged_, nullptr) || !browser_) return;
+  const auto host = browser_->GetHost();
+  const bool delivered = drop && drag_inside_ && drag_operation_ != DRAG_OPERATION_NONE;
+  if (delivered) host->DragTargetDrop(event);
+  else if (drag_inside_) host->DragTargetDragLeave();
+  drag_inside_ = false;
+  host->DragSourceEndedAt(event.x, event.y, delivered ? drag_operation_ : DRAG_OPERATION_NONE);
+  host->DragSourceSystemDragEnded();
+  auto message = Message(message::kDrag);
+  xpc_dictionary_set_string(message, "kind", "end");
+  xpc_dictionary_set_bool(message, "value", delivered);
+  Engine::Shared().Send(message);
+}
+
+std::optional<std::vector<CefString>> PageClient::StagedFiles(xpc_object_t list, size_t limit) const {
+  if (!list || xpc_get_type(list) != XPC_TYPE_ARRAY || !xpc_array_get_count(list) ||
+      xpc_array_get_count(list) > limit) return std::nullopt;
+  std::vector<CefString> paths;
+  for (size_t i = 0; i < xpc_array_get_count(list); ++i) {
+    const auto file = StagingObject(xpc_array_get_value(list, i), false);
+    if (!file || !IsSpaceIdentifier(file->parent_path().filename().string())) return std::nullopt;
+    const auto root = file->parent_path().parent_path().filename().string();
+    const auto prefix = "PlumeUpload-" + identifier_ + "-";
+    if (!root.starts_with(prefix) || !IsSpaceIdentifier(root.substr(prefix.size()))) return std::nullopt;
+    paths.emplace_back(file->string());
+  }
+  return paths;
+}
+
+void PageClient::DragFiles(xpc_object_t message) {
+  const auto kind = ReadString(message, "kind", 16);
+  const auto host = browser_->GetHost();
+  constexpr auto copy = DRAG_OPERATION_COPY;
+  double x = 0, y = 0;
+  int count = 0;
+  if (!kind || dragged_) return;
+  if (*kind == "exit" || !visible_ || closing_ || assistant_url) {
+    if (std::exchange(files_inside_, false)) host->DragTargetDragLeave();
+    return;
+  }
+  if (!ReadDouble(message, "x", 0, message::kMaxViewPoints, x) ||
+      !ReadDouble(message, "y", 0, message::kMaxViewPoints, y)) return;
+  CefMouseEvent event;
+  event.x = static_cast<int>(std::lround(x));
+  event.y = static_cast<int>(std::lround(y));
+  if (*kind == "enter" && !files_inside_ && OneSite() && ReadInt(message, "count", 1, 64, count)) {
+    // A page can count files before a drop but never learns their names, so these never exist.
+    auto data = CefDragData::Create();
+    for (int i = 0; i < count; ++i) data->AddFile("/var/empty/PlumeDrop" + std::to_string(i), "");
+    files_inside_ = true;
+    drag_operation_ = DRAG_OPERATION_NONE;
+    host->DragTargetDragEnter(data, event, copy);
+    host->DragTargetDragOver(event, copy);
+  } else if (*kind == "over" && files_inside_) {
+    host->DragTargetDragOver(event, copy);
+  } else if (*kind == "drop") {
+    const auto paths = StagedFiles(xpc_dictionary_get_value(message, message::kFiles), 64);
+    const auto page = browser_->GetMainFrame()->GetURL().ToString();
+    if (std::exchange(files_inside_, false)) host->DragTargetDragLeave();
+    if (!paths || !OneSite() || ReadString(message, "url", message::kMaxAddressBytes) != page) return;
+    auto data = CefDragData::Create();
+    for (const auto& path : *paths) data->AddFile(path, std::filesystem::path(path.ToString()).filename().string());
+    host->DragTargetDragEnter(data, event, copy);
+    host->DragTargetDragOver(event, copy);
+    host->DragTargetDrop(event);
+  }
+}
+
 void PageClient::Key(xpc_object_t message) {
   auto kind = ReadString(message, "kind", 16);
   int code = 0;
@@ -741,6 +926,10 @@ void PageClient::Key(xpc_object_t message) {
   } else if (*kind == "char") {
     event.type = KEYEVENT_CHAR;
   } else {
+    return;
+  }
+  if (dragged_ && code == 53) {  // Escape puts a dragged item back.
+    if (*kind != "up") EndDrag(CefMouseEvent(), false);
     return;
   }
   event.native_key_code = code;
@@ -1105,6 +1294,8 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     InvalidatePreview();
     CancelQuestions();
     CancelSignIn();
+    EndDrag(CefMouseEvent(), false);
+    files_inside_ = false;
     opening_.clear();
     // Browser-wide loading also covers child frames. Only a main navigation
     // invalidates the native device prompt, including a same-address reload.
@@ -1340,6 +1531,44 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       window.onbeforeunload = event => event.preventDefault();
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(draft, sizeof(draft) - 1));
+  }
+  if (url == "https://plume-call.invalid/pace") {
+    static char pace[] = R"HTML(<title>Measuring</title><p>Pace</p><script>
+      function measure(label) {
+        let frames = 0, start = 0;
+        requestAnimationFrame(function step(now) {
+          if (!start) start = now + 500;
+          if (now >= start) frames += 1;
+          if (now < start + 1000) return requestAnimationFrame(step);
+          document.title = label + ' ' + Math.round((frames - 1) * 1000 / (now - start));
+        });
+      }
+      measure(navigator.languages.join());
+      document.onclick = () => measure('Again');
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(pace, sizeof(pace) - 1));
+  }
+  if (url == "https://plume-call.invalid/drag") {
+    static char board[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+    <style>body{font:20px system-ui;margin:0}#card,#tray{position:absolute;left:20px;width:240px;box-sizing:border-box;
+    padding:20px;border-radius:12px}#card{top:20px;height:80px;background:#1c6b6b;color:white}
+    #tray{top:180px;height:180px;border:2px dashed gray}</style>
+    <div id="card" draggable="true">Heron</div><div id="tray">Drop here</div><script>
+      const card = document.querySelector('#card'), tray = document.querySelector('#tray');
+      card.ondragstart = event => event.dataTransfer.setData('text/plain', 'heron');
+      card.ondragend = event => { if (event.dataTransfer.dropEffect === 'none') document.title = 'Returned'; };
+      tray.ondragover = event => { event.preventDefault(); document.title = 'Over ' + event.dataTransfer.items.length; };
+      tray.ondrop = async event => {
+        event.preventDefault();
+        const files = [...event.dataTransfer.files];
+        const text = event.dataTransfer.getData('text/plain');
+        const parts = await Promise.all(files.map(async file => file.name + '=' + await file.text()));
+        document.title = files.length ? 'Received ' + parts.join(',') : 'Dropped ' + text;
+      };
+      // Wait until the card has been drawn, so a press can find it.
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(board, sizeof(board) - 1));
   }
   if (url == "https://plume-call.invalid/priority") {
     // Wait until no request is being handled, then report the engine's own scheduling priority.
@@ -1835,17 +2064,27 @@ void PageClient::AskSignIn(const std::string& origin, const std::string& host, i
   Engine::Shared().Send(message);
 }
 
-bool PageClient::SingleMainFrame() const {
-  // CEF's picker API carries no frame identifier. Reject ambiguous requests.
-  return browser_ && visible_ && !closing_ && browser_->GetFrameCount() == 1 &&
-         browser_->GetFocusedFrame() && browser_->GetFocusedFrame()->IsMain();
+bool PageClient::OneSite() const {
+  // CEF names no frame for a file request or a drop. Every frame that could receive files must share the page's
+  // origin, or be blank and inherit it. Reject anything else.
+  if (!browser_ || !visible_ || closing_) return false;
+  const auto top = Parse(browser_->GetMainFrame()->GetURL());
+  std::vector<CefString> frames;
+  browser_->GetFrameIdentifiers(frames);
+  return top && !frames.empty() && std::all_of(frames.begin(), frames.end(), [&](const CefString& id) {
+    const auto frame = browser_->GetFrameByIdentifier(id);
+    if (!frame || !frame->IsValid()) return false;
+    const auto url = frame->GetURL().ToString();
+    const auto address = Parse(url);
+    return url.empty() || url == "about:blank" || (address && address->origin == top->origin);
+  });
 }
 
 bool PageClient::OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString&,
                                const CefString&, const std::vector<CefString>&, const std::vector<CefString>&,
                                const std::vector<CefString>&, CefRefPtr<CefFileDialogCallback> callback) {
   auto url = browser->GetMainFrame()->GetURL();
-  if (picker_ || media_ || !SingleMainFrame() || !url.ToString().starts_with("https://") ||
+  if (picker_ || media_ || !OneSite() || !url.ToString().starts_with("https://") ||
       (mode != FILE_DIALOG_OPEN && mode != FILE_DIALOG_OPEN_MULTIPLE)) {
     callback->Cancel();
     return true;
@@ -1886,19 +2125,10 @@ void PageClient::Answer(xpc_object_t reply) {
   } else if (picker_) {
     if (!accepted) return CancelQuestions();
     auto list = xpc_dictionary_get_array(reply, message::kFiles);
-    if (!SingleMainFrame() || !list || !xpc_array_get_count(list) ||
-        xpc_array_get_count(list) > (multiple_ ? 64 : 1)) return CancelQuestions();
-    std::vector<CefString> paths;
-    for (size_t i = 0; i < xpc_array_get_count(list); ++i) {
-      const auto file = StagingObject(xpc_array_get_value(list, i), false);
-      if (!file || !IsSpaceIdentifier(file->parent_path().filename().string())) return CancelQuestions();
-      const auto root = file->parent_path().parent_path().filename().string();
-      const auto prefix = "PlumeUpload-" + identifier_ + "-";
-      if (!root.starts_with(prefix) || !IsSpaceIdentifier(root.substr(prefix.size()))) return CancelQuestions();
-      paths.emplace_back(file->string());
-    }
+    const auto paths = OneSite() ? StagedFiles(list, multiple_ ? 64 : 1) : std::nullopt;
+    if (!paths) return CancelQuestions();
     auto picker = std::move(picker_);
-    picker->Continue(paths);
+    picker->Continue(*paths);
   }
 }
 

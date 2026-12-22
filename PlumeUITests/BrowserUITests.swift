@@ -175,6 +175,31 @@ import XCUIAutomation
         try await waitForTitle("Untouched")
     }
 
+    /// A real pointer drags a card inside a page, and lets go where the page refuses it and where it takes it.
+    @Test(arguments: Appearance.allCases)
+    func chromiumDrag(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "drag"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        func waitForTitle(_ title: String) async throws {
+            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+            try #require(page.value as? String == title)
+        }
+        try await waitForTitle("Ready")
+        let corner = page.coordinate(withNormalizedOffset: .zero)
+        let card = corner.withOffset(CGVector(dx: 100, dy: 60))
+        let outside = corner.withOffset(CGVector(dx: 400, dy: 450))
+        card.click(forDuration: 0.2, thenDragTo: outside, withVelocity: .default, thenHoldForDuration: 0.3)
+        try await waitForTitle("Returned")
+        let tray = corner.withOffset(CGVector(dx: 100, dy: 260))
+        card.click(forDuration: 0.2, thenDragTo: tray, withVelocity: .default, thenHoldForDuration: 0.3)
+        try await waitForTitle("Dropped heron")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium drag \(appearance)")
+    }
+
     /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
     @Test(arguments: Appearance.allCases)
     func chromiumFullScreen(appearance: Appearance) async throws {
