@@ -281,7 +281,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 printButton = button
             }
         }
-        if !assistant {
+        // Sign-in windows for other apps run no script of Plume's.
+        if !assistant, status.finishAuthentication == nil {
             let fields = LoginFields()
             fields.install(in: configuration.userContentController)
             fields.changed = { [weak self] in self?.status.login.offer(self?.provisional == false ? $0 : nil) }

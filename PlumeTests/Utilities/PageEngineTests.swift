@@ -508,7 +508,7 @@ import WebKit
         #expect(!settings.allowsAirPlayForMediaPlayback)
         #expect(settings.mediaTypesRequiringUserActionForPlayback == .all)
         let scripts = settings.userContentController.userScripts
-        try #require(scripts.count == 1)
+        try #require(scripts.count == 2)
         let observer = try #require(scripts.first)
         #expect(observer.injectionTime == .atDocumentStart)
         #expect(!observer.isForMainFrameOnly)
@@ -516,6 +516,12 @@ import WebKit
         #expect(observer.source.contains("Plume.takeClick"))
         #expect(observer.source.contains("!event.isTrusted"))
         #expect(!observer.source.contains("target.value"))
+        // Sign-in fields only matter in the main frame. A page without a profile has no passkeys.
+        let fields = try #require(scripts.last)
+        #expect(fields.injectionTime == .atDocumentStart)
+        #expect(fields.isForMainFrameOnly)
+        #expect(fields.source.contains("Plume.login"))
+        #expect(!scripts.contains { $0.source.contains("PublicKeyCredential") })
         #expect(settings.webExtensionController == nil)
         #expect(!view.isInspectable)
         engine.close()
