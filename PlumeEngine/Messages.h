@@ -56,6 +56,9 @@ inline constexpr char kChooseExtension[] = "chooseExtension";    // request, ext
 inline constexpr char kExtensionReply[] = "extensionReply";      // id, body (JSON)
 inline constexpr char kExtensionEvent[] = "extensionEvent";      // space, extension, body (JSON)
 
+inline constexpr char kSecurityList[] = "securityList";          // list, the certificates to refuse
+inline constexpr size_t kMaxSecurityListBytes = 4 << 20;
+
 // Engine → Plume.
 inline constexpr char kFrame[] = "frame";          // slot, surface (first use of a slot), width, height, scale
 inline constexpr char kPopup[] = "popup";          // show, x, y, width, height, slot, surface

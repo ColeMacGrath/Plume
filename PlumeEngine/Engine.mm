@@ -18,6 +18,7 @@
 #include "Extensions.h"
 #include "Messages.h"
 #include "PageClient.h"
+#include "include/cef_file_util.h"
 #include "include/cef_parser.h"
 #include "include/cef_preference.h"
 #include "include/cef_values.h"
@@ -467,6 +468,10 @@ void Engine::Receive(xpc_object_t message) {
     if (request && IsSpaceIdentifier(*request)) ErasureReply(*request, ChooseExtension(message));
     return;
   }
+  if (*operation == message::kSecurityList) {
+    UseSecurityList(message);
+    return;
+  }
   if (*operation == message::kExtensionReply) {
     AnswerExtension(message);
     return;
@@ -837,6 +842,24 @@ std::optional<std::string> ReadBytes(xpc_object_t message, const char* key, size
 }
 
 }  // namespace
+
+void Engine::UseSecurityList(xpc_object_t message) {
+  const auto list = ReadBytes(message, "list", message::kMaxSecurityListBytes);
+  if (!list) return;
+  // Chromium reads the file later, so a newer list replaces the file instead of changing its bytes.
+  const auto path = std::filesystem::path(profiles_) / "SecurityList";
+  const auto partial = std::filesystem::path(profiles_) / "SecurityList.partial";
+  unlink(partial.c_str());
+  const int file = open(partial.c_str(), O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_WRONLY, 0600);
+  if (file < 0) return;
+  const bool written = write(file, list->data(), list->size()) == static_cast<ssize_t>(list->size());
+  close(file);
+  if (written && rename(partial.c_str(), path.c_str()) == 0) {
+    CefLoadCRLSetsFile(path.string());
+  } else {
+    unlink(partial.c_str());
+  }
+}
 
 bool Engine::ChangeExtension(xpc_object_t message, bool install) {
   const auto extension = ReadString(message, "extension", message::kMaxIdentifierBytes);

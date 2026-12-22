@@ -422,30 +422,38 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     /// Resolves a single route for downloads Plume starts by itself and all their allowed redirects.
     ///
-    /// - Parameter hosts: Every host the download can reach. The default is Plume’s own update feed.
+    /// - Parameters:
+    ///   - hosts: Every host the download can reach. The default is Plume’s own update feed.
+    ///   - everySpace: Whether each space’s rules must allow the route too, for a download that serves all of them.
     /// - Returns: Nil for a blocked or conflicting route, or an empty list for permitted system routing.
     func updateRoute(
-        hosts: [String] = ["github.com", "release-assets.githubusercontent.com"]
+        hosts: [String] = ["github.com", "release-assets.githubusercontent.com"], everySpace: Bool = false
     ) -> [ProxyConfiguration]? {
         guard ready, !busy, !lockedOut, !saveFailed, !configuration.manualKillSwitch else { return nil }
         let services = configuration.services ?? ProxyServices()
         guard !services.pauseUpdates || !configuration.hasRoutingPolicy else { return nil }
         var required = services.updateEndpoint
+        let spaces: [UUID?] = [nil] + (everySpace ? configuration.spaces.keys.map { $0 } : [])
+        let rules =
+            configuration.globalRules
+            + (everySpace ? configuration.spaces.values.filter { $0.mode != .direct }.flatMap(\.rules) : [])
         for host in hosts {
             // Redirect paths are unknown until the response. A path rule cannot be ignored.
-            for rule in configuration.globalRules where rule.enabled {
+            for rule in rules where rule.enabled {
                 if case .subpath(let domain, _) = rule.kind,
                     domain.map({ ProxyRule.hostMatchesDomain(host, domain: $0) }) ?? true
                 {
                     return nil
                 }
             }
-            switch decision(forAuthority: host, spaceID: nil) {
-            case .blocked: return nil
-            case .direct: continue
-            case .localIntercept(let endpoint), .proxy(let endpoint, _):
-                guard required == nil || required == endpoint.id else { return nil }
-                required = endpoint.id
+            for space in spaces {
+                switch decision(forAuthority: host, spaceID: space) {
+                case .blocked: return nil
+                case .direct: continue
+                case .localIntercept(let endpoint), .proxy(let endpoint, _):
+                    guard required == nil || required == endpoint.id else { return nil }
+                    required = endpoint.id
+                }
             }
         }
         guard let required else { return [] }

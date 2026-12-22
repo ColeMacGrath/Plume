@@ -131,6 +131,21 @@ nonisolated struct ChromeArchive: Sendable {
         }
     }
 
+    /// Unpacks one small file without writing it anywhere.
+    ///
+    /// - Parameters:
+    ///   - path: The file’s exact name in the archive.
+    ///   - limit: The most bytes to accept.
+    /// - Returns: The whole file.
+    /// - Throws: ``Failure`` when the file is missing, too large or doesn’t have the size it claims.
+    func contents(of path: String, limit: Int) throws -> Data {
+        guard let entry = entries.first(where: { $0.path == path }) else { throw Failure.malformed }
+        guard entry.size <= limit else { throw Failure.tooLarge }
+        var data = Data()
+        try read(entry) { data += $0 }
+        return data
+    }
+
     private func read(_ entry: Entry, _ body: (Data) throws -> Void) throws {
         guard entry.compressed else { return try body(data[entry.content]) }
         var position = entry.content.lowerBound

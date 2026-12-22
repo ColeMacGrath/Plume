@@ -50,6 +50,10 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 `outline` with a `value` of true starts Chromium’s own description of the page, which CEF gives to `CefAccessibilityHandler`. Plume sends it only after an assistive app looks inside the page, and false when the page closes. `PageAccessibility` keeps the needed values, cuts long text and splits each update into JSON messages of at most 400 parts and 4 MB, sent as `change`. Only the last one has `end`. CEF leaves out scrolling of the main document, so `OnScrollOffsetChanged` sends it as `x` and `y`. The assistant’s sign-in page sends nothing.
 
+### Security list
+
+`securityList` carries the certificates that Chromium must refuse, as `list`. Plume verifies its signatures, then sends it after `hello` and after an update. The engine writes `SecurityList` beside the profiles and calls `CefLoadCRLSetsFile`, which reads the file later at the lowest priority and reports nothing. Replace the file instead of changing it, because a read can still be waiting. Chromium ignores a list with an older sequence number and can’t drop one while it runs. Keep `disable-component-update`, since Chromium registers all of its components without it.
+
 ### Printing
 
 `print` with `id`, `url`, `width`, `height` and a directory descriptor asks for a PDF named `Page.pdf`. Paper sizes are in inches. The engine always answers with the same `id` and a `value`. A `print` message from the engine without an `id` is a website’s own request. The renderer helper sends it to the browser process as a message named `print`, and `PageClient` limits how often it passes on.

@@ -369,6 +369,18 @@ Temporary spaces do not load the extension. After explicit microphone approval a
 
 In regular persistent spaces, the digest-checked extension keeps preview code in its isolated world. A separate compatibility script runs in the main world of top-level HTTPS documents. It observes successful microphone requests and microphone permission queries, without making either request itself. When the native query reports a prompt and the document has a live input track, the returned status reflects that access. A native denial still wins. The script keeps bounded weak references and clears them on page hide. It never consumes audio, reads device names, changes stored permissions or sends messages to Plume. Treat any result in the page world as untrusted. Only the native permission handler, current document, proxy policy and macOS decide access.
 
+### Chromium security list
+
+Google publishes a small list of certificates that Chromium must refuse, such as revoked ones. Chromium’s own updater stays off, because it would register every component, including the on-device model, and it doesn’t know the rules of each space. ``SecurityLists`` fetches this one list instead.
+
+- **Route.** Chromium keeps one list for all spaces, so every space’s rules must allow the route. If one space uses a proxy, the download uses it too. Nothing is contacted when the kill switch is on, a rule blocks either host, spaces need different proxies, or updates are paused while protected. A proxy that is down never leads to a direct connection. Any change to a proxy rule stops a running download. The proxy receives the server’s name and looks it up itself.
+- **Contact.** Requests go only to `clients2.google.com` and `edgedl.me.gvt1.com`, over TLS 1.3. They name this component and the Chromium version, without cookies or an account. Google sees the IP address, or the proxy’s, and never the websites visited. A check happens at most every six hours and only while Chromium is in use. Debug copies stay offline unless they start with `-security-lists`.
+- **Trust.** ``SecurityList`` accepts only a package that carries the signature of Google’s key for these lists and the one Google puts on every Chrome package. It refuses an older version than the saved one. The saved package is checked again each time the engine starts.
+- **Limits.** Chromium reads the list at its lowest priority. In December 2026 it took about three seconds after the engine’s start, and a page opened before that isn’t checked against it. The list holds the certificates Google chose, not every revoked one. Without a saved list Chromium still checks names, dates and issuers.
+- **Off.** Turning it off in Settings → Privacy → Browser ends all contact and deletes the saved list. Chromium stops using it at its next start.
+
+WebKit doesn’t use this list. macOS checks its certificates.
+
 ### Google Safe Browsing
 
 For [personal, noncommercial use](https://developers.google.com/safe-browsing/reference), an individual can supply a key restricted to the Safe Browsing API. The same switch applies to ordinary and private Chromium windows. There is no Google account sign-in inside Plume. Debug and builds without a provisioned application identifier hold the key only until quit. Provisioned builds use the data protection Keychain with synchronization disabled and access limited to this device while unlocked. A failed Keychain write never falls back to a file. Keep credentials out of the build, logs, sync, backups, renderer and engine messages. Forget removes local access. Revoke a compromised key in Google Cloud.

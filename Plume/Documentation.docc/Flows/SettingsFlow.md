@@ -57,6 +57,10 @@ Each HTML or HTM file opens as an isolated document. Use File permissions in the
 
 Use the address lock to allow playback on a trusted site. Settings → Privacy lists the current space’s autoplay exceptions. Remove a site there to require user action again on future loads and already open WebKit documents where the live policy update is available. A playing video may continue. If the page needs a reload, save your edits first.
 
+### Chromium security list
+
+Settings → Privacy → Browser → Keep the list up to date is on by default and applies to every space. Plume then asks Google for Chromium’s list of refused certificates at most every six hours, while you use Chromium. The card says when Plume last checked, or that it is waiting because the proxy rules or the kill switch leave no route that every space allows. See <doc:Security> for what is contacted and its limits.
+
 ### Browser engine
 
 Settings → Privacy → Browser engine chooses the default for new pages in this space. Site rules below it list the exceptions. Type a site such as `example.com`, or paste its address, choose an engine and press Return or Add Rule. A rule covers the site and its subdomains, and the most specific rule wins, so `docs.example.com` can stay in WebKit while the rest of `example.com` opens in Chromium. A rule with a port other than 443, or for an IP address, covers only that exact authority. Change a rule’s engine in its row or remove it. Each space keeps up to 256 rules. Rules apply to newly opened pages and typed addresses. Links followed inside a page stay in its engine.

@@ -7,14 +7,21 @@ import Testing
 
 /// Builds small packages with throwaway keys, so no test needs the store or a real extension.
 struct ChromePackageTests {
-    private let archive = Data([0x50, 0x4b, 0x03, 0x04]) + Data("tide pools".utf8)
+    /// The bytes that a package signs unless a test brings its own.
+    let archive = Data([0x50, 0x4b, 0x03, 0x04]) + Data("tide pools".utf8)
 
     /// A throwaway developer or store key.
-    private struct Signer {
+    struct Signer {
+        /// The public key, as a package names it.
         let key: Data
+        /// Whether the key is P-256 rather than RSA.
         let elliptic: Bool
+        /// Signs a package’s digest.
         let sign: (SHA256.Digest) throws -> Data
 
+        /// Makes a P-256 key.
+        ///
+        /// - Returns: A signer that exists only in this test.
         static func curve() -> Signer {
             let secret = P256.Signing.PrivateKey()
             return Signer(key: secret.publicKey.derRepresentation, elliptic: true) {
@@ -22,6 +29,11 @@ struct ChromePackageTests {
             }
         }
 
+        /// Makes an RSA key.
+        ///
+        /// - Parameter bits: The key’s size.
+        /// - Returns: A signer that exists only in this test.
+        /// - Throws: When the system can’t make the key.
         static func rsa(_ bits: Int = 2048) throws -> Signer {
             let attributes = [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: bits] as CFDictionary
             let created = SecKeyCreateRandomKey(attributes, nil)
@@ -60,15 +72,34 @@ struct ChromePackageTests {
         return variable(number << 3 | 2) + variable(data.count) + data
     }
 
-    private func hash(_ signer: Signer) -> Data { Data(SHA256.hash(data: signer.key)) }
+    /// The digest that names a key.
+    ///
+    /// - Parameter signer: The key’s owner.
+    /// - Returns: SHA-256 of the public key.
+    func hash(_ signer: Signer) -> Data { Data(SHA256.hash(data: signer.key)) }
 
-    private func id(_ signer: Signer) -> String {
+    /// The identifier that belongs to a developer’s key.
+    ///
+    /// - Parameter signer: The developer.
+    /// - Returns: 32 letters from a to p.
+    func id(_ signer: Signer) -> String {
         String(decoding: hash(signer).prefix(16).flatMap { [97 + ($0 >> 4), 97 + ($0 & 15)] }, as: UTF8.self)
     }
 
-    private func package(
-        _ owner: Signer, _ signers: [Signer], extra: Data = Data(), version: Int = 3
+    /// Writes a package.
+    ///
+    /// - Parameters:
+    ///   - owner: The developer whose key names it.
+    ///   - signers: Everyone who signs it.
+    ///   - extra: More header bytes.
+    ///   - version: The claimed format.
+    ///   - content: The archive, or nil for a fixture that isn’t a complete one.
+    /// - Returns: The whole file.
+    /// - Throws: When a signature can’t be made.
+    func package(
+        _ owner: Signer, _ signers: [Signer], extra: Data = Data(), version: Int = 3, content: Data? = nil
     ) throws -> Data {
+        let archive = content ?? archive
         let signed = field(1, hash(owner).prefix(16))
         var digest = SHA256()
         digest.update(data: Data("CRX3 SignedData\0".utf8) + little(signed.count) + signed + archive)

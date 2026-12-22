@@ -386,6 +386,7 @@ final class ChromiumEngine {
             struct Loaded: Decodable { let extensions, userScripts: Set<String> }
             let loaded = message.values.flatMap { try? JSONDecoder().decode(Loaded.self, from: $0) }
             ChromeStore.shared.engineStarted(running: loaded?.extensions, scripting: loaded?.userScripts ?? [])
+            SecurityLists.shared.engineStarted()
             return
         }
         if operation == ChromiumMessage.extensionCall {
@@ -430,6 +431,15 @@ final class ChromiumEngine {
             $0["space"] = space
             Self.set(body, for: "body", in: &$0)
         }
+    }
+
+    /// Gives a running engine the certificates it must refuse.
+    ///
+    /// Does nothing while the engine isn’t running.
+    ///
+    /// - Parameter list: The contents of a verified ``SecurityList``.
+    func use(_ list: SecurityList) {
+        send(ChromiumMessage.securityList) { Self.set(list.bytes, for: "list", in: &$0) }
     }
 
     private static func set(_ data: Data, for key: String, in message: inout XPCDictionary) {

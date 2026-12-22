@@ -575,7 +575,7 @@ import Observation
     }
 
     /// The Chromium version in this copy of Plume, which the store uses to choose a package.
-    private nonisolated static let chromium: String? = {
+    nonisolated static let chromium: String? = {
         struct Runtime: Decodable {
             struct CEF: Decodable { let version: String }
             let cef: CEF

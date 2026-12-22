@@ -201,6 +201,8 @@ class Engine {
   void ApplyCookiePolicy(ContextEntry& entry);
   bool ApplyGlobalDnsPreferences();
   bool RemoveSpace(xpc_object_t message);
+  /// Makes Chromium refuse the certificates in a list that Plume verified. It takes effect a few seconds later.
+  void UseSecurityList(xpc_object_t message);
   bool ChangeExtension(xpc_object_t message, bool install);
   bool ChooseExtension(xpc_object_t message);
   void AnswerExtension(xpc_object_t message);

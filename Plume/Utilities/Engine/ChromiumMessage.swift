@@ -51,6 +51,8 @@ nonisolated enum ChromiumMessage {
     static let chooseExtension = "chooseExtension"
     static let extensionReply = "extensionReply"
     static let extensionEvent = "extensionEvent"
+    /// Certificates that Chromium must refuse, from a package Plume verified.
+    static let securityList = "securityList"
 
     // Engine → Plume.
     static let frame = "frame"

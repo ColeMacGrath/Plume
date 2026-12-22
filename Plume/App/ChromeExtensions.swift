@@ -22,7 +22,9 @@ struct ChromeExtensions: ViewModifier {
             }
             .task(id: active && page?.engine == .chromium) {
                 // Chromium is already open, so looking for newer versions here starts nothing new.
-                if active, page?.engine == .chromium { store.update(proxy: proxy) }
+                guard active, page?.engine == .chromium else { return }
+                store.update(proxy: proxy)
+                SecurityLists.shared.update(proxy: proxy)
             }
             .sheet(isPresented: $presented) { ChromeInstallView(store: store) }
             // Closing the extension’s popup gives this window the keyboard first, so both can bring up the question.
