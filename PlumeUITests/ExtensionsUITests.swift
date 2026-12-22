@@ -11,16 +11,14 @@ import XCUIAutomation
         try #require(app.webViews.firstMatch.waitForExistence(timeout: 8))
         app.menuBars.menuBarItems["Window"].click()
         app.menuItems["Extensions"].firstMatch.click()
-        let review = app.buttons["Review access"].firstMatch
-        try #require(review.waitForExistence(timeout: 5))
-        #expect(!review.isEnabled)
+        let notice = app.staticTexts["Extensions need an ordinary space with local storage."].firstMatch
+        try #require(notice.waitForExistence(timeout: 5))
+        #expect(!app.buttons["Review access"].firstMatch.exists)
         #expect(!app.buttons["Allow in this space"].firstMatch.exists)
-        #expect(!app.buttons["extensionSettings-blocker"].exists)
-        #expect(!app.buttons["extensionSettings-video"].exists)
         app.separateWindowsForAudit()
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Extensions window, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey("w", modifierFlags: .command)
-        #expect(review.waitForNonExistence(timeout: 4))
+        #expect(notice.waitForNonExistence(timeout: 4))
     }
 }

@@ -5,6 +5,7 @@ What changed for the person using Plume, newest first.
 ## Unreleased
 
 - Opening an extension’s settings no longer crashes Plume on macOS 26. An extension’s background page now also keeps to its space’s data and proxy. Extensions that keep data outside their own settings storage may start fresh once.
+- Settings → Extensions lists the Safari extensions you have installed, with their own icons. Installing or removing an app updates the list when you return. An extension that needs access Plume doesn’t offer names that access.
 - Call audio in Chromium no longer crackles or skips, even while the Mac is busy.
 - Chromium pages stop drawing while their window is minimized, hidden or covered. Sound and calls continue.
 - A camera or microphone question stays open when a meeting site changes its own address, and a first approval in macOS no longer counts as a refusal.

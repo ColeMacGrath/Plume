@@ -12,7 +12,7 @@ struct ExtensionButtons: View {
     let manage: () -> Void
 
     var body: some View {
-        let loaded = BrowserAddon.allCases.filter { addon in
+        let loaded = (host.installed ?? []).filter { addon in
             if case .loaded = host.states[addon] { return true }
             return false
         }
@@ -21,7 +21,7 @@ struct ExtensionButtons: View {
                 .help("Extensions")
         } else {
             Menu {
-                ForEach(loaded, id: \.self) { addon in
+                ForEach(loaded) { addon in
                     Button {
                         host.perform(addon, in: window) { [options] requested, validSource in
                             await options(addon, requested, validSource)

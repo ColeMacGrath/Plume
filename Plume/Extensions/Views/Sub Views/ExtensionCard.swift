@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Explains one verified manifest before any part of it can run.
 struct ExtensionCard: View {
-    /// The pinned product whose name is safe to display.
+    /// The installed extension, unverified until its state is reviewed or loaded.
     let addon: BrowserAddon
     /// The selected space's installer.
     let host: ExtensionHost?
@@ -20,12 +20,18 @@ struct ExtensionCard: View {
         GroupBox {
             VStack(alignment: .leading, spacing: Theme.inset) {
                 HStack(spacing: Theme.inset) {
-                    Image(systemName: addon == .blocker ? "shield.lefthalf.filled" : "forward.end")
-                        .font(.title3).foregroundStyle(.tint).accessibilityHidden(true)
-                    Text(verbatim: addon.name).font(.headline)
+                    ExtensionIcon(application: addon.application)
+                    VStack(alignment: .leading) {
+                        Text(verbatim: addon.name).font(.headline)
+                        // A copied name is easy to make. The identifier and team belong to one developer.
+                        if case .review = state {
+                            Text(verbatim: addon.applicationID + " · " + addon.developer)
+                                .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                        }
+                    }
                     Spacer()
                     switch state {
-                    case .off, .failed, .waiting:
+                    case .off, .failed, .waiting, .unsupported:
                         Button("Review access") { inspect(nil) }
                             .disabled(host?.busy != false)
                     case .inspecting:
@@ -37,7 +43,7 @@ struct ExtensionCard: View {
                                 settingsFailed = false
                                 openingSettings = true
                             }
-                            .accessibilityIdentifier("extensionSettings-" + addon.rawValue)
+                            .accessibilityIdentifier("extensionSettings-" + addon.record)
                             .disabled(openingSettings)
                         }
                         Button("Turn off") { Task { await host?.disable(addon) } }
@@ -73,6 +79,11 @@ struct ExtensionCard: View {
                         }
                         .disabled(host?.busy != false)
                         .padding(.top, Theme.gap)
+                    }
+                case .unsupported(let names):
+                    Text("Plume can’t run this extension because it needs access Plume doesn’t offer.")
+                    ForEach(names, id: \.self) { name in
+                        Text(verbatim: name).font(.body.monospaced()).textSelection(.enabled)
                     }
                 case .failed:
                     Text("Couldn’t verify or start this extension. Check the app in Applications.")

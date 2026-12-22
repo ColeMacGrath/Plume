@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Lists the two supported providers and the rights each requests in this space.
+/// Lists the Safari extensions installed on this Mac and the rights each requests in this space.
 struct ExtensionsView: View {
     /// Resolves the focused ordinary space only when its extension window is visible.
     let resolveHost: () -> ExtensionHost?
@@ -9,10 +9,18 @@ struct ExtensionsView: View {
     /// The last ordinary space that owns these grants.
     var spaceName: String?
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.appearsActive) private var active
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var visible = false
+
+    private struct Search: Equatable {
+        let host: ObjectIdentifier?
+        let active: Bool
+    }
 
     var body: some View {
         let host = visible ? resolveHost() : nil
+        let addons = host == nil ? samples : host?.installed
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.indent) {
                 HStack {
@@ -23,28 +31,64 @@ struct ExtensionsView: View {
                 }
                 Text("Only in this space. Private windows never share these extensions.")
                     .foregroundStyle(theme.muted)
-                ForEach(BrowserAddon.allCases, id: \.self) { addon in
-                    ExtensionCard(
-                        addon: addon, host: host, state: state(addon, host: host), openSettings: openSettings
-                    )
+                if let addons {
+                    ForEach(addons) { addon in
+                        ExtensionCard(
+                            addon: addon, host: host, state: state(addon, host: host), openSettings: openSettings
+                        )
+                        .transition(.opacity)
+                    }
                     .id(host.map(ObjectIdentifier.init))
+                    if host != nil, addons.isEmpty {
+                        ContentUnavailableView {
+                            Label("No Safari extensions installed", systemImage: "puzzlepiece.extension")
+                                .lineLimit(nil)
+                        } description: {
+                            Text(
+                                "Install an app with a Safari extension in Applications. It appears here when you return."
+                            )
+                        }
+                        .transition(.opacity)
+                    }
+                } else if host != nil {
+                    ExtensionSearch()
                 }
-                if host == nil {
+                if visible, host == nil {
                     Text("Extensions need an ordinary space with local storage.")
                         .font(.callout).foregroundStyle(theme.muted)
                 }
             }
             .padding(Theme.margin)
+            .animation(still ? nil : .smooth(duration: Theme.fade), value: addons)
         }
         .frame(minWidth: Theme.message + Theme.margin, minHeight: Theme.commandHeight)
         .foregroundStyle(theme.ink)
         .onAppear { visible = true }
         .onDisappear { visible = false }
+        // Someone may install or remove an app while this window is in the background.
+        .task(id: Search(host: host.map(ObjectIdentifier.init), active: active)) {
+            if active || host?.installed == nil { await host?.refresh() }
+        }
+    }
+
+    // Only the offline preview has no host but still shows a card.
+    private var samples: [BrowserAddon]? {
+        #if DEBUG
+            guard CommandLine.arguments.contains("-preview-extensions") else { return nil }
+            let application = URL(filePath: "/Applications/Garden Filter.app", directoryHint: .isDirectory)
+            return BrowserAddon(
+                application: application,
+                plugin: application.appending(path: "Contents/PlugIns/Filter.appex", directoryHint: .isDirectory),
+                applicationID: "example.garden", pluginID: "example.garden.filter", developer: "EXAMPLE001"
+            ).map { [$0] }
+        #else
+            return nil
+        #endif
     }
 
     private func state(_ addon: BrowserAddon, host: ExtensionHost?) -> AddonState {
         #if DEBUG
-            if host == nil, CommandLine.arguments.contains("-preview-extensions"), addon == .blocker {
+            if host == nil, CommandLine.arguments.contains("-preview-extensions") {
                 return .review(
                     ExtensionRights(
                         permissions: ["declarativeNetRequest", "scripting", "storage"],

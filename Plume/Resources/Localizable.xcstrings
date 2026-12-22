@@ -42,6 +42,28 @@
         }
       }
     },
+    "Install an app with a Safari extension in Applications. It appears here when you return." : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instala en Aplicaciones una app con una extensión de Safari. Aparecerá aquí cuando vuelvas."
+          }
+        }
+      }
+    },
+    "Looking for extensions…" : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando extensiones…"
+          }
+        }
+      }
+    },
     "main content" : {
       "localizations" : {
         "es" : {
@@ -62,12 +84,34 @@
         }
       }
     },
+    "No Safari extensions installed" : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay extensiones de Safari instaladas"
+          }
+        }
+      }
+    },
     "page information" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "información de la página"
+          }
+        }
+      }
+    },
+    "Plume can’t run this extension because it needs access Plume doesn’t offer." : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede ejecutar esta extensión porque necesita un acceso que Plume no ofrece."
           }
         }
       }

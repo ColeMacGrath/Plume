@@ -51,7 +51,7 @@ Use the linked flow articles for implementation details and supported interactio
 - Page tools include a full-page screenshot, the Mac share menu and Downloads. Opening downloaded PDFs in Preview is manual by default.
 - Feel: colors that follow the page, a theme for each space, full page mode, trackpad haptics.
 - Optional <doc:SyncFlow> in the provisioned Release build.
-- Supported Safari extensions load from their installed providers. See <doc:ExtensionsFlow>.
+- Safari web extensions load from the apps installed in Applications, after a review of their access. WebKit has none built in. Chromium can’t load Safari extensions, so its engine carries its own pinned uBlock Origin Lite. See <doc:ExtensionsFlow>.
 
 **Privacy**
 - Plume suggests logins under the fields of an existing sign-in and offers to save new ones for each space on this Mac. Touch ID or the Mac’s password opens each one. Apple gives no public way to list a person’s Apple Passwords for any site, so Plume opens a native card where the system’s own AutoFill works. See <doc:Security>.

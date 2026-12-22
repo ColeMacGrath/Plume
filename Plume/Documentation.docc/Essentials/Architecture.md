@@ -69,7 +69,7 @@ Pinned tabs survive closing. Others are gone. At launch only the visible tab loa
 
 ### Extensions
 
-See <doc:ExtensionsFlow> for the supported providers. WebKit loads a Safari extension from its signed provider bundle using `WKWebExtension(appExtensionBundle:)`.
+Plume finds Safari web extensions in the apps installed in Applications. See <doc:ExtensionsFlow>. WebKit loads a Safari extension from its signed provider bundle using `WKWebExtension(appExtensionBundle:)`.
 
 - **Scheme.** Register `safari-web-extension` with `WKWebExtension.MatchPattern.registerCustomURLScheme(_:)` before setting the base URL. uBlock Origin Lite uses the scheme to select Safari behavior. This avoids unnecessary rule compilation. Strict blocking remains off, so blocking requests to a host does not imply a warning before navigating to it.
 - **Startup.** Schedule extensions individually after the first page becomes visible, outside animations. `WKWebExtensionController.load(_:)` can start background work on the main thread. Extension rules cannot block earlier requests retroactively. Plume applies its smaller built-in list before starting a remote load. Measure both phases using <doc:Performance>.
