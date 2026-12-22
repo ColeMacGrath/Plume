@@ -69,14 +69,32 @@
       ],
       "membership-exceptions": [
         {
+          "target": "PlumeSandbox",
+          "exclusions": [
+            "main.mm",
+          ],
+        }, {
           "target": "PlumeEngineHelper",
           "exclusions": [
             "Chromium.tbd",
             "ChromiumHelper.tbd",
             "Sandbox.c",
           ],
-        },
-        {
+        }, {
+          "target": "PlumeEngineHelperGPU",
+          "exclusions": [
+            "Chromium.tbd",
+            "ChromiumHelper.tbd",
+            "Sandbox.c",
+          ],
+        }, {
+          "target": "PlumeEngineHelperRenderer",
+          "exclusions": [
+            "Chromium.tbd",
+            "ChromiumHelper.tbd",
+            "Sandbox.c",
+          ],
+        }, {
           "target": "PlumeEngineHelperAlerts",
           "exclusions": [
             "Chromium.tbd",
@@ -84,33 +102,8 @@
             "Sandbox.c",
           ],
         },
-        {
-          "target": "PlumeEngineHelperGPU",
-          "exclusions": [
-            "Chromium.tbd",
-            "ChromiumHelper.tbd",
-            "Sandbox.c",
-          ],
-        },
-        {
-          "target": "PlumeEngineHelperRenderer",
-          "exclusions": [
-            "Chromium.tbd",
-            "ChromiumHelper.tbd",
-            "Sandbox.c",
-          ],
-        },
-        {
-          "target": "PlumeSandbox",
-          "exclusions": [
-            "Chromium.tbd",
-            "ChromiumHelper.tbd",
-            "main.mm",
-          ],
-        },
       ],
-    },
-    {
+    }, {
       "kind": "group",
       "name": "Products",
       "children": [
@@ -392,9 +385,9 @@
       "build-settings": {
         "ARCHS": "arm64",
         "ENABLE_POINTER_AUTHENTICATION": "NO",
+        "EXECUTABLE_PREFIX": "lib",
         "LD_DYLIB_INSTALL_NAME": "@executable_path/../../../libPlumeSandbox.dylib",
         "PRODUCT_NAME": "PlumeSandbox",
-        "EXECUTABLE_PREFIX": "lib",
         "RUN_DOCUMENTATION_COMPILER": "NO",
         "SKIP_INSTALL": "YES",
       },
@@ -424,6 +417,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "LIBRARY_SEARCH_PATHS": [
+          "$(inherited)",
+          "$(PROJECT_DIR)/PlumeEngineHelper",
+        ],
         "OTHER_LDFLAGS": [
           "-Wl,-needed-lPlumeSandbox",
           "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
@@ -459,6 +456,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "LIBRARY_SEARCH_PATHS": [
+          "$(inherited)",
+          "$(PROJECT_DIR)/PlumeEngineHelper",
+        ],
         "OTHER_LDFLAGS": [
           "-Wl,-needed-lPlumeSandbox",
           "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
@@ -494,6 +495,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "LIBRARY_SEARCH_PATHS": [
+          "$(inherited)",
+          "$(PROJECT_DIR)/PlumeEngineHelper",
+        ],
         "OTHER_LDFLAGS": [
           "-Wl,-needed-lPlumeSandbox",
           "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
@@ -529,6 +534,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "LIBRARY_SEARCH_PATHS": [
+          "$(inherited)",
+          "$(PROJECT_DIR)/PlumeEngineHelper",
+        ],
         "OTHER_LDFLAGS": [
           "-Wl,-needed-lPlumeSandbox",
           "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
