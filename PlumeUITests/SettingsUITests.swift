@@ -167,7 +167,8 @@ import XCUIAutomation
         try #require(app.windows["Shortcuts"].waitForExistence(timeout: 5))
         app.menuBars.menuBarItems["Window"].click()
         app.menuItems["Extensions"].firstMatch.click()
-        try #require(app.windows["Extensions"].buttons["Review access"].firstMatch.waitForExistence(timeout: 5))
+        // The sample page has no space of its own, so this pane lists no Safari extension to review.
+        try #require(app.windows["Extensions"].buttons["openChromeStore"].firstMatch.waitForExistence(timeout: 5))
         #expect(!app.windows["Shortcuts"].exists)
         #expect(app.windows.count == 2)
         app.typeKey("w", modifierFlags: .command)

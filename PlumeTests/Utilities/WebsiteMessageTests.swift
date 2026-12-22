@@ -66,14 +66,18 @@ import WebKit
             window.close()
         }
         var requests = 0
-        button.requested = { requests += 1 }
+        var early = false
+        button.requested = { [weak view] in
+            requests += 1
+            if view?.isLoading != false { early = true }
+        }
         // plume-allow: JavaScript in an offline page asks for the print panel.
         let html = "<p>Receipt</p><script>print(); print()</script><iframe srcdoc='<script>print()</script>'></iframe>"
         view.loadHTMLString(html, baseURL: nil)
         let deadline = ContinuousClock.now + .seconds(6)
         while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(!view.isLoading)
-        #expect(requests == 0, "A page still loading must not open the panel")
+        if !shown { #expect(requests == 0, "A hidden page must not open the panel") }
         button.finished()
         if !shown {
             try await Task.sleep(for: .milliseconds(200))
@@ -82,6 +86,8 @@ import WebKit
         }
         while requests == 0 && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(requests == 1)
+        // The request can arrive just after loading ends, before this test calls finished, and is allowed then.
+        #expect(!early, "A page still loading must not open the panel")
         // plume-allow: JavaScript checks what a website can see of the print function.
         let shape = "print(); print.name + typeof print + typeof window.webkit"
         #expect(try await view.evaluateJavaScript(shape) as? String == "printfunctionundefined")

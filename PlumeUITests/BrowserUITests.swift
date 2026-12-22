@@ -156,6 +156,10 @@ import XCUIAutomation
         defer { app.terminate() }
         let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
         try #require(page.waitForExistence(timeout: 15))
+        // The notice leaves after a few seconds. The pointer keeps it still, so the audit never samples a fading one.
+        let notice = app.buttons["Dismiss"].firstMatch
+        try #require(notice.waitForExistence(timeout: 5))
+        notice.hover()
         let book = page.buttons["Book"]
         try #require(book.waitForExistence(timeout: 15))
         #expect(page.links["Heron walks"].exists)

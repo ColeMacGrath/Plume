@@ -1896,7 +1896,10 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       document.onfullscreenchange = () => {
         document.title = document.fullscreenElement ? 'Expanded' : 'Returned';
       };
-      panel.requestFullscreen().catch(() => { document.title = 'Refused without a click'; });
+      // The refusal arrives before the page can take a click.
+      panel.requestFullscreen().catch(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.title = 'Refused without a click';
+      })));
       document.onclick = () => panel.requestFullscreen();
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(gallery, sizeof(gallery) - 1));
