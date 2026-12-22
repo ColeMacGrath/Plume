@@ -149,7 +149,7 @@ Measured on 2026-12-21 on an M1 Max with macOS 27.3, on power, in Dark Mode with
 | Speedometer 3.1, two runs each | 40.3, 40.9 | 35.4, 35.5 | 33.5, 33.7 |
 | Memory during Speedometer | 353 and 380 MB | 1,101 and 1,027 MB | 1,178 and 1,176 MB |
 | Processor power, one small moving mark | 11 mW | 107 mW, then 48 and 47 mW | 25 mW |
-| Processor power, 640 × 360 moving picture | 17 mW | 85 mW, then 74 and 79 mW | 29 mW |
-| Processor power, continuous scrolling | 11 mW | 81 mW, then 78 and 78 mW | 20 mW |
+| Processor power, 640 × 360 moving picture | 17 mW | 85 mW, then 77 and 78 mW | 29 mW |
+| Processor power, continuous scrolling | 11 mW | 81 mW, then 64 and 60 mW | 20 mW |
 
-The later Chromium figures are after `FrameRing` began copying only what changed. Scrolling changes most of the frame, so it gained nothing clear. Each power figure is one 12-second reading at 60 frames per second, summed over each app’s own processes. It leaves out the GPU and the system’s window server. Chromium in Plume still needs more power than Brave while a page moves, because each frame passes through an extra copy.
+The later Chromium figures are after `FrameRing` began copying only what changed. That alone left scrolling at 78 mW, because it changes most of the frame. On 2026-12-22 `FrameRing` also began keeping Metal’s view of its own three surfaces instead of making one for every frame. In two more 12-second readings each, continuous scrolling went from 83 and 84 mW to 64 and 60 mW, and the moving picture from 83 and 80 mW to 77 and 78 mW. Both stayed at 60 frames per second. Each power figure is one 12-second reading at 60 frames per second, summed over each app’s own processes. It leaves out the GPU and the system’s window server. Chromium in Plume still needs more power than Brave while a page moves, because each frame passes through an extra copy.

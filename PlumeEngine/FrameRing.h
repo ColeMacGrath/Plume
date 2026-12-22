@@ -67,6 +67,9 @@ class FrameRing {
   bool Prepare(size_t width, size_t height);
 
   std::array<IOSurfaceRef, kSlots> surfaces_{};
+  /// Metal's view of each surface, retained. The surfaces stay for the life of the ring's size, so these can too.
+  /// Chromium's own surface gets a new view for every frame, because Chromium may replace it at any time.
+  std::array<const void*, kSlots> textures_{};
   std::array<bool, kSlots> sent_{};
   /// The part of each slot that is older than the newest frame.
   std::array<FrameArea, kSlots> behind_{};

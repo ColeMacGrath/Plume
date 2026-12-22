@@ -64,10 +64,9 @@ bool CopyInMemory(IOSurfaceRef source, IOSurfaceRef target, const FrameArea& are
   return open;
 }
 
-bool CopyOnGPU(IOSurfaceRef source, IOSurfaceRef target, const FrameArea& area) {
+bool CopyOnGPU(IOSurfaceRef source, id<MTLTexture> to, const FrameArea& area) {
   @autoreleasepool {
     id<MTLTexture> from = Texture(source);
-    id<MTLTexture> to = Texture(target);
     id<MTLCommandBuffer> buffer = [Queue() commandBuffer];
     id<MTLBlitCommandEncoder> blit = [buffer blitCommandEncoder];
     if (!from || !to || !buffer || !blit) {
@@ -109,6 +108,10 @@ void FrameRing::Reset() {
       surface = nullptr;
     }
   }
+  for (const void*& texture : textures_) {
+    if (texture) CFRelease(texture);
+    texture = nullptr;
+  }
   sent_.fill(false);
   last_.reset();
   width_ = 0;
@@ -130,6 +133,13 @@ bool FrameRing::Prepare(size_t width, size_t height) {
   for (IOSurfaceRef& surface : surfaces_) {
     surface = IOSurfaceCreate((__bridge CFDictionaryRef)properties);
     if (!surface) {
+      Reset();
+      return false;
+    }
+  }
+  for (int slot = 0; slot < kSlots; ++slot) {
+    textures_[slot] = CFBridgingRetain(Texture(surfaces_[slot]));
+    if (!textures_[slot]) {
       Reset();
       return false;
     }
@@ -172,7 +182,8 @@ int FrameRing::Copy(IOSurfaceRef source, const std::optional<FrameChange>& chang
   const FrameArea area = behind_[slot];
 
   const bool small = (area.right - area.left) * (area.bottom - area.top) <= kSmallPixels;
-  if (!(small ? CopyInMemory(source, surfaces_[slot], area) : CopyOnGPU(source, surfaces_[slot], area))) {
+  id<MTLTexture> target = (__bridge id<MTLTexture>)textures_[slot];
+  if (!(small ? CopyInMemory(source, surfaces_[slot], area) : CopyOnGPU(source, target, area))) {
     return -1;
   }
   behind_[slot] = {};
