@@ -1969,6 +1969,17 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(picture, sizeof(picture) - 1));
   }
+  if (url == "https://plume-call.invalid/switches") {
+    auto command = CefCommandLine::GetGlobalCommandLine();
+    const std::string off = "," + (command ? command->GetSwitchValue("disable-features").ToString() : "") + ",";
+    static std::string answer;
+    answer = "<title>Off:";
+    for (const char* name : {"GlicActorUi", "LensOverlay", "OptimizationHints", "KillOnInvalidNavigationHeaders"}) {
+      if (off.find("," + std::string(name) + ",") != std::string::npos) answer += std::string(" ") + name;
+    }
+    answer += "</title>";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(answer.data(), answer.size()));
+  }
   if (url == "https://plume-call.invalid/pace") {
     static char pace[] = R"HTML(<title>Measuring</title><p>Pace</p><script>
       function measure(label) {

@@ -392,6 +392,14 @@ import XPC
         #expect(status.playback.site == (asks ? "plume-call.invalid" : nil))
     }
 
+    /// Plume’s own list must add to the one from Chromium’s framework, without giving up a check on page requests.
+    @Test func keepsFrameworkSwitches() async throws {
+        let page = try Fixture("switches")
+        defer { page.close() }
+        try await page.wait(for: "Off:")
+        #expect(page.title == "Off: GlicActorUi LensOverlay OptimizationHints")
+    }
+
     /// The Mac's AutoFill menu inserts text without a key press, even in a password field.
     @Test func insertTextFromAutoFill() async throws {
         let page = try Fixture("login")

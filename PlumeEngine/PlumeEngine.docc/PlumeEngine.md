@@ -8,6 +8,8 @@ Plume's isolated Chromium engine process, started on demand through `PlumeEngine
 
 Every request context defaults to fail-closed proxy enforcement until Plume supplies its validated zero-DNS PAC script, WebRTC UDP policy, DNS-over-HTTPS policy, and IO-thread kill-switch state.
 
+A repeated Chromium switch replaces the earlier one. CEF adds its own `disable-features` list before `OnBeforeCommandLineProcessing` runs, so `EngineApp` adds Plume’s list to it. CEF’s list covers features that crash Chromium’s startup. Its `KillOnInvalidNavigationHeaders` entry stays out on purpose: Plume sends no custom headers with a navigation, so Chromium’s check on page requests can stay on. The `/switches` fixture checks the result.
+
 ## Priority and drawing
 
 `PlumeEngine.xpc` replaces itself with this app, so launchd still manages the process as an XPC service. It gives a service background priority unless a message is outstanding. Keep the `create` message of every open page and release it in `PageClosed`. An engine without pages returns to background priority.

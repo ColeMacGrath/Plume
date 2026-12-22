@@ -12,6 +12,8 @@
 #include <algorithm>
 
 #include <filesystem>
+#include <sstream>
+#include <string>
 
 #include "Extensions.h"
 #include "Messages.h"
@@ -311,7 +313,14 @@ void EngineApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   command_line->AppendSwitch("disable-domain-reliability");
   command_line->AppendSwitch("disable-sync");
   command_line->AppendSwitch("disable-breakpad");
-  command_line->AppendSwitchWithValue("disable-features", kQuietFeatures);
+  // A repeated switch replaces the first one, so keep what CEF turned off because it crashes Chromium's startup.
+  // Its exception for custom headers stays out: Plume sends none, and Chromium's check on page requests then holds.
+  std::string disabled = kQuietFeatures;
+  std::istringstream framework(command_line->GetSwitchValue("disable-features").ToString());
+  for (std::string feature; std::getline(framework, feature, ',');) {
+    if (!feature.empty() && feature != "KillOnInvalidNavigationHeaders") disabled += "," + feature;
+  }
+  command_line->AppendSwitchWithValue("disable-features", disabled);
   // Embedded media controls ask through OnShowPermissionPrompt without a frame.
   // Let sites detect that limitation and use getUserMedia with verified native consent.
   command_line->AppendSwitchWithValue("disable-blink-features", "UserMediaElement,CameraAndMicrophoneElements");
