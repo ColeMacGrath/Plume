@@ -156,6 +156,25 @@ struct BrowserView<Panel: View>: View {
                     LoadingPage(status: model.navigation)
                 }
             }
+            .overlay(alignment: .topLeading) {
+                if visible, !overlay, !covered, !inTransit, !floating, let site = model.navigation.secureSite {
+                    LoginSuggestions(login: model.navigation.login, site: site)
+                }
+            }
+            .animation(still ? nil : .easeOut(duration: Theme.questionOpen), value: model.navigation.login.field)
+            .overlay(alignment: .topTrailing) {
+                if visible, !overlay, !covered, !inTransit, !floating, let item = model.navigation.login.draft {
+                    SaveLogin(item: item, login: model.navigation.login)
+                        .frame(maxWidth: Theme.message, alignment: .trailing)
+                        .padding(.top, Theme.space)
+                        .transition(
+                            OpacityTransition().combined(
+                                with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
+                        )
+                        .id(item.id)
+                }
+            }
+            .animation(still ? nil : .snappy, value: model.navigation.login.draft)
             .background(Theme.page)
             .overlay(alignment: .top) {
                 if !floating && model.navigation.video.presenting {

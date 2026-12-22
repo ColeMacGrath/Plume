@@ -61,6 +61,8 @@ nonisolated enum ChromiumMessage {
     static let drag = "drag"
     /// A password-protected site asks for a name and password, and Plume's answer.
     static let signIn = "signIn"
+    /// A login field in the main document: where it is, what was submitted, and what to fill.
+    static let login = "login"
     static let menu = "menu"
     static let findResult = "findResult"
     static let composition = "composition"

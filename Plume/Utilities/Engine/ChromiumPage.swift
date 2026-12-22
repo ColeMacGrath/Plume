@@ -43,6 +43,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var hasDisplayedPage = false
     private var hasFrame = false
     private var loading = false
+    /// Whether this document had the focus in a text field, and whether anything was typed since the last check.
+    private var hasFields = false
+    private var typedLogin = false
+    private var loginAnswers: [String: CheckedContinuation<Bool?, Never>] = [:]
     private var mediaGeneration: UInt64 = 0
     private var committed: URL?
     /// Whether the next address may belong to another document.
@@ -150,7 +154,23 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         self.report = report
         let page = ChromiumView()
         page.gestureOwner = status
-        page.onTyping = { [weak self] in self?.edited = true }
+        page.onTyping = { [weak self] in
+            self?.edited = true
+            self?.typedLogin = true
+        }
+        page.onLogin = { [weak self] kind in self?.askLogin(kind) }
+        if !assistant {
+            status.login.fill = { [weak self] name, password, origin in
+                let filled = await self?.requestLogin("fill") {
+                    $0["name"] = name
+                    $0["password"] = password
+                    $0["origin"] = origin
+                }
+                if filled == true { self?.view?.resumeInput() }
+                return filled == true
+            }
+            status.login.showsPassword = { [weak self] in await self?.requestLogin("asks") { _ in } }
+        }
         page.send = { [weak self] operation, fill in self?.fromView(operation, fill) }
         page.onFirstFrame = { [weak self] in self?.firstFrame() }
         page.onMenu = { [weak self] menu in self?.showMenu(menu) }
@@ -265,6 +285,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         lastProxyRevision = nil
         finding?(false)
         finding = nil
+        forgetLogins()
         endRequests()
         fullScreen?.abandon()
         if attached { ChromiumEngine.shared.detach(page: identifier) }
@@ -698,6 +719,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             fullScreen?.leave()
         case "document":
             replacing = true
+            forgetLogins()
+        case ChromiumMessage.login: login(message)
         case "callDocumentEnded":
             // CEF has already committed a replacement. Revoking would close the new page.
             status.chromiumCapture(video: false, audio: false)
@@ -983,6 +1006,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard committed != nil else { return }
         presentIfReady()
         guard hasDisplayedPage else { return }
+        status.login.finished()
         if downloadHandoff || skipNextVisit {
             skipNextVisit = false
         } else if let visit = status.onVisit, case .web(let address, _) = status.location,
@@ -1185,7 +1209,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                     await status.authorizeHardware(request), generation == mediaGeneration,
                     mayStartCall, attached, created, status.beginCall(request)
                 else { return reply(false, nil) }
-                if resource != .screen { view?.resumeAfterPermission() }
+                if resource != .screen { view?.resumeInput() }
                 reply(true, nil)
             }
         }
@@ -1500,6 +1524,77 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["password"] = login.password
             }
         }
+    }
+
+    // MARK: Logins
+
+    private func login(_ message: ChromiumEvent) {
+        switch message.string("kind", limit: 16) {
+        case "found":
+            hasFields = true
+            let place = -1e6...1e6
+            guard let x = message.number("x", in: place), let y = message.number("y", in: place),
+                let width = message.number("width", in: place), let height = message.number("height", in: place),
+                let view, showsVerifiedSite(view)
+            else { return status.login.hide() }
+            let zoom = Double(status.zoom) / 100
+            let spot = CGRect(x: x * zoom, y: y * zoom, width: width * zoom, height: height * zoom)
+                .applying(view.presentation)
+            status.login.offer(
+                LoginField(
+                    x: spot.minX, y: spot.minY, width: spot.width, height: spot.height,
+                    named: message.flag("named") == true, secret: message.flag("secret") == true))
+        case "gone":
+            hasFields = true
+            status.login.hide()
+        case "typed":
+            guard let name = message.string("name", limit: LoginFile.longest),
+                let password = message.string("password", limit: LoginFile.longest),
+                let origin = message.string("origin", limit: ChromiumMessage.address)
+            else { return }
+            status.login.submitted(name: name, password: password, origin: origin)
+        case "answer":
+            guard let id = message.string("id", limit: ChromiumMessage.identifier) else { return }
+            loginAnswers.removeValue(forKey: id)?.resume(returning: message.flag("value"))
+        default: break
+        }
+    }
+
+    /// Looks for a login only in a document where a text field had the focus.
+    private func askLogin(_ kind: String) {
+        guard hasFields, !assistant, created, committed != nil, !loading || kind == "find" else { return }
+        if kind == "collect" {
+            guard typedLogin else { return }
+            typedLogin = false
+        }
+        ChromiumEngine.shared.send(ChromiumMessage.login, page: identifier) { $0["kind"] = kind }
+    }
+
+    /// Sends one request to the visible document and waits at most two seconds.
+    private func requestLogin(_ kind: String, _ add: @escaping (inout XPCDictionary) -> Void) async -> Bool? {
+        guard attached, created, committed != nil else { return nil }
+        let id = UUID().uuidString
+        let limit = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            self?.loginAnswers.removeValue(forKey: id)?.resume(returning: nil)
+        }
+        defer { limit.cancel() }
+        return await withCheckedContinuation { reply in
+            loginAnswers[id] = reply
+            ChromiumEngine.shared.send(ChromiumMessage.login, page: identifier) {
+                $0["kind"] = kind
+                $0["id"] = id
+                add(&$0)
+            }
+        }
+    }
+
+    private func forgetLogins() {
+        hasFields = false
+        typedLogin = false
+        let waiting = loginAnswers.values
+        loginAnswers = [:]
+        for reply in waiting { reply.resume(returning: nil) }
     }
 
     private func menu(_ message: ChromiumEvent) {

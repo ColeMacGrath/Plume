@@ -45,6 +45,14 @@ import Observation
     /// The space's engine rules, absent for storage that only offers WebKit.
     var engines: EngineChoice? { (storage as? WebKitStorage)?.engines }
 
+    /// The space's saved logins, absent for storage without a profile.
+    var logins: LoginVault? { (storage as? WebKitStorage)?.logins }
+
+    #if DEBUG
+        /// The space’s own storage for an offline page, so Settings shows what the page saved.
+        var fixtureStorage: WebKitStorage { storage as? WebKitStorage ?? WebKitStorage() }
+    #endif
+
     /// Returns the host needed for activation checks without opening a store for an empty window.
     ///
     /// - Parameter displayingPage: Whether this window is presenting a web document.

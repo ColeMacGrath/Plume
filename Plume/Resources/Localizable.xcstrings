@@ -1,6 +1,347 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Saved logins available. Press Down Arrow to choose." : {
+      "comment" : "Announced when suggestions appear under a sign-in field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay cuentas guardadas. Pulsa Flecha abajo para elegir."
+          }
+        }
+      }
+    },
+    "Saved password" : {
+      "comment" : "A saved login without a name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseña guardada"
+          }
+        }
+      }
+    },
+    "Passwords…" : {
+      "comment" : "Open a card where macOS can insert a login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseñas…"
+          }
+        }
+      }
+    },
+    "Other Passwords…" : {
+      "comment" : "Open a card where macOS can insert another login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otras contraseñas…"
+          }
+        }
+      }
+    },
+    "Login suggestions" : {
+      "comment" : "Accessibility label of the list under a sign-in field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sugerencias de inicio de sesión"
+          }
+        }
+      }
+    },
+    "Update this password?" : {
+      "comment" : "Offer to replace a saved password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Actualizar esta contraseña?"
+          }
+        }
+      }
+    },
+    "Save this login?" : {
+      "comment" : "Offer to save a name and password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Guardar esta cuenta?"
+          }
+        }
+      }
+    },
+    "Plume couldn’t save this login. Nothing was stored." : {
+      "comment" : "Saving a login failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo guardar esta cuenta. No se almacenó nada."
+          }
+        }
+      }
+    },
+    "It stays on this Mac. Filling it asks for Touch ID or your Mac’s password." : {
+      "comment" : "Where a saved login goes.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se queda en este Mac. Para rellenarla se pide Touch ID o la contraseña del Mac."
+          }
+        }
+      }
+    },
+    "Never for This Site" : {
+      "comment" : "Stop offering to save logins on a site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca en este sitio"
+          }
+        }
+      }
+    },
+    "Not Now" : {
+      "comment" : "Dismiss the offer to save a login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        }
+      }
+    },
+    "Update" : {
+      "comment" : "Replace a saved password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar"
+          }
+        }
+      }
+    },
+    "Save login" : {
+      "comment" : "Accessibility label of the offer to save a login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar cuenta"
+          }
+        }
+      }
+    },
+    "Saved logins" : {
+      "comment" : "Heading in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuentas guardadas"
+          }
+        }
+      }
+    },
+    "Each password is sealed to this Mac’s Secure Enclave. Backups and iCloud sync leave them out." : {
+      "comment" : "Explains saved logins.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada contraseña está sellada con el Secure Enclave de este Mac. Las copias de seguridad y la sincronización con iCloud no las incluyen."
+          }
+        }
+      }
+    },
+    "Plume can’t read the saved logins on this Mac. They stay untouched until you remove them." : {
+      "comment" : "The saved logins file can't be opened.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede leer las cuentas guardadas en este Mac. No se modifican hasta que las elimines."
+          }
+        }
+      }
+    },
+    "Remove All Logins…" : {
+      "comment" : "Open the confirmation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar todas las cuentas…"
+          }
+        }
+      }
+    },
+    "Offer to save logins" : {
+      "comment" : "Toggle in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ofrecer guardar cuentas"
+          }
+        }
+      }
+    },
+    "Couldn’t save that change. Try again." : {
+      "comment" : "A change to saved logins failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar el cambio. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "No saved logins in this space." : {
+      "comment" : "Empty list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay cuentas guardadas en este espacio."
+          }
+        }
+      }
+    },
+    "Search logins" : {
+      "comment" : "Search field for saved logins.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar cuentas"
+          }
+        }
+      }
+    },
+    "Never saved" : {
+      "comment" : "A site where Plume doesn't offer to save logins.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca se guarda"
+          }
+        }
+      }
+    },
+    "Remove all logins saved in this space?" : {
+      "comment" : "Confirmation title.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar todas las cuentas guardadas en este espacio?"
+          }
+        }
+      }
+    },
+    "Remove All Logins" : {
+      "comment" : "Confirm removing every login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar todas las cuentas"
+          }
+        }
+      }
+    },
+    "This can’t be undone." : {
+      "comment" : "Confirmation message.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta acción no se puede deshacer."
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "comment" : "Hide a shown password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "comment" : "Show a password after Touch ID.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar"
+          }
+        }
+      }
+    },
+    "Fill in your login" : {
+      "comment" : "Title of the native login card.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rellena tu cuenta"
+          }
+        }
+      }
+    },
+    "Click a field and choose Passwords to use a login from Apple Passwords." : {
+      "comment" : "Explains the native login card.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haz clic en un campo y elige Contraseñas para usar una cuenta de Contraseñas de Apple."
+          }
+        }
+      }
+    },
+    "Fill" : {
+      "comment" : "Insert the login into the page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rellenar"
+          }
+        }
+      }
+    },
+    "use your saved login for %@" : {
+      "comment" : "Completes the system's sentence: Plume is trying to… The value is a site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usar tu cuenta guardada de %@"
+          }
+        }
+      }
+    },
     "Check This Page" : {
       "localizations" : {
         "es" : {

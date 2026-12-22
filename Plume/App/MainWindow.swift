@@ -233,13 +233,14 @@ struct MainWindow: View {
                     engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
                     restoration: fixture)
             }
-            if let chromiumFixture, ["fullscreen", "unsent", "drag", "print", "spelling"].contains(chromiumFixture),
+            let fixtures = ["fullscreen", "unsent", "drag", "print", "spelling", "login"]
+            if let chromiumFixture, fixtures.contains(chromiumFixture),
                 let address = AddressInput.destination("https://plume-call.invalid/" + chromiumFixture)
             {
                 // The Debug engine answers this reserved host itself.
                 let fixture = PageRestoration(address: address, engine: .chromium)
                 return BrowserModel(
-                    engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
+                    engine: ChromiumPage(storage: space.fixtureStorage, space: nil, restoration: fixture),
                     restoration: fixture)
             }
             if CommandLine.arguments.contains("-uitest-start") || CommandLine.arguments.contains("-uitest-native")
@@ -381,6 +382,15 @@ struct MainWindow: View {
                     </script></html>
                     """
                 let engine = space.page(restoring: PageRestoration(address: address), simulated: html)
+                engine.uploadExample = address
+                return BrowserModel(engine: engine)
+            }
+            if CommandLine.arguments.contains("-uitest-login"),
+                let address = AddressInput.destination("login.example/")
+            {
+                let engine = WebKitPage(
+                    storage: space.fixtureStorage, restoration: PageRestoration(address: address),
+                    simulated: UITestOptions.login)
                 engine.uploadExample = address
                 return BrowserModel(engine: engine)
             }

@@ -1,0 +1,73 @@
+import CryptoKit
+import Foundation
+import LocalAuthentication
+import Security
+
+/// The key pair that seals saved passwords.
+///
+/// Anyone holding the public half can seal. Only the private half opens, after the person proves they are there.
+nonisolated protocol LoginKeys: Sendable {
+    /// Creates a pair for one space.
+    ///
+    /// - Returns: The private half in a form only its owner can use, and the public half.
+    /// - Throws: An error when this Mac can't protect a key.
+    func create() throws -> (handle: Data, publicKey: Data)
+
+    /// Recovers the secret for one password.
+    ///
+    /// - Parameters:
+    ///   - encapsulated: The sealed secret stored beside the password.
+    ///   - handle: The private half from ``create()``.
+    ///   - reason: What the system panel says the password is for.
+    /// - Returns: The secret.
+    /// - Throws: An error after a refusal, or when another Mac made the key.
+    func open(_ encapsulated: Data, handle: Data, reason: String) async throws -> SymmetricKey
+}
+
+/// Keeps the private half inside the Secure Enclave, behind Touch ID or the Mac's password.
+///
+/// ML-KEM-768 resists attacks by quantum computers. The key can't leave this Mac.
+nonisolated struct EnclaveLoginKeys: LoginKeys {
+    func create() throws -> (handle: Data, publicKey: Data) {
+        guard SecureEnclave.isAvailable,
+            let access = SecAccessControlCreateWithFlags(
+                nil, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, [.privateKeyUsage, .userPresence], nil)
+        else { throw LocalStorage.Failure.keyUnavailable }
+        let key = try SecureEnclave.MLKEM768.PrivateKey(accessControl: access)
+        return (key.dataRepresentation, key.publicKey.rawRepresentation)
+    }
+
+    func open(_ encapsulated: Data, handle: Data, reason: String) async throws -> SymmetricKey {
+        try await withCheckedThrowingContinuation { reply in
+            // The enclave blocks its thread while the system panel is open.
+            DispatchQueue.global(qos: .userInitiated).async {
+                reply.resume(
+                    with: Result {
+                        let person = LAContext()
+                        person.localizedReason = reason
+                        return try SecureEnclave.MLKEM768.PrivateKey(
+                            dataRepresentation: handle, authenticationContext: person
+                        ).decapsulate(encapsulated)
+                    })
+            }
+        }
+    }
+}
+
+#if DEBUG
+    /// A software pair for tests, which never opens a system panel.
+    nonisolated struct FakeLoginKeys: LoginKeys {
+        /// Whether the pretend person refuses.
+        var refuses = false
+
+        func create() throws -> (handle: Data, publicKey: Data) {
+            let key = try MLKEM768.PrivateKey()
+            return (key.integrityCheckedRepresentation, key.publicKey.rawRepresentation)
+        }
+
+        func open(_ encapsulated: Data, handle: Data, reason: String) async throws -> SymmetricKey {
+            guard !refuses else { throw LAError(.userCancel) }
+            return try MLKEM768.PrivateKey(integrityCheckedRepresentation: handle).decapsulate(encapsulated)
+        }
+    }
+#endif

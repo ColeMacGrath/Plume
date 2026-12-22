@@ -42,6 +42,10 @@ Pages see the Mac’s first language and its base, such as `es-MX,es`, in reques
 
 `print` with `id`, `url`, `width`, `height` and a directory descriptor asks for a PDF named `Page.pdf`. Paper sizes are in inches. The engine always answers with the same `id` and a `value`. A `print` message from the engine without an `id` is a website’s own request. The renderer helper sends it to the browser process as a message named `print`, and `PageClient` limits how often it passes on.
 
+### Logins
+
+`login` carries a `kind`. The engine sends `found` with the place of a focused sign-in field, `gone`, `typed` with the submitted `name`, `password` and `origin`, and `answer` with the `id` of a request and a `value`. Plume sends `find`, `collect`, `asks` and `fill`, the last with a name, a password and the only origin that may receive them. `PageClient` passes these on only for the visible HTTPS main frame and never keeps or logs them. The renderer helper runs the fixed rules in `LoginScript.h`, an exception to its rule against running script in a page. Each text is limited to 1,024 bytes and a longer one is dropped, since a cut password would be saved wrong.
+
 ### Dragging
 
 `StartDragging` keeps the page’s drag data in the engine and sends only its picture. Pointer messages then become `DragTarget` calls. The page answers each position later through `UpdateDragCursor`, so a drop waits for the last answer, at most half a second. A quick flick can release the button before `StartDragging` arrives. Finish that drag where the pointer stopped.

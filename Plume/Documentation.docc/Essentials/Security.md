@@ -113,7 +113,7 @@ Keep library validation enabled. Do not introduce unsigned executable memory, dy
 - The code is public, so assume attackers have read it. See <doc:Repository>.
 - Strict memory safety is on. Every `unsafe` needs a reason the reviewer accepts.
 - Anything read from disk, iCloud, a link from another app or an old version is checked like a website's data: size, type and range.
-- No passwords are stored or handled by Plume. Any other secret goes in the Keychain.
+- Website passwords go only through ``LoginVault``. Any other secret goes in the Keychain.
 - No address, title or content in logs, crash notes or file names. Use `Logger` with private values.
 - Shift-click previews require a main-frame link on an active verified site. Reject embedded senders, downloads, form bodies, credentials and unsupported destinations. The isolated preview cannot grant devices, present website windows, or start a file transfer. Keep only a freshly validated HTTPS address. See <doc:PeekFlow>.
 - No outside packages without explicit maintainer approval.
@@ -262,6 +262,18 @@ Proxy rules stay on the device, excluded from transferable backups and iCloud sy
 
 For Chromium pages running in the team-signed `PlumeEngine` XPC process, ``ChromiumPage`` enforces the same pre-flight reachability and kill-switch gate before creating a context or starting a navigation, and pushes each space’s ``ChromiumProxyConfig`` over XPC. `PlumeEngine` holds browser creation until `OnRequestContextInitialized` has applied the base64 zero-DNS PAC script (`pac_mandatory = true`), sets `webrtc.ip_handling_policy` to `disable_non_proxied_udp`, disables `dns_over_https.mode` and `async_dns.enabled` globally while proxy enforcement is active, and runs an IO-thread fail-closed guard (`OnBeforeBrowse` and `OnBeforeResourceLoad`) that cancels requests immediately during lockout, manual kill switch, or preference failure. `--disable-chrome-login-prompt` routes 407 proxy authentication through `GetAuthCredentials` using in-memory credentials only for matching proxy hosts, never origin servers, and wipes them on update or exit.
 
+### Saved logins
+
+A login is offered only on the active page with trust evidence, after the person focuses a field of an existing login. Search fields, card numbers, one-time codes, new accounts, password changes, hidden fields and embedded frames get nothing. ``LoginField`` limits the position a page reports, because the page could forge it. The worst a forged field can do is show the list in a wrong place.
+
+- The site is the exact HTTPS authority. Only a leading `www.` counts as the same site. A subdomain or another port never matches.
+- Each password opens after Touch ID or the Mac’s password. Plume checks the tab, document and site again afterwards, and the page script compares its own origin before writing. A page that moved on gets nothing.
+- ``LoginFields`` runs in an isolated WebKit world. In Chromium the renderer helper runs the same fixed rules from `LoginScript.h` in the page’s context. This is the only script Plume runs there. A page could change what it returns, which reveals only text that page already has. Names and passwords travel as arguments and never become source text.
+- A typed login is read once, when the person presses Return or clicks after typing. It must come from the verified origin. Plume offers to save it only after the password field is gone, keeps it in memory for at most two minutes, and drops it after a refusal, a decision or closing the page.
+- ``LoginFile`` seals each password with a fresh ML-KEM-768 secret, HKDF-SHA256 and AES-256-GCM, bound to the space, record, site and name. The private key stays in the Secure Enclave with user presence. A second AES-256-GCM layer under the installation’s key hides names and sites.
+- Private windows have no vault. Backups and <doc:SyncFlow> leave logins out. Removing a space deletes them.
+- An unreadable file is never replaced. Settings offers to remove it. An older copy of a valid file would still open on the same Mac, with its older passwords.
+
 ### Unread signals
 
 The isolated observer sends only the six-byte literal unread through a random document-specific channel. Check the controller, web view, content world, channel, main frame, HTTPS origin, current trust, active token and document identity. Reject all other messages. Treat the site's count as untrusted. It can invent activity but cannot provide the text of a Mac alert. The observer and receiver throttle events to one per 30 seconds. The space accepts one alert per site and four in total per rolling minute. Revoke before replacing the document. See <doc:SiteNotificationsFlow>.
@@ -276,6 +288,7 @@ The isolated observer sends only the six-byte literal unread through a random do
 | Proxy rules and credentials | AES-256-GCM authenticates the local ``ProxyConfigurationSet`` under its own purpose (`proxy.policy.v1`); unreadable or tampered records engage automatic fail-closed lockout. Optional proxy usernames and passwords stay in the local macOS Keychain without synchronization and never enter backups or iCloud. |
 | Local MCP | No stored transcript or public-key exchange. Ordinary change proposals reuse the build’s random Keychain-backed AES-256-GCM storage key with a fresh nonce and a distinct authenticated purpose on macOS 26 or later. Debug uses isolated window test keys. No legacy format, plaintext fallback or algorithm negotiation. Fail closed on key or authentication errors. |
 | Local backup | AES-256-GCM requires the original local key. Reject plaintext imports. Exclude private sessions and device grants. |
+| Saved logins | ML-KEM-768 in the Secure Enclave and AES-256-GCM seal each password. AES-256-GCM under the installation’s key protects the whole file, bound to its space. No fallback exists for a Mac without this protection. There is no older format to migrate. Moving to a new Mac loses them, because the key can’t leave the enclave. |
 | Key storage | macOS manages the Keychain, device storage and platform cryptography. The database stores a random account reference. No Plume key exchange is involved. |
 | Sites, extensions, transfers and suggestions | WebKit and URLSession handle TLS. The server also determines what can be negotiated. The browser does not attest to a post-quantum exchange on a given connection. |
 | Extension approvals | AES-256-GCM protects mandatory permissions and sites under the local key. Each record is bound to its provider and space. An old plaintext record cannot authorize activation. The preference key reveals the provider and profile. Check the receipt before reusing rights. |

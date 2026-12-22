@@ -5,6 +5,30 @@
     ///
     /// None of it is in the app for daily use.
     enum UITestOptions {
+        /// A made-up sign-in page with the same fields as the engine's own login fixture.
+        static let login = """
+            <!doctype html><html lang="en"><title>Loading</title><meta name="color-scheme" content="light dark">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+            <style>html{min-height:100%;background:repeating-linear-gradient(115deg,#0e7490 0 70px,#f59e0b 70px 130px,#fbeed3 130px 210px,#7c2d5b 210px 270px)}h1{width:max-content;padding:4px 12px;background:Canvas}body{font:16px system-ui;margin:40px}form{display:grid;gap:14px;width:300px}input,button{font:inherit;padding:8px}
+            </style><h1>Field station</h1><main></main><script>
+            const area = document.querySelector('main');
+            function open() {
+                area.innerHTML = `<form><input name="search" type="search" placeholder="Search"><input name="user"
+                    autocomplete="username" placeholder="Name"><input name="pass" type="password" placeholder="Password">
+                    <button>Sign in</button></form>`;
+                const form = area.firstChild;
+                form.oninput = () => { document.title = `Filled ${form.user.value} ${form.pass.value.length}`; };
+                form.onsubmit = event => {
+                    event.preventDefault();
+                    area.innerHTML = '<button>Sign out</button>';
+                    area.firstChild.onclick = () => { open(); document.title = 'Ready'; };
+                    document.title = 'Signed in';
+                };
+            }
+            requestAnimationFrame(() => requestAnimationFrame(() => { open(); document.title = 'Ready'; }));
+            </script></html>
+            """
+
         /// The offline companion article for two-page presentations.
         static let stars = """
             <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">

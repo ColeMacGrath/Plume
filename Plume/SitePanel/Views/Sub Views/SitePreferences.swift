@@ -16,6 +16,8 @@ struct SitePreferences: View {
     let spaceID: UUID
     /// The active space’s default engine, absent where only WebKit is offered.
     var engines: EngineChoice? = nil
+    /// The active space’s saved logins.
+    var logins: LoginVault? = nil
     /// Applies an explicit selection to this space and its foreground page.
     let selectEngine: (EngineKind) -> Void
     /// The ordinary profile that owns these permissions.
@@ -54,6 +56,9 @@ struct SitePreferences: View {
                             if engines.available {
                                 GroupBox { EngineRules(choice: engines).padding(Theme.inset) }
                             }
+                        }
+                        if let logins {
+                            GroupBox { SavedLogins(vault: logins).padding(Theme.inset) }
                         }
                     case .sites:
                         sites

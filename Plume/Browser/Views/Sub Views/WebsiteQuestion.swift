@@ -21,10 +21,16 @@ struct WebsiteQuestion: View {
         if case .signIn(let retry) = item.kind { retry } else { nil }
     }
 
+    /// The fields a login card shows, or nil for any other question.
+    private var filling: (name: Bool, password: Bool)? {
+        if case .fill(let name, let password) = item.kind { (name, password) } else { nil }
+    }
+
     var body: some View {
         QuestionCard(
             width: item.kind == .leave ? Theme.question : Theme.message,
-            readingSurface: item.kind == .leave || retrying != nil ? theme.surface.opacity(0.72) : .clear
+            readingSurface: item.kind == .leave || retrying != nil
+                ? theme.surface.opacity(0.72) : .clear
         ) {
             VStack(alignment: .leading, spacing: Theme.inset) {
                 if item.kind == .leave {
@@ -32,6 +38,8 @@ struct WebsiteQuestion: View {
                         title: "Leave this page?", symbol: "square.and.pencil", site: item.site, compact: true)
                 } else if retrying != nil {
                     QuestionHeading(title: "Sign in", symbol: "key.fill", site: item.site, compact: true)
+                } else if filling != nil {
+                    QuestionHeading(title: "Fill in your login", symbol: "key.fill", site: item.site, compact: true)
                 } else if item.kind == .generatedDownload {
                     QuestionHeading(
                         title: "Download this file?", symbol: "arrow.down.to.line", site: item.site, compact: true)
@@ -57,6 +65,12 @@ struct WebsiteQuestion: View {
                     .font(Theme.body.weight(.medium))
                     .fixedSize(horizontal: false, vertical: true)
                     SignInFields(name: $name, password: $password)
+                } else if let filling {
+                    Text("Click a field and choose Passwords to use a login from Apple Passwords.")
+                        .font(Theme.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    SignInFields(
+                        name: $name, password: $password, asksName: filling.name, asksPassword: filling.password)
                 } else if item.kind == .generatedDownload {
                     Text("Only save this file if you requested it. It won’t open automatically.")
                 } else {
@@ -102,6 +116,12 @@ struct WebsiteQuestion: View {
                         Button("Sign in") { panels.finish(item, value: "\(name):\(password)") }
                             .keyboardShortcut(.defaultAction)
                             .disabled(name.isEmpty || name.contains(":"))
+                    } else if filling != nil {
+                        Button("Cancel") { panels.finish(item, value: nil) }
+                            .keyboardShortcut(.cancelAction)
+                        Button("Fill") { panels.finish(item, value: name + "\n" + password) }
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(name.isEmpty && password.isEmpty)
                     } else if item.kind == .externalApp || item.kind == .generatedDownload || opensApp {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
@@ -125,7 +145,7 @@ struct WebsiteQuestion: View {
                     }
                 }
             }
-            .defaultFocus($refusing, item.kind != .alert && retrying == nil)
+            .defaultFocus($refusing, item.kind != .alert && retrying == nil && filling == nil)
             .buttonStyle(.glass)
             .controlSize(.regular)
         }
@@ -152,6 +172,11 @@ struct WebsiteQuestion: View {
     #Preview("Sign in") {
         WebsiteQuestion(
             item: PageQuestion(site: "archive.example", kind: .signIn(retry: false), message: ""),
+            panels: PagePanels())
+    }
+    #Preview("Fill") {
+        WebsiteQuestion(
+            item: PageQuestion(site: "birds.example", kind: .fill(name: true, password: true), message: ""),
             panels: PagePanels())
     }
     #Preview("Leave") {

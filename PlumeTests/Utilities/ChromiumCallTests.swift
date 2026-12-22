@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import PDFKit
 import Testing
 import XPC
@@ -261,6 +262,16 @@ import XPC
         view.send(ChromiumMessage.focus) { $0["value"] = true }
         view.insertText("marsh wren", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await page.wait(for: "Filled 10")
+    }
+
+    /// Both engines must decide in the same way which fields hold a login.
+    @Test func loginRulesMatchWebKit() async throws {
+        let page = try Fixture("login-rules")
+        defer { page.close() }
+        try await page.wait(for: "Rules")
+        let rules = LoginFields.rules.trimmingCharacters(in: .whitespacesAndNewlines)
+        let digest = SHA256.hash(data: Data(rules.utf8)).map { String($0, radix: 16) }.joined(separator: " ")
+        #expect(page.title == "Rules " + digest)
     }
 
     /// An ordinary spot offers navigation, and selected text offers a definition and a search.

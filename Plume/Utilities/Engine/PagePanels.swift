@@ -21,6 +21,8 @@ struct PageQuestion: Equatable, Identifiable {
         case appLink(String)
         /// A server that needs a name and password before it sends the page.
         case signIn(retry: Bool)
+        /// A native card where macOS can insert a login for the page's own fields.
+        case fill(name: Bool, password: Bool)
     }
 
     /// The unique presentation, even for identical messages.
@@ -44,6 +46,22 @@ struct PageQuestion: Equatable, Identifiable {
         let password = String(answer[answer.index(after: split)...])
         guard user.utf8.count <= 256, password.utf8.count <= 256 else { return nil }
         return (user, password)
+    }
+
+    /// Splits the answer from a login card.
+    ///
+    /// Neither field can hold a line break.
+    ///
+    /// - Parameter answer: The answer from the native question.
+    /// - Returns: The name and password, or nil after a refusal or for text that is too long.
+    static func filled(_ answer: String?) -> (name: String, password: String)? {
+        guard let answer, let split = answer.firstIndex(of: "\n") else { return nil }
+        let name = String(answer[..<split])
+        let password = String(answer[answer.index(after: split)...])
+        guard !(name.isEmpty && password.isEmpty), !password.contains("\n"),
+            name.utf8.count <= LoginFile.longest, password.utf8.count <= LoginFile.longest
+        else { return nil }
+        return (name, password)
     }
 
     /// Limits work even for long combining sequences and removes layout controls.

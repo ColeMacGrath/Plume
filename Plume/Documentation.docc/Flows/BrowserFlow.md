@@ -89,9 +89,15 @@ You can also drop up to 64 files from Finder on a Chromium page. The pointer sho
 
 Right-click a Chromium page for a native menu. An ordinary spot offers Back, Forward, Reload and Print. Selected text offers Look Up and a search with the chosen provider, which opens a tab only when picked. macOS marks misspelled words as you type, and the menu offers up to five corrections. Learn Spelling adds a word to the Mac’s shared dictionary, so private windows don’t offer it. ``ChromiumMenu`` holds the engine’s bounded description of the click.
 
-### Fill in saved passwords
+### Save and fill logins
 
-Click a name or password field, right-click it and choose AutoFill → Passwords. macOS adds this menu in both engines, asks for Touch ID or your password, and inserts what you choose. It doesn’t suggest a login for the site, so check the address first. Plume passes the text to the page like typing and never stores it.
+Click the name or password field of a sign-in page. ``LoginSuggestions`` lists the logins saved for that exact site in this space. Pick one with the pointer, or with the arrow keys and Return. Touch ID or the Mac’s password opens it. Escape or typing hides the list. Fields that don’t belong to an existing login show nothing.
+
+After a sign-in works, ``SaveLogin`` offers to save it, or to update a password that changed. The page stays usable meanwhile. Never for This Site stops the offers there. ``SavedLogins`` in Settings → Privacy searches, shows and removes logins, and turns the offers off.
+
+Passwords… opens a native card. Click a field there and macOS offers the logins from Apple Passwords. Fill sends them to the page. The AutoFill menu of a right-click also works in both engines. Neither knows the site, so check the address first.
+
+``PageLogin`` holds this state for one page. See <doc:Security> for how logins are protected.
 
 ### Dragging inside Chromium pages
 

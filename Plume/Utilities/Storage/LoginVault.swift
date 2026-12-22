@@ -1,0 +1,145 @@
+import Foundation
+import Observation
+
+/// The logins a person saved in one space, and their choice about saving more.
+///
+/// Names stay in memory after the first use. Passwords are opened one at a time and never kept.
+@Observable final class LoginVault {
+    /// Every saved login, ordered by site and name.
+    private(set) var logins: [SavedLogin] = []
+    /// Sites where Plume must not offer to save.
+    private(set) var never: Set<String> = []
+    /// Whether Plume offers to save new logins in this space.
+    private(set) var offers = true
+    /// Whether the file was opened.
+    private(set) var ready = false
+    /// Whether the last read or write failed.
+    private(set) var failed = false
+    private let file: LoginFile
+
+    /// Creates an unopened vault, which reads nothing until a login field or Settings needs it.
+    ///
+    /// - Parameter file: The space's sealed file.
+    init(file: LoginFile) {
+        self.file = file
+    }
+
+    private static var open: [UUID: LoginVault] = [:]
+
+    /// The single vault of an ordinary space.
+    ///
+    /// Windows share it, so one can't overwrite what another saved.
+    ///
+    /// - Parameters:
+    ///   - space: The ordinary space.
+    ///   - file: Describes the space's file on first use.
+    /// - Returns: The same vault for every window.
+    static func shared(_ space: UUID, file: () -> LoginFile) -> LoginVault {
+        if let vault = open[space] { return vault }
+        let vault = LoginVault(file: file())
+        open[space] = vault
+        return vault
+    }
+
+    /// The folder for sealed logins inside the app's container.
+    static var directory: URL { URL.applicationSupportDirectory.appending(path: "Logins", directoryHint: .isDirectory) }
+
+    private func show(_ contents: LoginFile.Contents) {
+        logins = contents.logins.sorted {
+            $0.site == $1.site
+                ? $0.name.localizedStandardCompare($1.name) == .orderedAscending
+                : $0.site.localizedStandardCompare($1.site) == .orderedAscending
+        }
+        never = contents.never
+        offers = contents.offers
+        ready = true
+        failed = false
+    }
+
+    private func change(_ work: (LoginFile) async throws -> LoginFile.Contents) async -> Bool {
+        do {
+            show(try await work(file))
+            return true
+        } catch {
+            failed = true
+            return false
+        }
+    }
+
+    /// Opens the file once.
+    func prepare() async {
+        guard !ready else { return }
+        _ = await change { try await $0.contents() }
+    }
+
+    /// Treats `www.example.com` and `example.com` as one site.
+    ///
+    /// Every other host stays separate.
+    private static func key(_ site: String) -> Substring {
+        site.hasPrefix("www.") ? site.dropFirst(4) : site[...]
+    }
+
+    /// The logins saved on a site.
+    ///
+    /// - Parameter site: The verified HTTPS authority of the visible page.
+    /// - Returns: The matches. Subdomains and other ports never match.
+    func matches(_ site: String) -> [SavedLogin] {
+        logins.filter { Self.key($0.site) == Self.key(site) }
+    }
+
+    /// Whether Plume may offer to save a login on a site.
+    ///
+    /// - Parameter site: The verified HTTPS authority.
+    /// - Returns: False when the person turned offers off, or when the file can't be read.
+    func mayOffer(_ site: String) -> Bool { ready && offers && !never.contains(site) }
+
+    /// Seals a login.
+    ///
+    /// - Parameters:
+    ///   - password: The password to seal.
+    ///   - name: The name on the site.
+    ///   - site: The exact HTTPS authority.
+    /// - Returns: False when nothing was saved.
+    func save(_ password: String, name: String, site: String) async -> Bool {
+        // Keep the address the login already has, so www and the bare name don't become two logins.
+        let known = matches(site).first { $0.name == name }?.site ?? site
+        return await change { try await $0.save(password, name: name, site: known) }
+    }
+
+    /// Opens one password after Touch ID or the Mac's password.
+    ///
+    /// - Parameter login: The login the person picked.
+    /// - Returns: The password, or nil after a refusal or a failure.
+    func password(for login: SavedLogin) async -> String? {
+        let reason = String(localized: "use your saved login for \(login.site)")
+        return try? await file.password(for: login.id, reason: reason)
+    }
+
+    /// Deletes a login.
+    ///
+    /// - Parameter login: The login to delete.
+    func remove(_ login: SavedLogin) async { _ = await change { try await $0.remove(login.id) } }
+
+    /// Changes whether Plume offers to save.
+    ///
+    /// - Parameters:
+    ///   - offers: The choice.
+    ///   - site: One site, or nil for the whole space.
+    func offer(_ offers: Bool, on site: String? = nil) async {
+        _ = await change { try await $0.offer(offers, on: site) }
+    }
+
+    /// Deletes every login with its space, or an unreadable file at the person's request.
+    ///
+    /// - Returns: False when the file is still there.
+    @discardableResult func erase() async -> Bool {
+        do {
+            try await file.erase()
+            show(LoginFile.Contents())
+            return true
+        } catch {
+            failed = true
+            return false
+        }
+    }
+}

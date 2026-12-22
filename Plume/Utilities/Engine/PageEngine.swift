@@ -163,6 +163,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var iconDocument: UUID?
     private var edits: PageEdits?
     private var printButton: PagePrintButton?
+    private var loginFields: LoginFields?
     private var provisional = false {
         didSet { status.awaitingSiteCommit = provisional }
     }
@@ -278,6 +279,23 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 }
                 printButton = button
             }
+        }
+        if !assistant {
+            let fields = LoginFields()
+            fields.install(in: configuration.userContentController)
+            fields.changed = { [weak self] in self?.status.login.offer(self?.provisional == false ? $0 : nil) }
+            fields.moved = { [weak self] step in
+                guard let login = self?.status.login else { return }
+                if step == 0 { _ = login.confirm() } else { login.move(step) }
+            }
+            fields.submitted = { [weak self] in
+                self?.status.login.submitted(name: $0, password: $1, origin: $2)
+            }
+            status.login.fill = { [weak fields] in
+                await fields?.fill(name: $0, password: $1, origin: $2) == true
+            }
+            status.login.showsPassword = { [weak fields] in await fields?.showsPassword() }
+            loginFields = fields
         }
         configuration.preferences.isElementFullscreenEnabled = !assistant && status.makeFullScreenNotice != nil
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
@@ -432,6 +450,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.scripts?.webKitPages.add(self)
         edits?.attach(view)
         printButton?.attach(view)
+        loginFields?.attach(view)
         if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
             status.extensionFocus = { [weak view, weak windows] focused in
                 if let view { windows?.select(view, focused: focused) }
@@ -756,6 +775,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         edits = nil
         printButton?.detach()
         printButton = nil
+        loginFields?.detach()
+        loginFields = nil
         unavailable = nil
         loadingRules?.cancel()
         loadingRules = nil
@@ -1932,6 +1953,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         hasDisplayedPage = true
         report?(true)
         printButton?.finished()
+        status.login.finished()
         #if DEBUG
             if simulated != nil, CommandLine.arguments.contains("-uitest-heavy-pin"),
                 case .web(let destination, _) = status.location, destination.authority == "maps.example"
@@ -1939,7 +1961,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 OSSignposter(subsystem: "Plume", category: .pointsOfInterest).emitEvent("Offline pin loaded")
             }
             if let address = uploadExample, simulated != nil,
-                webView.url == address.url, address.authority == "upload.example"
+                webView.url == address.url, ["upload.example", "login.example"].contains(address.authority)
             {
                 // This simulated response has no TLS connection. Confine test trust to this exact document.
                 let document = documentID

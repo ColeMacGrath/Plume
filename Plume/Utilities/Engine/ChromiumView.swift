@@ -13,19 +13,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     weak var gestureOwner: PageNavigation?
     // SwiftUI already sizes the CEF surface to the unobscured area.
     var leadingInset: CGFloat = 0
-    private var restoreAfterPermission = false
-
-    /// Restore document focus after a native permission sheet has stopped intercepting input.
-    ///
-    /// Keep keyboard focus in a text field or another tab if the user has moved there.
-    func resumeAfterPermission() {
-        if shielded { restoreAfterPermission = true; return }
-        restoreAfterPermission = false
-        guard let host, host.isKeyWindow, !isHiddenOrHasHiddenAncestor, gestureOwner?.canAnswerDevice == true,
-            !(host.firstResponder is NSTextView), host.attachedSheet == nil
-        else { return }
-        host.makeFirstResponder(self)
-    }
+    var resumesInput = false
 
     var shielded = false {
         didSet {
@@ -33,8 +21,8 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
             setAccessibilityElement(!shielded)
             if shielded, let window = host, window.firstResponder === self {
                 window.makeFirstResponder(nil)
-            } else if !shielded && restoreAfterPermission {
-                resumeAfterPermission()
+            } else if !shielded && resumesInput {
+                resumeInput()
             }
         }
     }
@@ -43,6 +31,8 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     var send: (String, (inout XPCDictionary) -> Void) -> Void = { _, _ in }
     /// Marks potential edits without treating modifier keys or browser shortcuts as typing.
     var onTyping: (() -> Void)?
+    /// Asks the engine to find the focused login, or to read it as the person submits it.
+    var onLogin: ((_ kind: String) -> Void)?
     /// Runs when the first frame of a page is on screen.
     var onFirstFrame: (() -> Void)?
     /// Opens Plume's menu for a right click, with what the engine reported.
@@ -522,10 +512,15 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     override func mouseDown(with event: NSEvent) {
         host?.makeFirstResponder(self)
+        gestureOwner?.login.hide()
+        onLogin?("collect")
         click(event, button: 0, up: false)
     }
 
-    override func mouseUp(with event: NSEvent) { click(event, button: 0, up: true) }
+    override func mouseUp(with event: NSEvent) {
+        click(event, button: 0, up: true)
+        onLogin?("find")
+    }
     override func rightMouseDown(with event: NSEvent) {
         host?.makeFirstResponder(self)
         click(event, button: 2, up: false)
@@ -698,6 +693,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     override func scrollWheel(with event: NSEvent) {
         guard !shielded else { return }
+        gestureOwner?.login.hide()
         let precise = event.hasPreciseScrollingDeltas
         // Line-based wheels report lines; Chromium's Mac wheel step is 40 points a line.
         let factor: CGFloat = precise ? 1 : 40
@@ -743,9 +739,29 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     // MARK: Keyboard
 
+    /// Uses the arrow keys and Return for login suggestions, as in Mac text fields.
+    ///
+    /// - Parameter event: The key before the page sees it.
+    /// - Returns: False when the key belongs to the page.
+    private func picksLogin(_ event: NSEvent) -> Bool {
+        let plain = marked.isEmpty && event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
+        let submits = plain && (event.keyCode == 36 || event.keyCode == 76)
+        if let login = gestureOwner?.login, login.field != nil {
+            if plain, event.keyCode == 125 || event.keyCode == 126 {
+                login.move(event.keyCode == 125 ? 1 : -1)
+                return true
+            }
+            if submits, login.confirm() { return true }
+            login.hide()
+        }
+        if submits { onLogin?("collect") }
+        return false
+    }
+
     override func keyDown(with event: NSEvent) {
         guard !shielded else { return }
         if event.keyCode == 53, let onEscape { return onEscape() }
+        if picksLogin(event) { return }
         onTyping?()
         let wasComposing = !marked.isEmpty
         handlingKey = true

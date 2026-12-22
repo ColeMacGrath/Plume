@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "Engine.h"
+#include "LoginScript.h"
 #include "Messages.h"
 #include "include/cef_parser.h"
 #if defined(PLUME_FIXTURES)
@@ -553,6 +554,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     }
   } else if (operation == message::kPrint) {
     Print(message);
+  } else if (operation == message::kLogin) {
+    Login(message);
   } else if (operation == message::kFind) {
     auto text = ReadString(message, "text", message::kMaxTextBytes);
     if (!text || text->empty()) {
@@ -805,7 +808,12 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
                                           CefRefPtr<CefFrame> frame,
                                           CefProcessId source,
                                           CefRefPtr<CefProcessMessage> message) {
-  if (source != PID_RENDERER || !message || message->GetName() != message::kPrint) return false;
+  if (source != PID_RENDERER || !message) return false;
+  if (message->GetName() == message::kLogin) {
+    if (!closing_ && visible_ && !assistant_url && frame && frame->IsMain()) LoginReport(message->GetArgumentList());
+    return true;
+  }
+  if (message->GetName() != message::kPrint) return false;
   const bool pressed = std::chrono::steady_clock::now() - pressed_at_ < std::chrono::seconds(5);
   if (closing_ || !visible_ || assistant_url || !frame || !frame->IsMain() || (asked_to_print_ && !pressed)) {
     return true;
@@ -814,6 +822,59 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
   if (load_in_progress_) print_waiting_ = true;
   else Engine::Shared().Send(Message(message::kPrint));
   return true;
+}
+
+// MARK: Logins
+
+void PageClient::Login(xpc_object_t message) {
+  const auto kind = ReadString(message, "kind", 16);
+  const auto frame = browser_->GetMainFrame();
+  if (!kind || closing_ || !visible_ || assistant_url || !frame || !frame->IsValid() ||
+      !frame->GetURL().ToString().starts_with("https://")) {
+    return;
+  }
+  auto request = CefProcessMessage::Create(message::kLogin);
+  auto list = request->GetArgumentList();
+  list->SetString(0, *kind);
+  if (*kind == "asks" || *kind == "fill") {
+    const auto id = ReadString(message, "id", 64);
+    if (!id) return;
+    list->SetString(1, *id);
+  }
+  if (*kind == "fill") {
+    int index = 2;
+    for (auto key : {"name", "password", "origin"}) {
+      const auto text = ReadString(message, key, message::kMaxLoginBytes);
+      if (!text) return;
+      list->SetString(index++, *text);
+    }
+  }
+  frame->SendProcessMessage(PID_RENDERER, request);
+}
+
+void PageClient::LoginReport(CefRefPtr<CefListValue> list) {
+  const std::string kind = list->GetString(0);
+  auto event = Message(message::kLogin);
+  xpc_dictionary_set_string(event, "kind", kind.c_str());
+  if (kind == "found") {
+    int index = 1;
+    for (auto key : {"x", "y", "width", "height"}) xpc_dictionary_set_double(event, key, list->GetDouble(index++));
+    for (auto key : {"named", "secret"}) xpc_dictionary_set_bool(event, key, list->GetBool(index++));
+  } else if (kind == "typed") {
+    int index = 1;
+    for (auto key : {"name", "password", "origin"}) {
+      const std::string text = list->GetString(index++);
+      // A cut password would be saved wrong.
+      if (text.size() > message::kMaxLoginBytes || text.find('\0') != std::string::npos) return;
+      xpc_dictionary_set_string(event, key, text.c_str());
+    }
+  } else if (kind == "answer") {
+    xpc_dictionary_set_string(event, "id", Bounded(list->GetString(1), 64).c_str());
+    xpc_dictionary_set_bool(event, "value", list->GetBool(2));
+  } else if (kind != "gone") {
+    return;
+  }
+  Engine::Shared().Send(event);
 }
 
 // MARK: Dragging
@@ -1635,12 +1696,36 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(ticket, sizeof(ticket) - 1));
   }
   if (url == "https://plume-call.invalid/login") {
-    static char login[] = R"HTML(<title>Loading</title><input type="password"><script>
-      const field = document.querySelector('input');
-      field.oninput = () => { document.title = `Filled ${field.value.length}`; };
-      requestAnimationFrame(() => requestAnimationFrame(() => { field.focus(); document.title = 'Ready'; }));
+    static char login[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+      <style>html{min-height:100%;background:repeating-linear-gradient(115deg,#0e7490 0 70px,#f59e0b 70px 130px,#fbeed3 130px 210px,#7c2d5b 210px 270px)}h1{width:max-content;padding:4px 12px;background:Canvas}body{font:16px system-ui;margin:40px}form{display:grid;gap:14px;width:300px}input,button{font:inherit;padding:8px}
+      </style><h1>Field station</h1><main></main><script>
+      const area = document.querySelector('main');
+      function open(focus) {
+        area.innerHTML = `<form><input name="search" type="search" placeholder="Search"><input name="user"
+          autocomplete="username" placeholder="Name"><input name="pass" type="password" placeholder="Password">
+          <button>Sign in</button></form>`;
+        const form = area.firstChild;
+        form.oninput = () => { document.title = `Filled ${form.user.value} ${form.pass.value.length}`; };
+        form.onsubmit = event => {
+          event.preventDefault();
+          area.innerHTML = '<button>Sign out</button>';
+          area.firstChild.onclick = () => { open(false); document.title = 'Ready'; };
+          document.title = 'Signed in';
+        };
+        if (focus) form.pass.focus();
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => { open(true); document.title = 'Ready'; }));
       </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(login, sizeof(login) - 1));
+  }
+  if (url == "https://plume-call.invalid/login-rules") {
+    // The app compares this digest with its own copy of the rules.
+    const std::string page = std::string("<title>Loading</title><script type=\"text/plain\">") + kLoginScript +
+        "</script><script>crypto.subtle.digest('SHA-256', new TextEncoder().encode("
+        "document.querySelector('script').textContent.trim())).then(value => { document.title = 'Rules ' + "
+        "Array.from(new Uint8Array(value), byte => byte.toString(16)).join(' '); });</script>";
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
   }
   if (url == "https://plume-call.invalid/spelling") {
     static char note[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">

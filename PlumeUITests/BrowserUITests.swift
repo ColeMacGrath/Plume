@@ -262,6 +262,76 @@ import XCUIAutomation
         app.typeKey(.escape, modifierFlags: [])
     }
 
+    /// Signs in on a made-up page, saves the login, then fills it with the keyboard.
+    @Test(arguments: Appearance.allCases, [true, false])
+    func savedLogin(appearance: Appearance, chromium: Bool) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += chromium ? ["-uitest-chromium", "login"] : ["-uitest-login"]
+        app.launch()
+        defer { app.terminate() }
+        let page = chromium ? app.descendants(matching: .any)["chromiumDocument"].firstMatch : app.webViews.firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        func waitForTitle(_ title: String) async throws {
+            func shown() -> Bool { chromium ? page.value as? String == title : app.webViews[title].firstMatch.exists }
+            for _ in 0..<100 where !shown() { try await Task.sleep(for: .milliseconds(100)) }
+            try #require(shown())
+        }
+        try await waitForTitle("Ready")
+        let corner = page.coordinate(withNormalizedOffset: .zero)
+        let search = corner.withOffset(CGVector(dx: 120, dy: 126))
+        let name = corner.withOffset(CGVector(dx: 120, dy: 179))
+        let passwords = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Passwords…'")).firstMatch
+        search.click()
+        #expect(!passwords.waitForExistence(timeout: 1))
+        name.click()
+        try #require(passwords.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Login choices \(appearance) \(chromium)")
+        if appearance == .dark {
+            // The native card, where macOS offers Apple Passwords.
+            passwords.click()
+            try #require(app.secureTextFields["Password"].waitForExistence(timeout: 5))
+            app.typeText("robin\tmarsh wren")
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Login card \(chromium)")
+            app.buttons["Fill"].click()
+        } else {
+            app.typeText("robin\tmarsh wren")
+        }
+        #expect(passwords.waitForNonExistence(timeout: 2))
+        try await waitForTitle("Filled robin 10")
+        app.typeText("\r")
+        try await waitForTitle("Signed in")
+        let save = app.buttons["saveLogin"].firstMatch
+        try #require(save.waitForExistence(timeout: 8))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Save login \(appearance) \(chromium)")
+        // The page's stripes are there to show the glass, so measured contrast says nothing about real sites.
+        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
+        save.click()
+        #expect(save.waitForNonExistence(timeout: 5))
+
+        corner.withOffset(CGVector(dx: 70, dy: 126)).click()
+        try await waitForTitle("Ready")
+        name.click()
+        let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'robin'")).firstMatch
+        try #require(saved.waitForExistence(timeout: 5))
+        app.typeKey(.downArrow, modifierFlags: [])
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Saved login \(appearance) \(chromium)")
+        app.typeKey(.return, modifierFlags: [])
+        try await waitForTitle("Filled robin 10")
+        #expect(!saved.exists)
+
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Privacy"].firstMatch.click()
+        let settings = app.windows["Privacy"]
+        try #require(settings.waitForExistence(timeout: 5))
+        let show = settings.buttons["Show"].firstMatch
+        for _ in 0..<6 where !show.isHittable { settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -300) }
+        show.click()
+        #expect(settings.staticTexts["marsh wren"].waitForExistence(timeout: 4))
+        Attachment.record(settings.screenshot().image, named: "Login settings \(appearance) \(chromium)")
+        settings.buttons["Remove"].firstMatch.click()
+        #expect(settings.staticTexts["No saved logins in this space."].waitForExistence(timeout: 4))
+    }
+
     /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
     @Test(arguments: Appearance.allCases)
     func chromiumFullScreen(appearance: Appearance) async throws {

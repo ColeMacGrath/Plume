@@ -194,6 +194,7 @@ struct PlumeApp: App {
                     section: $preferences.privacySection,
                     model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
                     proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines,
+                    logins: current.space.logins,
                     selectEngine: { directory.selectEngine($0, for: current) }, spaceName: profile.name,
                     htmlPermissions: current.space.proxyBridge?.htmlPermissions
                 )

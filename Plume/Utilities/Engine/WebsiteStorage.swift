@@ -133,6 +133,8 @@ final class WebKitStorage: WebsiteStorage {
     let zoom: SiteZoom
     /// Which engine draws this space's pages, by default and per site.
     let engines: EngineChoice
+    /// Logins saved in this space, absent in private windows.
+    let logins: LoginVault?
     /// The memory-only Chromium profile shared by a private session's pages.
     let chromiumSession: String?
     /// Page color choices independent of other spaces.
@@ -155,10 +157,18 @@ final class WebKitStorage: WebsiteStorage {
             zoom = SiteZoom()
             colors = SiteColors()
             engines = EngineChoice(space: identifier, defaults: Self.debugEngineDefaults)
+            logins = LoginVault.shared(identifier) {
+                LoginFile(space: identifier, directory: nil, cipher: nil, keys: Self.debugLoginKeys)
+            }
         #else
             zoom = SiteZoom(space: identifier, defaults: .standard)
             colors = SiteColors(id: identifier, defaults: .standard)
             engines = EngineChoice(space: identifier, defaults: .standard)
+            logins = LoginVault.shared(identifier) {
+                LoginFile(
+                    space: identifier, directory: LoginVault.directory, cipher: ProtectedPreference.cipher,
+                    keys: EnclaveLoginKeys())
+            }
         #endif
         chromiumSession = nil
     }
@@ -167,6 +177,16 @@ final class WebKitStorage: WebsiteStorage {
         /// Debug keeps engine choices for its own spaces, apart from the installed browser's.
         private static var debugEngineDefaults: UserDefaults? {
             CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) ? nil : .standard
+        }
+
+        /// Debug keeps logins in memory.
+        ///
+        /// Tests use a software key, so no system panel opens.
+        private static var debugLoginKeys: any LoginKeys {
+            let testing =
+                CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") })
+                || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            return testing ? FakeLoginKeys() : EnclaveLoginKeys()
         }
     #endif
 
@@ -177,6 +197,13 @@ final class WebKitStorage: WebsiteStorage {
         zoom = SiteZoom()
         colors = SiteColors()
         engines = EngineChoice(space: preview)
+        #if DEBUG
+            logins = preview.map {
+                LoginVault(file: LoginFile(space: $0, directory: nil, cipher: nil, keys: Self.debugLoginKeys))
+            }
+        #else
+            logins = nil
+        #endif
         chromiumSession = UUID().uuidString
     }
 
@@ -305,6 +332,7 @@ final class WebKitStorage: WebsiteStorage {
             zoom.clear()
             colors.erase()
             engines.clear()
+            if let logins, await !logins.erase() { throw Failure.incomplete }
             data = nil
             purged = true
         }
@@ -327,13 +355,29 @@ final class WebKitStorage: WebsiteStorage {
 }
 
 /// A document that can defer accessible reading to a native decision.
-protocol ShieldedPage: AnyObject {
+protocol ShieldedPage: NSView {
     /// The native command owner for trackpad gestures.
     var gestureOwner: PageNavigation? { get set }
     /// Whether to exclude the page’s children from assistive navigation.
     var shielded: Bool { get set }
     /// The left edge of the layout viewport inside the document view.
     var leadingInset: CGFloat { get set }
+    /// Whether the document takes the keyboard back once the native decision is gone.
+    var resumesInput: Bool { get set }
+}
+
+extension ShieldedPage {
+    /// Returns the keyboard to the document after a native question or permission sheet.
+    ///
+    /// Keep keyboard focus in a text field or another tab if the user has moved there.
+    func resumeInput() {
+        if shielded { resumesInput = true; return }
+        resumesInput = false
+        guard let host = unsafe window, host.isKeyWindow, !isHiddenOrHasHiddenAncestor,
+            gestureOwner?.canAnswerDevice == true, !(host.firstResponder is NSTextView), host.attachedSheet == nil
+        else { return }
+        host.makeFirstResponder(self)
+    }
 }
 
 /// Reports the web view’s live children again as soon as the native question is gone.
@@ -420,7 +464,10 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
         pageColors?.changed(effectiveAppearance)
     }
 
-    var shielded = false
+    var resumesInput = false
+    var shielded = false {
+        didSet { if !shielded, resumesInput { resumeInput() } }
+    }
 
     // A late page autofocus must not take input back from a native prompt or command bar.
     override var acceptsFirstResponder: Bool { !shielded && super.acceptsFirstResponder }

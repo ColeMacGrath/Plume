@@ -12,6 +12,7 @@ What changed for the person using Plume, newest first.
 - Chromium warns before you leave a page with unsent work, and shows a website’s own mouse pointer.
 - Drop files from Finder on Chromium pages, and drag cards, rows and pictures within a page.
 - Chromium pages scroll and move at the full rate of 120 Hz displays, and use your Mac’s language instead of always asking sites for English.
+- Plume suggests saved logins under the fields of a sign-in page and offers to save new ones. Touch ID or your Mac’s password opens each one. Manage them in Settings → Privacy.
 - Right-click Chromium pages for navigation, Look Up, search, spelling corrections and the Mac’s AutoFill menu with your saved passwords.
 - Print Chromium pages or save them as PDF, and use the Print buttons on websites.
 - Chromium pages with frames from their own site can use the file picker, and long sessions no longer stop accepting files.
