@@ -284,9 +284,9 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     /// Changes the pointer the page asked for.
     ///
-    /// - Parameter type: A Chromium cursor number.
-    func setCursor(_ type: Int64) {
-        cursor = Self.cursor(type)
+    /// - Parameter pointer: The native pointer for the element under the mouse.
+    func setCursor(_ pointer: NSCursor) {
+        cursor = pointer
         host?.invalidateCursorRects(for: self)
         if let window = host, window.isKeyWindow, let point = window.mouseLocationOutsideOfEventStream as NSPoint?,
             bounds.contains(convert(point, from: nil))
@@ -302,7 +302,37 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         composition = rect
     }
 
-    private static func cursor(_ type: Int64) -> NSCursor {
+    /// Builds a website's own pointer, refusing sizes that could cover Plume's controls.
+    ///
+    /// - Parameter message: A cursor message with straight rows of premultiplied BGRA pixels.
+    /// - Returns: The pointer, or nil for a standard one or a malformed image.
+    static func cursor(_ message: ChromiumEvent) -> NSCursor? {
+        let side = Int64(ChromiumMessage.cursorPixels)
+        guard let pixels = message.pixels, let width = message.integer("width", in: 1...side),
+            let height = message.integer("height", in: 1...side), pixels.count == Int(width * height * 4),
+            let scale = message.number("scale", in: 0.5...ChromiumMessage.maximumScale),
+            Double(max(width, height)) / scale <= 128,
+            let x = message.integer("x", in: 0...width - 1), let y = message.integer("y", in: 0...height - 1),
+            let provider = CGDataProvider(data: pixels as CFData),
+            let image = unsafe CGImage(
+                width: Int(width), height: Int(height), bitsPerComponent: 8, bitsPerPixel: 32,
+                bytesPerRow: Int(width) * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(
+                    rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+        else { return nil }
+        let size = NSSize(width: Double(width) / scale, height: Double(height) / scale)
+        return NSCursor(
+            image: NSImage(cgImage: image, size: size),
+            hotSpot: NSPoint(x: Double(x) / scale, y: Double(y) / scale))
+    }
+
+    /// Finds the native pointer for a standard Chromium one.
+    ///
+    /// - Parameter type: A Chromium cursor number.
+    /// - Returns: The closest macOS pointer, or the arrow.
+    static func cursor(_ type: Int64) -> NSCursor {
         // Chromium's cursor numbers, from cef_cursor_type_t.
         switch type {
         case 1: .crosshair

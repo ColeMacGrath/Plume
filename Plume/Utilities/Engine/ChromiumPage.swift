@@ -53,6 +53,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var pendingAddress: WebAddress?
     private var finding: ((Bool) -> Void)?
     private var dialogOpen = false
+    private var signingIn = false
     private var fullScreen: ChromiumFullScreen?
     private var transfers: [Int64: ChromiumTransfer] = [:]
     private var transferGeneration = UUID()
@@ -199,6 +200,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     func perform(_ command: PageCommand) {
         guard created, report != nil else { return }
+        // An older leave or sign-in question must not answer for the new request.
+        if dialogOpen || signingIn { status.panels.cancel() }
         upgrade = nil
         secureAttempt = nil
         if let isolatedVisit {
@@ -611,6 +614,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case "upload", "media": question(operation, message)
         case "mainNavigation":
             cancelAddressCheck()
+            if signingIn { status.panels.cancel() }
             mediaGeneration &+= 1
             replacing = true
             status.awaitingSiteCommit = true
@@ -639,7 +643,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.failure: failure(message)
         case ChromiumMessage.blocked: blocked(message)
         case ChromiumMessage.cursor:
-            if let type = message.integer("type", in: 0...100) { view?.setCursor(type) }
+            if let type = message.integer("type", in: 0...100) {
+                view?.setCursor(ChromiumView.cursor(message) ?? ChromiumView.cursor(type))
+            }
         case ChromiumMessage.composition:
             let bound = Double(ChromiumMessage.viewPoints)
             if let x = message.number("x", in: -bound...bound),
@@ -652,6 +658,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.openTab: openTab(message)
         case ChromiumMessage.dialog: dialog(message)
         case ChromiumMessage.dialogReply: status.panels.cancel()
+        case ChromiumMessage.signIn: signIn(message)
         case ChromiumMessage.menu: menu(message)
         case ChromiumMessage.findResult:
             finding?(message.flag("found") == true)
@@ -1268,6 +1275,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         let decline: () -> Void = { [identifier] in
             ChromiumEngine.shared.send(ChromiumMessage.dialogReply, page: identifier) { $0["accept"] = false }
         }
+        if message.string("kind", limit: 16) == "leave" { return warnBeforeLeaving(message) }
         guard let kindName = message.string("kind", limit: 16),
             let text = message.string("message", limit: ChromiumMessage.text),
             let origin = message.url("site"), let source = WebAddress(origin),
@@ -1288,6 +1296,67 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             ChromiumEngine.shared.send(ChromiumMessage.dialogReply, page: identifier) {
                 $0["accept"] = answer != nil
                 $0["text"] = answer ?? ""
+            }
+        }
+    }
+
+    private var inKeyWindow: Bool {
+        guard let view, !view.isHiddenOrHasHiddenAncestor, !status.passive, !status.previewOnly,
+            let content = NSApplication.shared.keyWindow?.contentView
+        else { return false }
+        return view.isDescendant(of: content)
+    }
+
+    /// Asks before discarding work the page says is unsent.
+    ///
+    /// Leaves at once when nobody can answer.
+    private func warnBeforeLeaving(_ message: ChromiumEvent) {
+        let reply: (Bool) -> Void = { [identifier] leave in
+            ChromiumEngine.shared.send(ChromiumMessage.dialogReply, page: identifier) { $0["accept"] = leave }
+        }
+        guard let url = message.url("site"), url == committed, let address = WebAddress(url),
+            status.failure == nil, inKeyWindow
+        else { return reply(true) }
+        dialogOpen = true
+        status.panels.ask(site: address.authority, kind: .leave, message: "") { [weak self] answer in
+            reply(answer != nil)
+            guard let self else { return }
+            dialogOpen = false
+            if answer == nil { stay() }
+        }
+    }
+
+    /// Returns the address and progress to the document that stays on screen.
+    private func stay() {
+        navigationTask?.cancel()
+        navigationTask = nil
+        pendingAddress = nil
+        loading = false
+        status.progress = nil
+        status.awaitingSiteCommit = false
+    }
+
+    /// Asks for the name and password of the exact server being opened.
+    ///
+    /// Plume never stores the answer. Chromium keeps it in memory for this session.
+    private func signIn(_ message: ChromiumEvent) {
+        let decline: () -> Void = { [identifier] in
+            ChromiumEngine.shared.send(ChromiumMessage.signIn, page: identifier) { $0["accept"] = false }
+        }
+        guard let url = message.url("site"), url.scheme == "https", let address = WebAddress(url),
+            !assistant, isolatedVisit == nil, status.failure == nil, inKeyWindow
+        else { return decline() }
+        signingIn = true
+        let retry = message.flag("retry") == true
+        status.panels.ask(
+            site: DeviceRequest.authority(address), kind: .signIn(retry: retry), message: "", clicked: retry
+        ) { [weak self, identifier] answer in
+            self?.signingIn = false
+            guard let login = PageQuestion.login(answer) else { return decline() }
+            ChromiumEngine.shared.send(ChromiumMessage.signIn, page: identifier) {
+                $0["accept"] = true
+                $0["user"] = login.user
+                $0["password"] = login.password
             }
         }
     }

@@ -430,6 +430,7 @@ void PageClient::Close() {
   if (lookup_) std::exchange(lookup_, nullptr)->Cancel();
   InvalidatePreview();
   CancelQuestions();
+  CancelSignIn();
   download_navigation_.reset();
   download_approval_.reset();
   download_retries_.clear();
@@ -520,6 +521,7 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     host->WasHidden(!visible_ || covered_);
     if (!visible_) {
       CancelQuestions();
+      CancelSignIn();
       download_navigation_.reset();
       download_approval_.reset();
       CancelDownloadHandoffs();
@@ -559,6 +561,17 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
       auto text = ReadString(message, "text", message::kMaxTextBytes);
       dialog_->Continue(xpc_dictionary_get_bool(message, "accept"), text.value_or(std::string()));
       dialog_ = nullptr;
+    }
+  } else if (operation == message::kSignIn) {
+    if (auto sign_in = std::exchange(sign_in_, nullptr)) {
+      ProxySecret answer;
+      answer.username = ReadString(message, "user", message::kMaxCredentialBytes).value_or(std::string());
+      answer.password = ReadString(message, "password", message::kMaxCredentialBytes).value_or(std::string());
+      if (visible_ && xpc_dictionary_get_bool(message, "accept") && !answer.username.empty()) {
+        sign_in->Continue(answer.username, answer.password);
+      } else {
+        sign_in->Cancel();
+      }
     }
   } else if (operation == message::kScripts) {
     auto list = xpc_dictionary_get_array(message, "sites");
@@ -912,6 +925,13 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   CancelDownloadHandoffs();
   EndMicrophone();
   CancelQuestions();
+  // The blank page behind a new tab can start after the requested server has already asked for a sign-in.
+  const auto started = Parse(frame->GetURL());
+  const auto opening = opening_.empty() ? std::nullopt : Parse(opening_);
+  if (started && opening && started->origin == opening->origin) {
+    CancelSignIn();
+    opening_.clear();
+  }
   // Chromium reports the new address next. Script address changes never reach this callback.
   Engine::Shared().Send(Message("document"));
   if (!media_granted_) return;
@@ -951,6 +971,10 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser> browser,
     return;
   }
   if (code != kErrorAborted) preview_committed_ = false;
+  if (url == opening_) {
+    CancelSignIn();
+    opening_.clear();
+  }
   InvalidatePreview();
   if (code != kErrorAborted) {
     download_navigation_.reset();
@@ -996,8 +1020,18 @@ bool PageClient::OnCursorChange(CefRefPtr<CefBrowser> browser,
                                 cef_cursor_type_t type,
                                 const CefCursorInfo& custom) {
   xpc_object_t message = Message(message::kCursor);
-  // Custom cursor images are drawn by the page, so Plume shows the arrow instead.
   xpc_dictionary_set_int64(message, "type", type == CT_CUSTOM ? CT_POINTER : type);
+  // Plume checks the size again and keeps the arrow for an image it refuses.
+  const int width = custom.size.width, height = custom.size.height;
+  if (type == CT_CUSTOM && custom.buffer && width > 0 && height > 0 && width <= message::kMaxCursorPixels &&
+      height <= message::kMaxCursorPixels) {
+    xpc_dictionary_set_data(message, "pixels", custom.buffer, static_cast<size_t>(width) * height * 4);
+    xpc_dictionary_set_int64(message, "width", width);
+    xpc_dictionary_set_int64(message, "height", height);
+    xpc_dictionary_set_int64(message, "x", custom.hotspot.x);
+    xpc_dictionary_set_int64(message, "y", custom.hotspot.y);
+    xpc_dictionary_set_double(message, "scale", custom.image_scale_factor);
+  }
   Engine::Shared().Send(message);
   return true;
 }
@@ -1070,6 +1104,8 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
   if (frame->IsMain()) {
     InvalidatePreview();
     CancelQuestions();
+    CancelSignIn();
+    opening_.clear();
     // Browser-wide loading also covers child frames. Only a main navigation
     // invalidates the native device prompt, including a same-address reload.
     Engine::Shared().Send(Message("mainNavigation"));
@@ -1130,6 +1166,10 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     return true;
   }
   if (scheme == "https" || scheme == "about" || scheme == "blob") {
+    if (frame->IsMain() && scheme == "https") {
+      if (!is_redirect) sign_in_attempts_ = 0;
+      opening_ = url.ToString();
+    }
     return false;
   }
   if (scheme == "http" && address->origin == http_origin_) {
@@ -1196,6 +1236,15 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
                                     const CefString& realm,
                                     const CefString& scheme,
                                     CefRefPtr<CefAuthCallback> callback) {
+  if (!is_proxy && (scheme == "basic" || scheme == "digest")) {
+    CefRefPtr<PageClient> self(this);
+    const std::string origin = origin_url.ToString(), server = host.ToString();
+    CefRefPtr<CefAuthCallback> reply = callback;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self->AskSignIn(origin, server, port, reply);
+    });
+    return true;
+  }
   // Never supply proxy credentials to origin servers, and always cancel explicitly
   // so Chromium's windowless runtime never creates a Views modal login dialog.
   if (!is_proxy || !proxy_guard_ || !proxy_guard_->ready.load(std::memory_order_acquire) ||
@@ -1283,6 +1332,14 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       document.onclick = () => panel.requestFullscreen();
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(gallery, sizeof(gallery) - 1));
+  }
+  if (url == "https://plume-call.invalid/unsent") {
+    static char draft[] = R"HTML(<title>Untouched</title><meta name="color-scheme" content="light dark">
+    <style>body{font:20px system-ui;margin:3em}</style><p>A draft that was never sent</p><script>
+      document.onclick = () => { document.title = 'Unsent draft'; };
+      window.onbeforeunload = event => event.preventDefault();
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(draft, sizeof(draft) - 1));
   }
   if (url == "https://plume-call.invalid/priority") {
     // Wait until no request is being handled, then report the engine's own scheduling priority.
@@ -1756,6 +1813,28 @@ void PageClient::CancelQuestions() {
   if (media) media->Cancel();
 }
 
+void PageClient::CancelSignIn() {
+  if (auto sign_in = std::exchange(sign_in_, nullptr)) sign_in->Cancel();
+}
+
+void PageClient::AskSignIn(const std::string& origin, const std::string& host, int port,
+                           CefRefPtr<CefAuthCallback> callback) {
+  // A picture or frame from another server must never open a password question.
+  const auto asking = Parse(origin);
+  const auto opening = opening_.empty() ? std::nullopt : Parse(opening_);
+  const std::string server = "https://" + host + ":" + std::to_string(port);
+  if (closing_ || !visible_ || assistant_url || sign_in_ || !asking || !opening ||
+      asking->origin != opening->origin || server != opening->origin || sign_in_attempts_ >= 5) {
+    callback->Cancel();
+    return;
+  }
+  sign_in_ = callback;
+  auto message = Message(message::kSignIn);
+  xpc_dictionary_set_string(message, "site", Bounded(opening->origin, message::kMaxAddressBytes).c_str());
+  xpc_dictionary_set_bool(message, "retry", sign_in_attempts_++ > 0);
+  Engine::Shared().Send(message);
+}
+
 bool PageClient::SingleMainFrame() const {
   // CEF's picker API carries no frame identifier. Reject ambiguous requests.
   return browser_ && visible_ && !closing_ && browser_->GetFrameCount() == 1 &&
@@ -1929,7 +2008,18 @@ bool PageClient::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser,
                                       const CefString& message_text,
                                       bool is_reload,
                                       CefRefPtr<CefJSDialogCallback> callback) {
-  callback->Continue(true, CefString());  // Leaving a page is the person's choice, as in Plume's WebKit pages.
+  // Chromium asks only after the person used a page that says it holds unsent work.
+  // Its own message text could mislead, so Plume writes the question.
+  if (dialog_ || !visible_ || closing_) {
+    callback->Continue(true, CefString());
+    return true;
+  }
+  dialog_ = callback;
+  xpc_object_t message = Message(message::kDialog);
+  xpc_dictionary_set_string(message, "kind", "leave");
+  xpc_dictionary_set_string(message, "site",
+                            Bounded(browser->GetMainFrame()->GetURL(), message::kMaxAddressBytes).c_str());
+  Engine::Shared().Send(message);
   return true;
 }
 

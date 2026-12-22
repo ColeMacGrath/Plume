@@ -271,6 +271,10 @@ class PageClient : public CefClient,
   void Blocked(const std::string& url, const char* reason);
 
   void CancelQuestions();
+  /// Ends an unanswered sign-in when its navigation, page or person has gone.
+  void CancelSignIn();
+  /// Asks Plume for a name and password when the page being opened itself requires them.
+  void AskSignIn(const std::string& origin, const std::string& host, int port, CefRefPtr<CefAuthCallback> callback);
   bool SingleMainFrame() const;
   void Answer(xpc_object_t message);
   int64_t question_ = 0;
@@ -350,6 +354,10 @@ class PageClient : public CefClient,
   FrameRing popup_;
   CefRect popup_rect_;
   CefRefPtr<CefJSDialogCallback> dialog_;
+  // The HTTPS main navigation still waiting for its response, and its unanswered sign-in.
+  std::string opening_;
+  int sign_in_attempts_ = 0;
+  CefRefPtr<CefAuthCallback> sign_in_;
   // Messages that arrived before Chromium finished creating the browser, replayed in order.
   std::vector<std::pair<std::string, xpc_object_t>> pending_;
 

@@ -26,6 +26,12 @@ Use separate memory contexts for private, temporary and isolated visits. Restric
 
 CEF requires paths. For transfers, resolve the descriptor supplied by Plume and verify it against the filesystem entry. Keep uploads tied to temporary document snapshots and downloads to private staging. Discard per-launch extension copies and start from the checked resource tree. Shared frames must fit the approved dimensions, stride and total byte limits.
 
+### Sign-in, unsent work and pointers
+
+Chromium asks for HTTP credentials without naming a frame. Accept only a basic or digest challenge whose host and port match the pending main HTTPS navigation, which ends at its `OnLoadStart` or failure. The blank page behind a new tab can start after that challenge, so its `OnLoadStart` must not cancel the question. Never answer from proxy credentials.
+
+`OnBeforeUnloadDialog` sends the `leave` question for a visible page and continues at once otherwise. A pointer image travels as raw pixels of at most 256 by 256. Plume refuses one that is incomplete or larger than 128 points and shows the arrow.
+
 ### Device requests and contextual downloads
 
 Main-frame microphone and camera requests remain separate. One distinct single-device request can wait for the current answer. The main navigation event cancels outstanding decisions even on reload. `OnLoadStart` also cancels them and sends `document`, because a page restored from history can commit without that event. Chromium reports the new address after `OnLoadStart`. A script that changes the address in place never reaches it. Loading a subordinate frame does not cancel a prompt. Recheck the frame and origin before presenting the next request. The isolated Debug audio fixture requires the simulated-device switch before it can ask for a microphone. Screen sharing retains its separate approval.

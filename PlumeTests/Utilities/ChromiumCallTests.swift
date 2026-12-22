@@ -105,6 +105,53 @@ import XPC
         #expect(page.window.contentView?.subviews.first is ChromiumView)
     }
 
+    /// Nobody can answer in an inactive window, so a leave warning must not trap the tab.
+    @Test func inactiveWindowLeavesUnsentPage() async throws {
+        let page = try Fixture("unsent")
+        defer { page.close() }
+        try await page.wait(for: "Untouched")
+        try page.click()
+        try await page.wait(for: "Unsent")
+        page.engine.perform(.visit(try #require(AddressInput.destination("https://plume-call.invalid/priority"))))
+        try await page.wait(for: "Priority")
+        #expect(page.engine.status.panels.question == nil)
+    }
+
+    /// One image offered by a website as its pointer.
+    struct Pointer: Sendable {
+        var side: Int64 = 32
+        var scale = 1.0
+        var x: Int64 = 0
+        var y: Int64 = 0
+        var missing = 0
+        var accepted = false
+    }
+
+    /// A website's own pointer must be small, complete and correctly anchored.
+    @Test(arguments: [
+        Pointer(x: 4, y: 4, accepted: true), Pointer(side: 64, scale: 2, y: 63, accepted: true),
+        Pointer(side: 256), Pointer(side: 257, scale: 4), Pointer(x: 32), Pointer(x: -1), Pointer(missing: 128),
+        Pointer(scale: 0),
+    ])
+    func websitePointer(sample: Pointer) {
+        var event = XPCDictionary()
+        event["width"] = sample.side
+        event["height"] = sample.side
+        event["scale"] = sample.scale
+        event["x"] = sample.x
+        event["y"] = sample.y
+        let pixels = [UInt8](repeating: 200, count: Int(sample.side * sample.side) * 4 - sample.missing)
+        event.withUnsafeUnderlyingDictionary {
+            unsafe xpc_dictionary_set_data($0, "pixels", pixels, pixels.count)
+        }
+        let pointer = ChromiumView.cursor(ChromiumEvent(ChromiumSnapshot(event)))
+        #expect((pointer != nil) == sample.accepted)
+        guard let pointer else { return }
+        let points = Double(sample.side) / sample.scale
+        #expect(pointer.image.size == NSSize(width: points, height: points))
+        #expect(pointer.hotSpot == NSPoint(x: Double(sample.x) / sample.scale, y: Double(sample.y) / sample.scale))
+    }
+
     /// Follows the engine's events for a script address change, then for a real navigation.
     @Test func addressChangeKeepsDocument() throws {
         let room = try #require(AddressInput.destination("https://calls.example/room"))

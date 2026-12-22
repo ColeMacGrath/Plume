@@ -55,6 +55,8 @@ nonisolated enum ChromiumMessage {
     static let cursor = "cursor"
     static let openTab = "openTab"
     static let dialog = "dialog"
+    /// A password-protected site asks for a name and password, and Plume's answer.
+    static let signIn = "signIn"
     static let menu = "menu"
     static let findResult = "findResult"
     static let composition = "composition"
@@ -68,6 +70,8 @@ nonisolated enum ChromiumMessage {
     static let identifier = 64
     static let viewPoints = 16384
     static let maximumScale = 4.0
+    /// Each side of the largest pointer image a website can supply.
+    static let cursorPixels = 256
     static let maximumPages = 256
     static let surfaceSlots = 3
 
@@ -98,7 +102,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
         var values: [String: Value] = [:]
         message.forEach { (key: String, object: xpc_object_t) in
             guard values.count < 32, key.utf8.count <= 32 else { return }
-            if key == "png" {
+            if key == "png" || key == "pixels" {
                 guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
                 let count = xpc_data_get_length(object)
                 guard (1...524_288).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
@@ -143,6 +147,12 @@ struct ChromiumEvent {
         }
         values = snapshot.values
         self.surface = surface
+    }
+
+    /// The raw image of a website's own pointer, still untrusted.
+    var pixels: Data? {
+        guard case .picture(let data) = values["pixels"] else { return nil }
+        return data
     }
 
     /// A bounded image reply, still untrusted until the requested document and PNG are checked.

@@ -135,6 +135,14 @@ Press Escape or click Exit full screen. The button asks the controller of the cu
 
 Chromium pages use the same notice, rules and exits. Chromium checks for a click and draws into Plume’s view, so ``ChromiumFullScreen`` lends that view to its own black window over the page and expands it with the macOS transition. Escape goes to this window before the page. Returning restores the view, its size and the keyboard focus. Closing the tab during the transition releases the window without taking the page back. If Plume refuses, Chromium tells the page at once.
 
+### Sites that need a name and password
+
+Some routers, archives and work sites ask for a name and password before sending a page. ``WebsiteQuestion`` names the exact host and port and starts in the name field. Return signs in and Escape shows the site’s own refusal. A wrong answer asks again, up to five times for one visit. Both engines ask only for the HTTPS server being opened in the visible tab. Pictures, frames, other servers, previews, assistant pages and system sign-in windows never open this question. The engine keeps the answer in memory for the session. Plume never saves or logs it.
+
+### Unsent work in Chromium
+
+A Chromium page can ask to confirm before you leave it, but only after you have used it. Plume shows its own leave warning and never the site’s wording. Stay keeps the page, its address and your work. If the tab is hidden or its window isn’t active, the page closes without asking. WebKit pages use Plume’s own check for edits instead.
+
 ### Links from other apps
 
 Only Release declares HTTP and HTTPS as supported schemes. The ordinary window group receives them, never a private window. ``ExternalLinks`` validates the original link before converting standard HTTP to HTTPS. Invalid addresses cannot turn into searches. Up to sixteen links wait in memory during restoration or a decision. Explicit link rules take priority. Other links open in a full tab in the receiving ordinary space, with its cookies, script rules and history. An empty start tab can receive the first link. A failed open never repeats over plain HTTP. See <doc:PeekFlow>.

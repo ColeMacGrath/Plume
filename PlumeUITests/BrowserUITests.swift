@@ -147,6 +147,34 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 
+    /// A Chromium page with unsent work stays until the person agrees to leave it.
+    @Test func chromiumLeaveWarning() async throws {
+        let app = XCUIApplication.freshPlume(in: .light)
+        app.launchArguments += ["-uitest-chromium", "unsent"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        func waitForTitle(_ title: String) async throws {
+            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+            try #require(page.value as? String == title)
+        }
+        try await waitForTitle("Untouched")
+        page.click()
+        try await waitForTitle("Unsent draft")
+        app.typeKey("r", modifierFlags: .command)
+        let stay = app.buttons["Stay"]
+        try #require(stay.waitForExistence(timeout: 5))
+        stay.click()
+        try #require(stay.waitForNonExistence(timeout: 5))
+        try await waitForTitle("Unsent draft")
+        app.typeKey("r", modifierFlags: .command)
+        let leave = app.buttons["Leave page"]
+        try #require(leave.waitForExistence(timeout: 5))
+        leave.click()
+        try await waitForTitle("Untouched")
+    }
+
     /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
     @Test(arguments: Appearance.allCases)
     func chromiumFullScreen(appearance: Appearance) async throws {

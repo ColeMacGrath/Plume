@@ -109,6 +109,7 @@
                 page.httpExceptions = HTTPExceptions()
                 page.replacePage = { _ in restored = true }
             case .leave: page.panels.ask(site: site, kind: .leave, message: "") { _ in }
+            case .signIn: page.panels.ask(site: site, kind: .signIn(retry: true), message: "") { _ in }
             case .camera, .microphone, .embedded, .location, .denied, .system, .active:
                 request(site: site)
             default: break

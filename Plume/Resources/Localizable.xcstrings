@@ -8716,6 +8716,28 @@
         }
       }
     },
+    "This site needs a name and password. Plume doesn’t save them." : {
+      "comment" : "A server asks for HTTP sign-in before sending the page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio necesita un usuario y una contraseña. Plume no los guarda."
+          }
+        }
+      }
+    },
+    "That name or password didn’t work. Try again." : {
+      "comment" : "The server refused the HTTP sign-in.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ese usuario o contraseña no funcionó. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "This page couldn’t open." : {
       "comment" : "Explanation on a browser recovery page.",
       "localizations" : {

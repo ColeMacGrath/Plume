@@ -19,6 +19,8 @@ struct PageQuestion: Equatable, Identifiable {
         case generatedDownload
         /// A website link that asks to open the named app through its custom URL scheme.
         case appLink(String)
+        /// A server that needs a name and password before it sends the page.
+        case signIn(retry: Bool)
     }
 
     /// The unique presentation, even for identical messages.
@@ -29,6 +31,20 @@ struct PageQuestion: Equatable, Identifiable {
     let kind: Kind
     /// Bounded plain text supplied by the site.
     let message: String
+
+    /// Splits a sign-in answer into its two parts.
+    ///
+    /// HTTP joins them with a colon, so a name can't contain one. Both parts are bounded.
+    ///
+    /// - Parameter answer: The answer from the native question.
+    /// - Returns: The name and password, or nil after a refusal.
+    static func login(_ answer: String?) -> (user: String, password: String)? {
+        guard let answer, let split = answer.firstIndex(of: ":"), split != answer.startIndex else { return nil }
+        let user = String(answer[..<split])
+        let password = String(answer[answer.index(after: split)...])
+        guard user.utf8.count <= 256, password.utf8.count <= 256 else { return nil }
+        return (user, password)
+    }
 
     /// Limits work even for long combining sequences and removes layout controls.
     ///

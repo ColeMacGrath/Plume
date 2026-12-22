@@ -318,6 +318,31 @@ import XCUIAutomation
         #expect(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 4))
     }
 
+    /// A password-protected site gets a native question, which starts in the name field.
+    @Test(arguments: Appearance.allCases)
+    func signInQuestion(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-sidebar", "-uitest-question", "-uitest-signin"]
+        app.launch()
+        defer { app.terminate() }
+        let password = app.secureTextFields["Password"]
+        try #require(password.waitForExistence(timeout: 10))
+        let send = app.buttons["Sign in"]
+        #expect(!send.isEnabled)
+        app.typeText("reader")
+        #expect(send.isEnabled)
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeText("offline")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Sign in, \(appearance)")
+        // While a field here has the keyboard, the audit reports one parent mismatch that names no element.
+        // Every finding about a real element still fails.
+        try app.performAccessibilityAudit { issue in
+            app.isSystemContainer(issue) || (issue.auditType == .parentChild && issue.element == nil)
+        }
+        app.typeKey(.return, modifierFlags: [])
+        #expect(password.waitForNonExistence(timeout: 5))
+    }
+
     @Test func hiddenRequest() throws {
         let app = XCUIApplication.freshPlume()
         app.launchArguments += ["-uitest-hidden", "-uitest-permission"]

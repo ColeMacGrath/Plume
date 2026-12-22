@@ -218,7 +218,10 @@ struct BrowserView<Panel: View>: View {
                     case .web(let address, _) = model.navigation.location,
                     address.authority == "tidewater.example"
                 {
-                    panels.ask(site: address.authority, kind: .leave, message: "") { _ in }
+                    let signIn = CommandLine.arguments.contains("-uitest-signin")
+                    panels.ask(
+                        site: address.authority, kind: signIn ? .signIn(retry: false) : .leave, message: ""
+                    ) { _ in }
                 }
             }
         #endif

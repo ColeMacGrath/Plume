@@ -9,20 +9,29 @@ struct WebsiteQuestion: View {
     @Environment(\.plumeTheme) private var theme
     @FocusState private var refusing: Bool
     @State private var response = ""
+    @State private var name = ""
+    @State private var password = ""
 
     private var opensApp: Bool {
         if case .appLink = item.kind { true } else { false }
     }
 
+    /// Whether an earlier answer was refused, or nil for any other question.
+    private var retrying: Bool? {
+        if case .signIn(let retry) = item.kind { retry } else { nil }
+    }
+
     var body: some View {
         QuestionCard(
             width: item.kind == .leave ? Theme.question : Theme.message,
-            readingSurface: item.kind == .leave ? theme.surface.opacity(0.72) : .clear
+            readingSurface: item.kind == .leave || retrying != nil ? theme.surface.opacity(0.72) : .clear
         ) {
             VStack(alignment: .leading, spacing: Theme.inset) {
                 if item.kind == .leave {
                     QuestionHeading(
                         title: "Leave this page?", symbol: "square.and.pencil", site: item.site, compact: true)
+                } else if retrying != nil {
+                    QuestionHeading(title: "Sign in", symbol: "key.fill", site: item.site, compact: true)
                 } else if item.kind == .generatedDownload {
                     QuestionHeading(
                         title: "Download this file?", symbol: "arrow.down.to.line", site: item.site, compact: true)
@@ -39,6 +48,15 @@ struct WebsiteQuestion: View {
                 if item.kind == .leave {
                     Text("Leaving may discard changes you haven’t sent.")
                         .font(Theme.body.weight(.medium))
+                } else if let retrying {
+                    Text(
+                        retrying
+                            ? "That name or password didn’t work. Try again."
+                            : "This site needs a name and password. Plume doesn’t save them."
+                    )
+                    .font(Theme.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    SignInFields(name: $name, password: $password)
                 } else if item.kind == .generatedDownload {
                     Text("Only save this file if you requested it. It won’t open automatically.")
                 } else {
@@ -77,6 +95,13 @@ struct WebsiteQuestion: View {
                             .focused($refusing)
                         Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
                             .keyboardShortcut("l", modifiers: [.command, .shift])
+                    } else if retrying != nil {
+                        Button("Cancel") { panels.finish(item, value: nil) }
+                            .keyboardShortcut(.cancelAction)
+                        // HTTP separates the two with a colon, so a name can't contain one.
+                        Button("Sign in") { panels.finish(item, value: "\(name):\(password)") }
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(name.isEmpty || name.contains(":"))
                     } else if item.kind == .externalApp || item.kind == .generatedDownload || opensApp {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
@@ -100,7 +125,7 @@ struct WebsiteQuestion: View {
                     }
                 }
             }
-            .defaultFocus($refusing, item.kind != .alert)
+            .defaultFocus($refusing, item.kind != .alert && retrying == nil)
             .buttonStyle(.glass)
             .controlSize(.regular)
         }
@@ -122,6 +147,11 @@ struct WebsiteQuestion: View {
         WebsiteQuestion(
             item: PageQuestion(
                 site: "notes.example", kind: .appLink("Notes Example"), message: "com.example.notes · ABCDE12345"),
+            panels: PagePanels())
+    }
+    #Preview("Sign in") {
+        WebsiteQuestion(
+            item: PageQuestion(site: "archive.example", kind: .signIn(retry: false), message: ""),
             panels: PagePanels())
     }
     #Preview("Leave") {

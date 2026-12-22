@@ -1664,7 +1664,38 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if challenge.protectionSpace.authenticationMethod != NSURLAuthenticationMethodServerTrust {
             secureAttempt = nil
         }
+        if let credential = await signIn(webView, challenge) { return (.useCredential, credential) }
         return (.performDefaultHandling, nil)
+    }
+
+    /// Asks for the name and password of the exact HTTPS server being opened.
+    ///
+    /// Pictures, frames and other servers never reach this question. WebKit keeps the answer in memory
+    /// with this space's website data until Plume quits. Plume itself doesn't keep it.
+    private func signIn(_ view: WKWebView, _ challenge: URLAuthenticationChallenge) async -> URLCredential? {
+        let space = challenge.protectionSpace
+        let failures = challenge.previousFailureCount
+        let methods = [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest]
+        guard methods.contains(space.authenticationMethod), !space.isProxy(),
+            space.protocol == NSURLProtectionSpaceHTTPS,
+            failures > 0 || challenge.proposedCredential?.hasPassword != true, failures < 5,
+            provisional, let navigation = active, status.finishAuthentication == nil, !assistant,
+            !status.previewOnly, !status.passive, let url = view.url, url.scheme?.lowercased() == "https",
+            url.host()?.lowercased() == space.host.lowercased(), (url.port ?? 443) == space.port,
+            let address = WebAddress(url), let content = NSApplication.shared.keyWindow?.contentView,
+            view.isDescendant(of: content)
+        else { return nil }
+        let document = documentID
+        let answer: String? = await withCheckedContinuation { continuation in
+            status.panels.ask(
+                site: DeviceRequest.authority(address), kind: .signIn(retry: failures > 0), message: "",
+                clicked: failures > 0
+            ) { continuation.resume(returning: $0) }
+        }
+        guard view === page, provisional, active === navigation, documentID == document,
+            let login = PageQuestion.login(answer)
+        else { return nil }
+        return URLCredential(user: login.user, password: login.password, persistence: .forSession)
     }
 
     private func trackUpgrade(_ address: WebAddress, navigation: WKNavigation?) {

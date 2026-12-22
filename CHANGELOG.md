@@ -8,6 +8,8 @@ What changed for the person using Plume, newest first.
 - Chromium pages stop drawing while their window is minimized, hidden or covered. Sound and calls continue.
 - A camera or microphone question stays open when a meeting site changes its own address, and a first approval in macOS no longer counts as a refusal.
 - Websites in Chromium can use the whole display for videos, slides and games. Press Escape to return.
+- Sites that need a name and password before opening now ask in a native question, in both engines.
+- Chromium warns before you leave a page with unsent work, and shows a website’s own mouse pointer.
 - With Block third-party cookies in Chromium on, sites that use several subdomains, such as Google, keep you signed in. Embedded sites also can no longer keep cookies through scripts.
 - Settings → Privacy → Browser lists site rules. Choose which sites open in Chromium or WebKit, and a rule now covers subdomains too.
 - Chromium keeps you signed in to Google and other sites after you quit and reopen Plume. Quitting now waits a moment for Chromium to save its cookies.

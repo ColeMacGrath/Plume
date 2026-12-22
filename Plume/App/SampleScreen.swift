@@ -57,6 +57,8 @@
         case reply
         /// Leave warning.
         case leave
+        /// A server that asks for a name and password.
+        case signIn
         /// The encrypted alternative for an old link.
         case upgrade
 
@@ -90,6 +92,7 @@
             case .confirm: "Website confirmation"
             case .reply: "Website reply"
             case .leave: "Leave warning"
+            case .signIn: "Sign in"
             case .upgrade: "HTTPS upgrade"
             }
         }

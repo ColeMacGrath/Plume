@@ -58,6 +58,8 @@ inline constexpr char kFailure[] = "failure";      // code, url
 inline constexpr char kBlocked[] = "blocked";      // url, reason
 inline constexpr char kCursor[] = "cursor";        // type
 inline constexpr char kOpenTab[] = "openTab";      // url, background
+// A password-protected site needs a name and password. Plume answers with the same name.
+inline constexpr char kSignIn[] = "signIn";        // site, retry; reply: accept, user, password
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
 inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags
 inline constexpr char kFindResult[] = "findResult";  // found
@@ -73,6 +75,7 @@ inline constexpr size_t kMaxIdentifierBytes = 64;
 inline constexpr size_t kMaxPacBytes = 262144;
 inline constexpr size_t kMaxCredentialBytes = 256;
 inline constexpr size_t kMaxCredentials = 64;
+inline constexpr int kMaxCursorPixels = 256;  // Each side, for a website's own pointer.
 inline constexpr int kMaxViewPoints = 16384;
 inline constexpr double kMaxScale = 4.0;
 inline constexpr size_t kMaxPages = 256;
