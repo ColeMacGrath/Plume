@@ -46,16 +46,20 @@ import WebKit
 
     /// A receipt may ask to print once by itself.
     ///
-    /// Repeating it needs a click, and the page sees no Plume channel.
-    @Test func websitePrintRequest() async throws {
+    /// Repeating it needs a click, and the page sees no Plume channel. A page counts as hidden until its window is on
+    /// screen, so a request made before that waits instead of getting lost.
+    @Test(arguments: [true, false]) func websitePrintRequest(shown: Bool) async throws {
         let button = PagePrintButton()
         let configuration = WKWebViewConfiguration()
         button.install(in: configuration.userContentController)
         let rect = NSRect(x: 0, y: 0, width: 320, height: 240)
         let view = WKWebView(frame: rect, configuration: configuration)
         let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
         window.contentView = view
-        window.orderFrontRegardless()
+        // Other tests open windows at the same time, and a covered page counts as hidden.
+        window.level = .floating
+        if shown { window.orderFrontRegardless() }
         button.attach(view)
         defer {
             button.detach()
@@ -71,6 +75,12 @@ import WebKit
         try #require(!view.isLoading)
         #expect(requests == 0, "A page still loading must not open the panel")
         button.finished()
+        if !shown {
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(requests == 0, "A hidden page must not open the panel")
+            window.orderFrontRegardless()
+        }
+        while requests == 0 && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         #expect(requests == 1)
         // plume-allow: JavaScript checks what a website can see of the print function.
         let shape = "print(); print.name + typeof print + typeof window.webkit"

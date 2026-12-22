@@ -25,7 +25,7 @@ What changed for the person using Plume, newest first.
 - WebKit pages run faster in Dark Mode. Adapting light websites to dark is now off until you turn it on in Settings → Privacy, where Plume says what it costs. A choice you already made stays.
 - Create and use passkeys in both engines. Touch ID or your Mac’s password confirms each one. They stay on this Mac, so keep another way to sign in.
 - Right-click Chromium pages for navigation, Look Up, search, spelling corrections and the Mac’s AutoFill menu with your saved passwords.
-- Print Chromium pages or save them as PDF, and use the Print buttons on websites.
+- Print Chromium pages or save them as PDF, and use the Print buttons on websites. Tickets and receipts that print as they open no longer lose their request.
 - Chromium pages with frames from their own site can use the file picker, and long sessions no longer stop accepting files.
 - Start Page keeps sharper pin images and centers names over the first and last icons. Choose an older custom image again in Edit Pin to refresh it.
 

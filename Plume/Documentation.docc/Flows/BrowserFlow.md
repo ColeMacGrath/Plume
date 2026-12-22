@@ -75,7 +75,7 @@ Print and Save Full Page as PDF appear under File. Printing requires the printin
 
 In a Chromium tab, the engine writes the paginated document into Plume’s private temporary folder. ``PagePrinting`` checks that file. Plume then saves the bytes where the person chose, or hands them to PDFKit for the same print panel. The folder disappears afterwards.
 
-A website’s own Print button opens the print panel too. The page may ask once by itself, as receipts and tickets do. After that it needs a click or key press in the last five seconds. A request made while the page loads waits for it to finish. ``PagePrintButton`` provides this for WebKit, and the engine’s renderer helper provides it for Chromium. A Print button inside an embedded frame does nothing, because Plume can print only the whole page.
+A website’s own Print button opens the print panel too. The page may ask once by itself, as receipts and tickets do. After that it needs a click or key press in the last five seconds. A request made while the page loads waits for it to finish. In WebKit a hidden page never opens the panel, but its request waits until the page is visible. A new page counts as hidden for a few milliseconds while its window appears. ``PagePrintButton`` provides this for WebKit, and the engine’s renderer helper provides it for Chromium. A Print button inside an embedded frame does nothing, because Plume can print only the whole page.
 
 ### File uploads
 
