@@ -21,6 +21,72 @@
         }
       }
     },
+    "Learn Spelling" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprender ortografía"
+          }
+        }
+      }
+    },
+    "Look Up “%@”" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultar “%@”"
+          }
+        }
+      }
+    },
+    "No Guesses Found" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron sugerencias"
+          }
+        }
+      }
+    },
+    "Paste and Match Style" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pegar con el mismo estilo"
+          }
+        }
+      }
+    },
+    "Search with %@" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar con %@"
+          }
+        }
+      }
+    },
+    "Select All" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleccionar todo"
+          }
+        }
+      }
+    },
     "This page hasn’t been checked." : {
       "localizations" : {
         "es" : {

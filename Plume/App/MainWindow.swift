@@ -233,7 +233,7 @@ struct MainWindow: View {
                     engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
                     restoration: fixture)
             }
-            if let chromiumFixture, ["fullscreen", "unsent", "drag", "print"].contains(chromiumFixture),
+            if let chromiumFixture, ["fullscreen", "unsent", "drag", "print", "spelling"].contains(chromiumFixture),
                 let address = AddressInput.destination("https://plume-call.invalid/" + chromiumFixture)
             {
                 // The Debug engine answers this reserved host itself.

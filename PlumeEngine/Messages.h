@@ -33,7 +33,7 @@ inline constexpr char kFocus[] = "focus";          // value
 inline constexpr char kMouse[] = "mouse";          // kind, x, y, button, clicks, modifiers, dx, dy
 inline constexpr char kKey[] = "key";              // kind, code, character, unmodified, modifiers
 inline constexpr char kIme[] = "ime";              // kind, text, from, to, selectionFrom, selectionTo
-inline constexpr char kEdit[] = "edit";            // command
+inline constexpr char kEdit[] = "edit";            // command, word (respell, learn)
 inline constexpr char kZoom[] = "zoom";            // level
 inline constexpr char kScripts[] = "scripts";      // site, value
 inline constexpr char kProxy[] = "proxy";          // space, private, mode, pacUrl, pacMandatory, webrtcPolicy, dohMode, builtInDns, blockMode, credentials
@@ -67,7 +67,7 @@ inline constexpr char kDrag[] = "drag";            // kind, x, y, count, files; 
 // A password-protected site needs a name and password. Plume answers with the same name.
 inline constexpr char kSignIn[] = "signIn";        // site, retry; reply: accept, user, password
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
-inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags
+inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags, misspelled, guesses (one per line)
 inline constexpr char kFindResult[] = "findResult";  // found
 inline constexpr char kComposition[] = "composition";  // x, y, width, height
 inline constexpr char kCrashed[] = "crashed";

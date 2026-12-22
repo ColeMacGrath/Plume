@@ -163,6 +163,10 @@ Plume handles an incoming HTTPS code authorization transaction in the same live 
 
 The Plume sandbox allows printing and read-write access to user-selected files. This grants the app write access even when a picker was opened for an upload. The upload path reads only. Direct PDF export requires a distinct save panel, a PDF extension, the original document and window, and a location chosen by the person. Plume releases that access on completion. The printed or exported document can contain personal information. Private windows do not offer these commands.
 
+Chromium checks spelling with the Mac’s own service. Its online spelling service stays off. The menu’s misspelled word and corrections are untrusted text with fixed limits, shown as titles only. A correction returns to the engine as a bounded word for the same page.
+
+The system AutoFill menu inserts text through `insertText`, like an input method. It doesn’t tell Plume where the text came from, and it can’t check the site. Never describe it as protection against phishing.
+
 Chromium receives one directory descriptor for a fresh folder named after the page, the committed address and a paper size. It refuses a loading page, another address, a folder of another page and an existing file. Plume opens the result without following links, checks its owner, type, size and signature, and never parses a document it only saves. Printing parses a PDF that Chromium laid out from the page, inside Plume’s sandbox. The document, window and address are checked again before the panel opens.
 
 A website’s print request carries no data. In WebKit, ``PagePrintButton`` replaces `window.print` in the page’s own world with a function that dispatches one randomly named event. The message channel stays in an isolated world, so the page cannot see it. The page can forge this request, but it can already call the function. The only result is the system panel, which prints nothing without the person. Chromium’s own print dialog must stay unreachable, so the renderer helper replaces the function in every frame.

@@ -85,6 +85,14 @@ Plume accepts regular files for the current HTTPS page. Folders, aliases, symbol
 
 You can also drop up to 64 files from Finder on a Chromium page. The pointer shows a copy badge only where the page accepts files. The page learns how many files you are holding, but not their names or contents, until you let go. Plume then gives it private copies under the same rules as the picker. A folder or app refuses the whole drop.
 
+### Menus and spelling in Chromium pages
+
+Right-click a Chromium page for a native menu. An ordinary spot offers Back, Forward, Reload and Print. Selected text offers Look Up and a search with the chosen provider, which opens a tab only when picked. macOS marks misspelled words as you type, and the menu offers up to five corrections. Learn Spelling adds a word to the Mac’s shared dictionary, so private windows don’t offer it. ``ChromiumMenu`` holds the engine’s bounded description of the click.
+
+### Fill in saved passwords
+
+Click a name or password field, right-click it and choose AutoFill → Passwords. macOS adds this menu in both engines, asks for Touch ID or your password, and inserts what you choose. It doesn’t suggest a login for the site, so check the address first. Plume passes the text to the page like typing and never stores it.
+
 ### Dragging inside Chromium pages
 
 Cards, rows and pictures can be dragged within one page. ``ChromiumView`` shows the item under the pointer. Letting go where the page doesn’t accept it, or pressing Escape, returns the item to its place. Reduce Motion skips the return. An item can’t leave its page.

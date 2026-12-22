@@ -1066,6 +1066,11 @@ void PageClient::Edit(xpc_object_t message) {
     frame->Redo();
   } else if (*command == "delete") {
     frame->Delete();
+  } else if (*command == "respell" || *command == "learn") {
+    const auto word = ReadString(message, "word", 256);
+    if (!word || word->empty()) return;
+    if (*command == "respell") browser_->GetHost()->ReplaceMisspelling(*word);
+    else browser_->GetHost()->AddWordToDictionary(*word);
   }
 }
 
@@ -1628,6 +1633,23 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ticket'; }));
       </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(ticket, sizeof(ticket) - 1));
+  }
+  if (url == "https://plume-call.invalid/login") {
+    static char login[] = R"HTML(<title>Loading</title><input type="password"><script>
+      const field = document.querySelector('input');
+      field.oninput = () => { document.title = `Filled ${field.value.length}`; };
+      requestAnimationFrame(() => requestAnimationFrame(() => { field.focus(); document.title = 'Ready'; }));
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(login, sizeof(login) - 1));
+  }
+  if (url == "https://plume-call.invalid/spelling") {
+    static char note[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+      <style>body{font:28px system-ui;margin:20px}</style><p contenteditable lang="en"></p><script>
+      const note = document.querySelector('p');
+      note.oninput = () => { document.title = note.textContent; };
+      requestAnimationFrame(() => requestAnimationFrame(() => { note.focus(); document.title = 'Ready'; }));
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(note, sizeof(note) - 1));
   }
   if (url == "https://plume-call.invalid/drag") {
     static char board[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
@@ -2360,6 +2382,15 @@ void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
   xpc_dictionary_set_string(message, "selection",
                             Bounded(params->GetSelectionText(), message::kMaxTextBytes).c_str());
   xpc_dictionary_set_bool(message, "editable", params->IsEditable());
+  const auto word = Bounded(params->GetMisspelledWord(), 256);
+  if (params->IsEditable() && !word.empty()) {
+    std::vector<CefString> guesses;
+    std::string list;
+    params->GetDictionarySuggestions(guesses);
+    xpc_dictionary_set_string(message, "misspelled", word.c_str());
+    for (size_t i = 0; i < std::min<size_t>(guesses.size(), 5); ++i) list += Bounded(guesses[i], 256) + "\n";
+    xpc_dictionary_set_string(message, "guesses", list.c_str());
+  }
   xpc_dictionary_set_uint64(message, "flags", params->GetEditStateFlags());
   Engine::Shared().Send(message);
 }

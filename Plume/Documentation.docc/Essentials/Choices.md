@@ -54,7 +54,7 @@ Use the linked flow articles for implementation details and supported interactio
 - Supported Safari extensions load from their installed providers. See <doc:ExtensionsFlow>.
 
 **Privacy**
-- Plume has no password manager integration. Enter passwords manually when needed. Plume never reads or stores them.
+- Plume has no password manager integration of its own. Type passwords, or insert them with the AutoFill menu that macOS adds to text fields. Plume never stores them or looks them up.
 - Fingerprinting: uBlock Origin Lite plus WebKit's own protection, with a switch per site. No scripts that fake values.
 - Site notifications only while that site's tab is open.
 - Private WebKit switches are allowed for dark mode and for fingerprinting protection.

@@ -225,6 +225,43 @@ import XCUIAutomation
         #expect(!app.staticTexts["Couldn’t finish printing or saving. Check the page and try again."].exists)
     }
 
+    /// Typing marks a misspelled word, and its menu corrects it.
+    ///
+    /// An ordinary spot offers navigation instead.
+    @Test(arguments: Appearance.allCases)
+    func chromiumMenu(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "spelling"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        func waitForTitle(_ title: String) async throws {
+            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+            try #require(page.value as? String == title)
+        }
+        try await waitForTitle("Ready")
+        let corner = page.coordinate(withNormalizedOffset: .zero)
+        let word = corner.withOffset(CGVector(dx: 60, dy: 36))
+        word.click()
+        app.typeText("Recieve it")
+        let fix = app.menuItems["Receive"].firstMatch
+        // The Mac checks a word shortly after it is typed.
+        for _ in 0..<5 where !fix.exists {
+            try await Task.sleep(for: .seconds(1))
+            word.rightClick()
+            if !fix.waitForExistence(timeout: 2) { app.typeKey(.escape, modifierFlags: []) }
+        }
+        try #require(fix.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium menu \(appearance)")
+        fix.click()
+        try await waitForTitle("Receive it")
+        corner.withOffset(CGVector(dx: 300, dy: 400)).rightClick()
+        let reload = app.menuItems.matching(NSPredicate(format: "title == 'Reload'")).firstMatch
+        #expect(reload.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
     /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
     @Test(arguments: Appearance.allCases)
     func chromiumFullScreen(appearance: Appearance) async throws {

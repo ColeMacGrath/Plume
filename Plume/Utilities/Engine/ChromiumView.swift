@@ -811,6 +811,19 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     @IBAction func undo(_ sender: Any?) { edit("undo") }
     @IBAction func redo(_ sender: Any?) { edit("redo") }
 
+    /// Replaces or learns the misspelled word under the last secondary click.
+    ///
+    /// - Parameters:
+    ///   - command: The engine's `respell` or `learn` command.
+    ///   - word: The correction, or the word to learn.
+    func respell(_ command: String, _ word: String) {
+        guard !shielded else { return }
+        send(ChromiumMessage.edit) {
+            $0["command"] = command
+            $0["word"] = word
+        }
+    }
+
     private func edit(_ command: String) {
         send(ChromiumMessage.edit) { $0["command"] = command }
     }
@@ -885,19 +898,4 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     }
 
     func characterIndex(for point: NSPoint) -> Int { NSNotFound }
-}
-
-/// What the person right-clicked in a Chromium page, as the engine reported it.
-struct ChromiumMenu {
-    /// Where the click was, in view points.
-    let point: CGPoint
-    /// The link under the pointer, if it is a web address.
-    let link: WebAddress?
-    /// The selected text, if any.
-    let selection: String
-    /// Image and originating main document for native save actions.
-    var image: WebAddress?
-    var document: URL?
-    /// Whether the click was in an editable field.
-    let editable: Bool
 }

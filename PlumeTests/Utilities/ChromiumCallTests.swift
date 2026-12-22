@@ -252,6 +252,41 @@ import XPC
         #expect(requests == 0)
     }
 
+    /// The Mac's AutoFill menu inserts text without a key press, even in a password field.
+    @Test func insertTextFromAutoFill() async throws {
+        let page = try Fixture("login")
+        defer { page.close() }
+        try await page.wait(for: "Ready")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        view.send(ChromiumMessage.focus) { $0["value"] = true }
+        view.insertText("marsh wren", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await page.wait(for: "Filled 10")
+    }
+
+    /// An ordinary spot offers navigation, and selected text offers a definition and a search.
+    @Test func menusForPlainPageAndSelection() throws {
+        let page = try Fixture("print")
+        defer { page.close() }
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        let plain = page.engine.makeMenu(
+            ChromiumMenu(point: .zero, link: nil, selection: "", editable: false), in: view)
+        #expect(plain.items.map(\.title) == ["Back", "Forward", "Reload"])
+        #expect(plain.items.map(\.isEnabled) == [false, false, true])
+        let text = page.engine.makeMenu(
+            ChromiumMenu(point: .zero, link: nil, selection: "night heron", editable: false), in: view)
+        #expect(text.items.map(\.title) == ["Look Up “night heron”", "", "Copy"])
+        let field = page.engine.makeMenu(
+            ChromiumMenu(point: .zero, link: nil, selection: "", editable: true), in: view)
+        #expect(field.items.map(\.title) == ["Cut", "Copy", "Paste", "Paste and Match Style", "", "Select All"])
+        let word = page.engine.makeMenu(
+            ChromiumMenu(
+                point: .zero, link: nil, selection: "", editable: true, misspelled: "recieve", guesses: ["receive"]),
+            in: view)
+        // A private page must not teach the Mac's shared dictionary a word.
+        #expect(word.items.prefix(3).map(\.title) == ["receive", "", "Cut"])
+        #expect(!field.items[0].isEnabled && !field.items[1].isEnabled && field.items[2].isEnabled)
+    }
+
     /// Nobody can answer in an inactive window, so a leave warning must not trap the tab.
     @Test func inactiveWindowLeavesUnsentPage() async throws {
         let page = try Fixture("unsent")

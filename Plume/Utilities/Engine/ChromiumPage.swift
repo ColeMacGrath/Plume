@@ -1513,14 +1513,57 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             ChromiumMenu(
                 point: CGPoint(x: x, y: y), link: link, selection: selection,
                 image: TransferPolicy.menuTarget(message.string("image", limit: WebAddress.limit)),
-                document: message.url("document"), editable: message.flag("editable") == true))
+                document: message.url("document"), editable: message.flag("editable") == true,
+                misspelled: message.string("misspelled", limit: 256).flatMap { $0.isEmpty ? nil : $0 },
+                guesses: (message.string("guesses", limit: 1300) ?? "").split(separator: "\n").prefix(5)
+                    .map(String.init)
+            ))
     }
 
     private func showMenu(_ item: ChromiumMenu) {
-        guard let view, view.host != nil else { return }
-        let menu = NSMenu()
+        guard let view, let window = view.host else { return }
+        let menu = makeMenu(item, in: view)
         defer {
             for entry in menu.items { entry.representedObject = nil }
+        }
+        guard !menu.items.isEmpty else { return }
+        // The engine answers after the click's own event has passed. AppKit needs one to place a context menu.
+        let place = view.convert(item.point.applying(view.presentation), to: nil)
+        guard
+            let click = NSEvent.mouseEvent(
+                with: .rightMouseDown, location: place, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 1)
+        else { return }
+        NSMenu.popUpContextMenu(menu, with: click, for: view)
+    }
+
+    /// Builds the menu for what is under the pointer, in the order Mac apps use.
+    ///
+    /// - Parameters:
+    ///   - item: The engine's bounded description of the click.
+    ///   - view: The page that receives the editing commands.
+    /// - Returns: A menu whose items retain their actions until the caller clears them.
+    func makeMenu(_ item: ChromiumMenu, in view: ChromiumView) -> NSMenu {
+        let menu = NSMenu()
+        @MainActor func add(_ title: String, enabled: Bool = true, _ run: @escaping () -> Void) {
+            let action = ChromiumMenuAction(title, run: run)
+            action.item.isEnabled = enabled
+            menu.addItem(action.item)
+        }
+        @MainActor func separate() {
+            if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
+        }
+        menu.autoenablesItems = false
+        if let word = item.misspelled {
+            for guess in item.guesses {
+                add(guess) { [weak view] in view?.respell("respell", guess) }
+            }
+            if item.guesses.isEmpty { add(String(localized: "No Guesses Found"), enabled: false) {} }
+            separate()
+            // The Mac's shared dictionary would outlive a private window.
+            if persistent { add(String(localized: "Learn Spelling")) { [weak view] in view?.respell("learn", word) } }
+            separate()
         }
         if let link = item.link, status.secureSite != nil {
             let open = ChromiumMenuAction(String(localized: "Open Link in New Tab")) { [weak self] in
@@ -1558,24 +1601,51 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             addSave(String(localized: "Save Image"), item.image)
             addSave(String(localized: "Download Linked File"), TransferPolicy.menuTarget(item.link?.url.absoluteString))
         }
+        let phrase = item.selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !phrase.isEmpty {
+            separate()
+            let short = phrase.count > 24 ? phrase.prefix(24) + "…" : phrase[...]
+            if phrase.count <= 100, !phrase.contains(where: \.isNewline) {
+                add(String(localized: "Look Up “\(short)”")) { [weak view] in
+                    guard let view else { return }
+                    view.showDefinition(
+                        for: NSAttributedString(string: phrase), at: item.point.applying(view.presentation))
+                }
+            }
+            let providers = SearchProviders.shared
+            if let provider = providers.all.first(where: { $0.shortcut == providers.choice }), status.canAnswerDevice,
+                let address = provider.search(phrase.split(whereSeparator: \.isWhitespace).joined(separator: " "))
+            {
+                add(String(localized: "Search with \(provider.name)")) { [weak self] in
+                    guard let self, status.openClickedTab?(address) != true else { return }
+                    _ = status.openBackgroundTab?(address)
+                }
+            }
+        }
+        separate()
         if item.editable {
-            if !menu.items.isEmpty { menu.addItem(.separator()) }
-            menu.addItem(
-                withTitle: String(localized: "Cut"), action: #selector(ChromiumView.cut(_:)), keyEquivalent: "")
-            menu.addItem(
-                withTitle: String(localized: "Copy"), action: #selector(ChromiumView.copy(_:)), keyEquivalent: "")
-            menu.addItem(
-                withTitle: String(localized: "Paste"), action: #selector(ChromiumView.paste(_:)), keyEquivalent: "")
-        } else if !item.selection.isEmpty {
-            if !menu.items.isEmpty { menu.addItem(.separator()) }
-            menu.addItem(
-                withTitle: String(localized: "Copy"), action: #selector(ChromiumView.copy(_:)), keyEquivalent: "")
+            add(String(localized: "Cut"), enabled: !item.selection.isEmpty) { [weak view] in view?.cut(nil) }
         }
-        guard !menu.items.isEmpty else { return }
-        for entry in menu.items where entry.target == nil && entry.action != nil {
-            entry.target = view
+        if item.editable || !item.selection.isEmpty {
+            add(String(localized: "Copy"), enabled: !item.selection.isEmpty) { [weak view] in view?.copy(nil) }
         }
-        menu.popUp(positioning: nil, at: item.point.applying(view.presentation), in: view)
+        if item.editable {
+            add(String(localized: "Paste")) { [weak view] in view?.paste(nil) }
+            add(String(localized: "Paste and Match Style")) { [weak view] in view?.pasteAsPlainText(nil) }
+            separate()
+            add(String(localized: "Select All")) { [weak view] in view?.selectAll(nil) }
+        }
+        if menu.items.isEmpty, !assistant, status.failure == nil {
+            add(String(localized: "Back"), enabled: status.canGoBack) { [weak self] in self?.perform(.back) }
+            add(String(localized: "Forward"), enabled: status.canGoForward) { [weak self] in self?.perform(.forward) }
+            add(String(localized: "Reload")) { [weak self] in self?.perform(.reload) }
+            if status.onPrintRequest != nil {
+                separate()
+                add(String(localized: "Print…"), enabled: !loading) { [weak self] in self?.status.onPrintRequest?() }
+            }
+        }
+        if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
+        return menu
     }
 
     private var initialRetry: WebAddress? {
@@ -1663,27 +1733,4 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         default: nil
         }
     }
-}
-
-/// A closure-backed menu item for the Chromium page's context menu.
-final class ChromiumMenuAction: NSObject {
-    /// The menu item that retains this action while installed.
-    let item: NSMenuItem
-    private let action: () -> Void
-
-    /// Creates a menu item that runs a closure.
-    ///
-    /// - Parameters:
-    ///   - title: The item's localized title.
-    ///   - run: What the item does.
-    init(_ title: String, run: @escaping () -> Void) {
-        self.action = run
-        item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        super.init()
-        item.target = self
-        item.action = #selector(ChromiumMenuAction.run)
-        item.representedObject = self
-    }
-
-    @objc private func run() { action() }
 }
