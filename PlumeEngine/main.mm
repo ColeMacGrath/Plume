@@ -198,6 +198,17 @@ void RemovePendingProfiles(const std::filesystem::path& profiles) {
   }
 }
 
+/// The folder for this copy's profiles, or nil when its settings don't match its identity.
+///
+/// macOS ties the storage key to the signing identifier, so copies with different identifiers never share a folder.
+/// The release app has no suffix and an ordinary Debug build has `.debug`.
+NSString* ProfileFolder(NSString* suffix, NSString* client) {
+  if (![suffix isKindOfClass:NSString.class] || [suffix containsString:@"/"]) return nil;
+  if (suffix.length == 0) return [client hasSuffix:@".debug"] ? nil : @"Profiles";
+  if (![client hasSuffix:suffix]) return nil;
+  return [suffix isEqualToString:@".debug"] ? @"Debug Profiles" : [@"Profiles" stringByAppendingString:suffix];
+}
+
 /// The Mac's first language and its base, such as `es-MX,es`.
 ///
 /// A longer list would answer no extra question for a site, but would make the Mac easier to recognize.
@@ -220,17 +231,17 @@ int main(int argc, char* argv[]) {
     NSBundle* bundle = [NSBundle mainBundle];
     NSString* client = [bundle objectForInfoDictionaryKey:@"PlumeClientIdentifier"];
     NSString* service = [bundle objectForInfoDictionaryKey:@"PlumeServiceIdentifier"];
+    NSString* folder = ProfileFolder([bundle objectForInfoDictionaryKey:@"PlumeBuildSuffix"], client);
     const std::string framework = plume::FrameworkDirectory(plume::kEngineLevels);
     // The framework is sealed in the engine's signature, and library validation only loads code
     // signed by the same team. Without it the engine exits and Plume reports that Chromium can't start.
-    if (client.length == 0 || service.length == 0 || framework.empty() ||
+    if (client.length == 0 || service.length == 0 || !folder || framework.empty() ||
         !cef_load_library(plume::FrameworkBinary(plume::kEngineLevels).c_str())) {
       return 1;
     }
 
     const std::filesystem::path engine_data = plume::DataDirectory();
-    const std::filesystem::path profiles =
-        engine_data / ([client hasSuffix:@".debug"] ? "Debug Profiles" : "Profiles");
+    const std::filesystem::path profiles = engine_data / folder.fileSystemRepresentation;
     std::error_code error;
     if (engine_data.empty()) return 1;
     for (const auto& directory : {engine_data, profiles}) {
@@ -261,7 +272,8 @@ int main(int argc, char* argv[]) {
     CefString(&settings.main_bundle_path) = bundle.bundlePath.fileSystemRepresentation;
     CefString(&settings.root_cache_path) = profiles.string();
     // Chromium keeps the key that encrypts cookies and saved data in the login keychain (AES-128,
-    // Chromium's choice). Debug builds use their own item, as they use their own data.
+    // Chromium's choice). Each suffix has its own item, as it has its own folder. Another copy's item would
+    // open a password prompt and stop the engine until someone answers.
     NSString* keychain = [bundle objectForInfoDictionaryKey:@"PlumeKeychainService"];
     if (keychain.length > 0) {
       CefString(&settings.keychain_service_name) = keychain.UTF8String;

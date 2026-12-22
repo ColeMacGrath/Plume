@@ -18,6 +18,20 @@ struct ProtectionTests {
         #expect(home.suffix(4) == ["Library", "Containers", identifier, "Data"])
     }
 
+    /// Copies with different identifiers can't open each other's key without a macOS password prompt, which stalls tests.
+    @Test func `Each Debug copy keeps its own Chromium key and profiles`() throws {
+        let identifier = try #require(Bundle.main.bundleIdentifier)
+        let engine = try #require(
+            Bundle(
+                url: Bundle.main.bundleURL.appending(
+                    path: "Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app")))
+        let suffix = try #require(engine.object(forInfoDictionaryKey: "PlumeBuildSuffix") as? String)
+        #expect(suffix.hasSuffix(".debug"))
+        #expect(identifier.hasSuffix(suffix))
+        let key = engine.object(forInfoDictionaryKey: "PlumeKeychainService") as? String
+        #expect(key == "Plume Debug\(suffix) Engine Storage Key")
+    }
+
     @Test func `The sandbox refuses to write outside the container`() throws {
         let outside = URL(filePath: "/Users/Shared/\(UUID().uuidString)")
         let error = #expect(throws: CocoaError.self) { try Data().write(to: outside) }
