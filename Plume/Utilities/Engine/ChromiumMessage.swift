@@ -65,6 +65,8 @@ nonisolated enum ChromiumMessage {
     static let login = "login"
     /// A passkey call from the main document, and Plume's answer.
     static let passkey = "passkey"
+    /// What an assistive app can read of the page.
+    static let outline = "outline"
     static let menu = "menu"
     static let findResult = "findResult"
     static let composition = "composition"
@@ -100,6 +102,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
         case flag(Bool)
         case surface(mach_port_t)
         case picture(Data)
+        case outline(OutlineChange)
     }
 
     /// The message's values by key, dropping unsupported types.
@@ -112,7 +115,14 @@ nonisolated struct ChromiumSnapshot: Sendable {
         var values: [String: Value] = [:]
         message.forEach { (key: String, object: xpc_object_t) in
             guard values.count < 32, key.utf8.count <= 32 else { return }
-            if key == "png" || key == "pixels" {
+            if key == "change" {
+                guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
+                let count = xpc_data_get_length(object)
+                guard (1...OutlineChange.limit).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object),
+                    let change = OutlineChange.read(unsafe Data(bytes: bytes, count: count))
+                else { return }
+                values[key] = .outline(change)
+            } else if key == "png" || key == "pixels" {
                 guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
                 let count = xpc_data_get_length(object)
                 guard (1...524_288).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
@@ -157,6 +167,12 @@ struct ChromiumEvent {
         }
         values = snapshot.values
         self.surface = surface
+    }
+
+    /// A change to what assistive apps can read, still the page's word.
+    var outline: OutlineChange? {
+        guard case .outline(let change) = values["change"] else { return nil }
+        return change
     }
 
     /// The raw image of a website's own pointer, still untrusted.

@@ -147,6 +147,31 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 
+    /// Another app finds a Chromium page's parts by name and kind, and can press one.
+    @Test(arguments: Appearance.allCases)
+    func chromiumReading(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "reading"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        let book = page.buttons["Book"]
+        try #require(book.waitForExistence(timeout: 15))
+        #expect(page.links["Heron walks"].exists)
+        #expect(page.staticTexts["Leaves at nine"].exists)
+        #expect(page.textFields["Name on the ticket"].value as? String == "Ada")
+        #expect(!page.buttons["Sold out"].isEnabled)
+        #expect(page.staticTexts["Harbour map"].waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium reading \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        book.click()
+        for _ in 0..<50 where page.value as? String != "Pressed near" {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(page.value as? String == "Pressed near")
+    }
+
     /// A Chromium page with unsent work stays until the person agrees to leave it.
     @Test func chromiumLeaveWarning() async throws {
         let app = XCUIApplication.freshPlume(in: .light)

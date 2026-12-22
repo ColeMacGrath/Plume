@@ -100,6 +100,89 @@ import XPC
         try await page.wait(for: "visible")
     }
 
+    /// Assistive apps find a page's parts in the right places, and nothing is collected before one asks.
+    @Test func assistiveAppsReadThePage() async throws {
+        let page = try Fixture("reading")
+        defer { page.close() }
+        try await page.wait(for: "Readable")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        #expect(!view.reader.active)
+        #expect(view.reader.page == nil)
+
+        _ = view.accessibilityChildren()
+        let near = try await Self.element("Book", .button, in: view)
+        let frame = near.accessibilityFrame()
+        let expected = page.window.convertToScreen(
+            view.convert(NSRect(x: 40, y: view.isFlipped ? 300 : 140, width: 200, height: 40), to: nil))
+        #expect(abs(frame.minX - expected.minX) <= 1 && abs(frame.minY - expected.minY) <= 1)
+        #expect(abs(frame.width - 200) <= 1 && abs(frame.height - 40) <= 1)
+
+        let heading = try await Self.element("Morning ferry", .headingRole, in: view)
+        #expect(heading.accessibilityValue() as? Int == 2)
+        _ = try await Self.element("Heron walks", .link, in: view)
+        let field = try await Self.element("Name on the ticket", .textField, in: view)
+        #expect(field.accessibilityValue() as? String == "Ada")
+        let sold = try await Self.element("Sold out", .button, in: view)
+        #expect(!sold.isAccessibilityEnabled())
+        #expect(!sold.accessibilityPerformPress())
+        for _ in 0..<100 where !Self.words(in: view).contains("Harbour map") {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        #expect(Self.words(in: view).contains("Harbour map"))
+
+        let hit = view.accessibilityHitTest(NSPoint(x: frame.midX, y: frame.midY)) as? PageElement
+        #expect(hit === near)
+        #expect((near.accessibilityParent() as? PageElement)?.accessibilityRole() == .webAreaRole)
+        #expect(near.accessibilityWindow() as? NSWindow === page.window)
+
+        let rotor = try #require(view.reader.page?.accessibilityCustomRotors().first { $0.type == .heading })
+        let search = NSAccessibilityCustomRotor.SearchParameters()
+        search.searchDirection = .next
+        #expect(view.reader.rotor(rotor, resultFor: search)?.targetElement === heading)
+        search.filterString = "evening"
+        #expect(view.reader.rotor(rotor, resultFor: search) == nil)
+
+        #expect(near.accessibilityPerformPress())
+        try await page.wait(for: "Pressed near")
+        let far = try await Self.element("Return", .button, in: view)
+        #expect(far.accessibilityPerformPress())
+        try await page.wait(for: "Pressed far")
+    }
+
+    /// Every element below the page, in reading order.
+    private static func elements(in view: ChromiumView) -> [PageElement] {
+        var found: [PageElement] = []
+        var pending = view.reader.page.map { [$0] } ?? []
+        while let next = pending.popLast(), found.count < 500 {
+            found.append(next)
+            pending += (next.accessibilityChildren() as? [PageElement] ?? []).reversed()
+        }
+        return found
+    }
+
+    private static func words(in view: ChromiumView) -> String {
+        elements(in: view).compactMap { $0.accessibilityValue() as? String }.joined(separator: " ")
+    }
+
+    private static func element(
+        _ name: String, _ role: NSAccessibility.Role, in view: ChromiumView
+    ) async throws -> PageElement {
+        for _ in 0..<250 {
+            let match = elements(in: view).first { $0.accessibilityLabel() == name && $0.accessibilityRole() == role }
+            if let match { return match }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        let seen = elements(in: view).map {
+            "\($0.accessibilityRole()?.rawValue ?? "?") \($0.accessibilityLabel() ?? "")"
+        }
+        throw Missing(name: name, seen: seen)
+    }
+
+    private struct Missing: Error {
+        let name: String
+        let seen: [String]
+    }
+
     /// The engine copies only what changed, so every shown surface must still have caught up with all of it.
     @Test func smallChangesReachTheScreen() async throws {
         let page = try Fixture("squares")

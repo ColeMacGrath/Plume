@@ -1,6 +1,36 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "additional content" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contenido adicional"
+          }
+        }
+      }
+    },
+    "article" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "artículo"
+          }
+        }
+      }
+    },
+    "banner" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "encabezado"
+          }
+        }
+      }
+    },
     "Dark pages" : {
       "comment" : "Settings for recoloring websites in Dark Mode.",
       "localizations" : {
@@ -8,6 +38,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Páginas oscuras"
+          }
+        }
+      }
+    },
+    "main content" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contenido principal"
+          }
+        }
+      }
+    },
+    "navigation" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "navegación"
+          }
+        }
+      }
+    },
+    "page information" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "información de la página"
           }
         }
       }
@@ -129,6 +189,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Eliminar esta llave de acceso?"
+          }
+        }
+      }
+    },
+    "search area" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "área de búsqueda"
           }
         }
       }

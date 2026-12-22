@@ -762,6 +762,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.signIn: signIn(message)
         case ChromiumMessage.drag: view?.drag(message)
         case ChromiumMessage.menu: menu(message)
+        case ChromiumMessage.outline:
+            if let change = message.outline { view?.reader.receive(change) }
+            if let x = message.number("x", in: 0...1e8), let y = message.number("y", in: 0...1e8) {
+                view?.reader.scrolled(to: CGPoint(x: x, y: y))
+            }
         case ChromiumMessage.print:
             if let id = message.integer("id", in: 1...Int64.max) {
                 if printing?.id == id { finishPrinting(message.flag("value") == true) }

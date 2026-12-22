@@ -13,6 +13,7 @@
 #include "Engine.h"
 #include "LoginScript.h"
 #include "Messages.h"
+#include "PageAccessibility.h"
 #include "PasskeyScript.h"
 #include "include/cef_parser.h"
 #if defined(PLUME_FIXTURES)
@@ -536,6 +537,9 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     covered_ = xpc_dictionary_get_bool(message, "value");
     host->WasHidden(!visible_ || covered_);
     view_.Restart();
+  } else if (operation == message::kOutline) {
+    outline_ = xpc_dictionary_get_bool(message, "value");
+    host->SetAccessibilityState(outline_ ? STATE_ENABLED : STATE_DISABLED);
   } else if (operation == message::kFullScreen) {
     // Plume has already restored the size, so Chromium must not wait for another resize to tell the page.
     host->ExitFullscreen(false);
@@ -1259,6 +1263,34 @@ void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
   Engine::Shared().Send(message);
 }
 
+// MARK: Assistive apps
+
+void PageClient::OnScrollOffsetChanged(CefRefPtr<CefBrowser> browser, double x, double y) {
+  if (closing_ || !outline_) return;
+  xpc_object_t message = Message(message::kOutline);
+  xpc_dictionary_set_double(message, "x", x);
+  xpc_dictionary_set_double(message, "y", y);
+  Engine::Shared().Send(message);
+}
+
+void PageClient::OnAccessibilityTreeChange(CefRefPtr<CefValue> value) {
+  if (closing_ || !outline_ || assistant_url) return;
+  SendOutline(value, [this](const std::string& text) {
+    xpc_object_t message = Message(message::kOutline);
+    xpc_dictionary_set_data(message, "change", text.data(), text.size());
+    Engine::Shared().Send(message);
+  });
+}
+
+void PageClient::OnAccessibilityLocationChange(CefRefPtr<CefValue> value) {
+  if (closing_ || !outline_ || assistant_url) return;
+  SendOutlineMoves(value, [this](const std::string& text) {
+    xpc_object_t message = Message(message::kOutline);
+    xpc_dictionary_set_data(message, "change", text.data(), text.size());
+    Engine::Shared().Send(message);
+  });
+}
+
 // MARK: Page state
 
 void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) {
@@ -1726,6 +1758,22 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Untouched'; }));
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(draft, sizeof(draft) - 1));
+  }
+  if (url == "https://plume-call.invalid/reading") {
+    // What an assistive app should find, with one button far below the visible page and one inside a frame.
+    static char reading[] = R"HTML(<html lang="en"><title>Loading</title><meta name="color-scheme"
+    content="light dark"><style>
+      body { font: 20px system-ui; margin: 0 } button { position: absolute; left: 40px; width: 200px; height: 40px }
+      input { display: block; font: inherit } button:disabled { color: CanvasText; background: Canvas }
+    </style><nav aria-label="Trips"><a href="#herons">Heron walks</a></nav><h2>Morning ferry</h2>
+    <p>Leaves at nine</p><label>Name on the ticket<input id="name" value="Ada"></label>
+    <button style="top:300px" onclick="document.title = 'Pressed near'">Book</button>
+    <button style="top:3000px" onclick="document.title = 'Pressed far'">Return</button>
+    <button style="top:360px" disabled>Sold out</button>
+    <iframe title="Map" srcdoc="<p>Harbour map</p>" style="position:absolute;top:420px;left:300px"></iframe><script>
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Readable'; }));
+    </script></html>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(reading, sizeof(reading) - 1));
   }
   if (url == "https://plume-call.invalid/squares") {
     // Changes one square per frame, so a surface that misses any change keeps a white square.

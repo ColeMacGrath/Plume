@@ -214,6 +214,75 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         return root
     }
 
+    // MARK: Assistive apps
+
+    /// Reads the page for assistive apps, only after one looks inside.
+    private(set) lazy var reader = PageReader(view: self) { [weak self] on in
+        self?.send(ChromiumMessage.outline) { $0["value"] = on }
+    }
+
+    /// How many of Chromium's pixels make one point.
+    var pageScale: CGFloat { max(1, sentScale) }
+
+    /// Whether the page has the keyboard in the active window.
+    var isFocused: Bool { host.map { $0.isKeyWindow && $0.firstResponder === self } ?? false }
+
+    /// Whether an assistive app may click or scroll the page now.
+    var acceptsAssistance: Bool {
+        guard !shielded, !isHiddenOrHasHiddenAncestor, let owner = gestureOwner else { return false }
+        return !owner.passive && !owner.previewOnly && owner.failure == nil && owner.panels.question == nil
+            && owner.panels.popup == nil
+    }
+
+    override func accessibilityChildren() -> [Any]? {
+        guard !shielded else { return [] }
+        reader.start()
+        return reader.page.map { [$0] } ?? []
+    }
+
+    override func accessibilitySharedFocusElements() -> [Any]? {
+        guard isFocused, !shielded else { return nil }
+        return reader.focused.map { [$0] }
+    }
+
+    /// Scrolls the page as a trackpad would.
+    ///
+    /// - Parameter distance: How far its contents move, in points.
+    func scrollPage(by distance: CGPoint) {
+        guard acceptsAssistance else { return }
+        let middle = CGPoint(x: bounds.midX, y: bounds.midY).applying(presentation.inverted())
+        send(ChromiumMessage.mouse) {
+            $0["kind"] = "wheel"
+            $0["x"] = Double(middle.x)
+            $0["y"] = Double(middle.y)
+            $0["dx"] = Double(distance.x.rounded())
+            $0["dy"] = Double(distance.y.rounded())
+            // Exact points instead of wheel steps.
+            $0["modifiers"] = UInt64(1 << 14)
+        }
+    }
+
+    /// Clicks the page for an assistive app.
+    ///
+    /// - Parameters:
+    ///   - spot: Where, in this view's points.
+    ///   - secondary: Whether to use the other button, which opens a menu.
+    func click(at spot: CGPoint, secondary: Bool) {
+        guard acceptsAssistance, bounds.contains(spot), let host else { return }
+        host.makeFirstResponder(self)
+        let place = spot.applying(presentation.inverted())
+        for kind in ["move", "down", "up"] {
+            send(ChromiumMessage.mouse) {
+                $0["kind"] = kind
+                $0["x"] = Double(place.x)
+                $0["y"] = Double(place.y)
+                $0["button"] = Int64(secondary ? 2 : 0)
+                $0["clicks"] = Int64(1)
+                $0["modifiers"] = UInt64(kind == "down" ? (secondary ? 1 << 6 : 1 << 4) : 0)
+            }
+        }
+    }
+
     // MARK: Frames
 
     /// Shows a frame the engine finished drawing.
@@ -282,6 +351,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     /// Drops every surface after the engine ended or the page closed.
     func clear() {
+        reader.stop()
         resetPinch()
         gestureOwner = nil
         page.contents = nil

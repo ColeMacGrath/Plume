@@ -25,6 +25,7 @@ struct ProxyGuard;
 
 class PageClient : public CefClient,
                    public CefRenderHandler,
+                   public CefAccessibilityHandler,
                    public CefLoadHandler,
                    public CefDisplayHandler,
                    public CefLifeSpanHandler,
@@ -78,6 +79,7 @@ class PageClient : public CefClient,
                                 CefProcessId source,
                                 CefRefPtr<CefProcessMessage> message) override;
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+  CefRefPtr<CefAccessibilityHandler> GetAccessibilityHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -111,9 +113,14 @@ class PageClient : public CefClient,
                           PaintElementType type,
                           const RectList& dirty,
                           const CefAcceleratedPaintInfo& info) override;
+  void OnScrollOffsetChanged(CefRefPtr<CefBrowser> browser, double x, double y) override;
   void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
                                     const CefRange& range,
                                     const RectList& bounds) override;
+
+  // CefAccessibilityHandler
+  void OnAccessibilityTreeChange(CefRefPtr<CefValue> value) override;
+  void OnAccessibilityLocationChange(CefRefPtr<CefValue> value) override;
 
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override;
@@ -379,6 +386,8 @@ class PageClient : public CefClient,
   bool visible_;
   // The tab is selected but nobody can see its window. Drawing stops and everything else continues.
   bool covered_ = false;
+  // An assistive app is reading the page.
+  bool outline_ = false;
   bool started_ = false;
   // Held on the browser UI thread until the signed app answers or the page closes.
   int64_t lookup_id_ = 0;

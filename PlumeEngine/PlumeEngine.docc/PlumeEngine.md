@@ -40,6 +40,10 @@ Pages see the Mac’s first language and its base, such as `es-MX,es`, in reques
 
 Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps three surfaces and copies the part that changed since each was last written. It copies the whole frame when the size or visibility changes, when Chromium reports no changed part, or when the frame numbers skip. Changes of up to about a million pixels are copied in memory, because waking the GPU and waiting for it costs more. Outside the reported part, Chromium can differ from a full redraw by a few color levels in some edge pixels.
 
+### Assistive apps
+
+`outline` with a `value` of true starts Chromium’s own description of the page, which CEF gives to `CefAccessibilityHandler`. Plume sends it only after an assistive app looks inside the page, and false when the page closes. `PageAccessibility` keeps the needed values, cuts long text and splits each update into JSON messages of at most 400 parts and 4 MB, sent as `change`. Only the last one has `end`. CEF leaves out scrolling of the main document, so `OnScrollOffsetChanged` sends it as `x` and `y`. The assistant’s sign-in page sends nothing.
+
 ### Printing
 
 `print` with `id`, `url`, `width`, `height` and a directory descriptor asks for a PDF named `Page.pdf`. Paper sizes are in inches. The engine always answers with the same `id` and a `value`. A `print` message from the engine without an `id` is a website’s own request. The renderer helper sends it to the browser process as a message named `print`, and `PageClient` limits how often it passes on.

@@ -233,7 +233,7 @@ struct MainWindow: View {
                     engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
                     restoration: fixture)
             }
-            let fixtures = ["fullscreen", "unsent", "drag", "print", "spelling", "login", "passkey"]
+            let fixtures = ["fullscreen", "unsent", "drag", "print", "spelling", "login", "passkey", "reading"]
             if let chromiumFixture, fixtures.contains(chromiumFixture),
                 let address = AddressInput.destination("https://plume-call.invalid/" + chromiumFixture)
             {

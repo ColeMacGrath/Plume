@@ -103,6 +103,12 @@ When a site offers a passkey, ``PasskeyQuestion`` names the site and account. Cr
 
 ``PagePasskeys`` holds this state for one page. ``PageLogin`` holds the state of its logins. See <doc:Security> for how both are protected.
 
+### VoiceOver and other assistive apps
+
+WebKit describes its pages to assistive apps by itself. For Chromium, ``PageReader`` does this. It starts when an assistive app first looks inside a page, so nobody else pays for it. ``PageOutline`` holds the page’s parts, ``PageRole`` translates them into the Mac’s roles, and ``PageElement`` offers each one as a native element. VoiceOver’s rotor lists headings, links, regions, fields, pictures, tables and lists. Pressing an element scrolls it into view and clicks it, unless something else covers it. Alerts and live regions are announced while the page has the keyboard.
+
+Some limits remain. The page tells assistive apps when its keyboard focus moves, but an app that asks for the focused element gets the page as a whole. Moving to a link or button scrolls to it without moving the page’s own keyboard focus. Text can’t be selected through an assistive app, and tables have no row or column numbers.
+
 ### Dragging inside Chromium pages
 
 Cards, rows and pictures can be dragged within one page. ``ChromiumView`` shows the item under the pointer. Letting go where the page doesn’t accept it, or pressing Escape, returns the item to its place. Reduce Motion skips the return. An item can’t leave its page.

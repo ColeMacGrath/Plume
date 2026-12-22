@@ -71,6 +71,9 @@ inline constexpr char kSignIn[] = "signIn";        // site, retry; reply: accept
 inline constexpr char kLogin[] = "login";  // kind, id, name, password, origin; reply: kind, x, y, width, height, named, secret, value
 // A passkey call from the main document. The engine sends id, text, url and clicked. Plume answers with id and text.
 inline constexpr char kPasskey[] = "passkey";
+// What an assistive app can read. Plume turns it on with value. The engine sends change as JSON data for PageReader,
+// or x and y when the page scrolled.
+inline constexpr char kOutline[] = "outline";
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
 inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags, misspelled, guesses (one per line)
 inline constexpr char kFindResult[] = "findResult";  // found
@@ -86,6 +89,8 @@ inline constexpr size_t kMaxTextBytes = 16384;
 inline constexpr size_t kMaxLoginBytes = 1024;
 // The longest passkey request or answer, matching PasskeyRequest.
 inline constexpr size_t kMaxPasskeyBytes = 65536;
+// One part of a page's description for assistive apps, matching OutlineChange.
+inline constexpr size_t kMaxOutlineBytes = 4 << 20;
 inline constexpr size_t kMaxIdentifierBytes = 64;
 inline constexpr size_t kMaxPacBytes = 262144;
 inline constexpr size_t kMaxCredentialBytes = 256;
