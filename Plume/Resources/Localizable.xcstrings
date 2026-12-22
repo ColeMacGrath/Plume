@@ -1,6 +1,94 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "End call" : {
+      "comment" : "Ends one tab's call from its menu.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar llamada"
+          }
+        }
+      }
+    },
+    "End call on %@" : {
+      "comment" : "Spoken name of a tab's hang-up button. The value is the verified site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar la llamada en %@"
+          }
+        }
+      }
+    },
+    "Closes the calling page and keeps its tab" : {
+      "comment" : "Spoken hint of the hang-up button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra la página de la llamada y conserva su pestaña"
+          }
+        }
+      }
+    },
+    "End call and close its page\n%@: %@" : {
+      "comment" : "Help of the hang-up button. The second line has the verified site and its devices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar la llamada y cerrar su página\n%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Microphone (paused)" : {
+      "comment" : "Part of a list of a call's devices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono (en pausa)"
+          }
+        }
+      }
+    },
+    "Camera (paused)" : {
+      "comment" : "Part of a list of a call's devices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara (en pausa)"
+          }
+        }
+      }
+    },
+    "Turn microphone on" : {
+      "comment" : "Resumes a call's microphone that WebKit paused.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar micrófono"
+          }
+        }
+      }
+    },
+    "Turn camera on" : {
+      "comment" : "Resumes a call's camera that WebKit paused.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar cámara"
+          }
+        }
+      }
+    },
     "Replace what you copy" : {
       "comment" : "What a Chrome extension can do, before it is added.",
       "localizations" : {
@@ -9853,26 +9941,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Detener"
-          }
-        }
-      }
-    },
-    "Stop access" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detener acceso"
-          }
-        }
-      }
-    },
-    "Stop access and close the calling page" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detener el acceso y cerrar la página de la llamada"
           }
         }
       }

@@ -209,6 +209,12 @@ struct Theme {
             ? Color(.sRGB, red: 0.44, green: 0.86, blue: 0.84)
             : Color(.sRGB, red: 0.02, green: 0.36, blue: 0.38)
     }
+    /// The hang-up symbol, readable on plain and selected rows.
+    var hangUp: Color {
+        dark
+            ? Color(.sRGB, red: 1, green: 0.55, blue: 0.51)
+            : Color(.sRGB, red: 0.72, green: 0.07, blue: 0.09)
+    }
     /// A gentle veil over the document behind a question.
     var shade: Color { Color.black.opacity(dark ? 0.38 : 0.20) }
     /// Soft shadow around native questions.

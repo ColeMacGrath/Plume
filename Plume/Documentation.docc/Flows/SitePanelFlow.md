@@ -97,7 +97,9 @@ Ordinary Release encrypts the color exception table for the space, like zoom. A 
 
 ### Calls in WebKit
 
-An approved camera or microphone request from the main page reserves capture for that tab. The tab stays awake while waiting for macOS, while capture is muted and until the final device track stops. Close that tab to end access. Resetting a device permission stops camera and microphone access.
+An approved camera or microphone request from the main page starts a call in that tab. The tab stays awake while waiting for macOS, while capture is muted and until the final device track stops. Hang up on its row or close the tab to end access. Resetting a device permission stops camera and microphone access.
+
+Several tabs can hold calls together. WebKit mutes every other page in the app when one starts to capture. Before Plume grants a request, ``WebKitPage`` notes which devices of the other calls are live and turns only those on again, once, within two seconds. A device that the site or the person had already muted stays muted. A mute made by hand in those two seconds can be undone, so check the row’s symbol after joining a second call. WebKit gives no such notice for screen sharing, so sharing from one call can pause another. Its row then shows a crossed-out symbol, and **Turn microphone on** or **Turn camera on** in the row’s menu resumes it.
 
 WebKit presents its own display chooser separately. Plume does not intercept that choice. A screen-only presentation may have no sidebar call control. Stop it in the meeting or in macOS. A missing camera or microphone indicator does not mean screen sharing has ended.
 
@@ -115,9 +117,9 @@ Plume does not offer Chromium’s embedded microphone and camera buttons. Meetin
 
 Chromium may ask for the camera and microphone separately while the page is loading other resources. Plume holds one additional device request, including a microphone-only retry after a combined request. If macOS already blocks the camera, the combined request ends without saving a microphone decision. A background frame loading leaves the question open. A new main navigation or hiding the page cancels both requests. A site that only changes its own address, as meeting sites do before you join, keeps its question. Another site or a page without a verified connection ends it. If macOS asks first, Plume waits up to three seconds for its window to become active again and then checks the page once more. After approval the visible page can regain focus to select an input.
 
-One tab per ordinary window can reserve capture. A site can request additional streams in that tab. While an approved microphone track is live, the document can observe microphone permission even when Chromium has no saved choice. In temporary spaces, Chromium reflects the live microphone status at that site until the last matching capture ends, then restores its previous status. Camera access stays separate.
+Any number of tabs in an ordinary window can capture, including several at the same site. A site can request additional streams in its tab. While an approved microphone track is live, the document can observe microphone permission even when Chromium has no saved choice. In temporary spaces, Chromium reflects the live microphone status at that site until the last matching capture ends, then restores its previous status. Camera access stays separate.
 
-Switching tabs keeps capture available. The sidebar shows which devices the site has permission to use. These symbols cannot tell whether the site is running a meeting, dictation or a device test. Command-S hides the sidebar and its indicators. Stop presenting in the meeting to keep talking, or close the originating tab to end all access. Chromium combines camera and screen video, so a symbol can remain until the last media track ends.
+Switching tabs keeps capture available. The tab’s row shows which devices the site has permission to use. These symbols cannot tell whether the site is running a meeting, dictation or a device test. When Command-S hides the sidebar, the symbols and hang-up buttons move over the page. Stop presenting in the meeting to keep talking, or hang up to end all of that tab’s access. Chromium combines camera and screen video, so a symbol can remain until the last media track ends.
 
 Following a link that replaces the document ends its streams and opens the destination normally, even on the same site. The new page needs its own permission request. Changing a fragment or history state inside the same secure document can keep the session active.
 

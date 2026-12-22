@@ -1066,7 +1066,7 @@ import XPC
         }
         tabs.add()
         permissions.detach(page)
-        #expect(tabs.call === page && page.microphone && !page.canAnswerDevice)
+        #expect(tabs.calls.first === page && page.microphone && !page.canAnswerDevice)
         #expect(page.microphoneAccess && !page.cameraAccess && !page.screenAccess)
         #expect(await engine.prepareForSleep(allowPicture: false) == nil)
         tabs.select(id)
@@ -1077,7 +1077,7 @@ import XPC
             $0["url"] = address.url.absoluteString + "#speakers"
             $0["secureCall"] = true
         }
-        #expect(page.microphone && tabs.call === page)
+        #expect(page.microphone && tabs.calls.first === page)
         send(ChromiumMessage.state) {
             $0["url"] = address.url.absoluteString
             $0["secureCall"] = true
@@ -1094,7 +1094,7 @@ import XPC
         #expect(permissions.question == prompt)
         send("mainNavigation")
         #expect(permissions.question == nil)
-        #expect(tabs.call === page)
+        #expect(tabs.calls.first === page)
         send("callDocumentEnded")
         send(ChromiumMessage.state) {
             $0["url"] = next.url.absoluteString
@@ -1102,7 +1102,7 @@ import XPC
         }
         send(ChromiumMessage.state) { $0["loading"] = false }
         permissions.answer(prompt, on: page, allow: true)
-        #expect(tabs.call == nil && !page.showsDeviceAccess)
+        #expect(tabs.calls.isEmpty && !page.showsDeviceAccess)
         try #require(model.phase == .ready && page.failure == nil)
         #expect(page.location == .web(next, secure: true) && !page.isLoading)
         // An unexpected track cannot reuse the previous document's approval.
@@ -1140,9 +1140,9 @@ import XPC
         #expect(page.microphoneAccess && page.cameraAccess)
         tabs.add()
         permissions.detach(page)
-        #expect(!stopped && tabs.call === page)
+        #expect(!stopped && tabs.calls.first === page)
         if quit { permissions.showingQuitWarning = true } else { permissions.reset(address.authority) }
-        #expect(stopped && tabs.call == nil)
+        #expect(stopped && tabs.calls.isEmpty)
     }
 
     /// Closing the originating tab releases even a still-pending system grant.
@@ -1163,9 +1163,9 @@ import XPC
                 embedded: false, resource: .camera))
         try #require(page.beginCall(request))
         tabs.add()
-        #expect(tabs.call === page && page.cameraAccess && !page.microphoneAccess)
+        #expect(tabs.calls.first === page && page.cameraAccess && !page.microphoneAccess)
         tabs.close(source)
-        #expect(tabs.call == nil && !page.showsDeviceAccess && !page.cameraAccess)
+        #expect(tabs.calls.isEmpty && !page.showsDeviceAccess && !page.cameraAccess)
     }
 
     @Test func privateTabsCannotReserveCapture() async throws {
@@ -1182,7 +1182,7 @@ import XPC
                 location: page.location, origin: address.authority,
                 frame: address.authority, embedded: false, resource: .screen))
         #expect(!page.beginCall(request))
-        #expect(!page.showsDeviceAccess && tabs.call == nil)
+        #expect(!page.showsDeviceAccess && tabs.calls.isEmpty)
     }
 
     @Test func exactMediaMasks() {
@@ -1220,19 +1220,24 @@ import XPC
         #expect(stops == 0 && page.screenAccess)
         tabs.add()
         permissions.detach(page)
-        #expect(stops == 0 && tabs.call === page)
+        #expect(stops == 0 && tabs.calls.first === page)
         #expect(!page.canAnswerDevice)
         try #require(tabs.visitFromStart(address))
         let other = try #require(tabs.current?.navigation)
         other.engine = .chromium
         other.location = page.location
-        #expect(!other.beginCall(request))
-        tabs.call?.revoke()
-        #expect(stops == 1 && tabs.call == nil)
+        var otherStops = 0
+        other.stopCapture = { otherStops += 1 }
         try #require(other.beginCall(request))
         other.chromiumCapture(video: true, audio: false)
+        #expect(tabs.calls.count == 2 && tabs.calls.first === page && tabs.calls.last === other)
+        #expect(stops == 0 && page.screenAccess)
+        // Ending one call leaves the other running, whichever started first.
+        page.endCall()
+        #expect(stops == 1 && otherStops == 0 && tabs.calls.count == 1 && tabs.calls.first === other)
+        try #require(page.beginCall(request) == false)
         other.chromiumCapture(video: false, audio: false)
-        #expect(tabs.call == nil && !other.showsDeviceAccess)
+        #expect(tabs.calls.isEmpty && !other.showsDeviceAccess)
         page.chromiumCapture(video: true, audio: false)
         #expect(stops == 2)
     }

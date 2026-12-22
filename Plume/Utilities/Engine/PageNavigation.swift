@@ -466,7 +466,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     private var granted = Set<DeviceRequest.Resource>()
 
-    /// Reserves the window’s single background capture session.
+    /// Registers the call with its tab, so it can continue in the background and end from the sidebar.
     @ObservationIgnored var reserveCall: (() -> Bool)?
 
     /// Releases the calling WebKit document, including any system-managed presentation.
@@ -482,6 +482,15 @@ nonisolated enum PageLocation: Equatable, Sendable {
         if let endCallDocument { endCallDocument() } else { revoke() }
     }
 
+    /// Whether WebKit holds back the call’s microphone, for example while another page starts to share the screen.
+    var microphonePaused = false
+
+    /// Whether WebKit holds back the call’s camera.
+    var cameraPaused = false
+
+    /// Turns a paused device on again after the person asks for it.
+    @ObservationIgnored var resumeCapture: ((DeviceRequest.Resource) -> Void)?
+
     /// Whether the document has camera access, including while waiting for macOS.
     var cameraAccess: Bool { granted.contains(.camera) }
 
@@ -494,7 +503,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Reserves capture for the current document before replying to the engine.
     ///
     /// - Parameter request: A foreground permission just approved for this document.
-    /// - Returns: False for a stale page or a different call in this window.
+    /// - Returns: False for a stale page, a private window or a tab that is no longer selected.
     func beginCall(_ request: DeviceRequest) -> Bool {
         guard request.resource != .location, !request.embedded,
             request.resource != .screen || engine == .chromium,
@@ -537,6 +546,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
         granted.removeAll()
         sawWebKitCapture = false
         hasCall = false
+        microphonePaused = false
+        cameraPaused = false
     }
 
     /// Ends even a pending grant, including streams waiting for macOS permission.
@@ -835,6 +846,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         revoke()
         stopCapture = nil
         endCallDocument = nil
+        resumeCapture = nil
         takeLinkAction = nil
         canAnswer = { false }
         camera = false

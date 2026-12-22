@@ -54,20 +54,96 @@ import WebKit
         for _ in 0..<100 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         try #require(decisions == [.grant])
         page.checkCapture(video: false, audio: false)
-        #expect(tabs.call === page)
+        #expect(tabs.calls.first === page)
         page.checkCapture(video: true, audio: true)
         tabs.add()
         model.detach(page)
-        #expect(tabs.call === page)
+        #expect(tabs.calls.first === page)
         ask()
         #expect(decisions == [.grant, .deny])
         page.checkCapture(video: false, audio: true)
-        #expect(tabs.call === page)
+        #expect(tabs.calls.first === page)
         #expect(await engine.prepareForSleep(allowPicture: true) == nil)
-        tabs.call?.endCall()
-        #expect(tabs.call == nil)
+        tabs.calls.first?.endCall()
+        #expect(tabs.calls.isEmpty)
         #expect(page.failure == .callEnded)
         #expect(loaded == false)
+    }
+
+    /// Uses WebKit's own simulated camera and microphone, so no device or system question is involved.
+    @Test func webKitCallsRunTogether() async throws {
+        var engines: [WebKitPage] = []
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { restoration in
+            let engine = WebKitPage(restoration: restoration, simulated: "<body>Birds</body>")
+            engine.status.scripts = ScriptPolicy()
+            engine.offlinePictureFixture = true
+            engines.append(engine)
+            return BrowserModel(engine: engine)
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        // WebKit waits for a visible page before it asks. Showing one at a time leaves the others in the background.
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 240), styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let permissions = SitePanelModel()
+        let site = try #require(AddressInput.destination("picture.example"))
+        func call() async throws -> WKWebView {
+            if tabs.selected?.address != nil { tabs.add() }
+            try #require(tabs.visitFromStart(site))
+            let engine = try #require(engines.last)
+            let page = engine.status
+            var loaded: Bool?
+            let view = try #require(engine.open { loaded = $0 } as? WKWebView)
+            try await settles { loaded == true }
+            // plume-allow: WebKit's simulated devices replace the real camera and microphone in this test
+            view.configuration.preferences.setValue(true, forKey: "mockCaptureDevicesEnabled")
+            window.contentView = view
+            permissions.attach(page)
+            page.location = .web(site, secure: true)
+            page.canAnswer = { true }
+            page.fixtureHardwareAccess = { _ in true }
+            let started = Task { @MainActor in
+                try await view.callAsyncJavaScript(
+                    "window.s = await navigator.mediaDevices.getUserMedia({audio: true, video: true}); return true",
+                    contentWorld: .page) as? Bool
+            }
+            // The site's saved answer covers its later calls.
+            try await settles { permissions.question != nil || page.hasCall }
+            if let question = permissions.question { permissions.answer(question, on: page, allow: true) }
+            #expect(try await started.value == true)
+            permissions.detach(page)
+            return view
+        }
+        func settles(_ done: () -> Bool) async throws {
+            let limit = ContinuousClock.now + .seconds(10)
+            while !done(), .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(done())
+        }
+        func live(_ view: WKWebView) -> Bool {
+            view.microphoneCaptureState == .active && view.cameraCaptureState == .active
+        }
+        let first = try await call()
+        try await settles { live(first) }
+        let second = try await call()
+        try await settles { live(first) && live(second) }
+        #expect(tabs.calls.count == 2)
+
+        // A microphone that was muted before the next call must stay muted.
+        await first.setMicrophoneCaptureState(.muted)
+        try await settles { first.microphoneCaptureState == .muted && tabs.calls.first?.microphonePaused == true }
+        let third = try await call()
+        try await settles { first.cameraCaptureState == .active && live(second) && live(third) }
+        #expect(first.microphoneCaptureState == .muted)
+        tabs.calls.first?.resumeCapture?(.microphone)
+        try await settles { live(first) && live(second) && live(third) }
+
+        tabs.calls[1].endCall()
+        #expect(tabs.calls.count == 2 && live(first) && live(third))
+        for page in tabs.calls { page.endCall() }
+        #expect(tabs.calls.isEmpty)
     }
 
     @Test func webKitCompletedTracksReleaseTheSidebar() throws {

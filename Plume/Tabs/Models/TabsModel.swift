@@ -103,12 +103,23 @@ import Observation
 
     /// The selected website, absent for start and temporary tabs or when only closed pins remain.
     private(set) var current: (any TabContent)?
-    private weak var callOwner: PageNavigation?
+    private struct Caller {
+        weak var page: PageNavigation?
+    }
+    private var callers: [UUID: Caller] = [:]
 
-    /// This window's approved call, including when its document is in a background tab.
-    var call: PageNavigation? {
-        guard let callOwner, callOwner.hasCall else { return nil }
-        return callOwner
+    /// This window's approved calls in tab order, including those in background tabs.
+    var calls: [PageNavigation] {
+        callers.isEmpty ? [] : session.tabs.compactMap { call(in: $0.id) }
+    }
+
+    /// Finds the approved call of one tab.
+    ///
+    /// - Parameter id: A window-local tab identifier.
+    /// - Returns: The calling document or nil when the tab has no call.
+    func call(in id: UUID) -> PageNavigation? {
+        guard let page = callers[id]?.page, page.hasCall else { return nil }
+        return page
     }
 
     @ObservationIgnored private var recent = RecentOrder()
@@ -864,9 +875,10 @@ import Observation
         pages[id] = page
         page.navigation.reserveCall = { [weak self, weak source = page.navigation] in
             guard let self, let source, current?.navigation === source, pages[id]?.navigation === source,
-                !isPrivate, call == nil || call === source
+                !isPrivate
             else { return false }
-            callOwner = source
+            callers = callers.filter { $0.value.page?.hasCall == true }
+            callers[id] = Caller(page: source)
             return true
         }
         if pendingVisits.remove(id) != nil { page.navigation.recordInitialVisit = true }

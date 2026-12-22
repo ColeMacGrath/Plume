@@ -18,8 +18,12 @@ import XCUIAutomation
         let shot = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(shot))
         Attachment.record(shot.image, named: "Screen consent, \(appearance)")
+        // A pointer left on a control by an earlier test would add its help tag to the audit.
+        let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
+        center.hover()
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        let access = app.staticTexts["captureSite"]
+        let access = app.buttons["end-call-1"]
+        let floating = app.staticTexts["captureSite"]
         if appearance == .dark {
             app.typeKey(.escape, modifierFlags: [])
             #expect(share.waitForNonExistence(timeout: 3))
@@ -30,14 +34,14 @@ import XCUIAutomation
             #expect(share.waitForNonExistence(timeout: 3))
             Attachment.record(app.windows.firstMatch.screenshot().image, named: "Screen access")
             try app.performAccessibilityAudit { app.isSystemContainer($0) }
-            let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
             center.hover()
             app.typeKey("s", modifierFlags: .command)
             try #require(access.waitForNonExistence(timeout: 4))
+            #expect(floating.waitForExistence(timeout: 4))
             #expect(!app.buttons["Reset site permissions"].exists)
             app.typeKey("s", modifierFlags: .command)
             try #require(access.waitForExistence(timeout: 4))
-            #expect(!app.buttons["End call"].exists)
+            #expect(!floating.exists)
             app.typeKey("w", modifierFlags: .command)
             #expect(access.waitForNonExistence(timeout: 4))
         }
@@ -57,13 +61,20 @@ import XCUIAutomation
         #expect(!app.buttons["Share once"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit call consent, \(appearance)")
         allow.click()
-        let access = app.staticTexts["captureSite"]
+        let access = app.buttons["end-call-1"]
         try #require(access.waitForExistence(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit sidebar, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        #expect(!app.buttons["End call"].exists)
-        app.typeKey("w", modifierFlags: .command)
+        #expect(app.buttons["close-tab-1"].exists)
+        // Clicking the AX button directly scrolls the row out from under the pointer.
+        let window = app.windows.firstMatch
+        let point = access.frame
+        try #require(point.width > 0 && point.height > 0 && window.frame.contains(point))
+        window.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: point.midX - window.frame.minX, dy: point.midY - window.frame.minY)
+        ).click()
         #expect(access.waitForNonExistence(timeout: 4))
+        #expect(app.buttons["tab-1"].exists)
     }
 
     // A popover closes if the test clicks a control outside its visible viewport.

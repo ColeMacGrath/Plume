@@ -72,6 +72,9 @@ final class LocalHTTPSession {
 /// A browser page bound to one website data store.
 final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     let status = PageNavigation()
+    /// Every open WebKit page in the app, because WebKit's capture rules cross windows and spaces.
+    private static let live = NSHashTable<WebKitPage>.weakObjects()
+    private var interrupted: (devices: Set<DeviceRequest.Resource>, limit: ContinuousClock.Instant)?
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var pendingScripts = false
@@ -455,6 +458,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             view?.setCameraCaptureState(.none, completionHandler: nil)
             view?.setMicrophoneCaptureState(.none, completionHandler: nil)
         }
+        status.resumeCapture = { [weak self, weak view] resource in
+            guard let self, let view, self.page === view, status.hasCall else { return }
+            resume(resource, in: view)
+        }
+        Self.live.add(self)
         self.report = report
         page = view
         status.scripts?.webKitPages.add(self)
@@ -2346,11 +2354,53 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         ]
     }
 
+    /// Notes which calls are live before WebKit lets this page capture, because WebKit then mutes all the others.
+    private func keepOtherCalls() {
+        let limit = ContinuousClock.now + .seconds(2)
+        for other in Self.live.allObjects where other !== self && other.status.hasCall {
+            guard let view = other.page else { continue }
+            var devices = other.interrupted.map { $0.limit > .now ? $0.devices : [] } ?? []
+            if view.microphoneCaptureState == .active { devices.insert(.microphone) }
+            if view.cameraCaptureState == .active { devices.insert(.camera) }
+            other.interrupted = devices.isEmpty ? nil : (devices, limit)
+        }
+    }
+
+    /// Brings back only what was live, and only once.
+    ///
+    /// A device the site or the person had already muted stays muted.
+    private func continueInterruptedCall(_ view: WKWebView) {
+        guard let interrupted else { return }
+        guard status.hasCall, interrupted.limit > .now else {
+            self.interrupted = nil
+            return
+        }
+        if view.microphoneCaptureState == .muted, self.interrupted?.devices.remove(.microphone) != nil {
+            resume(.microphone, in: view)
+        }
+        if view.cameraCaptureState == .muted, self.interrupted?.devices.remove(.camera) != nil {
+            resume(.camera, in: view)
+        }
+    }
+
+    private func resume(_ resource: DeviceRequest.Resource, in view: WKWebView) {
+        if resource == .microphone, status.microphoneAccess, view.microphoneCaptureState == .muted {
+            view.setMicrophoneCaptureState(.active, completionHandler: nil)
+        } else if resource == .camera, status.cameraAccess, view.cameraCaptureState == .muted {
+            view.setCameraCaptureState(.active, completionHandler: nil)
+        }
+    }
+
     private func refresh(_ view: WKWebView) {
         guard view === page, report != nil else { return }
+        continueInterruptedCall(view)
         status.camera = view.cameraCaptureState == .active
         status.microphone = view.microphoneCaptureState == .active
         status.checkCapture(video: view.cameraCaptureState != .none, audio: view.microphoneCaptureState != .none)
+        let microphonePaused = status.hasCall && view.microphoneCaptureState == .muted
+        if status.microphonePaused != microphonePaused { status.microphonePaused = microphonePaused }
+        let cameraPaused = status.hasCall && view.cameraCaptureState == .muted
+        if status.cameraPaused != cameraPaused { status.cameraPaused = cameraPaused }
         status.canGoBack = view.canGoBack
         status.canGoForward = view.canGoForward
         // URL observation can precede didStart. Do not publish a pending download as the
@@ -2691,6 +2741,7 @@ extension WebKitPage: WKUIDelegate {
                 } else if !status.beginCall(request) {
                     return decisionHandler(.deny)
                 }
+                keepOtherCalls()
                 decisionHandler(.grant)
             }
         }

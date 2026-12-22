@@ -20,6 +20,7 @@ struct TabRow: View {
     }
 
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var still
     @GestureState private var dragging = false
     @State private var hovering = false
 
@@ -44,6 +45,7 @@ struct TabRow: View {
             ?? badge.title ?? fallback
         let name = name(for: tab.state, caption: caption)
         let left = model.leftSide(of: tab.id)
+        let call = model.call(in: tab.id)
         HStack(spacing: 0) {
             Button {
                 model.select(tab.id)
@@ -78,6 +80,7 @@ struct TabRow: View {
                     if watching {
                         Image(systemName: "bell.fill").foregroundStyle(theme.accent).accessibilityHidden(true)
                     }
+                    if let call { CallDevices(call: call).foregroundStyle(theme.accent) }
                 }
                 .padding(.leading, left != nil || tab.parent == nil || tab.pinned ? 0 : Theme.indent)
                 .frame(height: Theme.row)
@@ -126,9 +129,24 @@ struct TabRow: View {
                 } else if !tab.transient {
                     Button("Pin tab") { model.togglePin(tab.id) }
                 }
+                if let call {
+                    if call.microphonePaused {
+                        Button("Turn microphone on", systemImage: "mic.fill") { call.resumeCapture?(.microphone) }
+                    }
+                    if call.cameraPaused {
+                        Button("Turn camera on", systemImage: "video.fill") { call.resumeCapture?(.camera) }
+                    }
+                    Button("End call", systemImage: "phone.down.fill") { call.endCall() }
+                }
                 if !closed { Button("Close tab") { model.close(tab.id) } }
             }
-            if !closed && hovering && !dragging {
+            if let call, let site = call.secureSite, !dragging {
+                EndCallButton(call: call, site: site)
+                    .accessibilityIdentifier("end-call-\(position + 1)")
+                    .transition(OpacityTransition().combined(with: ScaleTransition(0.6)))
+            }
+            // A calling row always shows both buttons, so hovering never moves one under the pointer.
+            if !closed && (hovering || call != nil) && !dragging {
                 Button {
                     model.close(tab.id)
                 } label: {
@@ -142,6 +160,7 @@ struct TabRow: View {
                 .buttonStyle(.plain)
             }
         }
+        .animation(still ? nil : .smooth(duration: Theme.fade), value: call != nil)
         .buttonStyle(.plain)
         .contentShape(Rectangle())
         .background { RowTracking(hovering: $hovering).accessibilityHidden(true) }

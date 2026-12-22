@@ -196,7 +196,7 @@ struct MainWindow: View {
         let outgoing = tabs.current?.navigation
         outgoing?.dismissPanels()
         outgoing?.extensionFocus?(false)
-        tabs.call?.endCall()
+        for call in tabs.calls { call.endCall() }
         outgoing?.revoke()
         outgoing?.revokeLocation()
         previous[currentProfile] = (sessions, tabs)
@@ -791,26 +791,6 @@ struct MainWindow: View {
                     .padding(.horizontal, Theme.gap)
                     .padding(.top, Theme.gap)
                 }
-                if let call = tabs.call, let site = call.secureSite {
-                    HStack(spacing: Theme.gap) {
-                        if call.microphoneAccess { Label("Microphone", systemImage: "mic.fill") }
-                        if call.cameraAccess { Label("Camera", systemImage: "video.fill") }
-                        if call.screenAccess { Label("Screen", systemImage: "rectangle.on.rectangle") }
-                        Text(verbatim: site)
-                            .lineLimit(1)
-                            .truncationMode(.head)
-                            .help(Text(verbatim: site))
-                            .accessibilityIdentifier("captureSite")
-                        Spacer(minLength: 0)
-                        Button("Stop access", systemImage: "stop.circle.fill") { call.endCall() }
-                            .help("Stop access and close the calling page")
-                    }
-                    .labelStyle(.iconOnly)
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(theme.ink)
-                    .padding(.horizontal, Theme.inset)
-                    .padding(.top, Theme.gap)
-                }
                 tabList(manage: manage, blocked: blocked)
                     .id(currentProfile)
                     .transition(
@@ -1110,13 +1090,24 @@ struct MainWindow: View {
                 safeBrowsing: safeBrowsing)
         )
         .overlay(alignment: .topTrailing) {
-            if let call = tabs.call, let site = call.secureSite, !sidebar.visible || video {
-                HStack {
-                    Text(verbatim: QuestionHeading.wrapped(site)).font(Theme.host)
-                    Button("Stop access", systemImage: "stop.circle.fill") { call.endCall() }
-                        .help("Stop access and close the calling page")
+            let calls = tabs.calls
+            if !calls.isEmpty, !sidebar.visible || video {
+                VStack(alignment: .trailing, spacing: 0) {
+                    ForEach(calls, id: \.searchIdentity) { call in
+                        if let site = call.secureSite {
+                            HStack(spacing: Theme.gap) {
+                                CallDevices(call: call)
+                                Text(verbatim: QuestionHeading.wrapped(site)).font(Theme.host)
+                                    .accessibilityLabel(Text(verbatim: site))
+                                    .accessibilityIdentifier("captureSite")
+                                EndCallButton(call: call, site: site)
+                            }
+                        }
+                    }
                 }
-                .padding(Theme.inset)
+                .padding(.leading, Theme.inset)
+                .padding(.vertical, Theme.compact)
+                .foregroundStyle(theme.ink)
                 .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.noticeRadius))
                 .padding(Theme.gap)
             } else if let page, let site = page.secureSite, page.showsDeviceAccess, !page.hasCall, !isPrivate, !asking,
@@ -1228,7 +1219,7 @@ struct MainWindow: View {
                     available: !blocked && !moving && !presenting && tabs.ready, selected: currentProfile,
                     library: source
                 ) { id in
-                    guard !isPrivate, tabs.ready, tabs.call == nil, !asking, !video, !covered, !moving,
+                    guard !isPrivate, tabs.ready, tabs.calls.isEmpty, !asking, !video, !covered, !moving,
                         !presenting, library == nil, !editingSpaces
                     else { return false }
                     if currentProfile != id { await switchSpace(id) }

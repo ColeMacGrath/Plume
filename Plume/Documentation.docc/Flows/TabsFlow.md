@@ -16,7 +16,7 @@ Press Command-T for the <doc:CommandBarFlow> and Return with no text for the nat
 
 ### The sidebar
 
-An approved main-page capture keeps its tab awake in either engine. The sidebar shows device symbols and the verified site above the list, including on a start tab. Hiding the sidebar hides this indicator. Close the capturing tab to stop access. Switching spaces also stops capture. See <doc:SitePanelFlow>.
+An approved main-page capture keeps its tab awake in either engine. Any number of tabs can hold a call at once. Each calling row shows its device symbols and an ``EndCallButton`` directly left of the close button. Hanging up ends only that tab’s call and leaves its recovery page. Both buttons stay visible on a calling row, so hovering never moves one under the pointer. The button’s help and spoken label name the verified site, because a page chooses its own title. With the sidebar hidden, or while a video covers the window, the page shows every call with its site and the same button. Switching spaces ends all of the window’s calls. See <doc:SitePanelFlow>.
 
 The footer keeps New tab on the left and only shows Downloads while there are entries. Command-T still opens the command bar. Drag to split or use Tabs → Split view.
 
