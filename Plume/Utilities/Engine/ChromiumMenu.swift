@@ -11,6 +11,8 @@ struct ChromiumMenu {
     /// Image and originating main document for native save actions.
     var image: WebAddress?
     var document: URL?
+    /// Whether the engine holds a picture from under the pointer that it can copy.
+    var copiesPicture = false
     /// Whether the click was in an editable field.
     let editable: Bool
     /// The misspelled word under the pointer in an editable field.

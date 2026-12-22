@@ -77,6 +77,7 @@ nonisolated enum ChromiumMessage {
     /// Chromium refused the page's request for protected playback, with no details.
     static let playback = "playback"
     static let menu = "menu"
+    static let copyImage = "copyImage"
     static let findResult = "findResult"
     static let composition = "composition"
     static let crashed = "crashed"
@@ -101,6 +102,8 @@ nonisolated enum ChromiumMessage {
     static let maximumPages = 256
     static let surfaceSlots = 3
     static let extensionBytes = 1 << 20
+    /// The largest copied picture, as PNG.
+    static let pictureBytes = 128 << 20
 
 }
 
@@ -138,10 +141,11 @@ nonisolated struct ChromiumSnapshot: Sendable {
                     let change = OutlineChange.read(unsafe Data(bytes: bytes, count: count))
                 else { return }
                 values[key] = .outline(change)
-            } else if key == "png" || key == "pixels" {
+            } else if key == "png" || key == "pixels" || key == "picture" {
                 guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
                 let count = xpc_data_get_length(object)
-                guard (1...524_288).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
+                let limit = key == "picture" ? ChromiumMessage.pictureBytes : 524_288
+                guard (1...limit).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
                 values[key] = unsafe .picture(Data(bytes: bytes, count: count))
             } else if key == "values" {
                 guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
@@ -201,6 +205,12 @@ struct ChromiumEvent {
     /// The raw image of a website's own pointer, still untrusted.
     var pixels: Data? {
         guard case .picture(let data) = contents["pixels"] else { return nil }
+        return data
+    }
+
+    /// A picture the person asked to copy, encoded by the engine and never decoded here.
+    var picture: Data? {
+        guard case .picture(let data) = contents["picture"] else { return nil }
         return data
     }
 

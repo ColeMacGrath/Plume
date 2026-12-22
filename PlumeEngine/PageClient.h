@@ -18,6 +18,10 @@
 #include "FrameRing.h"
 #include "PreviewProof.h"
 #include "include/cef_client.h"
+// cef_helpers.h needs these two before it.
+#include "include/base/cef_callback.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
 
 namespace plume {
 
@@ -276,6 +280,11 @@ class PageClient : public CefClient,
                            CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override;
 
+  /// Sends the picture under the newest menu to Plume once Chromium has decoded it.
+  void CopyImage();
+  void CopiedImage(int64_t id, CefRefPtr<CefImage> image);
+  void SendPicture(int64_t id, xpc_object_t png);
+
   // CefFocusHandler
   void OnTakeFocus(CefRefPtr<CefBrowser> browser, bool next) override {}
 
@@ -407,6 +416,15 @@ class PageClient : public CefClient,
   FrameRing popup_;
   CefRect popup_rect_;
   CefRefPtr<CefJSDialogCallback> dialog_;
+  // The picture the person right-clicked and its document. Only a menu sets it, and it allows one copy.
+  struct MenuPicture {
+    std::string url;
+    std::string document;
+  };
+  std::optional<MenuPicture> menu_picture_;
+  // The document a running copy belongs to. A newer copy or a hidden page ends the older one.
+  std::string copying_;
+  int64_t copy_id_ = 0;
   // Something dragged from this page, which never leaves it. It enters the page with the next pointer move.
   CefRefPtr<CefDragData> dragged_;
   DragOperationsMask drag_allowed_ = DRAG_OPERATION_NONE;
@@ -434,7 +452,8 @@ class PageClient : public CefClient,
   // Messages that arrived before Chromium finished creating the browser, replayed in order.
   std::vector<std::pair<std::string, xpc_object_t>> pending_;
 
-  IMPLEMENT_REFCOUNTING(PageClient);
+  // Work on another thread can hold the last reference, and a page must end on the main one.
+  IMPLEMENT_REFCOUNTING_DELETE_ON_UIT(PageClient);
 };
 
 }  // namespace plume

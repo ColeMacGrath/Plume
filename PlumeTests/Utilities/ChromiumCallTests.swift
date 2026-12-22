@@ -44,16 +44,16 @@ import XPC
             try mouse("up", y: 40)
         }
 
-        func mouse(_ kind: String, y: Double) throws {
+        func mouse(_ kind: String, y: Double, button: Int64 = 0) throws {
             let view = try #require(window.contentView?.subviews.first as? ChromiumView)
             view.send(ChromiumMessage.mouse) {
                 $0["kind"] = kind
                 $0["x"] = 60.0
                 $0["y"] = y
-                $0["button"] = Int64(0)
+                $0["button"] = button
                 $0["clicks"] = Int64(1)
-                // Chromium's own flag for a held left button.
-                $0["modifiers"] = UInt64(kind == "up" ? 0 : 1 << 4)
+                // Chromium's own flags for a held left or right button.
+                $0["modifiers"] = UInt64(kind == "up" ? 0 : button == 2 ? 1 << 6 : 1 << 4)
             }
         }
 
@@ -483,6 +483,50 @@ import XPC
         // A private page must not teach the Mac's shared dictionary a word.
         #expect(word.items.prefix(3).map(\.title) == ["receive", "", "Cut"])
         #expect(!field.items[0].isEnabled && !field.items[1].isEnabled && field.items[2].isEnabled)
+    }
+
+    /// Copy Image puts the picture under the pointer on the clipboard at its own size, once for each menu.
+    ///
+    /// The page has one picture in its address and one made by a script. Choosing the item of an old menu
+    /// again copies nothing and leaves the clipboard alone.
+    @Test(arguments: [(50.0, NSColor.red), (150.0, NSColor.blue)])
+    func copiesPicture(y: Double, color: NSColor) async throws {
+        let page = try Fixture("picture")
+        defer { page.close() }
+        let clipboard = NSPasteboard(name: NSPasteboard.Name("Plume.copiesPicture.\(UUID().uuidString)"))
+        defer { clipboard.releaseGlobally() }
+        clipboard.setString("Earlier", forType: .string)
+        page.engine.pasteboard = clipboard
+        var titles: [String] = []
+        var choice: ChromiumMenuAction?
+        page.engine.popUp = { menu, _, _ in
+            titles = menu.items.map(\.title)
+            choice = menu.items.first { $0.title == "Copy Image" }?.representedObject as? ChromiumMenuAction
+        }
+        func choose() throws {
+            let item = try #require(choice?.item)
+            NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+        }
+        try await page.wait(for: "Pictures")
+        try page.mouse("down", y: y, button: 2)
+        try page.mouse("up", y: y, button: 2)
+        for _ in 0..<100 where choice == nil { try await Task.sleep(for: .milliseconds(40)) }
+        try choose()
+        for _ in 0..<100 where clipboard.data(forType: .png) == nil { try await Task.sleep(for: .milliseconds(40)) }
+        #expect(titles.contains("Copy Image") && !titles.contains("Save Image"))
+        let picture = try #require(clipboard.data(forType: .png).flatMap(NSBitmapImageRep.init))
+        #expect(clipboard.string(forType: .string) == nil)
+        #expect(picture.pixelsWide == 3 && picture.pixelsHigh == 2)
+        let pixel = try #require(picture.colorAt(x: 1, y: 1)?.usingColorSpace(.sRGB))
+        let expected = try #require(color.usingColorSpace(.sRGB))
+        #expect(abs(pixel.redComponent - expected.redComponent) < 0.1)
+        #expect(abs(pixel.blueComponent - expected.blueComponent) < 0.1)
+
+        clipboard.clearContents()
+        clipboard.setString("Later", forType: .string)
+        try choose()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(clipboard.data(forType: .png) == nil && clipboard.string(forType: .string) == "Later")
     }
 
     /// Nobody can answer in an inactive window, so a leave warning must not trap the tab.

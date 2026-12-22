@@ -87,7 +87,7 @@ You can also drop up to 64 files from Finder on a Chromium page. The pointer sho
 
 ### Menus and spelling in Chromium pages
 
-Right-click a Chromium page for a native menu. An ordinary spot offers Back, Forward, Reload and Print. Selected text offers Look Up and a search with the chosen provider, which opens a tab only when picked. macOS marks misspelled words as you type, and the menu offers up to five corrections. Learn Spelling adds a word to the Mac’s shared dictionary, so private windows don’t offer it. ``ChromiumMenu`` holds the engine’s bounded description of the click.
+Right-click a Chromium page for a native menu. An ordinary spot offers Back, Forward, Reload and Print. Selected text offers Look Up and a search with the chosen provider, which opens a tab only when picked. macOS marks misspelled words as you type, and the menu offers up to five corrections. A picture in the main document offers Copy Image, also when it is embedded in the page or made by a script. A beep means the picture couldn’t be copied, and the clipboard keeps its contents. Learn Spelling adds a word to the Mac’s shared dictionary, so private windows don’t offer it. ``ChromiumMenu`` holds the engine’s bounded description of the click.
 
 ### Save and fill logins
 

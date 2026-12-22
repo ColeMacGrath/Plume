@@ -50,6 +50,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var loginAnswers: [String: CheckedContinuation<Bool?, Never>] = [:]
     private var mediaGeneration: UInt64 = 0
     private var committed: URL?
+    /// The document whose picture is being copied, and how long the clipboard waits for it.
+    private var copying: (document: URL, deadline: ContinuousClock.Instant)?
+    /// Where copied pictures go.
+    var pasteboard = NSPasteboard.general
+    /// Shows a context menu and returns when it closes.
+    var popUp: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
     /// Whether the next address may belong to another document.
     ///
     /// A script can also change the address in place.
@@ -774,6 +780,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.signIn: signIn(message)
         case ChromiumMessage.drag: view?.drag(message)
         case ChromiumMessage.menu: menu(message)
+        case ChromiumMessage.copyImage: copied(message.picture)
         case ChromiumMessage.outline:
             if let change = message.outline { view?.reader.receive(change) }
             if let x = message.number("x", in: 0...1e8), let y = message.number("y", in: 0...1e8) {
@@ -1797,7 +1804,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             ChromiumMenu(
                 point: CGPoint(x: x, y: y), link: link, selection: selection,
                 image: TransferPolicy.menuTarget(message.string("image", limit: WebAddress.limit)),
-                document: message.url("document"), editable: message.flag("editable") == true,
+                document: message.url("document"), copiesPicture: message.flag("copies") == true,
+                editable: message.flag("editable") == true,
                 misspelled: message.string("misspelled", limit: 256).flatMap { $0.isEmpty ? nil : $0 },
                 guesses: (message.string("guesses", limit: 1300) ?? "").split(separator: "\n").prefix(5)
                     .map(String.init)
@@ -1819,7 +1827,18 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: 1)
         else { return }
-        NSMenu.popUpContextMenu(menu, with: click, for: view)
+        popUp(menu, click, view)
+    }
+
+    /// Puts a picture the person just asked for on the clipboard.
+    ///
+    /// The clipboard keeps its contents when the page changed or the engine had no picture. A beep says so.
+    private func copied(_ picture: Data?) {
+        guard let copy = copying else { return }
+        copying = nil
+        guard let picture, attached, committed == copy.document, .now < copy.deadline else { return NSSound.beep() }
+        pasteboard.clearContents()
+        pasteboard.setData(picture, forType: .png)
     }
 
     /// Builds the menu for what is under the pointer, in the order Mac apps use.
@@ -1884,6 +1903,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             }
             addSave(String(localized: "Save Image"), item.image)
             addSave(String(localized: "Download Linked File"), TransferPolicy.menuTarget(item.link?.url.absoluteString))
+        }
+        if item.copiesPicture, let document = item.document, document == committed, !assistant, status.failure == nil {
+            add(String(localized: "Copy Image")) { [weak self] in
+                guard let self, attached, committed == document else { return }
+                copying = (document, .now + .seconds(10))
+                ChromiumEngine.shared.send(ChromiumMessage.copyImage, page: identifier)
+            }
         }
         let phrase = item.selection.trimmingCharacters(in: .whitespacesAndNewlines)
         if !phrase.isEmpty {

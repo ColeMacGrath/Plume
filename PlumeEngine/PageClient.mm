@@ -1,5 +1,8 @@
 #include "PageClient.h"
 
+#import <CoreGraphics/CoreGraphics.h>
+#import <Foundation/Foundation.h>
+#import <ImageIO/ImageIO.h>
 #include <dispatch/dispatch.h>
 
 #include <algorithm>
@@ -17,8 +20,11 @@
 #include "Messages.h"
 #include "PageAccessibility.h"
 #include "PasskeyScript.h"
+#include "include/base/cef_bind.h"
+#include "include/base/cef_callback.h"
 #include "include/cef_parser.h"
 #include "include/cef_preference.h"
+#include "include/wrapper/cef_closure_task.h"
 #if defined(PLUME_FIXTURES)
 #include <libproc.h>
 #include "include/cef_command_line.h"
@@ -477,6 +483,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     download_approval_ = DownloadIntent{*destination, *destination, *document, false};
     download_approval_->expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     host->StartDownload(*destination);
+  } else if (operation == message::kCopyImage) {
+    CopyImage();
   } else if (operation == "lookupReply") {
     if (lookup_ && xpc_dictionary_get_int64(message, "id") == lookup_id_) {
       auto callback = std::exchange(lookup_, nullptr);
@@ -510,6 +518,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     host->WasHidden(!visible_ || covered_);
     view_.Restart();
     if (!visible_) {
+      menu_picture_.reset();
+      copying_.clear();
       CancelQuestions();
       CancelSignIn();
       EndDrag(CefMouseEvent(), false);
@@ -766,7 +776,102 @@ class PrintResult final : public CefPdfPrintCallback {
   IMPLEMENT_REFCOUNTING(PrintResult);
 };
 
+class PictureResult final : public CefDownloadImageCallback {
+ public:
+  PictureResult(CefRefPtr<PageClient> page, int64_t id) : page_(page), id_(id) {}
+  void OnDownloadImageFinished(const CefString&, int, CefRefPtr<CefImage> image) override {
+    page_->CopiedImage(id_, image);
+  }
+
+ private:
+  const CefRefPtr<PageClient> page_;
+  const int64_t id_;
+  IMPLEMENT_REFCOUNTING(PictureResult);
+};
+
+/// Whether a picture may be fetched again for a copy: a secure or same-site address, or one inside the page itself.
+bool CopiableImage(const std::string& url, const std::string& document) {
+  return url.starts_with("data:image/") || DownloadAddress(url, document);
+}
+
+/// The pixels Chromium decoded as a PNG ready to send, or nullptr when they don't fit the limits.
+xpc_object_t EncodePNG(CefRefPtr<CefBinaryValue> pixels, int width, int height) {
+  if (!pixels || width <= 0 || height <= 0 || width > message::kMaxPictureSide || height > message::kMaxPictureSide) {
+    return nullptr;
+  }
+  const size_t row = static_cast<size_t>(width) * 4;
+  const size_t size = row * static_cast<size_t>(height);
+  if (pixels->GetSize() != size) return nullptr;
+  @autoreleasepool {
+    NSMutableData* png = [NSMutableData data];
+    // The provider borrows the bytes, and `pixels` outlives every user of it here.
+    CGDataProviderRef provider = CGDataProviderCreateWithData(nullptr, pixels->GetRawData(), size, nullptr);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGImageRef picture =
+        CGImageCreate(static_cast<size_t>(width), static_cast<size_t>(height), 8, 32, row, space,
+                      static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Little) |
+                          static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedFirst),
+                      provider, nullptr, false, kCGRenderingIntentDefault);
+    CGImageDestinationRef file =
+        CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, nullptr);
+    bool done = false;
+    if (picture && file) {
+      CGImageDestinationAddImage(file, picture, nullptr);
+      done = CGImageDestinationFinalize(file);
+    }
+    if (file) CFRelease(file);
+    CGImageRelease(picture);
+    CGColorSpaceRelease(space);
+    CGDataProviderRelease(provider);
+    if (!done || !png.length || png.length > message::kMaxPictureBytes) return nullptr;
+    return xpc_data_create(png.bytes, png.length);
+  }
+}
+
 }  // namespace
+
+void PageClient::CopyImage() {
+  const auto picture = std::exchange(menu_picture_, std::nullopt);
+  const auto main = browser_->GetMainFrame();
+  if (!picture || assistant_url || !visible_ || closing_ || !main || main->GetURL().ToString() != picture->document ||
+      !proxy_guard_ || ShouldCancelForProxy(picture->url, *proxy_guard_)) {
+    Engine::Shared().Send(Message(message::kCopyImage));
+    return;
+  }
+  copying_ = picture->document;
+  // Chromium uses its cache and the page's own cookies and proxy, as it did when it showed the picture.
+  browser_->GetHost()->DownloadImage(picture->url, false, message::kMaxPictureSide, false,
+                                     new PictureResult(this, ++copy_id_));
+}
+
+void PageClient::CopiedImage(int64_t id, CefRefPtr<CefImage> image) {
+  if (id != copy_id_ || copying_.empty()) return;
+  int width = 0;
+  int height = 0;
+  const auto pixels = image && !image->IsEmpty()
+                          ? image->GetAsBitmap(1, CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, width, height)
+                          : nullptr;
+  // A large photo takes a second or two. This thread serves every page, so another one does it.
+  CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(
+                                         [](CefRefPtr<PageClient> page, int64_t id, CefRefPtr<CefBinaryValue> pixels,
+                                            int width, int height) {
+                                           CefPostTask(TID_UI, base::BindOnce(&PageClient::SendPicture, page, id,
+                                                                              EncodePNG(pixels, width, height)));
+                                         },
+                                         CefRefPtr<PageClient>(this), id, pixels, width, height));
+}
+
+void PageClient::SendPicture(int64_t id, xpc_object_t png) {
+  if (id != copy_id_ || copying_.empty()) return;
+  const auto document = std::exchange(copying_, {});
+  if (closing_ || !browser_) return;
+  auto event = Message(message::kCopyImage);
+  const auto main = browser_->GetMainFrame();
+  if (png && visible_ && main && main->GetURL().ToString() == document) {
+    xpc_dictionary_set_value(event, "picture", png);
+  }
+  Engine::Shared().Send(event);
+}
 
 void PageClient::Print(xpc_object_t message) {
   const int64_t id = xpc_dictionary_get_int64(message, "id");
@@ -1845,6 +1950,25 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script><body onload="start()">)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(squares, sizeof(squares) - 1));
   }
+  if (url == "https://plume-call.invalid/picture") {
+    // One picture inside the page and one made by a script, each 3 by 2 pixels and shown much larger.
+    static char picture[] = R"HTML(<title>Loading</title><style>
+      body { margin: 0; } img { position: absolute; left: 20px; width: 90px; height: 60px; }
+    </style><img id="own" style="top: 20px"><img id="made" style="top: 120px"><script>
+      const canvas = document.createElement('canvas');
+      canvas.width = 3; canvas.height = 2;
+      const pen = canvas.getContext('2d');
+      pen.fillStyle = '#f00'; pen.fillRect(0, 0, 3, 2);
+      own.src = canvas.toDataURL();
+      pen.fillStyle = '#00f'; pen.fillRect(0, 0, 3, 2);
+      canvas.toBlob(async blob => {
+        made.src = URL.createObjectURL(blob);
+        await Promise.all([own.decode(), made.decode()]);
+        document.title = 'Pictures';
+      });
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(picture, sizeof(picture) - 1));
+  }
   if (url == "https://plume-call.invalid/pace") {
     static char pace[] = R"HTML(<title>Measuring</title><p>Pace</p><script>
       function measure(label) {
@@ -2739,6 +2863,7 @@ void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
                                      CefRefPtr<CefMenuModel> model) {
   // Plume shows a native menu instead of Chromium's.
   model->Clear();
+  menu_picture_.reset();
   xpc_object_t message = Message(message::kMenu);
   xpc_dictionary_set_int64(message, "x", params->GetXCoord());
   xpc_dictionary_set_int64(message, "y", params->GetYCoord());
@@ -2747,6 +2872,13 @@ void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
     xpc_dictionary_set_string(message, "document", Bounded(frame->GetURL(), message::kMaxAddressBytes).c_str());
     if (params->GetMediaType() == CM_MEDIATYPE_IMAGE) {
       xpc_dictionary_set_string(message, "image", Bounded(params->GetSourceUrl(), message::kMaxAddressBytes).c_str());
+      // The address stays here. Pictures inside a page can have very long ones.
+      const auto url = params->GetSourceUrl().ToString();
+      const auto document = frame->GetURL().ToString();
+      if (params->HasImageContents() && url.size() <= message::kMaxPictureBytes && CopiableImage(url, document)) {
+        menu_picture_ = MenuPicture{url, document};
+        xpc_dictionary_set_bool(message, "copies", true);
+      }
     }
   }
   xpc_dictionary_set_string(message, "selection",

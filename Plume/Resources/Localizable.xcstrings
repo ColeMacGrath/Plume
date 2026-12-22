@@ -4060,6 +4060,17 @@
         }
       }
     },
+    "Copy Image" : {
+      "comment" : "Context menu item for a picture on a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar imagen"
+          }
+        }
+      }
+    },
     "Copy Link" : {
       "comment" : "Browser engine settings and native page controls.",
       "localizations" : {

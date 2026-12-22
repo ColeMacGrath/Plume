@@ -83,7 +83,10 @@ inline constexpr char kOutline[] = "outline";
 // Chromium refused a page's request for protected playback. It carries nothing about the page or the request.
 inline constexpr char kPlayback[] = "playback";
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
-inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags, misspelled, guesses (one per line)
+inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags, misspelled, guesses (one per line), copies
+// Copies the picture under the newest menu. Plume sends it without an address. The engine answers with picture, a PNG
+// it encoded itself, or without one when that failed.
+inline constexpr char kCopyImage[] = "copyImage";
 inline constexpr char kFindResult[] = "findResult";  // found
 inline constexpr char kComposition[] = "composition";  // x, y, width, height
 inline constexpr char kCrashed[] = "crashed";
@@ -107,6 +110,8 @@ inline constexpr size_t kMaxPacBytes = 262144;
 inline constexpr size_t kMaxCredentialBytes = 256;
 inline constexpr size_t kMaxCredentials = 64;
 inline constexpr size_t kMaxDragBytes = 524288;  // The picture that follows a dragged item.
+inline constexpr size_t kMaxPictureBytes = 128 << 20;  // A copied picture as PNG.
+inline constexpr int kMaxPictureSide = 8192;  // Chromium makes larger ones smaller.
 inline constexpr int kMaxCursorPixels = 256;  // Each side, for a website's own pointer.
 inline constexpr int kMaxViewPoints = 16384;
 inline constexpr double kMaxScale = 4.0;
