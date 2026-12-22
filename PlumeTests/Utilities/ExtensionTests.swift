@@ -126,6 +126,82 @@ import WebKit
         #expect(options.webView(for: context) == nil)
     }
 
+    @Test func `Background and settings pages share the space's website data`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let files = [
+            "manifest.json": """
+            {"manifest_version":3,"name":"Shared","version":"1.0","description":"Offline storage",
+             "background":{"scripts":["background.js"],"persistent":false},
+             "options_ui":{"page":"settings.html"}}
+            """,
+            "background.js": """
+            browser.runtime.onMessage.addListener((message, sender, reply) => {
+                localStorage.setItem('garden', message);
+                reply('saved');
+            });
+            """,
+            "settings.html": "<title>Waiting</title><script src='settings.js'></script>",
+            "settings.js": """
+            browser.runtime.sendMessage('fern').then(
+                () => { document.title = localStorage.getItem('garden') ?? 'separate'; },
+                () => { document.title = 'unanswered'; });
+            """,
+        ]
+        for (name, text) in files { try Data(text.utf8).write(to: root.appending(path: name)) }
+        let plugin = try await WKWebExtension(resourceBaseURL: root)
+        let id = UUID()
+        let storage = try #require(WebKitStorage(identifier: id))
+        do {
+            let host = try #require(storage.extensions)
+            let shared = try #require(host.controller.configuration.defaultWebsiteDataStore)
+            let context = WKWebExtensionContext(for: plugin)
+            context.baseURL = try #require(ExtensionHost.origin())
+            context.hasAccessToPrivateData = false
+            try host.controller.load(context)
+            defer { try? host.controller.unload(context) }
+            #expect(shared !== WKWebsiteDataStore.default())
+            #expect(context.webViewConfiguration?.websiteDataStore === shared)
+            let options = try #require(ExtensionOptions(context: context, controller: host.controller))
+            defer { options.retire() }
+            let page = try #require(options.content as? WKWebView)
+            #expect(page.configuration.websiteDataStore === shared)
+            let end = ContinuousClock.now + .seconds(10)
+            while page.title?.isEmpty != false || page.title == "Waiting", .now < end {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(page.title == "fern")
+        }
+        try await storage.remove()
+    }
+
+    @Test func `Settings refuse a provider whose pages use another space's website data`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manifest = """
+            {"manifest_version":3,"name":"Options","version":"1.0","description":"Offline settings",
+             "options_ui":{"page":"settings.html"}}
+            """
+        try Data(manifest.utf8).write(to: root.appending(path: "manifest.json"))
+        try Data("<title>Options</title>".utf8).write(to: root.appending(path: "settings.html"))
+        let configuration = WKWebExtensionController.Configuration.nonPersistent()
+        configuration.defaultWebsiteDataStore = .nonPersistent()
+        // macOS 27 copies the default store here by itself, so name a different one.
+        let pages = WKWebViewConfiguration()
+        pages.websiteDataStore = .nonPersistent()
+        configuration.webViewConfiguration = pages
+        let controller = WKWebExtensionController(configuration: configuration)
+        let context = WKWebExtensionContext(for: try await WKWebExtension(resourceBaseURL: root))
+        context.baseURL = try #require(ExtensionHost.origin())
+        try controller.load(context)
+        defer { try? controller.unload(context) }
+        #expect(ExtensionOptions(context: context, controller: controller) == nil)
+    }
+
     @Test func `Popup uses the exposed document even when its leading edge is clipped`() throws {
         let content = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 400))
         let configuration = WKWebViewConfiguration()

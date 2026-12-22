@@ -41,13 +41,18 @@ enum AddonState: Equatable {
     ///
     /// - Parameters:
     ///   - profile: The ordinary space.
-    ///   - store: Its website data boundary.
+    ///   - store: Its website data boundary, shared by every page an extension opens in this space.
     ///   - approvals: The installation’s storage actor, absent when activation must fail closed.
     init(profile: UUID, store: WKWebsiteDataStore, approvals: LocalStorage?) {
         self.profile = profile
         self.approvals = approvals
         let config = WKWebExtensionController.Configuration(identifier: profile)
         config.defaultWebsiteDataStore = store
+        // Background and popup views are built from this configuration, which otherwise uses the app-wide store.
+        // Without site isolation, WebKit also raises an exception when related extension views have different stores.
+        let pages = WKWebViewConfiguration()
+        pages.websiteDataStore = store
+        config.webViewConfiguration = pages
         controller = WKWebExtensionController(configuration: config)
         super.init()
         controller.delegate = windows

@@ -16,7 +16,7 @@ After allowing access, choose Settings beside Turn off, or open the provider’s
 
 ### Trust and lifetime
 
-``BrowserAddon`` checks the app and plug-in signatures, sealed resources, identity and developer off the main actor. ``ExtensionHost`` compares the signed plug-in identity before and after parsing and again when a browser window becomes active. A failure or a reported context error stops the provider. If the system cannot unload it, quit Plume. The stable controller and storage identifiers belong to one space. A fresh random extension address is independent of those identifiers.
+``BrowserAddon`` checks the app and plug-in signatures, sealed resources, identity and developer off the main actor. ``ExtensionHost`` compares the signed plug-in identity before and after parsing and again when a browser window becomes active. A failure or a reported context error stops the provider. If the system cannot unload it, quit Plume. The stable controller and storage identifiers belong to one space. An extension’s background page, popup and settings share that space’s website data and proxy route. WebKit on macOS 26 stops the app if these pages use different stores, so settings stay closed when they don’t match. A fresh random extension address is independent of those identifiers.
 
 ### Page access
 
