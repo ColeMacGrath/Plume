@@ -417,6 +417,63 @@ import XCUIAutomation
         #expect(settings.staticTexts["No saved logins in this space."].waitForExistence(timeout: 4))
     }
 
+    /// A refused request for protected playback offers WebKit quietly, and only a click switches the tab.
+    @Test(arguments: Appearance.allCases, ["Not Now", "playbackOnce", "playbackAlways"])
+    func protectedPlayback(appearance: Appearance, choice: String) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "playback"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        let card = app.buttons["playbackOnce"].firstMatch
+        try #require(card.waitForExistence(timeout: 15))
+        // A heading isn't among the static texts, so look at everything on the card.
+        let title = NSPredicate(format: "label == 'Try this page in WebKit?'")
+        let texts = app.groups["Protected playback"].firstMatch.descendants(matching: .any)
+        #expect(texts.matching(title).firstMatch.exists)
+        // The page stays usable underneath, and nothing moves by itself.
+        #expect(page.exists && page.isHittable)
+        if choice == "Not Now" {
+            // Leave no button highlighted by the last test's pointer.
+            page.hover()
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Protected playback \(appearance)")
+            // The audit misreads text over live glass. Measure contrast on the attached screenshots instead.
+            try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
+        }
+        app.buttons[choice].firstMatch.click()
+        #expect(card.waitForNonExistence(timeout: 5))
+        if choice == "Not Now" {
+            #expect(page.exists)
+        } else {
+            #expect(page.waitForNonExistence(timeout: 8))
+            #expect(app.webViews.firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+
+    /// Longer words in the smallest window must leave every choice on screen.
+    @Test(arguments: Appearance.allCases)
+    func protectedPlaybackInSpanish(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "playback", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
+        app.launch()
+        defer { app.terminate() }
+        let once = app.buttons["playbackOnce"].firstMatch
+        try #require(once.waitForExistence(timeout: 15))
+        let restoreSize = try app.sizeDocumentForAudit(narrow: true)
+        defer { restoreSize() }
+        let window = app.windows.firstMatch.frame
+        let dismiss = app.buttons["Ahora no"].firstMatch
+        for button in [dismiss, once, app.buttons["playbackAlways"].firstMatch] {
+            #expect(button.isHittable && window.contains(button.frame))
+        }
+        Attachment.record(
+            app.windows.firstMatch.screenshot().image, named: "Protected playback Spanish \(appearance)")
+        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
+        dismiss.click()
+        #expect(once.waitForNonExistence(timeout: 5))
+    }
+
     /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
     @Test(arguments: Appearance.allCases)
     func chromiumFullScreen(appearance: Appearance) async throws {

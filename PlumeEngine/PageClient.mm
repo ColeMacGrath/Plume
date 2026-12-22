@@ -814,6 +814,13 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
     }
     return true;
   }
+  if (message->GetName() == message::kPlayback) {
+    // Players often sit in an embedded frame. One report is enough for a document.
+    if (!closing_ && !assistant_url && frame && !std::exchange(playback_refused_, true)) {
+      Engine::Shared().Send(Message(message::kPlayback));
+    }
+    return true;
+  }
   if (message->GetName() != message::kPrint) return false;
   const bool pressed = std::chrono::steady_clock::now() - pressed_at_ < std::chrono::seconds(5);
   if (closing_ || !visible_ || assistant_url || !frame || !frame->IsMain() || (asked_to_print_ && !pressed)) {
@@ -1305,7 +1312,7 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   // Unlike address changes, this excludes history state and fragment changes in a live call.
   if (!frame->IsMain()) return;
   preview_committed_ = false;
-  asked_to_print_ = print_waiting_ = false;
+  asked_to_print_ = print_waiting_ = playback_refused_ = false;
   InvalidatePreview();
   download_navigation_.reset();
   download_approval_.reset();
@@ -1857,6 +1864,29 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ticket'; }));
       </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(ticket, sizeof(ticket) - 1));
+  }
+  // Asks for copy protection, for Clear Key, or for the first inside a frame, as soon as the document starts.
+  if (url == "https://plume-call.invalid/playback" || url == "https://plume-call.invalid/playback-open") {
+    static char player[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark"><style>
+      body{font:20px system-ui;margin:0}main{height:100vh;display:grid;place-content:center;color:white;
+      background:linear-gradient(120deg,#3b1d4a,#0e7490)}</style><main>Tidal pools, episode 3</main><script>
+      const {name} = navigator.requestMediaKeySystemAccess;
+      const system = location.pathname.endsWith('open') ? 'org.w3.clearkey' : 'com.widevine.alpha';
+      const wanted = [{videoCapabilities: [{contentType: 'video/webm; codecs="vp9"'}]}];
+      const report = text => requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.title = text;
+        if (parent !== window) parent.postMessage(text, '*');
+      }));
+      navigator.requestMediaKeySystemAccess(system, wanted)
+        .then(access => `Allowed ${access.keySystem} ${name}`, error => `Refused ${error.name} ${name}`).then(report);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(player, sizeof(player) - 1));
+  }
+  if (url == "https://plume-call.invalid/playback-frame") {
+    static char outer[] = R"HTML(<title>Loading</title><script>
+      onmessage = event => { document.title = `Framed ${event.data}`; };
+      </script><iframe src="/playback" allow="encrypted-media"></iframe>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(outer, sizeof(outer) - 1));
   }
   if (url == "https://plume-call.invalid/login") {
     static char login[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">

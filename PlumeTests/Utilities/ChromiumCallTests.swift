@@ -369,6 +369,29 @@ import XPC
         #expect(requests == 0)
     }
 
+    /// Chromium still refuses copy protection itself, and Plume hears about it from the page or a frame.
+    ///
+    /// Clear Key works and stays quiet. The page sees Chromium's own answers under the usual function name.
+    @Test(arguments: [
+        ("playback", "Refused NotSupportedError requestMediaKeySystemAccess", true),
+        ("playback-frame", "Framed Refused NotSupportedError requestMediaKeySystemAccess", true),
+        ("playback-open", "Allowed org.w3.clearkey requestMediaKeySystemAccess", false),
+    ])
+    func protectedPlayback(path: String, answer: String, asks: Bool) async throws {
+        let page = try Fixture(path, storage: WebKitStorage(preview: UUID()))
+        defer { page.close() }
+        let status = page.engine.status
+        status.replacePage = { _ in Issue.record("Plume switched engines by itself") }
+        try await page.wait(for: answer)
+        // An in-memory page has no certificate, so give it the proof a real one would have.
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/" + path))
+        status.location = .web(address, secure: true)
+        for _ in 0..<(asks ? 100 : 10) where status.playback.site == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        #expect(status.playback.site == (asks ? "plume-call.invalid" : nil))
+    }
+
     /// The Mac's AutoFill menu inserts text without a key press, even in a password field.
     @Test func insertTextFromAutoFill() async throws {
         let page = try Fixture("login")

@@ -1,6 +1,83 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Try this page in WebKit?" : {
+      "comment" : "A Chromium page asked for protected (DRM) playback.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Probar esta página en WebKit?"
+          }
+        }
+      }
+    },
+    "This page asked for protected playback, which Chromium in Plume can’t provide. WebKit might play it, but that isn’t certain." : {
+      "comment" : "Protected playback means DRM video or music.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página pidió reproducción protegida, que Chromium no puede ofrecer en Plume. Quizá WebKit pueda reproducirla, pero no es seguro."
+          }
+        }
+      }
+    },
+    "Some sites ask only to identify your browser. If nothing is failing, you don’t need to switch." : {
+      "comment" : "Some sites request DRM only for fingerprinting.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos sitios lo piden solo para identificar tu navegador. Si nada falla, no necesitas cambiar."
+          }
+        }
+      }
+    },
+    "Just Once" : {
+      "comment" : "Open this page in WebKit for this tab only.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo una vez"
+          }
+        }
+      }
+    },
+    "Always for This Site" : {
+      "comment" : "Save a rule that opens this site in WebKit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siempre en este sitio"
+          }
+        }
+      }
+    },
+    "Protected playback" : {
+      "comment" : "VoiceOver name of the offer to try WebKit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproducción protegida"
+          }
+        }
+      }
+    },
+    "This page asked for protected playback. You can try it in WebKit." : {
+      "comment" : "VoiceOver announcement.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página pidió reproducción protegida. Puedes probarla en WebKit."
+          }
+        }
+      }
+    },
     "Access" : {
       "comment" : "What a Chrome extension can reach.",
       "localizations" : {
@@ -985,7 +1062,7 @@
       }
     },
     "Not Now" : {
-      "comment" : "Dismiss the offer to save a login.",
+      "comment" : "Dismiss an offer to save a login or to try WebKit.",
       "localizations" : {
         "es" : {
           "stringUnit" : {

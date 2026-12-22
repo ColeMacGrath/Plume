@@ -72,6 +72,8 @@ nonisolated enum ChromiumMessage {
     static let passkey = "passkey"
     /// What an assistive app can read of the page.
     static let outline = "outline"
+    /// Chromium refused the page's request for protected playback, with no details.
+    static let playback = "playback"
     static let menu = "menu"
     static let findResult = "findResult"
     static let composition = "composition"

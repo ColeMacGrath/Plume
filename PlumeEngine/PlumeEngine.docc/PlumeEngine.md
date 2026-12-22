@@ -56,6 +56,10 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 `passkey` from the engine carries a random `id`, the page’s `text`, the `url` of the document that asked, and `clicked`. `PageClient` reads the address from the frame, so the page can’t choose it. Plume answers once with the same `id` and a `text`. `create` turns this on with `passkeys`, which private pages leave off. The renderer helper installs the function in `PasskeyScript.h` from `OnLoadStart`, before the first script of an HTTPS main document. `OnContextCreated` is too early, because Chromium hasn’t added the passkey classes yet. A document can have 32 calls open and each text is limited to 65,536 bytes.
 
+### Protected playback
+
+`playback` from the engine means that Chromium refused a document’s request for Widevine, FairPlay or PlayReady. It has no values. The renderer helper replaces `requestMediaKeySystemAccess` from `OnContextCreated` in every web frame that offers it, calls the original and returns its promise. `PageClient` passes on one report per main document. The helper releases the original function in `OnContextReleased`.
+
 ### Dragging
 
 `StartDragging` keeps the page’s drag data in the engine and sends only its picture. Pointer messages then become `DragTarget` calls. The page answers each position later through `UpdateDragCursor`, so a drop waits for the last answer, at most half a second. A quick flick can release the button before `StartDragging` arrives. Finish that drag where the pointer stopped.

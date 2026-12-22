@@ -109,6 +109,16 @@ WebKit describes its pages to assistive apps by itself. For Chromium, ``PageRead
 
 Some limits remain. The page tells assistive apps when its keyboard focus moves, but an app that asks for the focused element gets the page as a whole. Moving to a link or button scrolls to it without moving the page’s own keyboard focus. Text can’t be selected through an assistive app, and tables have no row or column numbers.
 
+### Protected playback in Chromium
+
+Services that sell video or music often ask the browser for copy protection, known as DRM. Chromium in Plume has none, so it refuses. ``ProtectedPlayback`` then offers to try the page in WebKit, which supports Apple’s FairPlay. It promises nothing, because the service decides whether to accept WebKit. Some sites ask only to identify the browser, so the card also says that nothing needs to change if nothing is failing.
+
+- **Not Now** hides the offer for that site in this space until Plume quits.
+- **Just Once** reopens the page in WebKit for this tab.
+- **Always for This Site** also saves the rule listed in Settings → Privacy → Browser. It covers subdomains.
+
+Plume never switches by itself. The card appears after the page loads, leaves the page usable and doesn’t take the keyboard. Calls, edits and downloads must finish first. Sign-ins stay with Chromium. ``PagePlayback`` holds this state for one page. The offer needs a refused request, so a player that fails for another reason, such as a missing H.264 decoder, shows nothing.
+
 ### Dragging inside Chromium pages
 
 Cards, rows and pictures can be dragged within one page. ``ChromiumView`` shows the item under the pointer. Letting go where the page doesn’t accept it, or pressing Escape, returns the item to its place. Reduce Motion skips the return. An item can’t leave its page.

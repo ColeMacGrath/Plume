@@ -172,9 +172,21 @@ struct BrowserView<Panel: View>: View {
                                 with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
                         )
                         .id(item.id)
+                } else if visible, !overlay, !covered, !inTransit, !floating,
+                    let site = model.navigation.playback.site
+                {
+                    ProtectedPlayback(browser: model, site: site)
+                        .frame(maxWidth: Theme.message, alignment: .trailing)
+                        .padding(.top, Theme.space)
+                        .transition(
+                            OpacityTransition().combined(
+                                with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
+                        )
+                        .id(site)
                 }
             }
             .animation(still ? nil : .snappy, value: model.navigation.login.draft)
+            .animation(still ? nil : .snappy, value: model.navigation.playback.site)
             .background(Theme.page)
             .overlay(alignment: .top) {
                 if !floating && model.navigation.video.presenting {

@@ -59,6 +59,9 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
     /// Prevent duplicate requests for the same profile.
     private(set) var resetting = false
 
+    /// Sites whose offer to try protected playback in WebKit was declined, kept in memory only.
+    private(set) var declinedPlayback: Set<String> = []
+
     /// Whether the Chromium runtime is installed and intact enough to offer.
     let available: Bool
     private let space: UUID
@@ -315,6 +318,11 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
         return true
     }
 
+    /// Stops offering WebKit for protected playback on a site until Plume quits.
+    ///
+    /// - Parameter site: The verified site the person declined.
+    func declinePlayback(on site: String) { declinedPlayback.insert(site) }
+
     /// Requests removal after explicit confirmation.
     ///
     /// An open profile stays pending until a later check.
@@ -337,6 +345,7 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
     func clear() {
         named = [:]
         digests = [:]
+        declinedPlayback = []
         sorted = nil
         revision &+= 1
         ProtectedPreference.clear(rulesKey, in: defaults)

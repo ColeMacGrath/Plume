@@ -422,6 +422,8 @@ class PageClient : public CefClient,
   // A website may ask to print once by itself. After that it needs a recent click or key press.
   bool asked_to_print_ = false;
   bool print_waiting_ = false;
+  // This document already reported that Chromium refused protected playback.
+  bool playback_refused_ = false;
   std::chrono::steady_clock::time_point pressed_at_{};
   // Files from another app are over the page. Their names stay out of the engine until the drop.
   bool files_inside_ = false;

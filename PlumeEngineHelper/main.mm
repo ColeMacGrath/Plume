@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <set>
@@ -174,6 +175,92 @@ class PasskeyCalls : public CefV8Handler {
   IMPLEMENT_REFCOUNTING(PasskeyCalls);
 };
 
+using plume::message::kPlayback;
+
+// Notices when Chromium can't give a page the protected playback it asked for.
+//
+// The page always gets Chromium's own promise. Plume learns only that a refusal happened, never what was asked. A page
+// can fake or hide one, so Plume uses it for nothing but an offer to try WebKit.
+class PlaybackRequests : public CefV8Handler {
+ public:
+  void Watch(CefRefPtr<CefV8Context> context, CefRefPtr<CefV8Value> navigator) {
+    const auto owner = navigator->GetValue("__proto__");
+    const auto original = owner && owner->IsObject() ? owner->GetValue(kMethod) : nullptr;
+    if (!original || !original->IsFunction()) return;
+    if (owner->SetValue(kMethod, CefV8Value::CreateFunction(kMethod, this), V8_PROPERTY_ATTRIBUTE_NONE)) {
+      watched_.push_back({context, original});
+    }
+  }
+
+  void Release(CefRefPtr<CefV8Context> context) {
+    std::erase_if(watched_, [&](const auto& page) { return page.context->IsSame(context); });
+  }
+
+  bool Execute(const CefString&, CefRefPtr<CefV8Value> object, const CefV8ValueList& arguments,
+               CefRefPtr<CefV8Value>& result, CefString& exception) override {
+    const auto context = CefV8Context::GetCurrentContext();
+    const auto page = std::find_if(watched_.begin(), watched_.end(),
+                                   [&](const auto& item) { return context && item.context->IsSame(context); });
+    if (page == watched_.end()) return false;
+    const auto original = page->original;
+    result = original->ExecuteFunction(object, arguments);
+    if (!result) {
+      const auto error = original->GetException();
+      exception = error ? error->GetMessage() : CefString("The request failed.");
+      original->ClearException();
+      return true;
+    }
+    if (!Protected(arguments) || !result->IsPromise()) return true;
+    const auto then = result->GetValue("then");
+    if (then && then->IsFunction()) {
+      // Chromium stops the process for a function without a name.
+      then->ExecuteFunction(result,
+                            {CefV8Value::CreateUndefined(), CefV8Value::CreateFunction("refused", new Refusal)});
+    }
+    return true;
+  }
+
+ private:
+  static constexpr char kMethod[] = "requestMediaKeySystemAccess";
+
+  class Refusal : public CefV8Handler {
+   public:
+    bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& arguments,
+                 CefRefPtr<CefV8Value>& result, CefString&) override {
+      result = CefV8Value::CreateUndefined();
+      const auto error = arguments.empty() ? nullptr : arguments[0];
+      const auto name = error && error->IsObject() ? error->GetValue("name") : nullptr;
+      // A frame that isn't allowed to ask gets another error, and would get it in WebKit too.
+      if (!name || !name->IsString() || name->GetStringValue() != "NotSupportedError") return true;
+      const auto context = CefV8Context::GetCurrentContext();
+      const auto frame = context ? context->GetFrame() : nullptr;
+      if (frame && frame->IsValid()) frame->SendProcessMessage(PID_BROWSER, CefProcessMessage::Create(kPlayback));
+      return true;
+    }
+
+   private:
+    IMPLEMENT_REFCOUNTING(Refusal);
+  };
+
+  // Clear Key isn't copy protection, so it never leads to a question.
+  static bool Protected(const CefV8ValueList& arguments) {
+    if (arguments.empty() || !arguments[0]->IsString()) return false;
+    const std::string system = arguments[0]->GetStringValue();
+    for (auto name : {"com.widevine.alpha", "com.apple.fps", "com.microsoft.playready"}) {
+      if (system.starts_with(name)) return true;
+    }
+    return false;
+  }
+
+  struct Page {
+    CefRefPtr<CefV8Context> context;
+    CefRefPtr<CefV8Value> original;
+  };
+
+  std::vector<Page> watched_;
+  IMPLEMENT_REFCOUNTING(PlaybackRequests);
+};
+
 // Adds the Global Privacy Control signal only to HTTP and HTTPS documents, matching the header the engine sends.
 class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadHandler {
  public:
@@ -209,6 +296,7 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
 
   void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
     calls_->Release(context);
+    playback_->Release(context);
   }
 
   void OnFocusedNodeChanged(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -279,6 +367,7 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
     navigator->SetValue("globalPrivacyControl", CefV8Value::CreateBool(true),
                         static_cast<cef_v8_propertyattribute_t>(V8_PROPERTY_ATTRIBUTE_READONLY |
                                                                 V8_PROPERTY_ATTRIBUTE_DONTDELETE));
+    playback_->Watch(context, navigator);
   }
 
  private:
@@ -288,6 +377,7 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
   // Browsers whose websites may ask Plume for passkeys.
   std::set<int> passkeys_;
   CefRefPtr<PasskeyCalls> calls_ = new PasskeyCalls;
+  CefRefPtr<PlaybackRequests> playback_ = new PlaybackRequests;
   bool filling_ = false;
   IMPLEMENT_REFCOUNTING(HelperApp);
 };

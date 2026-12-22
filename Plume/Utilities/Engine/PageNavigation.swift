@@ -141,6 +141,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     init() {
         login.attach(self)
         passkeys.attach(self)
+        playback.attach(self)
         panels.didPresent = { [weak self] in
             guard let self else { return }
             exitWebsite?()
@@ -329,6 +330,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
     let login = PageLogin()
     /// Passkeys the page asks for.
     let passkeys = PagePasskeys()
+    /// Protected playback that Chromium refused, and the offer to try WebKit.
+    let playback = PagePlayback()
     /// The question presenter while this page is selected.
     @ObservationIgnored weak var devices: (any DeviceDelegate)?
     /// Checks whether the original view still has focus and trust.
@@ -356,6 +359,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         alertsDenied = false
         login.committed()
         passkeys.forget()
+        playback.forget()
         searchIdentity = UUID()
         peek = nil
         locationSite = nil
@@ -806,6 +810,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         installSignals = nil
         login.close()
         passkeys.forget()
+        playback.forget()
         searchIdentity = UUID()
         peek = nil
         onOverview = nil

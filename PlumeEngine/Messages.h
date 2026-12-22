@@ -79,6 +79,8 @@ inline constexpr char kPasskey[] = "passkey";
 // What an assistive app can read. Plume turns it on with value. The engine sends change as JSON data for PageReader,
 // or x and y when the page scrolled.
 inline constexpr char kOutline[] = "outline";
+// Chromium refused a page's request for protected playback. It carries nothing about the page or the request.
+inline constexpr char kPlayback[] = "playback";
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
 inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags, misspelled, guesses (one per line)
 inline constexpr char kFindResult[] = "findResult";  // found

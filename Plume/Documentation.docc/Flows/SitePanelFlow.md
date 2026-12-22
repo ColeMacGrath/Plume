@@ -105,6 +105,8 @@ WebKit presents its own display chooser separately. Plume does not intercept tha
 
 Changing the space default can reopen the selected HTTPS page of the window that opened Settings. Other tabs keep their engine. A site rule, including one for a parent domain, takes precedence. Plume rechecks the selection and document after checking for edits. Loading pages, private windows, sign-in callbacks, active device access and pending questions stay where they are. Save work first. Sign-ins and forms do not move between engines.
 
+A Chromium page that asks for protected playback can offer the same change for one tab or as a site rule. See <doc:BrowserFlow>.
+
 ### Chromium permissions
 
 In an ordinary window, the main HTTPS document can ask for a camera, microphone or screen. macOS may also ask for permission or deny access. Each screen request requires a fresh **Share once** decision. Check the site and hide private windows and notifications first. Embedded Chromium uses the full desktop source. There is no tab or window picker and system audio is excluded. Microphone access is a separate choice.

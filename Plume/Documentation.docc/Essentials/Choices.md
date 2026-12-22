@@ -55,6 +55,7 @@ Use the linked flow articles for implementation details and supported interactio
 
 **Privacy**
 - Plume suggests logins under the fields of an existing sign-in and offers to save new ones for each space on this Mac. Touch ID or the Mac’s password opens each one. Apple gives no public way to list a person’s Apple Passwords for any site, so Plume opens a native card where the system’s own AutoFill works. See <doc:Security>.
+- Chromium in Plume has no copy protection for video and music. Google licenses its Widevine module separately, so Plume offers WebKit for a page that asks, and the person decides.
 - Plume keeps its own passkeys on this Mac and uses them in both engines, because Apple’s are open only to its approved browsers. A site that accepts ML-DSA-65 gets a quantum-resistant one.
 - Fingerprinting: WebKit's own protection, plus a content blocker you add, with a switch per site. No scripts that fake values.
 - Site notifications only while that site's tab is open.

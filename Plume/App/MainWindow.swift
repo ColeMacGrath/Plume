@@ -235,10 +235,16 @@ struct MainWindow: View {
                     engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
                     restoration: fixture)
             }
-            let fixtures = ["fullscreen", "unsent", "drag", "print", "spelling", "login", "passkey", "reading"]
+            let fixtures = [
+                "fullscreen", "unsent", "drag", "print", "spelling", "login", "passkey", "reading", "playback",
+            ]
             if let chromiumFixture, fixtures.contains(chromiumFixture),
                 let address = AddressInput.destination("https://plume-call.invalid/" + chromiumFixture)
             {
+                // Choosing WebKit for the page must really leave Chromium.
+                if restoration.engine == .webKit {
+                    return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.shore))
+                }
                 // The Debug engine answers this reserved host itself.
                 let fixture = PageRestoration(address: address, engine: .chromium)
                 return BrowserModel(

@@ -153,17 +153,27 @@ import Observation
     }
 
     /// Reopens a stable, unedited Chromium page after a separate native confirmation.
-    /// - Parameter current: Rechecks the original tab after the engine reports its activity.
-    /// - Returns: False if a call, form, transfer or intervening navigation needs the tab.
-    func reopenInWebKit(while current: () -> Bool) async -> Bool {
+    /// - Parameters:
+    ///   - remember: Whether to also save a WebKit rule for the site. Nothing is saved if the page can't reopen.
+    ///   - current: Rechecks the original tab after the engine reports its activity.
+    /// - Returns: False if a call, form, transfer or intervening navigation needs the tab, or no rule fits.
+    func reopenInWebKit(remember: Bool = false, while current: () -> Bool) async -> Bool {
         let token = navigation.searchIdentity
         guard current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil,
             await engine.allowsDefaultSwitch(), !Task.isCancelled, token == navigation.searchIdentity,
             current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil
         else { return false }
+        if remember {
+            guard let site = navigation.secureSite, navigation.engines?.set(.webKit, for: site) == true else {
+                return false
+            }
+        }
         swapEngine()
         return true
     }
+
+    /// Whether the current site has a rule to change or room for a new one.
+    var canRememberEngine: Bool { siteEngine != nil || navigation.engines?.hasRoom == true }
 
     /// Reopens the committed page in the other engine, for this tab only.
     ///

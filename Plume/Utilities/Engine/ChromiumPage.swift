@@ -731,6 +731,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             forgetLogins()
         case ChromiumMessage.login: login(message)
         case ChromiumMessage.passkey: passkey(message)
+        case ChromiumMessage.playback: status.playback.refuse()
         case "callDocumentEnded":
             // CEF has already committed a replacement. Revoking would close the new page.
             status.chromiumCapture(video: false, audio: false)
@@ -1150,6 +1151,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func finishLoad(downloadHandoff: Bool = false) {
         status.progress = nil
         guard committed != nil else { return }
+        status.playback.finished()
         presentIfReady()
         guard hasDisplayedPage else { return }
         status.login.finished()
