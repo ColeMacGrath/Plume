@@ -21,4 +21,34 @@ import XCUIAutomation
         app.typeKey("w", modifierFlags: .command)
         #expect(notice.waitForNonExistence(timeout: 4))
     }
+
+    @Test(arguments: Appearance.allCases)
+    func `A Chrome extension is reviewed before it is added`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-extensions", "YES", "-preview-install", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let add = app.buttons["Add Extension"].firstMatch
+        try #require(add.waitForExistence(timeout: 8))
+        #expect(app.staticTexts["Add “Moss Notes”?"].exists)
+        #expect(app.staticTexts["https://garden.example/*"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chrome install, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(add.waitForNonExistence(timeout: 4))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Installed Chrome extensions are listed beside Safari extensions`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-extensions", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.staticTexts["Fern Shade"].firstMatch.waitForExistence(timeout: 8))
+        #expect(app.staticTexts["Garden Filter"].firstMatch.exists)
+        #expect(app.buttons["openChromeStore"].firstMatch.exists)
+        #expect(app.buttons["Remove…"].firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chrome list, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
 }

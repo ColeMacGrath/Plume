@@ -98,7 +98,7 @@ struct MainWindow: View {
             let start = true
             let delay: Duration = .seconds(300)
         #endif
-        return TabsModel(store: sessions.windowStore, delay: delay, usesStartPage: start) {
+        let tabs = TabsModel(store: sessions.windowStore, delay: delay, usesStartPage: start) {
             [
                 space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts,
                 history = sessions.history, library = LibraryAccess.ordinary(sessions),
@@ -157,6 +157,8 @@ struct MainWindow: View {
             model.navigation.pickFiles = UploadPicker.choose
             return model
         }
+        tabs.extensionSpace = { [weak space = sessions.space] in space?.chromeSpace }
+        return tabs
     }
 
     private func keepIncoming(_ address: WebAddress, space: UUID, authorization: ExternalAppCallback?) async -> Bool {
@@ -682,6 +684,16 @@ struct MainWindow: View {
                     if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {
                         extensionActions(host)
                             .disabled(blocked || browser.phase != .ready)
+                    } else if page.engine == .chromium, page.extensionWindow != nil,
+                        sessions.space.chromeSpace != nil
+                    {
+                        ChromeButtons(store: .shared, page: page) {
+                            _ = page.openExtension?($0)
+                        } manage: {
+                            preferences?.pane = .extensions
+                            openSettings()
+                        }
+                        .disabled(blocked || browser.phase != .ready)
                     }
                 }
                 .disabled(browser.phase != .ready)
@@ -723,6 +735,9 @@ struct MainWindow: View {
                 .frame(height: Theme.address)
                 .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
                 .padding(.horizontal, Theme.inset)
+            } else if let extensionPage = tabs.extensionPage {
+                Label(extensionPage.details.name, systemImage: "puzzlepiece.extension").lineLimit(1)
+                    .frame(height: Theme.header)
             } else if tabs.settingsPage != nil {
                 Label("Settings", systemImage: "puzzlepiece.extension")
                     .frame(height: Theme.header)
@@ -737,6 +752,12 @@ struct MainWindow: View {
                 if let browser, browser.navigation.engine == .chromium, sessions.updates.chromiumWarning {
                     ChromiumWarning(browser: browser) { tabs.current === browser && sessions.updates.chromiumWarning }
                         .id(browser.navigation.searchIdentity)
+                }
+                if !isPrivate, let page = browser?.navigation, page.secureSite != nil,
+                    case .web(let address, _) = page.location, let id = ChromeStore.identifier(on: address.url),
+                    sessions.space.chromeSpace != nil
+                {
+                    ChromeStoreOffer(id: id, store: .shared, proxy: sessions.proxy)
                 }
                 if safeBrowsing, let page = browser?.navigation, page.engine == .chromium,
                     !page.threatChecked, !page.automaticThreatCheck, page.failure == nil, case .web = page.location
@@ -999,6 +1020,11 @@ struct MainWindow: View {
                     .id(ObjectIdentifier(options))
                     .disabled(presenting || grid || cycling || covered)
                     .accessibilityHidden(true, isEnabled: presenting || grid || cycling || covered)
+            } else if !isPrivate, let panel = tabs.extensionPage {
+                ChromeSettingsView(panel: panel, close: tabs.closeSelected)
+                    .id(ObjectIdentifier(panel))
+                    .disabled(presenting || grid || cycling || covered)
+                    .accessibilityHidden(true, isEnabled: presenting || grid || cycling || covered)
             } else if (browser == nil || (moving && !revealingPage)) && tabs.ready && tabs.usesStartPage {
                 let pins = shelf
                 let prepareFlight = !pins.isEmpty && !still && !moving
@@ -1039,6 +1065,7 @@ struct MainWindow: View {
                 active: active, ready: tabs.ready && !blocked && !presenting && !moving && browser?.phase == .ready,
                 fixed: sidebar.fixed, floating: sidebar.floating)
         )
+        .modifier(ChromeExtensions(page: page, active: active && !isPrivate, proxy: sessions.proxy))
         .modifier(
             OverviewPresentation(
                 tabs: tabs, overview: overview,

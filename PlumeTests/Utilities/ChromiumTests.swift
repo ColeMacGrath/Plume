@@ -1,5 +1,6 @@
 import AppKit
 import AVFoundation
+import CryptoKit
 import Foundation
 import Testing
 import XPC
@@ -499,17 +500,130 @@ import XPC
         #expect(erased)
     }
 
-    /// Proves that Chromium still loads and runs the bundled extension, not only that its files are present.
-    @Test func bundledExtensionFilters() async throws {
+    /// Stands in for one ordinary browser window.
+    private final class OneWindow: ChromeWindow {
+        var visiblePage: PageNavigation?
+        func place(of page: PageNavigation) -> (index: Int, pinned: Bool)? { page === visiblePage ? (0, false) : nil }
+        func openTab(_ address: WebAddress?, selecting: Bool) -> Bool { false }
+        func show(_ page: PageNavigation) {}
+        func close(_ page: PageNavigation) {}
+        func openPage(_ path: String, of extension: ChromeExtension) -> Bool { false }
+    }
+
+    /// Writes a small extension that uses what most store extensions need, and prepares it as Plume would.
+    private func fixtureExtension(in folder: URL) throws -> ChromeExtension {
+        let files = [
+            "manifest.json": """
+            {"manifest_version": 3, "name": "Garden", "version": "1",
+             "permissions": ["declarativeNetRequest", "scripting", "tabs"],
+             "host_permissions": ["https://www.example.com/*"],
+             "background": {"service_worker": "worker.js"}, "action": {}, "options_page": "page.html",
+             "declarative_net_request": {"rule_resources": [{"id": "plain", "enabled": true, "path": "rules.json"}]}}
+            """,
+            "rules.json": """
+            [{"id": 1, "action": {"type": "block"},
+              "condition": {"urlFilter": "||blocked.plume-fixture.invalid^", "resourceTypes": ["script"]}}]
+            """,
+            "worker.js": """
+            chrome.tabs.onUpdated.addListener(async () => {
+              const tabs = await chrome.tabs.query({url: 'https://www.example.com/*'});
+              await chrome.action.setBadgeText({text: String(tabs.length)});
+            });
+            chrome.action.onClicked.addListener(tab => chrome.scripting.executeScript({
+              target: {tabId: tab.id}, func: () => { document.title = 'Clicked'; },
+            }));
+            """,
+            "page.html": "<!doctype html><body style='margin:0;height:90px'><script src=page.js></script>",
+            "page.js": """
+            chrome.tabs.query({active: true, currentWindow: true}, ([tab]) => {
+              document.body.style.width = tab?.url === 'https://www.example.com/filters' ? '240px' : '120px';
+            });
+            """,
+        ]
+        for (name, text) in files { try Data(text.utf8).write(to: folder.appending(path: name)) }
+        let key = Data("Plume test extension".utf8)
+        // Chromium names an extension after its key, using the letters a to p.
+        let id = SHA256.hash(data: key).prefix(16).flatMap { [$0 >> 4, $0 & 15] }
+            .map { String(UnicodeScalar(97 + $0)) }.joined()
+        let script = try #require(Bundle.main.url(forResource: "plume-support", withExtension: "js"))
+        return try ChromeExtension.prepare(folder, id: id, key: key, script: Data(contentsOf: script), chromium: 156)
+    }
+
+    private func wait(_ done: () -> Bool) async throws -> Bool {
+        for _ in 0..<400 {
+            if done() { return true }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        return false
+    }
+
+    /// Proves that Chromium still runs an added extension with everything Plume supplies to it.
+    ///
+    /// Covers request rules, tabs, the button, events for its worker, scripts in a page and the size of a popup.
+    @Test func addedExtensionWorks() async throws {
+        let workspace = FileManager.default.temporaryDirectory.appending(path: "PlumeExtension-" + UUID().uuidString)
+        let folder = workspace.appending(path: "Files", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let details = try fixtureExtension(in: folder)
+        let tabs = ChromeTabs.shared
+        let find = tabs.find
+        tabs.find = { $0 == details.id ? details : nil }
+        defer {
+            tabs.find = find
+            tabs.remove(details.id)
+        }
         let space = UUID()
-        let answers: Set = ["Filtered", "Unfiltered", "Fixture missing"]
-        let saved = try await answer("filters", space: space, among: answers)
+        try #require(await ChromiumEngine.shared.install(details.id, folder: folder))
+        await ChromiumEngine.shared.finish(within: .seconds(10))
+
+        let storage = WebKitStorage()
+        storage.engines.temporary = false
+        let address = try #require(AddressInput.destination("https://www.example.com/filters"))
+        let page = ChromiumPage(
+            storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
+        page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
+        let owner = OneWindow()
+        let identity = UUID()
+        owner.visiblePage = page.status
+        page.status.extensionWindow = identity
+        tabs.register(owner, id: identity)
+        defer { tabs.unregister(identity) }
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = page.open { _ in }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        #expect(try await wait { ["Filtered", "Unfiltered"].contains(page.status.decoration.title) })
+        #expect(page.status.decoration.title == "Filtered")
+        #expect(try await wait { tabs.button(details, on: page.status).badge == "1" })
+
+        let panel = ChromePanel(details, path: "page.html", space: space, storage: storage, popup: true)
+        var size = CGSize.zero
+        panel.onFit = { size = $0 }
+        panel.view.frame = NSRect(x: 0, y: 0, width: 25, height: 25)
+        host.addSubview(panel.view)
+        panel.view.layoutSubtreeIfNeeded()
+        #expect(try await wait { size == CGSize(width: 240, height: 90) }, "Popup size was \(size)")
+        panel.view.removeFromSuperview()
+        panel.close()
+
+        tabs.click(details, on: page.status)
+        #expect(try await wait { page.status.decoration.title == "Clicked" })
+        page.close()
+        window.contentView = nil
+
         // Extensions stay out of memory-only profiles, so the same page there shows what changes without one.
-        let temporary = try await answer("filters", space: nil, among: answers)
-        let erased = await discard([space])
-        #expect(saved == "Filtered")
-        #expect(temporary == "Unfiltered")
-        #expect(erased)
+        let answers: Set = ["Filtered", "Unfiltered", "Fixture missing"]
+        #expect(try await answer("filters", space: nil, among: answers) == "Unfiltered")
+        #expect(await ChromiumEngine.shared.uninstall(details.id))
+        await ChromiumEngine.shared.finish(within: .seconds(10))
+        #expect(try await answer("filters", space: space, among: answers) == "Unfiltered")
+        #expect(await discard([space]))
     }
 
     @Test func offlineMicrophone() async throws {

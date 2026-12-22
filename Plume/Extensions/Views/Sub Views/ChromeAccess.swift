@@ -1,0 +1,67 @@
+import SwiftUI
+
+/// Explains what a Chrome extension can do, in the person’s words before Chrome’s own names.
+struct ChromeAccess: View {
+    /// The extension to describe.
+    let details: ChromeExtension
+
+    private var everywhere: Bool { details.sites.contains { Self.every.contains($0) } }
+    // plume-allow: Names of site patterns an extension can ask for. Nothing connects to them.
+    private static let every: Set<String> = ["<all_urls>", "*://*/*", "https://*/*", "http://*/*"]
+    @Environment(\.plumeTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.gap) {
+            if everywhere {
+                Label("Read and change every website you open in Chromium", systemImage: "globe")
+            } else if !details.sites.isEmpty {
+                Label("Read and change pages on", systemImage: "globe")
+                ForEach(details.sites.prefix(8), id: \.self) { site in
+                    Text(verbatim: site).font(.callout.monospaced()).textSelection(.enabled)
+                        .padding(.leading, Theme.margin)
+                }
+                if details.sites.count > 8 {
+                    Text("And \(details.sites.count - 8) more").foregroundStyle(theme.muted)
+                        .padding(.leading, Theme.margin)
+                }
+            }
+            let sensitive = details.permissions.compactMap { name in
+                Self.description(name).map { (name: name, text: $0) }
+            }
+            ForEach(sensitive, id: \.name) { item in
+                Label(item.text, systemImage: "checkmark.shield")
+            }
+            if details.sites.isEmpty, sensitive.isEmpty {
+                Label("No special access", systemImage: "checkmark.shield")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Describes a permission that reaches something private.
+    ///
+    /// Chrome also leaves the harmless ones out of its own question.
+    ///
+    /// - Parameter permission: The name in the manifest.
+    /// - Returns: A short explanation, or nil for one without private reach.
+    static func description(_ permission: String) -> LocalizedStringKey? {
+        switch permission {
+        case "bookmarks": "Read and change Chromium’s own bookmarks"
+        case "browsingData": "Delete Chromium browsing data"
+        case "clipboardRead": "Read what you copy"
+        case "cookies": "Read and change cookies on allowed sites"
+        case "declarativeNetRequest", "declarativeNetRequestWithHostAccess", "webRequest", "webRequestBlocking":
+            "Block or redirect network requests"
+        case "desktopCapture", "tabCapture", "pageCapture": "Capture the contents of pages"
+        case "downloads": "Manage Chromium downloads"
+        case "geolocation": "Ask for your location"
+        case "history", "topSites": "Read and change Chromium’s own history"
+        case "identity": "Ask who you are signed in as"
+        case "management": "See and manage your other extensions"
+        case "nativeMessaging": "Talk to other apps, which Plume doesn’t allow"
+        case "tabs", "webNavigation": "See the addresses of your Chromium tabs"
+        case "userScripts": "Run scripts you add, which Plume doesn’t allow yet"
+        default: nil
+        }
+    }
+}

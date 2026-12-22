@@ -13,6 +13,7 @@
 
 #include <filesystem>
 
+#include "Extensions.h"
 #include "Messages.h"
 #include "PageClient.h"
 #include "include/cef_parser.h"
@@ -163,6 +164,7 @@ class ProxyContextHandler : public CefRequestContextHandler {
                                                                  bool is_download,
                                                                  const CefString& request_initiator,
                                                                  bool& disable_default_handling) override {
+    if (auto bridge = ExtensionRequest(request, guard_->space, request_initiator)) return bridge;
     return resource_handler_;
   }
 
@@ -206,6 +208,24 @@ std::optional<std::string> ReadString(xpc_object_t message, const char* key, siz
     return std::nullopt;
   }
   return std::string(xpc_string_get_string_ptr(object), length);
+}
+
+// CEF requires paths. Resolve only a descriptor owned by this user and recheck the
+// directory entry immediately before returning it. No client-supplied absolute path is used.
+std::optional<std::filesystem::path> StagingObject(xpc_object_t object, bool directory) {
+  if (!object || xpc_get_type(object) != XPC_TYPE_FD) return std::nullopt;
+  const int fd = xpc_fd_dup(object);
+  if (fd < 0) return std::nullopt;
+  char name[PATH_MAX]{};
+  struct stat info{}, actual{};
+  const bool valid = fstat(fd, &info) == 0 && info.st_uid == geteuid() &&
+      (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDONLY &&
+      (directory ? S_ISDIR(info.st_mode) : (S_ISREG(info.st_mode) && info.st_nlink == 1)) &&
+      (info.st_mode & 0077) == 0 && fcntl(fd, F_GETPATH, name) == 0 && name[0] == '/' &&
+      lstat(name, &actual) == 0 && info.st_dev == actual.st_dev && info.st_ino == actual.st_ino;
+  close(fd);
+  if (!valid) return std::nullopt;
+  return std::filesystem::path(name);
 }
 
 bool IsStarterTracker(CefRefPtr<CefRequest> request) {
@@ -278,6 +298,8 @@ void EngineApp::OnBeforeCommandLineProcessing(const CefString& process_type,
     command_line->AppendSwitchWithValue("load-extension", extensions_);
   }
 }
+
+CefRefPtr<CefClient> EngineApp::GetDefaultClient() { return WindowRefusal(); }
 
 // MARK: Engine
 
@@ -376,6 +398,20 @@ void Engine::Receive(xpc_object_t message) {
     UpdateProxy(message);
     return;
   }
+  if (*operation == message::kInstallExtension || *operation == message::kRemoveExtension) {
+    auto request = ReadString(message, "request", 36);
+    if (!request || !IsSpaceIdentifier(*request)) return;
+    ErasureReply(*request, ChangeExtension(message, *operation == message::kInstallExtension));
+    return;
+  }
+  if (*operation == message::kExtensionReply) {
+    AnswerExtension(message);
+    return;
+  }
+  if (*operation == message::kExtensionEvent) {
+    WakeExtension(message);
+    return;
+  }
   auto page = ReadString(message, message::kPage, message::kMaxIdentifierBytes);
   if (!page || !IsIdentifier(*page)) {
     return;
@@ -433,6 +469,13 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
     if (fragment != std::string::npos) client->assistant_url->resize(fragment);
   }
   client->allow_previews = !is_private;
+  if (xpc_dictionary_get_value(message, "extension")) {
+    const auto extension = ReadString(message, "extension", message::kMaxIdentifierBytes);
+    if (is_private || !extension || !IsExtensionIdentifier(*extension)) return;
+    client->extension = *extension;
+    client->fits = xpc_dictionary_get_bool(message, "fits");
+    client->allow_previews = client->allow_peers = false;
+  }
   if (is_private) ephemeral_pages_[page] = "private:" + *space;
   pages_[page] = client;
   activity_[page] = message;
@@ -459,9 +502,10 @@ Engine::ContextEntry& Engine::Context(const std::string& space, bool in_memory) 
     CefString(&settings.cache_path) = profiles_ + "/" + space;
   }
   auto guard = std::make_shared<ProxyGuard>();
+  if (!in_memory) guard->space = space;
   CefRefPtr<ProxyContextHandler> handler(new ProxyContextHandler(key, guard));
   CefRefPtr<CefRequestContext> context = CefRequestContext::CreateContext(settings, handler);
-  auto [it, _] = contexts_.emplace(key, ContextEntry{context, std::move(guard), false, {}, {}, {}});
+  auto [it, _] = contexts_.emplace(key, ContextEntry{context, std::move(guard), false, {}, {}, {}, {}});
   return it->second;
 }
 
@@ -715,6 +759,81 @@ bool Engine::RemoveSpace(xpc_object_t message) {
   }
   close(parent);
   return removed;
+}
+
+// MARK: Store extensions
+
+namespace {
+
+std::optional<std::string> ReadBytes(xpc_object_t message, const char* key, size_t limit) {
+  size_t size = 0;
+  const void* bytes = xpc_dictionary_get_data(message, key, &size);
+  if (!bytes || size == 0 || size > limit) return std::nullopt;
+  return std::string(static_cast<const char*>(bytes), size);
+}
+
+}  // namespace
+
+bool Engine::ChangeExtension(xpc_object_t message, bool install) {
+  const auto extension = ReadString(message, "extension", message::kMaxIdentifierBytes);
+  if (!extension || !IsExtensionIdentifier(*extension)) return false;
+  ExtensionFiles files(profiles_);
+  if (!install) return files.Discard(*extension);
+  const auto folder = StagingObject(xpc_dictionary_get_value(message, message::kDirectory), true);
+  return folder && folder->filename() == "Files" &&
+         folder->parent_path().filename().string().starts_with("PlumeExtension-") &&
+         files.Stage(*extension, folder->string());
+}
+
+void Engine::Ask(CefRefPtr<ExtensionCall> call) {
+  if (quitting_ || !session_ || calls_.size() >= message::kMaxExtensionCalls) {
+    call->Answer(R"({"error":"Plume is busy."})");
+    return;
+  }
+  const int64_t id = ++last_call_;
+  calls_[id] = call;
+  auto message = xpc_dictionary_create_empty();
+  xpc_dictionary_set_string(message, message::kOperation, message::kExtensionCall);
+  xpc_dictionary_set_int64(message, "id", id);
+  xpc_dictionary_set_string(message, "space", call->space.c_str());
+  xpc_dictionary_set_string(message, "extension", call->extension.c_str());
+  xpc_dictionary_set_string(message, "method", call->method.c_str());
+  const std::string& values = call->values.empty() ? "[]" : call->values;
+  xpc_dictionary_set_data(message, "values", values.data(), values.size());
+  Send(message);
+}
+
+void Engine::Forget(CefRefPtr<ExtensionCall> call) {
+  std::erase_if(calls_, [&](const auto& item) { return item.second == call; });
+}
+
+void Engine::AnswerExtension(xpc_object_t message) {
+  auto call = calls_.extract(xpc_dictionary_get_int64(message, "id"));
+  if (call.empty()) return;
+  auto body = ReadBytes(message, "body", message::kMaxExtensionReplyBytes);
+  call.mapped()->Answer(body ? std::move(*body) : R"({"error":"Plume couldn't do this."})");
+}
+
+void Engine::WakeExtension(xpc_object_t message) {
+  const auto space = ReadString(message, "space", 36);
+  const auto extension = ReadString(message, "extension", message::kMaxIdentifierBytes);
+  const auto body = ReadBytes(message, "body", message::kMaxExtensionBytes);
+  if (!space || !extension || !IsExtensionIdentifier(*extension) || !body) return;
+  const auto entry = contexts_.find(*space);
+  if (entry == contexts_.end() || !entry->second.initialized) return;
+  auto& events = entry->second.events;
+  if (!events || !events->Usable()) {
+    // Any open page of this profile can carry the events. A new one takes over when it closes.
+    events = nullptr;
+    for (const auto& [_, page] : pages_) {
+      if (auto browser = page->BrowserIn(*space)) {
+        CefRefPtr<WorkerEvents> channel(new WorkerEvents(browser));
+        if (channel->Start()) events = channel;
+        break;
+      }
+    }
+  }
+  if (events) events->Send(*extension, *body);
 }
 
 void Engine::LiveMicrophone(const std::string& page, const std::string& origin, bool active) {

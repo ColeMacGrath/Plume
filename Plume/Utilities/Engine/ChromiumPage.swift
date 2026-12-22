@@ -39,6 +39,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var created = false
     private var startedWithPeers = false
     private var pendingSize: (width: Int64, height: Int64, scale: Double, rate: Int64)?
+    private var lastSize: (width: Int64, height: Int64, scale: Double, rate: Int64)?
     private var attached = false
     private var hasDisplayedPage = false
     private var hasFrame = false
@@ -288,6 +289,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         forgetLogins()
         endRequests()
         fullScreen?.abandon()
+        ChromeTabs.shared.closed(status)
+        status.extensionFocus = nil
+        status.openExtension = nil
         if attached { ChromiumEngine.shared.detach(page: identifier) }
         storage?.closed(self)
         attached = false
@@ -295,6 +299,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         view?.clear()
         view = nil
         pendingSize = nil
+        lastSize = nil
         unavailable = nil
         report = nil
         hasDisplayedPage = false
@@ -316,6 +321,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     private func fromView(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
         guard attached else { return }
+        if operation == ChromiumMessage.resize {
+            var size = XPCDictionary()
+            fill(&size)
+            if let width: Int64 = size["width"], let height: Int64 = size["height"], let scale: Double = size["scale"] {
+                lastSize = (width, height, scale, size["rate"] ?? 60)
+            }
+        }
         if created {
             if operation == ChromiumMessage.edit || operation == ChromiumMessage.ime {
                 edited = true
@@ -324,12 +336,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             return
         }
         // The page is created once the view knows its size.
-        guard operation == ChromiumMessage.resize else { return }
-        var size = XPCDictionary()
-        fill(&size)
-        guard let width: Int64 = size["width"], let height: Int64 = size["height"], let scale: Double = size["scale"]
-        else { return }
-        pendingSize = (width, height, scale, size["rate"] ?? 60)
+        guard operation == ChromiumMessage.resize, let lastSize else { return }
+        pendingSize = lastSize
         if restoration != nil { create() }
     }
 
@@ -739,7 +747,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.popup: view?.show(message, popupFrame: true)
         case ChromiumMessage.fullScreen:
             if message.flag("value") == true { enterFullScreen() } else { fullScreen?.leave() }
-        case ChromiumMessage.state: state(message)
+        case ChromiumMessage.tab: reportTab(message)
+        case ChromiumMessage.state:
+            state(message)
+            reportChange()
         case ChromiumMessage.security: security(message)
         case ChromiumMessage.failure: failure(message)
         case ChromiumMessage.blocked: blocked(message)
@@ -821,7 +832,135 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     func engineEnded() {
         attached = false
         created = false
+        ChromeTabs.shared.closed(status)
         fail(.terminated)
+    }
+
+    func engineRestarting() {
+        guard attached, isolatedVisit == nil, !assistant, let lastSize else {
+            engineEnded()
+            return
+        }
+        ChromeTabs.shared.closed(status)
+        // A page that never opened keeps its pending address, and its creation is already waiting.
+        guard created else { return }
+        navigationTask?.cancel()
+        navigationTask = nil
+        endRequests()
+        fullScreen?.leave()
+        status.endCall()
+        created = false
+        guard let address = pendingAddress ?? committed.flatMap(WebAddress.init) else {
+            engineEnded()
+            return
+        }
+        // The last frame stays visible until the new engine draws the page again.
+        restoration = PageRestoration(address: address, engine: chosenEngine)
+        pendingAddress = address
+        pendingSize = lastSize
+        committed = nil
+        edited = false
+        dialogOpen = false
+        status.panels.cancel()
+        create()
+        skipNextVisit = true
+    }
+
+    // Extensions see only saved tabs in ordinary windows.
+    private func reportTab(_ message: ChromiumEvent) {
+        guard persistent, isolatedVisit == nil, !assistant, let window = status.extensionWindow,
+            let id = message.integer("id", in: 1...Int64(Int32.max))
+        else { return }
+        ChromeTabs.shared.opened(status, id: Int(id), window: window, space: space) { [weak self] command in
+            self?.perform(command)
+        }
+        status.extensionFocus = { [weak self] focused in
+            if let self { ChromeTabs.shared.select(status, focused: focused) }
+        }
+        status.openExtension = { [weak self] client in self?.openPopup(of: client) ?? false }
+    }
+
+    private func openPopup(of client: ChromeExtension) -> Bool {
+        guard let view, view.host != nil, let storage, let owner = UUID(uuidString: space), created,
+            status.peek == nil
+        else { return false }
+        let button = ChromeTabs.shared.button(client, on: status)
+        guard button.enabled else { return false }
+        guard let path = button.popup, !path.isEmpty else {
+            ChromeTabs.shared.click(client, on: status)
+            return true
+        }
+        ChromeTabs.shared.grant(client, on: status)
+        let panel = ChromePanel(client, path: path, space: owner, storage: storage, popup: true)
+        return ChromePopup.shared.show(panel, from: view) { [weak self] address in
+            _ = self?.status.openClickedTab?(address)
+        }
+    }
+
+    // Chrome groups two or more items of one extension under its name.
+    private func addExtensionItems(to menu: NSMenu, for item: ChromiumMenu) {
+        guard persistent, status.extensionWindow != nil, item.document == nil || item.document == committed else {
+            return
+        }
+        var contexts: Set<String> = []
+        var details: [String: Any] = ["editable": item.editable]
+        if let link = item.link {
+            contexts.insert("link")
+            details["linkUrl"] = link.url.absoluteString
+        }
+        if let image = item.image {
+            contexts.insert("image")
+            details["mediaType"] = "image"
+            details["srcUrl"] = image.url.absoluteString
+        }
+        if !item.selection.isEmpty {
+            contexts.insert("selection")
+            details["selectionText"] = item.selection
+        }
+        if item.editable { contexts.insert("editable") }
+        if contexts.isEmpty { contexts.insert("page") }
+        for client in ChromeStore.shared.items.map(\.details) {
+            let items = ChromeTabs.shared.items(client, on: status, contexts: contexts)
+            guard !items.isEmpty else { continue }
+            func entries(under parent: String?) -> [NSMenuItem] {
+                items.filter { $0.parent == parent }.map { entry in
+                    if entry.kind == "separator" { return .separator() }
+                    let selection = PageQuestion.clean(String(item.selection.prefix(48)))
+                    let title = entry.title.replacing("%s", with: selection)
+                    let action = ChromiumMenuAction(title) { [weak self] in
+                        guard let self, created, item.document == nil || item.document == committed else { return }
+                        ChromeTabs.shared.choose(entry, of: client, on: status, details: details)
+                    }
+                    action.item.state = entry.checked ? .on : .off
+                    action.item.isEnabled = entry.enabled
+                    let children = entries(under: entry.id)
+                    if !children.isEmpty {
+                        let submenu = NSMenu(title: title)
+                        submenu.autoenablesItems = false
+                        submenu.items = children
+                        action.item.submenu = submenu
+                    }
+                    return action.item
+                }
+            }
+            let top = entries(under: nil)
+            guard !top.isEmpty else { continue }
+            if top.count == 1 {
+                menu.addItem(top[0])
+            } else {
+                let group = NSMenuItem(title: client.name, action: nil, keyEquivalent: "")
+                let submenu = NSMenu(title: client.name)
+                submenu.autoenablesItems = false
+                submenu.items = top
+                group.submenu = submenu
+                menu.addItem(group)
+            }
+        }
+    }
+
+    private func reportChange() {
+        guard status.extensionWindow != nil, persistent else { return }
+        ChromeTabs.shared.changed(status, url: committed, title: title ?? "", loading: loading)
     }
 
     private func state(_ message: ChromiumEvent) {
@@ -1766,6 +1905,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 add(String(localized: "Print…"), enabled: !loading) { [weak self] in self?.status.onPrintRequest?() }
             }
         }
+        separate()
+        addExtensionItems(to: menu, for: item)
         if menu.items.last?.isSeparatorItem == true { menu.removeItem(at: menu.items.count - 1) }
         return menu
     }

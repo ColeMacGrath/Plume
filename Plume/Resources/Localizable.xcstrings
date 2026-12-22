@@ -1,12 +1,89 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Access" : {
+      "comment" : "What a Chrome extension can reach.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso"
+          }
+        }
+      }
+    },
+    "Add Extension" : {
+      "comment" : "Button that agrees to a Chrome extension’s access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir extensión"
+          }
+        }
+      }
+    },
+    "Add to Plume…" : {
+      "comment" : "Button beside a Chrome Web Store page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir a Plume…"
+          }
+        }
+      }
+    },
+    "Add “%@”?" : {
+      "comment" : "Title of the review of a Chrome extension’s access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir “%@”?"
+          }
+        }
+      }
+    },
+    "Added to Chromium" : {
+      "comment" : "The visible store page’s extension is installed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadida a Chromium"
+          }
+        }
+      }
+    },
+    "Adding extension…" : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadiendo extensión…"
+          }
+        }
+      }
+    },
     "additional content" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "contenido adicional"
+          }
+        }
+      }
+    },
+    "And %lld more" : {
+      "comment" : "More sites than the list shows.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Y %lld más"
           }
         }
       }
@@ -21,12 +98,78 @@
         }
       }
     },
+    "Ask for your location" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedir tu ubicación"
+          }
+        }
+      }
+    },
+    "Ask who you are signed in as" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar con qué cuenta has iniciado sesión"
+          }
+        }
+      }
+    },
     "banner" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "encabezado"
+          }
+        }
+      }
+    },
+    "Capture the contents of pages" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capturar el contenido de las páginas"
+          }
+        }
+      }
+    },
+    "Chromium couldn’t remove this extension. Try again." : {
+      "comment" : "Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo eliminar esta extensión. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Chromium couldn’t save this extension. Try again." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo guardar esta extensión. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Couldn’t add this extension" : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo añadir esta extensión"
           }
         }
       }
@@ -42,6 +185,72 @@
         }
       }
     },
+    "Delete Chromium browsing data" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar datos de navegación de Chromium"
+          }
+        }
+      }
+    },
+    "Downloading extension…" : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando extensión…"
+          }
+        }
+      }
+    },
+    "For Chromium tabs" : {
+      "comment" : "Explains Add to Plume.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para las pestañas de Chromium"
+          }
+        }
+      }
+    },
+    "From the App Store" : {
+      "comment" : "Heading in Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De la App Store"
+          }
+        }
+      }
+    },
+    "From the Chrome Web Store" : {
+      "comment" : "Heading in Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De Chrome Web Store"
+          }
+        }
+      }
+    },
+    "In every space, never in private windows." : {
+      "comment" : "Where Chrome extensions work.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En todos los espacios, nunca en ventanas privadas."
+          }
+        }
+      }
+    },
     "Install an app with a Safari extension in Applications. It appears here when you return." : {
       "comment" : "Extensions pane and permission review.",
       "localizations" : {
@@ -49,6 +258,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Instala en Aplicaciones una app con una extensión de Safari. Aparecerá aquí cuando vuelvas."
+          }
+        }
+      }
+    },
+    "It can:" : {
+      "comment" : "Introduces the list of what a Chrome extension can do.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede:"
+          }
+        }
+      }
+    },
+    "It needs a newer version of Chromium. Update Plume and try again." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesita una versión más reciente de Chromium. Actualiza Plume e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "It wants to control connections or site settings, which Plume keeps under your control." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiere controlar las conexiones o los ajustes de los sitios, que Plume deja en tus manos."
+          }
+        }
+      }
+    },
+    "It was made for an older extension system that Chrome no longer runs either." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se creó para un sistema de extensiones antiguo que Chrome tampoco ejecuta ya."
+          }
+        }
+      }
+    },
+    "It works in Chromium tabs in every space, never in private windows or WebKit tabs. Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Review of a Chrome extension’s access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona en las pestañas de Chromium de todos los espacios, nunca en ventanas privadas ni en pestañas de WebKit. Las páginas de Chromium abiertas se recargan ahora, así que termina antes cualquier formulario."
           }
         }
       }
@@ -74,6 +338,28 @@
         }
       }
     },
+    "Manage Chromium downloads" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestionar las descargas de Chromium"
+          }
+        }
+      }
+    },
+    "Manage Extensions…" : {
+      "comment" : "Menu command that opens Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestionar extensiones…"
+          }
+        }
+      }
+    },
     "navigation" : {
       "localizations" : {
         "es" : {
@@ -95,6 +381,50 @@
         }
       }
     },
+    "No special access" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin acceso especial"
+          }
+        }
+      }
+    },
+    "Open a browser window in this space first." : {
+      "comment" : "A Chrome extension’s settings need a window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre antes una ventana del navegador en este espacio."
+          }
+        }
+      }
+    },
+    "Open an extension’s page in the store, then choose Add to Plume." : {
+      "comment" : "Empty list of Chrome extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la página de una extensión en la tienda y elige Añadir a Plume."
+          }
+        }
+      }
+    },
+    "Open Chrome Web Store" : {
+      "comment" : "Button in Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Chrome Web Store"
+          }
+        }
+      }
+    },
     "page information" : {
       "localizations" : {
         "es" : {
@@ -112,6 +442,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plume no puede ejecutar esta extensión porque necesita un acceso que Plume no ofrece."
+          }
+        }
+      }
+    },
+    "Plume couldn’t read this extension." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo leer esta extensión."
+          }
+        }
+      }
+    },
+    "Read and change Chromium’s own bookmarks" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar los marcadores propios de Chromium"
+          }
+        }
+      }
+    },
+    "Read and change Chromium’s own history" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar el historial propio de Chromium"
+          }
+        }
+      }
+    },
+    "Read and change cookies on allowed sites" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar cookies en los sitios permitidos"
+          }
+        }
+      }
+    },
+    "Read and change every website you open in Chromium" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar todos los sitios web que abras en Chromium"
+          }
+        }
+      }
+    },
+    "Read what you copy" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer lo que copias"
           }
         }
       }
@@ -237,12 +633,78 @@
         }
       }
     },
+    "Remove “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar “%@”?"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "comment" : "Asks before removing a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar…"
+          }
+        }
+      }
+    },
+    "Run scripts you add, which Plume doesn’t allow yet" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecutar scripts que añadas, algo que Plume aún no permite"
+          }
+        }
+      }
+    },
+    "Safari extensions work in WebKit tabs. Chrome extensions work in Chromium tabs." : {
+      "comment" : "Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las extensiones de Safari funcionan en las pestañas de WebKit. Las de Chrome, en las de Chromium."
+          }
+        }
+      }
+    },
     "search area" : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "área de búsqueda"
+          }
+        }
+      }
+    },
+    "See and manage your other extensions" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver y gestionar tus otras extensiones"
+          }
+        }
+      }
+    },
+    "See the addresses of your Chromium tabs" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver las direcciones de tus pestañas de Chromium"
           }
         }
       }
@@ -269,6 +731,61 @@
         }
       }
     },
+    "Signed by the Chrome Web Store · %@" : {
+      "comment" : "The value is the extension’s version.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmada por Chrome Web Store · %@"
+          }
+        }
+      }
+    },
+    "Talk to other apps, which Plume doesn’t allow" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comunicarse con otras apps, algo que Plume no permite"
+          }
+        }
+      }
+    },
+    "The Chrome Web Store didn’t answer. Check your connection and try again." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome Web Store no respondió. Comprueba tu conexión e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "This deletes the extension and everything it saved, in every space. Open Chromium pages reload now." : {
+      "comment" : "Asks before removing a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se borrará la extensión y todo lo que guardó, en todos los espacios. Las páginas de Chromium abiertas se recargan ahora."
+          }
+        }
+      }
+    },
+    "This file isn’t signed by the Chrome Web Store for this extension. Nothing was installed." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo no está firmado por Chrome Web Store para esta extensión. No se instaló nada."
+          }
+        }
+      }
+    },
     "Touch ID or your Mac’s password confirms your choice." : {
       "comment" : "Explains using a passkey.",
       "localizations" : {
@@ -276,6 +793,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Touch ID o la contraseña de tu Mac confirma tu elección."
+          }
+        }
+      }
+    },
+    "Updates when Chromium next starts" : {
+      "comment" : "A Chrome extension with a waiting update.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se actualizará cuando Chromium vuelva a iniciarse"
+          }
+        }
+      }
+    },
+    "Used in Chromium tabs" : {
+      "comment" : "Heading of a Chrome extension’s settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se usa en las pestañas de Chromium"
+          }
+        }
+      }
+    },
+    "Version %@" : {
+      "comment" : "A Chrome extension’s version.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@"
           }
         }
       }
@@ -10320,6 +10870,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Si un proxy obligatorio no está disponible, Plume pausa las solicitudes afectadas. Otras apps y servicios del sistema usan sus propias conexiones."
+          }
+        }
+      }
+    },
+    "Your proxy settings don’t allow this download." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus ajustes de proxy no permiten esta descarga."
           }
         }
       }

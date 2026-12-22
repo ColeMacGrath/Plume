@@ -1,0 +1,637 @@
+import Foundation
+
+/// One browser window that Chrome extensions may see.
+///
+/// Only ordinary windows register. Private windows never do.
+protocol ChromeWindow: AnyObject {
+    /// The page shown in this window, if any.
+    var visiblePage: PageNavigation? { get }
+
+    /// The order of a page’s tab in the sidebar.
+    ///
+    /// - Parameter page: A live page.
+    /// - Returns: Its position and whether it is pinned, or nil if the page isn’t in this window.
+    func place(of page: PageNavigation) -> (index: Int, pinned: Bool)?
+
+    /// Opens a website for an extension.
+    ///
+    /// - Parameters:
+    ///   - address: A checked website, or nil for an empty tab.
+    ///   - selecting: Whether the new tab becomes visible. Otherwise it stays asleep until chosen.
+    /// - Returns: False when the window can’t add a tab.
+    func openTab(_ address: WebAddress?, selecting: Bool) -> Bool
+
+    /// Shows a page’s tab.
+    ///
+    /// - Parameter page: A live page in this window.
+    func show(_ page: PageNavigation)
+
+    /// Closes a page’s tab as if the person had closed it, so it can be reopened.
+    ///
+    /// - Parameter page: A live page in this window.
+    func close(_ page: PageNavigation)
+
+    /// Opens one of an extension’s own pages in a tab.
+    ///
+    /// - Parameters:
+    ///   - path: A page inside the extension, which may carry a query and a fragment.
+    ///   - extension: The extension that asked.
+    /// - Returns: False when the window can’t show it.
+    func openPage(_ path: String, of extension: ChromeExtension) -> Bool
+}
+
+/// Answers what Chrome extensions ask about Plume’s Chromium tabs, windows, toolbar buttons and menus.
+///
+/// Chromium leaves these to the browser around it. Requests come from ``ChromeExtension/support`` through the
+/// engine, which names the extension and its space. The script can’t be trusted, so each answer is limited here:
+/// an extension sees only live Chromium tabs in the same space, and reads an address or title only with the access
+/// shown when it was installed.
+final class ChromeTabs {
+    /// The app’s only registry, since the engine is one process.
+    static let shared = ChromeTabs()
+
+    /// A refusal that the extension’s script receives as an error.
+    struct Refusal: Error, Equatable {
+        /// Text in Chrome’s own words where one exists, because extensions compare it.
+        let message: String
+    }
+
+    /// An item an extension added to the page menu.
+    struct Menu: Equatable {
+        /// The extension’s identifier for the item.
+        let id: String
+        var parent: String?
+        var title: String
+        var kind: String
+        var contexts: Set<String>
+        var checked: Bool
+        var enabled: Bool
+        var visible: Bool
+        var documents: [String]
+        // The script may use numbers, and expects the same kind back.
+        fileprivate let number: Bool
+    }
+
+    /// What an extension’s toolbar button shows.
+    struct Button: Equatable {
+        var badge = ""
+        var title: String?
+        /// The popup’s path.
+        ///
+        /// An empty path means a click goes to the extension instead.
+        var popup: String?
+        var enabled = true
+    }
+
+    private final class Entry {
+        let id: Int
+        let window: UUID
+        let space: String
+        weak var page: PageNavigation?
+        let command: (PageCommand) -> Void
+        var url: URL?
+        var title = ""
+        var loading = true
+
+        init(id: Int, window: UUID, space: String, page: PageNavigation, command: @escaping (PageCommand) -> Void) {
+            self.id = id
+            self.window = window
+            self.space = space
+            self.page = page
+            self.command = command
+        }
+    }
+
+    private struct Owner {
+        weak var window: (any ChromeWindow)?
+        let number: Int
+    }
+
+    private struct Grant: Equatable {
+        let tab: Int
+        let url: URL?
+    }
+
+    /// Finds an installed extension by its identifier.
+    var find: (String) -> ChromeExtension? = { _ in nil }
+    /// Sends one JSON event to an extension’s worker in one space.
+    var deliver: (_ extension: String, _ space: String, _ event: Data) -> Void = { _, _, _ in }
+    /// Remembers which events wake an extension, because its worker may sleep through a relaunch.
+    var remember: (_ extension: String, _ events: Set<String>) -> Void = { _, _ in }
+
+    private var tabs: [Int: Entry] = [:]
+    private var windows: [UUID: Owner] = [:]
+    private var focused: UUID?
+    private var shown: [UUID: Int] = [:]
+    private var grants: [String: Grant] = [:]
+    private var interests: [String: Set<String>] = [:]
+    private var pageInterests: [String: Set<String>] = [:]
+    private var buttons: [String: Button] = [:]
+    private var tabButtons: [String: [Int: Button]] = [:]
+    private var opened: [String: [ContinuousClock.Instant]] = [:]
+    private var nextWindow = 1
+    private var started: ContinuousClock.Instant?
+    private var welcomed: Set<String> = []
+    /// The menu items of each extension, in the order they were added.
+    private(set) var menus: [String: [Menu]] = [:]
+
+    // MARK: What Plume reports
+
+    /// Makes an ordinary window known.
+    ///
+    /// - Parameters:
+    ///   - window: The window’s model, held weakly.
+    ///   - id: The identity its pages carry.
+    func register(_ window: any ChromeWindow, id: UUID) {
+        if windows[id] == nil {
+            windows[id] = Owner(window: window, number: nextWindow)
+            nextWindow += 1
+        }
+    }
+
+    /// Forgets a window after its pages closed.
+    ///
+    /// - Parameter id: The identity passed to ``register(_:id:)``.
+    func unregister(_ id: UUID) {
+        windows[id] = nil
+        shown[id] = nil
+        if focused == id { focused = nil }
+    }
+
+    /// Adds a page once Chromium has created its browser.
+    ///
+    /// - Parameters:
+    ///   - page: The page’s status.
+    ///   - id: Chromium’s own number for the tab, which other extension functions also use.
+    ///   - window: The window that owns the page.
+    ///   - space: The saved Chromium profile.
+    ///   - command: Runs a navigation in the page.
+    func opened(
+        _ page: PageNavigation, id: Int, window: UUID, space: String, command: @escaping (PageCommand) -> Void
+    ) {
+        guard windows[window] != nil, tabs[id] == nil else { return }
+        let entry = Entry(id: id, window: window, space: space, page: page, command: command)
+        tabs[id] = entry
+        send("tabs.onCreated", in: space) { self.describe(entry, for: $0).map { [$0] } }
+        if windows[window]?.window?.visiblePage === page { select(page, focused: focused == window) }
+    }
+
+    /// Reports a committed address, a title or the end of loading.
+    ///
+    /// - Parameters:
+    ///   - page: A page passed to ``opened(_:id:window:space:command:)``.
+    ///   - url: The committed address.
+    ///   - title: The document’s title.
+    ///   - loading: Whether the page is still loading.
+    func changed(_ page: PageNavigation, url: URL?, title: String, loading: Bool) {
+        guard let entry = entry(page) else { return }
+        let old = (entry.url, entry.title, entry.loading)
+        guard old != (url, title, loading) else { return }
+        entry.url = url
+        entry.title = title
+        entry.loading = loading
+        if old.0?.absoluteString != url?.absoluteString {
+            // Access given by a click covers one document only.
+            for (id, grant) in grants where grant.tab == entry.id && !sameSite(grant.url, url) { grants[id] = nil }
+            for id in tabButtons.keys { tabButtons[id]?[entry.id] = nil }
+        }
+        send("tabs.onUpdated", in: entry.space) { client in
+            guard let tab = self.describe(entry, for: client) else { return nil }
+            var change: [String: Any] = [:]
+            if old.2 != loading { change["status"] = tab["status"] }
+            if old.0 != url, let shown = tab["url"] { change["url"] = shown }
+            if old.1 != title, let shown = tab["title"] { change["title"] = shown }
+            return change.isEmpty ? nil : [entry.id, change, tab]
+        }
+    }
+
+    /// Reports the visible page and whether its window has the keyboard.
+    ///
+    /// - Parameters:
+    ///   - page: The visible page.
+    ///   - focused: Whether this is the front browser window.
+    func select(_ page: PageNavigation, focused: Bool) {
+        guard let entry = entry(page), let owner = windows[entry.window], owner.window?.visiblePage === page else {
+            return
+        }
+        let number = owner.number
+        if shown[entry.window] != entry.id {
+            shown[entry.window] = entry.id
+            send("tabs.onActivated", in: entry.space) { _ in [["tabId": entry.id, "windowId": number]] }
+        }
+        if focused, self.focused != entry.window {
+            self.focused = entry.window
+            send("windows.onFocusChanged", in: entry.space) { _ in [number] }
+        }
+    }
+
+    /// Forgets a page that closed or went to sleep.
+    ///
+    /// - Parameter page: The page’s status.
+    func closed(_ page: PageNavigation) {
+        guard let entry = entry(page) else { return }
+        tabs[entry.id] = nil
+        if shown[entry.window] == entry.id { shown[entry.window] = nil }
+        for (id, grant) in grants where grant.tab == entry.id { grants[id] = nil }
+        for id in tabButtons.keys { tabButtons[id]?[entry.id] = nil }
+        let closing = !tabs.values.contains { $0.window == entry.window }
+        send("tabs.onRemoved", in: entry.space) { _ in
+            let details: [String: Any] = [
+                "windowId": self.windows[entry.window]?.number ?? -1, "isWindowClosing": closing,
+            ]
+            return [entry.id, details]
+        }
+    }
+
+    /// Notes that Chromium started, which runs every extension’s installation code again in each space.
+    ///
+    /// Many extensions open a welcome page then. Only one the person just added may do so, once.
+    ///
+    /// - Parameter added: The extension added before this start, if any.
+    func engineStarted(added: String?) {
+        started = .now
+        welcomed = Set([added].compactMap { $0 })
+    }
+
+    /// Restores which events an installed extension listens to.
+    ///
+    /// - Parameters:
+    ///   - extension: Its identifier.
+    ///   - events: Names saved through ``remember``.
+    func restore(_ extension: String, events: Set<String>) { interests[`extension`] = events }
+
+    /// Forgets everything about an extension that was removed.
+    ///
+    /// - Parameter extension: Its identifier.
+    func remove(_ extension: String) {
+        grants[`extension`] = nil
+        interests[`extension`] = nil
+        pageInterests[`extension`] = nil
+        buttons[`extension`] = nil
+        tabButtons[`extension`] = nil
+        menus[`extension`] = nil
+        opened[`extension`] = nil
+    }
+
+    // MARK: What the person does
+
+    /// The state of an extension’s button for one page.
+    ///
+    /// - Parameters:
+    ///   - client: The extension.
+    ///   - page: The visible page, or nil for the shared state.
+    /// - Returns: Its badge, title and popup.
+    func button(_ client: ChromeExtension, on page: PageNavigation?) -> Button {
+        var button = buttons[client.id] ?? Button()
+        if let id = page.flatMap(entry)?.id, let own = tabButtons[client.id]?[id] { button = own }
+        button.popup = button.popup ?? client.popup
+        button.title = button.title ?? client.name
+        return button
+    }
+
+    /// Lets an extension read the visible page after a click on its button or menu item, until that page changes site.
+    ///
+    /// - Parameters:
+    ///   - client: The extension the person chose.
+    ///   - page: The visible page.
+    func grant(_ client: ChromeExtension, on page: PageNavigation) {
+        guard client.permissions.contains("activeTab"), let entry = entry(page) else { return }
+        grants[client.id] = Grant(tab: entry.id, url: entry.url)
+    }
+
+    /// Reports a click on a button without a popup.
+    ///
+    /// - Parameters:
+    ///   - client: The extension.
+    ///   - page: The visible page.
+    func click(_ client: ChromeExtension, on page: PageNavigation) {
+        guard let entry = entry(page) else { return }
+        grant(client, on: page)
+        guard let tab = describe(entry, for: client) else { return }
+        send("action.onClicked", [tab], to: client.id, in: entry.space)
+    }
+
+    /// The items an extension adds to the menu of a page.
+    ///
+    /// - Parameters:
+    ///   - client: The extension.
+    ///   - page: The page with the menu.
+    ///   - contexts: What was clicked, in Chrome’s words, such as `link` or `selection`.
+    /// - Returns: Visible items for this page. Separators and parents are included.
+    func items(_ client: ChromeExtension, on page: PageNavigation, contexts: Set<String>) -> [Menu] {
+        guard let url = entry(page)?.url else { return [] }
+        return (menus[client.id] ?? []).filter { item in
+            item.visible && (item.contexts.contains("all") || !item.contexts.isDisjoint(with: contexts))
+                && (item.documents.isEmpty || item.documents.contains { ChromeExtension.pattern($0, covers: url) })
+        }
+    }
+
+    /// Reports a chosen menu item.
+    ///
+    /// - Parameters:
+    ///   - item: The chosen item.
+    ///   - client: The extension that added it.
+    ///   - page: The page with the menu.
+    ///   - details: What was clicked, such as `linkUrl` and `selectionText`.
+    func choose(_ item: Menu, of client: ChromeExtension, on page: PageNavigation, details: [String: Any]) {
+        guard let entry = entry(page), let index = menus[client.id]?.firstIndex(where: { $0.id == item.id }) else {
+            return
+        }
+        grant(client, on: page)
+        guard let tab = describe(entry, for: client) else { return }
+        var details = details
+        details["menuItemId"] = item.number ? Int(item.id) as Any : item.id
+        if let parent = item.parent { details["parentMenuItemId"] = item.number ? Int(parent) as Any : parent }
+        details["editable"] = details["editable"] ?? false
+        details["pageUrl"] = tab["url"]
+        if item.kind == "checkbox" || item.kind == "radio" {
+            details["wasChecked"] = item.checked
+            let checked = item.kind == "radio" || !item.checked
+            if item.kind == "radio" {
+                for other in menus[client.id]?.indices ?? 0..<0
+                where menus[client.id]?[other].kind == "radio" && menus[client.id]?[other].parent == item.parent {
+                    menus[client.id]?[other].checked = false
+                }
+            }
+            menus[client.id]?[index].checked = checked
+            details["checked"] = checked
+        }
+        send("contextMenus.onClicked", [details, tab], to: client.id, in: entry.space)
+    }
+
+    // MARK: What extensions ask
+
+    /// Answers one request.
+    ///
+    /// - Parameters:
+    ///   - method: The function’s name.
+    ///   - values: Its arguments as a JSON array, still untrusted.
+    ///   - extension: The caller, named by Chromium.
+    ///   - space: The caller’s profile, named by the engine.
+    /// - Returns: A JSON object with either `value` or `error`.
+    func answer(_ method: String, _ values: Data, from extension: String, in space: String) -> Data {
+        var reply: [String: Any] = [:]
+        do {
+            guard let client = find(`extension`),
+                let values = try? JSONSerialization.jsonObject(with: values) as? [Any]
+            else { throw Refusal(message: "Plume can’t answer this extension.") }
+            if let value = try run(method, values, client, space) { reply["value"] = value }
+        } catch {
+            reply["error"] = (error as? Refusal)?.message ?? "Plume couldn’t do this."
+        }
+        return (try? JSONSerialization.data(withJSONObject: reply))
+            ?? Data(#"{"error":"Plume couldn’t do this."}"#.utf8)
+    }
+
+    private func run(_ method: String, _ values: [Any], _ client: ChromeExtension, _ space: String) throws -> Any? {
+        let first = values.first
+        switch method {
+        case "tabs": return snapshot(client, space)
+        case "listen": listen(values, client.id)
+        case "tabs.getCurrent": return nil
+        case "tabs.create": return try create(values, client, space)
+        case "tabs.update": try update(values, client, space)
+        case "tabs.remove":
+            guard let ids = first as? [Any], ids.count <= 256 else { throw Refusal(message: "Invalid tab.") }
+            let found = try ids.map { try tab($0, space) }
+            for entry in found { entry.page.map { windows[entry.window]?.window?.close($0) } }
+        case "tabs.reload": try tab(first, space).command(.reload)
+        case "tabs.goBack": try tab(first, space).command(.back)
+        case "tabs.goForward": try tab(first, space).command(.forward)
+        case "windows.focus":
+            guard let number = first as? Int,
+                let entry = tabs.values.first(where: { windows[$0.window]?.number == number && $0.space == space })
+            else { throw Refusal(message: "No window with id: \(first ?? "").") }
+            if let window = windows[entry.window]?.window, let page = window.visiblePage { window.show(page) }
+        case "runtime.openOptionsPage":
+            guard let path = client.options else { throw Refusal(message: "Could not create an options page.") }
+            guard front(space)?.window.openPage(path, of: client) == true else {
+                throw Refusal(message: "No current window.")
+            }
+        case "action.openPopup":
+            // An extension may open only its own popup, and only over the window in use.
+            guard let front = front(space), front.id == focused, button(client, on: nil).popup?.isEmpty == false,
+                front.window.visiblePage?.openExtension?(client) == true
+            else {
+                throw Refusal(message: "Could not find an active browser window.")
+            }
+        case let name where name.hasPrefix("action."): change(String(name.dropFirst(7)), first, client.id)
+        case let name where name.hasPrefix("contextMenus."):
+            guard client.permissions.contains("contextMenus") else { throw Refusal(message: "Missing permission.") }
+            arrange(String(name.dropFirst(13)), values, client.id)
+        default: throw Refusal(message: "\(method) isn’t available in Plume.")
+        }
+        return nil
+    }
+
+    private func snapshot(_ client: ChromeExtension, _ space: String) -> [String: Any] {
+        let own = tabs.values.filter { $0.space == space }.sorted { $0.id < $1.id }
+        let owners = Set(own.map(\.window))
+        let current = front(space)?.id
+        return [
+            "tabs": own.compactMap { describe($0, for: client) },
+            "windows": owners.compactMap { id -> [String: Any]? in
+                windows[id].map { ["id": $0.number, "focused": id == focused] }
+            },
+            "current": current.flatMap { windows[$0]?.number } ?? -1,
+        ]
+    }
+
+    private func create(_ values: [Any], _ client: ChromeExtension, _ space: String) throws -> Any? {
+        let now = ContinuousClock.now
+        let recent = (opened[client.id] ?? []).filter { $0.duration(to: now) < .seconds(60) }
+        guard recent.count < 20 else { throw Refusal(message: "This extension opened too many tabs.") }
+        guard let front = front(space), let number = windows[front.id]?.number else {
+            throw Refusal(message: "No current window.")
+        }
+        let selecting = values.dropFirst().first as? Bool ?? true
+        let text = values.first as? String
+        guard (text?.utf8.count ?? 0) <= ChromiumMessage.address else { throw Refusal(message: "Invalid url.") }
+        let base = "chrome-extension://\(client.id)/"
+        // The page has no Chromium tab until it loads, so this describes it without a usable number.
+        let result: [String: Any] = [
+            "id": -1, "index": 0, "windowId": number, "active": selecting, "highlighted": selecting, "pinned": false,
+            "incognito": false, "status": "loading", "pendingUrl": text ?? "", "mutedInfo": ["muted": false],
+        ]
+        if let started, started.duration(to: now) < .seconds(15), welcomed.remove(client.id) == nil { return result }
+        let done: Bool
+        if let text, let path = Self.page(text, base: base) {
+            done = front.window.openPage(path, of: client)
+        } else if let text {
+            guard let address = URL(string: text).flatMap({ WebAddress.submitted($0, clean: false) }) else {
+                throw Refusal(message: "Plume doesn’t open this address: \(text.prefix(200))")
+            }
+            done = front.window.openTab(address, selecting: selecting)
+        } else {
+            done = front.window.openTab(nil, selecting: selecting)
+        }
+        guard done else { throw Refusal(message: "Plume couldn’t open a tab.") }
+        opened[client.id] = recent + [now]
+        return result
+    }
+
+    /// Finds a page inside an extension.
+    ///
+    /// - Parameters:
+    ///   - text: A path or a full address from the extension.
+    ///   - base: The extension’s own origin, ending in a slash.
+    /// - Returns: The path without a leading slash, or nil for any other address.
+    static func page(_ text: String, base: String) -> String? {
+        guard let origin = URL(string: base),
+            let url = URL(string: text, relativeTo: origin)?.absoluteURL.standardized,
+            url.absoluteString.hasPrefix(base), url.user() == nil, url.port == nil
+        else { return nil }
+        let path = String(url.absoluteString.dropFirst(base.count))
+        return path.isEmpty ? nil : path
+    }
+
+    private func update(_ values: [Any], _ client: ChromeExtension, _ space: String) throws {
+        let entry = try tab(values.first, space)
+        let properties = values.dropFirst().first as? [String: Any] ?? [:]
+        if let text = properties["url"] as? String {
+            guard text.utf8.count <= ChromiumMessage.address,
+                let address = URL(string: text).flatMap({ WebAddress.submitted($0, clean: false) })
+            else { throw Refusal(message: "Plume doesn’t open this address: \(text.prefix(200))") }
+            entry.command(.visit(address))
+        }
+        if properties["active"] as? Bool == true || properties["highlighted"] as? Bool == true, let page = entry.page {
+            windows[entry.window]?.window?.show(page)
+        }
+    }
+
+    private func change(_ name: String, _ value: Any?, _ id: String) {
+        let details = value as? [String: Any] ?? [:]
+        // Turning a button on or off names the tab directly.
+        let tab = details["tabId"] as? Int ?? value as? Int
+        var button = tab.flatMap { tabButtons[id]?[$0] } ?? buttons[id] ?? Button()
+        switch name {
+        case "setBadgeText": button.badge = String((details["text"] as? String ?? "").prefix(8))
+        case "setTitle": button.title = (details["title"] as? String).map { String($0.prefix(256)) }
+        case "setPopup":
+            let text = details["popup"] as? String ?? ""
+            button.popup = text.isEmpty ? "" : Self.page(text, base: "chrome-extension://\(id)/") ?? ""
+        case "enable": button.enabled = true
+        case "disable": button.enabled = false
+        default: return
+        }
+        if let tab {
+            guard tabs[tab] != nil else { return }
+            tabButtons[id, default: [:]][tab] = button
+        } else {
+            buttons[id] = button
+        }
+    }
+
+    private func arrange(_ name: String, _ values: [Any], _ id: String) {
+        func key(_ value: Any?) -> String? { (value as? String) ?? (value as? Int).map(String.init) }
+        var items = menus[id] ?? []
+        switch name {
+        case "create":
+            guard let details = values.first as? [String: Any], let item = key(details["id"]), items.count < 256,
+                !items.contains(where: { $0.id == item })
+            else { return }
+            let title = String((details["title"] as? String ?? "").prefix(256))
+            items.append(
+                Menu(
+                    id: item, parent: key(details["parentId"]), title: title,
+                    kind: details["type"] as? String ?? "normal",
+                    contexts: Set(details["contexts"] as? [String] ?? ["page"]),
+                    checked: details["checked"] as? Bool ?? false, enabled: details["enabled"] as? Bool ?? true,
+                    visible: details["visible"] as? Bool ?? true,
+                    documents: details["documentUrlPatterns"] as? [String] ?? [], number: details["id"] is Int))
+        case "update":
+            guard let index = items.firstIndex(where: { $0.id == key(values.first) }),
+                let details = values.dropFirst().first as? [String: Any]
+            else { return }
+            if let title = details["title"] as? String { items[index].title = String(title.prefix(256)) }
+            if let kind = details["type"] as? String { items[index].kind = kind }
+            if let contexts = details["contexts"] as? [String] { items[index].contexts = Set(contexts) }
+            if let checked = details["checked"] as? Bool { items[index].checked = checked }
+            if let enabled = details["enabled"] as? Bool { items[index].enabled = enabled }
+            if let visible = details["visible"] as? Bool { items[index].visible = visible }
+            if let documents = details["documentUrlPatterns"] as? [String] { items[index].documents = documents }
+            if let parent = key(details["parentId"]) { items[index].parent = parent }
+        case "remove":
+            guard let item = key(values.first) else { return }
+            items.removeAll { $0.id == item || $0.parent == item }
+        case "removeAll": items = []
+        default: return
+        }
+        menus[id] = items
+    }
+
+    private func listen(_ values: [Any], _ id: String) {
+        let names = Set((values.dropFirst().first as? [String] ?? []).prefix(64).filter { $0.utf8.count <= 64 })
+        guard values.first as? String == "worker" else {
+            // A popup or settings page. Its worker must also wake to pass events on.
+            pageInterests[id] = names
+            return
+        }
+        guard interests[id] != names else { return }
+        let first = interests[id] == nil
+        interests[id] = names
+        remember(id, names)
+        guard first, let client = find(id) else { return }
+        // Pages can finish loading while a new extension starts for the first time.
+        for entry in tabs.values where entry.url != nil && !entry.loading {
+            guard let tab = describe(entry, for: client) else { continue }
+            send("tabs.onUpdated", [entry.id, ["status": "complete"], tab], to: id, in: entry.space)
+        }
+    }
+
+    // MARK: Parts
+
+    private func entry(_ page: PageNavigation) -> Entry? { tabs.values.first { $0.page === page } }
+
+    private func tab(_ value: Any?, _ space: String) throws -> Entry {
+        guard let id = value as? Int, let entry = tabs[id], entry.space == space, entry.page != nil else {
+            throw Refusal(message: "No tab with id: \(value.map { "\($0)" } ?? "undefined").")
+        }
+        return entry
+    }
+
+    private func front(_ space: String) -> (window: any ChromeWindow, id: UUID)? {
+        let own = Set(tabs.values.filter { $0.space == space }.map(\.window))
+        let id = focused.flatMap { own.contains($0) ? $0 : nil } ?? own.min { $0.uuidString < $1.uuidString }
+        return id.flatMap { id in windows[id]?.window.map { ($0, id) } }
+    }
+
+    private func describe(_ entry: Entry, for client: ChromeExtension) -> [String: Any]? {
+        guard let page = entry.page, let owner = windows[entry.window], let window = owner.window,
+            let place = window.place(of: page)
+        else { return nil }
+        let active = window.visiblePage === page
+        var tab: [String: Any] = [
+            "id": entry.id, "index": place.index, "windowId": owner.number, "active": active, "highlighted": active,
+            "selected": active, "pinned": place.pinned, "incognito": false, "audible": false, "discarded": false,
+            "frozen": false, "autoDiscardable": true, "groupId": -1, "mutedInfo": ["muted": false],
+            "status": entry.loading ? "loading" : "complete",
+        ]
+        let granted = grants[client.id].map { $0.tab == entry.id } ?? false
+        if let url = entry.url, granted || client.permissions.contains("tabs") || client.reaches(url) {
+            tab["url"] = url.absoluteString
+            tab["title"] = entry.title
+        }
+        return tab
+    }
+
+    private func sameSite(_ old: URL?, _ new: URL?) -> Bool {
+        old != nil && old?.scheme == new?.scheme && old?.host() == new?.host() && old?.port == new?.port
+    }
+
+    private func send(_ name: String, in space: String, _ values: (ChromeExtension) -> [Any]?) {
+        for id in Set(interests.keys).union(pageInterests.keys) {
+            guard interests[id]?.contains(name) == true || pageInterests[id]?.contains(name) == true,
+                let client = find(id), let values = values(client)
+            else { continue }
+            send(name, values, to: id, in: space)
+        }
+    }
+
+    private func send(_ name: String, _ values: [Any], to id: String, in space: String) {
+        guard interests[id]?.contains(name) == true || pageInterests[id]?.contains(name) == true,
+            let data = try? JSONSerialization.data(withJSONObject: ["plume": name, "values": values])
+        else { return }
+        deliver(id, space, data)
+    }
+}

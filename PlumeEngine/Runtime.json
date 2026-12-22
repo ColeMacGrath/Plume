@@ -13,15 +13,5 @@
     "sha256": "0e5581353f2afa0dcc514a11e64a69e3b168da04d5e85d92b8c820b69847d6fd",
     "cef_commit": "ee5e2fa6b9f1e76853dbb0e88f866bbbca58ee78",
     "chromium_commit": "9f3bdf990179fe1c34dbeb23fef51d8b854c6410"
-  },
-  "extensions": [
-    {
-      "name": "uBOLite",
-      "version": "2026.1218.1630",
-      "url": "https://github.com/uBlockOrigin/uBOL-home/releases/download/2026.1218.1630/uBOLite_2026.1218.1630.chromium.zip",
-      "bytes": 9421172,
-      "sha256": "2d2e82a714af645f79a7701dc145f4a0bbf75f966df007bc3830b123f62b14c7",
-      "tree": "664dc372f37ef43566eed4e949b6d672eeede04bd04a8f30a67b8efa95e297f7"
-    }
-  ]
+  }
 }

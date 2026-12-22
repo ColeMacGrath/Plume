@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import XPC
 
@@ -12,6 +13,13 @@ protocol ChromiumReceiver: AnyObject {
 
     /// Learns that the engine process ended, so the page's content is gone.
     func engineEnded()
+
+    /// Prepares to open again, because Plume is restarting the engine on purpose.
+    func engineRestarting()
+}
+
+extension ChromiumReceiver {
+    func engineRestarting() { engineEnded() }
 }
 
 /// Plume's single connection to its Chromium engine process.
@@ -38,6 +46,7 @@ final class ChromiumEngine {
     private var session: XPCSession?
     private var receivers: [String: Weak] = [:]
     private var idle: Task<Void, Never>?
+    private var restarting: Task<Void, Never>?
     private var earliestExit = ContinuousClock.now
     private var retiring = false
     private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
@@ -52,6 +61,7 @@ final class ChromiumEngine {
     }
 
     private init() {
+        ChromeTabs.shared.deliver = { id, space, body in ChromiumEngine.shared.deliver(id, in: space, body) }
         let identifier = Bundle.main.bundleIdentifier
         service = identifier.map { $0 + ".Engine" }
         peer = identifier.map { $0 + ".Engine.Browser" }
@@ -95,6 +105,83 @@ final class ChromiumEngine {
         }
         await withCheckedContinuation { exits[ticket] = $0 }
         timeout.cancel()
+    }
+
+    /// Restarts a running engine so it loads changed extensions, and reopens its pages.
+    ///
+    /// Pages keep their address and lose what was typed into them. Does nothing while the engine isn’t running.
+    /// launchd holds back a service that quit within ten seconds of starting. Pages would stay blank for that time, so
+    /// an engine that just started keeps running until then.
+    func restart() {
+        guard session != nil, !retiring else { return }
+        restarting?.cancel()
+        restarting = nil
+        let wait = ContinuousClock.now.duration(to: earliestExit)
+        guard wait <= .zero else {
+            restarting = Task { [weak self] in
+                do { try await Task.sleep(for: wait) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.restart()
+            }
+            return
+        }
+        let pages = receivers.values.compactMap(\.value)
+        idle?.cancel()
+        idle = nil
+        send(ChromiumMessage.quit)
+        guard session != nil else { return }
+        retiring = true
+        version = nil
+        boundTransition()
+        for page in pages { page.engineRestarting() }
+    }
+
+    /// Hands a prepared extension to the engine, which loads it at its next start.
+    ///
+    /// - Parameters:
+    ///   - id: The store identifier.
+    ///   - folder: The prepared files, in a folder only this account can open.
+    /// - Returns: Whether the engine checked and copied every file.
+    func install(_ id: String, folder: URL) async -> Bool {
+        let handle = unsafe open(folder.path(percentEncoded: false), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard handle >= 0 else { return false }
+        defer { Darwin.close(handle) }
+        // A large extension takes a moment to check and copy.
+        return await ask(ChromiumMessage.installExtension, within: .seconds(60)) {
+            $0["extension"] = id
+            $0.withUnsafeUnderlyingDictionary {
+                unsafe xpc_dictionary_set_fd($0, ChromiumMessage.directory, handle)
+            }
+        }
+    }
+
+    /// Asks the engine to delete an extension and what it saved, at its next start.
+    ///
+    /// - Parameter id: The store identifier.
+    /// - Returns: Whether the engine recorded the request.
+    func uninstall(_ id: String) async -> Bool {
+        await ask(ChromiumMessage.removeExtension, within: .seconds(15)) { $0["extension"] = id }
+    }
+
+    private func ask(
+        _ operation: String, within limit: Duration, _ fill: (inout XPCDictionary) -> Void
+    ) async -> Bool {
+        guard Self.installed, !retiring, !Task.isCancelled, erasures.count < 16, connect() else { return false }
+        idle?.cancel()
+        idle = nil
+        let request = UUID().uuidString
+        let timeout = Task { [weak self] in
+            do { try await Task.sleep(for: limit) } catch { return }
+            self?.erasures.removeValue(forKey: request)?.resume(returning: false)
+        }
+        defer { timeout.cancel(); scheduleQuit() }
+        return await withCheckedContinuation { continuation in
+            erasures[request] = continuation
+            send(operation) {
+                $0["request"] = request
+                fill(&$0)
+            }
+        }
     }
 
     /// Retires an unused engine after a switch, allowing rapid reversals without launchd throttling.
@@ -204,25 +291,12 @@ final class ChromiumEngine {
     ///   - host: The exact site host, or nil only for a full saved-profile reset.
     /// - Returns: Whether CEF acknowledged cookie deletion or the saved directory is absent.
     func erase(space: String, memory: Bool, host: String?) async -> Bool {
-        guard Self.installed, !retiring, UUID(uuidString: space) != nil, host != nil || !memory,
-            !Task.isCancelled, erasures.count < 16, connect()
-        else { return false }
-        idle?.cancel()
-        idle = nil
-        let request = UUID().uuidString
-        let timeout = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(15)) } catch { return }
-            self?.erasures.removeValue(forKey: request)?.resume(returning: false)
-        }
-        defer { timeout.cancel(); scheduleQuit() }
-        return await withCheckedContinuation { continuation in
-            erasures[request] = continuation
-            send(host == nil ? ChromiumMessage.removeSpace : ChromiumMessage.eraseCookies) {
-                $0["request"] = request
-                $0["space"] = space
-                $0["private"] = memory
-                if let host { $0["host"] = host }
-            }
+        guard UUID(uuidString: space) != nil, host != nil || !memory else { return false }
+        return await ask(host == nil ? ChromiumMessage.removeSpace : ChromiumMessage.eraseCookies, within: .seconds(15))
+        {
+            $0["space"] = space
+            $0["private"] = memory
+            if let host { $0["host"] = host }
         }
     }
 
@@ -274,12 +348,54 @@ final class ChromiumEngine {
             deadline?.cancel()
             deadline = nil
             version = message.string("version", limit: 128)
+            ChromeStore.shared.engineStarted()
+            return
+        }
+        if operation == ChromiumMessage.extensionCall {
+            answer(message)
             return
         }
         guard let page = message.string(ChromiumMessage.page, limit: ChromiumMessage.identifier),
             let receiver = receivers[page]?.value
         else { return }
         receiver.receive(operation, message)
+    }
+
+    private func answer(_ message: ChromiumEvent) {
+        guard let id = message.integer("id", in: 1...Int64.max),
+            let name = message.string("extension", limit: ChromiumMessage.identifier),
+            let space = message.string("space", limit: ChromiumMessage.identifier),
+            let method = message.string("method", limit: ChromiumMessage.identifier), let values = message.values
+        else { return }
+        let reply = ChromeTabs.shared.answer(method, values, from: name, in: space)
+        send(ChromiumMessage.extensionReply) {
+            $0["id"] = id
+            Self.set(reply, for: "body", in: &$0)
+        }
+    }
+
+    /// Wakes an extension’s worker with an event.
+    ///
+    /// - Parameters:
+    ///   - id: The extension.
+    ///   - space: The saved profile whose copy of the extension should hear it.
+    ///   - body: The event as JSON.
+    func deliver(_ id: String, in space: String, _ body: Data) {
+        guard body.count <= ChromiumMessage.extensionBytes else { return }
+        send(ChromiumMessage.extensionEvent) {
+            $0["extension"] = id
+            $0["space"] = space
+            Self.set(body, for: "body", in: &$0)
+        }
+    }
+
+    private static func set(_ data: Data, for key: String, in message: inout XPCDictionary) {
+        message.withUnsafeUnderlyingDictionary { dictionary in
+            unsafe data.withUnsafeBytes { bytes in
+                guard let start = bytes.baseAddress else { return }
+                unsafe xpc_dictionary_set_data(dictionary, key, start, bytes.count)
+            }
+        }
     }
 
     private func end() {
@@ -291,6 +407,8 @@ final class ChromiumEngine {
         deadline = nil
         idle?.cancel()
         idle = nil
+        restarting?.cancel()
+        restarting = nil
         let requests = erasures
         erasures.removeAll()
         for reply in requests.values { reply.resume(returning: false) }

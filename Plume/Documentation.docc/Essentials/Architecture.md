@@ -74,6 +74,8 @@ Plume finds Safari web extensions in the apps installed in Applications. See <do
 - **Scheme.** Register `safari-web-extension` with `WKWebExtension.MatchPattern.registerCustomURLScheme(_:)` before setting the base URL. uBlock Origin Lite uses the scheme to select Safari behavior. This avoids unnecessary rule compilation. Strict blocking remains off, so blocking requests to a host does not imply a warning before navigating to it.
 - **Startup.** Schedule extensions individually after the first page becomes visible, outside animations. `WKWebExtensionController.load(_:)` can start background work on the main thread. Extension rules cannot block earlier requests retroactively. Plume applies its smaller built-in list before starting a remote load. Measure both phases using <doc:Performance>.
 - **Identity.** Generate a fresh host per launch and space. A page can observe extension resources and could correlate visits through a persistent host. Keep the extension and controller identifiers stable to preserve storage and avoid rebuilding lists.
+
+Chromium runs extensions from the Chrome Web Store. ``ChromeStore`` downloads a package, ``ChromePackage`` checks its signatures, ``ChromeArchive`` unpacks it and ``ChromeExtension`` prepares the files, all inside Plume’s sandbox. The engine copies the prepared folder and loads it with Chromium’s own switch at its next start. A page drawn without a window has no tab, window or toolbar in Chromium, so `plume-support.js` supplies those functions and ``ChromeTabs`` answers them. ``ChromePanel`` shows an extension’s popup and settings. See <doc:ExtensionsFlow>.
 - **Storage.** The controller owns extension storage. The controller’s default website data store holds page data such as `localStorage`. Clearing website data can leave extension storage intact. Test each deletion scope separately.
 - **Tab state.** Report changes in address, title and loading state through `didChangeTabProperties(_:for:)` and keep the selected tab and window current.
 
@@ -162,7 +164,7 @@ launchd stops an app’s XPC services as soon as the app exits. After the last q
 
 launchd also runs an XPC service at background priority while no message is outstanding. The engine keeps each page’s opening message until that page closes, which holds the service at the priority of the app that uses it. Without this, Chromium’s audio threads start late and calls crackle.
 
-The release workflow seals the reviewed extension starter files inside the outer app. A clean engine copies them once into version-specific storage, checks the tree before and after the copy and refuses a damaged installation.
+The engine carries no store extension. Before Chromium starts, and while it holds the profile lock, the engine applies waiting installations and removals, then checks each folder’s files and identifier again. A change needs a restart of the engine, which reopens its pages.
 
 ### Updating Plume
 

@@ -68,7 +68,7 @@ On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configu
 
 2. Open `Plume.xcodeproj` and select the `Plume` scheme and **My Mac**. Debug follows the active Mac architecture. Release builds both Apple silicon variants, `arm64` and `arm64e`.
 
-3. Press **Run**. The first build needs internet. The Plume scheme installs missing pinned CEF and uBlock Origin Lite files in your Library, verifies their contents and signs the framework using your own team. A current runtime can be verified offline. If an existing copy fails verification, investigate it before deliberately reinstalling with `python3 -IB PlumeEngine/runtime.py install`.
+3. Press **Run**. The first build needs internet. The Plume scheme installs missing pinned CEF files in your Library, verifies their contents and signs the framework using your own team. A current runtime can be verified offline. If an existing copy fails verification, investigate it before deliberately reinstalling with `python3 -IB PlumeEngine/runtime.py install`.
 
    Pull the latest `main` before Run. On a development branch, merge the latest main first. The version comes from that checkout. A new upstream build appears in main only after it passes the release checks. See [releases](AgentTools/Releases.md) and [security](Plume/Documentation.docc/Essentials/Security.md).
 

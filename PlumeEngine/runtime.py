@@ -1,20 +1,20 @@
 #!/usr/bin/python3 -I
 """Install, check or remove Plume's Chromium runtime.
 
-The runtime is the prebuilt CEF framework and the extensions Plume ships with the Chromium engine.
-Every download is pinned in PlumeEngine/Runtime.json by size and SHA-256 (and SHA-1 where the
+The runtime is the prebuilt CEF framework. Plume ships no browser extensions.
+The download is pinned in PlumeEngine/Runtime.json by size and SHA-256 (and SHA-1 where the
 publisher lists one). Nothing is unpacked before every hash matches. The framework and its libraries
 are signed with the engine's team for library validation. Installed files are read-only.
 The Embed Chromium Runtime build phase copies the framework into the engine app inside PlumeEngine.xpc.
 The scheme's ensure command checks the layout against PlumeEngine/Runtime.xcfilelist. Only an explicit
-install can rewrite that list. The engine verifies each extension's tree digest before loading it.
+install can rewrite that list.
 
     PlumeEngine/runtime.py install [--identity SHA1] [--release]
     PlumeEngine/runtime.py check
     PlumeEngine/runtime.py ensure   # Plume scheme, install a missing personal development runtime
     PlumeEngine/runtime.py audit    # check upstream and vendored files without installing
     PlumeEngine/runtime.py remove
-    PlumeEngine/runtime.py tree DIRECTORY     # prints an extension's tree digest
+    PlumeEngine/runtime.py tree DIRECTORY     # prints a folder's digest, for Preview.bundle
 
 Runs with the system Python and its standard library only. Downloads use /usr/bin/curl over HTTPS
 with the system trust store.
@@ -31,7 +31,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import zipfile
 from pathlib import Path, PurePosixPath
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -113,7 +112,7 @@ def bounded_members(entries, *, expanded):
 def tree(directory):
     """SHA-256 over every file's relative path and SHA-256, sorted, skipping Chromium's _metadata cache.
 
-    Matches main.mm, which checks the same digest before the engine loads an extension.
+    Matches main.mm, which checks the same digest before the engine loads Preview.bundle.
     """
     if directory.is_symlink() or not directory.is_dir():
         fail("missing or linked extension directory")
@@ -246,12 +245,10 @@ def audit():
                 fail("review the newer CEF build on the tracked branch before changing pins")
         except (KeyError, TypeError, ValueError) as error:
             fail(f"CEF index check failed: {error}")
-        for entry in [cef, *data["extensions"]]:
-            package = folder / "package"
-            download(entry["url"], package, entry["bytes"])
-            verify(package, entry)
-            if entry is cef:
-                verify_sources(package, cef)
+        package = folder / "package"
+        download(cef["url"], package, cef["bytes"])
+        verify(package, cef)
+        verify_sources(package, cef)
 
 
 def install(identity, release, *, fresh=False):
@@ -294,25 +291,6 @@ def install(identity, release, *, fresh=False):
             sign(framework, identity, release)
             read_only(framework)
 
-            for extension in data["extensions"]:
-                package = scratch / "download" / f"{extension['name']}.zip"
-                print(f"Downloading {extension['name']} {extension['version']}")
-                download(extension["url"], package, extension["bytes"])
-                verify(package, extension)
-                folder = staging / "Extensions" / extension["name"]
-                folder.mkdir(parents=True)
-                with zipfile.ZipFile(package) as bundle:
-                    for member in bounded_members(bundle.infolist(), expanded=256 << 20):
-                        mode = member.external_attr >> 16
-                        if member.flag_bits & 1 or stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
-                            fail(f"unsafe entry in {extension['name']}: {member.filename}")
-                        if PurePosixPath(member.filename).parts[0] == SKIPPED_IN_TREE:
-                            fail(f"{extension['name']} ships a {SKIPPED_IN_TREE} folder")
-                    bundle.extractall(folder)
-                if tree(folder) != extension["tree"]:
-                    fail(f"{extension['name']}: unpacked files don't match the pinned tree digest")
-                read_only(folder)
-
             if fresh:
                 if target.exists() or target.is_symlink():
                     fail("another installation is present")
@@ -340,9 +318,6 @@ def check():
     verify_signature(framework)
     if not FILE_LIST.exists() or FILE_LIST.read_text() != file_list(framework):
         fail("PlumeEngine/Runtime.xcfilelist doesn't list the installed framework; run install")
-    for extension in data["extensions"]:
-        if tree(target / "Extensions" / extension["name"]) != extension["tree"]:
-            fail(f"{extension['name']} was changed after it was installed")
     print(f"Runtime {data['cef']['version']} is installed and intact")
 
 

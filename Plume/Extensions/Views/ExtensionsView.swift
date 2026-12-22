@@ -6,6 +6,12 @@ struct ExtensionsView: View {
     let resolveHost: () -> ExtensionHost?
     /// Routes a verified provider to its ordinary browser window.
     var openSettings: (BrowserAddon, ExtensionHost) async -> Bool = { _, _ in false }
+    /// The installer for Chromium’s extensions, absent in a copy of Plume without that engine.
+    var chrome: ChromeStore?
+    /// Opens a Chrome extension’s settings in the last ordinary window.
+    var openChromeSettings: (ChromeExtension) -> Bool = { _ in false }
+    /// Opens the Chrome Web Store in the last ordinary window.
+    var browseStore: () -> Void = {}
     /// The last ordinary space that owns these grants.
     var spaceName: String?
     @Environment(\.plumeTheme) private var theme
@@ -29,6 +35,9 @@ struct ExtensionsView: View {
                     Spacer()
                     if let spaceName { SettingsSpace(name: spaceName) }
                 }
+                Text("Safari extensions work in WebKit tabs. Chrome extensions work in Chromium tabs.")
+                    .foregroundStyle(theme.muted)
+                Text("From the App Store").font(Theme.title).accessibilityAddTraits(.isHeader)
                 Text("Only in this space. Private windows never share these extensions.")
                     .foregroundStyle(theme.muted)
                 if let addons {
@@ -57,8 +66,10 @@ struct ExtensionsView: View {
                     Text("Extensions need an ordinary space with local storage.")
                         .font(.callout).foregroundStyle(theme.muted)
                 }
+                if let chrome { chromeList(chrome) }
             }
             .padding(Theme.margin)
+            .animation(still ? nil : .smooth(duration: Theme.fade), value: chrome?.items)
             .animation(still ? nil : .smooth(duration: Theme.fade), value: addons)
         }
         .frame(minWidth: Theme.message + Theme.margin, minHeight: Theme.commandHeight)
@@ -68,6 +79,25 @@ struct ExtensionsView: View {
         // Someone may install or remove an app while this window is in the background.
         .task(id: Search(host: host.map(ObjectIdentifier.init), active: active)) {
             if active || host?.installed == nil { await host?.refresh() }
+        }
+    }
+
+    @ViewBuilder private func chromeList(_ chrome: ChromeStore) -> some View {
+        HStack {
+            Text("From the Chrome Web Store").font(Theme.title).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button("Open Chrome Web Store") { browseStore() }
+                .accessibilityIdentifier("openChromeStore")
+        }
+        .padding(.top, Theme.space)
+        Text("In every space, never in private windows.").foregroundStyle(theme.muted)
+        ForEach(chrome.items) { item in
+            ChromeExtensionCard(item: item, store: chrome, openSettings: openChromeSettings)
+                .transition(.opacity)
+        }
+        if chrome.items.isEmpty {
+            Text("Open an extension’s page in the store, then choose Add to Plume.")
+                .foregroundStyle(theme.muted)
         }
     }
 

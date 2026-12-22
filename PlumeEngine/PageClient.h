@@ -73,6 +73,14 @@ class PageClient : public CefClient,
   /// Whether Plume has already asked to close this page.
   bool IsClosing() const { return closing_; }
 
+  /// The only extension this page may show, or empty for a website. Set before Start.
+  std::string extension;
+  /// Whether the page chooses its own size, as an extension's popup does.
+  bool fits = false;
+
+  /// This page's browser if it is open in one saved profile.
+  CefRefPtr<CefBrowser> BrowserIn(const std::string& space) const;
+
   // CefClient
   bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
                                 CefRefPtr<CefFrame> frame,
@@ -135,6 +143,7 @@ class PageClient : public CefClient,
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+  bool OnAutoResize(CefRefPtr<CefBrowser> browser, const CefSize& size) override;
   void OnLoadingProgressChange(CefRefPtr<CefBrowser> browser, double progress) override;
   bool StartDragging(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDragData> data, DragOperationsMask allowed, int x,
                      int y) override;
@@ -186,9 +195,7 @@ class PageClient : public CefClient,
                                                                  bool is_navigation,
                                                                  bool is_download,
                                                                  const CefString& request_initiator,
-                                                                 bool& disable_default_handling) override {
-    return this;
-  }
+                                                                 bool& disable_default_handling) override;
   bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
                           const CefString& origin_url,
                           bool is_proxy,

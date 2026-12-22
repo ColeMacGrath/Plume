@@ -21,8 +21,10 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
     var settings: BrowserAddon?
     /// Identifies an in-memory file tab without storing a path or read grant here.
     var localFile = false
+    /// Identifies a tab that shows a page from inside a Chrome extension.
+    var extensionPage = false
     /// Whether this tab belongs only to its current window and cannot be pinned or restored.
-    var transient: Bool { localFile || settings != nil }
+    var transient: Bool { localFile || extensionPage || settings != nil }
     /// The root tab of a related group for this window session.
     var parent: UUID?
     /// Whether the tab survives an explicit close.

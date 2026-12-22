@@ -11,6 +11,7 @@
 #include <uuid/uuid.h>
 
 #include <atomic>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -27,7 +28,9 @@
 
 namespace plume {
 
+class ExtensionCall;
 class PageClient;
+class WorkerEvents;
 
 /// Only canonical space UUIDs may name profile directories or removal markers.
 inline bool IsSpaceIdentifier(const std::string& value) {
@@ -52,6 +55,8 @@ struct ProxySecret {
 
 /// IO-thread-safe proxy kill-switch state shared between a request context and its pages.
 struct ProxyGuard {
+  /// The saved profile, or empty for a memory-only one. Set before the guard is shared and never changed.
+  std::string space;
   // Shared by pages of this context. Only accessed on CEF's UI thread.
   std::set<std::string> script_blocks;
   bool block_scripts = true;
@@ -102,6 +107,9 @@ struct ProxySettings {
 /// Reads a bounded UTF-8 string from a message, or nothing when it is missing or too long.
 std::optional<std::string> ReadString(xpc_object_t message, const char* key, size_t limit);
 
+/// Resolves a descriptor from Plume to its path, or nothing when anyone else could have changed the file.
+std::optional<std::filesystem::path> StagingObject(xpc_object_t object, bool directory);
+
 /// Chromium switches, the default client and the process-wide settings.
 class EngineApp : public CefApp, public CefBrowserProcessHandler {
  public:
@@ -110,6 +118,8 @@ class EngineApp : public CefApp, public CefBrowserProcessHandler {
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
   void OnBeforeCommandLineProcessing(const CefString& process_type,
                                      CefRefPtr<CefCommandLine> command_line) override;
+  /// Handles windows Chromium opens by itself, which only an extension can cause here.
+  CefRefPtr<CefClient> GetDefaultClient() override;
 
  private:
   const std::string extensions_;
@@ -131,6 +141,12 @@ class Engine {
 
   /// Called by a page after Chromium has released its browser.
   void PageClosed(const std::string& page);
+
+  /// Passes an extension's request to Plume and keeps it until Plume answers.
+  void Ask(CefRefPtr<ExtensionCall> call);
+
+  /// Drops a request whose page or worker is gone.
+  void Forget(CefRefPtr<ExtensionCall> call);
 
   /// Releases profile references on the CEF UI thread before CefShutdown.
   void ReleaseContexts();
@@ -160,6 +176,7 @@ class Engine {
     std::vector<PendingPage> waiting;
     std::vector<std::pair<std::string, std::string>> pending_cookies;
     std::map<std::string, MicrophoneUse> microphones;
+    CefRefPtr<WorkerEvents> events;
   };
 
   Engine() = default;
@@ -170,6 +187,9 @@ class Engine {
   void ApplyCookiePolicy(ContextEntry& entry);
   bool ApplyGlobalDnsPreferences();
   bool RemoveSpace(xpc_object_t message);
+  bool ChangeExtension(xpc_object_t message, bool install);
+  void AnswerExtension(xpc_object_t message);
+  void WakeExtension(xpc_object_t message);
   void Quit();
   // Closes every page once cookies are saved or the save deadline passes. Runs once.
   void ClosePages();
@@ -186,6 +206,8 @@ class Engine {
   std::map<std::string, std::string> ephemeral_pages_;
   std::map<std::string, ContextEntry> contexts_;
   std::map<std::string, ProxySettings> proxy_settings_;
+  std::map<int64_t, CefRefPtr<ExtensionCall>> calls_;
+  int64_t last_call_ = 0;
   bool quitting_ = false;
   // Pages close only after this, so the message loop can't end before the cookie save finishes.
   bool closing_ = false;

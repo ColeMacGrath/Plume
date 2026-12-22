@@ -17,6 +17,7 @@
 
 #include "Engine.h"
 #include "EngineRuntime.h"
+#include "Extensions.h"
 #include "include/cef_application_mac.h"
 #include "include/cef_version.h"
 #include "include/wrapper/cef_library_loader.h"
@@ -137,87 +138,41 @@ std::string TreeDigest(NSURL* folder) {
   return Hex(digest, sizeof digest);
 }
 
-// Keep a stable extension identity per profile family. Only the process holding the
-// directory lock can regenerate the Chromium indexes for this launch.
-struct ExtensionSession {
+/// Keeps one engine per profile family, so nothing else changes the profiles or the extension folders.
+struct ProfileLock {
   int lock = -1;
-  std::filesystem::path directory;
-  ~ExtensionSession() {
-    if (lock < 0) return;
-    std::error_code ignored;
-    if (!directory.empty()) std::filesystem::remove_all(directory, ignored);
-    close(lock);
+  ~ProfileLock() {
+    if (lock >= 0) close(lock);
   }
 
   bool Open(const std::filesystem::path& profiles) {
-    const int fd = open(profiles.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (fd < 0) return false;
-    if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
-      close(fd);
-      return false;
-    }
-    lock = fd;
-    directory = profiles / ".plume-extensions";
-    std::error_code failure;
-    std::filesystem::remove_all(directory, failure);
-    return !failure && mkdir(directory.c_str(), 0700) == 0;
+    lock = open(profiles.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    return lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) == 0;
   }
 };
 
-/// Regenerates writable caches from fully verified input. Never reuse existing metadata.
-bool SeedExtension(NSBundle* engine, NSURL* source, NSURL* folder, NSString* name, const std::string& expected) {
-  NSFileManager* files = NSFileManager.defaultManager;
-  NSURL* app = engine.bundleURL;
-  for (int i = 0; i < 6; ++i) app = app.URLByDeletingLastPathComponent;
-  NSURL* seeds = [app URLByAppendingPathComponent:@"Contents/Resources/PlumeExtensions" isDirectory:YES];
-  if ([files fileExistsAtPath:seeds.path]) source = [seeds URLByAppendingPathComponent:name isDirectory:YES];
-  if (TreeDigest(source) != expected || mkdir(folder.fileSystemRepresentation, 0700) != 0) return false;
-  NSArray<NSURL*>* contents = [files contentsOfDirectoryAtURL:source includingPropertiesForKeys:nil options:0 error:nil];
-  if (!contents) return false;
-  for (NSURL* file in contents) {
-    if ([file.lastPathComponent isEqualToString:@"_metadata"]) continue;
-    NSURL* copy = [folder URLByAppendingPathComponent:file.lastPathComponent];
-    if (![files copyItemAtURL:file toURL:copy error:nil]) return false;
-  }
-  return ![files fileExistsAtPath:[folder URLByAppendingPathComponent:@"_metadata"].path] &&
-         TreeDigest(folder) == expected;
+/// Whether the signed Runtime.json names the CEF version this engine was built with.
+bool IsMatchingRuntime(NSBundle* bundle) {
+  NSURL* url = [bundle URLForResource:@"Runtime" withExtension:@"json"];
+  NSData* data = url ? [NSData dataWithContentsOfURL:url] : nil;
+  NSDictionary* manifest = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+  return [manifest isKindOfClass:[NSDictionary class]] && [manifest[@"cef"] isKindOfClass:[NSDictionary class]] &&
+         [manifest[@"cef"][@"version"] isEqual:@CEF_VERSION];
 }
 
-/// The extensions to load: each one pinned in the engine's signed Runtime.json whose files still match.
-/// Returns nothing when Runtime.json names another CEF version than the engine was built with.
-std::optional<std::string> TrustedExtensions(NSBundle* bundle, const std::string& root, NSURL* staging) {
-  NSURL* manifestURL = [bundle URLForResource:@"Runtime" withExtension:@"json"];
-  NSData* data = manifestURL ? [NSData dataWithContentsOfURL:manifestURL] : nil;
-  NSDictionary* manifest = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-  if (![manifest isKindOfClass:[NSDictionary class]] ||
-      ![manifest[@"cef"][@"version"] isEqual:@CEF_VERSION]) {
-    return std::nullopt;
-  }
+/// The folders Chromium loads: Plume's own page checks, then the store extensions the person added.
+std::string ExtensionList(NSBundle* bundle, const std::filesystem::path& profiles) {
   std::string list;
-  NSURL* extensions = [NSURL fileURLWithPath:@((root + "/Extensions").c_str()) isDirectory:YES];
-  for (NSDictionary* extension in manifest[@"extensions"]) {
-    NSString* name = extension[@"name"];
-    NSString* tree = extension[@"tree"];
-    if (![name isKindOfClass:[NSString class]] || ![tree isKindOfClass:[NSString class]] ||
-        !name.length || [name containsString:@"/"] || [name containsString:@","] || [name hasPrefix:@"."]) {
-      return std::nullopt;
-    }
-    NSURL* source = [extensions URLByAppendingPathComponent:name isDirectory:YES];
-    NSURL* folder = [staging URLByAppendingPathComponent:name isDirectory:YES];
-    if (![folder.path containsString:@","] && SeedExtension(bundle, source, folder, name, tree.UTF8String)) {
-      list += (list.empty() ? "" : ",") + std::string(folder.path.fileSystemRepresentation);
-    } else {
-      return std::nullopt;
-    }
-  }
-  if (list.empty()) return std::nullopt;
   // Pin both the isolated preview check and the main-document microphone status adapter.
   // A damaged bundle disables both. The engine still enforces every device decision.
   NSURL* preview = [bundle URLForResource:@"Preview" withExtension:@"bundle"];
   if (preview && ![preview.path containsString:@","] &&
       TreeDigest(preview) == "b381e3d00e7ceae79ffe49fa7db029cfcb0649cc6feec5961fdd2f0fbcc8d13f") {
-    list += "," + std::string(preview.path.fileSystemRepresentation);
+    list = preview.path.fileSystemRepresentation;
   }
+  plume::ExtensionFiles extensions(profiles);
+  extensions.Apply();
+  for (const auto& folder : extensions.Installed()) list += (list.empty() ? "" : ",") + folder;
   return list;
 }
 
@@ -262,11 +217,10 @@ int main(int argc, char* argv[]) {
     NSBundle* bundle = [NSBundle mainBundle];
     NSString* client = [bundle objectForInfoDictionaryKey:@"PlumeClientIdentifier"];
     NSString* service = [bundle objectForInfoDictionaryKey:@"PlumeServiceIdentifier"];
-    const std::string root = plume::RuntimeDirectory();
     const std::string framework = plume::FrameworkDirectory(plume::kEngineLevels);
     // The framework is sealed in the engine's signature, and library validation only loads code
     // signed by the same team. Without it the engine exits and Plume reports that Chromium can't start.
-    if (client.length == 0 || service.length == 0 || root.empty() || framework.empty() ||
+    if (client.length == 0 || service.length == 0 || framework.empty() ||
         !cef_load_library(plume::FrameworkBinary(plume::kEngineLevels).c_str())) {
       return 1;
     }
@@ -284,15 +238,12 @@ int main(int argc, char* argv[]) {
     }
     NSURL* profileURL = [NSURL fileURLWithFileSystemRepresentation:profiles.c_str() isDirectory:YES relativeToURL:nil];
     if (![profileURL setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil]) return 1;
-    ExtensionSession extensions;
-    if (!extensions.Open(profiles)) return 1;
+    ProfileLock lock;
+    if (!lock.Open(profiles)) return 1;
     RemovePendingProfiles(profiles);
-
-    const std::optional<std::string> extension_list = TrustedExtensions(bundle, root,
-        [profileURL URLByAppendingPathComponent:@".plume-extensions" isDirectory:YES]);
-    if (!extension_list) {
-      return 1;
-    }
+    // Earlier versions kept a bundled extension here.
+    std::filesystem::remove_all(profiles / ".plume-extensions", error);
+    if (!IsMatchingRuntime(bundle)) return 1;
 
     CefMainArgs main_args(argc, argv);
     CefSettings settings;
@@ -314,7 +265,7 @@ int main(int argc, char* argv[]) {
       CefString(&settings.keychain_account_name) = keychain.UTF8String;
     }
 
-    CefRefPtr<plume::EngineApp> app(new plume::EngineApp(*extension_list));
+    CefRefPtr<plume::EngineApp> app(new plume::EngineApp(ExtensionList(bundle, profiles)));
     if (!CefInitialize(main_args, settings, app.get(), nullptr)) {
       cef_unload_library();
       return 1;

@@ -1,0 +1,257 @@
+// Plume adds this file to each Chrome extension it installs. Chromium leaves tabs, windows, toolbar buttons and
+// menus to the browser around it. Plume is that browser, so these functions ask Plume instead.
+// This file runs with the extension's own access and grants nothing. Plume checks every request itself.
+(() => {
+  'use strict';
+  const roots = [globalThis.chrome, globalThis.browser].filter((root, index, all) =>
+    root?.runtime?.id && all.indexOf(root) === index);
+  if (!roots.length || globalThis.plumeSupport) return;
+  Object.defineProperty(globalThis, 'plumeSupport', {value: true});
+  const worker = typeof ServiceWorkerGlobalScope === 'function' && self instanceof ServiceWorkerGlobalScope;
+  const [main] = roots;
+
+  const ask = async (method, ...values) => {
+    const reply = await fetch('https://plume-extension.invalid/' + method, {
+      method: 'POST', body: JSON.stringify(values), cache: 'no-store', credentials: 'omit',
+    });
+    const {value, error} = await reply.json();
+    if (error) throw new Error(error);
+    return value ?? undefined;
+  };
+
+  // Extensions use promises and the older callbacks. A callback finds its error in runtime.lastError.
+  const answer = (done, value, error) => {
+    if (error) {
+      for (const root of roots) {
+        try {
+          Object.defineProperty(root.runtime, 'lastError', {value: {message: error.message}, configurable: true});
+        } catch {}
+      }
+    }
+    try {
+      if (error || value === undefined) done(); else done(value);
+    } finally {
+      if (error) for (const root of roots) { try { delete root.runtime.lastError; } catch {} }
+    }
+  };
+  const replace = (space, name, value) => {
+    for (const root of roots) {
+      if (!root[space]) continue;
+      try { Object.defineProperty(root[space], name, {value, configurable: true, enumerable: true, writable: true}); }
+      catch (error) { console.warn('Plume could not supply ' + space + '.' + name, error); }
+    }
+  };
+  const provide = (space, name, work) => replace(space, name, (...values) => {
+    const done = typeof values.at(-1) === 'function' ? values.pop() : undefined;
+    const result = (async () => work(...values))();
+    if (!done) return result;
+    result.then(value => answer(done, value), error => answer(done, undefined, error));
+  });
+  // Runs Chromium's own function, then tells Plume what to draw.
+  const mirror = (space, name, describe = values => values) => {
+    const original = main[space]?.[name]?.bind(main[space]);
+    if (!original) return;
+    provide(space, name, async (...values) => {
+      const result = await original(...values);
+      await ask(space + '.' + name, ...await describe(values)).catch(() => {});
+      return result;
+    });
+  };
+
+  // Events. Plume wakes the worker with a message only for events that the extension listens to.
+  const events = new Map();
+  let announced;
+  const announce = () => {
+    if (announced) return;
+    announced = Promise.resolve().then(() => {
+      announced = undefined;
+      const names = [...events].filter(([, listeners]) => listeners.size).map(([name]) => name);
+      return ask('listen', worker ? 'worker' : 'page', names).catch(() => {});
+    });
+  };
+  const event = (space, name) => {
+    const listeners = new Map();
+    events.set(space + '.' + name, listeners);
+    replace(space, name, {
+      addListener(listener, filter) {
+        if (typeof listener !== 'function') throw new TypeError('A listener must be a function.');
+        listeners.set(listener, filter);
+        announce();
+      },
+      removeListener(listener) { if (listeners.delete(listener)) announce(); },
+      hasListener: listener => listeners.has(listener),
+      hasListeners: () => listeners.size > 0,
+    });
+  };
+  const deliver = (name, values) => {
+    for (const listener of [...events.get(name)?.keys() ?? []]) {
+      try { listener(...values); } catch (error) { console.error(error); }
+    }
+  };
+  const channel = new BroadcastChannel('plume-support');
+  channel.onmessage = ({data}) => deliver(data.name, data.values);
+  if (worker) {
+    self.addEventListener('push', push => {
+      let message;
+      try { message = push.data?.json(); } catch {}
+      if (typeof message?.plume !== 'string' || !Array.isArray(message.values)) return;
+      push.stopImmediatePropagation();
+      channel.postMessage({name: message.plume, values: message.values});
+      deliver(message.plume, message.values);
+    });
+  }
+
+  // Tabs.
+  const pattern = text => {
+    if (text === '<all_urls>') return /^(https?|file|ftp):/;
+    const [, scheme, host, path] = /^(\*|[a-z-]+):\/\/([^/]*)(\/.*)$/i.exec(text) ?? [];
+    if (!scheme) throw new Error('Invalid url pattern \'' + text + '\'');
+    const plain = value => value.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+    const site = host === '*' ? '[^/]*' : host.startsWith('*.') ? '([^/]*\\.)?' + plain(host.slice(2)) : plain(host);
+    return new RegExp('^' + (scheme === '*' ? 'https?' : plain(scheme)) + '://' + site + '(:\\d+)?' + plain(path) + '$');
+  };
+  const list = value => value === undefined ? undefined : [value].flat();
+  const query = async (wanted = {}) => {
+    const {tabs, current} = await ask('tabs');
+    const addresses = list(wanted.url)?.map(pattern);
+    const title = wanted.title === undefined ? undefined
+      : new RegExp('^' + wanted.title.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$');
+    const same = ['active', 'pinned', 'audible', 'highlighted', 'status', 'index', 'discarded', 'autoDiscardable',
+      'groupId', 'frozen'];
+    return tabs.filter(tab => same.every(key => wanted[key] === undefined || wanted[key] === tab[key])
+      && (wanted.muted === undefined || wanted.muted === tab.mutedInfo.muted)
+      && (wanted.windowId === undefined || (wanted.windowId === -2 ? current : wanted.windowId) === tab.windowId)
+      && [wanted.currentWindow, wanted.lastFocusedWindow].every(value =>
+        value === undefined || value === (tab.windowId === current))
+      && (wanted.windowType === undefined || wanted.windowType === 'normal')
+      && (!addresses || (tab.url !== undefined && addresses.some(address => address.test(tab.url))))
+      && (!title || (tab.title !== undefined && title.test(tab.title))));
+  };
+  const find = async id => {
+    const tab = (await query()).find(tab => tab.id === id);
+    if (!tab) throw new Error('No tab with id: ' + id + '.');
+    return tab;
+  };
+  const active = async () => (await query({active: true, currentWindow: true}))[0]?.id;
+  // Many functions take an optional tab first and mean the visible one without it.
+  const chosen = async id => {
+    const tab = id ?? await active();
+    if (tab === undefined) throw new Error('No active tab.');
+    return tab;
+  };
+  provide('tabs', 'query', query);
+  provide('tabs', 'get', find);
+  provide('tabs', 'getCurrent', () => ask('tabs.getCurrent', worker ? null : location.href));
+  provide('tabs', 'create', (properties = {}) => ask('tabs.create', properties.url ?? null, properties.active !== false));
+  provide('tabs', 'update', async (id, properties) => {
+    if (typeof id === 'object' && id !== null) [id, properties] = [undefined, id];
+    const tab = await chosen(id);
+    await ask('tabs.update', tab, properties ?? {});
+    return find(tab);
+  });
+  provide('tabs', 'remove', ids => ask('tabs.remove', list(ids)));
+  provide('tabs', 'highlight', async ({tabs}) => {
+    const tab = (await query({currentWindow: true})).find(tab => tab.index === list(tabs)[0]);
+    if (tab) await ask('tabs.update', tab.id, {active: true});
+    return frame(tab?.windowId, true);
+  });
+  provide('tabs', 'move', async ids => Array.isArray(ids) ? Promise.all(ids.map(find)) : find(ids));
+  provide('tabs', 'duplicate', async id => ask('tabs.create', (await find(id)).url ?? null, true));
+  for (const name of ['reload', 'goBack', 'goForward']) {
+    provide('tabs', name, async id => ask('tabs.' + name, await chosen(typeof id === 'object' ? undefined : id)));
+  }
+  provide('tabs', 'captureVisibleTab', (id, options) =>
+    ask('tabs.captureVisibleTab', (typeof id === 'object' ? id : options) ?? {}));
+  for (const name of ['onCreated', 'onUpdated', 'onActivated', 'onRemoved', 'onHighlighted', 'onMoved', 'onReplaced',
+    'onAttached', 'onDetached', 'onZoomChange']) event('tabs', name);
+
+  // Windows. A page asked for in its own window opens as a tab.
+  const frames = async (options = {}) => {
+    const {windows, tabs, current} = await ask('tabs');
+    return {current, windows: windows.map(window => ({
+      ...window, type: 'normal', state: 'normal', alwaysOnTop: false, incognito: false,
+      ...(options.populate ? {tabs: tabs.filter(tab => tab.windowId === window.id)} : {}),
+    }))};
+  };
+  const frame = async (id, populate) => {
+    const {current, windows} = await frames({populate});
+    const window = windows.find(window => window.id === (id === undefined || id === -2 ? current : id));
+    if (!window) throw new Error('No window with id: ' + id + '.');
+    return window;
+  };
+  provide('windows', 'getAll', async options => (await frames(options ?? {})).windows);
+  provide('windows', 'get', (id, options) => frame(id, options?.populate));
+  provide('windows', 'getCurrent', options => frame(undefined, options?.populate));
+  provide('windows', 'getLastFocused', options => frame(undefined, options?.populate));
+  provide('windows', 'update', async (id, properties) => {
+    if (properties?.focused) await ask('windows.focus', id);
+    return frame(id);
+  });
+  provide('windows', 'create', async (properties = {}) => {
+    const opened = [];
+    for (const url of list(properties.url ?? null)) {
+      opened.push(await ask('tabs.create', url, properties.focused !== false));
+    }
+    return {...await frame(opened[0]?.windowId), tabs: opened};
+  });
+  provide('windows', 'remove', async id => ask('tabs.remove', (await query({windowId: id})).map(tab => tab.id)));
+  for (const name of ['onCreated', 'onRemoved', 'onFocusChanged', 'onBoundsChanged']) event('windows', name);
+
+  // The toolbar button, the menus and the pages that belong to it.
+  provide('runtime', 'openOptionsPage', () => ask('runtime.openOptionsPage'));
+  provide('action', 'openPopup', () => ask('action.openPopup'));
+  for (const name of ['setBadgeText', 'setBadgeBackgroundColor', 'setTitle', 'setPopup', 'enable', 'disable']) {
+    mirror('action', name);
+  }
+  event('action', 'onClicked');
+  const clean = ({onclick, ...properties} = {}) => properties;
+  const create = main.contextMenus?.create?.bind(main.contextMenus);
+  if (create) {
+    let count = 0;
+    replace('contextMenus', 'create', (properties, done) => {
+      const id = properties?.id ?? 'plume-' + ++count;
+      create({...clean(properties), id}, () => {
+        const error = main.runtime.lastError;
+        if (!error) ask('contextMenus.create', {...clean(properties), id}).catch(() => {});
+        if (done) answer(done, undefined, error);
+      });
+      return id;
+    });
+    mirror('contextMenus', 'update', ([id, properties]) => [id, clean(properties)]);
+    mirror('contextMenus', 'remove');
+    mirror('contextMenus', 'removeAll');
+    event('contextMenus', 'onClicked');
+  }
+  event('commands', 'onCommand');
+
+  // Protection settings belong to the person, in Plume's own Settings. Chrome answers the same way under a policy.
+  if (main.runtime.getManifest?.().plume?.privacy) {
+    const setting = () => ({
+      get: (details, done) => {
+        const value = {value: false, levelOfControl: 'not_controllable'};
+        return typeof done === 'function' ? void Promise.resolve().then(() => done(value)) : Promise.resolve(value);
+      },
+      set: (details, done) => typeof done === 'function' ? void Promise.resolve().then(() => done()) : Promise.resolve(),
+      clear: (details, done) => typeof done === 'function' ? void Promise.resolve().then(() => done()) : Promise.resolve(),
+      onChange: {addListener() {}, removeListener() {}, hasListener: () => false, hasListeners: () => false},
+    });
+    const group = names => Object.fromEntries(names.map(name => [name, setting()]));
+    const privacy = {
+      network: group(['networkPredictionEnabled', 'webRTCIPHandlingPolicy']),
+      services: group([
+        'alternateErrorPagesEnabled', 'autofillAddressEnabled', 'autofillCreditCardEnabled', 'passwordSavingEnabled',
+        'safeBrowsingEnabled', 'safeBrowsingExtendedReportingEnabled', 'searchSuggestEnabled',
+        'spellingServiceEnabled', 'translationServiceEnabled',
+      ]),
+      websites: group([
+        'adMeasurementEnabled', 'doNotTrackEnabled', 'fledgeEnabled', 'hyperlinkAuditingEnabled',
+        'protectedContentEnabled', 'referrersEnabled', 'relatedWebsiteSetsEnabled', 'thirdPartyCookiesAllowed',
+        'topicsEnabled',
+      ]),
+    };
+    for (const root of roots) {
+      if (!root.privacy) Object.defineProperty(root, 'privacy', {value: privacy, configurable: true, enumerable: true});
+    }
+  }
+  announce();
+})();

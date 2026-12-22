@@ -1,6 +1,6 @@
 # Extensions
 
-Review optional Safari extensions and their access separately in each ordinary space.
+Review optional extensions and their access: Safari extensions for WebKit tabs, Chrome Web Store extensions for Chromium tabs.
 
 ## Overview
 
@@ -11,7 +11,7 @@ Removing the app stops the extension and hides its card. The sealed approval sta
 
 ### Configure a provider
 
-After allowing access, choose Settings beside Turn off, or open the provider’s action popup using the puzzle piece and use its own options control. A visible action popup can request the same settings tab for its own provider in its original window, using either the extension’s options API or its tab-creation API with the exact declared options address. A fragment can identify a section of that page. Other destinations and tab configurations are refused. The button appears when the loaded extension declares an options page. For example, choose uBlock Origin Lite’s filter lists or configure SponsorBlock in its own interface. Settings opens a full-size tab in the last active ordinary window. Choose its sidebar row to return without losing your place. Done closes that tab. Each provider controls how it saves changes. Plume keeps extension data for the selected ordinary space. It does not import settings from a Safari profile.
+After allowing access, choose Settings beside Turn off, or open the provider’s action popup using the puzzle piece and use its own options control. A visible action popup can request the same settings tab for its own provider in its original window, using either the extension’s options API or its tab-creation API with the exact declared options address. A fragment can identify a section of that page. Other destinations and tab configurations are refused. The button appears when the loaded extension declares an options page. For example, choose a content blocker’s filter lists or configure SponsorBlock in its own interface. Settings opens a full-size tab in the last active ordinary window. Choose its sidebar row to return without losing your place. Done closes that tab. Each provider controls how it saves changes. Plume keeps extension data for the selected ordinary space. It does not import settings from a Safari profile.
 
 ``ExtensionOptions`` creates a dedicated view only on request, with WebKit’s configuration for the active context. The native heading and Done control remain outside its content. Navigation must resolve back to this context. The tab has no browser website address, history entry, preview or saved session record. A tab-creation request receives a reference only to its provider’s isolated options document. An existing settings tab is reused and the signed provider is revalidated. Private windows cannot host it. Disabling the provider, unloading it or clearing the space closes its settings tabs in every window.
 
@@ -29,4 +29,24 @@ An empty start page leaves a new controller unopened. The first ordinary documen
 
 ## Provider updates
 
-An installed provider app supplies the update. Check the signed provider, plug-in, resources, space, access and authenticated approval again. A new build with unchanged identity and rights can retain approval. Changed access, an invalid receipt or a changed provider requires review. A failed signature prevents activation. Bundled Chromium extensions have a separate pinned installation path.
+An installed provider app supplies the update. Check the signed provider, plug-in, resources, space, access and authenticated approval again. A new build with unchanged identity and rights can retain approval. Changed access, an invalid receipt or a changed provider requires review. A failed signature prevents activation.
+
+## Chrome Web Store extensions
+
+Open an extension’s page in the Chrome Web Store and choose Add to Plume in the sidebar. The store’s own button works only in Chrome. Plume downloads the package, checks its signatures and shows what the extension can do. Add Extension agrees to that access, restarts Chromium and reopens its pages. Settings → Extensions → Open Chrome Web Store leads to the store.
+
+The puzzle piece beside Forward lists the extensions of a Chromium tab, with each one’s badge. Choosing one opens its popup beside the page. Without a popup, the extension hears about the click. Its items also appear in the page’s menu. Settings → Extensions shows each extension’s access, opens its settings in a tab and removes it with everything it saved.
+
+An extension works in every ordinary space, with separate data in each. It never runs in private windows, temporary Chromium pages or WebKit tabs.
+
+### What works
+
+Chromium runs the extension’s scripts, worker, storage, request rules and messages itself. Plume supplies the parts that Chrome’s own windows supply: tabs, windows, the toolbar button, its popup, menu items and the settings page. ``ChromeTabs`` answers those requests and delivers their events. An event starts a sleeping worker, so nothing keeps it running.
+
+These functions of Chrome aren’t available: tab groups, the side panel, bookmarks and history of the browser, page capture, native apps, and control of proxies, site settings or debugging. An extension that requires one of the last three can’t be added. Keyboard commands of extensions aren’t connected yet.
+
+Chromium also asks for a separate agreement before an extension may run scripts that you add to it, because no store reviews them. Plume has no switch for that yet, so script managers such as Tampermonkey open but don’t run your scripts. An extension that prepares its page scripts at launch can miss the page that starts Chromium. Reload that page once.
+
+### Updates
+
+Plume asks the store for newer versions at most once a day, while a Chromium tab is open. A new version waits for the next start of Chromium, so pages never reload by themselves. A version that wants more access stays out until you add it again from its store page.

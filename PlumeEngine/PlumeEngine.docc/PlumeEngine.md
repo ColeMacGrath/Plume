@@ -24,7 +24,7 @@ On quit, flush every initialized profile’s cookie store before closing pages a
 
 Use separate memory contexts for private, temporary and isolated visits. Restrict cookies on private requests and apply the ordinary space preference independently. Set Chromium’s own third-party cookie blocking on each profile and turn off Related Website Sets, then read both preferences back. Chromium compares sites, so a page’s subdomains keep their cookies, and the block also covers cookies that scripts read and write. Until both preferences read back as set, a request filter that compares exact hosts and schemes blocks instead. It is stricter and can sign people out of sites that span subdomains. Host cookie removal leaves other kinds of site data. Confirm a whole-profile reset only after the saved directory is absent.
 
-CEF requires paths. For transfers, resolve the descriptor supplied by Plume and verify it against the filesystem entry. Keep uploads tied to temporary document snapshots and downloads to private staging. Discard per-launch extension copies and start from the checked resource tree. Shared frames must fit the approved dimensions, stride and total byte limits.
+CEF requires paths. For transfers, resolve the descriptor supplied by Plume and verify it against the filesystem entry. Keep uploads tied to temporary document snapshots and downloads to private staging. Take an extension only as a descriptor to a prepared folder, check its files and identifier, and apply it before Chromium starts. Shared frames must fit the approved dimensions, stride and total byte limits.
 
 ### Sign-in, unsent work and pointers
 
@@ -70,6 +70,6 @@ Disable Blink’s `UserMediaElement` and `CameraAndMicrophoneElements` at startu
 
 Dismiss secondary device prompts without saving a denial. For an approved microphone, mirror confirmed live capture only in an eligible memory-only request context at the exact HTTPS origin. Track each document separately and restore the prior setting when the last owner stops. A shared permission status never authorizes a new stream.
 
-For persistent spaces, the pinned extension contains an isolated preview check and a separate HTTPS main-frame microphone status adapter. Only the native handler can authorize capture. A live microphone can update the page’s permission status without saving browser permissions or opening another stream. Keep the bundle digest in sync with reviewed content.
+For persistent spaces, Plume’s own pinned extension contains an isolated preview check and a separate HTTPS main-frame microphone status adapter. Only the native handler can authorize capture. A live microphone can update the page’s permission status without saving browser permissions or opening another stream. Keep the bundle digest in sync with reviewed content.
 
 The native context menu sends a checked HTTPS target and source document. Recheck both, the visible main frame, TLS evidence and the proxy guard before starting the GET. The ordinary download handler owns delivery.

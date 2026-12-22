@@ -3,6 +3,7 @@
 #include <dispatch/dispatch.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <iterator>
 #include <filesystem>
@@ -12,10 +13,12 @@
 
 #include "Engine.h"
 #include "LoginScript.h"
+#include "Extensions.h"
 #include "Messages.h"
 #include "PageAccessibility.h"
 #include "PasskeyScript.h"
 #include "include/cef_parser.h"
+#include "include/cef_preference.h"
 #if defined(PLUME_FIXTURES)
 #include <libproc.h>
 #include "include/cef_command_line.h"
@@ -33,24 +36,6 @@ constexpr uint32_t kCertificateErrors = 0xFFFF & ~(CERT_STATUS_NO_REVOCATION_MEC
                                                   CERT_STATUS_UNABLE_TO_CHECK_REVOCATION);
 
 constexpr int kErrorAborted = -3;
-
-// CEF requires paths. Resolve only a descriptor owned by this user and recheck the
-// directory entry immediately before returning it. No client-supplied absolute path is used.
-std::optional<std::filesystem::path> StagingObject(xpc_object_t object, bool directory) {
-  if (!object || xpc_get_type(object) != XPC_TYPE_FD) return std::nullopt;
-  const int fd = xpc_fd_dup(object);
-  if (fd < 0) return std::nullopt;
-  char name[PATH_MAX]{};
-  struct stat info{}, actual{};
-  const bool valid = fstat(fd, &info) == 0 && info.st_uid == geteuid() &&
-      (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDONLY &&
-      (directory ? S_ISDIR(info.st_mode) : (S_ISREG(info.st_mode) && info.st_nlink == 1)) &&
-      (info.st_mode & 0077) == 0 && fcntl(fd, F_GETPATH, name) == 0 && name[0] == '/' &&
-      lstat(name, &actual) == 0 && info.st_dev == actual.st_dev && info.st_ino == actual.st_ino;
-  close(fd);
-  if (!valid) return std::nullopt;
-  return std::filesystem::path(name);
-}
 
 bool SecureEntry(CefRefPtr<CefNavigationEntry> entry) {
   bool secure = false;
@@ -1451,6 +1436,23 @@ void PageClient::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool full
 
 // MARK: Lifetime
 
+/// The number that Chromium's extension functions use for the page created just now, or 0 if that isn't certain.
+///
+/// CefBrowser::GetIdentifier counts separately, although its header says otherwise. Chromium numbers a page and calls
+/// OnAfterCreated in one step on this thread, and keeps the last number in this preference.
+static int NewTabNumber() {
+  static int last = 0;
+  auto preferences = CefPreferenceManager::GetGlobalPreferenceManager();
+  auto value = preferences ? preferences->GetPreference("session_id_generator_last_value") : nullptr;
+  if (!value || value->GetType() != VTYPE_STRING) return 0;
+  const std::string text = value->GetString().ToString();
+  int number = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+  if (error != std::errc() || end != text.data() + text.size() || number <= 0 || number == last) return 0;
+  last = number;
+  return number;
+}
+
 void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   browser_ = browser;
   if (!visible_) {
@@ -1461,11 +1463,38 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     browser->GetHost()->CloseBrowser(true);
     return;
   }
+  if (fits) browser->GetHost()->SetAutoResizeEnabled(true, CefSize(25, 25), CefSize(800, 600));
+  const int tab = NewTabNumber();
+  if (tab > 0 && extension.empty() && proxy_guard_ && !proxy_guard_->space.empty()) {
+    auto message = Message(message::kTab);
+    xpc_dictionary_set_int64(message, "id", tab);
+    Engine::Shared().Send(message);
+  }
   auto pending = std::move(pending_);
   pending_.clear();
   for (auto& [operation, message] : pending) {
     Receive(operation, message);
   }
+}
+
+bool PageClient::OnAutoResize(CefRefPtr<CefBrowser>, const CefSize& size) {
+  if (!fits) return false;
+  auto message = Message(message::kFit);
+  xpc_dictionary_set_double(message, "width", size.width);
+  xpc_dictionary_set_double(message, "height", size.height);
+  Engine::Shared().Send(message);
+  return true;
+}
+
+CefRefPtr<CefBrowser> PageClient::BrowserIn(const std::string& space) const {
+  return !closing_ && proxy_guard_ && !space.empty() && proxy_guard_->space == space ? browser_ : nullptr;
+}
+
+CefRefPtr<CefResourceRequestHandler> PageClient::GetResourceRequestHandler(
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
+    const CefString& request_initiator, bool&) {
+  auto bridge = ExtensionRequest(request, proxy_guard_ ? proxy_guard_->space : std::string(), request_initiator);
+  return bridge ? bridge : this;
 }
 
 void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
@@ -1536,6 +1565,12 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     }
   }
   if (url.ToString().size() > message::kMaxAddressBytes) return true;
+  if (!extension.empty() && frame->IsMain()) {
+    // Plume opens anything else as an ordinary tab, where its website rules apply.
+    if (url == "about:blank" || url.ToString().starts_with("chrome-extension://" + extension + "/")) return false;
+    Blocked(url.ToString(), "extension");
+    return true;
+  }
   if (proxy_guard_ && ShouldCancelForProxy(url, *proxy_guard_)) {
     if (frame->IsMain()) {
       Blocked(Bounded(url, message::kMaxAddressBytes), "proxy");
@@ -2012,7 +2047,7 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(visit, sizeof(visit) - 1));
   }
   if (url == "https://www.example.com/filters") {
-    // The extension prepares its rules after launch, so the page asks again until a request is stopped.
+    // An extension prepares its rules after launch, so the page asks again until a request is stopped.
     // The second script must load, or an unreachable fixture would look like a working filter.
     static char filters[] = R"HTML(<title>Checking filters</title><script>
       const load = address => new Promise(done => {
@@ -2025,7 +2060,7 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       (async () => {
         if (!await load('https://plume-fixture.invalid/plain.js')) return document.title = 'Fixture missing';
         for (let turn = 0; turn < 20; ++turn) {
-          if (!await load('https://ads.pubmatic.com/plain.js')) return document.title = 'Filtered';
+          if (!await load('https://blocked.plume-fixture.invalid/plain.js')) return document.title = 'Filtered';
           await new Promise(done => setTimeout(done, 250));
         }
         document.title = 'Unfiltered';
@@ -2033,8 +2068,9 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(filters, sizeof(filters) - 1));
   }
-  // The second host is on the extension's lists but not on Plume's own. It never reaches the network here.
-  if (url.starts_with("https://plume-fixture.invalid/") || url.starts_with("https://ads.pubmatic.com/")) {
+  // The test extension blocks the second host. Neither name exists on the network.
+  if (url.starts_with("https://plume-fixture.invalid/") ||
+      url.starts_with("https://blocked.plume-fixture.invalid/")) {
     static char script[] = "void 0;";
     return new CefStreamResourceHandler("text/javascript", CefStreamReader::CreateForData(script, sizeof(script) - 1));
   }

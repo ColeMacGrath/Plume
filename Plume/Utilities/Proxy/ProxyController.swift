@@ -420,15 +420,17 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
             && (!configuration.hasRoutingPolicy || configuration.services?.independentCloud == true)
     }
 
-    /// Resolves a single route for the feed and all allowed redirects.
+    /// Resolves a single route for downloads Plume starts by itself and all their allowed redirects.
     ///
+    /// - Parameter hosts: Every host the download can reach. The default is Plume’s own update feed.
     /// - Returns: Nil for a blocked or conflicting route, or an empty list for permitted system routing.
-    func updateRoute() -> [ProxyConfiguration]? {
+    func updateRoute(
+        hosts: [String] = ["github.com", "release-assets.githubusercontent.com"]
+    ) -> [ProxyConfiguration]? {
         guard ready, !busy, !lockedOut, !saveFailed, !configuration.manualKillSwitch else { return nil }
         let services = configuration.services ?? ProxyServices()
         guard !services.pauseUpdates || !configuration.hasRoutingPolicy else { return nil }
         var required = services.updateEndpoint
-        let hosts = ["github.com", "release-assets.githubusercontent.com"]
         for host in hosts {
             // Redirect paths are unknown until the response. A path rule cannot be ignored.
             for rule in configuration.globalRules where rule.enabled {

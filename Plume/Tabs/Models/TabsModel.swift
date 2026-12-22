@@ -40,6 +40,18 @@ import Observation
         return true
     }
 
+    @ObservationIgnored private var panels: [UUID: ChromePanel] = [:]
+    /// Supplies the space whose copy of a Chrome extension opens in this window.
+    ///
+    /// Nil for private windows.
+    @ObservationIgnored var extensionSpace: (() -> (id: UUID, storage: WebKitStorage)?)?
+
+    /// The Chrome extension page in the active tab, if any.
+    var extensionPage: ChromePanel? {
+        guard let id = session.selection else { return nil }
+        return panels[id]
+    }
+
     /// The selected provider document, never a browsing or preview source.
     var settingsPage: ExtensionOptions? {
         guard let id = session.selection else { return nil }
@@ -551,6 +563,7 @@ import Observation
     func restore(_ id: UUID, fresh: Bool = false) async {
         guard !ready, window == nil else { return }
         window = id
+        if !isPrivate { ChromeTabs.shared.register(self, id: extensionWindow) }
         do {
             let saved = try await store?.load(id)
             guard !Task.isCancelled, window == id else { return }
@@ -610,6 +623,33 @@ import Observation
         session.tabs.insert(child, at: max(last + 1, pinCount))
         pendingVisits.insert(child.id)
         return child.id
+    }
+
+    private func append(_ address: WebAddress, selecting: Bool) -> Bool {
+        guard address.url.scheme?.lowercased() == "https" else { return false }
+        let tab = Tab(address: address, state: .asleep)
+        session.tabs.append(tab)
+        pendingVisits.insert(tab.id)
+        if selecting { select(tab.id) } else { save() }
+        return true
+    }
+
+    private func tab(showing page: PageNavigation) -> UUID? { pages.first { $0.value.navigation === page }?.key }
+
+    private func add(_ panel: ChromePanel) -> Bool {
+        let tab = Tab(extensionPage: true)
+        panels[tab.id] = panel
+        panel.onClose = { [weak self] in self?.close(tab.id) }
+        panel.openWebsite = { [weak self] address in _ = self?.openTab(address, selecting: true) }
+        decoration(for: tab.id).rename(panel.details.name)
+        session.tabs.append(tab)
+        select(tab.id)
+        guard session.selection == tab.id else {
+            panels[tab.id] = nil
+            remove(tab.id)
+            return false
+        }
+        return true
     }
 
     /// Selects the next row in the requested direction, stopping at the ends.
@@ -1126,6 +1166,10 @@ import Observation
             page.onRetire = nil
             page.close()
         }
+        if let panel = panels.removeValue(forKey: id) {
+            panel.onClose = nil
+            panel.close()
+        }
         if store != nil, !tab.transient {
             let group = !closures.isRedoing
             if group { closures.beginUndoGrouping() }
@@ -1392,7 +1436,7 @@ import Observation
         hasUnsavedChanges = true
         let previous = write?.task
         previous?.cancel()
-        let snapshot = settingsPages.isEmpty && files.isEmpty ? session : session.restorable
+        let snapshot = settingsPages.isEmpty && files.isEmpty && panels.isEmpty ? session : session.restorable
         let task = Task { [weak self, snapshot] in
             await previous?.value
             guard !Task.isCancelled else { return }
@@ -1529,6 +1573,11 @@ import Observation
             page.close()
         }
         settingsPages.removeAll()
+        for panel in panels.values {
+            panel.onClose = nil
+            panel.close()
+        }
+        panels.removeAll()
         for file in files.values { file.close() }
         files.removeAll()
         for task in iconWrites.values { task.cancel() }
@@ -1538,8 +1587,42 @@ import Observation
         pictures.removeAll()
         current = nil
         if store == nil { session = .initial }
+        ChromeTabs.shared.unregister(extensionWindow)
         window = nil
         unreadable = false
         ready = false
+    }
+}
+
+extension TabsModel: ChromeWindow {
+    var visiblePage: PageNavigation? { current?.navigation }
+
+    func place(of page: PageNavigation) -> (index: Int, pinned: Bool)? {
+        guard !isPrivate, let id = tab(showing: page), let index = session.tabs.firstIndex(where: { $0.id == id })
+        else { return nil }
+        return (index, session.tabs[index].pinned)
+    }
+
+    func openTab(_ address: WebAddress?, selecting: Bool) -> Bool {
+        guard ready, !isPrivate, session.tabs.count < 1000 else { return false }
+        guard let address else {
+            add()
+            return true
+        }
+        return append(address, selecting: selecting)
+    }
+
+    func show(_ page: PageNavigation) {
+        if let id = tab(showing: page) { select(id) }
+    }
+
+    func close(_ page: PageNavigation) {
+        if let id = tab(showing: page) { close(id) }
+    }
+
+    func openPage(_ path: String, of extension: ChromeExtension) -> Bool {
+        guard ready, !isPrivate, session.tabs.count < 1000, let space = extensionSpace?() else { return false }
+        let panel = ChromePanel(`extension`, path: path, space: space.id, storage: space.storage, popup: false)
+        return add(panel)
     }
 }

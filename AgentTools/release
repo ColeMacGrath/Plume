@@ -77,8 +77,6 @@ notices="$app/Contents/Resources/Notices"
 mkdir -p "$notices"
 cp LICENSE "$notices/Plume.txt"
 cp CEF/LICENSE.txt "$notices/CEF.txt"
-version=$(plutil -extract cef.version raw PlumeEngine/Runtime.json)
-ditto "$HOME/Library/Application Support/Plume Engine/Runtime/$version/Extensions" "$app/Contents/Resources/PlumeExtensions"
 ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" keys "$app/Contents/Resources/UpdateKeys.json"
 # Add the restricted grants only to the distribution browser, never to a helper or test host.
 /usr/bin/python3 -IB AgentTools/cloud_release.py prepare "$work" "$app"

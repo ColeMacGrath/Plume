@@ -32,9 +32,8 @@ struct ExtensionActivity: ViewModifier {
                 if active { await host?.revalidate() }
             }
             .task(id: key) {
-                guard let host else { return }
                 page?.extensionFocus?(active)
-                guard page?.engine == .webKit, active, ready, !floating, host.pending else {
+                guard let host, page?.engine == .webKit, active, ready, !floating, host.pending else {
                     return
                 }
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }

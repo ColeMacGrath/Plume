@@ -49,6 +49,11 @@ inline constexpr char kErased[] = "erased";  // request, ok
 inline constexpr char kDirectory[] = "directory";  // destination: directory FD, id, single name
 inline constexpr char kFiles[] = "files";          // answer: array of read-only snapshot FDs, id
 inline constexpr char kQuit[] = "quit";
+// Store extensions. Both changes apply when the engine starts again, and reply with erased.
+inline constexpr char kInstallExtension[] = "installExtension";  // request, extension, directory
+inline constexpr char kRemoveExtension[] = "removeExtension";    // request, extension
+inline constexpr char kExtensionReply[] = "extensionReply";      // id, body (JSON)
+inline constexpr char kExtensionEvent[] = "extensionEvent";      // space, extension, body (JSON)
 
 // Engine → Plume.
 inline constexpr char kFrame[] = "frame";          // slot, surface (first use of a slot), width, height, scale
@@ -80,6 +85,9 @@ inline constexpr char kFindResult[] = "findResult";  // found
 inline constexpr char kComposition[] = "composition";  // x, y, width, height
 inline constexpr char kCrashed[] = "crashed";
 inline constexpr char kClosed[] = "closed";
+inline constexpr char kTab[] = "tab";              // id, Chromium's number for a page in a saved profile
+inline constexpr char kFit[] = "fit";              // width, height, for an extension's popup
+inline constexpr char kExtensionCall[] = "extensionCall";  // id, space, extension, method, values (JSON)
 
 // Limits shared with Plume. Anything larger is refused, never truncated silently.
 inline constexpr size_t kMaxAddressBytes = 8192;
@@ -101,6 +109,9 @@ inline constexpr int kMaxViewPoints = 16384;
 inline constexpr double kMaxScale = 4.0;
 inline constexpr int kMaxRate = 120;  // Frames each second.
 inline constexpr size_t kMaxPages = 256;
+inline constexpr size_t kMaxExtensionBytes = 1 << 20;        // One request or event.
+inline constexpr size_t kMaxExtensionReplyBytes = 32 << 20;  // Large enough for a picture of a page.
+inline constexpr size_t kMaxExtensionCalls = 256;
 
 }  // namespace plume::message
 

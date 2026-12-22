@@ -106,7 +106,7 @@ class AutomaticEngine(unittest.TestCase):
                 written = json.loads(manifest.read_text())
                 self.assertEqual(written["cef_track"], data["cef_track"])
                 self.assertEqual(written["cef"], entry)
-                self.assertEqual(written["extensions"], data["extensions"])
+                self.assertEqual(set(written), set(data))
                 with self.assertRaises(ValueError):
                     auto.apply(self.entry("158.0.8+g1111111+chromium-158.0.8127.120"), "1235")
                 written["unreviewed"] = True

@@ -3,72 +3,15 @@ import Foundation
 import Network
 import Observation
 
-/// Keeps update traffic separate from browser sessions and rejects unexpected redirect destinations.
-nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
-    private let limit: Int
-    private let destination: URL
-    private let events: AsyncThrowingStream<Int, Error>.Continuation
-
-    private init(limit: Int, destination: URL, events: AsyncThrowingStream<Int, Error>.Continuation) {
-        self.limit = limit
-        self.destination = destination
-        self.events = events
-    }
-
+/// Limits update traffic to Plume’s own releases.
+nonisolated enum UpdateTransport {
     /// Accepts GitHub's release redirect and its asset CDN only.
     static func allowed(_ url: URL) -> Bool {
-        guard url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
-            url.fragment == nil
-        else { return false }
+        guard BoundedDownload.plain(url), url.fragment == nil else { return false }
         switch url.host() {
         case "github.com": return url.path().hasPrefix("/ColeMacGrath/Plume/releases/download/")
         case "release-assets.githubusercontent.com": return url.path().hasPrefix("/github-production-release-asset/")
         default: return false
-        }
-    }
-
-    func urlSession(
-        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
-    ) {
-        completionHandler(request.url.map(Self.allowed) == true ? request : nil)
-    }
-
-    func urlSession(
-        _ session: URLSession, downloadTask: URLSessionDownloadTask,
-        didFinishDownloadingTo location: URL
-    ) {
-        do {
-            guard let http = downloadTask.response as? HTTPURLResponse, http.statusCode == 200,
-                let final = http.url, Self.allowed(final),
-                let size = try location.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                size > 0, size <= limit
-            else { throw URLError(.badServerResponse) }
-            // URLSession reclaims this file when the delegate returns.
-            try FileManager.default.moveItem(at: location, to: destination)
-        } catch {
-            events.finish(throwing: error)
-        }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        events.finish(throwing: error)
-    }
-
-    func urlSession(
-        _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
-    ) {
-        guard totalBytesWritten <= limit, totalBytesExpectedToWrite <= limit else {
-            events.finish(throwing: URLError(.dataLengthExceedsMaximum))
-            downloadTask.cancel()
-            return
-        }
-        // Use the signed length even if the server omits Content-Length. Publish at most 100 changes.
-        guard limit > 0, bytesWritten > 0, totalBytesWritten >= bytesWritten else { return }
-        let percent = totalBytesWritten * 100 / Int64(limit)
-        if percent > (totalBytesWritten - bytesWritten) * 100 / Int64(limit) {
-            events.yield(Int(percent))
         }
     }
 
@@ -82,16 +25,9 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
         guard let url = URL(string: "https://github.com/ColeMacGrath/Plume/releases/" + suffix) else {
             throw URLError(.badURL)
         }
-        let config = URLSessionConfiguration.ephemeral
-        config.proxyConfigurations = route
-        config.urlCredentialStorage = nil
-        config.httpCookieStorage = nil
-        config.urlCache = nil
-        config.tlsMinimumSupportedProtocolVersion = .TLSv13
-        config.allowsExpensiveNetworkAccess = false
-        config.allowsConstrainedNetworkAccess = false
-        config.timeoutIntervalForResource = 900
-        try await download(url, to: destination, limit: limit, configuration: config, progress: progress)
+        try await download(
+            url, to: destination, limit: limit, configuration: BoundedDownload.configuration(route),
+            progress: progress)
     }
 
     /// Streams the latest whole percentage with bounded buffering.
@@ -103,20 +39,12 @@ nonisolated final class UpdateTransport: NSObject, URLSessionDownloadDelegate {
         _ url: URL, to destination: URL, limit: Int, configuration: URLSessionConfiguration,
         progress: @Sendable (Int) async -> Void
     ) async throws {
-        guard (1...536870912).contains(limit),
+        guard
             url.absoluteString == "https://github.com/ColeMacGrath/Plume/releases/latest/download/latest.json"
                 || allowed(url)
         else { throw URLError(.badURL) }
-        try Task.checkCancellation()
-        let (stream, events) = AsyncThrowingStream<Int, Error>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let delegate = UpdateTransport(limit: limit, destination: destination, events: events)
-        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: url)
-        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        session.downloadTask(with: request).resume()
-        for try await percent in stream { await progress(percent) }
-        try Task.checkCancellation()
+        try await BoundedDownload.fetch(
+            url, to: destination, limit: limit, configuration: configuration, allowed: allowed, progress: progress)
     }
 }
 

@@ -56,6 +56,16 @@ import Observation
         var fixtureStorage: WebKitStorage { storage as? WebKitStorage ?? WebKitStorage() }
     #endif
 
+    /// The saved Chromium profile that this space’s Chrome extensions use.
+    ///
+    /// Nil for private windows, temporary Chromium pages and a space that is being removed.
+    var chromeSpace: (id: UUID, storage: WebKitStorage)? {
+        guard let identifier, !removing, !removed, let storage = storage as? WebKitStorage, storage.engines.available,
+            !storage.engines.temporary, !storage.engines.resetPending
+        else { return nil }
+        return (identifier, storage)
+    }
+
     /// Returns the host needed for activation checks without opening a store for an empty window.
     ///
     /// - Parameter displayingPage: Whether this window is presenting a web document.

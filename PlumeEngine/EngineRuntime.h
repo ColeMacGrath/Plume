@@ -3,8 +3,8 @@
 // The CEF framework is embedded in PlumeEngine.xpc/Contents/Frameworks by the "Embed Chromium Runtime"
 // build step, which copies the copy PlumeEngine/runtime.py downloaded and verified, and signs it
 // with the app's identity. It has to be inside the engine's bundle: Chromium's sandbox lets child
-// processes read only that bundle. The verified extensions stay in Application Support, because
-// Chromium writes its rule indexes next to them.
+// processes read only that bundle. Store extensions stay with the profiles, because Chromium writes
+// its rule indexes next to them.
 
 #ifndef PLUME_ENGINE_RUNTIME_H_
 #define PLUME_ENGINE_RUNTIME_H_
@@ -20,8 +20,6 @@
 #include <string>
 #include <vector>
 
-#include "include/cef_version.h"
-
 namespace plume {
 
 inline constexpr char kFrameworkName[] = "Chromium Embedded Framework.framework";
@@ -36,12 +34,6 @@ inline std::string DataDirectory() {
     return std::string();
   }
   return std::string(result->pw_dir) + "/Library/Application Support/Plume Engine";
-}
-
-/// The runtime folder for this exact CEF build, which holds the verified extensions.
-inline std::string RuntimeDirectory() {
-  std::string data = DataDirectory();
-  return data.empty() ? data : data + "/Runtime/" + CEF_VERSION;
 }
 
 /// The engine bundle's Contents folder, found from the running executable. `levels` is how many folders

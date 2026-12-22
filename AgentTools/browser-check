@@ -19,7 +19,7 @@ REQUIRED = (
     "PlumeTests/ChromiumTests/quitWaitsForEngineExit()",
     "PlumeTests/ChromiumTests/cookiesSurviveRestart()",
     "PlumeTests/ChromiumTests/siteCookies()",
-    "PlumeTests/ChromiumTests/bundledExtensionFilters()",
+    "PlumeTests/ChromiumTests/addedExtensionWorks()",
     "PlumeTests/LinkPrivacyTests/temporarySessionRequiresTheSameLiveSpace()",
     "PlumeTests/LinkPrivacyTests/confirmedLocalSessionSurvivesPortChange()",
     "PlumeTests/LinkPrivacyTests/localResourceRulesMatchOnlyTheApprovedEndpoint()",

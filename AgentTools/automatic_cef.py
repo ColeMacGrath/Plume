@@ -61,7 +61,7 @@ def header(original, entry, number):
 def apply(entry, number):
     """Materialize an exact version in this disposable checkout only."""
     data = runtime.manifest()
-    require(set(data) == {"cef_track", "cef", "extensions"}, "Unexpected engine manifest fields")
+    require(set(data) == {"cef_track", "cef"}, "Unexpected engine manifest fields")
     record = dict(name=entry["file"], size=entry["bytes"], type="minimal", sha1=entry["sha1"])
     item = dict(channel="stable", cef_version=entry["version"], files=[record])
     expected = candidate(dict(macosarm64=dict(versions=[item])), data["cef"], track(data))

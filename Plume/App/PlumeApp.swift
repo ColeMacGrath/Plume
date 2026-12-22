@@ -53,8 +53,8 @@ struct PlumeApp: App {
                             LinearGradient(colors: Theme.shelfTiles, startPoint: .topLeading, endPoint: .bottomTrailing)
                         )
                 } else if CommandLine.arguments.contains("-preview-extensions") {
-                    ExtensionsView(resolveHost: { nil }).frame(
-                        maxWidth: Theme.commandWidth, maxHeight: Theme.commandHeight + Theme.header
+                    ExtensionsSample().frame(
+                        maxWidth: Theme.commandWidth, maxHeight: Theme.commandHeight * 2
                     )
                     .background(.background, in: RoundedRectangle(cornerRadius: Theme.indent))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -177,6 +177,8 @@ struct PlumeApp: App {
                 ExtensionsView(
                     resolveHost: { current.space.extensions },
                     openSettings: { addon, host in await directory.openSettings(addon, host: host) },
+                    chrome: current.space.engines?.available == true ? .shared : nil,
+                    openChromeSettings: directory.openChromeSettings, browseStore: directory.openChromeStore,
                     spaceName: profile.name
                 )
                 .id(profile.id)

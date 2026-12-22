@@ -44,6 +44,11 @@ nonisolated enum ChromiumMessage {
     /// Read-only upload descriptors for one confirmed picker.
     static let files = "files"
     static let quit = "quit"
+    /// Copies a prepared extension for the next start.
+    static let installExtension = "installExtension"
+    static let removeExtension = "removeExtension"
+    static let extensionReply = "extensionReply"
+    static let extensionEvent = "extensionEvent"
 
     // Engine → Plume.
     static let frame = "frame"
@@ -72,6 +77,11 @@ nonisolated enum ChromiumMessage {
     static let composition = "composition"
     static let crashed = "crashed"
     static let closed = "closed"
+    /// Chromium’s own number for a page, which extension functions use.
+    static let tab = "tab"
+    static let extensionCall = "extensionCall"
+    /// The size an extension’s popup needs.
+    static let fit = "fit"
 
     // Limits shared with the engine.
     static let address = 8192
@@ -86,6 +96,7 @@ nonisolated enum ChromiumMessage {
     static let cursorPixels = 256
     static let maximumPages = 256
     static let surfaceSlots = 3
+    static let extensionBytes = 1 << 20
 
 }
 
@@ -103,6 +114,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
         case surface(mach_port_t)
         case picture(Data)
         case outline(OutlineChange)
+        case json(Data)
     }
 
     /// The message's values by key, dropping unsupported types.
@@ -127,6 +139,13 @@ nonisolated struct ChromiumSnapshot: Sendable {
                 let count = xpc_data_get_length(object)
                 guard (1...524_288).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
                 values[key] = unsafe .picture(Data(bytes: bytes, count: count))
+            } else if key == "values" {
+                guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
+                let count = xpc_data_get_length(object)
+                guard (1...ChromiumMessage.extensionBytes).contains(count),
+                    let bytes = unsafe xpc_data_get_bytes_ptr(object)
+                else { return }
+                values[key] = unsafe .json(Data(bytes: bytes, count: count))
             } else if key == "surface" {
                 if let surface = IOSurfaceLookupFromXPCObject(object) {
                     values[key] = .surface(IOSurfaceCreateMachPort(surface))
@@ -150,7 +169,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
 
 /// An engine message on the main actor, with its surface, if any, turned back into an `IOSurface`.
 struct ChromiumEvent {
-    private let values: [String: ChromiumSnapshot.Value]
+    private let contents: [String: ChromiumSnapshot.Value]
     /// The shared surface carried by a frame message.
     let surface: IOSurfaceRef?
 
@@ -165,25 +184,31 @@ struct ChromiumEvent {
             // The lookup holds its own reference. Release the right the copy carried.
             _ = unsafe mach_port_deallocate(mach_task_self_, port)
         }
-        values = snapshot.values
+        contents = snapshot.values
         self.surface = surface
     }
 
     /// A change to what assistive apps can read, still the page's word.
     var outline: OutlineChange? {
-        guard case .outline(let change) = values["change"] else { return nil }
+        guard case .outline(let change) = contents["change"] else { return nil }
         return change
     }
 
     /// The raw image of a website's own pointer, still untrusted.
     var pixels: Data? {
-        guard case .picture(let data) = values["pixels"] else { return nil }
+        guard case .picture(let data) = contents["pixels"] else { return nil }
         return data
     }
 
     /// A bounded image reply, still untrusted until the requested document and PNG are checked.
     var preview: Data? {
-        guard case .picture(let data) = values["png"] else { return nil }
+        guard case .picture(let data) = contents["png"] else { return nil }
+        return data
+    }
+
+    /// The arguments an extension’s script sent, still untrusted.
+    var values: Data? {
+        guard case .json(let data) = contents["values"] else { return nil }
         return data
     }
 
@@ -194,7 +219,7 @@ struct ChromiumEvent {
     ///   - limit: The most UTF-8 bytes accepted.
     /// - Returns: The string, or nil if missing or too long.
     func string(_ key: String, limit: Int) -> String? {
-        guard case .string(let value) = values[key], value.utf8.count <= limit else { return nil }
+        guard case .string(let value) = contents[key], value.utf8.count <= limit else { return nil }
         return value
     }
 
@@ -206,7 +231,7 @@ struct ChromiumEvent {
     /// - Returns: The number, or nil if missing or outside the range.
     func number(_ key: String, in range: ClosedRange<Double>) -> Double? {
         let value: Double
-        switch values[key] {
+        switch contents[key] {
         case .number(let fraction): value = fraction
         case .integer(let whole): value = Double(whole)
         default: return nil
@@ -222,7 +247,7 @@ struct ChromiumEvent {
     ///   - range: The accepted values.
     /// - Returns: The integer, or nil if missing or outside the range.
     func integer(_ key: String, in range: ClosedRange<Int64>) -> Int64? {
-        guard case .integer(let value) = values[key], range.contains(value) else { return nil }
+        guard case .integer(let value) = contents[key], range.contains(value) else { return nil }
         return value
     }
 
@@ -231,7 +256,7 @@ struct ChromiumEvent {
     /// - Parameter key: The value's name.
     /// - Returns: The value, or nil if missing.
     func flag(_ key: String) -> Bool? {
-        guard case .flag(let value) = values[key] else { return nil }
+        guard case .flag(let value) = contents[key] else { return nil }
         return value
     }
 

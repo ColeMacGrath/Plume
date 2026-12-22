@@ -160,7 +160,7 @@ class Rules(unittest.TestCase):
         for name in ("LinkPrivacyTests/temporarySessionRequiresTheSameLiveSpace",
                      "LinkPrivacyTests/confirmedLocalSessionSurvivesPortChange",
                      "LinkPrivacyTests/localResourceRulesMatchOnlyTheApprovedEndpoint",
-                     "ChromiumTests/cookiesSurviveRestart", "ChromiumTests/bundledExtensionFilters",
+                     "ChromiumTests/cookiesSurviveRestart", "ChromiumTests/addedExtensionWorks",
                      "ChromiumTests/quitWaitsForEngineExit", "ChromiumTests/siteCookies"):
             missing = name + "()"
             subset = [case for case in cases if case["nodeIdentifier"] != missing]

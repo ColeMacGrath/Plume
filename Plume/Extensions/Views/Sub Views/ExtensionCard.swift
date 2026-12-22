@@ -15,6 +15,7 @@ struct ExtensionCard: View {
     @State private var settingsFailed = false
     @State private var request: UUID?
     @State private var consent: ExtensionRights?
+    @Environment(\.plumeTheme) private var theme
 
     var body: some View {
         GroupBox {
@@ -26,7 +27,7 @@ struct ExtensionCard: View {
                         // A copied name is easy to make. The identifier and team belong to one developer.
                         if case .review = state {
                             Text(verbatim: addon.applicationID + " · " + addon.developer)
-                                .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
+                                .font(.callout).foregroundStyle(theme.muted).textSelection(.enabled)
                         }
                     }
                     Spacer()
@@ -52,7 +53,7 @@ struct ExtensionCard: View {
                     }
                 }
                 if settingsFailed, case .loaded = state {
-                    Text("This page couldn’t open.").foregroundStyle(.secondary)
+                    Text("This page couldn’t open.").foregroundStyle(theme.muted)
                 }
                 switch state {
                 case .review(let rights), .loaded(let rights):

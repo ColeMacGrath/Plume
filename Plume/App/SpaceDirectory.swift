@@ -69,6 +69,27 @@ import Observation
         await openProviderSettings(addon, host: host) != nil
     }
 
+    /// Opens a Chrome extension’s own settings in the last ordinary window.
+    ///
+    /// - Parameter details: The extension selected in the central Settings window.
+    /// - Returns: False without a usable ordinary window or a settings page.
+    func openChromeSettings(_ details: ChromeExtension) -> Bool {
+        guard let path = details.options, !busy, let tabs = settingsTabs, let window = settingsWindow,
+            window.isVisible, window.attachedSheet == nil, tabs.openPage(path, of: details)
+        else { return false }
+        window.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    /// Opens the Chrome Web Store in a new tab of the last ordinary window.
+    func openChromeStore() {
+        guard !busy, let tabs = settingsTabs, let window = settingsWindow, window.isVisible,
+            window.attachedSheet == nil, let address = URL(string: "https://chromewebstore.google.com/"),
+            tabs.openTab(WebAddress(address), selecting: true)
+        else { return }
+        window.makeKeyAndOrderFront(nil)
+    }
+
     /// Opens a provider’s isolated settings while the originating window still owns it.
     ///
     /// - Parameters:
