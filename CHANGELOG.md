@@ -11,6 +11,7 @@ What changed for the person using Plume, newest first.
 - Script managers such as Tampermonkey can run your scripts after you turn on Allow User Scripts for them in Settings → Extensions. It is off until you confirm it, because no store checks those scripts.
 - Chromium no longer comes with uBlock Origin Lite. If you relied on it, add it from the Chrome Web Store, where it also updates by itself.
 - When a page in Chromium asks for protected video or music, which Chromium in Plume can’t play, Plume offers to try it in WebKit once or always for that site. WebKit may not play it either, and Plume never switches by itself.
+- Chromium uses less memory, because its processes now share more of the engine. They also enter their sandbox earlier.
 - Call audio in Chromium no longer crackles or skips, even while the Mac is busy.
 - Chromium pages stop drawing while their window is minimized, hidden or covered. Sound and calls continue.
 - A camera or microphone question stays open when a meeting site changes its own address, and a first approval in macOS no longer counts as a refusal.

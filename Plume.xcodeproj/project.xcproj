@@ -20,7 +20,9 @@
     {
       "kind": "folder",
       "path": "CEF",
-      "target-membership": [ "CEFWrapper" ],
+      "target-membership": [
+        "CEFWrapper",
+      ],
       "membership-exceptions": [
         {
           "target": "CEFWrapper",
@@ -36,8 +38,7 @@
           ],
         },
       ],
-    },
-    {
+    }, {
       "kind": "folder",
       "path": "PlumeEngine",
       "target-membership": [
@@ -56,7 +57,59 @@
     },
     { "kind": "folder", "path": "PlumeEngineService", "target-membership": [ "PlumeEngineService" ] },
     { "kind": "folder", "path": "PlumeImageService", "target-membership": [ "PlumeImageService" ] },
-    { "kind": "folder", "path": "PlumeEngineHelper", "target-membership": [ "PlumeEngineHelper", "PlumeEngineHelperAlerts", "PlumeEngineHelperGPU", "PlumeEngineHelperRenderer" ] },
+    {
+      "kind": "folder",
+      "path": "PlumeEngineHelper",
+      "target-membership": [
+        "PlumeEngineHelper",
+        "PlumeEngineHelperAlerts",
+        "PlumeEngineHelperGPU",
+        "PlumeEngineHelperRenderer",
+        "PlumeSandbox",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "PlumeEngineHelper",
+          "exclusions": [
+            "Chromium.tbd",
+            "ChromiumHelper.tbd",
+            "Sandbox.c",
+          ],
+        },
+        {
+          "target": "PlumeEngineHelperAlerts",
+          "exclusions": [
+            "Chromium.tbd",
+            "ChromiumHelper.tbd",
+            "Sandbox.c",
+          ],
+        },
+        {
+          "target": "PlumeEngineHelperGPU",
+          "exclusions": [
+            "Chromium.tbd",
+            "ChromiumHelper.tbd",
+            "Sandbox.c",
+          ],
+        },
+        {
+          "target": "PlumeEngineHelperRenderer",
+          "exclusions": [
+            "Chromium.tbd",
+            "ChromiumHelper.tbd",
+            "Sandbox.c",
+          ],
+        },
+        {
+          "target": "PlumeSandbox",
+          "exclusions": [
+            "Chromium.tbd",
+            "ChromiumHelper.tbd",
+            "main.mm",
+          ],
+        },
+      ],
+    },
     {
       "kind": "group",
       "name": "Products",
@@ -81,6 +134,7 @@
         { "path": "<PRODUCTS>/Plume Engine.app", "id": "504C554D4500000000000018", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngineService/copy/Embed Engine", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/PlumeEngine.xpc", "id": "504C554D4500000000000011", "type": "wrapper.xpc-service", "index": false, "target-membership": [ { "build-phase": "Plume/copy/Embed XPC Services", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/PlumeImages.xpc", "id": "504C554D450000000000002A", "type": "wrapper.xpc-service", "index": false, "target-membership": [ { "build-phase": "Plume/copy/Embed XPC Services", "header-preservation": "remove-on-copy" } ] },
+        { "path": "<PRODUCTS>/libPlumeSandbox.dylib", "id": "504C554D450000000000002C", "type": "compiled.mach-o.dylib", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper.app", "id": "504C554D4500000000000012", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper (GPU).app", "id": "504C554D4500000000000013", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper (Renderer).app", "id": "504C554D4500000000000014", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
@@ -237,6 +291,7 @@
         "PlumeEngineHelperGPU",
         "PlumeEngineHelperRenderer",
         "PlumeEngineHelperAlerts",
+        "PlumeSandbox",
       ],
       "build-phases": [
         "compile-sources",
@@ -316,6 +371,7 @@
           "Metal",
           "-framework",
           "IOSurface",
+          "-Wl,-weak_library,PlumeEngineHelper/Chromium.tbd",
         ],
         "PLUME_CEF_VERSION": "156.0.35+gee5e2fa+chromium-156.0.8078.149",
         "PLUME_RUNTIME_DIR": "$(HOME)/Library/Application Support/Plume Engine/Runtime/$(PLUME_CEF_VERSION)",
@@ -326,12 +382,30 @@
         "SKIP_INSTALL": "YES",
       },
     }, {
+      "name": "PlumeSandbox",
+      "id": "504C554D450000000000002D",
+      "product": "Products/libPlumeSandbox.dylib",
+      "product-type": "library.dynamic",
+      "build-phases": [
+        "compile-sources",
+      ],
+      "build-settings": {
+        "ARCHS": "arm64",
+        "ENABLE_POINTER_AUTHENTICATION": "NO",
+        "LD_DYLIB_INSTALL_NAME": "@executable_path/../../../libPlumeSandbox.dylib",
+        "PRODUCT_NAME": "PlumeSandbox",
+        "EXECUTABLE_PREFIX": "lib",
+        "RUN_DOCUMENTATION_COMPILER": "NO",
+        "SKIP_INSTALL": "YES",
+      },
+    }, {
       "name": "PlumeEngineHelper",
       "id": "504C554D450000000000000A",
       "product": "Products/Plume Engine Helper.app",
       "product-type": "application",
       "dependencies": [
         "CEFWrapper",
+        "PlumeSandbox",
       ],
       "build-phases": [
         "compile-sources",
@@ -342,6 +416,7 @@
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/Helper.entitlements",
+        "ENABLE_DEBUG_DYLIB": "NO",
         "ENABLE_POINTER_AUTHENTICATION": "NO",
         "GCC_ENABLE_CPP_EXCEPTIONS": "NO",
         "GCC_ENABLE_CPP_RTTI": "NO",
@@ -349,6 +424,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "OTHER_LDFLAGS": [
+          "-Wl,-needed-lPlumeSandbox",
+          "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
+        ],
         "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Engine.Browser.helper",
         "PRODUCT_NAME": "Plume Engine Helper",
         "RUN_DOCUMENTATION_COMPILER": "NO",
@@ -361,6 +440,7 @@
       "product-type": "application",
       "dependencies": [
         "CEFWrapper",
+        "PlumeSandbox",
       ],
       "build-phases": [
         "compile-sources",
@@ -371,6 +451,7 @@
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/HelperJIT.entitlements",
+        "ENABLE_DEBUG_DYLIB": "NO",
         "ENABLE_POINTER_AUTHENTICATION": "NO",
         "GCC_ENABLE_CPP_EXCEPTIONS": "NO",
         "GCC_ENABLE_CPP_RTTI": "NO",
@@ -378,6 +459,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "OTHER_LDFLAGS": [
+          "-Wl,-needed-lPlumeSandbox",
+          "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
+        ],
         "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Engine.Browser.helper.gpu",
         "PRODUCT_NAME": "Plume Engine Helper (GPU)",
         "RUN_DOCUMENTATION_COMPILER": "NO",
@@ -390,6 +475,7 @@
       "product-type": "application",
       "dependencies": [
         "CEFWrapper",
+        "PlumeSandbox",
       ],
       "build-phases": [
         "compile-sources",
@@ -400,6 +486,7 @@
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/HelperJIT.entitlements",
+        "ENABLE_DEBUG_DYLIB": "NO",
         "ENABLE_POINTER_AUTHENTICATION": "NO",
         "GCC_ENABLE_CPP_EXCEPTIONS": "NO",
         "GCC_ENABLE_CPP_RTTI": "NO",
@@ -407,6 +494,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "OTHER_LDFLAGS": [
+          "-Wl,-needed-lPlumeSandbox",
+          "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
+        ],
         "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Engine.Browser.helper.renderer",
         "PRODUCT_NAME": "Plume Engine Helper (Renderer)",
         "RUN_DOCUMENTATION_COMPILER": "NO",
@@ -419,6 +510,7 @@
       "product-type": "application",
       "dependencies": [
         "CEFWrapper",
+        "PlumeSandbox",
       ],
       "build-phases": [
         "compile-sources",
@@ -429,6 +521,7 @@
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/Helper.entitlements",
+        "ENABLE_DEBUG_DYLIB": "NO",
         "ENABLE_POINTER_AUTHENTICATION": "NO",
         "GCC_ENABLE_CPP_EXCEPTIONS": "NO",
         "GCC_ENABLE_CPP_RTTI": "NO",
@@ -436,6 +529,10 @@
         "HEADER_SEARCH_PATHS": "$(SRCROOT)/CEF",
         "INFOPLIST_KEY_LSUIElement": "YES",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 ColeMacGrath. MIT License.",
+        "OTHER_LDFLAGS": [
+          "-Wl,-needed-lPlumeSandbox",
+          "-Wl,-needed_library,PlumeEngineHelper/ChromiumHelper.tbd",
+        ],
         "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Engine.Browser.helper.alerts",
         "PRODUCT_NAME": "Plume Engine Helper (Alerts)",
         "RUN_DOCUMENTATION_COMPILER": "NO",

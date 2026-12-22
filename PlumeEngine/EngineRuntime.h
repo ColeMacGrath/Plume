@@ -72,12 +72,6 @@ inline std::string FrameworkBinary(int levels) {
   return framework.empty() ? framework : framework + "/Chromium Embedded Framework";
 }
 
-/// Chromium's sandbox library inside the framework.
-inline std::string SandboxLibrary(int levels) {
-  std::string framework = FrameworkDirectory(levels);
-  return framework.empty() ? framework : framework + "/Libraries/libcef_sandbox.dylib";
-}
-
 /// Folders between the executable and Contents.
 inline constexpr int kEngineLevels = 1;  // Contents/MacOS/PlumeEngine
 inline constexpr int kHelperLevels = 4;  // Contents/Helpers/<name>.app/Contents/MacOS/<name>

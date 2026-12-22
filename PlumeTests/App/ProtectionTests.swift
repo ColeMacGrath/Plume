@@ -120,6 +120,44 @@ struct ProtectionTests {
         #expect(subtype & ~cpu_subtype_t(bitPattern: CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E)
     }
 
+    /// Chromium’s helpers link the sandbox library first, because macOS starts linked libraries in this order.
+    @Test(arguments: ["", " (GPU)", " (Renderer)", " (Alerts)"])
+    func `Chromium’s helpers enter the sandbox before other code runs`(role: String) throws {
+        let frameworks = Bundle.main.bundleURL.appending(
+            path: "Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app/Contents/Frameworks")
+        let name = "Plume Engine Helper\(role)"
+        let helper = try libraries(frameworks.appending(path: "\(name).app/Contents/MacOS/\(name)"))
+        #expect(helper.first == "@executable_path/../../../libPlumeSandbox.dylib")
+        #expect(helper.dropFirst().first?.hasSuffix("/Chromium Embedded Framework") == true)
+        // Whatever this library links runs outside the sandbox.
+        let sandbox = try libraries(frameworks.appending(path: "libPlumeSandbox.dylib"))
+        #expect(sandbox == ["/usr/lib/libSystem.B.dylib"])
+    }
+
+    /// Returns the libraries a program or library links, in the order macOS loads them.
+    private func libraries(_ file: URL) throws -> [String] {
+        let data = try Data(contentsOf: file)
+        func number(_ offset: Int) throws -> Int {
+            try #require(offset >= 0 && offset + 4 <= data.count)
+            return data[offset..<offset + 4].reversed().reduce(0) { $0 << 8 | Int($1) }
+        }
+        try #require(try number(0) == Int(MH_MAGIC_64))
+        let kinds = [UInt32(LC_LOAD_DYLIB), UInt32(LC_LOAD_WEAK_DYLIB), UInt32(LC_REEXPORT_DYLIB)]
+        var names: [String] = []
+        var offset = MemoryLayout<mach_header_64>.size
+        for _ in 0..<(try number(16)) {
+            let size = try number(offset + 4)
+            try #require(size >= 8 && offset + size <= data.count)
+            if kinds.contains(UInt32(try number(offset))) {
+                let start = offset + (try number(offset + 8))
+                try #require(start < offset + size)
+                names.append(String(decoding: data[start..<offset + size].prefix { $0 != 0 }, as: UTF8.self))
+            }
+            offset += size
+        }
+        return names
+    }
+
     /// Returns the value the system holds for an entitlement of this process, or `nil` when the process doesn't have it.
     private func entitlement(_ name: String) throws -> Any? {
         let task = try #require(SecTaskCreateFromSelf(nil))

@@ -1,0 +1,6 @@
+--- !tapi-tbd
+# Links the Chromium framework into the helpers at launch, from where the engine's bundle keeps it.
+tbd-version:     4
+targets:         [ arm64-macos ]
+install-name:    '@executable_path/../../../Chromium Embedded Framework.framework/Chromium Embedded Framework'
+...

@@ -6,6 +6,10 @@ Plume's isolated Chromium engine process, started on demand through `PlumeEngine
 
 `Plume Engine` runs Chromium Embedded Framework outside Plume's App Sandbox with the Hardened Runtime while its renderer, GPU, and utility helpers run in Chromium's own Seatbelt sandbox. Only Plume, signed by the same developer team with its exact bundle identifier, may connect over XPC.
 
+The engine and its helpers link the Chromium framework at launch. macOS then shares the framework’s fixed-up constant data between processes. Loading it later with `dlopen` cost each process 12 MB. `cef_load_library` still runs, and only looks up functions in the framework already in memory. The `.tbd` files in `PlumeEngineHelper` name the framework’s place in the bundle.
+
+A linked framework runs code before `main`, so a helper’s sandbox has to come first. Every helper links `libPlumeSandbox.dylib` ahead of all other libraries. Its one initializer enters Chromium’s sandbox or ends the process. Chromium’s own helpers work the same way with a library called [Apéritif](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.149/content/app/aperitif_mac.cc). Code in this library runs outside the sandbox, so it links only libSystem. The helpers build without Xcode’s debug library, so Debug and Release load in the same order. `ProtectionTests` checks both the order and that limit.
+
 Every request context defaults to fail-closed proxy enforcement until Plume supplies its validated zero-DNS PAC script, WebRTC UDP policy, DNS-over-HTTPS policy, and IO-thread kill-switch state.
 
 A repeated Chromium switch replaces the earlier one. CEF adds its own `disable-features` list before `OnBeforeCommandLineProcessing` runs, so `EngineApp` adds Plume’s list to it. CEF’s list covers features that crash Chromium’s startup. Its `KillOnInvalidNavigationHeaders` entry stays out on purpose: Plume sends no custom headers with a navigation, so Chromium’s check on page requests can stay on. The `/switches` fixture checks the result.
