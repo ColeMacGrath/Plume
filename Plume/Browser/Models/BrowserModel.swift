@@ -271,6 +271,14 @@ import Observation
         return true
     }
 
+    /// Opens the print panel for a website's own Print button, unless something else needs the window.
+    func requestPrint() {
+        guard output == nil, PageOutput.printing, phase == .ready, draft.isEmpty, !navigation.isLoading,
+            navigation.failure == nil, navigation.panels.question == nil
+        else { return }
+        output = false
+    }
+
     /// Presents the requested native panel and refuses to act on a replacement document.
     func presentOutput() async {
         guard let saving = output else { return }

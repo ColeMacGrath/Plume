@@ -200,6 +200,31 @@ import XCUIAutomation
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium drag \(appearance)")
     }
 
+    /// A website's Print button and Command-P both open the Mac's print panel over a Chromium page.
+    ///
+    /// macOS may ask about local devices while the panel looks for printers. Never send keys that could answer it.
+    @Test(arguments: Appearance.allCases)
+    func chromiumPrint(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "print"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        for _ in 0..<100 where page.value as? String != "Ticket" { try await Task.sleep(for: .milliseconds(100)) }
+        let sheet = app.windows.firstMatch.sheets.firstMatch
+        page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        #expect(sheet.waitForExistence(timeout: 10))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium print \(appearance)")
+        sheet.buttons["Cancel"].click()
+        #expect(sheet.waitForNonExistence(timeout: 5))
+        app.typeKey("p", modifierFlags: .command)
+        #expect(sheet.waitForExistence(timeout: 10))
+        sheet.buttons["Cancel"].click()
+        #expect(sheet.waitForNonExistence(timeout: 5))
+        #expect(!app.staticTexts["Couldn’t finish printing or saving. Check the page and try again."].exists)
+    }
+
     /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
     @Test(arguments: Appearance.allCases)
     func chromiumFullScreen(appearance: Appearance) async throws {

@@ -44,6 +44,44 @@ import WebKit
         #expect(await !edits.allowsPicture(view))
     }
 
+    /// A receipt may ask to print once by itself.
+    ///
+    /// Repeating it needs a click, and the page sees no Plume channel.
+    @Test func websitePrintRequest() async throws {
+        let button = PagePrintButton()
+        let configuration = WKWebViewConfiguration()
+        button.install(in: configuration.userContentController)
+        let rect = NSRect(x: 0, y: 0, width: 320, height: 240)
+        let view = WKWebView(frame: rect, configuration: configuration)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        window.orderFrontRegardless()
+        button.attach(view)
+        defer {
+            button.detach()
+            window.close()
+        }
+        var requests = 0
+        button.requested = { requests += 1 }
+        // plume-allow: JavaScript in an offline page asks for the print panel.
+        let html = "<p>Receipt</p><script>print(); print()</script><iframe srcdoc='<script>print()</script>'></iframe>"
+        view.loadHTMLString(html, baseURL: nil)
+        let deadline = ContinuousClock.now + .seconds(6)
+        while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(!view.isLoading)
+        #expect(requests == 0, "A page still loading must not open the panel")
+        button.finished()
+        #expect(requests == 1)
+        // plume-allow: JavaScript checks what a website can see of the print function.
+        let shape = "print(); print.name + typeof print + typeof window.webkit"
+        #expect(try await view.evaluateJavaScript(shape) as? String == "printfunctionundefined")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(requests == 1)
+        button.committed()
+        button.finished()
+        #expect(requests == 1)
+    }
+
     @Test(arguments: [
         ("<div><template shadowrootmode=open>Article</template></div>", true),
         ("<div><template shadowrootmode=closed>Article</template></div>", true),

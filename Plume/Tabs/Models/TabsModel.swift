@@ -832,6 +832,12 @@ import Observation
         if pendingVisits.remove(id) != nil { page.navigation.recordInitialVisit = true }
         page.navigation.allowsTabPicture = allowsPictures
         if !isPrivate, restoration.httpVisit == nil { page.navigation.extensionWindow = extensionWindow }
+        if !isPrivate, let page = page as? BrowserModel {
+            page.navigation.onPrintRequest = { [weak self, weak page] in
+                guard let self, let page, current?.navigation === page.navigation else { return }
+                page.requestPrint()
+            }
+        }
         page.navigation.routeSubmission = { [weak self, weak source = page.navigation] address in
             guard let self, let source, session.selection == id, let tab = selected,
                 current?.navigation === source, pages[id]?.navigation === source, !source.passive,

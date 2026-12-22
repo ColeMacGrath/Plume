@@ -38,6 +38,9 @@ inline constexpr char kZoom[] = "zoom";            // level
 inline constexpr char kScripts[] = "scripts";      // site, value
 inline constexpr char kProxy[] = "proxy";          // space, private, mode, pacUrl, pacMandatory, webrtcPolicy, dohMode, builtInDns, blockMode, credentials
 inline constexpr char kDialogReply[] = "dialogReply";  // accept, text
+// Plume asks for a PDF: id, url, width, height, directory. The engine answers with id and value, or passes on a
+// website's own request to print, without either.
+inline constexpr char kPrint[] = "print";
 inline constexpr char kFind[] = "find";            // text, forward, next
 inline constexpr char kRemoveSpace[] = "removeSpace";  // space, optional request
 inline constexpr char kEraseCookies[] = "eraseCookies";  // request, space, private, host

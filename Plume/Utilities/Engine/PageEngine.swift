@@ -162,6 +162,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var appOffer: Task<Void, Never>?
     private var iconDocument: UUID?
     private var edits: PageEdits?
+    private var printButton: PagePrintButton?
     private var provisional = false {
         didSet { status.awaitingSiteCommit = provisional }
     }
@@ -267,6 +268,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             let observer = PageEdits()
             observer.install(in: configuration.userContentController)
             edits = observer
+            // Private windows can't print, so their pages keep WebKit's own function.
+            if status.onPrintRequest != nil, !assistant {
+                let button = PagePrintButton()
+                button.install(in: configuration.userContentController)
+                button.requested = { [weak self] in
+                    guard let self, !provisional, status.failure == nil, status.canAnswerDevice else { return }
+                    status.onPrintRequest?()
+                }
+                printButton = button
+            }
         }
         configuration.preferences.isElementFullscreenEnabled = !assistant && status.makeFullScreenNotice != nil
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
@@ -420,6 +431,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         page = view
         status.scripts?.webKitPages.add(self)
         edits?.attach(view)
+        printButton?.attach(view)
         if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
             status.extensionFocus = { [weak view, weak windows] focused in
                 if let view { windows?.select(view, focused: focused) }
@@ -742,6 +754,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         autoplayHistory = nil
         edits?.detach()
         edits = nil
+        printButton?.detach()
+        printButton = nil
         unavailable = nil
         loadingRules?.cancel()
         loadingRules = nil
@@ -1770,6 +1784,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         upgrade = nil
         secureAttempt = nil
         edits?.committed()
+        printButton?.committed()
         status.decoration.clear()
         status.replacedDocument()
         provisional = false
@@ -1916,6 +1931,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         pendingAddress = nil
         hasDisplayedPage = true
         report?(true)
+        printButton?.finished()
         #if DEBUG
             if simulated != nil, CommandLine.arguments.contains("-uitest-heavy-pin"),
                 case .web(let destination, _) = status.location, destination.authority == "maps.example"

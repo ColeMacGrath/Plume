@@ -33,6 +33,8 @@ nonisolated enum ChromiumMessage {
     static let scripts = "scripts"
     static let proxy = "proxy"
     static let dialogReply = "dialogReply"
+    /// A whole document written as a PDF, or a website asking for the print panel.
+    static let print = "print"
     static let find = "find"
     static let removeSpace = "removeSpace"
     static let eraseCookies = "eraseCookies"

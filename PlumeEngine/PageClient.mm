@@ -551,6 +551,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     if (ReadDouble(message, "level", -8, 9, level)) {
       host->SetZoomLevel(level);
     }
+  } else if (operation == message::kPrint) {
+    Print(message);
   } else if (operation == message::kFind) {
     auto text = ReadString(message, "text", message::kMaxTextBytes);
     if (!text || text->empty()) {
@@ -722,6 +724,7 @@ void PageClient::Mouse(xpc_object_t message) {
     pointer_ = event;
     held_ = (event.modifiers & EVENTFLAG_LEFT_MOUSE_BUTTON) && *kind != "up";
   }
+  if (*kind == "down") pressed_at_ = std::chrono::steady_clock::now();
   if (drop_at_ && *kind == "down") EndDrag(*drop_at_, true);
   if (dragged_ && *kind != "wheel") {
     if (drop_at_) return;
@@ -747,6 +750,70 @@ void PageClient::Mouse(xpc_object_t message) {
     ReadDouble(message, "dy", -100000, 100000, dy);
     host->SendMouseWheelEvent(event, static_cast<int>(std::lround(dx)), static_cast<int>(std::lround(dy)));
   }
+}
+
+// MARK: Printing
+
+namespace {
+
+/// Tells the page once Chromium has finished with its PDF.
+class PrintResult final : public CefPdfPrintCallback {
+ public:
+  PrintResult(CefRefPtr<PageClient> page, int64_t id) : page_(page), id_(id) {}
+  void OnPdfPrintFinished(const CefString&, bool ok) override { page_->Printed(id_, ok); }
+
+ private:
+  const CefRefPtr<PageClient> page_;
+  const int64_t id_;
+  IMPLEMENT_REFCOUNTING(PrintResult);
+};
+
+}  // namespace
+
+void PageClient::Print(xpc_object_t message) {
+  const int64_t id = xpc_dictionary_get_int64(message, "id");
+  if (id < 1) return;
+  double width = 0, height = 0;
+  const auto folder = StagingObject(xpc_dictionary_get_value(message, message::kDirectory), true);
+  const auto prefix = "PlumeUpload-" + identifier_ + "-";
+  const auto name = folder ? folder->filename().string() : std::string();
+  const auto page = browser_->GetMainFrame()->GetURL().ToString();
+  struct stat info{};
+  // Paper sizes are in inches. Chromium creates the only file in this folder.
+  if (closing_ || !visible_ || assistant_url || browser_->IsLoading() || !name.starts_with(prefix) ||
+      !IsSpaceIdentifier(name.substr(prefix.size())) ||
+      ReadString(message, "url", message::kMaxAddressBytes) != page ||
+      !ReadDouble(message, "width", 1, 200, width) || !ReadDouble(message, "height", 1, 200, height) ||
+      lstat((*folder / "Page.pdf").c_str(), &info) == 0 || errno != ENOENT) {
+    return Printed(id, false);
+  }
+  CefPdfPrintSettings settings;
+  settings.paper_width = width;
+  settings.paper_height = height;
+  settings.prefer_css_page_size = true;
+  browser_->GetHost()->PrintToPDF((*folder / "Page.pdf").string(), settings, new PrintResult(this, id));
+}
+
+void PageClient::Printed(int64_t id, bool ok) {
+  auto event = Message(message::kPrint);
+  xpc_dictionary_set_int64(event, "id", id);
+  xpc_dictionary_set_bool(event, "value", ok);
+  Engine::Shared().Send(event);
+}
+
+bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
+                                          CefRefPtr<CefFrame> frame,
+                                          CefProcessId source,
+                                          CefRefPtr<CefProcessMessage> message) {
+  if (source != PID_RENDERER || !message || message->GetName() != message::kPrint) return false;
+  const bool pressed = std::chrono::steady_clock::now() - pressed_at_ < std::chrono::seconds(5);
+  if (closing_ || !visible_ || assistant_url || !frame || !frame->IsMain() || (asked_to_print_ && !pressed)) {
+    return true;
+  }
+  asked_to_print_ = true;
+  if (load_in_progress_) print_waiting_ = true;
+  else Engine::Shared().Send(Message(message::kPrint));
+  return true;
 }
 
 // MARK: Dragging
@@ -918,6 +985,7 @@ void PageClient::Key(xpc_object_t message) {
   }
   CefKeyEvent event;
   if (*kind == "rawdown") {
+    pressed_at_ = std::chrono::steady_clock::now();
     event.type = KEYEVENT_RAWKEYDOWN;
   } else if (*kind == "down") {
     event.type = KEYEVENT_KEYDOWN;
@@ -1101,6 +1169,7 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loadin
     }
     SendSecurity();
     FlushDownloadHandoffs();
+    if (std::exchange(print_waiting_, false)) Engine::Shared().Send(Message(message::kPrint));
   }
 }
 
@@ -1108,6 +1177,7 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   // Unlike address changes, this excludes history state and fragment changes in a live call.
   if (!frame->IsMain()) return;
   preview_committed_ = false;
+  asked_to_print_ = print_waiting_ = false;
   InvalidatePreview();
   download_navigation_.reset();
   download_approval_.reset();
@@ -1525,10 +1595,12 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(gallery, sizeof(gallery) - 1));
   }
   if (url == "https://plume-call.invalid/unsent") {
-    static char draft[] = R"HTML(<title>Untouched</title><meta name="color-scheme" content="light dark">
+    static char draft[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
     <style>body{font:20px system-ui;margin:3em}</style><p>A draft that was never sent</p><script>
       document.onclick = () => { document.title = 'Unsent draft'; };
       window.onbeforeunload = event => event.preventDefault();
+      // A title in the markup appears before the page can take a click.
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Untouched'; }));
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(draft, sizeof(draft) - 1));
   }
@@ -1547,6 +1619,15 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       document.onclick = () => measure('Again');
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(pace, sizeof(pace) - 1));
+  }
+  if (url == "https://plume-call.invalid/print") {
+    static char ticket[] = R"HTML(<title>Loading</title><style>body{font:20px system-ui}p{break-after:page}</style>
+      <p>Heron 1</p><p>Heron 2</p><p style="break-after:auto">Heron 3</p>
+      <script>let count = 0;
+      onclick = () => { print(); print(); document.title = `Asked ${++count} ${typeof print} ${print.name}`; };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ticket'; }));
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(ticket, sizeof(ticket) - 1));
   }
   if (url == "https://plume-call.invalid/drag") {
     static char board[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">

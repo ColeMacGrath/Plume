@@ -64,10 +64,17 @@ class PageClient : public CefClient,
   /// Closes the browser. The engine is told through PageClosed once Chromium lets go.
   void Close();
 
+  /// Reports a finished or refused PDF.
+  void Printed(int64_t id, bool ok);
+
   /// Whether Plume has already asked to close this page.
   bool IsClosing() const { return closing_; }
 
   // CefClient
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
+                                CefRefPtr<CefFrame> frame,
+                                CefProcessId source,
+                                CefRefPtr<CefProcessMessage> message) override;
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
@@ -272,6 +279,8 @@ class PageClient : public CefClient,
   void Key(xpc_object_t message);
   void Ime(xpc_object_t message);
   void Edit(xpc_object_t message);
+  /// Writes the whole document as a PDF into one private folder.
+  void Print(xpc_object_t message);
   void Resize(xpc_object_t message);
   void Blocked(const std::string& url, const char* reason);
 
@@ -384,6 +393,10 @@ class PageClient : public CefClient,
   CefMouseEvent pointer_;
   bool held_ = false;
   int rate_ = 60;
+  // A website may ask to print once by itself. After that it needs a recent click or key press.
+  bool asked_to_print_ = false;
+  bool print_waiting_ = false;
+  std::chrono::steady_clock::time_point pressed_at_{};
   // Files from another app are over the page. Their names stay out of the engine until the drop.
   bool files_inside_ = false;
   // The HTTPS main navigation still waiting for its response, and its unanswered sign-in.

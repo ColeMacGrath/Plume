@@ -1,3 +1,4 @@
+import PDFKit
 import WebKit
 
 /// Native pagination for the full document, without constructing a full-height image.
@@ -33,6 +34,39 @@ enum PagePrinting {
                 for: window, delegate: receiver, didRun: #selector(Completion.didRun(_:success:contextInfo:)),
                 contextInfo: nil)
         }
+    }
+
+    /// Checks a finished PDF and saves a copy where the person chose, without interpreting it.
+    ///
+    /// - Parameters:
+    ///   - source: The engine's file in Plume's private folder.
+    ///   - file: The destination from the save panel, or nil to only read the document.
+    /// - Returns: The document's bytes, or nil if the file isn't an ordinary PDF or couldn't be saved.
+    @concurrent static func finished(_ source: URL, file: URL?) async -> Data? {
+        let fd = unsafe open(source.path(percentEncoded: false), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var info = stat()
+        guard unsafe fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
+            info.st_uid == geteuid(), (5...536_870_912).contains(info.st_size),
+            let data = try? handle.readToEnd(), data.starts(with: Data("%PDF-".utf8))
+        else { return nil }
+        guard let file else { return data }
+        guard file.isFileURL, file.pathExtension.lowercased() == "pdf", !Task.isCancelled,
+            (try? data.write(to: file, options: .atomic)) != nil
+        else { return nil }
+        return data
+    }
+
+    /// Creates the print panel's operation for a document Chromium has already laid out.
+    ///
+    /// - Parameter data: A checked PDF.
+    /// - Returns: A native print operation, or nil when macOS can't read the document.
+    static func operation(_ data: Data) -> NSPrintOperation? {
+        guard let document = PDFDocument(data: data), document.pageCount > 0,
+            let info = NSPrintInfo.shared.copy() as? NSPrintInfo
+        else { return nil }
+        return document.printOperation(for: info, scalingMode: .pageScaleDownToFit, autoRotate: true)
     }
 
     /// Creates an all-pages operation scoped to the system print panel or one confirmed PDF.

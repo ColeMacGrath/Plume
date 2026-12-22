@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import Testing
 import XPC
 @testable import Plume
@@ -196,6 +197,59 @@ import XPC
         let folders = FileDrag([folder], at: drag.draggingLocation)
         defer { folders.draggingPasteboard.releaseGlobally() }
         #expect(!view.performDragOperation(folders))
+    }
+
+    /// The engine writes every page into Plume's private folder, and refuses another document or folder.
+    @Test func printWholeDocument() async throws {
+        let page = try Fixture("print")
+        defer { page.close() }
+        try await page.wait(for: "Ticket")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        for address in ["https://plume-call.invalid/other", "https://plume-call.invalid/print"] {
+            for owner in [UUID().uuidString, page.engine.identifier] {
+                let folder = try SessionDirectory(upload: owner)
+                let handle = unsafe open(folder.url.path(percentEncoded: false), O_DIRECTORY | O_CLOEXEC)
+                try #require(handle >= 0)
+                defer { close(handle) }
+                view.send(ChromiumMessage.print) { message in
+                    message["id"] = Int64(7)
+                    message["url"] = address
+                    message["width"] = 8.27
+                    message["height"] = 11.69
+                    message.withUnsafeUnderlyingDictionary {
+                        unsafe xpc_dictionary_set_fd($0, ChromiumMessage.directory, handle)
+                    }
+                }
+                let source = folder.url.appending(path: "Page.pdf")
+                let allowed = address.hasSuffix("print") && owner == page.engine.identifier
+                var data: Data?
+                for _ in 0..<(allowed ? 250 : 10) where data == nil {
+                    try await Task.sleep(for: .milliseconds(40))
+                    let written = await PagePrinting.finished(source, file: nil)
+                    if let written, PDFDocument(data: written)?.pageCount == 3 { data = written }
+                }
+                #expect((data != nil) == allowed)
+                guard let data else { continue }
+                let copy = folder.url.appending(path: "Copy.pdf")
+                #expect(await PagePrinting.finished(source, file: copy) == data)
+                #expect(try Data(contentsOf: copy) == data)
+                #expect(PagePrinting.operation(data) != nil)
+                #expect(PagePrinting.operation(Data("%PDF-".utf8)) == nil)
+            }
+        }
+    }
+
+    /// A website's Print button reaches Plume, but a hidden or inactive window never shows a panel.
+    @Test func websitePrintButton() async throws {
+        let page = try Fixture("print")
+        defer { page.close() }
+        var requests = 0
+        page.engine.status.onPrintRequest = { requests += 1 }
+        try await page.wait(for: "Ticket")
+        try page.click()
+        try await page.wait(for: "Asked 1 function print")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(requests == 0)
     }
 
     /// Nobody can answer in an inactive window, so a leave warning must not trap the tab.

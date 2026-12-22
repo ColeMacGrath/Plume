@@ -73,6 +73,10 @@ Share clean link uses the last committed HTTPS location with verified transport.
 
 Print and Save Full Page as PDF appear under File. Printing requires the printing entitlement. Direct PDF export also requires permission to write to the selected file. Plume checks the running signature and offers these commands for ready pages in ordinary windows. A PDF export uses the native save panel and checks the original window, page, address and document identity again. ``PagePrinting`` asks WebKit to paginate the whole document using print styles. AppKit runs the save on its printing thread. Plume keeps access to the selected file until the completion callback arrives. Some websites hide or rearrange content for print. Plume never builds a full-height bitmap.
 
+In a Chromium tab, the engine writes the paginated document into Plume’s private temporary folder. ``PagePrinting`` checks that file. Plume then saves the bytes where the person chose, or hands them to PDFKit for the same print panel. The folder disappears afterwards.
+
+A website’s own Print button opens the print panel too. The page may ask once by itself, as receipts and tickets do. After that it needs a click or key press in the last five seconds. A request made while the page loads waits for it to finish. ``PagePrintButton`` provides this for WebKit, and the engine’s renderer helper provides it for Chromium. A Print button inside an embedded frame does nothing, because Plume can print only the whole page.
+
 ### File uploads
 
 When you use a website’s file control, check the site named by the Mac file picker. Select the files and choose Share, or press Escape to cancel. That site can read the files as soon as you confirm, even before submitting a form. It can also send their contents elsewhere. Only choose files you intend to give to that site.

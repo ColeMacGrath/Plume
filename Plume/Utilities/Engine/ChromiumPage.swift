@@ -53,6 +53,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var secureAttempt: URL?
     private var pendingAddress: WebAddress?
     private var finding: ((Bool) -> Void)?
+    private var printing: (id: Int64, reply: CheckedContinuation<Bool, Never>)?
+    private var printTimeout: Task<Void, Never>?
     private var dialogOpen = false
     private var signingIn = false
     private var fullScreen: ChromiumFullScreen?
@@ -186,6 +188,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["next"] = true
             }
         }
+        status.output = { [weak self] window in self?.output(in: window) }
         status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
         status.canAnswer = { [weak self, weak page] in
             guard let self, let page, showsVerifiedSite(page),
@@ -529,6 +532,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         checkedAddress = nil
         releaseUpload()
         finishPicture(nil)
+        finishPrinting(false)
         status.scripts?.chromiumPages.remove(self)
         transferGeneration = UUID()
         settleDownloadRetry(false)
@@ -538,6 +542,74 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         transfers.removeAll()
         finding?(false)
         finding = nil
+    }
+
+    // MARK: Printing
+
+    /// Binds a print or PDF request to the document now in the window.
+    private func output(in window: NSWindow) -> ((URL?) async -> Bool)? {
+        guard let view, view.host === window, showsVerifiedSite(view), !loading, let url = committed else { return nil }
+        let document = status.searchIdentity
+        let ready = { [weak self, weak view, weak window] in
+            guard let self, let view, let window, view.host === window, window.isKeyWindow,
+                window.attachedSheet == nil, showsVerifiedSite(view), !loading, !dialogOpen, committed == url
+            else { return false }
+            return status.searchIdentity == document && status.panels.question == nil && status.panels.popup == nil
+        }
+        return { [weak self, weak window] file in
+            guard let self, let window, ready(), printing == nil,
+                let folder = try? SessionDirectory(upload: identifier)
+            else { return false }
+            // The folder disappears once the bytes are read, saved or refused.
+            defer { withExtendedLifetime(folder) {} }
+            guard await layOut(url, in: folder), ready(),
+                let data = await PagePrinting.finished(folder.url.appending(path: "Page.pdf"), file: file)
+            else { return false }
+            if file != nil { return true }
+            guard ready(), let operation = PagePrinting.operation(data) else { return false }
+            // AppKit takes an optional raw context. No pointer or callback crosses this boundary.
+            unsafe operation.runModal(for: window, delegate: nil, didRun: nil, contextInfo: nil)
+            return true
+        }
+    }
+
+    /// Asks Chromium to write the whole document as a PDF in one private folder.
+    private func layOut(_ url: URL, in folder: SessionDirectory) async -> Bool {
+        let handle = unsafe Darwin.open(folder.url.path(percentEncoded: false), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard handle >= 0 else { return false }
+        defer { Darwin.close(handle) }
+        let id = Int64.random(in: 1...Int64.max)
+        let paper = NSPrintInfo.shared.paperSize
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { reply in
+                printing = (id, reply)
+                printTimeout = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                    if self?.printing?.id == id { self?.finishPrinting(false) }
+                }
+                ChromiumEngine.shared.send(ChromiumMessage.print, page: identifier) { message in
+                    message["id"] = id
+                    message["url"] = url.absoluteString
+                    message["width"] = Double(paper.width / 72)
+                    message["height"] = Double(paper.height / 72)
+                    message.withUnsafeUnderlyingDictionary {
+                        unsafe xpc_dictionary_set_fd($0, ChromiumMessage.directory, handle)
+                    }
+                }
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor in
+                if self?.printing?.id == id { self?.finishPrinting(false) }
+            }
+        }
+    }
+
+    private func finishPrinting(_ written: Bool) {
+        printTimeout?.cancel()
+        printTimeout = nil
+        let request = printing
+        printing = nil
+        request?.reply.resume(returning: written)
     }
 
     private func finishPicture(_ data: Data?) {
@@ -665,6 +737,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.signIn: signIn(message)
         case ChromiumMessage.drag: view?.drag(message)
         case ChromiumMessage.menu: menu(message)
+        case ChromiumMessage.print:
+            if let id = message.integer("id", in: 1...Int64.max) {
+                if printing?.id == id { finishPrinting(message.flag("value") == true) }
+            } else if let view, showsVerifiedSite(view), view.host?.isKeyWindow == true {
+                status.onPrintRequest?()
+            }
         case ChromiumMessage.findResult:
             finding?(message.flag("found") == true)
             finding = nil

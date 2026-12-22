@@ -12,11 +12,30 @@
 #include <vector>
 
 #include "../PlumeEngine/EngineRuntime.h"
+#include "../PlumeEngine/Messages.h"
 #include "include/cef_app.h"
 #include "include/cef_sandbox_mac.h"
 #include "include/wrapper/cef_library_loader.h"
 
 namespace {
+
+// Passes window.print() to Plume, which shows the Mac's own panel. Chromium would open one from the engine.
+class PrintFunction : public CefV8Handler {
+ public:
+  bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList&, CefRefPtr<CefV8Value>& result,
+               CefString&) override {
+    result = CefV8Value::CreateUndefined();
+    const auto context = CefV8Context::GetCurrentContext();
+    const auto frame = context ? context->GetFrame() : nullptr;
+    if (frame && frame->IsMain()) {
+      frame->SendProcessMessage(PID_BROWSER, CefProcessMessage::Create(plume::message::kPrint));
+    }
+    return true;
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(PrintFunction);
+};
 
 // Adds the Global Privacy Control signal only to HTTP and HTTPS documents, matching the header the engine sends.
 class HelperApp : public CefApp, public CefRenderProcessHandler {
@@ -45,6 +64,8 @@ class HelperApp : public CefApp, public CefRenderProcessHandler {
                                                                   V8_PROPERTY_ATTRIBUTE_DONTDELETE));
       }
     }
+    // Every frame gets it, or a website could reach Chromium's own panel through a child frame.
+    global->SetValue("print", CefV8Value::CreateFunction("print", new PrintFunction), V8_PROPERTY_ATTRIBUTE_NONE);
     const std::string url = frame->GetURL().ToString();
     if (url.rfind("https://", 0) != 0 && url.rfind("http://", 0) != 0) return;
     auto navigator = global->GetValue("navigator");

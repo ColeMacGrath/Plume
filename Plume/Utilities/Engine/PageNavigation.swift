@@ -598,6 +598,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Captures a print action bound to this particular document and key window.
     @ObservationIgnored var output: ((NSWindow) -> ((URL?) async -> Bool)?)?
 
+    /// Receives a website's own request to print this document, already limited by the engine.
+    @ObservationIgnored var onPrintRequest: (() -> Void)?
+
     /// Whether the native notification choice is open for this page.
     var showingAlerts = false
     /// Whether this document has an active unread observer.
