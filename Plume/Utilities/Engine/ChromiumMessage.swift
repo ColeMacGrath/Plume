@@ -47,6 +47,8 @@ nonisolated enum ChromiumMessage {
     /// Copies a prepared extension for the next start.
     static let installExtension = "installExtension"
     static let removeExtension = "removeExtension"
+    /// Saves the person’s switches and extra access for one extension.
+    static let chooseExtension = "chooseExtension"
     static let extensionReply = "extensionReply"
     static let extensionEvent = "extensionEvent"
 

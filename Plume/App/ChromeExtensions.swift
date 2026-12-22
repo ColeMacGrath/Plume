@@ -12,6 +12,7 @@ struct ChromeExtensions: ViewModifier {
     let proxy: ProxyController?
 
     @State private var presented = false
+    @State private var question: ChromeTabs.Request?
 
     func body(content: Content) -> some View {
         let store = ChromeStore.shared
@@ -24,5 +25,17 @@ struct ChromeExtensions: ViewModifier {
                 if active, page?.engine == .chromium { store.update(proxy: proxy) }
             }
             .sheet(isPresented: $presented) { ChromeInstallView(store: store) }
+            // Closing the extension’s popup gives this window the keyboard first, so both can bring up the question.
+            .onChange(of: store.question) { ask(store) }
+            .onChange(of: active) { ask(store) }
+            .sheet(item: $question) { request in
+                ChromeAccessRequest(request: request, icon: store.items.first { $0.id == request.id }?.icon) { agreed in
+                    store.answer(request, agreed)
+                }
+            }
+    }
+
+    private func ask(_ store: ChromeStore) {
+        if store.question == nil { question = nil } else if active, !presented { question = store.question }
     }
 }

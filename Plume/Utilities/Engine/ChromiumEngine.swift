@@ -75,6 +75,9 @@ final class ChromiumEngine {
         scheduleQuit(after: .seconds(12))
     }
 
+    /// Whether a restart would reload something on screen.
+    var hasPages: Bool { session != nil && receivers.values.contains { $0.value != nil } }
+
     /// Whether a connection to the engine process is open.
     var running: Bool { session != nil }
 
@@ -161,6 +164,38 @@ final class ChromiumEngine {
     /// - Returns: Whether the engine recorded the request.
     func uninstall(_ id: String) async -> Bool {
         await ask(ChromiumMessage.removeExtension, within: .seconds(15)) { $0["extension"] = id }
+    }
+
+    /// Saves what an extension may do from the engine’s next start.
+    ///
+    /// - Parameters:
+    ///   - id: The store identifier.
+    ///   - choice: The person’s decisions.
+    /// - Returns: Whether the engine has the choice safely on disk.
+    func choose(_ id: String, _ choice: ChromeChoice) async -> Bool {
+        guard let order = choice.order, order.count <= ChromiumMessage.extensionBytes else { return false }
+        return await ask(ChromiumMessage.chooseExtension, within: .seconds(15)) {
+            $0["extension"] = id
+            Self.set(order, for: "choice", in: &$0)
+        }
+    }
+
+    /// Restarts a running engine and waits until the old process has ended.
+    ///
+    /// After this no page or worker from before the change is left.
+    func restartAndWait() async {
+        guard session != nil else { return }
+        let ticket = UUID()
+        // launchd’s ten seconds, then the engine’s own limit for closing pages.
+        let timeout = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(35)) } catch { return }
+            self?.exits.removeValue(forKey: ticket)?.resume()
+        }
+        await withCheckedContinuation {
+            exits[ticket] = $0
+            restart()
+        }
+        timeout.cancel()
     }
 
     private func ask(
@@ -348,7 +383,9 @@ final class ChromiumEngine {
             deadline?.cancel()
             deadline = nil
             version = message.string("version", limit: 128)
-            ChromeStore.shared.engineStarted()
+            struct Loaded: Decodable { let extensions, userScripts: Set<String> }
+            let loaded = message.values.flatMap { try? JSONDecoder().decode(Loaded.self, from: $0) }
+            ChromeStore.shared.engineStarted(running: loaded?.extensions, scripting: loaded?.userScripts ?? [])
             return
         }
         if operation == ChromiumMessage.extensionCall {
@@ -367,10 +404,16 @@ final class ChromiumEngine {
             let space = message.string("space", limit: ChromiumMessage.identifier),
             let method = message.string("method", limit: ChromiumMessage.identifier), let values = message.values
         else { return }
-        let reply = ChromeTabs.shared.answer(method, values, from: name, in: space)
-        send(ChromiumMessage.extensionReply) {
-            $0["id"] = id
-            Self.set(reply, for: "body", in: &$0)
+        let fromPage = message.flag("page") == true
+        let attempt = generation
+        Task {
+            let reply = await ChromeTabs.shared.answer(method, values, from: name, in: space, page: fromPage)
+            // A later engine counts its calls from the beginning again.
+            guard generation == attempt else { return }
+            send(ChromiumMessage.extensionReply) {
+                $0["id"] = id
+                Self.set(reply, for: "body", in: &$0)
+            }
         }
     }
 

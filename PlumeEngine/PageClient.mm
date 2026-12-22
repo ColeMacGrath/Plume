@@ -1770,6 +1770,11 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(audio, sizeof(audio) - 1));
   }
+  if (url == "https://plume-call.invalid/outside") {
+    const std::string page = "<title>Outside " + std::to_string(ExtensionRequestsOutsideSpaces()) + "</title>";
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
   if (url == "https://plume-call.invalid/visibility") {
     static char visibility[] = R"HTML(<title>visible</title><script>
       document.onvisibilitychange = () => { document.title = document.visibilityState; };

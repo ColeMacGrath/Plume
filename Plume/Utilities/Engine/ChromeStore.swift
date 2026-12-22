@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Network
 import Observation
 
@@ -21,8 +21,17 @@ import Observation
         var events: Set<String> = []
         /// A newer version that Chromium runs from its next start.
         var next: ChromeExtension?
+        /// The person’s switches, extra access and keys.
+        var choice = ChromeChoice()
+        /// Which form of ``ChromeExtension/prepare(_:id:key:script:chromium:)`` made its files.
+        var form = ChromeStore.form
         var id: String { details.id }
+        /// The extension with the access it has now.
+        var current: ChromeExtension { details.with(choice) }
     }
+
+    /// Increases when Plume prepares extensions differently, so installed ones are fetched and prepared again.
+    nonisolated static let form = 2
 
     /// What Plume is doing with the extension the person chose.
     enum Phase: Equatable {
@@ -66,6 +75,14 @@ import Observation
     private(set) var phase = Phase.idle
     /// The store identifier behind ``phase``.
     private(set) var target: String?
+    /// Extensions whose change waits for Chromium to restart.
+    ///
+    /// Their switches stay disabled meanwhile.
+    private(set) var changing: Set<String> = []
+    /// Enabled extensions that Chromium didn’t load.
+    private(set) var missing: Set<String> = []
+    /// Optional access that waits for the person’s decision over the front window.
+    private(set) var question: ChromeTabs.Request?
     /// Whether an update waits for the next start of Chromium.
     var waiting: Bool { items.contains { $0.next != nil } }
 
@@ -73,7 +90,10 @@ import Observation
     @ObservationIgnored private var refresh: Task<Void, Never>?
     @ObservationIgnored private var workspace: URL?
     @ObservationIgnored private var added: String?
+    @ObservationIgnored private var corrected = false
+    @ObservationIgnored private var decision: CheckedContinuation<Bool, Never>?
     private let folder: URL
+    private let tabs: ChromeTabs
     private let checkedKey = "chromeStore.checked"
 
     /// The hosts that serve packages.
@@ -81,18 +101,25 @@ import Observation
 
     /// Reads the installed list without starting Chromium.
     ///
-    /// - Parameter folder: Where Plume keeps names, icons and access. Tests supply their own.
-    init(folder: URL = .applicationSupportDirectory.appending(path: "Chrome Extensions", directoryHint: .isDirectory)) {
+    /// - Parameters:
+    ///   - folder: Where Plume keeps names, icons and access. Tests supply their own.
+    ///   - tabs: What extensions ask about pages. Tests supply their own, so they never answer for the app.
+    init(
+        folder: URL = .applicationSupportDirectory.appending(path: "Chrome Extensions", directoryHint: .isDirectory),
+        tabs: ChromeTabs = .shared
+    ) {
         self.folder = folder
+        self.tabs = tabs
         let file = folder.appending(path: "Installed.json")
         if let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 32 << 20,
             let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode([Item].self, from: data)
         {
             items = saved
         }
-        let tabs = ChromeTabs.shared
         for item in items { tabs.restore(item.id, events: item.events) }
-        tabs.find = { [weak self] id in self?.items.first { $0.id == id }?.details }
+        tabs.decide = { [weak self] request in await self?.ask(request) ?? false }
+        tabs.find = { [weak self] id in self?.items.first { $0.id == id && $0.choice.enabled }?.current }
+        tabs.keys = { [weak self] id in self?.items.first { $0.id == id }.map { self?.keys(of: $0) ?? [:] } ?? [:] }
         tabs.remember = { [weak self] id, events in
             guard let self, let index = items.firstIndex(where: { $0.id == id }) else { return }
             items[index].events = events
@@ -157,14 +184,23 @@ import Observation
 
     /// Adds the reviewed extension and restarts Chromium.
     func add() {
-        guard case .review(var item) = phase, let workspace, job == nil else { return }
+        // One change at a time, or an older choice could be written over a switch that is just turning off.
+        guard case .review(var item) = phase, let workspace, job == nil, !changing.contains(item.id) else { return }
         phase = .adding(item)
+        changing.insert(item.id)
         job = Task { [weak self] in
-            let done = await ChromiumEngine.shared.install(item.id, folder: Self.files(workspace))
             guard let self else { return }
+            defer { changing.remove(item.id) }
+            let earlier = items.first { $0.id == item.id }
+            item.events = earlier?.events ?? []
+            // Accepting more access for an installed extension keeps its switches. A new one starts without any.
+            item.choice = earlier?.choice ?? ChromeChoice()
+            item.choice.enabled = true
+            // The engine may remember an older decision, so it hears this one before the files.
+            var done = await ChromiumEngine.shared.choose(item.id, item.choice)
+            if done { done = await ChromiumEngine.shared.install(item.id, folder: Self.files(workspace)) }
             job = nil
             if done {
-                item.events = items.first { $0.id == item.id }?.events ?? []
                 put(item)
                 clean()
                 phase = .idle
@@ -193,12 +229,236 @@ import Observation
     /// - Parameter id: The installed extension.
     /// - Returns: False when Chromium didn’t accept the change, which leaves the extension installed.
     func remove(_ id: String) async -> Bool {
-        guard items.contains(where: { $0.id == id }), await ChromiumEngine.shared.uninstall(id) else { return false }
+        // A switch that is still being saved could otherwise come back after the removal.
+        guard items.contains(where: { $0.id == id }), !changing.contains(id) else { return false }
+        changing.insert(id)
+        defer { changing.remove(id) }
+        guard await ChromiumEngine.shared.uninstall(id) else { return false }
         items.removeAll { $0.id == id }
         save()
-        ChromeTabs.shared.remove(id)
+        tabs.remove(id)
         ChromiumEngine.shared.restart()
         return true
+    }
+
+    // MARK: Switches
+
+    /// Why a switch didn’t move.
+    enum Refusal: Error {
+        /// The extension is gone, or never asked for this.
+        case unavailable
+        /// Chromium didn’t confirm the change, so nothing changed.
+        case storage
+    }
+
+    /// Turns an extension on or off without deleting anything it saved.
+    ///
+    /// - Parameters:
+    ///   - id: The installed extension.
+    ///   - enabled: Whether Chromium loads it.
+    /// - Throws: ``Refusal`` when nothing changed.
+    func setEnabled(_ id: String, _ enabled: Bool) async throws {
+        try await change(id) { $0.enabled = enabled }
+    }
+
+    /// Lets an extension run scripts that no store reviewed, or stops it.
+    ///
+    /// Call this only for the person’s own confirmed choice in Plume. Chromium restarts either way, so a script that
+    /// is no longer allowed also stops in pages that are already open.
+    ///
+    /// - Parameters:
+    ///   - id: The installed extension.
+    ///   - allowed: Whether the person agreed.
+    /// - Throws: ``Refusal`` when nothing changed, including for an extension that never asked for this.
+    func setUserScripts(_ id: String, _ allowed: Bool) async throws {
+        guard !allowed || items.contains(where: { $0.id == id && $0.details.wantsUserScripts }) else {
+            throw Refusal.unavailable
+        }
+        try await change(id) { $0.userScripts = allowed }
+    }
+
+    /// Adds or takes back optional access.
+    ///
+    /// - Parameters:
+    ///   - id: The installed extension.
+    ///   - permissions: All optional permissions it has from now on.
+    ///   - origins: All optional sites it has from now on.
+    /// - Throws: ``Refusal`` when nothing changed, including for access its developer never declared.
+    func setAccess(_ id: String, permissions: [String], origins: [String]) async throws {
+        guard let details = items.first(where: { $0.id == id })?.details,
+            Set(permissions).isSubset(of: details.optionalPermissions), origins.count <= 256,
+            origins.allSatisfy({ origin in
+                details.optionalSites.contains { ChromeExtension.pattern(origin, isWithin: $0) }
+            })
+        else { throw Refusal.unavailable }
+        try await change(id) {
+            $0.permissions = permissions
+            // The engine takes ordinary websites only, which is what this means for one.
+            $0.origins = origins.map { $0 == "<all_urls>" ? "*://*/*" : $0 }
+        }
+    }
+
+    /// Shows a question about optional access, and applies the answer.
+    ///
+    /// - Parameter request: Access that ``ChromeTabs`` compared with the developer’s declaration.
+    /// - Returns: Whether the person agreed and Chromium saved it. Silence counts as a refusal.
+    private func ask(_ request: ChromeTabs.Request) async -> Bool {
+        guard question == nil, decision == nil, phase == .idle, changing.isEmpty else { return false }
+        ChromePopup.shared.close()
+        let silence = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            self?.answer(request, false)
+        }
+        defer { silence.cancel() }
+        let agreed = await withCheckedContinuation {
+            decision = $0
+            question = request
+        }
+        guard agreed, let choice = items.first(where: { $0.id == request.id })?.choice else { return false }
+        do {
+            try await setAccess(
+                request.id, permissions: choice.permissions + request.permissions,
+                origins: choice.origins + request.origins)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    /// Receives the person’s decision about a question.
+    ///
+    /// - Parameters:
+    ///   - request: The question on screen.
+    ///   - agreed: Whether they allowed the access.
+    func answer(_ request: ChromeTabs.Request, _ agreed: Bool) {
+        guard question == request else { return }
+        question = nil
+        decision?.resume(returning: agreed)
+        decision = nil
+    }
+
+    /// Keeps an extension’s button beside the puzzle piece, or only inside its menu.
+    ///
+    /// - Parameters:
+    ///   - id: The installed extension.
+    ///   - pinned: Whether the button stays visible.
+    func setPinned(_ id: String, _ pinned: Bool) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].choice.pinned = pinned
+        save()
+    }
+
+    /// The keys that run each command of an extension now.
+    ///
+    /// A developer’s suggestion counts only while no menu and no other extension uses the same keys.
+    ///
+    /// - Parameter item: The installed extension.
+    /// - Returns: Keys by command. A command without keys is absent.
+    func keys(of item: Item) -> [String: ChromeShortcut] {
+        var result: [String: ChromeShortcut] = [:]
+        let others = items.filter { $0.id != item.id && $0.choice.enabled }
+        let taken = others.flatMap { $0.choice.shortcuts.values.compactMap { ChromeShortcut($0) } }
+        // The first extension in the list keeps a suggestion that two of them make.
+        let earlier = others.prefix { $0.details.name.localizedStandardCompare(item.details.name) == .orderedAscending }
+            .flatMap { other in
+                other.details.commands.filter { other.choice.shortcuts[$0.id] == nil }.compactMap(\.keys)
+                    .compactMap { ChromeShortcut($0) }
+            }
+        for command in item.details.commands {
+            if let chosen = item.choice.shortcuts[command.id] {
+                result[command.id] = ChromeShortcut(chosen)
+            } else if let keys = command.keys.flatMap({ ChromeShortcut($0) }), !taken.contains(keys),
+                !earlier.contains(keys), !result.values.contains(keys), !keys.isTaken(in: NSApplication.shared.mainMenu)
+            {
+                result[command.id] = keys
+            }
+        }
+        return result
+    }
+
+    /// Changes the keys of one command.
+    ///
+    /// - Parameters:
+    ///   - keys: The new keys, or nil for none.
+    ///   - command: The command’s name.
+    ///   - id: The installed extension.
+    /// - Returns: False when Plume, a menu or another command already uses these keys.
+    func setKeys(_ keys: ChromeShortcut?, for command: String, of id: String) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == id }),
+            items[index].details.commands.contains(where: { $0.id == command })
+        else { return false }
+        if let keys {
+            let used = items.filter(\.choice.enabled).contains { item in
+                self.keys(of: item).contains { $0.value == keys && !(item.id == id && $0.key == command) }
+            }
+            guard !used, !keys.isTaken(in: NSApplication.shared.mainMenu) else { return false }
+        }
+        items[index].choice.shortcuts[command] = keys?.text ?? ""
+        save()
+        return true
+    }
+
+    // The engine saves the choice first. Plume shows it only once Chromium can no longer start without it.
+    private func change(_ id: String, _ edit: (inout ChromeChoice) -> Void) async throws {
+        guard let item = items.first(where: { $0.id == id }), !changing.contains(id) else { throw Refusal.unavailable }
+        var choice = item.choice
+        edit(&choice)
+        guard choice != item.choice else { return }
+        changing.insert(id)
+        defer { changing.remove(id) }
+        guard await ChromiumEngine.shared.choose(id, choice), let index = items.firstIndex(where: { $0.id == id })
+        else { throw Refusal.storage }
+        // Keys and the pin may have changed while the engine answered.
+        choice.shortcuts = items[index].choice.shortcuts
+        choice.pinned = items[index].choice.pinned
+        items[index].choice = choice
+        save()
+        if !choice.enabled { tabs.silence(id) }
+        await ChromiumEngine.shared.restartAndWait()
+    }
+
+    /// Compares what Chromium really loaded with the person’s choices.
+    ///
+    /// A script permission that Plume doesn’t know about is taken back at once.
+    ///
+    /// - Parameters:
+    ///   - running: Extensions in this run of Chromium.
+    ///   - scripting: Those that may run scripts no store reviewed.
+    private func reconcile(running: Set<String>, scripting: Set<String>) {
+        missing = Set(items.filter { $0.choice.enabled && !running.contains($0.id) }.map(\.id))
+        var changed = false
+        for index in items.indices where running.contains(items[index].id) {
+            if items[index].choice.userScripts, !scripting.contains(items[index].id) {
+                items[index].choice.userScripts = false
+                changed = true
+                // The engine forgets it too, so nothing can bring an old agreement back later.
+                let id = items[index].id
+                Task {
+                    guard let choice = items.first(where: { $0.id == id })?.choice else { return }
+                    _ = await ChromiumEngine.shared.choose(id, choice)
+                }
+            }
+        }
+        if changed { save() }
+        let wrong = running.filter { id in
+            // Code that Plume can’t show in its list doesn’t run either. What it saved stays.
+            guard let choice = items.first(where: { $0.id == id })?.choice else {
+                return tabs.find(id) == nil
+            }
+            return !choice.enabled || (scripting.contains(id) && !choice.userScripts)
+        }
+        // Twice in a row would mean the engine can’t save, and pages would reload without end.
+        if wrong.isEmpty { corrected = false }
+        guard !wrong.isEmpty, !corrected else { return }
+        corrected = true
+        Task {
+            for id in wrong {
+                var choice = items.first { $0.id == id }?.choice ?? ChromeChoice()
+                if !items.contains(where: { $0.id == id }) { choice.enabled = false }
+                guard await ChromiumEngine.shared.choose(id, choice) else { return }
+            }
+            ChromiumEngine.shared.restart()
+        }
     }
 
     // MARK: Updating
@@ -213,13 +473,16 @@ import Observation
     ///   - now: The current time.
     func update(proxy: ProxyController?, now: Date = .now) {
         let last = UserDefaults.standard.object(forKey: checkedKey) as? Date ?? .distantPast
-        guard refresh == nil, job == nil, !items.isEmpty, abs(now.timeIntervalSince(last)) > 86_400,
+        let outdated = Set(items.filter { $0.form < Self.form }.map(\.id))
+        guard refresh == nil, job == nil, !items.isEmpty,
+            abs(now.timeIntervalSince(last)) > (outdated.isEmpty ? 86_400 : 600),
             let route = proxy.map({ $0.updateRoute(hosts: Self.hosts) }) ?? []
         else { return }
         let current = items
         refresh = Task { [weak self] in
             defer { self?.refresh = nil }
-            let versions = current.map { ($0.id, ($0.next ?? $0.details).version) }
+            // Files from an earlier form are fetched again even when the store has nothing newer.
+            let versions = current.map { ($0.id, outdated.contains($0.id) ? "0" : ($0.next ?? $0.details).version) }
             guard let newer = try? await Self.newer(than: versions, route: route) else { return }
             UserDefaults.standard.set(now, forKey: self?.checkedKey ?? "")
             for id in newer {
@@ -228,11 +491,13 @@ import Observation
                 }
                 defer { try? FileManager.default.removeItem(at: ready.workspace) }
                 guard let self, let index = items.firstIndex(where: { $0.id == id }),
-                    !ready.item.details.wantsMore(than: items[index].details),
+                    // A version that arrives during a removal would bring the extension back.
+                    !changing.contains(id), !ready.item.details.wantsMore(than: items[index].details),
                     await ChromiumEngine.shared.install(id, folder: Self.files(ready.workspace)),
                     let place = items.firstIndex(where: { $0.id == id })
                 else { continue }
                 items[place].next = ready.item.details
+                items[place].form = Self.form
                 items[place].icon = ready.item.icon ?? items[place].icon
                 save()
             }
@@ -240,9 +505,14 @@ import Observation
     }
 
     /// Records that Chromium started again and now runs every waiting version.
-    func engineStarted() {
-        ChromeTabs.shared.engineStarted(added: added)
+    ///
+    /// - Parameters:
+    ///   - running: Extensions that the engine loaded, or nil when it didn’t say.
+    ///   - scripting: Those that may run scripts no store reviewed.
+    func engineStarted(running: Set<String>?, scripting: Set<String>) {
+        tabs.engineStarted(added: added)
         added = nil
+        if let running { reconcile(running: running, scripting: scripting) }
         guard waiting else { return }
         for index in items.indices {
             guard let next = items[index].next else { continue }
@@ -426,6 +696,23 @@ import Observation
     }
 }
 
+extension ChromeStore.Item {
+    /// Reads a saved extension, including one from before Plume had switches.
+    ///
+    /// - Parameter decoder: The saved list.
+    /// - Throws: When the extension itself can’t be read.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(details: try values.decode(ChromeExtension.self, forKey: .details))
+        icon = try values.decodeIfPresent(Data.self, forKey: .icon)
+        events = try values.decodeIfPresent(Set<String>.self, forKey: .events) ?? []
+        next = try values.decodeIfPresent(ChromeExtension.self, forKey: .next)
+        // The engine keeps its own record, so a lost one here shows switches as off until Chromium says otherwise.
+        choice = (try? values.decodeIfPresent(ChromeChoice.self, forKey: .choice)) ?? ChromeChoice()
+        form = try values.decodeIfPresent(Int.self, forKey: .form) ?? 1
+    }
+}
+
 #if DEBUG
     extension ChromeStore {
         /// Creates an installer with one made-up extension for offline screens.
@@ -433,7 +720,8 @@ import Observation
         /// - Parameter reviewing: Whether another made-up extension waits for the person’s decision.
         /// - Returns: An installer that keeps its list in a new temporary folder.
         static func sample(reviewing: Bool) -> ChromeStore {
-            let store = ChromeStore(folder: .temporaryDirectory.appending(path: "Sample-" + UUID().uuidString))
+            let store = ChromeStore(
+                folder: .temporaryDirectory.appending(path: "Sample-" + UUID().uuidString), tabs: ChromeTabs())
             func item(_ letter: String, _ name: String, _ permissions: [String], _ sites: [String]) -> Item {
                 Item(
                     details: ChromeExtension(
@@ -441,7 +729,12 @@ import Observation
                         summary: "Keeps the garden pages tidy while you read.", permissions: permissions, sites: sites,
                         popup: "popup.html", options: "options.html", icon: nil))
             }
-            store.items = [item("a", "Fern Shade", ["storage", "tabs"], ["<all_urls>"])]
+            var scripts = item("a", "Fern Shade", ["storage", "tabs", "userScripts"], ["<all_urls>"])
+            scripts.details.commands = [
+                ChromeExtension.Command(id: ChromeExtension.Command.button, title: "", keys: "Ctrl+Shift+Y"),
+                ChromeExtension.Command(id: "shade", title: "Shade this garden page", keys: nil),
+            ]
+            store.items = [scripts]
             if reviewing {
                 store.phase = .review(
                     item("b", "Moss Notes", ["cookies", "declarativeNetRequest"], ["https://garden.example/*"]))

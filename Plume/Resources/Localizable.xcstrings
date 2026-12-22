@@ -1,6 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Replace what you copy" : {
+      "comment" : "What a Chrome extension can do, before it is added.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplazar lo que copias"
+          }
+        }
+      }
+    },
+    "Show notifications" : {
+      "comment" : "What a Chrome extension can do, before it is added.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar notificaciones"
+          }
+        }
+      }
+    },
+    "On" : {
+      "comment" : "Beside the switch that turns a Chrome extension on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activada"
+          }
+        }
+      }
+    },
     "Try this page in WebKit?" : {
       "comment" : "A Chromium page asked for protected (DRM) playback.",
       "localizations" : {
@@ -74,6 +107,391 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esta página pidió reproducción protegida. Puedes probarla en WebKit."
+          }
+        }
+      }
+    },
+    "“%@” on" : {
+      "comment" : "Switch that turns a Chrome extension on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” activada"
+          }
+        }
+      }
+    },
+    "Applying…" : {
+      "comment" : "Progress while Chromium restarts with a changed extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicando…"
+          }
+        }
+      }
+    },
+    "Chromium couldn’t load this extension. Add it again from the store." : {
+      "comment" : "State of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo cargar esta extensión. Vuelve a añadirla desde la tienda."
+          }
+        }
+      }
+    },
+    "Take Back Extra Access…" : {
+      "comment" : "Button that removes optional access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirar acceso adicional…"
+          }
+        }
+      }
+    },
+    "Show beside the puzzle piece" : {
+      "comment" : "Switch that keeps a Chrome extension’s button visible.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar junto a la pieza de rompecabezas"
+          }
+        }
+      }
+    },
+    "Allow User Scripts" : {
+      "comment" : "Chrome’s name for this permission. Switch and button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir scripts de usuario"
+          }
+        }
+      }
+    },
+    "Lets it run scripts that you add and no store has checked. Off unless you turn it on here." : {
+      "comment" : "Explains the user scripts switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le permite ejecutar scripts que añadas y que ninguna tienda ha revisado. Está desactivado hasta que lo actives aquí."
+          }
+        }
+      }
+    },
+    "Chromium couldn’t save this change, so nothing changed. Try again." : {
+      "comment" : "Failure of a Chrome extension’s switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo guardar el cambio, así que todo sigue igual. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Turn on “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Activar “%@”?"
+          }
+        }
+      }
+    },
+    "Turn off “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Desactivar “%@”?"
+          }
+        }
+      }
+    },
+    "Let “%@” run scripts that nobody has checked?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir que “%@” ejecute scripts que nadie ha revisado?"
+          }
+        }
+      }
+    },
+    "Stop user scripts in “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Detener los scripts de usuario en “%@”?"
+          }
+        }
+      }
+    },
+    "Take back the extra access of “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Retirar el acceso adicional de “%@”?"
+          }
+        }
+      }
+    },
+    "Turn On and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar y recargar"
+          }
+        }
+      }
+    },
+    "Turn Off and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar y recargar"
+          }
+        }
+      }
+    },
+    "Stop and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener y recargar"
+          }
+        }
+      }
+    },
+    "Take Back and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirar y recargar"
+          }
+        }
+      }
+    },
+    "Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Before restarting Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
+          }
+        }
+      }
+    },
+    "It keeps what it saved. Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Before turning off a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserva lo que guardó. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
+          }
+        }
+      }
+    },
+    "A user script can read and change everything on the sites this extension reaches, including passwords you type and pages where you’re signed in. The Chrome Web Store doesn’t check these scripts. Add only scripts you trust. Open Chromium pages reload now." : {
+      "comment" : "Warning before allowing user scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un script de usuario puede leer y cambiar todo en los sitios a los que llega esta extensión, incluidas las contraseñas que escribas y las páginas donde hayas iniciado sesión. Chrome Web Store no revisa estos scripts. Añade solo los que te den confianza. Las páginas abiertas de Chromium se recargarán ahora."
+          }
+        }
+      }
+    },
+    "Your scripts stay saved in the extension but no longer run. Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Before stopping user scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus scripts siguen guardados en la extensión, pero dejan de ejecutarse. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
+          }
+        }
+      }
+    },
+    "Plume or another extension already uses these keys." : {
+      "comment" : "A refused shortcut.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume u otra extensión ya usa estas teclas."
+          }
+        }
+      }
+    },
+    "They work while a Chromium page is in front." : {
+      "comment" : "Below the shortcuts of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funcionan mientras hay una página de Chromium al frente."
+          }
+        }
+      }
+    },
+    "Activate the extension" : {
+      "comment" : "The command that acts like a click on an extension’s button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar la extensión"
+          }
+        }
+      }
+    },
+    "Type the keys" : {
+      "comment" : "A shortcut control that waits for keys.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsa las teclas"
+          }
+        }
+      }
+    },
+    "Records new keys. Escape cancels." : {
+      "comment" : "Accessibility hint of a shortcut control.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graba teclas nuevas. Escape cancela."
+          }
+        }
+      }
+    },
+    "Remove keys" : {
+      "comment" : "Button that clears a shortcut.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar teclas"
+          }
+        }
+      }
+    },
+    "“%@” wants more access" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” quiere más acceso"
+          }
+        }
+      }
+    },
+    "It could also:" : {
+      "comment" : "Introduces the access a Chrome extension asks for later.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También podría:"
+          }
+        }
+      }
+    },
+    "Open Chromium pages reload if you allow it. You can take this back in Settings → Extensions." : {
+      "comment" : "Below the access a Chrome extension asks for later.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las páginas abiertas de Chromium se recargarán si lo permites. Puedes retirarlo en Ajustes → Extensiones."
+          }
+        }
+      }
+    },
+    "Allow and Reload" : {
+      "comment" : "Button that agrees to more access and restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir y recargar"
+          }
+        }
+      }
+    },
+    "Hide from Sidebar" : {
+      "comment" : "Menu item that unpins a Chrome extension’s button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar de la barra lateral"
+          }
+        }
+      }
+    },
+    "Run scripts you add, only after you allow it in Settings" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecutar scripts que añadas, solo cuando lo permitas en Ajustes"
+          }
+        }
+      }
+    },
+    "None" : {
+      "comment" : "A Chrome extension’s command without keys.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna"
+          }
+        }
+      }
+    },
+    "Don’t Allow" : {
+      "comment" : "Button that refuses access to a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permitir"
           }
         }
       }
@@ -214,17 +632,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capturar el contenido de las páginas"
-          }
-        }
-      }
-    },
-    "Chromium couldn’t remove this extension. Try again." : {
-      "comment" : "Settings, Extensions.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chromium no pudo eliminar esta extensión. Inténtalo de nuevo."
           }
         }
       }
@@ -728,17 +1135,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eliminar…"
-          }
-        }
-      }
-    },
-    "Run scripts you add, which Plume doesn’t allow yet" : {
-      "comment" : "Access of a Chrome extension.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ejecutar scripts que añadas, algo que Plume aún no permite"
           }
         }
       }

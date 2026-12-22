@@ -35,17 +35,50 @@ An installed provider app supplies the update. Check the signed provider, plug-i
 
 Open an extension’s page in the Chrome Web Store and choose Add to Plume in the sidebar. The store’s own button works only in Chrome. Plume downloads the package, checks its signatures and shows what the extension can do. Add Extension agrees to that access, restarts Chromium and reopens its pages. Settings → Extensions → Open Chrome Web Store leads to the store.
 
-The puzzle piece beside Forward lists the extensions of a Chromium tab, with each one’s badge. Choosing one opens its popup beside the page. Without a popup, the extension hears about the click. Its items also appear in the page’s menu. Settings → Extensions shows each extension’s access, opens its settings in a tab and removes it with everything it saved.
+The puzzle piece beside Forward lists the extensions of a Chromium tab, with each one’s icon and badge. Choosing one opens its popup beside the page. Without a popup, the extension hears about the click. Its items also appear in the page’s menu. Up to three buttons can stay beside the puzzle piece. They show the icon and badge that the extension chose for the page.
+
+Settings → Extensions shows each extension’s access and opens its settings in a tab. It turns an extension off without deleting anything, and removes it with everything it saved. A command can have keys that work while a Chromium page is in front. The developer’s suggestion counts unless Plume, a menu or another extension already uses those keys. ``ChromeShortcut`` keeps the browser’s own keys out of reach.
 
 An extension works in every ordinary space, with separate data in each. It never runs in private windows, temporary Chromium pages or WebKit tabs.
 
 ### What works
 
-Chromium runs the extension’s scripts, worker, storage, request rules and messages itself. Plume supplies the parts that Chrome’s own windows supply: tabs, windows, the toolbar button, its popup, menu items and the settings page. ``ChromeTabs`` answers those requests and delivers their events. An event starts a sleeping worker, so nothing keeps it running.
+Chromium runs the extension’s scripts, worker, storage, request rules and messages itself. Plume supplies the parts that Chrome’s own windows supply: tabs, windows, zoom, pictures of the visible page, the toolbar button, its popup, menu items, keys and the settings page. ``ChromeTabs`` answers those requests and delivers their events. An event starts a sleeping worker, so nothing keeps it running.
 
-These functions of Chrome aren’t available: tab groups, the side panel, bookmarks and history of the browser, page capture, native apps, and control of proxies, site settings or debugging. An extension that requires one of the last three can’t be added. Keyboard commands of extensions aren’t connected yet.
+These functions of Chrome aren’t available: tab groups, the side panel, bookmarks and history of the browser, recording of tabs, native apps, and control of proxies, site settings or debugging. An extension that requires one of the last three can’t be added. An extension that prepares its page scripts at launch can miss the page that starts Chromium. Reload that page once.
 
-Chromium also asks for a separate agreement before an extension may run scripts that you add to it, because no store reviews them. Plume has no switch for that yet, so script managers such as Tampermonkey open but don’t run your scripts. An extension that prepares its page scripts at launch can miss the page that starts Chromium. Reload that page once.
+An extension may ask for optional access while it runs, such as one more site. Plume shows that question over the front window, only for access the developer declared and only from a visible page of the extension. Allowing it restarts Chromium. Take Back Extra Access removes it again. Chromium’s profile remembers optional access and restores it while the manifest offers it, so the engine leaves optional lists out of the manifest that Chromium reads. `getManifest()` therefore doesn’t show them.
+
+### Chromium’s own profile
+
+Chromium loads the listed extensions in every profile it opens, and it always opens one that belongs to no space. A second copy would run there without the space’s proxy, and removing the space wouldn’t erase its data. Left alone, Chromium also reopens the profile used last, which can be a space, before the engine has applied its rules to it. These steps prevent both.
+
+- The engine starts Chromium with `--profile-directory`, so only that empty profile opens by itself. It then reads the choice back and refuses to start if Chromium opened another one.
+- Before each start, the engine saves Chromium’s own `extensions.disabled` setting in that profile. If it can’t, no extension loads anywhere.
+- After the start, the engine cancels every request from that profile. No page uses it.
+
+Removing an extension also deletes what an earlier version of Plume let it save there.
+
+### Files on this Mac
+
+Chromium treats an extension from a folder as its developer’s own work, and lets it read files unless a profile says otherwise. Plume loads store extensions from folders, so two independent steps refuse that access.
+
+- ``ChromeExtension/connecting(_:)`` writes a policy for the extension’s pages and worker that names their connections without `file:`. It holds from the first moment of the first run. File patterns also leave the site lists.
+- The engine saves Chromium’s own refusal in every space’s profile, for each extension and for its folder.
+
+### User scripts
+
+Script managers such as Tampermonkey run scripts that you add and no store has checked. Such a script can read and change every site the extension reaches. Allow User Scripts is therefore off for each extension until you turn it on in Settings → Extensions and confirm the warning. Removing the extension forgets the choice.
+
+Several independent steps keep it off. Each one fails closed.
+
+- ``ChromeExtension`` takes the `userScripts` permission out of the manifest before the engine receives the files, wherever the developer wrote it. Chromium doesn’t offer the function to an extension without that permission.
+- The engine keeps the person’s choice in its own file and writes the manifest before every start. A missing choice allows nothing. A damaged one also keeps the extension off.
+- The engine sets Chromium’s own Allow User Scripts preference to the same choice in every profile, which clears an older agreement.
+- Only Plume’s signed connection to its engine carries the choice. ``ChromeTabs`` has no request that changes it, and an extension that asks for the permission is refused without a question.
+- At every start the engine reports what it really loaded. Plume corrects a difference and restarts Chromium, so a switch that shows off is off.
+
+Turning it off restarts Chromium at once, which also stops scripts in pages that are already open.
 
 ### Updates
 

@@ -36,8 +36,8 @@ struct ChromeExtensionTests {
               // Chromium accepts comments here.
               "manifest_version": 3, "name": "__MSG_Name__", "version": "1.2", "default_locale": "zz",
               "description": "Tide\\u202e pools", "update_url": "https://plume-fixture.invalid/update",
-              "permissions": ["tabs", "storage", "chrome://favicon/"], "host_permissions": ["https://*/*"],
-              "content_scripts": [{"matches": ["https://example.com/*"], "js": ["page.js"]}],
+              "permissions": ["tabs", "storage", "chrome://favicon/"], "host_permissions": ["https://*/*", "file:///*"],
+              "content_scripts": [{"matches": ["https://example.com/*", "File:///*"], "js": ["page.js"]}],
               "background": {"service_worker": "./js/worker.js", "type": "module"},
               "action": {"default_popup": "popup.html?compact=1"}, "options_page": "missing.html",
               "icons": {"16": "small.png", "128": "/large.png"},
@@ -64,6 +64,7 @@ struct ChromeExtensionTests {
         let policy = try #require(manifest["content_security_policy"] as? [String: String])
         #expect(manifest["key"] as? String == key.base64EncodedString())
         #expect(manifest["update_url"] == nil)
+        #expect(manifest["host_permissions"] as? [String] == ["https://*/*"])
         #expect((manifest["background"] as? [String: Any])?["service_worker"] as? String == "js/plume-worker.js")
         #expect(
             policy["extension_pages"]
@@ -111,7 +112,7 @@ struct ChromeExtensionTests {
         let manifest = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(manifest["permissions"] as? [String] == ["storage"])
         #expect(manifest["optional_permissions"] as? [String] == ["tabs"])
-        #expect(manifest["plume"] as? [String: Bool] == ["privacy": true])
+        #expect((manifest["plume"] as? [String: Any])?["privacy"] as? Bool == true)
     }
 
     @Test func `Paths can’t leave the extension`() throws {
@@ -129,15 +130,22 @@ struct ChromeExtensionTests {
     }
 
     @Test(arguments: [
-        ("script-src 'self'", "script-src 'self'"),
+        ("script-src 'self'", "script-src 'self'; connect-src * data: blob: filesystem: chrome-extension:"),
+        (nil, "script-src 'self'; connect-src * data: blob: filesystem: chrome-extension:"),
+        (
+            "script-src 'self' HTTP://localhost:* http://127.0.0.1:8080; connect-src http://localhost:*",
+            "script-src 'self'; connect-src http://localhost:* https://plume-extension.invalid"
+        ),
+        ("connect-src FILE: file:///* *", "connect-src * https://plume-extension.invalid"),
+        ("default-src * file:", "default-src *; connect-src * https://plume-extension.invalid"),
         ("connect-src 'none'", "connect-src https://plume-extension.invalid"),
         (
             "default-src 'self'; Connect-Src https://a.example",
             "default-src 'self'; Connect-Src https://a.example https://plume-extension.invalid"
         ),
     ])
-    func `Page policies gain one address only when they restrict connections`(before: String, after: String) {
-        #expect(ChromeExtension.allowingBridge(before) == after)
+    func `Page policies always name their connections, without files`(before: String?, after: String) {
+        #expect(ChromeExtension.connecting(before) == after)
     }
 
     @Test func `Pages keep bytes in other encodings`() throws {

@@ -48,7 +48,61 @@ import XCUIAutomation
         #expect(app.staticTexts["Garden Filter"].firstMatch.exists)
         #expect(app.buttons["openChromeStore"].firstMatch.exists)
         #expect(app.buttons["Remove…"].firstMatch.exists)
+        #expect(app.switches["“Fern Shade” on"].firstMatch.value as? Int == 1)
+        for name in ["Keyboard shortcuts", "Access"] {
+            let triangle = app.disclosureTriangles[name].firstMatch
+            triangle.click()
+        }
+        let keys = app.buttons["Activate the extension"].firstMatch
+        #expect(keys.waitForExistence(timeout: 4))
+        // The audit reads pixels, so the opened sections have to be in view.
+        let scroll = app.scrollViews.firstMatch
+        for _ in 0..<8 { scroll.scroll(byDeltaX: 0, deltaY: -120) }
+        #expect(scroll.frame.contains(keys.frame))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chrome list, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    /// Neither the switch alone nor a stray Return may allow scripts that no store has checked.
+    @Test(arguments: Appearance.allCases)
+    func `User scripts stay off without a confirmed warning`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-extensions", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let scripts = app.descendants(matching: .any)["allowUserScripts"].firstMatch
+        try #require(scripts.waitForExistence(timeout: 8))
+        let off = scripts.value as? Int ?? 0
+        #expect(off == 0)
+        for key in [XCUIKeyboardKey.return, .escape] {
+            scripts.click()
+            let allow = app.buttons["Allow User Scripts"].firstMatch
+            try #require(allow.waitForExistence(timeout: 4))
+            if key == .return {
+                Attachment.record(app.windows.firstMatch.screenshot().image, named: "Scripts warning, \(appearance)")
+            }
+            app.typeKey(key, modifierFlags: [])
+            if allow.waitForNonExistence(timeout: 2) == false { app.typeKey(.escape, modifierFlags: []) }
+            #expect(allow.waitForNonExistence(timeout: 4))
+            #expect(scripts.value as? Int ?? 0 == 0)
+        }
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `A request for more access names all of it and refuses by default`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-preview-extensions", "YES", "-preview-access", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let allow = app.buttons["Allow and Reload"].firstMatch
+        try #require(allow.waitForExistence(timeout: 8))
+        #expect(app.staticTexts["https://garden.example/*"].exists)
+        #expect(app.staticTexts["Show notifications"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chrome access, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey(.return, modifierFlags: [])
+        #expect(!app.staticTexts["Allowed"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(app.staticTexts["Refused"].waitForExistence(timeout: 4))
     }
 }

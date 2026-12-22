@@ -10,19 +10,35 @@ struct ChromeButtons: View {
     let open: (ChromeExtension) -> Void
     /// Selects Extensions in the app’s Settings window.
     let manage: () -> Void
+    @State private var icons: [String: CGImage] = [:]
+
+    /// The most buttons beside the puzzle piece, so Back and Forward keep their place in a narrow sidebar.
+    static let room = 3
 
     var body: some View {
+        let items = store.items.filter(\.choice.enabled)
         if store.items.isEmpty {
             Button("Extensions", systemImage: "puzzlepiece.extension") { manage() }
                 .help("Extensions")
         } else {
+            ForEach(items.filter(\.choice.pinned).prefix(Self.room)) { item in
+                ChromeButton(item: item, page: page, open: open)
+                    .contextMenu {
+                        Button("Hide from Sidebar") { store.setPinned(item.id, false) }
+                        Button("Manage Extensions…") { manage() }
+                    }
+            }
             Menu {
-                // Built when the menu opens, so badges are current without observing every page.
-                ForEach(store.items) { item in
-                    let button = ChromeTabs.shared.button(item.details, on: page)
+                ForEach(items) { item in
+                    let button = ChromeTabs.shared.button(item.current, on: page)
                     Button {
-                        open(item.details)
+                        open(item.current)
                     } label: {
+                        if let icon = icons[item.id] {
+                            Image(decorative: icon, scale: 2)
+                        } else {
+                            Image(systemName: "puzzlepiece.extension")
+                        }
                         Text(verbatim: item.details.name)
                         if !button.badge.isEmpty { Text(verbatim: button.badge) }
                     }
@@ -33,10 +49,36 @@ struct ChromeButtons: View {
             } label: {
                 Label("Extensions", systemImage: "puzzlepiece.extension")
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button).buttonStyle(.borderless)
             .menuIndicator(.hidden)
             .fixedSize()
             .help("Extensions")
+            .task(id: store.items.map(\.icon)) {
+                for item in store.items {
+                    guard let data = item.icon, let image = await IsolatedImage.preview.image(data) else { continue }
+                    icons[item.id] = image.fitted(to: Int(Theme.icon) * 2)
+                }
+            }
         }
+    }
+}
+
+extension CGImage {
+    /// Draws a smaller copy, because a menu shows images at their own size.
+    ///
+    /// - Parameter side: The longest side, in pixels.
+    /// - Returns: The copy, or nil when there is no memory for it.
+    fileprivate func fitted(to side: Int) -> CGImage? {
+        let scale = min(CGFloat(side) / CGFloat(width), CGFloat(side) / CGFloat(height))
+        let size = CGSize(width: CGFloat(width) * scale, height: CGFloat(height) * scale)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = unsafe CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        context.interpolationQuality = .high
+        let origin = CGPoint(x: (CGFloat(side) - size.width) / 2, y: (CGFloat(side) - size.height) / 2)
+        context.draw(self, in: CGRect(origin: origin, size: size))
+        return context.makeImage()
     }
 }

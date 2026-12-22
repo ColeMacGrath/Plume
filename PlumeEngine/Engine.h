@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "Extensions.h"
 #include "include/cef_app.h"
 #include "include/cef_request_context.h"
 #include "include/cef_request_context_handler.h"
@@ -28,9 +29,7 @@
 
 namespace plume {
 
-class ExtensionCall;
 class PageClient;
-class WorkerEvents;
 
 /// Only canonical space UUIDs may name profile directories or removal markers.
 inline bool IsSpaceIdentifier(const std::string& value) {
@@ -126,9 +125,24 @@ class EngineApp : public CefApp, public CefBrowserProcessHandler {
   IMPLEMENT_REFCOUNTING(EngineApp);
 };
 
+#if defined(PLUME_FIXTURES)
+/// How often an extension asked for anything in Chromium's own profile, for the test that expects none.
+int ExtensionRequestsOutsideSpaces();
+#endif
+
 class Engine {
  public:
   static Engine& Shared();
+
+  /// Names the extensions that Chromium loads in this run. Call it once, before Chromium starts.
+  void UseExtensions(std::vector<ActiveExtension> extensions) { extensions_ = std::move(extensions); }
+
+  /// Cancels every request in the profile Chromium opens for itself, because no page or space uses it.
+  ///
+  /// `CloseBaseProfile` already keeps extensions out. This still holds if a later Chromium ignores that.
+  /// Call it right after Chromium starts, before its message loop runs. Returns false when Chromium opened a space
+  /// by itself, where extensions would already run without the space's rules.
+  bool GuardBaseProfile(const std::string& profiles);
 
   /// Starts listening for Plume. Returns false when the listener can't be created.
   bool Listen(const std::string& service, const std::string& client, const std::string& profiles);
@@ -188,6 +202,7 @@ class Engine {
   bool ApplyGlobalDnsPreferences();
   bool RemoveSpace(xpc_object_t message);
   bool ChangeExtension(xpc_object_t message, bool install);
+  bool ChooseExtension(xpc_object_t message);
   void AnswerExtension(xpc_object_t message);
   void WakeExtension(xpc_object_t message);
   void Quit();
@@ -205,7 +220,9 @@ class Engine {
   // Memory-only profiles are shared just until their last page closes.
   std::map<std::string, std::string> ephemeral_pages_;
   std::map<std::string, ContextEntry> contexts_;
+  CefRefPtr<CefRequestContext> base_;
   std::map<std::string, ProxySettings> proxy_settings_;
+  std::vector<ActiveExtension> extensions_;
   std::map<int64_t, CefRefPtr<ExtensionCall>> calls_;
   int64_t last_call_ = 0;
   bool quitting_ = false;

@@ -29,6 +29,31 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     let popup: String?
     let options: String?
     let icon: String?
+    /// Named access it may ask for later.
+    ///
+    /// Plume leaves out what it never allows.
+    var optionalPermissions: [String] = []
+    /// Sites it may ask for later, as Chrome match patterns.
+    var optionalSites: [String] = []
+    /// Commands that can have keys.
+    var commands: [Command] = []
+
+    /// One command that the developer declared.
+    struct Command: Codable, Equatable, Identifiable, Sendable {
+        /// Chrome’s name for the command that acts like a click on the button.
+        static let button = "_execute_action"
+        let id: String
+        let title: String
+        /// The developer’s suggestion, in the manifest’s form.
+        let keys: String?
+    }
+
+    /// Whether it wants to run scripts that no store reviewed.
+    ///
+    /// Chromium never learns about this wish until the person agrees to it separately.
+    var wantsUserScripts: Bool { permissions.contains(Self.userScripts) }
+    /// Chromium’s permission for scripts that the person adds to an extension.
+    static let userScripts = "userScripts"
 
     /// Whether the extension may read and change an address.
     ///
@@ -42,8 +67,47 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     /// - Returns: True when the person must agree again.
     func wantsMore(than earlier: ChromeExtension) -> Bool {
         let every = earlier.sites.contains { ["<all_urls>", "*://*/*"].contains($0) }
-        return !Set(permissions).isSubset(of: earlier.permissions)
+        return !Set(permissions).subtracting(Self.harmless).isSubset(of: earlier.permissions)
             || (!every && !Set(sites).isSubset(of: earlier.sites))
+    }
+
+    /// Adds the access the person agreed to after installation.
+    ///
+    /// - Parameter choice: The person’s decisions.
+    /// - Returns: The same extension with its access as it is now.
+    func with(_ choice: ChromeChoice) -> ChromeExtension {
+        var copy = ChromeExtension(
+            id: id, name: name, version: version, summary: summary,
+            permissions: permissions + choice.permissions.filter { !permissions.contains($0) },
+            sites: sites + choice.origins.filter { !sites.contains($0) }, popup: popup, options: options, icon: icon)
+        copy.optionalPermissions = optionalPermissions
+        copy.optionalSites = optionalSites
+        copy.commands = commands
+        return copy
+    }
+
+    /// Whether every address of one match pattern also belongs to another.
+    ///
+    /// - Parameters:
+    ///   - inner: The pattern an extension asks for.
+    ///   - outer: The pattern its developer declared.
+    /// - Returns: False when either is damaged or `inner` reaches further in any part.
+    static func pattern(_ inner: String, isWithin outer: String) -> Bool {
+        // Visible ASCII only, so nothing in a question can hide or change its order.
+        let form = /(\*|https?):\/\/(\*|(?:\*\.)?[a-z0-9.\-]+)(?::(\*|\d+))?(\/[\x21-\x7e]*)/.ignoresCase()
+        let all = "*://*/*"
+        guard let small = (inner == "<all_urls>" ? all : inner).wholeMatch(of: form),
+            let large = (outer == "<all_urls>" ? all : outer).wholeMatch(of: form)
+        else { return false }
+        guard large.1 == "*" || large.1.lowercased() == small.1.lowercased() else { return false }
+        let (host, wide) = (small.2.lowercased(), large.2.lowercased())
+        let base = wide.hasPrefix("*.") ? String(wide.dropFirst(2)) : nil
+        guard
+            wide == "*" || host == wide
+                || base.map({ base in host != "*" && (host == base || host.hasSuffix("." + base)) }) == true
+        else { return false }
+        guard large.3 == nil || large.3 == "*" || large.3 == small.3 else { return false }
+        return large.4 == "/*" || large.4 == small.4
     }
 
     /// Compares an address with one Chrome match pattern.
@@ -88,6 +152,11 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     static let limit = 4 << 20
     /// Permissions that would let an extension undo protection the person chose in Plume.
     static let reserved: Set<String> = ["contentSettings", "debugger", "proxy"]
+    /// Optional access that Chrome gives without a question, because it reaches nothing private.
+    static let harmless: Set<String> = [
+        "activeTab", "alarms", "contextMenus", "favicon", "fontSettings", "idle", "offscreen", "power", "scripting",
+        "sidePanel", "storage", "system.cpu", "system.display", "system.memory", "unlimitedStorage",
+    ]
     /// The script that supplies the browser functions Chromium leaves to its own windows.
     static let support = "plume-support.js"
     /// The address that script uses to reach the engine.
@@ -123,15 +192,30 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         // Chromium lets an extension’s choice override the browser’s, which would switch off Plume’s own rules.
         let required = strings(manifest["permissions"])
         guard reserved.isDisjoint(with: required) else { throw Failure.conflict }
-        let kept = required.filter { $0 != "privacy" }
-        if manifest["permissions"] != nil { manifest["permissions"] = kept }
-        if manifest["optional_permissions"] != nil {
-            manifest["optional_permissions"] = strings(manifest["optional_permissions"]).filter {
-                $0 != "privacy" && !reserved.contains($0)
-            }
+        let offered = strings(manifest["optional_permissions"]).filter {
+            $0 != "privacy" && $0 != "nativeMessaging" && !reserved.contains($0) && !required.contains($0)
         }
-        // The support script then answers that these settings belong to the browser.
-        if kept.count != required.count { manifest["plume"] = ["privacy": true] }
+        let kept = required.filter { $0 != "privacy" } + offered.filter(harmless.contains)
+        // MV3 names optional sites separately. A site among the named permissions would never be reviewed.
+        let optional = offered.filter { !harmless.contains($0) && !$0.contains("://") && $0 != "<all_urls>" }
+        let scripting = kept.contains(userScripts) || optional.contains(userScripts)
+        manifest["permissions"] = kept.filter { $0 != userScripts }
+        manifest["optional_permissions"] = optional.filter { $0 != userScripts }
+        // Websites only. Files on this Mac stay out of reach whatever a developer declares.
+        let hosts = try patterns(manifest["host_permissions"]).filter { !local($0) }
+        let sites = try patterns(manifest["optional_host_permissions"]).filter { !local($0) }
+        manifest["host_permissions"] = hosts
+        manifest["optional_host_permissions"] = sites
+        // The engine builds the final manifest from these lists and the person’s choices. Whatever a developer wrote
+        // under this name is replaced. Without a choice, Chromium never hears of the scripts permission.
+        manifest["plume"] = [
+            "permissions": kept.filter { $0 != userScripts },
+            "optional_permissions": optional.filter { $0 != userScripts },
+            "host_permissions": hosts,
+            "optional_host_permissions": sites, "userScripts": scripting,
+            // The support script then answers that these settings belong to the browser.
+            "privacy": required.contains("privacy"),
+        ]
 
         let words = translation(folder, locale: text(manifest["default_locale"], 32))
         guard let name = localized(manifest["name"], words, 128) else { throw Failure.manifest }
@@ -140,17 +224,28 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         let icons = (manifest["icons"] as? [String: Any] ?? [:]).compactMap { size, path in
             Int(size).flatMap { size in Self.path(path, in: folder).map { (size, $0) } }
         }
-        let scripts = (manifest["content_scripts"] as? [[String: Any]] ?? []).flatMap { strings($0["matches"]) }
-        let result = ChromeExtension(
+        let scripts = try (manifest["content_scripts"] as? [[String: Any]] ?? []).flatMap {
+            try patterns($0["matches"])
+        }
+        var result = ChromeExtension(
             id: id, name: name, version: version,
             summary: localized(manifest["description"], words, 512) ?? "",
-            permissions: Array(Set(kept.filter { !$0.contains("://") })).sorted(),
-            sites: Array(
-                Set(strings(manifest["host_permissions"]) + scripts)
-            ).sorted(),
+            permissions: Array(Set(kept.filter { !$0.contains("://") } + (scripting ? [userScripts] : []))).sorted(),
+            sites: Array(Set(hosts + scripts.filter { !local($0) })).sorted(),
             popup: path(action?["default_popup"], in: folder),
             options: path(settings?["page"], in: folder) ?? path(manifest["options_page"], in: folder),
             icon: icons.max { $0.0 < $1.0 }?.1)
+        result.optionalPermissions = optional.filter { $0 != userScripts }.sorted()
+        result.optionalSites = Array(Set(sites)).sorted()
+        result.commands = (manifest["commands"] as? [String: Any] ?? [:]).sorted { $0.key < $1.key }.prefix(32)
+            .compactMap { id, value in
+                guard let id = text(id, 128) else { return nil }
+                let details = value as? [String: Any]
+                let suggested = details?["suggested_key"]
+                let keys = (suggested as? [String: Any]).map { $0["mac"] ?? $0["default"] } ?? suggested
+                let title = id == Command.button ? nil : localized(details?["description"], words, 128)
+                return Command(id: id, title: title ?? (id == Command.button ? "" : id), keys: text(keys as Any?, 64))
+            }
 
         let taken = folder.appending(path: support).path(percentEncoded: false)
         guard !FileManager.default.fileExists(atPath: taken) else { throw Failure.manifest }
@@ -163,12 +258,9 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
             background["service_worker"] = try wrap(worker, module: background["type"] as? String == "module", folder)
             manifest["background"] = background
         }
-        if var policy = manifest["content_security_policy"] as? [String: Any],
-            let pages = policy["extension_pages"] as? String
-        {
-            policy["extension_pages"] = allowingBridge(pages)
-            manifest["content_security_policy"] = policy
-        }
+        var policy = manifest["content_security_policy"] as? [String: Any] ?? [:]
+        policy["extension_pages"] = connecting(policy["extension_pages"] as? String)
+        manifest["content_security_policy"] = policy
         try script.write(to: folder.appending(path: support), options: .withoutOverwriting)
         try addSupport(toPagesIn: folder)
         let changed = try JSONSerialization.data(
@@ -177,12 +269,23 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         return result
     }
 
-    /// Adds ``bridge`` to a page policy that would otherwise stop the support script.
+    /// Limits what an extension’s pages and worker connect to, without this Mac’s files.
     ///
-    /// - Parameter policy: The developer’s policy for extension pages.
-    /// - Returns: The same policy, with one more address only where connections are restricted.
-    static func allowingBridge(_ policy: String) -> String {
-        var rules = policy.split(separator: ";").map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }
+    /// Chromium treats an extension from a folder as its developer’s own and lets it read files. The engine turns
+    /// that off in each profile. This policy holds from the first moment of the first run, before any profile exists.
+    /// Where the developer already restricts connections, ``bridge`` joins the list for the support script.
+    ///
+    /// - Parameter policy: The developer’s policy for extension pages, or nil for Chromium’s usual one.
+    /// - Returns: The same policy with an explicit list of connections that never includes files.
+    static func connecting(_ policy: String?) -> String {
+        // Naming a policy replaces Chromium’s own, so its rule is repeated here.
+        var rules = (policy ?? "script-src 'self'").split(separator: ";").map { rule in
+            let words = rule.split(whereSeparator: \.isWhitespace).map(String.init)
+            let name = words.first?.lowercased() ?? ""
+            // From a folder, code may also come from a server on this Mac. The store never allows that.
+            let code = ["script-src", "default-src", "worker-src"].contains { name.hasPrefix($0) }
+            return words.filter { !local($0) && !(code && $0.lowercased().hasPrefix("http:")) }
+        }
         func index(_ name: String) -> Int? { rules.firstIndex { $0.first?.lowercased() == name } }
         // `none` counts only when it stands alone.
         func adding(_ sources: ArraySlice<String>) -> [String] {
@@ -192,6 +295,8 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
             rules[connect] = [rules[connect][0]] + adding(rules[connect].dropFirst())
         } else if let fallback = index("default-src") {
             rules.append(["connect-src"] + adding(rules[fallback].dropFirst()))
+        } else {
+            rules.append(["connect-src", "*", "data:", "blob:", "filesystem:", "chrome-extension:"])
         }
         return rules.filter { !$0.isEmpty }.map { $0.joined(separator: " ") }.joined(separator: "; ")
     }
@@ -291,6 +396,18 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         return clean.isEmpty ? nil : String(clean)
     }
 
+    // Chromium applies every site, so one that Plume can’t show in full refuses the extension.
+    private static func patterns(_ value: Any?) throws -> [String] {
+        guard let value else { return [] }
+        guard let list = value as? [String], list.count <= 4096, list.allSatisfy({ text($0, 512) == $0 }) else {
+            throw Failure.manifest
+        }
+        return list
+    }
+
+    // Matches both a site pattern and a source in a page policy.
+    private static func local(_ text: String) -> Bool { text.lowercased().hasPrefix("file:") }
+
     private static func strings(_ value: Any?) -> [String] {
         (value as? [Any] ?? []).prefix(512).compactMap { text($0, 512) }
     }
@@ -307,6 +424,28 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         guard unsafe FileManager.default.fileExists(atPath: file, isDirectory: &directory), !directory.boolValue
         else { return nil }
         return path
+    }
+}
+
+nonisolated extension ChromeExtension {
+    /// Reads a saved description, including one from before Plume kept optional access and commands.
+    ///
+    /// - Parameter decoder: The saved list.
+    /// - Throws: When a required value is missing.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            id: try values.decode(String.self, forKey: .id), name: try values.decode(String.self, forKey: .name),
+            version: try values.decode(String.self, forKey: .version),
+            summary: try values.decode(String.self, forKey: .summary),
+            permissions: try values.decode([String].self, forKey: .permissions),
+            sites: try values.decode([String].self, forKey: .sites),
+            popup: try values.decodeIfPresent(String.self, forKey: .popup),
+            options: try values.decodeIfPresent(String.self, forKey: .options),
+            icon: try values.decodeIfPresent(String.self, forKey: .icon))
+        optionalPermissions = try values.decodeIfPresent([String].self, forKey: .optionalPermissions) ?? []
+        optionalSites = try values.decodeIfPresent([String].self, forKey: .optionalSites) ?? []
+        commands = try values.decodeIfPresent([Command].self, forKey: .commands) ?? []
     }
 }
 

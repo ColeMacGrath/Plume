@@ -52,6 +52,7 @@ inline constexpr char kQuit[] = "quit";
 // Store extensions. Both changes apply when the engine starts again, and reply with erased.
 inline constexpr char kInstallExtension[] = "installExtension";  // request, extension, directory
 inline constexpr char kRemoveExtension[] = "removeExtension";    // request, extension
+inline constexpr char kChooseExtension[] = "chooseExtension";    // request, extension, choice (JSON)
 inline constexpr char kExtensionReply[] = "extensionReply";      // id, body (JSON)
 inline constexpr char kExtensionEvent[] = "extensionEvent";      // space, extension, body (JSON)
 

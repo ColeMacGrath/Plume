@@ -31,6 +31,7 @@ import XPC
     @ObservationIgnored private var created = false
     @ObservationIgnored private var committed = false
     @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var size: (width: Int64, height: Int64, scale: Double, rate: Int64)?
 
     /// Sizes Chrome gives popups, in points.
     static let smallest = CGSize(width: 25, height: 25)
@@ -69,27 +70,34 @@ import XPC
     }
 
     private func pass(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
+        if operation == ChromiumMessage.resize {
+            var sent = XPCDictionary()
+            fill(&sent)
+            if let width: Int64 = sent["width"], let height: Int64 = sent["height"], let scale: Double = sent["scale"] {
+                size = (width, height, scale, sent["rate"] ?? 60)
+            }
+        }
         if created {
             ChromiumEngine.shared.send(operation, page: page, fill)
             return
         }
         // The page is created once the view knows its size.
         guard operation == ChromiumMessage.resize, opening == nil, !unavailable else { return }
-        var size = XPCDictionary()
-        fill(&size)
-        guard let width: Int64 = size["width"], let height: Int64 = size["height"], let scale: Double = size["scale"],
-            let storage, !storage.engines.temporary, !storage.engines.resetPending,
+        guard size != nil, let storage, !storage.engines.temporary, !storage.engines.resetPending,
             ChromiumEngine.shared.attach(self, page: page)
         else {
             end()
             return
         }
         attached = true
-        let rate: Int64 = size["rate"] ?? 60
+        open()
+    }
+
+    private func open() {
         opening = Task { [weak self, page] in
             await ChromiumEngine.shared.waitForRestart(page: page)
-            guard let self, !Task.isCancelled, attached else { return }
-            create(width: width, height: height, scale: scale, rate: rate)
+            guard let self, !Task.isCancelled, attached, let size else { return }
+            create(width: size.width, height: size.height, scale: size.scale, rate: size.rate)
         }
     }
 
@@ -171,6 +179,16 @@ import XPC
             }
         default: break
         }
+    }
+
+    func engineRestarting() {
+        // A settings tab opens again like any page. A popup closes, and so does a page of an extension that is off.
+        guard attached, !popup, ChromeTabs.shared.find(details.id) != nil else { return engineEnded() }
+        opening?.cancel()
+        created = false
+        committed = false
+        loading = true
+        open()
     }
 
     func engineEnded() {

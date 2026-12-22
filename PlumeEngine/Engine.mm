@@ -175,6 +175,30 @@ class ProxyContextHandler : public CefRequestContextHandler {
   IMPLEMENT_REFCOUNTING(ProxyContextHandler);
 };
 
+#if defined(PLUME_FIXTURES)
+std::atomic<int> requests_outside_spaces{0};
+#endif
+
+/// Cancels everything, whoever asks.
+class ClosedProfile final : public CefRequestContextHandler, public CefResourceRequestHandler {
+ public:
+  CefRefPtr<CefResourceRequestHandler> GetResourceRequestHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                                                                 CefRefPtr<CefRequest>, bool, bool,
+                                                                 const CefString& request_initiator, bool&) override {
+#if defined(PLUME_FIXTURES)
+    if (request_initiator.ToString().starts_with("chrome-extension://")) ++requests_outside_spaces;
+#endif
+    return this;
+  }
+  ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>,
+                                   CefRefPtr<CefCallback>) override {
+    return RV_CANCEL;
+  }
+
+ private:
+  IMPLEMENT_REFCOUNTING(ClosedProfile);
+};
+
 bool IsIdentifier(const std::string& value) {
   if (value.empty() || value.size() > message::kMaxIdentifierBytes) {
     return false;
@@ -294,6 +318,8 @@ void EngineApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   command_line->AppendSwitchWithValue("autoplay-policy", "document-user-activation-required");
   // Route HTTP/proxy 401/407 challenges through CefRequestHandler::GetAuthCredentials instead of Chrome's Views dialog.
   command_line->AppendSwitch("disable-chrome-login-prompt");
+  // Chromium otherwise reopens the profile used last, which can be a space, before the engine can apply its rules.
+  command_line->AppendSwitchWithValue("profile-directory", kBaseProfile);
   if (!extensions_.empty()) {
     command_line->AppendSwitchWithValue("load-extension", extensions_);
   }
@@ -306,6 +332,21 @@ CefRefPtr<CefClient> EngineApp::GetDefaultClient() { return WindowRefusal(); }
 Engine& Engine::Shared() {
   static Engine* engine = new Engine();
   return *engine;
+}
+
+#if defined(PLUME_FIXTURES)
+int ExtensionRequestsOutsideSpaces() { return requests_outside_spaces; }
+#endif
+
+bool Engine::GuardBaseProfile(const std::string& profiles) {
+  auto state = CefPreferenceManager::GetGlobalPreferenceManager();
+  auto opened = state ? state->GetPreference("profile.last_used") : nullptr;
+  if (!opened || opened->GetType() != VTYPE_STRING || opened->GetString() != kBaseProfile) return false;
+  CefRequestContextSettings settings;
+  // The root folder itself names the profile Chromium opened at launch.
+  CefString(&settings.cache_path) = profiles;
+  base_ = CefRequestContext::CreateContext(settings, new ClosedProfile());
+  return base_ != nullptr;
 }
 
 bool Engine::Listen(const std::string& service, const std::string& client, const std::string& profiles) {
@@ -361,6 +402,14 @@ void Engine::Receive(xpc_object_t message) {
     xpc_object_t reply = xpc_dictionary_create_empty();
     xpc_dictionary_set_string(reply, message::kOperation, message::kHello);
     xpc_dictionary_set_string(reply, "version", CEF_VERSION);
+    // What really runs, so Plume never shows a switch that Chromium doesn't follow.
+    std::string running, scripting;
+    for (const auto& item : extensions_) {
+      running += (running.empty() ? "\"" : ",\"") + item.id + "\"";
+      if (item.choice.user_scripts) scripting += (scripting.empty() ? "\"" : ",\"") + item.id + "\"";
+    }
+    const std::string values = "{\"extensions\":[" + running + "],\"userScripts\":[" + scripting + "]}";
+    xpc_dictionary_set_data(reply, "values", values.data(), values.size());
     Send(reply);
     return;
   }
@@ -402,6 +451,11 @@ void Engine::Receive(xpc_object_t message) {
     auto request = ReadString(message, "request", 36);
     if (!request || !IsSpaceIdentifier(*request)) return;
     ErasureReply(*request, ChangeExtension(message, *operation == message::kInstallExtension));
+    return;
+  }
+  if (*operation == message::kChooseExtension) {
+    auto request = ReadString(message, "request", 36);
+    if (request && IsSpaceIdentifier(*request)) ErasureReply(*request, ChooseExtension(message));
     return;
   }
   if (*operation == message::kExtensionReply) {
@@ -520,6 +574,7 @@ void Engine::ContextInitialized(const std::string& key, CefRefPtr<CefRequestCont
   entry.initialized = true;
   ApplyProxy(key, entry, false);
   ApplyCookiePolicy(entry);
+  if (!key.starts_with("private:")) ApplyAccess(context, extensions_);
 
   for (const auto& [host, request] : entry.pending_cookies) EraseHost(context, host, request);
   entry.pending_cookies.clear();
@@ -785,6 +840,22 @@ bool Engine::ChangeExtension(xpc_object_t message, bool install) {
          files.Stage(*extension, folder->string());
 }
 
+bool Engine::ChooseExtension(xpc_object_t message) {
+  const auto extension = ReadString(message, "extension", message::kMaxIdentifierBytes);
+  const auto body = ReadBytes(message, "choice", message::kMaxExtensionBytes);
+  const auto choice = body ? ParseChoice(*body) : std::nullopt;
+  if (!extension || !IsExtensionIdentifier(*extension) || !choice) return false;
+  if (!ExtensionFiles(profiles_).Choose(*extension, *choice)) return false;
+  // Open profiles save this for the next start. The files Chromium runs now don't change.
+  auto next = extensions_;
+  std::erase_if(next, [&](const auto& item) { return item.id == *extension; });
+  if (choice->enabled) next.push_back({*extension, {}, *choice});
+  for (const auto& [key, entry] : contexts_) {
+    if (entry.initialized && !key.starts_with("private:")) ApplyAccess(entry.context, next);
+  }
+  return true;
+}
+
 void Engine::Ask(CefRefPtr<ExtensionCall> call) {
   if (quitting_ || !session_ || calls_.size() >= message::kMaxExtensionCalls) {
     call->Answer(R"({"error":"Plume is busy."})");
@@ -798,6 +869,7 @@ void Engine::Ask(CefRefPtr<ExtensionCall> call) {
   xpc_dictionary_set_string(message, "space", call->space.c_str());
   xpc_dictionary_set_string(message, "extension", call->extension.c_str());
   xpc_dictionary_set_string(message, "method", call->method.c_str());
+  xpc_dictionary_set_bool(message, "page", call->page);
   const std::string& values = call->values.empty() ? "[]" : call->values;
   xpc_dictionary_set_data(message, "values", values.data(), values.size());
   Send(message);
@@ -894,6 +966,7 @@ void Engine::PageClosed(const std::string& page) {
 
 void Engine::ReleaseContexts() {
   contexts_.clear();
+  base_ = nullptr;
 }
 
 void Engine::Quit() {

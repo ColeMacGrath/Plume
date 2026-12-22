@@ -4,6 +4,8 @@ import SwiftUI
 struct ChromeAccess: View {
     /// The extension to describe.
     let details: ChromeExtension
+    /// Whether to name every site and permission, as a question about them must.
+    var complete = false
 
     private var everywhere: Bool { details.sites.contains { Self.every.contains($0) } }
     // plume-allow: Names of site patterns an extension can ask for. Nothing connects to them.
@@ -16,22 +18,33 @@ struct ChromeAccess: View {
                 Label("Read and change every website you open in Chromium", systemImage: "globe")
             } else if !details.sites.isEmpty {
                 Label("Read and change pages on", systemImage: "globe")
-                ForEach(details.sites.prefix(8), id: \.self) { site in
+                ForEach(details.sites.prefix(complete ? .max : 8), id: \.self) { site in
                     Text(verbatim: site).font(.callout.monospaced()).textSelection(.enabled)
                         .padding(.leading, Theme.margin)
                 }
-                if details.sites.count > 8 {
+                if !complete, details.sites.count > 8 {
                     Text("And \(details.sites.count - 8) more").foregroundStyle(theme.muted)
                         .padding(.leading, Theme.margin)
                 }
             }
-            let sensitive = details.permissions.compactMap { name in
+            let sensitive = details.permissions.sorted().compactMap { name in
                 Self.description(name).map { (name: name, text: $0) }
             }
             ForEach(sensitive, id: \.name) { item in
                 Label(item.text, systemImage: "checkmark.shield")
             }
-            if details.sites.isEmpty, sensitive.isEmpty {
+            // Without words for it, its name is still better than silence.
+            let others = details.permissions.filter { name in
+                Self.description(name) == nil && (complete || !ChromeExtension.harmless.contains(name))
+            }
+            ForEach(others, id: \.self) { name in
+                Label {
+                    Text(verbatim: name).font(.callout.monospaced())
+                } icon: {
+                    Image(systemName: "checkmark.shield")
+                }
+            }
+            if details.sites.isEmpty, sensitive.isEmpty, others.isEmpty {
                 Label("No special access", systemImage: "checkmark.shield")
             }
         }
@@ -55,12 +68,14 @@ struct ChromeAccess: View {
         case "desktopCapture", "tabCapture", "pageCapture": "Capture the contents of pages"
         case "downloads": "Manage Chromium downloads"
         case "geolocation": "Ask for your location"
-        case "history", "topSites": "Read and change Chromium’s own history"
+        case "history", "sessions", "topSites": "Read and change Chromium’s own history"
         case "identity": "Ask who you are signed in as"
         case "management": "See and manage your other extensions"
         case "nativeMessaging": "Talk to other apps, which Plume doesn’t allow"
-        case "tabs", "webNavigation": "See the addresses of your Chromium tabs"
-        case "userScripts": "Run scripts you add, which Plume doesn’t allow yet"
+        case "notifications": "Show notifications"
+        case "clipboardWrite": "Replace what you copy"
+        case "declarativeNetRequestFeedback", "tabs", "webNavigation": "See the addresses of your Chromium tabs"
+        case "userScripts": "Run scripts you add, only after you allow it in Settings"
         default: nil
         }
     }

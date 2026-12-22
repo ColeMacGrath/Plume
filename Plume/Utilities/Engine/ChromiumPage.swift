@@ -872,13 +872,34 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard persistent, isolatedVisit == nil, !assistant, let window = status.extensionWindow,
             let id = message.integer("id", in: 1...Int64(Int32.max))
         else { return }
-        ChromeTabs.shared.opened(status, id: Int(id), window: window, space: space) { [weak self] command in
+        ChromeTabs.shared.opened(
+            status, id: Int(id), window: window, space: space, picture: { [weak self] in self?.view?.picture() }
+        ) { [weak self] command in
             self?.perform(command)
         }
+        view?.onExtensionKeys = { [weak self] event in self?.runCommand(event) ?? false }
         status.extensionFocus = { [weak self] focused in
             if let self { ChromeTabs.shared.select(status, focused: focused) }
         }
         status.openExtension = { [weak self] client in self?.openPopup(of: client) ?? false }
+    }
+
+    // An extension’s own keys, only for the page that the person is looking at.
+    private func runCommand(_ event: NSEvent) -> Bool {
+        guard created, status.extensionWindow != nil, status.peek == nil, let keys = ChromeShortcut(event) else {
+            return false
+        }
+        for item in ChromeStore.shared.items where item.choice.enabled {
+            guard let command = ChromeStore.shared.keys(of: item).first(where: { $0.value == keys })?.key else {
+                continue
+            }
+            // A held key counts once, and a menu that gained these keys since then wins.
+            guard !event.isARepeat, !keys.isTaken(in: NSApplication.shared.mainMenu) else { return event.isARepeat }
+            if command == ChromeExtension.Command.button { return openPopup(of: item.current) }
+            ChromeTabs.shared.press(command, of: item.current, on: status)
+            return true
+        }
+        return false
     }
 
     private func openPopup(of client: ChromeExtension) -> Bool {
@@ -920,7 +941,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
         if item.editable { contexts.insert("editable") }
         if contexts.isEmpty { contexts.insert("page") }
-        for client in ChromeStore.shared.items.map(\.details) {
+        for client in ChromeStore.shared.items.filter(\.choice.enabled).map(\.current) {
             let items = ChromeTabs.shared.items(client, on: status, contexts: contexts)
             guard !items.isEmpty else { continue }
             func entries(under parent: String?) -> [NSMenuItem] {

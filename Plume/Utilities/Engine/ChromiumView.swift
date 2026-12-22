@@ -186,7 +186,35 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         present(1, x: 0, y: 0)
     }
 
+    /// Runs a command of an extension for these keys.
+    ///
+    /// Returns false to leave them to the page and the menus.
+    var onExtensionKeys: ((NSEvent) -> Bool)?
+
+    /// Copies what the page shows now, without Plume’s own controls around it.
+    ///
+    /// - Returns: Nil before the first frame, and while Plume covers the page.
+    func picture() -> CGImage? {
+        guard !shielded, let contents = page.contents as CFTypeRef?, CFGetTypeID(contents) == IOSurfaceGetTypeID(),
+            let surface = surfaces.compactMap(\.self).first(where: { $0 === contents }),
+            IOSurfaceLock(surface, .readOnly, nil) == 0
+        else { return nil }
+        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+        let row = IOSurfaceGetBytesPerRow(surface)
+        let height = IOSurfaceGetHeight(surface)
+        // A copy, because the engine draws the next frame into the same memory.
+        let data = unsafe Data(bytes: IOSurfaceGetBaseAddress(surface), count: row * height)
+        guard let provider = CGDataProvider(data: data as CFData), let space = CGColorSpace(name: CGColorSpace.sRGB)
+        else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue).union(.byteOrder32Little)
+        return unsafe CGImage(
+            width: IOSurfaceGetWidth(surface), height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: row, space: space, bitmapInfo: info, provider: provider, decode: nil,
+            shouldInterpolate: false, intent: .defaultIntent)
+    }
+
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let host, event.window === host, host.isKeyWindow, onExtensionKeys?(event) == true { return true }
         if let direction = Self.zoomCommand(event.charactersIgnoringModifiers, event.modifierFlags),
             let host, event.window === host, host.isKeyWindow, acceptsZoom, let change = gestureOwner?.changeZoom
         {
@@ -840,6 +868,8 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     override func keyDown(with event: NSEvent) {
         guard !shielded else { return }
+        // Option alone never reaches the key equivalents above.
+        if event.modifierFlags.contains(.option), !event.isARepeat, onExtensionKeys?(event) == true { return }
         if event.keyCode == 53, let onEscape { return onEscape() }
         if picksLogin(event) { return }
         onTyping?()

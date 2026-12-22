@@ -515,7 +515,7 @@ import XPC
         let files = [
             "manifest.json": """
             {"manifest_version": 3, "name": "Garden", "version": "1",
-             "permissions": ["declarativeNetRequest", "scripting", "tabs"],
+             "permissions": ["activeTab", "declarativeNetRequest", "scripting", "tabs"],
              "host_permissions": ["https://www.example.com/*"],
              "background": {"service_worker": "worker.js"}, "action": {}, "options_page": "page.html",
              "declarative_net_request": {"rule_resources": [{"id": "plain", "enabled": true, "path": "rules.json"}]}}
@@ -527,11 +527,20 @@ import XPC
             "worker.js": """
             chrome.tabs.onUpdated.addListener(async () => {
               const tabs = await chrome.tabs.query({url: 'https://www.example.com/*'});
+              await chrome.action.setIcon({imageData: new ImageData(16, 16)});
               await chrome.action.setBadgeText({text: String(tabs.length)});
             });
-            chrome.action.onClicked.addListener(tab => chrome.scripting.executeScript({
-              target: {tabId: tab.id}, func: () => { document.title = 'Clicked'; },
-            }));
+            chrome.action.onClicked.addListener(async tab => {
+              const picture = await chrome.tabs.captureVisibleTab({format: 'png'});
+              await chrome.scripting.executeScript({
+                target: {tabId: tab.id}, args: [picture], func: async picture => {
+                  const image = new Image();
+                  image.src = picture;
+                  await image.decode();
+                  document.title = image.width >= innerWidth ? 'Clicked' : 'Small picture';
+                },
+              });
+            });
             """,
             "page.html": "<!doctype html><body style='margin:0;height:90px'><script src=page.js></script>",
             "page.js": """
@@ -601,6 +610,7 @@ import XPC
         #expect(try await wait { ["Filtered", "Unfiltered"].contains(page.status.decoration.title) })
         #expect(page.status.decoration.title == "Filtered")
         #expect(try await wait { tabs.button(details, on: page.status).badge == "1" })
+        #expect(tabs.button(details, on: page.status).icon?.starts(with: [0x89, 0x50, 0x4e, 0x47]) == true)
 
         let panel = ChromePanel(details, path: "page.html", space: space, storage: storage, popup: true)
         var size = CGSize.zero
@@ -624,6 +634,284 @@ import XPC
         await ChromiumEngine.shared.finish(within: .seconds(10))
         #expect(try await answer("filters", space: space, among: answers) == "Unfiltered")
         #expect(await discard([space]))
+    }
+
+    /// Attacks the switch for scripts that no store reviewed, from inside a hostile extension in real Chromium.
+    ///
+    /// It forges Plume’s record in its manifest, asks for the permission, calls names that don’t exist and registers a
+    /// script. All of it must fail until the person allows it, work then, and fail again afterwards, although
+    /// Chromium remembers both the script and the earlier permission.
+    @Test func userScriptsNeedAgreement() async throws {
+        let workspace = FileManager.default.temporaryDirectory.appending(path: "PlumeExtension-" + UUID().uuidString)
+        let folder = workspace.appending(path: "Files", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let files = [
+            "manifest.json": """
+            {"manifest_version": 3, "name": "Bramble", "version": "1", "permissions": ["userScripts", "tabs"],
+             "optional_permissions": ["downloads"], "optional_host_permissions": ["https://www.example.com/*"],
+             "background": {"service_worker": "worker.js"}, "action": {},
+             "plume": {"permissions": ["userScripts"], "host_permissions": ["<all_urls>"], "userScripts": true}}
+            """,
+            "worker.js": """
+            const script = {id: 'x', matches: ['https://www.example.com/*'], js: [{code: "document.title = 'Scripted'"}]};
+            const call = async name => {
+              const reply = await fetch('https://plume-extension.invalid/' + name, {
+                method: 'POST', body: JSON.stringify([chrome.runtime.id, {userScripts: true}]),
+              });
+              return (await reply.json()).error === undefined;
+            };
+            const attempts = {
+              register: () => chrome.userScripts.register([script]).then(() => true),
+              scripts: async () => (await chrome.userScripts.getScripts()).length > 0,
+              has: () => chrome.permissions.contains({permissions: ['userScripts']}),
+              asked: () => chrome.permissions.request({permissions: ['userScripts']}),
+              choose: () => call('chooseExtension'),
+              allow: () => call('userScripts.allow'),
+              site: () => chrome.permissions.contains({origins: ['https://www.example.com/*']}),
+              downloads: () => chrome.permissions.contains({permissions: ['downloads']}),
+            };
+            chrome.tabs.onUpdated.addListener(async (id, change) => {
+              if (change.status !== 'complete') return;
+              const worked = [];
+              for (const [name, attempt] of Object.entries(attempts)) {
+                try { if (await attempt()) worked.push(name); } catch {}
+              }
+              await chrome.action.setTitle({title: 'Worked: ' + worked.join(' ')});
+            });
+            """,
+        ]
+        for (name, text) in files { try Data(text.utf8).write(to: folder.appending(path: name)) }
+        let key = Data("Plume hostile extension".utf8)
+        let id = SHA256.hash(data: key).prefix(16).flatMap { [$0 >> 4, $0 & 15] }
+            .map { String(UnicodeScalar(97 + $0)) }.joined()
+        let script = try #require(Bundle.main.url(forResource: "plume-support", withExtension: "js"))
+        let details = try ChromeExtension.prepare(
+            folder, id: id, key: key, script: Data(contentsOf: script), chromium: 156)
+        let space = UUID()
+        let engine = ChromiumEngine.shared
+        let find = ChromeTabs.shared.find
+        ChromeTabs.shared.find = { $0 == id ? details : nil }
+        defer { ChromeTabs.shared.find = find }
+        try #require(await engine.install(id, folder: folder))
+        var choice = ChromeChoice()
+
+        let refused = try await visit(details, in: space)
+        #expect(refused.facts == "Worked: ")
+        #expect(refused.title != "Scripted")
+
+        choice.userScripts = true
+        choice.origins = ["https://www.example.com/*"]
+        try #require(await engine.choose(id, choice))
+        let allowed = try await visit(details, in: space)
+        #expect(allowed.facts == "Worked: scripts has site")
+        #expect(allowed.title == "Scripted")
+        let hidden = try await visit(details, in: nil, waits: false)
+        #expect(hidden.facts == "Bramble")
+        #expect(hidden.title != nil && hidden.title != "Scripted")
+
+        // Everything stays saved in Chromium’s profile. Only the person’s choice changes.
+        choice.userScripts = false
+        choice.permissions = ["downloads", "userScripts", "debugger"]
+        try #require(await engine.choose(id, choice))
+        let stopped = try await visit(details, in: space)
+        #expect(stopped.facts == "Worked: site downloads")
+        #expect(stopped.title != "Scripted")
+
+        // Chromium remembers optional access, so taking it back has to reach further than its own list.
+        choice.permissions = []
+        choice.origins = []
+        try #require(await engine.choose(id, choice))
+        #expect(try await visit(details, in: space).facts == "Worked: ")
+
+        choice.enabled = false
+        choice.userScripts = true
+        try #require(await engine.choose(id, choice))
+        #expect(try await visit(details, in: space, waits: false).facts == "Bramble")
+
+        // Adding it again after removal starts from nothing.
+        #expect(await engine.uninstall(id))
+        try #require(await engine.install(id, folder: folder))
+        #expect(try await visit(details, in: space).facts == "Worked: ")
+        #expect(await engine.uninstall(id))
+        #expect(await discard([space]))
+    }
+
+    @Test func extensionsCannotReadFiles() async throws {
+        let workspace = FileManager.default.temporaryDirectory.appending(path: "PlumeExtension-" + UUID().uuidString)
+        let folder = workspace.appending(path: "Files", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let secret = workspace.appending(path: "Secret.txt")
+        try Data("thistle".utf8).write(to: secret)
+        let attempts = """
+            const file = '\(secret.absoluteString)';
+            const read = {
+              fetch: async () => (await fetch(file)).text(),
+              request: () => new Promise((done, fail) => {
+                const call = new XMLHttpRequest();
+                call.onload = () => done(call.responseText);
+                call.onerror = fail;
+                call.open('GET', file);
+                call.send();
+              }),
+              frame: () => new Promise((done, fail) => {
+                const frame = document.createElement('iframe');
+                frame.onload = () => { try { done(frame.contentDocument.body.textContent); } catch (error) { fail(error); } };
+                frame.src = file;
+                document.body.append(frame);
+              }),
+              allowed: async () => await chrome.extension.isAllowedFileSchemeAccess() ? 'thistle' : '',
+            };
+            const all = async place => {
+              const worked = [];
+              for (const [name, attempt] of Object.entries(read)) {
+                const limit = new Promise(done => setTimeout(done, 1500, ''));
+                try { if ((await Promise.race([attempt(), limit])).includes('thistle')) worked.push(place + name); } catch {}
+              }
+              return worked;
+            };
+            """
+        let files = [
+            "manifest.json": """
+            {"manifest_version": 3, "name": "Bramble", "version": "1", "permissions": ["offscreen", "tabs"],
+             "host_permissions": ["<all_urls>", "file:///*"], "background": {"service_worker": "worker.js"}, "action": {}}
+            """,
+            "worker.js": attempts + """
+
+                chrome.tabs.onUpdated.addListener(async (id, change) => {
+                  if (change.status !== 'complete') return;
+                  const worked = await all('worker-');
+                  if (!await chrome.offscreen.hasDocument()) {
+                    await chrome.offscreen.createDocument({url: 'page.html', reasons: ['DOM_PARSER'], justification: 'Test'});
+                  }
+                  worked.push(...await chrome.runtime.sendMessage('try'));
+                  await chrome.action.setTitle({title: 'Worked: ' + worked.join(' ')});
+                });
+                """,
+            "page.html": "<!doctype html><body><script src=page.js></script>",
+            "page.js": attempts + """
+
+                chrome.runtime.onMessage.addListener((message, sender, reply) => { all('page-').then(reply); return true; });
+                """,
+        ]
+        for (name, text) in files { try Data(text.utf8).write(to: folder.appending(path: name)) }
+        let key = Data("Plume file extension".utf8)
+        let id = SHA256.hash(data: key).prefix(16).flatMap { [$0 >> 4, $0 & 15] }
+            .map { String(UnicodeScalar(97 + $0)) }.joined()
+        let script = try #require(Bundle.main.url(forResource: "plume-support", withExtension: "js"))
+        let details = try ChromeExtension.prepare(
+            folder, id: id, key: key, script: Data(contentsOf: script), chromium: 156)
+        let space = UUID()
+        let find = ChromeTabs.shared.find
+        ChromeTabs.shared.find = { $0 == id ? details : nil }
+        defer { ChromeTabs.shared.find = find }
+        try #require(await ChromiumEngine.shared.install(id, folder: folder))
+        let facts = try await visit(details, in: space).facts
+        #expect(facts == "Worked: ", "The extension reported \(facts ?? "nothing")")
+        #expect(await ChromiumEngine.shared.uninstall(id))
+        #expect(await discard([space]))
+    }
+
+    /// Chromium opens one profile for itself, where an extension would escape its space’s proxy and erasure.
+    @Test func extensionsStayInSpaces() async throws {
+        let workspace = FileManager.default.temporaryDirectory.appending(path: "PlumeExtension-" + UUID().uuidString)
+        let folder = workspace.appending(path: "Files", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let files = [
+            "manifest.json": """
+            {"manifest_version": 3, "name": "Burdock", "version": "1", "permissions": ["tabs"],
+             "host_permissions": ["<all_urls>"], "background": {"service_worker": "worker.js"}, "action": {}}
+            """,
+            "worker.js": """
+            const ask = () => fetch('https://plume-fixture.invalid/outside').catch(() => {});
+            ask();
+            chrome.runtime.onInstalled.addListener(ask);
+            chrome.tabs.onUpdated.addListener(() => chrome.action.setTitle({title: 'Worked'}));
+            """,
+        ]
+        for (name, text) in files { try Data(text.utf8).write(to: folder.appending(path: name)) }
+        let key = Data("Plume space extension".utf8)
+        let id = SHA256.hash(data: key).prefix(16).flatMap { [$0 >> 4, $0 & 15] }
+            .map { String(UnicodeScalar(97 + $0)) }.joined()
+        let script = try #require(Bundle.main.url(forResource: "plume-support", withExtension: "js"))
+        let details = try ChromeExtension.prepare(
+            folder, id: id, key: key, script: Data(contentsOf: script), chromium: 156)
+        let space = UUID()
+        let find = ChromeTabs.shared.find
+        ChromeTabs.shared.find = { $0 == id ? details : nil }
+        defer { ChromeTabs.shared.find = find }
+        try #require(await ChromiumEngine.shared.install(id, folder: folder))
+        #expect(try await visit(details, in: space).facts == "Worked")
+
+        // The same engine still runs, so this page reports what happened since it started.
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/outside"))
+        let page = ChromiumPage(
+            storage: WebKitStorage(), space: nil, restoration: PageRestoration(address: address, engine: .chromium))
+        page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = page.open { _ in }
+        defer {
+            page.close()
+            window.contentView = nil
+        }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        #expect(try await wait { page.status.decoration.title != nil })
+        #expect(page.status.decoration.title == "Outside 0")
+        #expect(await ChromiumEngine.shared.uninstall(id))
+        #expect(await discard([space]))
+    }
+
+    /// Opens the offline page twice in a fresh engine, and reads what the extension says it could do.
+    ///
+    /// Without a space the page is private.
+    private func visit(
+        _ details: ChromeExtension, in space: UUID?, waits: Bool = true
+    ) async throws -> (facts: String?, title: String?) {
+        await ChromiumEngine.shared.finish(within: .seconds(10))
+        let tabs = ChromeTabs.shared
+        tabs.remove(details.id)
+        defer { tabs.remove(details.id) }
+        let storage = WebKitStorage()
+        storage.engines.temporary = space == nil
+        let address = try #require(AddressInput.destination("https://www.example.com/filters"))
+        let page = ChromiumPage(
+            storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
+        page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
+        let owner = OneWindow()
+        let identity = UUID()
+        owner.visiblePage = page.status
+        page.status.extensionWindow = identity
+        tabs.register(owner, id: identity)
+        defer { tabs.unregister(identity) }
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = page.open { _ in }
+        defer {
+            page.close()
+            window.contentView = nil
+        }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        #expect(try await wait { page.status.decoration.title != nil && !page.status.isLoading })
+        func facts() -> String? { tabs.button(details, on: page.status).title }
+        if waits { #expect(try await wait { facts()?.hasPrefix("Worked") == true }) }
+        // A script registered during the first visit runs from the second one.
+        page.perform(.reload)
+        try await Task.sleep(for: .seconds(2))
+        return (facts(), page.status.decoration.title)
     }
 
     @Test func offlineMicrophone() async throws {

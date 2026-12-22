@@ -162,6 +162,9 @@
   }
   provide('tabs', 'captureVisibleTab', (id, options) =>
     ask('tabs.captureVisibleTab', (typeof id === 'object' ? id : options) ?? {}));
+  provide('tabs', 'getZoom', async id => ask('tabs.getZoom', await chosen(id)));
+  provide('tabs', 'setZoom', async (id, factor) =>
+    ask('tabs.setZoom', await chosen(factor === undefined ? undefined : id), factor ?? id));
   for (const name of ['onCreated', 'onUpdated', 'onActivated', 'onRemoved', 'onHighlighted', 'onMoved', 'onReplaced',
     'onAttached', 'onDetached', 'onZoomChange']) event('tabs', name);
 
@@ -223,6 +226,36 @@
     event('contextMenus', 'onClicked');
   }
   event('commands', 'onCommand');
+  provide('commands', 'getAll', () => ask('commands.getAll'));
+
+  // Plume asks the person. Chromium would need a window of its own for that question.
+  provide('permissions', 'request', wanted => ask('permissions.request', wanted ?? {}));
+
+  // Plume draws the button, so it gets a small copy of each icon.
+  const paint = async (details = {}) => {
+    const largest = images => Object.keys(images).map(Number).filter(size => size > 0).sort((a, b) => a - b)
+      .reduce((best, size) => best === undefined || (best < 32 && size > best) ? size : best, undefined);
+    let source = details.imageData;
+    if (source && !(source instanceof ImageData)) source = source[largest(source)];
+    if (!source && details.path) {
+      const path = typeof details.path === 'string' ? details.path : details.path[largest(details.path)];
+      // Relative to the caller, as in Chrome. Only the extension's own files have this origin.
+      const url = new URL(path, location.href);
+      if (url.origin !== location.origin) return undefined;
+      source = await (await fetch(url)).blob();
+    }
+    if (!source) return undefined;
+    const image = await createImageBitmap(source);
+    const canvas = new OffscreenCanvas(36, 36);
+    const scale = Math.min(36 / image.width, 36 / image.height);
+    const [width, height] = [image.width * scale, image.height * scale];
+    canvas.getContext('2d').drawImage(image, (36 - width) / 2, (36 - height) / 2, width, height);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob({type: 'image/png'})).arrayBuffer());
+    return btoa(String.fromCharCode(...bytes));
+  };
+  // Plume keeps the icon from the package when a picture can't be drawn here, such as an SVG.
+  mirror('action', 'setIcon', async ([details]) =>
+    [{tabId: details?.tabId, png: await paint(details).catch(() => undefined)}]);
 
   // Protection settings belong to the person, in Plume's own Settings. Chrome answers the same way under a policy.
   if (main.runtime.getManifest?.().plume?.privacy) {

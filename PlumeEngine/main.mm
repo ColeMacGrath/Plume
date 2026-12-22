@@ -172,7 +172,10 @@ std::string ExtensionList(NSBundle* bundle, const std::filesystem::path& profile
   }
   plume::ExtensionFiles extensions(profiles);
   extensions.Apply();
-  for (const auto& folder : extensions.Installed()) list += (list.empty() ? "" : ",") + folder;
+  if (!plume::CloseBaseProfile(profiles)) return {};
+  auto active = extensions.Installed();
+  for (const auto& item : active) list += (list.empty() ? "" : ",") + item.folder;
+  plume::Engine::Shared().UseExtensions(std::move(active));
   return list;
 }
 
@@ -270,7 +273,9 @@ int main(int argc, char* argv[]) {
       cef_unload_library();
       return 1;
     }
-    if (!plume::Engine::Shared().Listen(service.UTF8String, client.UTF8String, profiles.string())) {
+    if (!plume::Engine::Shared().GuardBaseProfile(profiles.string()) ||
+        !plume::Engine::Shared().Listen(service.UTF8String, client.UTF8String, profiles.string())) {
+      plume::Engine::Shared().ReleaseContexts();
       CefShutdown();
       cef_unload_library();
       return 1;

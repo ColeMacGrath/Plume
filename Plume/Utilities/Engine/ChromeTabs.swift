@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import Observation
 
 /// One browser window that Chrome extensions may see.
 ///
@@ -46,7 +48,7 @@ protocol ChromeWindow: AnyObject {
 /// engine, which names the extension and its space. The script can’t be trusted, so each answer is limited here:
 /// an extension sees only live Chromium tabs in the same space, and reads an address or title only with the access
 /// shown when it was installed.
-final class ChromeTabs {
+@Observable final class ChromeTabs {
     /// The app’s only registry, since the engine is one process.
     static let shared = ChromeTabs()
 
@@ -81,6 +83,17 @@ final class ChromeTabs {
         /// An empty path means a click goes to the extension instead.
         var popup: String?
         var enabled = true
+        /// A small PNG the extension drew, or nil for the icon in its package.
+        var icon: Data?
+    }
+
+    /// Optional access that an extension asks for while it runs.
+    struct Request: Equatable, Identifiable {
+        let client: ChromeExtension
+        /// Only what it doesn’t have yet.
+        let permissions: [String]
+        let origins: [String]
+        var id: String { client.id }
     }
 
     private final class Entry {
@@ -89,15 +102,20 @@ final class ChromeTabs {
         let space: String
         weak var page: PageNavigation?
         let command: (PageCommand) -> Void
+        let picture: () -> CGImage?
         var url: URL?
         var title = ""
         var loading = true
 
-        init(id: Int, window: UUID, space: String, page: PageNavigation, command: @escaping (PageCommand) -> Void) {
+        init(
+            id: Int, window: UUID, space: String, page: PageNavigation, picture: @escaping () -> CGImage?,
+            command: @escaping (PageCommand) -> Void
+        ) {
             self.id = id
             self.window = window
             self.space = space
             self.page = page
+            self.picture = picture
             self.command = command
         }
     }
@@ -113,27 +131,37 @@ final class ChromeTabs {
     }
 
     /// Finds an installed extension by its identifier.
-    var find: (String) -> ChromeExtension? = { _ in nil }
+    @ObservationIgnored var find: (String) -> ChromeExtension? = { _ in nil }
     /// Sends one JSON event to an extension’s worker in one space.
-    var deliver: (_ extension: String, _ space: String, _ event: Data) -> Void = { _, _, _ in }
+    @ObservationIgnored var deliver: (_ extension: String, _ space: String, _ event: Data) -> Void = { _, _, _ in }
     /// Remembers which events wake an extension, because its worker may sleep through a relaunch.
-    var remember: (_ extension: String, _ events: Set<String>) -> Void = { _, _ in }
+    @ObservationIgnored var remember: (_ extension: String, _ events: Set<String>) -> Void = { _, _ in }
 
-    private var tabs: [Int: Entry] = [:]
-    private var windows: [UUID: Owner] = [:]
-    private var focused: UUID?
-    private var shown: [UUID: Int] = [:]
-    private var grants: [String: Grant] = [:]
-    private var interests: [String: Set<String>] = [:]
-    private var pageInterests: [String: Set<String>] = [:]
+    /// The keys that run each command of an extension.
+    @ObservationIgnored var keys: (_ extension: String) -> [String: ChromeShortcut] = { _ in [:] }
+    /// Asks the person about optional access over the window in use.
+    ///
+    /// Nil refuses every request.
+    @ObservationIgnored var decide: ((Request) async -> Bool)?
+
+    @ObservationIgnored private var deciding = false
+    @ObservationIgnored private var refusals: [String: (count: Int, last: ContinuousClock.Instant)] = [:]
+    @ObservationIgnored private var pictures: [ContinuousClock.Instant] = []
+    @ObservationIgnored private var tabs: [Int: Entry] = [:]
+    @ObservationIgnored private var windows: [UUID: Owner] = [:]
+    @ObservationIgnored private var focused: UUID?
+    @ObservationIgnored private var shown: [UUID: Int] = [:]
+    @ObservationIgnored private var grants: [String: Grant] = [:]
+    @ObservationIgnored private var interests: [String: Set<String>] = [:]
+    @ObservationIgnored private var pageInterests: [String: Set<String>] = [:]
     private var buttons: [String: Button] = [:]
     private var tabButtons: [String: [Int: Button]] = [:]
-    private var opened: [String: [ContinuousClock.Instant]] = [:]
-    private var nextWindow = 1
-    private var started: ContinuousClock.Instant?
-    private var welcomed: Set<String> = []
+    @ObservationIgnored private var opened: [String: [ContinuousClock.Instant]] = [:]
+    @ObservationIgnored private var nextWindow = 1
+    @ObservationIgnored private var started: ContinuousClock.Instant?
+    @ObservationIgnored private var welcomed: Set<String> = []
     /// The menu items of each extension, in the order they were added.
-    private(set) var menus: [String: [Menu]] = [:]
+    @ObservationIgnored private(set) var menus: [String: [Menu]] = [:]
 
     // MARK: What Plume reports
 
@@ -165,12 +193,14 @@ final class ChromeTabs {
     ///   - id: Chromium’s own number for the tab, which other extension functions also use.
     ///   - window: The window that owns the page.
     ///   - space: The saved Chromium profile.
+    ///   - picture: Copies what the page shows now.
     ///   - command: Runs a navigation in the page.
     func opened(
-        _ page: PageNavigation, id: Int, window: UUID, space: String, command: @escaping (PageCommand) -> Void
+        _ page: PageNavigation, id: Int, window: UUID, space: String, picture: @escaping () -> CGImage? = { nil },
+        command: @escaping (PageCommand) -> Void
     ) {
         guard windows[window] != nil, tabs[id] == nil else { return }
-        let entry = Entry(id: id, window: window, space: space, page: page, command: command)
+        let entry = Entry(id: id, window: window, space: space, page: page, picture: picture, command: command)
         tabs[id] = entry
         send("tabs.onCreated", in: space) { self.describe(entry, for: $0).map { [$0] } }
         if windows[window]?.window?.visiblePage === page { select(page, focused: focused == window) }
@@ -179,7 +209,7 @@ final class ChromeTabs {
     /// Reports a committed address, a title or the end of loading.
     ///
     /// - Parameters:
-    ///   - page: A page passed to ``opened(_:id:window:space:command:)``.
+    ///   - page: A page passed to ``opened(_:id:window:space:picture:command:)``.
     ///   - url: The committed address.
     ///   - title: The document’s title.
     ///   - loading: Whether the page is still loading.
@@ -193,7 +223,7 @@ final class ChromeTabs {
         if old.0?.absoluteString != url?.absoluteString {
             // Access given by a click covers one document only.
             for (id, grant) in grants where grant.tab == entry.id && !sameSite(grant.url, url) { grants[id] = nil }
-            for id in tabButtons.keys { tabButtons[id]?[entry.id] = nil }
+            forgetButtons(on: entry.id)
         }
         send("tabs.onUpdated", in: entry.space) { client in
             guard let tab = self.describe(entry, for: client) else { return nil }
@@ -233,7 +263,7 @@ final class ChromeTabs {
         tabs[entry.id] = nil
         if shown[entry.window] == entry.id { shown[entry.window] = nil }
         for (id, grant) in grants where grant.tab == entry.id { grants[id] = nil }
-        for id in tabButtons.keys { tabButtons[id]?[entry.id] = nil }
+        forgetButtons(on: entry.id)
         let closing = !tabs.values.contains { $0.window == entry.window }
         send("tabs.onRemoved", in: entry.space) { _ in
             let details: [String: Any] = [
@@ -273,6 +303,16 @@ final class ChromeTabs {
         opened[`extension`] = nil
     }
 
+    /// Forgets the button, menus and access of an extension that was turned off, and keeps which events wake it.
+    ///
+    /// - Parameter extension: Its identifier.
+    func silence(_ extension: String) {
+        grants[`extension`] = nil
+        buttons[`extension`] = nil
+        tabButtons[`extension`] = nil
+        menus[`extension`] = nil
+    }
+
     // MARK: What the person does
 
     /// The state of an extension’s button for one page.
@@ -284,6 +324,7 @@ final class ChromeTabs {
     func button(_ client: ChromeExtension, on page: PageNavigation?) -> Button {
         var button = buttons[client.id] ?? Button()
         if let id = page.flatMap(entry)?.id, let own = tabButtons[client.id]?[id] { button = own }
+        button.icon = button.icon ?? buttons[client.id]?.icon
         button.popup = button.popup ?? client.popup
         button.title = button.title ?? client.name
         return button
@@ -309,6 +350,19 @@ final class ChromeTabs {
         grant(client, on: page)
         guard let tab = describe(entry, for: client) else { return }
         send("action.onClicked", [tab], to: client.id, in: entry.space)
+    }
+
+    /// Reports the keys of a command, which also count as a click for access to the visible page.
+    ///
+    /// - Parameters:
+    ///   - command: A command that the extension declares.
+    ///   - client: The extension.
+    ///   - page: The visible page.
+    func press(_ command: String, of client: ChromeExtension, on page: PageNavigation) {
+        guard let entry = entry(page) else { return }
+        grant(client, on: page)
+        guard let tab = describe(entry, for: client) else { return }
+        send("commands.onCommand", [command, tab], to: client.id, in: entry.space)
     }
 
     /// The items an extension adds to the menu of a page.
@@ -368,14 +422,21 @@ final class ChromeTabs {
     ///   - values: Its arguments as a JSON array, still untrusted.
     ///   - extension: The caller, named by Chromium.
     ///   - space: The caller’s profile, named by the engine.
+    ///   - page: Whether one of the extension’s visible pages asked, as the engine reports it.
     /// - Returns: A JSON object with either `value` or `error`.
-    func answer(_ method: String, _ values: Data, from extension: String, in space: String) -> Data {
+    func answer(
+        _ method: String, _ values: Data, from extension: String, in space: String, page: Bool = false
+    ) async -> Data {
         var reply: [String: Any] = [:]
         do {
             guard let client = find(`extension`),
                 let values = try? JSONSerialization.jsonObject(with: values) as? [Any]
             else { throw Refusal(message: "Plume can’t answer this extension.") }
-            if let value = try run(method, values, client, space) { reply["value"] = value }
+            switch method {
+            case "permissions.request": reply["value"] = try await request(values.first, client, space, page: page)
+            case "tabs.captureVisibleTab": reply["value"] = try await picture(values, client, space)
+            default: if let value = try run(method, values, client, space) { reply["value"] = value }
+            }
         } catch {
             reply["error"] = (error as? Refusal)?.message ?? "Plume couldn’t do this."
         }
@@ -396,6 +457,12 @@ final class ChromeTabs {
             let found = try ids.map { try tab($0, space) }
             for entry in found { entry.page.map { windows[entry.window]?.window?.close($0) } }
         case "tabs.reload": try tab(first, space).command(.reload)
+        case "tabs.getZoom": return Double(try tab(first, space).page?.zoom ?? 100) / 100
+        case "tabs.setZoom":
+            guard let factor = values.dropFirst().first as? Double, factor == 0 || (0.25...5).contains(factor) else {
+                throw Refusal(message: "Invalid zoom.")
+            }
+            zoom(try tab(first, space), to: factor == 0 ? 100 : Int((factor * 100).rounded()))
         case "tabs.goBack": try tab(first, space).command(.back)
         case "tabs.goForward": try tab(first, space).command(.forward)
         case "windows.focus":
@@ -415,6 +482,11 @@ final class ChromeTabs {
             else {
                 throw Refusal(message: "Could not find an active browser window.")
             }
+        case "commands.getAll":
+            let keys = keys(client.id)
+            return client.commands.map {
+                ["name": $0.id, "description": $0.title, "shortcut": keys[$0.id]?.title ?? ""]
+            }
         case let name where name.hasPrefix("action."): change(String(name.dropFirst(7)), first, client.id)
         case let name where name.hasPrefix("contextMenus."):
             guard client.permissions.contains("contextMenus") else { throw Refusal(message: "Missing permission.") }
@@ -422,6 +494,78 @@ final class ChromeTabs {
         default: throw Refusal(message: "\(method) isn’t available in Plume.")
         }
         return nil
+    }
+
+    /// Asks the person for optional access that the developer declared.
+    ///
+    /// A script can’t give itself anything here. Only a visible page of the extension may ask, one question at a time.
+    /// Three refusals end its questions until Plume opens again. Scripts that no store reviewed are never offered,
+    /// because that switch exists only in Settings.
+    private func request(_ value: Any?, _ client: ChromeExtension, _ space: String, page: Bool) async throws -> Bool {
+        let wanted = value as? [String: Any] ?? [:]
+        let permissions = wanted["permissions"] as? [String] ?? []
+        let origins = wanted["origins"] as? [String] ?? []
+        guard permissions.count <= 64, origins.count <= 64,
+            (permissions + origins).allSatisfy({ $0.utf8.count <= 512 })
+        else { throw Refusal(message: "Invalid permissions.") }
+        // Even beside other access, so no answer can sound like an agreement to scripts.
+        guard !permissions.contains(ChromeExtension.userScripts) else { return false }
+        var seen: Set<String> = []
+        let more = permissions.filter { !client.permissions.contains($0) && seen.insert($0).inserted }
+        let sites = origins.filter { origin in
+            !client.sites.contains { ChromeExtension.pattern(origin, isWithin: $0) } && seen.insert(origin).inserted
+        }
+        if more.isEmpty, sites.isEmpty { return true }
+        let undeclared = Set(more).subtracting(client.optionalPermissions)
+        guard undeclared.isSubset(of: ["nativeMessaging", "privacy"]),
+            sites.allSatisfy({ site in
+                client.optionalSites.contains { ChromeExtension.pattern(site, isWithin: $0) }
+            })
+        else { throw Refusal(message: "Only permissions specified in the manifest may be requested.") }
+        // Plume leaves out what it never allows. The answer is the same as a person’s refusal.
+        guard undeclared.isEmpty else { return false }
+        guard page else { throw Refusal(message: "This function must be called during a user gesture") }
+        guard !deciding, let decide, let front = front(space), front.id == focused else { return false }
+        let now = ContinuousClock.now
+        if let earlier = refusals[client.id],
+            earlier.count >= 3 || earlier.last.duration(to: now) < .seconds(2)
+        {
+            return false
+        }
+        deciding = true
+        defer { deciding = false }
+        let agreed = await decide(Request(client: client, permissions: more, origins: sites))
+        if !agreed { refusals[client.id] = ((refusals[client.id]?.count ?? 0) + 1, .now) }
+        return agreed
+    }
+
+    /// Copies the visible page for an extension that may read it.
+    private func picture(_ values: [Any], _ client: ChromeExtension, _ space: String) async throws -> String {
+        let options = values.first as? [String: Any] ?? [:]
+        guard let front = front(space), let page = front.window.visiblePage, let entry = entry(page),
+            entry.space == space
+        else { throw Refusal(message: "No active web contents to capture") }
+        let granted = grants[client.id].map { $0.tab == entry.id } ?? false
+        // As in Chrome, reading one site isn’t enough, because the page can show others in frames.
+        guard granted || client.sites.contains("<all_urls>") else {
+            throw Refusal(message: "Either the '<all_urls>' or 'activeTab' permission is required.")
+        }
+        let now = ContinuousClock.now
+        pictures.removeAll { $0.duration(to: now) > .seconds(1) }
+        guard pictures.count < 2 else {
+            throw Refusal(
+                message: "This request exceeds the MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND quota.")
+        }
+        guard let image = entry.picture() else {
+            throw Refusal(message: "Failed to capture tab: image readback failed")
+        }
+        pictures.append(now)
+        let png = options["format"] as? String == "png"
+        let quality = min(max(options["quality"] as? Int ?? 92, 0), 100)
+        guard let data = await PagePicture.encode(image, png: png, quality: Double(quality) / 100) else {
+            throw Refusal(message: "Failed to capture tab: encoding failed")
+        }
+        return "data:image/\(png ? "png" : "jpeg");base64," + data.base64EncodedString()
     }
 
     private func snapshot(_ client: ChromeExtension, _ space: String) -> [String: Any] {
@@ -510,6 +654,11 @@ final class ChromeTabs {
         case "setPopup":
             let text = details["popup"] as? String ?? ""
             button.popup = text.isEmpty ? "" : Self.page(text, base: "chrome-extension://\(id)/") ?? ""
+        case "setIcon":
+            // The support script always sends a small PNG. Anything else keeps the last icon.
+            button.icon = (details["png"] as? String).flatMap {
+                $0.utf8.count <= 65_536 ? Data(base64Encoded: $0) : nil
+            }
         case "enable": button.enabled = true
         case "disable": button.enabled = false
         default: return
@@ -519,6 +668,19 @@ final class ChromeTabs {
             tabButtons[id, default: [:]][tab] = button
         } else {
             buttons[id] = button
+        }
+    }
+
+    // The person’s own zoom steps, so the menu, the shortcut and the saved zoom of the site stay in agreement.
+    private func zoom(_ entry: Entry, to percent: Int) {
+        guard let page = entry.page, let change = page.changeZoom,
+            let target = SiteZoom.levels.min(by: { abs($0 - percent) < abs($1 - percent) })
+        else { return }
+        if target == 100 { return change(0) }
+        for _ in SiteZoom.levels where page.zoom != target {
+            let before = page.zoom
+            change(page.zoom < target ? 1 : -1)
+            if page.zoom == before { return }
         }
     }
 
@@ -580,6 +742,11 @@ final class ChromeTabs {
     }
 
     // MARK: Parts
+
+    // Writes only what changes, because every write draws the buttons again.
+    private func forgetButtons(on tab: Int) {
+        for (id, own) in tabButtons where own[tab] != nil { tabButtons[id]?[tab] = nil }
+    }
 
     private func entry(_ page: PageNavigation) -> Entry? { tabs.values.first { $0.page === page } }
 
