@@ -147,6 +147,44 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
     }
 
+    /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
+    @Test(arguments: Appearance.allCases)
+    func chromiumFullScreen(appearance: Appearance) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-chromium", "fullscreen"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        func waitForTitle(_ title: String) async throws {
+            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+            try #require(page.value as? String == title)
+        }
+        // Chromium rejects the request the page makes on load.
+        try await waitForTitle("Refused without a click")
+        let small = page.frame
+        let exit = app.buttons["Exit full screen (Esc)"]
+        #expect(!exit.exists)
+        page.click()
+        try #require(exit.waitForExistence(timeout: 8))
+        try await waitForTitle("Expanded")
+        #expect(page.frame.width > small.width && page.frame.height > small.height)
+        let site = app.staticTexts["fullScreenSite"]
+        #expect(site.value as? String == "plume-call.invalid" || site.label == "plume-call.invalid")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium full screen \(appearance)")
+        if appearance == .dark {
+            // The page also tries to cancel Escape.
+            app.typeKey(.escape, modifierFlags: [])
+        } else {
+            exit.click()
+        }
+        try #require(exit.waitForNonExistence(timeout: 8))
+        try await waitForTitle("Returned")
+        try #require(app.buttons["Hide Sidebar"].waitForExistence(timeout: 5))
+        #expect(abs(page.frame.width - small.width) < 2 && abs(page.frame.height - small.height) < 2)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium returned \(appearance)")
+    }
+
     /// Changes the space preference with the synthetic upload page in the foreground.
     @Test func currentTabEngine() throws {
         let app = XCUIApplication.freshPlume(in: .light)

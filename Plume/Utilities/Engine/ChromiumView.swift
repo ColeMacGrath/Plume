@@ -56,6 +56,8 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     private var sentScale = 0.0
     private var sentVisible: Bool?
     private var sentCovered = false
+    /// Takes the Escape key before the website while the page fills the display.
+    var onEscape: (() -> Void)?
     private var marked = ""
     private var handlingKey = false
     private var inserted: String?
@@ -546,6 +548,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
 
     override func keyDown(with event: NSEvent) {
         guard !shielded else { return }
+        if event.keyCode == 53, let onEscape { return onEscape() }
         onTyping?()
         let wasComposing = !marked.isEmpty
         handlingKey = true

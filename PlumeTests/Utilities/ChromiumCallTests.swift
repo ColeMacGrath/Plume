@@ -35,6 +35,21 @@ import XPC
             try #require(title?.hasPrefix(prefix) == true, "The page reported \(title ?? "nothing")")
         }
 
+        /// Gives the page the trusted click Chromium requires.
+        func click() throws {
+            let view = try #require(window.contentView?.subviews.first as? ChromiumView)
+            for kind in ["down", "up"] {
+                view.send(ChromiumMessage.mouse) {
+                    $0["kind"] = kind
+                    $0["x"] = 40.0
+                    $0["y"] = 40.0
+                    $0["button"] = Int64(0)
+                    $0["clicks"] = Int64(1)
+                    $0["modifiers"] = Int64(0)
+                }
+            }
+        }
+
         func close() {
             engine.close()
             window.contentView = nil
@@ -76,6 +91,18 @@ import XPC
         #expect(page.title == "hidden")
         view.cover(false)
         try await page.wait(for: "visible")
+    }
+
+    /// A website can't take over the display without a click or while its window isn't active.
+    @Test func fullScreenNeedsActiveWindow() async throws {
+        let page = try Fixture("fullscreen")
+        defer { page.close() }
+        page.engine.status.makeFullScreenNotice = { _, _, _ in NSView() }
+        try await page.wait(for: "Refused")
+        try page.click()
+        try await page.wait(for: "Returned")
+        #expect(page.engine.status.exitWebsite == nil)
+        #expect(page.window.contentView?.subviews.first is ChromiumView)
     }
 
     /// Follows the engine's events for a script address change, then for a real navigation.

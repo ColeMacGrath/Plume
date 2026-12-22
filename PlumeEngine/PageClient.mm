@@ -528,6 +528,9 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
   } else if (operation == message::kCovered) {
     covered_ = xpc_dictionary_get_bool(message, "value");
     host->WasHidden(!visible_ || covered_);
+  } else if (operation == message::kFullScreen) {
+    // Plume has already restored the size, so Chromium must not wait for another resize to tell the page.
+    host->ExitFullscreen(false);
   } else if (operation == message::kFocus) {
     host->SetFocus(xpc_dictionary_get_bool(message, "value"));
   } else if (operation == message::kMouse) {
@@ -1000,10 +1003,14 @@ bool PageClient::OnCursorChange(CefRefPtr<CefBrowser> browser,
 }
 
 void PageClient::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) {
-  // Plume keeps its own window chrome. A page asking for full screen stays inside the tab.
-  if (fullscreen) {
-    browser->GetHost()->ExitFullscreen(true);
+  // Chromium has checked for a click. Plume checks the page again and owns the window.
+  if (fullscreen && (!visible_ || closing_)) {
+    browser->GetHost()->ExitFullscreen(false);
+    return;
   }
+  xpc_object_t message = Message(message::kFullScreen);
+  xpc_dictionary_set_bool(message, "value", fullscreen);
+  Engine::Shared().Send(message);
 }
 
 // MARK: Lifetime
@@ -1262,6 +1269,20 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script>)HTML";
     return new CefStreamResourceHandler("text/html",
                                         CefStreamReader::CreateForData(visibility, sizeof(visibility) - 1));
+  }
+  if (url == "https://plume-call.invalid/fullscreen") {
+    static char gallery[] = R"HTML(<title>Waiting</title><meta name="color-scheme" content="light dark">
+    <style>body{font:20px system-ui;margin:0}main{height:60vh;display:grid;place-content:center;color:white;
+    background:linear-gradient(120deg,#112230,#145757)}</style><main>Herons at dusk</main><script>
+      const panel = document.querySelector('main');
+      document.onkeydown = event => event.preventDefault();
+      document.onfullscreenchange = () => {
+        document.title = document.fullscreenElement ? 'Expanded' : 'Returned';
+      };
+      panel.requestFullscreen().catch(() => { document.title = 'Refused without a click'; });
+      document.onclick = () => panel.requestFullscreen();
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(gallery, sizeof(gallery) - 1));
   }
   if (url == "https://plume-call.invalid/priority") {
     // Wait until no request is being handled, then report the engine's own scheduling priority.

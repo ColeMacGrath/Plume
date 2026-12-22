@@ -233,6 +233,15 @@ struct MainWindow: View {
                     engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
                     restoration: fixture)
             }
+            if chromiumFixture == "fullscreen",
+                let address = AddressInput.destination("https://plume-call.invalid/fullscreen")
+            {
+                // The Debug engine answers this reserved host itself.
+                let fixture = PageRestoration(address: address, engine: .chromium)
+                return BrowserModel(
+                    engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
+                    restoration: fixture)
+            }
             if CommandLine.arguments.contains("-uitest-start") || CommandLine.arguments.contains("-uitest-native")
                 || CommandLine.arguments.contains("-uitest-sidebar")
             {

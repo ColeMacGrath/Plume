@@ -50,6 +50,8 @@ inline constexpr char kQuit[] = "quit";
 // Engine → Plume.
 inline constexpr char kFrame[] = "frame";          // slot, surface (first use of a slot), width, height, scale
 inline constexpr char kPopup[] = "popup";          // show, x, y, width, height, slot, surface
+// The website enters or leaves full screen. Plume sends it back without a value to end one.
+inline constexpr char kFullScreen[] = "fullScreen";  // value
 inline constexpr char kState[] = "state";          // url, secure, secureCall, title, loading, back, forward, progress
 inline constexpr char kSecurity[] = "security";    // url, secure
 inline constexpr char kFailure[] = "failure";      // code, url

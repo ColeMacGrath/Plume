@@ -28,7 +28,7 @@ Each ``SitePanelModel/Prompt`` has a fresh identity for its lifetime on screen. 
 
 After site approval, Plume requests only the relevant macOS device access and rechecks the foreground document before answering. A system denial shows where to restore access in Privacy & Security. Retry the call after changing it. System consent cannot override a site denial.
 
-A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or closes a document with a one-time location grant. Plume asks WebKit to leave website full screen if the page holds a camera, microphone or location grant.
+A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or closes a document with a one-time location grant. Plume leaves website full screen if the page holds a camera, microphone or location grant.
 
 The tests use simulated sites and devices. The Debug fixture starts its request after the permission view attaches to the selected page.
 

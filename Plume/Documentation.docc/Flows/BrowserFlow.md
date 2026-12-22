@@ -133,6 +133,8 @@ The notice uses regular Liquid Glass with a solid high-contrast fallback. It fad
 
 Press Escape or click Exit full screen. The button asks the controller of the current full-screen window to cancel. If the controller is unavailable, you click again, or the same presentation remains in full screen one second later, Plume closes WebKit’s media presentations. This fallback can also close picture in picture. Changing tabs, starting navigation or losing the current document requests an exit. Plume also requests an exit if it cannot verify the page and window, if a file choice or page question is open, or if a device grant could lose its indicator. See <doc:SitePanelFlow>.
 
+Chromium pages use the same notice, rules and exits. Chromium checks for a click and draws into Plume’s view, so ``ChromiumFullScreen`` lends that view to its own black window over the page and expands it with the macOS transition. Escape goes to this window before the page. Returning restores the view, its size and the keyboard focus. Closing the tab during the transition releases the window without taking the page back. If Plume refuses, Chromium tells the page at once.
+
 ### Links from other apps
 
 Only Release declares HTTP and HTTPS as supported schemes. The ordinary window group receives them, never a private window. ``ExternalLinks`` validates the original link before converting standard HTTP to HTTPS. Invalid addresses cannot turn into searches. Up to sixteen links wait in memory during restoration or a decision. Explicit link rules take priority. Other links open in a full tab in the receiving ordinary space, with its cookies, script rules and history. An empty start tab can receive the first link. A failed open never repeats over plain HTTP. See <doc:PeekFlow>.

@@ -53,6 +53,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var pendingAddress: WebAddress?
     private var finding: ((Bool) -> Void)?
     private var dialogOpen = false
+    private var fullScreen: ChromiumFullScreen?
     private var transfers: [Int64: ChromiumTransfer] = [:]
     private var transferGeneration = UUID()
     private var uploads: [ChromiumUpload] = []
@@ -123,7 +124,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     // MARK: PageEngine
 
     func open(report: @escaping (Bool) -> Void) -> NSView {
-        if let view { return view }
+        if let view {
+            // Another presentation takes the page, so full screen must not take it back.
+            fullScreen?.abandon()
+            return view
+        }
         if let unavailable { return unavailable }
         guard storage?.opened(self) != false, ChromiumEngine.shared.attach(self, page: identifier) else {
             let placeholder = NSView()
@@ -252,6 +257,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         finding?(false)
         finding = nil
         endRequests()
+        fullScreen?.abandon()
         if attached { ChromiumEngine.shared.detach(page: identifier) }
         storage?.closed(self)
         attached = false
@@ -609,6 +615,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             replacing = true
             status.awaitingSiteCommit = true
             status.devices?.cancel(status)
+            fullScreen?.leave()
         case "document":
             replacing = true
         case "callDocumentEnded":
@@ -625,6 +632,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                     ? message.preview : nil)
         case ChromiumMessage.frame: view?.show(message, popupFrame: false)
         case ChromiumMessage.popup: view?.show(message, popupFrame: true)
+        case ChromiumMessage.fullScreen:
+            if message.flag("value") == true { enterFullScreen() } else { fullScreen?.leave() }
         case ChromiumMessage.state: state(message)
         case ChromiumMessage.security: security(message)
         case ChromiumMessage.failure: failure(message)
@@ -651,6 +660,42 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.closed: fail(.unavailable)
         default: break
         }
+    }
+
+    /// Whether a UI test opened a document the Debug engine answers itself, which has no certificate to check.
+    ///
+    /// The reserved host can never reach a server. Release always returns false.
+    private func offlineFixture(_ url: URL) -> Bool {
+        #if DEBUG
+            url.host() == "plume-call.invalid" && !persistent && CommandLine.arguments.contains("-uitest-chromium")
+        #else
+            false
+        #endif
+    }
+
+    /// Expands the page only when Plume can name its site and nothing else needs an answer.
+    private func enterFullScreen() {
+        guard fullScreen == nil, !assistant, isolatedVisit == nil, created, hasDisplayedPage, let view,
+            !view.isHiddenOrHasHiddenAncestor, let window = view.host, window.isKeyWindow,
+            let site = status.fullScreenSite(at: committed), let makeNotice = status.makeFullScreenNotice
+        else { return endWebsiteFullScreen() }
+        status.devices?.cancel(status)
+        let exit: () -> Void = { [weak self] in self?.fullScreen?.leave() }
+        fullScreen = ChromiumFullScreen(
+            page: view, notice: makeNotice(site, status.secureSite != nil, exit)
+        ) { [weak self] in
+            guard let self else { return }
+            fullScreen = nil
+            status.exitWebsite = nil
+            endWebsiteFullScreen()
+        }
+        guard fullScreen != nil else { return endWebsiteFullScreen() }
+        status.exitWebsite = exit
+    }
+
+    private func endWebsiteFullScreen() {
+        guard created, attached else { return }
+        ChromiumEngine.shared.send(ChromiumMessage.fullScreen, page: identifier)
     }
 
     func engineEnded() {
@@ -683,7 +728,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if let url = message.url() {
             // Continuing a call also requires CEF to confirm the original grant is still live.
             let proof = status.hasCall ? "secureCall" : "secure"
-            commit(url, verified: message.flag(proof) == true)
+            commit(url, verified: message.flag(proof) == true || offlineFixture(url))
         }
         if let title = message.string("title", limit: ChromiumMessage.title),
             committed != nil, status.failure == nil
@@ -836,7 +881,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard let url = message.url(), url == committed,
             case .web(let address, _) = status.location, address.url == url
         else { return }
-        let secure = message.flag("secure") == true
+        let secure = message.flag("secure") == true || offlineFixture(url)
         pictureRevision = secure ? message.integer("revision", in: 1...Int64.max) : nil
         status.location = .committed(address, trusted: secure, encrypted: secure)
         status.awaitingSiteCommit = false
@@ -1336,6 +1381,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         startFailure?.cancel()
         startFailure = nil
         endRequests()
+        fullScreen?.leave()
         let preservedProxy = reason == .proxyBlocked ? status.proxyDecision : .direct
         navigationTask?.cancel()
         navigationTask = nil

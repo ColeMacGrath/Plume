@@ -14,6 +14,8 @@ Every request context defaults to fail-closed proxy enforcement until Plume supp
 
 `visible` follows the selected tab. Hiding a tab also ends its questions and pending downloads. `covered` follows the window and only stops drawing. Apply both through `WasHidden`, so selecting a tab in a covered window doesn’t start drawing.
 
+A page’s own full-screen request sends `fullScreen` to Plume, which owns the window. Leave with `ExitFullscreen(false)`. Passing true makes Chromium wait for a resize that a refused request never produces.
+
 ## Request contexts and files
 
 The signed XPC service and CEF browser run outside the app sandbox. The helpers enter Chromium’s own sandbox. Keep JIT limited to Renderer and GPU. Verify the context policy before loading. A successful proxy preference write alone cannot prove DNS or WebRTC routing. Treat protected calls as unavailable pending independent route evidence.

@@ -46,6 +46,8 @@ nonisolated enum ChromiumMessage {
     // Engine → Plume.
     static let frame = "frame"
     static let popup = "popup"
+    /// The website enters or leaves full screen, and Plume's own request to end it.
+    static let fullScreen = "fullScreen"
     static let state = "state"
     static let security = "security"
     static let failure = "failure"
