@@ -4,6 +4,10 @@
 <dict>
 	<key>XPCService</key>
 	<dict>
+		<!-- Without this the engine gets its own audit session, which has no login keychain. Chromium then has no
+		     key for cookies and drops every one instead of saving it. -->
+		<key>JoinExistingSession</key>
+		<true/>
 		<key>ServiceType</key>
 		<string>Application</string>
 	</dict>

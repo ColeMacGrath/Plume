@@ -20,7 +20,7 @@ A page’s own full-screen request sends `fullScreen` to Plume, which owns the w
 
 The signed XPC service and CEF browser run outside the app sandbox. The helpers enter Chromium’s own sandbox. Keep JIT limited to Renderer and GPU. Verify the context policy before loading. A successful proxy preference write alone cannot prove DNS or WebRTC routing. Treat protected calls as unavailable pending independent route evidence.
 
-On quit, flush every initialized profile’s cookie store before closing pages and wait at most three seconds for the writes. Plume waits for the process to exit because launchd stops the service with its host.
+On quit, flush every initialized profile’s cookie store before closing pages and wait at most three seconds for the writes. Plume waits for the process to exit because launchd stops the service with its host. Keep `JoinExistingSession` in the service’s `Info.plist`. Without it Chromium can’t reach its key in the login keychain and skips every cookie write without reporting an error.
 
 Use separate memory contexts for private, temporary and isolated visits. Restrict cookies on private requests and apply the ordinary space preference independently. Set Chromium’s own third-party cookie blocking on each profile and turn off Related Website Sets, then read both preferences back. Chromium compares sites, so a page’s subdomains keep their cookies, and the block also covers cookies that scripts read and write. Until both preferences read back as set, a request filter that compares exact hosts and schemes blocks instead. It is stricter and can sign people out of sites that span subdomains. Host cookie removal leaves other kinds of site data. Confirm a whole-profile reset only after the saved directory is absent.
 

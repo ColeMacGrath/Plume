@@ -2002,6 +2002,42 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(frame, sizeof(frame) - 1));
   }
+  if (url == "https://www.example.com/return") {
+    // Reports whether an earlier visit left its cookie, then keeps one the way a sign-in does.
+    static char visit[] = R"HTML(<title>Checking</title><script>
+      const known = document.cookie.includes('garden=fern');
+      document.cookie = 'garden=fern; Max-Age=86400; SameSite=Lax; Secure; Path=/';
+      document.title = !document.cookie.includes('garden=fern') ? 'Cookie refused' : known ? 'Returned' : 'First visit';
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(visit, sizeof(visit) - 1));
+  }
+  if (url == "https://www.example.com/filters") {
+    // The extension prepares its rules after launch, so the page asks again until a request is stopped.
+    // The second script must load, or an unreachable fixture would look like a working filter.
+    static char filters[] = R"HTML(<title>Checking filters</title><script>
+      const load = address => new Promise(done => {
+        const script = document.createElement('script');
+        script.src = address + '?' + Math.random();
+        script.onload = () => done(true);
+        script.onerror = () => done(false);
+        document.head.append(script);
+      });
+      (async () => {
+        if (!await load('https://plume-fixture.invalid/plain.js')) return document.title = 'Fixture missing';
+        for (let turn = 0; turn < 20; ++turn) {
+          if (!await load('https://ads.pubmatic.com/plain.js')) return document.title = 'Filtered';
+          await new Promise(done => setTimeout(done, 250));
+        }
+        document.title = 'Unfiltered';
+      })();
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(filters, sizeof(filters) - 1));
+  }
+  // The second host is on the extension's lists but not on Plume's own. It never reaches the network here.
+  if (url.starts_with("https://plume-fixture.invalid/") || url.starts_with("https://ads.pubmatic.com/")) {
+    static char script[] = "void 0;";
+    return new CefStreamResourceHandler("text/javascript", CefStreamReader::CreateForData(script, sizeof(script) - 1));
+  }
   if (!url.starts_with("http://127.0.0.1:18081/")) return nullptr;
   static char form[] = R"HTML(<title>Tidal pools</title><script>document.title="Scripts ran"</script>
     <style>body{display:grid;place-items:center;background:#f2f8fc;color:#123}input{width:50vw;height:25vh}</style>

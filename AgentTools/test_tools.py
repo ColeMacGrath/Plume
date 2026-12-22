@@ -157,9 +157,12 @@ class Rules(unittest.TestCase):
         self.assertIn("PlumeTests/ChromiumTests/embeddedChromiumRendersPages()", required)
         cases = [dict(nodeType="Test Case", nodeIdentifier=item.split("/", 1)[1], result="Passed")
                  for item in required]
-        for name in ("temporarySessionRequiresTheSameLiveSpace", "confirmedLocalSessionSurvivesPortChange",
-                     "localResourceRulesMatchOnlyTheApprovedEndpoint"):
-            missing = "LinkPrivacyTests/" + name + "()"
+        for name in ("LinkPrivacyTests/temporarySessionRequiresTheSameLiveSpace",
+                     "LinkPrivacyTests/confirmedLocalSessionSurvivesPortChange",
+                     "LinkPrivacyTests/localResourceRulesMatchOnlyTheApprovedEndpoint",
+                     "ChromiumTests/cookiesSurviveRestart", "ChromiumTests/bundledExtensionFilters",
+                     "ChromiumTests/quitWaitsForEngineExit", "ChromiumTests/siteCookies"):
+            missing = name + "()"
             subset = [case for case in cases if case["nodeIdentifier"] != missing]
             summary = dict(result="Passed", passedTests=len(subset), failedTests=0, skippedTests=0)
             tests = dict(testNodes=[dict(nodeType="Unit test bundle", name="PlumeTests", children=subset)])

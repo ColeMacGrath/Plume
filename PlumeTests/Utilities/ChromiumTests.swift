@@ -413,6 +413,7 @@ import XPC
         let storage = WebKitStorage()
         let address = try #require(AddressInput.destination("https://www.example.com/cookies"))
         func title(blocking: Bool) async throws -> String? {
+            storage.engines.temporary = false
             storage.engines.blockThirdParty = blocking
             let page = ChromiumPage(
                 storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
@@ -437,10 +438,77 @@ import XPC
         }
         let blocked = try await title(blocking: true)
         let allowed = try await title(blocking: false)
-        try await Task.sleep(for: .milliseconds(200))
-        let erased = await ChromiumEngine.shared.erase(space: space.uuidString, memory: false, host: nil)
+        let erased = await discard([space])
         #expect(blocked == "same kept, cross blocked")
         #expect(allowed == "same kept, cross kept")
+        #expect(erased)
+    }
+
+    /// Deletes disposable profiles after a restart, because Chromium keeps an opened one until it exits.
+    private func discard(_ spaces: [UUID]) async -> Bool {
+        await ChromiumEngine.shared.finish(within: .seconds(10))
+        var erased = true
+        for space in spaces {
+            erased = await ChromiumEngine.shared.erase(space: space.uuidString, memory: false, host: nil) && erased
+        }
+        return erased
+    }
+
+    /// Loads an offline page in one Chromium profile and returns the first title that is one of its answers.
+    private func answer(_ path: String, space: UUID?, among answers: Set<String>) async throws -> String? {
+        let address = try #require(AddressInput.destination("https://www.example.com/" + path))
+        let storage = WebKitStorage()
+        // Storage without an identifier keeps Chromium in memory unless told otherwise.
+        storage.engines.temporary = space == nil
+        let page = ChromiumPage(
+            storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
+        page.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = page.open { _ in }
+        defer {
+            page.close()
+            window.contentView = nil
+        }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        for _ in 0..<400 where page.status.failure == nil {
+            if let title = page.status.decoration.title, answers.contains(title) { return title }
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        return nil
+    }
+
+    /// A sign-in must outlive the engine process, which exits every time Plume quits.
+    @Test func cookiesSurviveRestart() async throws {
+        let space = UUID()
+        let neighbor = UUID()
+        let answers: Set = ["First visit", "Returned", "Cookie refused"]
+        let first = try await answer("return", space: space, among: answers)
+        await ChromiumEngine.shared.finish(within: .seconds(10))
+        #expect(!ChromiumEngine.shared.running)
+        let second = try await answer("return", space: space, among: answers)
+        let other = try await answer("return", space: neighbor, among: answers)
+        let erased = await discard([space, neighbor])
+        #expect(first == "First visit")
+        #expect(second == "Returned")
+        #expect(other == "First visit")
+        #expect(erased)
+    }
+
+    /// Proves that Chromium still loads and runs the bundled extension, not only that its files are present.
+    @Test func bundledExtensionFilters() async throws {
+        let space = UUID()
+        let answers: Set = ["Filtered", "Unfiltered", "Fixture missing"]
+        let saved = try await answer("filters", space: space, among: answers)
+        // Extensions stay out of memory-only profiles, so the same page there shows what changes without one.
+        let temporary = try await answer("filters", space: nil, among: answers)
+        let erased = await discard([space])
+        #expect(saved == "Filtered")
+        #expect(temporary == "Unfiltered")
         #expect(erased)
     }
 
