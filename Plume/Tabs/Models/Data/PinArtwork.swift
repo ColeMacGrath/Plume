@@ -7,14 +7,24 @@ nonisolated struct PinArtwork: Codable, Equatable, Sendable {
     private static let limit = 8 * 1024 * 1024
     private static let format = CGImageAlphaInfo.premultipliedLast.rawValue
     private let pixels: Data
+    /// Optional higher-resolution pixels retained only in the encrypted window record.
+    let detail: Data?
     /// A shared display bitmap created without decoding remote compressed files.
     let image: CGImage
 
+    // Sync compares only the portable thumbnail. Local detail never travels with it.
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.pixels == rhs.pixels }
 
-    private init?(_ data: Data) {
-        let side = Self.side
-        // The provider owns exactly one 32 × 32 RGBA plane and the optional decode pointer is nil.
+    private init?(_ data: Data, detail: Data? = nil) {
+        guard data.count == Self.side * Self.side * 4,
+            let image = Self.bitmap(detail ?? data, side: detail == nil ? Self.side : IsolatedImage.iconSide)
+        else { return nil }
+        self.image = image
+        self.detail = detail
+        pixels = data
+    }
+
+    private static func bitmap(_ data: Data, side: Int) -> CGImage? {
         guard data.count == side * side * 4, let provider = CGDataProvider(data: data as CFData),
             let space = CGColorSpace(name: CGColorSpace.sRGB),
             let image = unsafe CGImage(
@@ -22,8 +32,14 @@ nonisolated struct PinArtwork: Codable, Equatable, Sendable {
                 space: space, bitmapInfo: CGBitmapInfo(rawValue: Self.format), provider: provider,
                 decode: nil, shouldInterpolate: true, intent: .defaultIntent)
         else { return nil }
-        self.image = image
-        pixels = data
+        return image
+    }
+
+    /// Restores a local display plane while keeping the portable thumbnail as a fallback.
+    /// - Parameter data: Untrusted raw RGBA pixels from the same saved pin.
+    /// - Returns: The original thumbnail when the extra plane has the wrong size.
+    func restoringDetail(_ data: Data) -> Self {
+        Self(pixels, detail: data) ?? self
     }
 
     /// Rejects all sizes other than one complete thumbnail.
@@ -64,7 +80,18 @@ nonisolated struct PinArtwork: Codable, Equatable, Sendable {
     /// - Parameter data: Untrusted input of at most eight MiB.
     /// - Returns: A centered thumbnail or nil on cancellation or decoding failure.
     @concurrent static func thumbnail(_ data: Data) async -> Self? {
-        guard let plane = await IsolatedImage.pin.decode(data) else { return nil }
-        return Self(plane.bytes)
+        guard let plane = await IsolatedImage.pin.decode(data), !Task.isCancelled,
+            let image = bitmap(plane.bytes, side: IsolatedImage.iconSide),
+            let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = unsafe CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: space, bitmapInfo: format)
+        else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        context.clear(bounds)
+        context.interpolationQuality = .high
+        context.draw(image, in: bounds)
+        guard let pixels = context.makeImage()?.dataProvider?.data as Data? else { return nil }
+        return Self(pixels, detail: plane.bytes)
     }
 }

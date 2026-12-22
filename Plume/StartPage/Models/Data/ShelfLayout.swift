@@ -14,6 +14,15 @@ nonisolated struct ShelfLayout: Equatable, Sendable {
 
         /// The horizontal center of the icon, in points.
         var center: Double { left + side / 2 }
+
+        /// Fits the caption symmetrically around the moving icon.
+        /// - Parameters:
+        ///   - width: Available shelf width in points.
+        ///   - limit: Preferred maximum line length in points.
+        /// - Returns: The caption center and width, constrained by the nearer edge.
+        func caption(in width: Double, limit: Double) -> (center: Double, width: Double) {
+            (center, max(0, min(limit, 2 * min(center, width - center))))
+        }
     }
 
     /// The laid-out icons from leading to trailing.

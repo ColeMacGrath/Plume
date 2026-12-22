@@ -983,11 +983,12 @@ import Observation
         else { return false }
         var tab = session.tabs[index]
         guard tab.pinned, !tab.transient, tab.savedAddress == original.savedAddress,
-            tab.customName == original.customName, tab.artwork == original.artwork
+            tab.customName == original.customName, tab.artwork == original.artwork,
+            tab.artwork?.detail == original.artwork?.detail
         else { return false }
         tab.customName = Tab.cleanPinTitle(name)
         tab.artwork = artwork
-        guard tab != session.tabs[index] else { return true }
+        guard tab != session.tabs[index] || artwork?.detail != original.artwork?.detail else { return true }
         session.tabs[index] = tab
         save()
         pinsChanged?()
@@ -1444,7 +1445,7 @@ import Observation
             if var tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
                 guard tab.savedAddress == pin.address else { throw LocalStorage.Failure.invalid }
                 tab.customName = pin.customName
-                tab.artwork = pin.artwork
+                if tab.artwork != pin.artwork { tab.artwork = pin.artwork }
                 pins.append(tab)
             } else {
                 pins.append(pin)

@@ -41,7 +41,7 @@ Measure a Release build on the test system. If a target needs to change, present
 
 ### Start page launch
 
-The shelf never wakes a tab to load an icon. Compare launch with zero and eight stored icons, then a large pinned session. Count actual requests on a repeat navigation, with a different path, in a second space and after clearing. Measure save latency with a full pin image budget. The ordinary space reuses up to 64 small rasters. Thumbnail decode and pin encoding run outside the main actor. The figures below predate these changes.
+The shelf never wakes a tab to load an icon. Compare launch with zero and eight stored icons, then a large pinned session. Count actual requests on a repeat navigation, with a different path, in a second space and after clearing. Measure save latency with a full pin image budget. The ordinary space reuses up to 64 small rasters within 746,496 bytes of decoded pixels, enough for 14 full 112 × 112 RGBA icons. Thumbnail decode and pin encoding run outside the main actor. The figures below predate these changes.
 
 An empty ordinary window checks for an existing extension controller without opening the website store. Compare empty launches with time to the first protected document, which may now pay setup costs. Keep blocking rules in place before navigation.
 

@@ -72,6 +72,7 @@ struct ShelfIcons: View {
                 let icon = layout.icons[pointed]
                 let labelBase = max(ShelfRow.floor + icon.side, ShelfRow.plateHeight)
                 ShelfName(title: sites[pointed].title, number: pointed + 1, ink: ink)
+                    .frame(width: max(0, min(340, 2 * min(icon.center, ShelfRow.size.width - icon.center))))
                     .frame(height: 0, alignment: .bottom)
                     .position(x: icon.center, y: ShelfRow.size.height - labelBase - 10)
                     .opacity(nameOpacity)

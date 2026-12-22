@@ -388,6 +388,10 @@ import WebKit
             const touch = href => ({...link(href), relList: {contains: name => name === 'apple-touch-icon'}});
             document.head.children = [touch('https://other.example/icon.png'), touch('/icon.png')];
             if (!(await read(true, '')) || requests !== 6) return false;
+            const sized = (href, size) => ({...link(href), getAttribute: key => key === 'sizes' ? size : href});
+            document.head.children = [sized('/tiny.png', '16x16'), sized('https://other.example/b.png', '112x112'),
+                sized('/huge.png', '999x999'), sized('/icon.png', '128x128')];
+            if (!(await read(true, '/icon.png'))?.hit || requests !== 6) return false;
             location.hostname = 'other.example';
             return !(await read(true, '')) && requests === 6 && optionsOK;
             """, contentWorld: .defaultClient)

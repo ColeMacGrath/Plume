@@ -28,6 +28,7 @@ nonisolated struct SavedTabs: Codable {
         let pinTitle: String?
         let customName: String?
         let artwork: PinArtwork?
+        let artworkDetail: Data?
         let icon: Data?
         let keepAwake: Bool
         let closed: Bool
@@ -52,6 +53,7 @@ nonisolated struct SavedTabs: Codable {
         selection = session.selection
         var remaining = includingIcons ? 512 * 1024 : 0
         entries = session.tabs.map {
+            let artwork = includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https" ? $0.artwork : nil
             let icon = Self.picture($0.pinIcon, pinned: $0.pinned, address: $0.savedAddress, remaining: &remaining)
             return Entry(
                 id: $0.id,
@@ -62,10 +64,18 @@ nonisolated struct SavedTabs: Codable {
                     ? Tab.cleanPinTitle($0.pinTitle) : nil,
                 customName: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https"
                     ? Tab.cleanPinTitle($0.customName) : nil,
-                artwork: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https" ? $0.artwork : nil,
+                artwork: artwork, artworkDetail: Self.detail(artwork?.detail, remaining: &remaining),
                 icon: icon,
                 keepAwake: $0.keepAwake, closed: $0.state == .closed, inactiveSince: $0.inactiveSince)
         }
+    }
+
+    private static func detail(_ data: Data?, remaining: inout Int) -> Data? {
+        guard let data, data.count == IsolatedImage.iconSide * IsolatedImage.iconSide * 4,
+            data.count <= remaining
+        else { return nil }
+        remaining -= data.count
+        return data
     }
 
     private static func picture(_ data: Data?, pinned: Bool, address: WebAddress?, remaining: inout Int) -> Data? {
@@ -100,12 +110,16 @@ nonisolated struct SavedTabs: Codable {
                 address = checked
             }
             let state: Tab.State = entry.closed ? .closed : entry.id == saved.selection ? .open : .asleep
+            var artwork = entry.pinned && address != nil ? entry.artwork : nil
+            if let compact = artwork, let detail = detail(entry.artworkDetail, remaining: &remaining) {
+                artwork = compact.restoringDetail(detail)
+            }
             tabs.append(
                 Tab(
                     id: entry.id, address: address, pinned: entry.pinned,
                     pinTitle: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.pinTitle) : nil,
                     customName: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.customName) : nil,
-                    artwork: entry.pinned && address != nil ? entry.artwork : nil,
+                    artwork: artwork,
                     pinIcon: picture(entry.icon, pinned: entry.pinned, address: address, remaining: &remaining),
                     keepAwake: entry.keepAwake, state: state,
                     inactiveSince: entry.inactiveSince))

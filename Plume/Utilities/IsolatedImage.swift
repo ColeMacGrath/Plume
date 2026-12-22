@@ -6,6 +6,16 @@ import XPC
 nonisolated enum IsolatedImage: String {
     case pin, icon, preview
 
+    /// Two pixels per point at the default shelf’s 56-point peak.
+    static let iconSide = 112
+
+    /// Checks the display budget before caching, saving or sampling a raster.
+    /// - Parameter image: An already decoded picture.
+    /// - Returns: Whether both dimensions fit the icon budget.
+    static func fitsIcon(_ image: CGImage) -> Bool {
+        image.width <= iconSide && image.height <= iconSide
+    }
+
     private var limit: Int {
         switch self {
         case .pin: 8 * 1024 * 1024
@@ -62,8 +72,8 @@ nonisolated enum IsolatedImage: String {
 
     private func valid(_ length: Int) -> Bool {
         switch self {
-        case .pin: length == 32
-        case .icon: (1...54).contains(length)
+        case .pin: length == Self.iconSide
+        case .icon: (1...Self.iconSide).contains(length)
         case .preview: (1...360).contains(length)
         }
     }

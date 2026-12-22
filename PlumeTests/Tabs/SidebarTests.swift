@@ -103,7 +103,7 @@ import Testing
         let badge = second.decoration(for: pin.id)
         let deadline = ContinuousClock.now + .seconds(5)
         while badge.icon == nil, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(badge.icon != nil)
+        #expect(badge.icon?.width == 96)
         #expect(second.current == nil)
         second.togglePin(pin.id)
         await second.flush()
@@ -136,6 +136,21 @@ import Testing
         #expect(cache.entry(for: "a.example", now: now) == nil)
     }
 
+    @Test func `Large icons share the original cache byte budget`() throws {
+        let context = unsafe CGContext(
+            data: nil, width: 112, height: 112, bitsPerComponent: 8, bytesPerRow: 448,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let image = try #require(context?.makeImage())
+        let cache = SiteIcon()
+        let now = ContinuousClock.now
+        for index in 0..<15 {
+            cache.insert(image, for: "\(index).example", path: "/icon.png", seconds: index + 1, now: now)
+        }
+        #expect(cache.entry(for: "0.example", now: now) == nil)
+        #expect(cache.entry(for: "1.example", now: now)?.image === image)
+        #expect(cache.entry(for: "14.example", now: now)?.image === image)
+    }
+
     @Test func `An icon container must describe its actual frames`() async throws {
         // ImageIO expects a square icon. This is a 16 by 16 solid teal RGBA PNG.
         let square =
@@ -144,7 +159,7 @@ import Testing
         var file = Data([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, UInt8(pixels.count), 0, 0, 0, 22, 0, 0, 0])
         file.append(pixels)
         let icon = try #require(await PageDecoration.thumbnail(file.base64EncodedString()))
-        #expect(icon.width <= 54 && icon.height <= 54)
+        #expect(icon.width == 16 && icon.height == 16)
         for count: UInt8 in [0, 2, 9] {
             file[4] = count
             #expect(await PageDecoration.thumbnail(file.base64EncodedString()) == nil)
@@ -157,7 +172,7 @@ import Testing
         let wide =
             "iVBORw0KGgoAAAANSUhEUgAAAgEAAAABCAIAAADIG+ofAAAAFklEQVR4nGOQzK8YRaNoFI2iUTQyEQCj/wEfh39+ZAAAAABJRU5ErkJggg=="
         let icon = try #require(await PageDecoration.thumbnail(small))
-        #expect(icon.width <= 54 && icon.height <= 54)
+        #expect(icon.width == 96 && icon.height == 1)
         for data in [wide, String(repeating: "A", count: 65537), "not a picture", "PHN2Zz48L3N2Zz4="] {
             #expect(await PageDecoration.thumbnail(data) == nil)
         }
@@ -185,7 +200,7 @@ import Testing
         try #require(ready)
         #expect(badge.title == "Garden notes")
         let image = try #require(badge.icon)
-        #expect(image.width <= 54 && image.height <= 54)
+        #expect(image.width == 96 && image.height == 1)
     }
 
     @Test func `Changing a title leaves the other 299 labels and session untouched`() async throws {

@@ -56,6 +56,13 @@ import XCTest
         #expect(maps.value as? String == "Closed")
         #expect(app.buttons["shelf-1"].value as? String == "Open")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        let pins = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-'"))
+        let last = try #require(pins.allElementsBoundByIndex.compactMap { Int($0.identifier.dropFirst(6)) }.max())
+        for index in [1, last] {
+            app.buttons["shelf-\(index)"].hover()
+            try await Task.sleep(for: .milliseconds(250))
+            Attachment.record(window.screenshot().image, named: "Edge \(index), \(appearance)")
+        }
         maps.hover()
         // Capture the settled glass and label after the entry animation.
         try await Task.sleep(for: .milliseconds(250))
@@ -171,6 +178,9 @@ import XCTest
         let pin = app.buttons["shelf-4"]
         let search = app.textFields["startSearch"]
         try #require(pin.waitForExistence(timeout: 8))
+        // An earlier test can leave another size, and the audit then samples the date's edges as low contrast.
+        let restore = try app.sizeDocumentForAudit()
+        defer { restore() }
         pin.click()
         try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 6))
         try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))

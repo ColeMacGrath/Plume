@@ -141,7 +141,24 @@ struct StartPageTests {
         #expect(fallback.site.count == 255)
     }
 
-    @Test(arguments: [54, 55])
+    @Test func `Edge captions stay centered and inside the shelf during magnification`() {
+        for width in [420.0, 640.0, 800.0] {
+            let count = ShelfLayout.capacity(width: width, count: 8, tuning: .compact)
+            for index in [0, count / 2, count - 1] {
+                let x = ShelfLayout.center(of: index, count: count, width: width, tuning: .compact)
+                for growth in [0.0, 0.5, 1.0] {
+                    let row = ShelfLayout(count: count, pointer: x + 12, growth: growth, width: width, tuning: .compact)
+                    let icon = row.icons[index]
+                    let caption = icon.caption(in: width, limit: 340)
+                    #expect(caption.center == icon.center)
+                    #expect(caption.center >= caption.width / 2 && width - caption.center >= caption.width / 2)
+                    #expect(caption.width >= 90 && caption.width <= 340)
+                }
+            }
+        }
+    }
+
+    @Test(arguments: [54, 55, 112, 113])
     func `Only thumbnails within the pixel limit reach the shelf`(side: Int) throws {
         // Passing nil asks Core Graphics to own the buffer. No caller memory is borrowed.
         let bitmap = unsafe CGContext(
@@ -150,6 +167,6 @@ struct StartPageTests {
         let context = try #require(bitmap)
         let image = try #require(context.makeImage())
         let pin = ShelfPin(id: UUID(), title: nil, site: "birds.example", image: image, open: true)
-        #expect((pin.image != nil) == (side == 54))
+        #expect((pin.image != nil) == (side <= 112))
     }
 }

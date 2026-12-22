@@ -70,14 +70,14 @@ struct PinShelf: View {
                 }
                 if highlighted, let index = layout.index(at: x) {
                     let pin = group[first + index]
-                    let half = min(Theme.line / 2, width / 2)
+                    let caption = layout.icons[index].caption(in: width, limit: Theme.line)
                     Text(verbatim: pin.name)
                         .font(Theme.date)
                         .lineLimit(1)
                         .truncationMode(.middle)
-                        .frame(width: half * 2)
+                        .frame(width: caption.width)
                         .position(
-                            x: min(width - half, max(half, layout.icons[index].center)),
+                            x: caption.center,
                             y: Theme.shelfArea - tuning.plateHeight - Theme.margin
                         )
                         .allowsHitTesting(false)
