@@ -91,7 +91,7 @@ Zoom updates the live page. Reset site permissions revokes the site's device dec
 
 ### Page colors
 
-On macOS 27.3 and later, Adapt pages in Dark Mode follows the Mac's appearance. Include this site lets a page keep its original colors. The first choice applies to the whole current space or private window. Each live view keeps its own preferences. A change updates those preferences without reloading, injecting scripts or disturbing a form.
+On macOS 27.3 and later, Adapt pages in Dark Mode follows the Mac's appearance. It is off until chosen, here or in Settings → Privacy, because WebKit does more work on light pages while it is on. See <doc:Performance>. Include this site lets a page keep its original colors. The first choice applies to the whole current space or private window. Each live view keeps its own preferences. A change updates those preferences without reloading, injecting scripts or disturbing a form.
 
 Ordinary Release encrypts the color exception table for the space, like zoom. A private window retains nothing after closing. Forget site removes its color exception. If the WebKit switch fails its runtime check, the controls disappear.
 

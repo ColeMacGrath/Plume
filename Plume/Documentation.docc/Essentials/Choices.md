@@ -47,7 +47,7 @@ Use the linked flow articles for implementation details and supported interactio
 **Features**
 - Tabs: spaces, pinned tabs, auto-archive, split view, recent tab switcher, nested tabs, search inside open tabs.
 - Getting around: Peek, full tabs for incoming links, link rules, custom shortcuts, two-finger back, pinch to see all tabs, page zoom.
-- Reading and media: floating video, dark mode for any site.
+- Reading and media: floating video, and optional dark mode for any site. It starts off because it costs speed. See <doc:Performance>.
 - Page tools include a full-page screenshot, the Mac share menu and Downloads. Opening downloaded PDFs in Preview is manual by default.
 - Feel: colors that follow the page, a theme for each space, full page mode, trackpad haptics.
 - Optional <doc:SyncFlow> in the provisioned Release build.

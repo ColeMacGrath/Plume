@@ -535,9 +535,9 @@ import XCUIAutomation
     }
 
     @available(macOS 27.3, *)
-    @Test("An exception can be changed independently from the space appearance")
-    func siteAppearance() throws {
-        let app = XCUIApplication.freshPlume(in: .dark)
+    @Test("An exception can be changed independently from the space appearance", arguments: Appearance.allCases)
+    func siteAppearance(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-scripts", "YES"]
         app.launch()
         defer { app.terminate() }
@@ -545,6 +545,11 @@ import XCUIAutomation
         app.typeKey("j", modifierFlags: [.command, .option])
         let master = app.descendants(matching: .any)["adaptivePages"].firstMatch
         let site = app.descendants(matching: .any)["adaptiveSite"].firstMatch
+        // Off until chosen, since it slows pages down.
+        try #require(master.waitForExistence(timeout: 5))
+        #expect(!site.exists)
+        try reveal(master, in: app)
+        master.click()
         try #require(site.waitForExistence(timeout: 5))
         try reveal(site, in: app)
         let initial = String(describing: site.value)
@@ -557,6 +562,23 @@ import XCUIAutomation
         master.click()
         try #require(site.waitForExistence(timeout: 3))
         #expect(String(describing: site.value) != initial)
+
+        // Settings shows the same choice for the space.
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Privacy"].firstMatch.click()
+        let settings = app.windows["Privacy"]
+        try #require(settings.waitForExistence(timeout: 5))
+        let all = settings.descendants(matching: .any)["adaptAllPages"].firstMatch
+        for _ in 0..<6 where !all.isHittable { settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -200) }
+        #expect((all.value as? Int) == 1 || (all.value as? String) == "1")
+        let scroll = settings.scrollViews.firstMatch
+        scroll.scroll(byDeltaX: 0, deltaY: -160)
+        Attachment.record(settings.screenshot().image, named: "Dark pages \(appearance)")
+        app.separateWindowsForAudit()
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: scroll) }
+        all.click()
+        #expect((all.value as? Int) == 0 || (all.value as? String) == "0")
     }
 
     @Test func `Quitting with a temporary block requires explicit confirmation`() throws {

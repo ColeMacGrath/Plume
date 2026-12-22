@@ -18,6 +18,8 @@ struct SitePreferences: View {
     var engines: EngineChoice? = nil
     /// The active space’s saved logins.
     var logins: LoginVault? = nil
+    /// The active space’s page colors.
+    var colors: SiteColors? = nil
     /// Applies an explicit selection to this space and its foreground page.
     let selectEngine: (EngineKind) -> Void
     /// The ordinary profile that owns these permissions.
@@ -56,6 +58,9 @@ struct SitePreferences: View {
                             if engines.available {
                                 GroupBox { EngineRules(choice: engines).padding(Theme.inset) }
                             }
+                        }
+                        if #available(macOS 27.3, *), let colors, colors.supported {
+                            GroupBox { PageColorSettings(colors: colors).padding(Theme.inset) }
                         }
                         if let logins {
                             GroupBox { SavedLogins(vault: logins).padding(Theme.inset) }

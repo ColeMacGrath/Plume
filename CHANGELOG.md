@@ -13,6 +13,7 @@ What changed for the person using Plume, newest first.
 - Drop files from Finder on Chromium pages, and drag cards, rows and pictures within a page.
 - Chromium pages scroll and move at the full rate of 120 Hz displays, and use your Mac’s language instead of always asking sites for English.
 - Plume suggests saved logins under the fields of a sign-in page and offers to save new ones. Touch ID or your Mac’s password opens each one. Manage them in Settings → Privacy.
+- WebKit pages run faster in Dark Mode. Adapting light websites to dark is now off until you turn it on in Settings → Privacy, where Plume says what it costs. A choice you already made stays.
 - Create and use passkeys in both engines. Touch ID or your Mac’s password confirms each one. They stay on this Mac, so keep another way to sign in.
 - Right-click Chromium pages for navigation, Look Up, search, spelling corrections and the Mac’s AutoFill menu with your saved passwords.
 - Print Chromium pages or save them as PDF, and use the Print buttons on websites.

@@ -1,6 +1,28 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Dark pages" : {
+      "comment" : "Settings for recoloring websites in Dark Mode.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras"
+          }
+        }
+      }
+    },
+    "Recolors light websites opened with WebKit while your Mac is in Dark Mode. Your Mac works harder as you scroll, and busy pages can run about a fifth slower. Sites with their own dark design don’t need it." : {
+      "comment" : "Explains what adapting pages costs.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia los colores de los sitios claros abiertos con WebKit mientras el Mac está en modo oscuro. El Mac trabaja más al desplazarte, y las páginas con mucha actividad pueden ir alrededor de una quinta parte más lentas. Los sitios con su propio diseño oscuro no lo necesitan."
+          }
+        }
+      }
+    },
     "Create Passkey" : {
       "comment" : "Save a new passkey for the site.",
       "localizations" : {

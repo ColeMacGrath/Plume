@@ -48,6 +48,9 @@ import Observation
     /// The space's saved logins, absent for storage without a profile.
     var logins: LoginVault? { (storage as? WebKitStorage)?.logins }
 
+    /// The space's page colors, absent for storage without websites.
+    var colors: SiteColors? { (storage as? WebKitStorage)?.colors }
+
     #if DEBUG
         /// The space’s own storage for an offline page, so Settings shows what the page saved.
         var fixtureStorage: WebKitStorage { storage as? WebKitStorage ?? WebKitStorage() }

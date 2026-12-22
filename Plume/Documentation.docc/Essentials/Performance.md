@@ -135,3 +135,7 @@ Only enabled <doc:SyncFlow> schedules a comparison after changes or activation. 
 ### Release checks
 
 A configured release checks on launch and activation at most once every six hours per process. Opening About or choosing Check for Updates can check sooner. They share one job. Progress crosses to the main actor only at whole percentages and keeps at most one pending value. No repeating timer or always-running helper is needed. Use the start fixture for baseline overhead and separately measure signed downloads and quit on a disposable installation. Hash files in 1 MiB blocks. Decline constrained or expensive networks.
+
+### Adapting pages to Dark Mode
+
+WebKit’s color adaptation is off by default because of its cost. On an M1 Max with macOS 27.3, a bare web view in dark appearance scored 38.8 in Speedometer 3.1 without it and 31.5 with it, three alternating runs each. In four alternating runs per site, 300 frames of scrolling took 81% more page CPU time on a long Wikipedia article and 11% to 14% more on two news sites. A GitHub page with its own dark design showed no difference, and load times didn’t change clearly. Repeat this comparison with a new macOS before changing the default.
