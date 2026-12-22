@@ -11,6 +11,7 @@ What changed for the person using Plume, newest first.
 - Sites that need a name and password before opening now ask in a native question, in both engines.
 - Chromium warns before you leave a page with unsent work, and shows a website’s own mouse pointer.
 - Drop files from Finder on Chromium pages, and drag cards, rows and pictures within a page.
+- Small moving parts of Chromium pages, such as a caret or spinner, use less power.
 - Chromium pages scroll and move at the full rate of 120 Hz displays, and use your Mac’s language instead of always asking sites for English.
 - Plume suggests saved logins under the fields of a sign-in page and offers to save new ones. Touch ID or your Mac’s password opens each one. Manage them in Settings → Privacy.
 - WebKit pages run faster in Dark Mode. Adapting light websites to dark is now off until you turn it on in Settings → Privacy, where Plume says what it costs. A choice you already made stays.

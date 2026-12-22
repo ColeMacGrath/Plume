@@ -270,6 +270,16 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         }
     }
 
+    #if DEBUG
+        /// The surface on screen, so a test can read what the person sees.
+        var shownSurface: IOSurfaceRef? {
+            guard let contents = page.contents as CFTypeRef?, CFGetTypeID(contents) == IOSurfaceGetTypeID() else {
+                return nil
+            }
+            return surfaces.compactMap(\.self).first { $0 === contents }
+        }
+    #endif
+
     /// Drops every surface after the engine ended or the page closed.
     func clear() {
         resetPinch()

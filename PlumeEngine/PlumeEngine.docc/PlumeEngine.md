@@ -38,6 +38,8 @@ Pages see the Mac’s first language and its base, such as `es-MX,es`, in reques
 
 `create` and `resize` carry the display’s frame rate, from 60 to 120. Plume sends 60 in Low Power Mode, and checks again when the window changes display, changes size or becomes visible.
 
+Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps three surfaces and copies the part that changed since each was last written. It copies the whole frame when the size or visibility changes, when Chromium reports no changed part, or when the frame numbers skip. Changes of up to about a million pixels are copied in memory, because waking the GPU and waiting for it costs more. Outside the reported part, Chromium can differ from a full redraw by a few color levels in some edge pixels.
+
 ### Printing
 
 `print` with `id`, `url`, `width`, `height` and a directory descriptor asks for a PDF named `Page.pdf`. Paper sizes are in inches. The engine always answers with the same `id` and a `value`. A `print` message from the engine without an `id` is a website’s own request. The renderer helper sends it to the browser process as a message named `print`, and `PageClient` limits how often it passes on.

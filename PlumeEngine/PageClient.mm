@@ -522,6 +522,7 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
   } else if (operation == message::kVisible) {
     visible_ = xpc_dictionary_get_bool(message, "value");
     host->WasHidden(!visible_ || covered_);
+    view_.Restart();
     if (!visible_) {
       CancelQuestions();
       CancelSignIn();
@@ -534,6 +535,7 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
   } else if (operation == message::kCovered) {
     covered_ = xpc_dictionary_get_bool(message, "value");
     host->WasHidden(!visible_ || covered_);
+    view_.Restart();
   } else if (operation == message::kFullScreen) {
     // Plume has already restored the size, so Chromium must not wait for another resize to tell the page.
     host->ExitFullscreen(false);
@@ -1211,7 +1213,13 @@ void PageClient::OnAcceleratedPaint(CefRefPtr<CefBrowser> browser,
   auto surface = static_cast<IOSurfaceRef>(info.shared_texture_io_surface);
   FrameRing& ring = type == PET_POPUP ? popup_ : view_;
   bool fresh = false;
-  const int slot = ring.Copy(surface, fresh);
+  std::optional<FrameChange> change;
+  if (info.extra.has_capture_counter && info.extra.has_capture_update_rect) {
+    const cef_rect_t& area = info.extra.capture_update_rect;
+    change = FrameChange{{area.x, area.y, int64_t{area.x} + area.width, int64_t{area.y} + area.height},
+                         info.extra.capture_counter};
+  }
+  const int slot = ring.Copy(surface, change, fresh);
   if (slot < 0) {
     return;
   }
@@ -1718,6 +1726,29 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Untouched'; }));
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(draft, sizeof(draft) - 1));
+  }
+  if (url == "https://plume-call.invalid/squares") {
+    // Changes one square per frame, so a surface that misses any change keeps a white square.
+    static char squares[] = R"HTML(<title>Loading</title><style>
+      body { margin: 0; background: white; } b { position: absolute; width: 40px; height: 40px; }
+    </style><script>
+      const colors = ['#f00', '#0f0', '#00f'];
+      function start() {
+        for (let i = 0; i < 48; i++) {
+          const square = document.createElement('b');
+          square.style.left = i % 8 * 80 + 20 + 'px'; square.style.top = Math.floor(i / 8) * 80 + 20 + 'px';
+          document.body.append(square);
+        }
+        let next = 0;
+        requestAnimationFrame(function step() {
+          if (next === 48) return requestAnimationFrame(() => { document.title = 'Painted'; });
+          document.body.children[next * 5 % 48].style.background = colors[next * 5 % 48 % 3];
+          next += 1;
+          requestAnimationFrame(step);
+        });
+      }
+    </script><body onload="start()">)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(squares, sizeof(squares) - 1));
   }
   if (url == "https://plume-call.invalid/pace") {
     static char pace[] = R"HTML(<title>Measuring</title><p>Pace</p><script>

@@ -3,6 +3,9 @@
 #import <IOSurface/IOSurfaceObjC.h>
 #import <Metal/Metal.h>
 
+#include <algorithm>
+#include <cstring>
+
 namespace plume {
 
 namespace {
@@ -28,6 +31,69 @@ id<MTLTexture> Texture(IOSurfaceRef surface) {
   return [Device() newTextureWithDescriptor:descriptor iosurface:surface plane:0];
 }
 
+FrameArea Union(const FrameArea& a, const FrameArea& b) {
+  if (a.empty()) return b;
+  if (b.empty()) return a;
+  return {std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom)};
+}
+
+FrameArea Clip(const FrameArea& a, const FrameArea& whole) {
+  return {std::max(a.left, whole.left), std::max(a.top, whole.top), std::min(a.right, whole.right),
+          std::min(a.bottom, whole.bottom)};
+}
+
+/// The largest change that is copied in memory.
+constexpr int64_t kSmallPixels = 1024 * 1024;
+
+bool CopyInMemory(IOSurfaceRef source, IOSurfaceRef target, const FrameArea& area) {
+  // The locks wait for the GPU work already queued on either surface.
+  if (IOSurfaceLock(source, kIOSurfaceLockReadOnly, nullptr) != kIOReturnSuccess) return false;
+  const bool open = IOSurfaceLock(target, 0, nullptr) == kIOReturnSuccess;
+  if (open) {
+    const size_t from_row = IOSurfaceGetBytesPerRow(source);
+    const size_t to_row = IOSurfaceGetBytesPerRow(target);
+    const auto* from = static_cast<const uint8_t*>(IOSurfaceGetBaseAddress(source)) + area.left * 4;
+    auto* to = static_cast<uint8_t*>(IOSurfaceGetBaseAddress(target)) + area.left * 4;
+    const size_t bytes = static_cast<size_t>(area.right - area.left) * 4;
+    for (int64_t row = area.top; row < area.bottom; row++) {
+      std::memcpy(to + row * to_row, from + row * from_row, bytes);
+    }
+    IOSurfaceUnlock(target, 0, nullptr);
+  }
+  IOSurfaceUnlock(source, kIOSurfaceLockReadOnly, nullptr);
+  return open;
+}
+
+bool CopyOnGPU(IOSurfaceRef source, IOSurfaceRef target, const FrameArea& area) {
+  @autoreleasepool {
+    id<MTLTexture> from = Texture(source);
+    id<MTLTexture> to = Texture(target);
+    id<MTLCommandBuffer> buffer = [Queue() commandBuffer];
+    id<MTLBlitCommandEncoder> blit = [buffer blitCommandEncoder];
+    if (!from || !to || !buffer || !blit) {
+      return false;
+    }
+    const MTLOrigin origin = MTLOriginMake(area.left, area.top, 0);
+    [blit copyFromTexture:from
+              sourceSlice:0
+              sourceLevel:0
+             sourceOrigin:origin
+               sourceSize:MTLSizeMake(area.right - area.left, area.bottom - area.top, 1)
+                toTexture:to
+         destinationSlice:0
+         destinationLevel:0
+        destinationOrigin:origin];
+    [blit endEncoding];
+    [buffer commit];
+    // Chromium reclaims its surface when OnAcceleratedPaint returns, so the copy must finish first.
+    [buffer waitUntilCompleted];
+    if (buffer.status != MTLCommandBufferStatusCompleted) {
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 FrameRing::FrameRing() = default;
@@ -44,6 +110,7 @@ void FrameRing::Reset() {
     }
   }
   sent_.fill(false);
+  last_.reset();
   width_ = 0;
   height_ = 0;
   next_ = 0;
@@ -67,12 +134,14 @@ bool FrameRing::Prepare(size_t width, size_t height) {
       return false;
     }
   }
+  // Nothing has been written yet, so every slot is behind by the whole frame.
+  behind_.fill({0, 0, static_cast<int64_t>(width), static_cast<int64_t>(height)});
   width_ = width;
   height_ = height;
   return true;
 }
 
-int FrameRing::Copy(IOSurfaceRef source, bool& fresh) {
+int FrameRing::Copy(IOSurfaceRef source, const std::optional<FrameChange>& change, bool& fresh) {
   fresh = false;
   if (!source || !Device()) {
     return -1;
@@ -91,23 +160,22 @@ int FrameRing::Copy(IOSurfaceRef source, bool& fresh) {
   const int slot = next_;
   next_ = (next_ + 1) % kSlots;
 
-  @autoreleasepool {
-    id<MTLTexture> from = Texture(source);
-    id<MTLTexture> to = Texture(surfaces_[slot]);
-    id<MTLCommandBuffer> buffer = [Queue() commandBuffer];
-    id<MTLBlitCommandEncoder> blit = [buffer blitCommandEncoder];
-    if (!from || !to || !buffer || !blit) {
-      return -1;
-    }
-    [blit copyFromTexture:from toTexture:to];
-    [blit endEncoding];
-    [buffer commit];
-    // Chromium reclaims its surface when OnAcceleratedPaint returns, so the copy must finish first.
-    [buffer waitUntilCompleted];
-    if (buffer.status != MTLCommandBufferStatusCompleted) {
-      return -1;
-    }
+  const FrameArea whole{0, 0, static_cast<int64_t>(width), static_cast<int64_t>(height)};
+  FrameArea changed = whole;
+  if (change && last_ && change->number == *last_ + 1) {
+    changed = Clip(change->area, whole);
+    if (changed.empty()) changed = whole;
   }
+  if (change) last_ = change->number;
+  else last_.reset();
+  for (FrameArea& area : behind_) area = Union(area, changed);
+  const FrameArea area = behind_[slot];
+
+  const bool small = (area.right - area.left) * (area.bottom - area.top) <= kSmallPixels;
+  if (!(small ? CopyInMemory(source, surfaces_[slot], area) : CopyOnGPU(source, surfaces_[slot], area))) {
+    return -1;
+  }
+  behind_[slot] = {};
   fresh = !sent_[slot];
   sent_[slot] = true;
   return slot;

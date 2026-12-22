@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import IOSurface
 import PDFKit
 import Testing
 import XPC
@@ -97,6 +98,38 @@ import XPC
         #expect(page.title == "hidden")
         view.cover(false)
         try await page.wait(for: "visible")
+    }
+
+    /// The engine copies only what changed, so every shown surface must still have caught up with all of it.
+    @Test func smallChangesReachTheScreen() async throws {
+        let page = try Fixture("squares")
+        defer { page.close() }
+        try await page.wait(for: "Painted")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        var wrong = [Int](0..<48)
+        for _ in 0..<50 where !wrong.isEmpty {
+            try await Task.sleep(for: .milliseconds(40))
+            let surface = try #require(view.shownSurface)
+            wrong = Self.wrongSquares(in: surface)
+        }
+        #expect(wrong.isEmpty, "Squares \(wrong) never arrived")
+    }
+
+    /// Finds squares whose middle doesn't show mostly red, green or blue, in that order.
+    private static func wrongSquares(in surface: IOSurfaceRef) -> [Int] {
+        IOSurfaceLock(surface, .readOnly, nil)
+        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+        let row = IOSurfaceGetBytesPerRow(surface)
+        let scale = IOSurfaceGetWidth(surface) / 640
+        let pixels = unsafe UnsafeRawBufferPointer(
+            start: IOSurfaceGetBaseAddress(surface), count: row * IOSurfaceGetHeight(surface))
+        return (0..<48).filter { square in
+            let x = (square % 8 * 80 + 40) * scale
+            let y = (square / 8 * 80 + 40) * scale
+            // The bytes are blue, green, red.
+            let color = (0..<3).map { unsafe pixels[y * row + x * 4 + 2 - $0] }
+            return color.indices.contains { ($0 == square % 3) != (color[$0] > 128) }
+        }
     }
 
     /// A website can't take over the display without a click or while its window isn't active.

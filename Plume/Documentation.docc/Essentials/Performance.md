@@ -139,3 +139,17 @@ A configured release checks on launch and activation at most once every six hour
 ### Adapting pages to Dark Mode
 
 WebKit’s color adaptation is off by default because of its cost. On an M1 Max with macOS 27.3, a bare web view in dark appearance scored 38.8 in Speedometer 3.1 without it and 31.5 with it, three alternating runs each. In four alternating runs per site, 300 frames of scrolling took 81% more page CPU time on a long Wikipedia article and 11% to 14% more on two news sites. A GitHub page with its own dark design showed no difference, and load times didn’t change clearly. Repeat this comparison with a new macOS before changing the default.
+
+### Comparison with Brave
+
+Measured on 2026-12-21 on an M1 Max with macOS 27.3, on power, in Dark Mode with page color adaptation off. Both used empty profiles. Plume was a Debug build with optimization on, and Brave was the installed 159.1.101.67 with its default protections. Page areas differed: 1,066 × 812 points in Plume and 1,320 × 763 in Brave.
+
+| Measure | Plume, WebKit | Plume, Chromium | Brave |
+|---|---|---|---|
+| Speedometer 3.1, two runs each | 40.3, 40.9 | 35.4, 35.5 | 33.5, 33.7 |
+| Memory during Speedometer | 353 and 380 MB | 1,101 and 1,027 MB | 1,178 and 1,176 MB |
+| Processor power, one small moving mark | 11 mW | 107 mW, then 44 mW | 25 mW |
+| Processor power, 640 × 360 moving picture | 17 mW | 85 mW, then 74 mW | 29 mW |
+| Processor power, continuous scrolling | 11 mW | 81 mW, then 78 mW | 20 mW |
+
+The second Chromium figure is after `FrameRing` began copying only what changed. Each power figure is one 12-second reading at 60 frames per second, summed over each app’s own processes. It leaves out the GPU and the system’s window server. Chromium in Plume still needs more power than Brave while a page moves, because each frame passes through an extra copy.
