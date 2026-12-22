@@ -13,10 +13,10 @@ import XPC
         let window: NSWindow
         private let policy = ScriptPolicy.preview(available: true, failure: nil)
 
-        init(_ path: String) throws {
+        init(_ path: String, storage: WebKitStorage = WebKitStorage()) throws {
             let address = try #require(AddressInput.destination("https://plume-call.invalid/" + path))
             engine = ChromiumPage(
-                storage: WebKitStorage(), space: nil, restoration: PageRestoration(address: address, engine: .chromium))
+                storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium))
             engine.status.scripts = policy
             let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
             window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
@@ -264,14 +264,62 @@ import XPC
         try await page.wait(for: "Filled 10")
     }
 
-    /// Both engines must decide in the same way which fields hold a login.
-    @Test func loginRulesMatchWebKit() async throws {
-        let page = try Fixture("login-rules")
+    /// Both engines must run the same login and passkey rules.
+    @Test(arguments: ["login-rules", "passkey-rules"])
+    func scriptsMatchWebKit(path: String) async throws {
+        let page = try Fixture(path)
         defer { page.close() }
         try await page.wait(for: "Rules")
-        let rules = LoginFields.rules.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rules = (path == "login-rules" ? LoginFields.rules : PasskeyBridge.source).trimmingCharacters(
+            in: .whitespacesAndNewlines)
         let digest = SHA256.hash(data: Data(rules.utf8)).map { String($0, radix: 16) }.joined(separator: " ")
         #expect(page.title == "Rules " + digest)
+    }
+
+    /// A page creates a passkey, checks its signature, and signs in with one picked under a field.
+    @Test func passkeyRoundTrip() async throws {
+        let storage = WebKitStorage(preview: UUID())
+        let page = try Fixture("passkey", storage: storage)
+        defer { page.close() }
+        page.engine.status.canAnswer = { true }
+        try await page.wait(for: "Ready")
+        /// Presses a button with the proof of identity that an in-memory page can't have.
+        func press(_ y: Double) throws {
+            let address = try #require(AddressInput.destination("https://plume-call.invalid/passkey"))
+            page.engine.status.location = .web(address, secure: true)
+            try page.mouse("down", y: y)
+            try page.mouse("up", y: y)
+        }
+        // Without that proof the page gets nothing.
+        try page.click()
+        try await page.wait(for: "NotAllowedError")
+        #expect(page.engine.status.panels.question == nil)
+        func answer(_ value: (PasskeyPrompt) -> String?) async throws {
+            let panels = page.engine.status.panels
+            for _ in 0..<150 where panels.question == nil { try await Task.sleep(for: .milliseconds(40)) }
+            let question = try #require(panels.question, "The page says \(page.title)")
+            guard case .passkey(let prompt) = question.kind else { Issue.record("Another question appeared"); return }
+            panels.finish(question, value: value(prompt))
+        }
+        try press(40)
+        try await answer { $0 == .create(name: "robin") ? "" : nil }
+        try await page.wait(for: "Created")
+        let saved = try #require(storage.logins?.passkeys.first)
+        #expect(saved.site == "plume-call.invalid" && saved.algorithm == .classic && saved.user == Data([1, 2]))
+
+        let passkeys = page.engine.status.passkeys
+        for _ in 0..<50 where passkeys.suggestions.isEmpty { try await Task.sleep(for: .milliseconds(40)) }
+        #expect(passkeys.suggestions == [saved])
+        await passkeys.use(saved)
+        try await page.wait(for: "Picked")
+
+        try press(95)
+        try await answer { $0 == .choose([saved]) ? saved.id.base64URL : nil }
+        try await page.wait(for: "Verified")
+
+        try press(40)
+        try await answer { $0 == .exists ? "" : nil }
+        try await page.wait(for: "InvalidStateError")
     }
 
     /// An ordinary spot offers navigation, and selected text offers a definition and a search.

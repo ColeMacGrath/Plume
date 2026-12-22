@@ -8,12 +8,14 @@
 #include <string.h>
 
 #include <functional>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "../PlumeEngine/EngineRuntime.h"
 #include "../PlumeEngine/LoginScript.h"
+#include "../PlumeEngine/PasskeyScript.h"
 #include "../PlumeEngine/Messages.h"
 #include "include/cef_app.h"
 #include "include/cef_sandbox_mac.h"
@@ -113,18 +115,100 @@ class FindLoginTask : public CefTask {
   IMPLEMENT_REFCOUNTING(FindLoginTask);
 };
 
+using plume::message::kPasskey;
+
+// Sends one passkey call to Plume and gives the page a promise for the answer.
+class PasskeyCalls : public CefV8Handler {
+ public:
+  bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& arguments,
+               CefRefPtr<CefV8Value>& result, CefString&) override {
+    const auto context = CefV8Context::GetCurrentContext();
+    const auto frame = context ? context->GetFrame() : nullptr;
+    if (!frame || !frame->IsMain() || arguments.size() != 1 || !arguments[0]->IsString()) return false;
+    const auto text = arguments[0]->GetStringValue();
+    // A page has one or two calls open. More would only be an attempt to use up memory.
+    if (text.length() > plume::message::kMaxPasskeyBytes || waiting_.size() >= 32) return false;
+    auto id = std::to_string(arc4random()) + "-" + std::to_string(arc4random()) + "-" + std::to_string(++count_);
+    result = CefV8Value::CreatePromise();
+    waiting_[id] = {context, result};
+    auto message = CefProcessMessage::Create(kPasskey);
+    message->GetArgumentList()->SetString(0, id);
+    message->GetArgumentList()->SetString(1, text);
+    message->GetArgumentList()->SetBool(2, Active(context));
+    frame->SendProcessMessage(PID_BROWSER, message);
+    return true;
+  }
+
+  void Answer(const std::string& id, const CefString& text) {
+    const auto found = waiting_.find(id);
+    if (found == waiting_.end()) return;
+    const auto call = found->second;
+    waiting_.erase(found);
+    if (!call.context->IsValid() || !call.context->Enter()) return;
+    call.promise->ResolvePromise(CefV8Value::CreateString(text));
+    call.context->Exit();
+  }
+
+  void Release(CefRefPtr<CefV8Context> context) {
+    std::erase_if(waiting_, [&](const auto& call) { return call.second.context->IsSame(context); });
+  }
+
+ private:
+  struct Call {
+    CefRefPtr<CefV8Context> context;
+    CefRefPtr<CefV8Value> promise;
+  };
+
+  // Only decides whether Plume waits before asking again. The page could change the answer.
+  static bool Active(CefRefPtr<CefV8Context> context) {
+    auto value = context->GetGlobal();
+    for (auto key : {"navigator", "userActivation", "isActive"}) {
+      if (!value || !value->IsObject()) return false;
+      value = value->GetValue(key);
+    }
+    return value && value->IsBool() && value->GetBoolValue();
+  }
+
+  std::map<std::string, Call> waiting_;
+  uint64_t count_ = 0;
+  IMPLEMENT_REFCOUNTING(PasskeyCalls);
+};
+
 // Adds the Global Privacy Control signal only to HTTP and HTTPS documents, matching the header the engine sends.
-class HelperApp : public CefApp, public CefRenderProcessHandler {
+class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadHandler {
  public:
   CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+
+  // Runs once a document commits, before its first script. A new context doesn't have the passkey classes yet.
+  void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType) override {
+    if (!browser || !frame || !frame->IsMain() || !passkeys_.contains(browser->GetIdentifier()) ||
+        frame->GetURL().ToString().rfind("https://", 0) != 0) {
+      return;
+    }
+    const auto context = frame->GetV8Context();
+    if (!context || !context->Enter()) return;
+    CefRefPtr<CefV8Value> install;
+    CefRefPtr<CefV8Exception> error;
+    if (context->Eval(plume::kPasskeyScript, "plume:passkey", 1, install, error) && install && install->IsFunction()) {
+      install->ExecuteFunction(nullptr, {CefV8Value::CreateFunction("send", calls_)});
+    }
+    context->Exit();
+  }
 
   void OnBrowserCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDictionaryValue> extra) override {
     if (extra && extra->GetBool("allowPeers")) direct_.insert(browser->GetIdentifier());
+    if (extra && extra->GetBool("passkeys")) passkeys_.insert(browser->GetIdentifier());
   }
 
   void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override {
     direct_.erase(browser->GetIdentifier());
     fields_.erase(browser->GetIdentifier());
+    passkeys_.erase(browser->GetIdentifier());
+  }
+
+  void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
+    calls_->Release(context);
   }
 
   void OnFocusedNodeChanged(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
@@ -144,8 +228,13 @@ class HelperApp : public CefApp, public CefRenderProcessHandler {
 
   bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId source,
                                 CefRefPtr<CefProcessMessage> message) override {
-    if (source != PID_BROWSER || !message || message->GetName() != kLogin) return false;
+    if (source != PID_BROWSER || !message) return false;
     const auto list = message->GetArgumentList();
+    if (message->GetName() == kPasskey) {
+      calls_->Answer(list->GetString(0), list->GetString(1));
+      return true;
+    }
+    if (message->GetName() != kLogin) return false;
     const std::string kind = list->GetString(0);
     if (kind == "find") {
       FindLogin(frame);
@@ -174,7 +263,7 @@ class HelperApp : public CefApp, public CefRenderProcessHandler {
     auto global = context->GetGlobal();
     if (!global) return;
     if (!browser || !direct_.contains(browser->GetIdentifier())) {
-      // Include blank and child frames. Only the fixed login rules run source text in a page.
+      // Include blank and child frames. Only the fixed login and passkey scripts run source text in a page.
       for (auto key : {"RTCPeerConnection", "webkitRTCPeerConnection"}) {
         global->SetValue(key, CefV8Value::CreateUndefined(),
                          static_cast<cef_v8_propertyattribute_t>(V8_PROPERTY_ATTRIBUTE_READONLY |
@@ -196,6 +285,9 @@ class HelperApp : public CefApp, public CefRenderProcessHandler {
   std::set<int> direct_;
   // Browsers whose focus is in a text field of the main document.
   std::set<int> fields_;
+  // Browsers whose websites may ask Plume for passkeys.
+  std::set<int> passkeys_;
+  CefRefPtr<PasskeyCalls> calls_ = new PasskeyCalls;
   bool filling_ = false;
   IMPLEMENT_REFCOUNTING(HelperApp);
 };

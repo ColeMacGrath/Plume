@@ -138,6 +138,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Creates a page where a single native interaction owns Escape.
     init() {
         login.attach(self)
+        passkeys.attach(self)
         panels.didPresent = { [weak self] in
             guard let self else { return }
             exitWebsite?()
@@ -324,6 +325,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
     let panels = PagePanels()
     /// Suggestions for the page's login fields, and the offer to save a login.
     let login = PageLogin()
+    /// Passkeys the page asks for.
+    let passkeys = PagePasskeys()
     /// The question presenter while this page is selected.
     @ObservationIgnored weak var devices: (any DeviceDelegate)?
     /// Checks whether the original view still has focus and trust.
@@ -350,6 +353,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         showingAlerts = false
         alertsDenied = false
         login.committed()
+        passkeys.forget()
         searchIdentity = UUID()
         peek = nil
         locationSite = nil
@@ -799,6 +803,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         alertsDenied = false
         installSignals = nil
         login.close()
+        passkeys.forget()
         searchIdentity = UUID()
         peek = nil
         onOverview = nil

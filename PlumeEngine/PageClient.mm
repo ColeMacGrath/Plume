@@ -13,6 +13,7 @@
 #include "Engine.h"
 #include "LoginScript.h"
 #include "Messages.h"
+#include "PasskeyScript.h"
 #include "include/cef_parser.h"
 #if defined(PLUME_FIXTURES)
 #include <libproc.h>
@@ -418,6 +419,7 @@ bool PageClient::Start(const std::string& url, CefRefPtr<CefRequestContext> cont
   }
   auto extra = CefDictionaryValue::Create();
   extra->SetBool("allowPeers", allow_peers);
+  extra->SetBool("passkeys", passkeys);
   started_ = CefBrowserHost::CreateBrowser(window, this, first, settings, extra, context);
   return started_;
 }
@@ -556,6 +558,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     Print(message);
   } else if (operation == message::kLogin) {
     Login(message);
+  } else if (operation == message::kPasskey) {
+    PasskeyAnswer(message);
   } else if (operation == message::kFind) {
     auto text = ReadString(message, "text", message::kMaxTextBytes);
     if (!text || text->empty()) {
@@ -813,6 +817,12 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
     if (!closing_ && visible_ && !assistant_url && frame && frame->IsMain()) LoginReport(message->GetArgumentList());
     return true;
   }
+  if (message->GetName() == message::kPasskey) {
+    if (!closing_ && passkeys && !assistant_url && frame && frame->IsMain()) {
+      PasskeyCall(frame, message->GetArgumentList());
+    }
+    return true;
+  }
   if (message->GetName() != message::kPrint) return false;
   const bool pressed = std::chrono::steady_clock::now() - pressed_at_ < std::chrono::seconds(5);
   if (closing_ || !visible_ || assistant_url || !frame || !frame->IsMain() || (asked_to_print_ && !pressed)) {
@@ -875,6 +885,33 @@ void PageClient::LoginReport(CefRefPtr<CefListValue> list) {
     return;
   }
   Engine::Shared().Send(event);
+}
+
+// MARK: Passkeys
+
+void PageClient::PasskeyCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list) {
+  const std::string id = list->GetString(0), text = list->GetString(1), url = frame->GetURL();
+  if (!url.starts_with("https://") || url.size() > message::kMaxAddressBytes || id.size() > 64 ||
+      text.size() > message::kMaxPasskeyBytes) {
+    return;
+  }
+  auto event = Message(message::kPasskey);
+  xpc_dictionary_set_string(event, "id", id.c_str());
+  xpc_dictionary_set_string(event, "text", text.c_str());
+  xpc_dictionary_set_string(event, "url", url.c_str());
+  xpc_dictionary_set_bool(event, "clicked", list->GetBool(2));
+  Engine::Shared().Send(event);
+}
+
+void PageClient::PasskeyAnswer(xpc_object_t message) {
+  const auto id = ReadString(message, "id", 64), text = ReadString(message, "text", message::kMaxPasskeyBytes);
+  const auto frame = browser_->GetMainFrame();
+  if (!id || !text || closing_ || !frame || !frame->IsValid()) return;
+  // The identifier is random and belongs to one document, so a newer document ignores a late answer.
+  auto answer = CefProcessMessage::Create(message::kPasskey);
+  answer->GetArgumentList()->SetString(0, *id);
+  answer->GetArgumentList()->SetString(1, *text);
+  frame->SendProcessMessage(PID_RENDERER, answer);
 }
 
 // MARK: Dragging
@@ -1608,6 +1645,18 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
 }
 
 #if defined(PLUME_FIXTURES)
+namespace {
+
+// Shows a digest of a fixed script, which the app compares with its own copy.
+std::string RulesPage(const char* script) {
+  return std::string("<title>Loading</title><script type=\"text/plain\">") + script +
+      "</script><script>crypto.subtle.digest('SHA-256', new TextEncoder().encode("
+      "document.querySelector('script').textContent.trim())).then(value => { document.title = 'Rules ' + "
+      "Array.from(new Uint8Array(value), byte => byte.toString(16)).join(' '); });</script>";
+}
+
+}  // namespace
+
 // The UI runner cannot bind sockets. Serve only this reserved Debug loopback origin inside CEF.
 CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                                             CefRefPtr<CefRequest> request) {
@@ -1719,13 +1768,63 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(login, sizeof(login) - 1));
   }
   if (url == "https://plume-call.invalid/login-rules") {
-    // The app compares this digest with its own copy of the rules.
-    const std::string page = std::string("<title>Loading</title><script type=\"text/plain\">") + kLoginScript +
-        "</script><script>crypto.subtle.digest('SHA-256', new TextEncoder().encode("
-        "document.querySelector('script').textContent.trim())).then(value => { document.title = 'Rules ' + "
-        "Array.from(new Uint8Array(value), byte => byte.toString(16)).join(' '); });</script>";
+    const std::string page = RulesPage(kLoginScript);
     return new CefStreamResourceHandler(
         "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/passkey-rules") {
+    const std::string page = RulesPage(kPasskeyScript);
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/passkey") {
+    static char passkey[] = R"HTML(<title>Loading</title>
+      <script>const early = !String(navigator.credentials.create).includes('native code');</script>
+      <meta name="color-scheme" content="light dark"><style>body{font:16px system-ui;margin:40px}button,input{font:inherit;padding:8px;width:220px;display:block;
+      margin-bottom:14px}</style><button id="make">Make</button><button id="use">Use</button>
+      <input autocomplete="username webauthn" placeholder="Name"><script>
+      const random = () => crypto.getRandomValues(new Uint8Array(32));
+      let saved, waiting = new AbortController();
+      async function check(answer, challenge) {
+        const client = JSON.parse(new TextDecoder().decode(answer.response.clientDataJSON));
+        const sent = btoa(String.fromCharCode(...challenge)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+        if (client.challenge !== sent || client.origin !== location.origin || client.type !== 'webauthn.get') return false;
+        const signed = new Uint8Array([...new Uint8Array(answer.response.authenticatorData),
+          ...new Uint8Array(await crypto.subtle.digest('SHA-256', answer.response.clientDataJSON))]);
+        // Web Crypto wants the two numbers side by side, not DER.
+        const der = new Uint8Array(answer.response.signature), parts = [];
+        for (let at = 2; at < der.length; at += 2 + der[at + 1]) {
+          const number = [...der.slice(at + 2, at + 2 + der[at + 1])];
+          while (number.length > 32) number.shift();
+          while (number.length < 32) number.unshift(0);
+          parts.push(...number);
+        }
+        const key = await crypto.subtle.importKey('spki', saved.response.getPublicKey(),
+          {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
+        return answer instanceof PublicKeyCredential &&
+          crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, key, new Uint8Array(parts), signed);
+      }
+      async function use(options) {
+        const challenge = random();
+        const answer = await navigator.credentials.get({publicKey: {challenge}, ...options});
+        document.title = await check(answer, challenge) ? (options.mediation ? 'Picked' : 'Verified') : 'Wrong';
+      }
+      const fail = error => { if (error.name !== 'AbortError') document.title = error.name; };
+      document.querySelector('#make').onclick = () => navigator.credentials.create({publicKey: {
+        challenge: random(), rp: {name: 'Field station'}, user: {id: new Uint8Array([1, 2]), name: 'robin', displayName: ''},
+        pubKeyCredParams: [{type: 'public-key', alg: -7}],
+        excludeCredentials: saved ? [{type: 'public-key', id: saved.rawId}] : []
+      }}).then(value => {
+        saved = value; document.title = 'Created';
+        use({mediation: 'conditional', signal: waiting.signal}).catch(fail);
+      }).catch(fail);
+      document.querySelector('#use').onclick = () => { waiting.abort(); use({}).catch(fail); };
+      requestAnimationFrame(() => requestAnimationFrame(async () => {
+        document.title = early && await PublicKeyCredential.isConditionalMediationAvailable() ? 'Ready' : 'Missing';
+      }));
+      </script>)HTML";
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(passkey, sizeof(passkey) - 1));
   }
   if (url == "https://plume-call.invalid/spelling") {
     static char note[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">

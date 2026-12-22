@@ -332,6 +332,66 @@ import XCUIAutomation
         #expect(settings.staticTexts["No saved logins in this space."].waitForExistence(timeout: 4))
     }
 
+    /// Creates a passkey on a made-up page, then signs in from the name field and from a card.
+    @Test(arguments: Appearance.allCases, [true, false])
+    func passkey(appearance: Appearance, chromium: Bool) async throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += chromium ? ["-uitest-chromium", "passkey"] : ["-uitest-passkey"]
+        app.launch()
+        defer { app.terminate() }
+        let page = chromium ? app.descendants(matching: .any)["chromiumDocument"].firstMatch : app.webViews.firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        func waitForTitle(_ title: String) async throws {
+            func shown() -> Bool { chromium ? page.value as? String == title : app.webViews[title].firstMatch.exists }
+            for _ in 0..<100 where !shown() { try await Task.sleep(for: .milliseconds(100)) }
+            try #require(shown())
+        }
+        try await waitForTitle("Ready")
+        let corner = page.coordinate(withNormalizedOffset: .zero)
+        let make = corner.withOffset(CGVector(dx: 120, dy: 58))
+        make.click()
+        let create = app.buttons["Create Passkey"].firstMatch
+        try #require(create.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Passkey \(appearance) \(chromium)")
+        // The audit misreads text over live glass. Measure contrast on the attached screenshots instead.
+        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
+        create.click()
+        try await waitForTitle("Created")
+
+        corner.withOffset(CGVector(dx: 120, dy: 166)).click()
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'robin'")).firstMatch
+        try #require(row.waitForExistence(timeout: 5))
+        app.typeKey(.downArrow, modifierFlags: [])
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Passkey row \(appearance) \(chromium)")
+        app.typeKey(.return, modifierFlags: [])
+        try await waitForTitle("Picked")
+
+        corner.withOffset(CGVector(dx: 120, dy: 112)).click()
+        try #require(row.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Passkey choice \(appearance) \(chromium)")
+        app.typeKey(.return, modifierFlags: [])
+        try await waitForTitle("Verified")
+
+        // A site can't tell a refusal from anything else.
+        corner.withOffset(CGVector(dx: 120, dy: 112)).click()
+        try #require(row.waitForExistence(timeout: 5))
+        app.typeKey(.escape, modifierFlags: [])
+        try await waitForTitle("NotAllowedError")
+
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Privacy"].firstMatch.click()
+        let settings = app.windows["Privacy"]
+        try #require(settings.waitForExistence(timeout: 5))
+        let remove = settings.buttons["Remove"].firstMatch
+        for _ in 0..<6 where !remove.isHittable { settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -300) }
+        Attachment.record(settings.screenshot().image, named: "Passkey settings \(appearance) \(chromium)")
+        remove.click()
+        let confirm = settings.buttons["Remove Passkey"].firstMatch
+        try #require(confirm.waitForExistence(timeout: 4))
+        confirm.click()
+        #expect(settings.staticTexts["No saved logins in this space."].waitForExistence(timeout: 4))
+    }
+
     /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
     @Test(arguments: Appearance.allCases)
     func chromiumFullScreen(appearance: Appearance) async throws {

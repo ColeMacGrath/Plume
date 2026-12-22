@@ -22,6 +22,12 @@ nonisolated protocol LoginKeys: Sendable {
     /// - Returns: The secret.
     /// - Throws: An error after a refusal, or when another Mac made the key.
     func open(_ encapsulated: Data, handle: Data, reason: String) async throws -> SymmetricKey
+
+    /// Checks that the Mac's owner is there, without opening anything.
+    ///
+    /// - Parameter reason: What the system panel says this is for.
+    /// - Returns: False after a refusal or when the Mac has no password.
+    func verify(_ reason: String) async -> Bool
 }
 
 /// Keeps the private half inside the Secure Enclave, behind Touch ID or the Mac's password.
@@ -35,6 +41,10 @@ nonisolated struct EnclaveLoginKeys: LoginKeys {
         else { throw LocalStorage.Failure.keyUnavailable }
         let key = try SecureEnclave.MLKEM768.PrivateKey(accessControl: access)
         return (key.dataRepresentation, key.publicKey.rawRepresentation)
+    }
+
+    func verify(_ reason: String) async -> Bool {
+        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
     }
 
     func open(_ encapsulated: Data, handle: Data, reason: String) async throws -> SymmetricKey {
@@ -59,6 +69,8 @@ nonisolated struct EnclaveLoginKeys: LoginKeys {
     nonisolated struct FakeLoginKeys: LoginKeys {
         /// Whether the pretend person refuses.
         var refuses = false
+
+        func verify(_ reason: String) async -> Bool { !refuses }
 
         func create() throws -> (handle: Data, publicKey: Data) {
             let key = try MLKEM768.PrivateKey()

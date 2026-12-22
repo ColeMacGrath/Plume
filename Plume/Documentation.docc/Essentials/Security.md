@@ -268,11 +268,25 @@ A login is offered only on the active page with trust evidence, after the person
 
 - The site is the exact HTTPS authority. Only a leading `www.` counts as the same site. A subdomain or another port never matches.
 - Each password opens after Touch ID or the Mac’s password. Plume checks the tab, document and site again afterwards, and the page script compares its own origin before writing. A page that moved on gets nothing.
-- ``LoginFields`` runs in an isolated WebKit world. In Chromium the renderer helper runs the same fixed rules from `LoginScript.h` in the page’s context. This is the only script Plume runs there. A page could change what it returns, which reveals only text that page already has. Names and passwords travel as arguments and never become source text.
+- ``LoginFields`` runs in an isolated WebKit world. In Chromium the renderer helper runs the same fixed rules from `LoginScript.h` in the page’s context. That and the passkey function below are the only scripts Plume runs there. A page could change what it returns, which reveals only text that page already has. Names and passwords travel as arguments and never become source text.
 - A typed login is read once, when the person presses Return or clicks after typing. It must come from the verified origin. Plume offers to save it only after the password field is gone, keeps it in memory for at most two minutes, and drops it after a refusal, a decision or closing the page.
 - ``LoginFile`` seals each password with a fresh ML-KEM-768 secret, HKDF-SHA256 and AES-256-GCM, bound to the space, record, site and name. The private key stays in the Secure Enclave with user presence. A second AES-256-GCM layer under the installation’s key hides names and sites.
 - Private windows have no vault. Backups and <doc:SyncFlow> leave logins out. Removing a space deletes them.
 - An unreadable file is never replaced. Settings offers to remove it. An older copy of a valid file would still open on the same Mac, with its older passwords.
+
+### Passkeys
+
+Plume creates and uses passkeys itself. ``PasskeyBridge`` replaces a page’s `navigator.credentials` calls for public keys, and `PasskeyScript.h` holds the same function for Chromium. The page can change or fake that function. It gains nothing, because every decision happens in the app.
+
+- The engine supplies the document’s origin. The page never does. Only the HTTPS main frame of the active, verified page can ask. Embedded frames keep the engine’s refusal.
+- A passkey belongs to the page’s host or to a parent domain. macOS’s own cookie rules reject shared suffixes such as `co.uk` and `github.io`. Anything else gets a security error.
+- Creating or using one takes a native decision that names the site, then Touch ID or the Mac’s password. Plume checks the tab, document and site again before it signs. The signature covers the origin, so another site can’t use it.
+- The page can’t tell a refusal from a missing passkey. It learns that an account already has one only after the person sees that.
+- A silent request for the list under a sign-in field shows nothing by itself and ends with the document.
+- ``PasskeyKey`` uses ML-DSA-65 when the site accepts it and P-256 otherwise. The site makes that choice, so most passkeys today aren’t quantum-resistant. Settings names the ones that are.
+- ``LoginFile`` seals each private key as it seals a password, bound to the space, site, account and signature kind. Signing needs the key in memory for a moment, unlike a key made inside the Secure Enclave. In return the format allows a later move to another Mac.
+- Plume sends no attestation and an empty model identifier, so sites can’t recognize the Mac through it.
+- Private windows have none.
 
 ### Unread signals
 
@@ -289,6 +303,7 @@ The isolated observer sends only the six-byte literal unread through a random do
 | Local MCP | No stored transcript or public-key exchange. Ordinary change proposals reuse the build’s random Keychain-backed AES-256-GCM storage key with a fresh nonce and a distinct authenticated purpose on macOS 26 or later. Debug uses isolated window test keys. No legacy format, plaintext fallback or algorithm negotiation. Fail closed on key or authentication errors. |
 | Local backup | AES-256-GCM requires the original local key. Reject plaintext imports. Exclude private sessions and device grants. |
 | Saved logins | ML-KEM-768 in the Secure Enclave and AES-256-GCM seal each password. AES-256-GCM under the installation’s key protects the whole file, bound to its space. No fallback exists for a Mac without this protection. There is no older format to migrate. Moving to a new Mac loses them, because the key can’t leave the enclave. |
+| Passkeys | Each private key has the same ML-KEM-768 and AES-256-GCM seal as a saved password. Signatures use ML-DSA-65 where the site accepts it, otherwise P-256, which is not quantum-resistant. No older format, fallback for a Mac without the enclave, or move to another Mac exists. |
 | Key storage | macOS manages the Keychain, device storage and platform cryptography. The database stores a random account reference. No Plume key exchange is involved. |
 | Sites, extensions, transfers and suggestions | WebKit and URLSession handle TLS. The server also determines what can be negotiated. The browser does not attest to a post-quantum exchange on a given connection. |
 | Extension approvals | AES-256-GCM protects mandatory permissions and sites under the local key. Each record is bound to its provider and space. An old plaintext record cannot authorize activation. The preference key reveals the provider and profile. Check the receipt before reusing rights. |

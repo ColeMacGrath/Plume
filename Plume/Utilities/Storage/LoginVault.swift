@@ -7,6 +7,8 @@ import Observation
 @Observable final class LoginVault {
     /// Every saved login, ordered by site and name.
     private(set) var logins: [SavedLogin] = []
+    /// Every passkey, ordered by site and name.
+    private(set) var passkeys: [SavedPasskey] = []
     /// Sites where Plume must not offer to save.
     private(set) var never: Set<String> = []
     /// Whether Plume offers to save new logins in this space.
@@ -50,6 +52,7 @@ import Observation
                 ? $0.name.localizedStandardCompare($1.name) == .orderedAscending
                 : $0.site.localizedStandardCompare($1.site) == .orderedAscending
         }
+        passkeys = contents.passkeys.sorted { ($0.site, $0.name) < ($1.site, $1.name) }
         never = contents.never
         offers = contents.offers
         ready = true
@@ -119,6 +122,46 @@ import Observation
     ///
     /// - Parameter login: The login to delete.
     func remove(_ login: SavedLogin) async { _ = await change { try await $0.remove(login.id) } }
+
+    // MARK: Passkeys
+
+    /// The passkeys of a site.
+    ///
+    /// - Parameter site: The exact domain that owns them.
+    /// - Returns: The matches.
+    func passkeys(_ site: String) -> [SavedPasskey] { passkeys.filter { $0.site == site } }
+
+    /// Checks that the Mac's owner is there before creating a passkey.
+    ///
+    /// - Parameter site: The domain that will own it.
+    /// - Returns: False after a refusal.
+    func verify(creating site: String) async -> Bool {
+        await file.verify(String(localized: "create a passkey for \(site)"))
+    }
+
+    /// Seals a new passkey.
+    ///
+    /// - Parameters:
+    ///   - passkey: What the site knows about it.
+    ///   - key: The private key.
+    /// - Returns: False when nothing was saved.
+    func save(_ passkey: SavedPasskey, key: PasskeyKey) async -> Bool {
+        await change { try await $0.save(passkey, key: key) }
+    }
+
+    /// Opens a passkey's private key after Touch ID or the Mac's password.
+    ///
+    /// - Parameter passkey: The passkey the person picked.
+    /// - Returns: The key, or nil after a refusal or a failure.
+    func key(for passkey: SavedPasskey) async -> PasskeyKey? {
+        let reason = String(localized: "sign in to \(passkey.site) with a passkey")
+        return try? await file.key(for: passkey, reason: reason)
+    }
+
+    /// Deletes a passkey.
+    ///
+    /// - Parameter passkey: The passkey to delete.
+    func remove(_ passkey: SavedPasskey) async { _ = await change { try await $0.remove(passkey) } }
 
     /// Changes whether Plume offers to save.
     ///

@@ -19,7 +19,7 @@ inline constexpr char kPage[] = "page";
 
 // Plume → engine.
 inline constexpr char kHello[] = "hello";          // reply: version, ready
-inline constexpr char kCreate[] = "create";        // space, private, url, size, scale, visible, scriptsEnabled, allowPeers, blockThirdParty
+inline constexpr char kCreate[] = "create";        // space, private, url, size, scale, visible, scriptsEnabled, allowPeers, passkeys, blockThirdParty
 inline constexpr char kClose[] = "close";
 inline constexpr char kNavigate[] = "navigate";    // url, http (one exact origin allowed over HTTP)
 inline constexpr char kBack[] = "back";
@@ -69,6 +69,8 @@ inline constexpr char kSignIn[] = "signIn";        // site, retry; reply: accept
 // A login field in the main document. Plume sends find, collect, asks and fill. The engine sends found, gone, typed
 // and answer. A password travels only after the person submits it or picks it, and is never kept or logged.
 inline constexpr char kLogin[] = "login";  // kind, id, name, password, origin; reply: kind, x, y, width, height, named, secret, value
+// A passkey call from the main document. The engine sends id, text, url and clicked. Plume answers with id and text.
+inline constexpr char kPasskey[] = "passkey";
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
 inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags, misspelled, guesses (one per line)
 inline constexpr char kFindResult[] = "findResult";  // found
@@ -82,6 +84,8 @@ inline constexpr size_t kMaxTitleBytes = 1024;
 inline constexpr size_t kMaxTextBytes = 16384;
 // The longest login name, password or origin, matching LoginFile.
 inline constexpr size_t kMaxLoginBytes = 1024;
+// The longest passkey request or answer, matching PasskeyRequest.
+inline constexpr size_t kMaxPasskeyBytes = 65536;
 inline constexpr size_t kMaxIdentifierBytes = 64;
 inline constexpr size_t kMaxPacBytes = 262144;
 inline constexpr size_t kMaxCredentialBytes = 256;

@@ -377,6 +377,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["url"] = "about:blank"
                 if self.assistant { $0["assistantURL"] = first.absoluteString }
                 $0["allowPeers"] = self.startedWithPeers
+                $0["passkeys"] = !self.assistant && self.storage?.logins != nil
                 $0["scriptsEnabled"] = !self.assistant && !plain && self.status.scripts?.ready == true
                 $0["width"] = size.width
                 $0["height"] = size.height
@@ -721,6 +722,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             replacing = true
             forgetLogins()
         case ChromiumMessage.login: login(message)
+        case ChromiumMessage.passkey: passkey(message)
         case "callDocumentEnded":
             // CEF has already committed a replacement. Revoking would close the new page.
             status.chromiumCapture(video: false, audio: false)
@@ -1585,6 +1587,26 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["kind"] = kind
                 $0["id"] = id
                 add(&$0)
+            }
+        }
+    }
+
+    /// Answers a passkey call.
+    ///
+    /// The engine adds the document's address, so the page can't choose its origin.
+    private func passkey(_ message: ChromiumEvent) {
+        guard let id = message.string("id", limit: ChromiumMessage.identifier),
+            let text = message.string("text", limit: PasskeyRequest.largest), let url = message.url(),
+            url.scheme == "https", let address = WebAddress(url)
+        else { return }
+        let origin = "https://" + DeviceRequest.authority(address)
+        let clicked = message.flag("clicked") == true
+        Task { [weak self, passkeys = status.passkeys, identifier] in
+            let answer = await passkeys.answer(text, origin: origin, clicked: clicked)
+            guard self?.created == true else { return }
+            ChromiumEngine.shared.send(ChromiumMessage.passkey, page: identifier) {
+                $0["id"] = id
+                $0["text"] = answer
             }
         }
     }

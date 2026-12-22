@@ -63,6 +63,8 @@ nonisolated enum ChromiumMessage {
     static let signIn = "signIn"
     /// A login field in the main document: where it is, what was submitted, and what to fill.
     static let login = "login"
+    /// A passkey call from the main document, and Plume's answer.
+    static let passkey = "passkey"
     static let menu = "menu"
     static let findResult = "findResult"
     static let composition = "composition"

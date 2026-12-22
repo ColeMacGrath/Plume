@@ -233,7 +233,7 @@ struct MainWindow: View {
                     engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
                     restoration: fixture)
             }
-            let fixtures = ["fullscreen", "unsent", "drag", "print", "spelling", "login"]
+            let fixtures = ["fullscreen", "unsent", "drag", "print", "spelling", "login", "passkey"]
             if let chromiumFixture, fixtures.contains(chromiumFixture),
                 let address = AddressInput.destination("https://plume-call.invalid/" + chromiumFixture)
             {
@@ -382,6 +382,15 @@ struct MainWindow: View {
                     </script></html>
                     """
                 let engine = space.page(restoring: PageRestoration(address: address), simulated: html)
+                engine.uploadExample = address
+                return BrowserModel(engine: engine)
+            }
+            if CommandLine.arguments.contains("-uitest-passkey"),
+                let address = AddressInput.destination("login.example/")
+            {
+                let engine = WebKitPage(
+                    storage: space.fixtureStorage, restoration: PageRestoration(address: address),
+                    simulated: UITestOptions.passkey)
                 engine.uploadExample = address
                 return BrowserModel(engine: engine)
             }

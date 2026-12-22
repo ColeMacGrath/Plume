@@ -27,9 +27,17 @@ struct WebsiteQuestion: View {
     }
 
     var body: some View {
+        if case .passkey(let prompt) = item.kind {
+            PasskeyQuestion(item: item, prompt: prompt, panels: panels)
+        } else {
+            question
+        }
+    }
+
+    private var question: some View {
         QuestionCard(
             width: item.kind == .leave ? Theme.question : Theme.message,
-            readingSurface: item.kind == .leave || retrying != nil
+            readingSurface: item.kind == .leave || retrying != nil || filling != nil
                 ? theme.surface.opacity(0.72) : .clear
         ) {
             VStack(alignment: .leading, spacing: Theme.inset) {

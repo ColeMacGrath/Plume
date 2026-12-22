@@ -23,6 +23,8 @@ struct LoginDraft: Equatable, Identifiable {
     private(set) var field: LoginField?
     /// The saved logins for the field's site.
     private(set) var matches: [SavedLogin] = []
+    /// The passkeys the page accepts for this field.
+    private(set) var passkeys: [SavedPasskey] = []
     /// The row chosen with the arrow keys, counting the last row for other passwords.
     private(set) var row: Int?
     /// The login waiting for a decision about saving.
@@ -63,6 +65,7 @@ struct LoginDraft: Equatable, Identifiable {
         guard field != found else { return }
         row = nil
         matches = Array((vault?.matches(site) ?? []).prefix(Self.rows))
+        passkeys = found.named ? Array(page.passkeys.suggestions.prefix(Self.rows)) : []
         field = found
         guard let vault, !vault.ready else { return }
         Task { [weak self, weak vault] in
@@ -77,6 +80,7 @@ struct LoginDraft: Equatable, Identifiable {
         guard field != nil else { return }
         field = nil
         matches = []
+        passkeys = []
         row = nil
     }
 
@@ -86,7 +90,7 @@ struct LoginDraft: Equatable, Identifiable {
     func move(_ step: Int) {
         guard field != nil else { return }
         let next = (row ?? -1) + step
-        row = next < 0 ? nil : min(next, matches.count)
+        row = next < 0 ? nil : min(next, passkeys.count + matches.count)
     }
 
     /// Uses the row chosen with the arrow keys.
@@ -94,7 +98,14 @@ struct LoginDraft: Equatable, Identifiable {
     /// - Returns: False when no row is chosen, so Return still belongs to the page.
     func confirm() -> Bool {
         guard field != nil, let row else { return false }
-        if matches.indices.contains(row) { use(matches[row]) } else { choose() }
+        let index = row - passkeys.count
+        if passkeys.indices.contains(row) {
+            use(passkeys[row])
+        } else if matches.indices.contains(index) {
+            use(matches[index])
+        } else {
+            choose()
+        }
         return true
     }
 
@@ -120,6 +131,15 @@ struct LoginDraft: Equatable, Identifiable {
             lastName = (site, login.name, .now)
             _ = await fill?(login.name, password, "https://" + site)
         }
+    }
+
+    /// Signs in with a passkey after Touch ID or the Mac's password.
+    ///
+    /// - Parameter passkey: The passkey the person picked.
+    func use(_ passkey: SavedPasskey) {
+        guard let page, passkeys.contains(passkey) else { return }
+        hide()
+        Task { await page.passkeys.use(passkey) }
     }
 
     /// Opens a native card where macOS can insert a login from Passwords.

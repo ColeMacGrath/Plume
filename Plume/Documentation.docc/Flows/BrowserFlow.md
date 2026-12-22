@@ -97,7 +97,11 @@ After a sign-in works, ``SaveLogin`` offers to save it, or to update a password 
 
 Passwords… opens a native card. Click a field there and macOS offers the logins from Apple Passwords. Fill sends them to the page. The AutoFill menu of a right-click also works in both engines. Neither knows the site, so check the address first.
 
-``PageLogin`` holds this state for one page. See <doc:Security> for how logins are protected.
+### Create and use passkeys
+
+When a site offers a passkey, ``PasskeyQuestion`` names the site and account. Create Passkey asks for Touch ID or the Mac’s password and saves it in this space. To sign in, use the site’s passkey button and pick an account, or pick a passkey under the name field where the site supports that. Cancel or Escape tells the site only that the request ended. Settings → Privacy lists passkeys with the logins. Removing one asks first, because the site can’t give it back.
+
+``PagePasskeys`` holds this state for one page. ``PageLogin`` holds the state of its logins. See <doc:Security> for how both are protected.
 
 ### Dragging inside Chromium pages
 

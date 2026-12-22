@@ -5,6 +5,56 @@
     ///
     /// None of it is in the app for daily use.
     enum UITestOptions {
+        /// Creates and uses a passkey, then checks its signature.
+        ///
+        /// The Debug engine serves the same page in Chromium.
+        static let passkey = """
+            <title>Loading</title>
+            <script>const early = !String(navigator.credentials.create).includes('native code');</script>
+            <meta name="color-scheme" content="light dark"><style>body{font:16px system-ui;margin:40px}button,input{font:inherit;padding:8px;width:220px;display:block;
+            margin-bottom:14px}</style><button id="make">Make</button><button id="use">Use</button>
+            <input autocomplete="username webauthn" placeholder="Name"><script>
+            const random = () => crypto.getRandomValues(new Uint8Array(32));
+            let saved, waiting = new AbortController();
+            async function check(answer, challenge) {
+              const client = JSON.parse(new TextDecoder().decode(answer.response.clientDataJSON));
+              const sent = btoa(String.fromCharCode(...challenge)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+              if (client.challenge !== sent || client.origin !== location.origin || client.type !== 'webauthn.get') return false;
+              const signed = new Uint8Array([...new Uint8Array(answer.response.authenticatorData),
+                ...new Uint8Array(await crypto.subtle.digest('SHA-256', answer.response.clientDataJSON))]);
+              // Web Crypto wants the two numbers side by side, not DER.
+              const der = new Uint8Array(answer.response.signature), parts = [];
+              for (let at = 2; at < der.length; at += 2 + der[at + 1]) {
+                const number = [...der.slice(at + 2, at + 2 + der[at + 1])];
+                while (number.length > 32) number.shift();
+                while (number.length < 32) number.unshift(0);
+                parts.push(...number);
+              }
+              const key = await crypto.subtle.importKey('spki', saved.response.getPublicKey(),
+                {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
+              return answer instanceof PublicKeyCredential &&
+                crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, key, new Uint8Array(parts), signed);
+            }
+            async function use(options) {
+              const challenge = random();
+              const answer = await navigator.credentials.get({publicKey: {challenge}, ...options});
+              document.title = await check(answer, challenge) ? (options.mediation ? 'Picked' : 'Verified') : 'Wrong';
+            }
+            const fail = error => { if (error.name !== 'AbortError') document.title = error.name; };
+            document.querySelector('#make').onclick = () => navigator.credentials.create({publicKey: {
+              challenge: random(), rp: {name: 'Field station'}, user: {id: new Uint8Array([1, 2]), name: 'robin', displayName: ''},
+              pubKeyCredParams: [{type: 'public-key', alg: -7}],
+              excludeCredentials: saved ? [{type: 'public-key', id: saved.rawId}] : []
+            }}).then(value => {
+              saved = value; document.title = 'Created';
+              use({mediation: 'conditional', signal: waiting.signal}).catch(fail);
+            }).catch(fail);
+            document.querySelector('#use').onclick = () => { waiting.abort(); use({}).catch(fail); };
+            requestAnimationFrame(() => requestAnimationFrame(async () => {
+              document.title = early && await PublicKeyCredential.isConditionalMediationAvailable() ? 'Ready' : 'Missing';
+            }));
+            </script>
+            """
         /// A made-up sign-in page with the same fields as the engine's own login fixture.
         static let login = """
             <!doctype html><html lang="en"><title>Loading</title><meta name="color-scheme" content="light dark">

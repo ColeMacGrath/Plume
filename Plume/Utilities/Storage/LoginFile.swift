@@ -19,6 +19,7 @@ actor LoginFile {
     /// What the main actor may show without opening a password.
     struct Contents: Sendable {
         var logins: [SavedLogin] = []
+        var passkeys: [SavedPasskey] = []
         var never: Set<String> = []
         var offers = true
     }
@@ -31,12 +32,19 @@ actor LoginFile {
         var password: Data
     }
 
+    private struct KeyEntry: Codable {
+        let passkey: SavedPasskey
+        let encapsulated: Data
+        let key: Data
+    }
+
     private struct Document: Codable {
         var handle: Data?
         var publicKey: Data?
         var never: [String] = []
         var offers = true
         var entries: [Entry] = []
+        var passkeys: [KeyEntry] = []
     }
 
     /// The most logins one space keeps.
@@ -81,7 +89,9 @@ actor LoginFile {
         let clear = try cipher.open(
             Data(contentsOf: location, options: .mappedIfSafe), for: purpose, limit: Self.largest)
         let found = try PropertyListDecoder().decode(Document.self, from: clear)
-        guard found.entries.count <= Self.limit, found.never.count <= Self.limit else {
+        guard found.entries.count <= Self.limit, found.passkeys.count <= Self.limit,
+            found.never.count <= Self.limit
+        else {
             throw LocalStorage.Failure.invalid
         }
         document = found
@@ -107,7 +117,7 @@ actor LoginFile {
     private func describe(_ document: Document) -> Contents {
         Contents(
             logins: document.entries.map { SavedLogin(id: $0.id, site: $0.site, name: $0.name) },
-            never: Set(document.never), offers: document.offers)
+            passkeys: document.passkeys.map(\.passkey), never: Set(document.never), offers: document.offers)
     }
 
     /// Opens the file without opening any password.
@@ -129,25 +139,37 @@ actor LoginFile {
             !site.isEmpty, site.utf8.count <= 300
         else { throw LocalStorage.Failure.invalid }
         var changed = try load()
-        if changed.publicKey == nil {
-            let pair = try keys.create()
-            changed.handle = pair.handle
-            changed.publicKey = pair.publicKey
-        }
-        guard let raw = changed.publicKey else { throw LocalStorage.Failure.keyUnavailable }
         let old = changed.entries.firstIndex { $0.site == site && $0.name == name }
         guard old != nil || changed.entries.count < Self.limit else { throw LocalStorage.Failure.invalid }
         let id = old.map { changed.entries[$0].id } ?? UUID()
-        let fresh = try MLKEM768.PublicKey(rawRepresentation: raw).encapsulate()
-        let box = try AES.GCM.seal(
-            Data(password.utf8), using: Self.key(fresh.sharedSecret, fresh.encapsulated),
-            authenticating: label(id, site, name))
-        guard let sealed = box.combined else { throw LocalStorage.Failure.invalid }
-        let entry = Entry(id: id, site: site, name: name, encapsulated: fresh.encapsulated, password: sealed)
+        let (encapsulated, sealed) = try seal(Data(password.utf8), label: label(id, site, name), in: &changed)
+        let entry = Entry(id: id, site: site, name: name, encapsulated: encapsulated, password: sealed)
         if let old { changed.entries[old] = entry } else { changed.entries.append(entry) }
         changed.never.removeAll { $0 == site }
         try store(changed)
         return describe(changed)
+    }
+
+    /// Seals one secret, creating the space's key pair the first time.
+    private func seal(_ clear: Data, label: Data, in document: inout Document) throws -> (Data, Data) {
+        if document.publicKey == nil {
+            let pair = try keys.create()
+            document.handle = pair.handle
+            document.publicKey = pair.publicKey
+        }
+        guard let raw = document.publicKey else { throw LocalStorage.Failure.keyUnavailable }
+        let fresh = try MLKEM768.PublicKey(rawRepresentation: raw).encapsulate()
+        let box = try AES.GCM.seal(
+            clear, using: Self.key(fresh.sharedSecret, fresh.encapsulated), authenticating: label)
+        guard let sealed = box.combined else { throw LocalStorage.Failure.invalid }
+        return (fresh.encapsulated, sealed)
+    }
+
+    private func open(_ sealed: Data, _ encapsulated: Data, label: Data, reason: String) async throws -> Data {
+        guard let handle = try load().handle else { throw LocalStorage.Failure.invalid }
+        let secret = try await keys.open(encapsulated, handle: handle, reason: reason)
+        return try AES.GCM.open(
+            AES.GCM.SealedBox(combined: sealed), using: Self.key(secret, encapsulated), authenticating: label)
     }
 
     private static func key(_ secret: SymmetricKey, _ encapsulated: Data) -> SymmetricKey {
@@ -165,13 +187,9 @@ actor LoginFile {
     /// - Throws: An error after a refusal, for a changed record, or for another Mac's key.
     func password(for id: UUID, reason: String) async throws -> String {
         let opened = try load()
-        guard let entry = opened.entries.first(where: { $0.id == id }), let handle = opened.handle else {
-            throw LocalStorage.Failure.invalid
-        }
-        let secret = try await keys.open(entry.encapsulated, handle: handle, reason: reason)
-        let clear = try AES.GCM.open(
-            AES.GCM.SealedBox(combined: entry.password), using: Self.key(secret, entry.encapsulated),
-            authenticating: label(entry.id, entry.site, entry.name))
+        guard let entry = opened.entries.first(where: { $0.id == id }) else { throw LocalStorage.Failure.invalid }
+        let clear = try await open(
+            entry.password, entry.encapsulated, label: label(entry.id, entry.site, entry.name), reason: reason)
         guard let password = String(data: clear, encoding: .utf8) else { throw LocalStorage.Failure.invalid }
         return password
     }
@@ -187,6 +205,69 @@ actor LoginFile {
         try store(changed)
         return describe(changed)
     }
+
+    // MARK: Passkeys
+
+    private func label(_ passkey: SavedPasskey) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return try Data("Plume.passkey.1|\(space.uuidString)|".utf8) + encoder.encode(passkey)
+    }
+
+    /// Seals a new passkey, replacing the one for the same account.
+    ///
+    /// - Parameters:
+    ///   - passkey: What the site knows about it.
+    ///   - key: The private key, which only stays in memory during this call.
+    /// - Returns: The new contents.
+    /// - Throws: An error for a full file or missing protection. Nothing changes then.
+    func save(_ passkey: SavedPasskey, key: PasskeyKey) throws -> Contents {
+        guard !passkey.site.isEmpty, passkey.site.utf8.count <= 300, passkey.name.utf8.count <= Self.longest,
+            passkey.user.count <= 64
+        else { throw LocalStorage.Failure.invalid }
+        var changed = try load()
+        changed.passkeys.removeAll { $0.passkey.site == passkey.site && $0.passkey.user == passkey.user }
+        guard changed.passkeys.count < Self.limit else { throw LocalStorage.Failure.invalid }
+        let (encapsulated, sealed) = try seal(key.representation, label: label(passkey), in: &changed)
+        changed.passkeys.append(KeyEntry(passkey: passkey, encapsulated: encapsulated, key: sealed))
+        try store(changed)
+        return describe(changed)
+    }
+
+    /// Opens a passkey's private key after the person agrees.
+    ///
+    /// - Parameters:
+    ///   - passkey: The passkey the person picked.
+    ///   - reason: What the system panel says it is for.
+    /// - Returns: The key.
+    /// - Throws: An error after a refusal, for a changed record, or for another Mac's key.
+    func key(for passkey: SavedPasskey, reason: String) async throws -> PasskeyKey {
+        guard let entry = try load().passkeys.first(where: { $0.passkey == passkey }) else {
+            throw LocalStorage.Failure.invalid
+        }
+        let clear = try await open(entry.key, entry.encapsulated, label: label(passkey), reason: reason)
+        return try PasskeyKey(clear, algorithm: passkey.algorithm)
+    }
+
+    /// Deletes one passkey.
+    ///
+    /// The site keeps its own half until the person removes it there.
+    ///
+    /// - Parameter passkey: The passkey to delete.
+    /// - Returns: The new contents.
+    /// - Throws: An error when the file can't be read or written.
+    func remove(_ passkey: SavedPasskey) throws -> Contents {
+        var changed = try load()
+        changed.passkeys.removeAll { $0.passkey.id == passkey.id }
+        try store(changed)
+        return describe(changed)
+    }
+
+    /// Asks the Mac's owner to confirm, without opening anything.
+    ///
+    /// - Parameter reason: What the system panel says this is for.
+    /// - Returns: False after a refusal.
+    func verify(_ reason: String) async -> Bool { await keys.verify(reason) }
 
     /// Records whether to offer to save, everywhere or on one site.
     ///

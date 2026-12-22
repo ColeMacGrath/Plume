@@ -46,6 +46,10 @@ Pages see the Mac’s first language and its base, such as `es-MX,es`, in reques
 
 `login` carries a `kind`. The engine sends `found` with the place of a focused sign-in field, `gone`, `typed` with the submitted `name`, `password` and `origin`, and `answer` with the `id` of a request and a `value`. Plume sends `find`, `collect`, `asks` and `fill`, the last with a name, a password and the only origin that may receive them. `PageClient` passes these on only for the visible HTTPS main frame and never keeps or logs them. The renderer helper runs the fixed rules in `LoginScript.h`, an exception to its rule against running script in a page. Each text is limited to 1,024 bytes and a longer one is dropped, since a cut password would be saved wrong.
 
+### Passkeys
+
+`passkey` from the engine carries a random `id`, the page’s `text`, the `url` of the document that asked, and `clicked`. `PageClient` reads the address from the frame, so the page can’t choose it. Plume answers once with the same `id` and a `text`. `create` turns this on with `passkeys`, which private pages leave off. The renderer helper installs the function in `PasskeyScript.h` from `OnLoadStart`, before the first script of an HTTPS main document. `OnContextCreated` is too early, because Chromium hasn’t added the passkey classes yet. A document can have 32 calls open and each text is limited to 65,536 bytes.
+
 ### Dragging
 
 `StartDragging` keeps the page’s drag data in the engine and sends only its picture. Pointer messages then become `DragTarget` calls. The page answers each position later through `UpdateDragCursor`, so a drop waits for the last answer, at most half a second. A quick flick can release the button before `StartDragging` arrives. Finish that drag where the pointer stopped.

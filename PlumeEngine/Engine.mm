@@ -421,6 +421,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   client->enable_scripts = xpc_dictionary_get_bool(message, "scriptsEnabled");
   client->ReadRate(message);
   client->allow_peers = client->enable_scripts && xpc_dictionary_get_bool(message, "allowPeers");
+  client->passkeys = client->enable_scripts && xpc_dictionary_get_bool(message, "passkeys");
   if (xpc_dictionary_get_value(message, "assistantURL")) {
     const auto target = ReadString(message, "assistantURL", message::kMaxAddressBytes);
     CefURLParts parts;

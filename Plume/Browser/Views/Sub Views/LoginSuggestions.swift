@@ -15,7 +15,7 @@ struct LoginSuggestions: View {
 
     var body: some View {
         if let field = login.field {
-            let count = CGFloat(login.matches.count + 1)
+            let count = CGFloat(login.passkeys.count + login.matches.count + 1)
             let height = count * Theme.commandRow + Theme.compact * 2
             GeometryReader { space in
                 let width = min(max(field.bounds.width, Theme.tabPreview.width), Theme.question)
@@ -41,15 +41,24 @@ struct LoginSuggestions: View {
         let shape = RoundedRectangle(cornerRadius: Self.radius)
         let solid = opaque || theme.increased || !active
         return VStack(spacing: 0) {
+            ForEach(Array(login.passkeys.enumerated()), id: \.element.id) { index, item in
+                LoginRow(
+                    title: item.name.isEmpty ? Text("Passkey") : Text(verbatim: item.name),
+                    detail: Text("Passkey for \(item.site)"), symbol: "person.badge.key.fill",
+                    selected: login.row == index
+                ) { login.use(item) }
+            }
             ForEach(Array(login.matches.enumerated()), id: \.element.id) { index, item in
                 LoginRow(
                     title: item.name.isEmpty ? Text("Saved password") : Text(verbatim: item.name),
-                    detail: Text(verbatim: item.site), symbol: "person.crop.circle", selected: login.row == index
+                    detail: Text(verbatim: item.site), symbol: "person.crop.circle",
+                    selected: login.row == login.passkeys.count + index
                 ) { login.use(item) }
             }
             LoginRow(
                 title: login.matches.isEmpty ? Text("Passwords…") : Text("Other Passwords…"),
-                detail: Text(verbatim: site), symbol: "key.fill", selected: login.row == login.matches.count
+                detail: Text(verbatim: site), symbol: "key.fill",
+                selected: login.row == login.passkeys.count + login.matches.count
             ) { login.choose() }
         }
         .padding(Theme.compact)

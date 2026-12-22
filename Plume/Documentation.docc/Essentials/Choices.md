@@ -55,6 +55,7 @@ Use the linked flow articles for implementation details and supported interactio
 
 **Privacy**
 - Plume suggests logins under the fields of an existing sign-in and offers to save new ones for each space on this Mac. Touch ID or the Mac’s password opens each one. Apple gives no public way to list a person’s Apple Passwords for any site, so Plume opens a native card where the system’s own AutoFill works. See <doc:Security>.
+- Plume keeps its own passkeys on this Mac and uses them in both engines, because Apple’s are open only to its approved browsers. A site that accepts ML-DSA-65 gets a quantum-resistant one.
 - Fingerprinting: uBlock Origin Lite plus WebKit's own protection, with a switch per site. No scripts that fake values.
 - Site notifications only while that site's tab is open.
 - Private WebKit switches are allowed for dark mode and for fingerprinting protection.
@@ -67,7 +68,7 @@ Reader mode, Web Inspector, importing browser profiles and restoring recent acti
 
 ### Known limits
 
-- Passkeys need an entitlement Apple gives to organizations, so expect them to fail on many sites.
+- Passkeys saved in Apple Passwords, on an iPhone or on a security key don’t work in Plume. Its own passkeys stay on one Mac and are lost with it, so keep another way into each account. A site that demands a certified device may refuse them.
 - Video call support depends on site requirements, permission decisions and the codecs available in each engine.
 - Web push for closed sites is not available to apps like this.
 - No browser can hide everything: the IP address, time zone and language stay visible to sites.
@@ -80,4 +81,4 @@ On an unzoomed page an inward pinch begins the tab overview. On a zoomed page th
 
 Sign in with Apple on the web uses the site’s own Services ID, domain and return URL. Plume keeps that website flow. A native authorization request for Plume would identify a different client. See Apple’s [web configuration guide](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/).
 
-Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. Plume does not include this entitlement. Use a browser that supports the site for passkey-only sign-in. A session there does not automatically transfer to Plume.
+Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. Plume does not include this entitlement, so ``PagePasskeys`` acts as the passkey provider itself. Use another browser for an account whose only passkey is in Apple Passwords, and add one for Plume from the account’s settings. A session there does not automatically transfer to Plume.

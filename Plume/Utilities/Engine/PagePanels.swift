@@ -23,6 +23,8 @@ struct PageQuestion: Equatable, Identifiable {
         case signIn(retry: Bool)
         /// A native card where macOS can insert a login for the page's own fields.
         case fill(name: Bool, password: Bool)
+        /// A passkey to create or use.
+        case passkey(PasskeyPrompt)
     }
 
     /// The unique presentation, even for identical messages.

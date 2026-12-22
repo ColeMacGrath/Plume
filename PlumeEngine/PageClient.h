@@ -48,6 +48,8 @@ class PageClient : public CefClient,
   /// Missing policy and one-use HTTP documents disable scripts for the entire browser.
   bool enable_scripts = false;
   bool allow_peers = false;
+  // Whether websites may ask Plume for passkeys. Private pages have none.
+  bool passkeys = false;
   /// Reads the display's frame rate from a create or resize message.
   void ReadRate(xpc_object_t message);
   /// Set before Start and immutable across CEF threads. Only this exact assistant document may load.
@@ -285,6 +287,10 @@ class PageClient : public CefClient,
   void Login(xpc_object_t message);
   /// Checks a login message from the renderer and passes it to Plume.
   void LoginReport(CefRefPtr<CefListValue> list);
+  /// Passes one passkey call to Plume with the address of the document that made it.
+  void PasskeyCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list);
+  /// Returns Plume's answer to the document that is waiting for it.
+  void PasskeyAnswer(xpc_object_t message);
   void Resize(xpc_object_t message);
   void Blocked(const std::string& url, const char* reason);
 

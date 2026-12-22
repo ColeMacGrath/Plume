@@ -164,6 +164,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var edits: PageEdits?
     private var printButton: PagePrintButton?
     private var loginFields: LoginFields?
+    private var passkeyBridge: PasskeyBridge?
     private var provisional = false {
         didSet { status.awaitingSiteCommit = provisional }
     }
@@ -296,6 +297,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
             status.login.showsPassword = { [weak fields] in await fields?.showsPassword() }
             loginFields = fields
+            if storage?.logins != nil {
+                let bridge = PasskeyBridge()
+                bridge.install(in: configuration.userContentController)
+                bridge.requested = { [passkeys = status.passkeys] text, origin, clicked in
+                    await passkeys.answer(text, origin: origin, clicked: clicked)
+                }
+                passkeyBridge = bridge
+            }
         }
         configuration.preferences.isElementFullscreenEnabled = !assistant && status.makeFullScreenNotice != nil
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
@@ -451,6 +460,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         edits?.attach(view)
         printButton?.attach(view)
         loginFields?.attach(view)
+        passkeyBridge?.attach(view)
         if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
             status.extensionFocus = { [weak view, weak windows] focused in
                 if let view { windows?.select(view, focused: focused) }
@@ -777,6 +787,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         printButton = nil
         loginFields?.detach()
         loginFields = nil
+        passkeyBridge?.detach()
+        passkeyBridge = nil
         unavailable = nil
         loadingRules?.cancel()
         loadingRules = nil

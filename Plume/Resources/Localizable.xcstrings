@@ -1,6 +1,193 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Create Passkey" : {
+      "comment" : "Save a new passkey for the site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear llave de acceso"
+          }
+        }
+      }
+    },
+    "Create a passkey?" : {
+      "comment" : "A website asks to create a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Crear una llave de acceso?"
+          }
+        }
+      }
+    },
+    "No passkey for this site" : {
+      "comment" : "A website asks for a passkey Plume doesn’t have.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay llave de acceso para este sitio"
+          }
+        }
+      }
+    },
+    "Passkey" : {
+      "comment" : "A passkey, also shown when it has no account name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llave de acceso"
+          }
+        }
+      }
+    },
+    "Passkey for %@" : {
+      "comment" : "The site a passkey belongs to.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llave de acceso para %@"
+          }
+        }
+      }
+    },
+    "Plume has none on this Mac. Choose another way to sign in on the page." : {
+      "comment" : "Explains a missing passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no tiene ninguna en este Mac. Elige otra forma de iniciar sesión en la página."
+          }
+        }
+      }
+    },
+    "Plume keeps one for this account on this Mac. You can sign in with it." : {
+      "comment" : "Explains an existing passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume guarda una para esta cuenta en este Mac. Puedes iniciar sesión con ella."
+          }
+        }
+      }
+    },
+    "Quantum-resistant passkey" : {
+      "comment" : "A passkey that uses ML-DSA-65.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llave de acceso resistente a la computación cuántica"
+          }
+        }
+      }
+    },
+    "Remove Passkey" : {
+      "comment" : "Confirm deleting a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar llave de acceso"
+          }
+        }
+      }
+    },
+    "Remove this passkey?" : {
+      "comment" : "Ask before deleting a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar esta llave de acceso?"
+          }
+        }
+      }
+    },
+    "Sign in later with Touch ID or your Mac’s password. The passkey stays on this Mac, so keep another way to sign in." : {
+      "comment" : "Explains a new passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después podrás iniciar sesión con Touch ID o la contraseña de tu Mac. La llave de acceso se queda en este Mac, así que conserva otra forma de entrar."
+          }
+        }
+      }
+    },
+    "Sign in with a passkey" : {
+      "comment" : "A website asks for a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar sesión con una llave de acceso"
+          }
+        }
+      }
+    },
+    "Touch ID or your Mac’s password confirms your choice." : {
+      "comment" : "Explains using a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch ID o la contraseña de tu Mac confirma tu elección."
+          }
+        }
+      }
+    },
+    "You already have a passkey" : {
+      "comment" : "A website asks to create a second passkey for one account.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya tienes una llave de acceso"
+          }
+        }
+      }
+    },
+    "You can’t sign in with it again. Make sure you have another way into this account." : {
+      "comment" : "Warns before deleting a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No podrás volver a iniciar sesión con ella. Asegúrate de tener otra forma de entrar en esta cuenta."
+          }
+        }
+      }
+    },
+    "create a passkey for %@" : {
+      "comment" : "The system adds the app name before this and asks for Touch ID.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "crear una llave de acceso para %@"
+          }
+        }
+      }
+    },
+    "sign in to %@ with a passkey" : {
+      "comment" : "The system adds the app name before this and asks for Touch ID.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iniciar sesión en %@ con una llave de acceso"
+          }
+        }
+      }
+    },
     "Saved logins available. Press Down Arrow to choose." : {
       "comment" : "Announced when suggestions appear under a sign-in field.",
       "localizations" : {
@@ -155,13 +342,13 @@
         }
       }
     },
-    "Each password is sealed to this Mac’s Secure Enclave. Backups and iCloud sync leave them out." : {
+    "Each password and passkey is sealed to this Mac’s Secure Enclave. Backups and iCloud sync leave them out." : {
       "comment" : "Explains saved logins.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cada contraseña está sellada con el Secure Enclave de este Mac. Las copias de seguridad y la sincronización con iCloud no las incluyen."
+            "value" : "Cada contraseña y llave de acceso está sellada con el Secure Enclave de este Mac. Las copias de seguridad y la sincronización con iCloud no las incluyen."
           }
         }
       }
