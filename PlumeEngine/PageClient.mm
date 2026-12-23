@@ -754,6 +754,7 @@ void PageClient::Mouse(xpc_object_t message) {
       return;
     }
     ReadInt(message, "clicks", 1, 3, clicks);
+    if (*kind == "down") NotePress(event);
     host->SendMouseClickEvent(event, static_cast<cef_mouse_button_type_t>(button), *kind == "up", clicks);
   } else if (*kind == "wheel") {
     double dx = 0;
@@ -929,11 +930,24 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
     }
     return true;
   }
-  if (message->GetName() == message::kDropSpot) {
+  if (message->GetName() == message::kSpot) {
     const auto list = message->GetArgumentList();
-    if (drop_ && frame && frame->IsMain() && list->GetInt(0) == drop_id_) {
+    if (!frame || !frame->IsMain()) return true;
+    const int question = list->GetInt(0);
+    if (drop_ && question && question == drop_->question) {
       if (list->GetBool(1)) Deliver();
       else LeaveDrop();
+    } else if (presses_.erase(question)) {
+      if (!list->GetBool(1)) NoteEmbeddedInput();
+      DecidePicker();
+    }
+    return true;
+  }
+  if (message->GetName() == message::kTouched) {
+    const auto waiting = frame ? touched_.find(frame->GetIdentifier().ToString()) : touched_.end();
+    if (waiting != touched_.end() && waiting->second == message->GetArgumentList()->GetInt(0)) {
+      touched_.erase(waiting);
+      embedded_input_at_ = std::chrono::steady_clock::now();
     }
     return true;
   }
@@ -1216,8 +1230,11 @@ void PageClient::EndDrag(const CefMouseEvent& event, bool drop, DragOperation ou
   if (!std::exchange(dragged_, nullptr) || !browser_) return;
   const auto host = browser_->GetHost();
   const bool delivered = drop && drag_inside_ && drag_operation_ != DRAG_OPERATION_NONE;
-  if (delivered) host->DragTargetDrop(event);
-  else if (drag_inside_) host->DragTargetDragLeave();
+  if (delivered) {
+    NotePress(event);
+    host->DragTargetDrop(event);
+  }
+  if (!delivered && drag_inside_) host->DragTargetDragLeave();
   drag_inside_ = false;
   host->DragSourceEndedAt(event.x, event.y, delivered ? drag_operation_ : outside);
   host->DragSourceSystemDragEnded();
@@ -1288,7 +1305,7 @@ void PageClient::DragFiles(xpc_object_t message) {
     host->DragTargetDragOver(event, inside_allowed_);
   } else if (*kind == "drop" && files_inside_ && !drop_) {
     const auto files = xpc_dictionary_get_value(message, message::kFiles);
-    Drop drop{event, browser_->GetMainFrame()->GetURL().ToString(), {}, {}, {}, {}};
+    Drop drop{event, browser_->GetMainFrame()->GetURL().ToString(), 0, {}, {}, {}, {}};
     if (ReadString(message, "url", message::kMaxAddressBytes) != drop.document) return LeaveDrop();
     if (files) {
       const auto paths = StagedFiles(files, 64);
@@ -1304,11 +1321,7 @@ void PageClient::DragFiles(xpc_object_t message) {
     drop_ = drop;
     if (OneSite()) return Deliver();
     // CEF doesn't say which frame gets a drop. Only the page itself may, never an embedded website in it.
-    auto question = CefProcessMessage::Create(message::kDropSpot);
-    question->GetArgumentList()->SetInt(0, ++drop_id_);
-    question->GetArgumentList()->SetDouble(1, x / std::max(1, width_));
-    question->GetArgumentList()->SetDouble(2, y / std::max(1, height_));
-    browser_->GetMainFrame()->SendProcessMessage(PID_RENDERER, question);
+    drop_->question = AskSpot(event);
   }
 }
 
@@ -1363,6 +1376,7 @@ void PageClient::Key(xpc_object_t message) {
   event.modifiers = ReadModifiers(message);
   event.character = static_cast<char16_t>(xpc_dictionary_get_uint64(message, "character") & 0xFFFF);
   event.unmodified_character = static_cast<char16_t>(xpc_dictionary_get_uint64(message, "unmodified") & 0xFFFF);
+  NoteTyping();
   browser_->GetHost()->SendKeyEvent(event);
 }
 
@@ -1379,6 +1393,7 @@ void PageClient::Ime(xpc_object_t message) {
   if (ReadInt(message, "from", 0, INT32_MAX, from) && ReadInt(message, "to", from, INT32_MAX, to)) {
     replacement = CefRange(static_cast<uint32_t>(from), static_cast<uint32_t>(to));
   }
+  NoteTyping();
   if (*kind == "set") {
     CefString composed(text);
     const uint32_t length = static_cast<uint32_t>(composed.length());
@@ -1409,6 +1424,7 @@ void PageClient::Edit(xpc_object_t message) {
   if (!command || !frame) {
     return;
   }
+  NoteTyping();
   if (*command == "copy") {
     frame->Copy();
   } else if (*command == "cut") {
@@ -1449,6 +1465,7 @@ bool PageClient::GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo& inf
 }
 
 void PageClient::OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) {
+  if (show) popup_at_ = std::chrono::steady_clock::now();
   if (!show) {
     popup_.Reset();
     popup_rect_ = CefRect();
@@ -1589,6 +1606,8 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
     CancelSignIn();
     opening_.clear();
   }
+  // The old document can't answer any more. Until its clicks run out, treat them as an embedded website's.
+  if (!std::exchange(presses_, {}).empty()) embedded_input_at_ = std::chrono::steady_clock::now();
   // Chromium reports the new address next. Script address changes never reach this callback.
   Engine::Shared().Send(Message("document"));
   if (!media_granted_) return;
@@ -2350,6 +2369,74 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     }
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(board, sizeof(board) - 1));
   }
+  if (url.starts_with("https://plume-call.invalid/upload-frame?")) {
+    // The page's own button is at the top, and an embedded website below it. The title counts both sides' file
+    // questions that came back empty.
+    static char page[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+    <style>body{margin:0}button,iframe{position:absolute;left:20px;width:240px;height:60px;top:10px;border:0}
+    iframe{top:180px;height:180px}</style><button>Choose a file</button><script>
+      const options = new URLSearchParams(location.search), mode = options.get('mode');
+      const frame = document.createElement('iframe'), count = {own: 0, embedded: 0};
+      const show = () => { document.title = `Ready ${count.own} ${count.embedded}`; };
+      document.querySelector('button').onclick = () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.oncancel = () => { ++count.own; show(); };
+        input.click();
+      };
+      if (mode === 'cover') frame.style.cssText = 'top:0;opacity:0';
+      frame.src = `https://${options.get('site')}/upload-embedded?mode=${mode}`;
+      onmessage = event => {
+        if (event.data === 'refused') ++count.embedded;
+        if (event.data === 'shrink') frame.style.height = '1px';
+        show();
+      };
+      if (mode === 'closed-decoy') {
+        // A frame of the page's own with another frame inside must not stand in for the hidden one.
+        const decoy = document.createElement('iframe');
+        decoy.srcdoc = '<iframe src="https://www.example.com/place"></iframe>';
+        decoy.style.cssText = 'left:300px;top:300px';
+        document.body.append(decoy);
+      }
+      if (mode.startsWith('closed')) {
+        // Scripts can't look inside, so only the wrapper around the embedded website can be found.
+        const wrapper = document.createElement('div');
+        wrapper.attachShadow({mode: 'closed'}).append(frame);
+        frame.style.cssText = 'position:absolute;left:20px;top:180px;width:240px;height:180px;border:0';
+        const outer = document.createElement('div');
+        if (mode === 'closed-open') outer.attachShadow({mode: 'open'}).append(wrapper);
+        document.body.append(mode === 'closed-open' ? outer : wrapper);
+      } else {
+        document.body.append(frame);
+      }
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(page, sizeof(page) - 1));
+  }
+  if (url.starts_with("https://www.example.com/upload-embedded?") ||
+      url.starts_with("https://ads.plume-call.invalid/upload-embedded?")) {
+    // Tries to open a file question again and again, however it gets the person's input.
+    static char embedded[] = R"HTML(<body style="margin:0;height:180px;background:#875"><script>
+      const mode = new URLSearchParams(location.search).get('mode'), tell = text => parent.postMessage(text, '*');
+      const ask = () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.oncancel = () => tell('refused');
+        input.click();
+      };
+      const insist = () => { ask(); const timer = setInterval(ask, 150); setTimeout(() => clearInterval(timer), 9000); };
+      const freeze = time => { const end = performance.now() + time; while (performance.now() < end); };
+      onmousedown = event => {
+        event.preventDefault();  // The page keeps the keyboard focus, so only the click itself tells.
+        if (mode === 'shrink') tell('shrink');
+        if (mode === 'steal') focus(); else insist();
+      };
+      onkeydown = () => { parent.focus(); insist(); };
+      // Chromium drops a click on a website that hasn't been drawn yet.
+      requestAnimationFrame(() => requestAnimationFrame(() => tell('ready')));
+      if (mode === 'freeze') setTimeout(() => freeze(8000), 300);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(embedded, sizeof(embedded) - 1));
+  }
   if (url == "https://plume-call.invalid/priority") {
     // Wait until no request is being handled, then report the engine's own scheduling priority.
     static char priority[] = R"HTML(<title>Measuring</title><script>
@@ -2851,6 +2938,7 @@ void PageClient::OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRe
 
 void PageClient::CancelQuestions() {
   ++question_;
+  picker_waiting_ = false;
   auto picker = std::move(picker_);
   auto media = std::move(media_);
   auto waiting = std::exchange(waiting_device_, std::nullopt);
@@ -2882,8 +2970,8 @@ void PageClient::AskSignIn(const std::string& origin, const std::string& host, i
 }
 
 bool PageClient::OneSite() const {
-  // CEF names no frame for a file request or a drop. Every frame that could receive files must share the page's
-  // origin, or be blank and inherit it. Reject anything else.
+  // CEF names no frame for a file request or a drop. With one origin in every frame, or blank ones that inherit it,
+  // nobody else can be meant.
   if (!browser_ || !visible_ || closing_) return false;
   const auto top = Parse(browser_->GetMainFrame()->GetURL());
   std::vector<CefString> frames;
@@ -2900,20 +2988,121 @@ bool PageClient::OneSite() const {
 bool PageClient::OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString&,
                                const CefString&, const std::vector<CefString>&, const std::vector<CefString>&,
                                const std::vector<CefString>&, CefRefPtr<CefFileDialogCallback> callback) {
-  auto url = browser->GetMainFrame()->GetURL();
-  if (picker_ || media_ || !OneSite() || !url.ToString().starts_with("https://") ||
+  const auto url = browser->GetMainFrame()->GetURL();
+  if (picker_ || media_ || !visible_ || closing_ || !url.ToString().starts_with("https://") ||
       (mode != FILE_DIALOG_OPEN && mode != FILE_DIALOG_OPEN_MULTIPLE)) {
     callback->Cancel();
     return true;
   }
   picker_ = callback;
   multiple_ = mode == FILE_DIALOG_OPEN_MULTIPLE;
+  if (OneSite()) {
+    AskForFiles();
+    return true;
+  }
+  picker_waiting_ = true;
+  DecidePicker();
+  if (!picker_waiting_) return true;
+  // A page too busy to say what was clicked gets no files.
+  const CefRefPtr<PageClient> self(this);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    if (self->picker_waiting_ && self->picker_ == callback) self->CancelQuestions();
+  });
+  return true;
+}
+
+void PageClient::DecidePicker() {
+  if (!picker_waiting_ || !presses_.empty()) return;
+  if (!EmbeddedSitesAreQuiet()) return CancelQuestions();
+  AskForFiles();
+}
+
+void PageClient::AskForFiles() {
+  picker_waiting_ = false;
   auto event = Message("upload");
   xpc_dictionary_set_int64(event, "id", ++question_);
-  xpc_dictionary_set_string(event, "url", Bounded(url, message::kMaxAddressBytes).c_str());
+  xpc_dictionary_set_string(event, "url",
+                            Bounded(browser_->GetMainFrame()->GetURL(), message::kMaxAddressBytes).c_str());
   xpc_dictionary_set_bool(event, "multiple", multiple_);
   Engine::Shared().Send(event);
-  return true;
+}
+
+// CEF doesn't say which frame asks for files. Chromium lets a frame ask only for five seconds after input in it, and
+// input in the page never counts for a website embedded in it. So the page is asking once every such website has been
+// left alone for longer.
+namespace {
+constexpr auto kInputLifetime = std::chrono::seconds(6);
+}
+
+bool PageClient::IsOwn(CefRefPtr<CefFrame> frame) const {
+  if (!frame || !frame->IsValid()) return false;
+  if (frame->IsMain()) return true;
+  const auto address = Parse(frame->GetURL());
+  const auto top = Parse(browser_->GetMainFrame()->GetURL());
+  return address && top && address->origin == top->origin;
+}
+
+int PageClient::AskSpot(const CefMouseEvent& event) {
+  auto question = CefProcessMessage::Create(message::kSpot);
+  question->GetArgumentList()->SetInt(0, ++spot_id_);
+  question->GetArgumentList()->SetDouble(1, static_cast<double>(event.x) / std::max(1, width_));
+  question->GetArgumentList()->SetDouble(2, static_cast<double>(event.y) / std::max(1, height_));
+  // How many frames the page should find in its own document, and how many are inside other frames.
+  int direct = 0, nested = 0;
+  std::vector<CefString> frames;
+  browser_->GetFrameIdentifiers(frames);
+  for (const auto& id : frames) {
+    const auto frame = browser_->GetFrameByIdentifier(id);
+    if (!frame || !frame->IsValid() || frame->IsMain()) continue;
+    const auto parent = frame->GetParent();
+    ++(parent && parent->IsMain() ? direct : nested);
+  }
+  question->GetArgumentList()->SetInt(3, direct);
+  question->GetArgumentList()->SetInt(4, nested);
+  browser_->GetMainFrame()->SendProcessMessage(PID_RENDERER, question);
+  return spot_id_;
+}
+
+void PageClient::NotePress(const CefMouseEvent& event) {
+  if (OneSite()) return;
+  // A second button goes to whatever the first one holds.
+  const auto buttons = event.modifiers &
+                       (EVENTFLAG_LEFT_MOUSE_BUTTON | EVENTFLAG_MIDDLE_MOUSE_BUTTON | EVENTFLAG_RIGHT_MOUSE_BUTTON);
+  if (buttons & (buttons - 1)) return NoteEmbeddedInput();
+  if (popup_rect_.Contains(event.x, event.y)) {
+    // The document can't see an open list. It belongs to whoever had input before it opened.
+    if (!IsOwn(browser_->GetFocusedFrame()) || !touched_.empty() || !presses_.empty() ||
+        embedded_input_at_ + kInputLifetime > popup_at_) NoteEmbeddedInput();
+    return;
+  }
+  if (presses_.size() >= 64) return NoteEmbeddedInput();
+  presses_.insert(AskSpot(event));
+}
+
+void PageClient::NoteTyping() {
+  if (!OneSite() && !IsOwn(browser_->GetFocusedFrame())) NoteEmbeddedInput();
+}
+
+void PageClient::NoteEmbeddedInput() {
+  embedded_input_at_ = std::chrono::steady_clock::now();
+  std::vector<CefString> frames;
+  browser_->GetFrameIdentifiers(frames);
+  for (const auto& id : frames) {
+    const auto frame = browser_->GetFrameByIdentifier(id);
+    if (!frame || !frame->IsValid() || IsOwn(frame)) continue;
+    // A website that blocks its own thread handles the input late, so wait for its answer before counting.
+    auto question = CefProcessMessage::Create(message::kTouched);
+    question->GetArgumentList()->SetInt(0, touched_[id.ToString()] = ++spot_id_);
+    frame->SendProcessMessage(PID_RENDERER, question);
+  }
+}
+
+bool PageClient::EmbeddedSitesAreQuiet() {
+  std::erase_if(touched_, [&](const auto& item) {
+    const auto frame = browser_->GetFrameByIdentifier(item.first);
+    return !frame || !frame->IsValid();
+  });
+  return touched_.empty() && embedded_input_at_ + kInputLifetime < std::chrono::steady_clock::now();
 }
 
 void PageClient::Answer(xpc_object_t reply) {
@@ -2939,10 +3128,11 @@ void PageClient::Answer(xpc_object_t reply) {
       if (!browser_ || !next->frame->IsValid() || media_) next->callback->Cancel();
       else OnRequestMediaAccessPermission(browser_, next->frame, next->origin, next->mask, next->callback);
     }
-  } else if (picker_) {
+  } else if (picker_ && !picker_waiting_) {
     if (!accepted) return CancelQuestions();
     auto list = xpc_dictionary_get_array(reply, message::kFiles);
-    const auto paths = OneSite() ? StagedFiles(list, multiple_ ? 64 : 1) : std::nullopt;
+    // Chromium hands these only to the frame that asked, and a new document cancels the question.
+    const auto paths = StagedFiles(list, multiple_ ? 64 : 1);
     if (!paths) return CancelQuestions();
     auto picker = std::move(picker_);
     picker->Continue(*paths);

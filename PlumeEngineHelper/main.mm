@@ -401,8 +401,14 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
       places_->Answer(list);
       return true;
     }
-    if (message->GetName() == plume::message::kDropSpot) {
-      AnswerDrop(frame, list);
+    if (message->GetName() == plume::message::kSpot) {
+      AnswerSpot(frame, list);
+      return true;
+    }
+    if (message->GetName() == plume::message::kTouched) {
+      auto answer = CefProcessMessage::Create(plume::message::kTouched);
+      answer->GetArgumentList()->SetInt(0, list->GetInt(0));
+      if (frame) frame->SendProcessMessage(PID_BROWSER, answer);
       return true;
     }
     if (message->GetName() != kLogin) return false;
@@ -454,22 +460,34 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
   }
 
  private:
-  // Tells the engine whether a drop would reach the page itself or a frame that shares its origin.
+  // Tells the engine whether a point belongs to the page itself or a frame that shares its origin.
   //
-  // A page can fake this, but it could just as well pass on what it received.
-  static void AnswerDrop(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> question) {
-    const auto context = frame && frame->IsMain() ? frame->GetV8Context() : nullptr;
-    if (!context || !context->Enter()) return;
-    static constexpr char script[] = R"JS((x, y) => {
+  // A page can fake this, but it could just as well pass on what it received. An embedded website can't.
+  static void AnswerSpot(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> question) {
+    if (!frame || !frame->IsMain()) return;
+    const auto context = frame->GetV8Context();
+    const bool entered = context && context->Enter();
+    static constexpr char script[] = R"JS((x, y, direct, nested) => {
+        // A closed shadow root shows only its host, so an embedded website inside it could pass for the page. Only these
+        // elements can be such a host, and only a frame that can't be found makes one suspicious.
+        const host = /^(article|aside|blockquote|body|div|footer|h[1-6]|header|main|nav|p|section|span|.*-.*)$/i;
+        const frames = root => [...root.querySelectorAll('iframe,frame,object')].filter(item => item.contentWindow).length;
+        const all = root => [...root.querySelectorAll('*')].reduce(
+            (sum, item) => item.shadowRoot ? sum + all(item.shadowRoot) : sum, frames(root));
+        const complete = place => (place.ownerDocument ?? place) !== document ? !nested
+            : frames(document) >= direct || all(document) >= direct;
         let place = document, left = x * innerWidth, top = y * innerHeight;
         for (let depth = 0; depth < 16; ++depth) {
             const item = place.elementFromPoint(left, top);
             if (!item) return depth > 0;
             if (item.shadowRoot && item.shadowRoot !== place) { place = item.shadowRoot; continue; }
-            if (!/^(iframe|frame|object|embed|fencedframe)$/i.test(item.tagName)) return true;
+            if (!/^(iframe|frame|object|embed|fencedframe)$/i.test(item.tagName))
+                return !host.test(item.tagName) || complete(place);
             const inner = item.contentDocument;
             if (!inner) return false;
             const box = item.getBoundingClientRect();
+            // The point can't be followed into a scaled or turned frame.
+            if (Math.abs(box.width - item.offsetWidth) > 1 || Math.abs(box.height - item.offsetHeight) > 1) return false;
             left -= box.left + item.clientLeft;
             top -= box.top + item.clientTop;
             place = inner;
@@ -479,13 +497,15 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
     CefRefPtr<CefV8Value> check;
     CefRefPtr<CefV8Exception> error;
     bool safe = false;
-    if (context->Eval(script, "plume:drop", 1, check, error) && check && check->IsFunction()) {
+    if (entered && context->Eval(script, "plume:spot", 1, check, error) && check && check->IsFunction()) {
       const auto answer = check->ExecuteFunction(nullptr, {CefV8Value::CreateDouble(question->GetDouble(1)),
-                                                           CefV8Value::CreateDouble(question->GetDouble(2))});
+                                                           CefV8Value::CreateDouble(question->GetDouble(2)),
+                                                           CefV8Value::CreateInt(question->GetInt(3)),
+                                                           CefV8Value::CreateInt(question->GetInt(4))});
       safe = answer && answer->IsBool() && answer->GetBoolValue();
     }
-    context->Exit();
-    auto message = CefProcessMessage::Create(plume::message::kDropSpot);
+    if (entered) context->Exit();
+    auto message = CefProcessMessage::Create(plume::message::kSpot);
     message->GetArgumentList()->SetInt(0, question->GetInt(0));
     message->GetArgumentList()->SetBool(1, safe);
     frame->SendProcessMessage(PID_BROWSER, message);

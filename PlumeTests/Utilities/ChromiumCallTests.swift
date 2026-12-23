@@ -352,6 +352,72 @@ import XPC
         #expect(page.title == "Over 1")
     }
 
+    /// A page opens the file picker beside an embedded website, which can't open it however it gets a click or a key.
+    ///
+    /// The pages run side by side, because Chromium's own limit makes each one wait. The website that blocks its thread
+    /// has a process of its own, so the others keep running.
+    @Test func uploadBesideEmbeddedSite() async throws {
+        let modes = ["press", "cover", "shrink", "steal", "closed", "closed-decoy", "closed-open", "freeze"]
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for mode in modes {
+                let site = mode == "freeze" ? "www.example.com" : "ads.plume-call.invalid"
+                group.addTask { try await upload(mode, beside: site) }
+            }
+            try await group.waitForAll()
+        }
+    }
+
+    /// Lets one embedded website try to open the picker, then uses the page's own button.
+    private func upload(_ mode: String, beside site: String) async throws {
+        let path = "upload-frame?mode=\(mode)&site=\(site)"
+        let page = try Fixture(path)
+        defer { page.close() }
+        var asked = 0
+        page.engine.status.canAnswer = { true }
+        page.engine.status.pickFiles = { _, _, _ in
+            asked += 1
+            return nil
+        }
+        try await page.wait(for: "Ready")
+        // An in-memory page has no certificate, so give it the proof a real one would have.
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/" + path))
+        for _ in 0..<200 where page.engine.status.isLoading { try await Task.sleep(for: .milliseconds(20)) }
+        func click(_ y: Double) async throws {
+            page.engine.status.location = .web(address, secure: true)
+            try page.mouse("down", y: y)
+            try await Task.sleep(for: .milliseconds(40))
+            try page.mouse("up", y: y)
+        }
+        if mode == "freeze" { try await Task.sleep(for: .milliseconds(600)) }
+        try await click(mode == "cover" ? 40 : 260)
+        if mode == "steal" {
+            // The click's own time must be over, so only the key can open anything.
+            try await Task.sleep(for: .seconds(7))
+            let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+            for kind in ["rawdown", "char", "up"] {
+                view.send(ChromiumMessage.key) {
+                    $0["kind"] = kind
+                    $0["code"] = Int64(49)
+                    $0["character"] = UInt64(32)
+                    $0["unmodified"] = UInt64(32)
+                }
+            }
+        }
+        try await Task.sleep(for: .seconds(1))
+        // A click on the page itself doesn't clear the embedded website's.
+        if mode != "cover" { try await click(40) }
+        try await Task.sleep(for: .seconds(mode == "freeze" ? 16 : 11))
+        let refused = page.title?.split(separator: " ").last.flatMap { Int($0) } ?? 0
+        #expect(refused > 0, "\(mode) never got to ask")
+        // Without that proof Plume refuses by itself, and an attack would only look harmless.
+        #expect(page.engine.status.secureSite != nil)
+        #expect(asked == 0, "\(mode) opened the picker")
+        guard mode != "cover" else { return }
+        try await click(40)
+        for _ in 0..<150 where asked == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(asked == 1, "The page's own button after \(mode)")
+    }
+
     /// Only a web address, text and a real picture can leave a page.
     @Test func dragOutOfPage() throws {
         // The smallest valid PNG, one transparent point.

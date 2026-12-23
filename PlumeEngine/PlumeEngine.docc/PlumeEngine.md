@@ -80,7 +80,11 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 `StartDragging` sends the item’s image and what another app may receive: a web address, text and a picture’s own bytes. Plume hands these to macOS only after the pointer leaves the page, then reports the end with `out`. Until then the engine keeps the drag. Pointer messages then become `DragTarget` calls. The page answers each position later through `UpdateDragCursor`, so a drop waits for the last answer, at most half a second. A quick flick can release the button before `StartDragging` arrives. Finish that drag where the pointer stopped.
 
-For something from another app, `enter` carries a count of files, `link` or `plain`, and the engine shows the page stand-ins. `drop` carries the page’s address with a web address, text or descriptors for Plume’s private copies, which `StagedFiles` checks as it does for the picker. `Deliver` fills in the item Chromium already holds and drops it. Don’t leave and enter again with the real contents. A page such as an image search closes its drop area and misses the drop. If a frame has another origin, `dropSpot` first asks the main document’s renderer what is at that point.
+For something from another app, `enter` carries a count of files, `link` or `plain`, and the engine shows the page stand-ins. `drop` carries the page’s address with a web address, text or descriptors for Plume’s private copies, which `StagedFiles` checks as it does for the picker. `Deliver` fills in the item Chromium already holds and drops it. Don’t leave and enter again with the real contents. A page such as an image search closes its drop area and misses the drop. If a frame has another origin, `spot` first asks the main document’s renderer what is at that point. The question carries the number of frames in the page and inside other frames, so a closed shadow root can’t hide one.
+
+### File questions
+
+`OnFileDialog` names no frame. If every frame shares the page’s origin, the question goes to Plume at once. Otherwise `DecidePicker` waits for the open `spot` questions, then refuses while `EmbeddedSitesAreQuiet` is false. Call `NotePress` or `NoteTyping` before sending any new kind of input to Chromium, or an embedded website could ask for files unnoticed. `touched` makes a frame answer after the input queued before it. Clear neither record when a navigation starts, since the old document can still ask.
 
 ### Device requests and contextual downloads
 

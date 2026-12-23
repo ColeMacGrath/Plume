@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -348,6 +349,22 @@ class PageClient : public CefClient,
   void AskSignIn(const std::string& origin, const std::string& host, int port, CefRefPtr<CefAuthCallback> callback);
   /// Whether the visible page and all its frames share one verified origin, or are blank.
   bool OneSite() const;
+  /// Whether `frame` belongs to the page itself rather than to a website embedded in it.
+  bool IsOwn(CefRefPtr<CefFrame> frame) const;
+  /// Asks the main document whether a point belongs to it, and returns the question's number.
+  int AskSpot(const CefMouseEvent& event);
+  /// Notes who receives a click, before the click is sent.
+  void NotePress(const CefMouseEvent& event);
+  /// Notes who receives text or a key press, before it is sent.
+  void NoteTyping();
+  /// Refuses files until every embedded website has handled the input and its permission to ask has run out.
+  void NoteEmbeddedInput();
+  /// Whether no embedded website can be the one asking for files.
+  bool EmbeddedSitesAreQuiet();
+  /// Opens the waiting file question, or refuses it if an embedded website could be asking.
+  void DecidePicker();
+  /// Sends the file question to Plume.
+  void AskForFiles();
   void Answer(xpc_object_t message);
   int64_t question_ = 0;
   uint32_t requested_ = 0;
@@ -358,6 +375,15 @@ class PageClient : public CefClient,
   std::string approved_microphone_;
   bool microphone_active_ = false;
   CefRefPtr<CefFileDialogCallback> picker_;
+  // Whether picker_ still waits to learn who was clicked.
+  bool picker_waiting_ = false;
+  // Clicks whose owner isn't known yet, by question number.
+  std::set<int> presses_;
+  // Embedded websites that may still have input to handle, by frame, with the newest question.
+  std::map<std::string, int> touched_;
+  std::chrono::steady_clock::time_point embedded_input_at_{};
+  std::chrono::steady_clock::time_point popup_at_{};
+  int spot_id_ = 0;
   CefRefPtr<CefMediaAccessCallback> media_;
   // Some call sites request independent devices concurrently. Hold at most one distinct request.
   struct WaitingDevice {
@@ -464,11 +490,11 @@ class PageClient : public CefClient,
   struct Drop {
     CefMouseEvent event;
     std::string document;
+    int question = 0;
     std::vector<CefString> files;
     std::optional<std::string> link, title, text;
   };
   std::optional<Drop> drop_;
-  int drop_id_ = 0;
   // The HTTPS main navigation still waiting for its response, and its unanswered sign-in.
   std::string opening_;
   int sign_in_attempts_ = 0;
