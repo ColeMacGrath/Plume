@@ -8,7 +8,7 @@ struct TabsView<Transfers: View>: View {
     var privateWindow = false
     /// The current ordinary space shown in the sidebar.
     var spaceName = String(localized: "Personal")
-    /// The ordinary window's space chooser.
+    /// Opens the Spaces page in Settings, or nil in a private window.
     var manageSpaces: (() -> Void)?
     /// Tells the window when keyboard selection needs the sidebar.
     var onBrowse: (Bool) -> Void = { _ in }
@@ -29,48 +29,92 @@ struct TabsView<Transfers: View>: View {
     /// The download summary provided by the app for this space.
     @ViewBuilder let transfers: () -> Transfers
     @FocusState private var browsing: Bool
+    @State private var choosing = false
+    @State private var hovering = false
     /// Whether a click gave the list the keyboard, which needs no ring until an arrow key is used.
     @State private var pointed = false
     @Environment(\.plumeTheme) private var theme
+
+    private var title: some View {
+        HStack(spacing: Theme.gap) {
+            if privateWindow {
+                Image(systemName: "theatermasks.fill")
+                    .font(Theme.body)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: privateWindow ? String(localized: "Private") : spaceName)
+                .font(Theme.spaceName)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
 
     private func leaveList() {
         browsing = false
         model.current?.takeInput()
     }
 
+    @ViewBuilder private var footer: some View {
+        Button {
+            if let newTab { newTab() } else { model.add() }
+        } label: {
+            HStack(spacing: Theme.tabRadius) {
+                Image(systemName: "plus").frame(width: Theme.icon)
+                Text("New tab").fixedSize()
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.inset)
+        }
+        .buttonStyle(QuietRowStyle())
+        .disabled(model.session.tabs.count >= 1000)
+        if model.usesStartPage {
+            Button("Show Start Page", systemImage: "house") { showStartPage?() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(QuietButtonStyle())
+                .help("Show Start Page")
+                .disabled(showStartPage == nil)
+        }
+        transfers()
+    }
+
     var body: some View {
         VStack(spacing: Theme.gap) {
-            HStack(spacing: Theme.gap) {
-                Button {
-                    browsing.toggle()
-                } label: {
-                    HStack(spacing: Theme.gap) {
-                        if privateWindow {
-                            Image(systemName: "theatermasks.fill")
-                                .font(Theme.body)
-                                .accessibilityHidden(true)
-                        }
-                        Text(verbatim: privateWindow ? String(localized: "Private") : spaceName)
-                            .font(privateWindow ? Theme.title.bold() : Theme.heading)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                            .truncationMode(.tail)
-                        if manageSpaces == nil { Image(systemName: "chevron.right").foregroundStyle(theme.muted) }
-                    }
-                }
-                .help("Focus tabs")
+            HStack(spacing: Theme.hair) {
                 if let manageSpaces {
-                    Button("Manage spaces", systemImage: "chevron.down", action: manageSpaces)
-                        .labelStyle(.iconOnly).foregroundStyle(theme.muted).help("Manage spaces")
+                    Button {
+                        choosing.toggle()
+                    } label: {
+                        HStack(spacing: Theme.compact) {
+                            title
+                            Image(systemName: "chevron.down").imageScale(.small)
+                        }
+                        .foregroundStyle(theme.muted)
+                        .padding(.horizontal, Theme.status)
+                        .frame(height: Theme.outer)
+                        .background(
+                            hovering || choosing ? theme.hover : .clear, in: RoundedRectangle(cornerRadius: Theme.gap)
+                        )
+                        .contentShape(Rectangle())
+                    }
+                    .onHover { hovering = $0 }
+                    .padding(.leading, -Theme.status)
+                    .popover(isPresented: $choosing, arrowEdge: .trailing) {
+                        SpaceChooser(
+                            spaces: spaces, selected: selectedSpace, choose: chooseSpace, manage: manageSpaces)
+                    }
+                    // A sidebar over the page stays open while its popover does.
+                    .onChange(of: choosing) { onBrowse(choosing) }
+                    .onDisappear { if choosing { onBrowse(false) } }
+                    .accessibilityLabel("Spaces")
+                    .accessibilityValue(Text(verbatim: spaceName))
+                    .accessibilityIdentifier("spaceMenu")
+                    .help("Spaces")
+                } else {
+                    title.foregroundStyle(theme.muted).frame(height: Theme.outer)
                 }
                 Spacer(minLength: 0)
-                if model.selected != nil {
-                    Button("Close tab", systemImage: "xmark") { model.closeSelected() }
-                        .labelStyle(.iconOnly)
-                        .help("Close tab")
-                }
             }
-            .padding(.horizontal, Theme.gap)
+            .padding(.leading, Theme.compact)
             .padding(.top, Theme.space)
             TabList(model: model, leave: leaveList)
                 .focusable()
@@ -100,27 +144,21 @@ struct TabsView<Transfers: View>: View {
             if model.storageFailed {
                 Text("Tabs couldn’t be restored or saved. This window may lose changes when you quit.")
             }
-            HStack(spacing: Theme.indent) {
-                Button {
-                    if let newTab { newTab() } else { model.add() }
-                } label: {
-                    Label("New tab", systemImage: "plus")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
+            let dots = !privateWindow && spaces.count > 1
+            // The spaces share the last line while there is room, and otherwise get their own.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Theme.compact) {
+                    footer
+                    if dots, let selectedSpace {
+                        SpaceDots(spaces: spaces, selected: selectedSpace, choose: chooseSpace, step: Theme.margin)
+                    }
                 }
-                .disabled(model.session.tabs.count >= 1000)
-                if model.usesStartPage {
-                    Button("Show Start Page", systemImage: "house") { showStartPage?() }
-                        .labelStyle(.iconOnly)
-                        .help("Show Start Page")
-                        .disabled(showStartPage == nil)
+                VStack(spacing: 0) {
+                    HStack(spacing: Theme.compact) { footer }
+                    if dots, let selectedSpace {
+                        SpaceDots(spaces: spaces, selected: selectedSpace, choose: chooseSpace)
+                    }
                 }
-                transfers()
-            }
-            .padding(.horizontal, Theme.gap)
-            .frame(height: Theme.row)
-            if !privateWindow, spaces.count > 1, let selectedSpace {
-                SpaceDots(spaces: spaces, selected: selectedSpace, choose: chooseSpace)
             }
         }
         .buttonStyle(.plain)

@@ -28,9 +28,12 @@ In code these live only in `General Views/Theme.swift`.
 | Thin line | white 20% | `#0D2229` 16% |
 | Command bar | `#0F161C` 84% | `#FAFDFD` 88% |
 
-- **Window:** corner radius 18. **Sidebar:** 248 wide. Floating: 10 from the edges, radius 16.
-- **Rows:** 32 high, radius 8, text 14. Medium weight when open, semibold when selected, regular when not open. Nested rows start 16 further in.
-- **Site icons in rows:** 18, radius 5. **Address field:** 36 high, radius 10. **Space name:** 22 bold.
+- **Window:** corner radius 18. **Sidebar:** 248 wide by default and 208 to 360 by dragging. Icons only: 76. Floating: 10 from the edges, radius 16.
+- **Rows:** 34 high, or 44 with a call and its second line, radius 11, text 14. Medium weight when selected, otherwise regular. Nested rows start 16 further in.
+- **Pin tiles:** 46 high, 7 apart, icons 21. Three, four or five columns follow the width. A pin with a call or in a split view takes a whole line, so its controls and name fit.
+- **Icons only:** 46 × 38 targets, 2 apart. Icons stand bare on the glass. Only the selected and hovered ones have a fill. Color tells an open pin from a closed one. A dot joins it only with Differentiate Without Color.
+- **Close badge:** a 20-point circle over the top left edge of an open tile or icon, after a short rest. It hangs out 6 points from a tile, or 4 and 2 from an icon, always less than the space to the next one. The bell keeps the right corner.
+- **Site icons in rows:** 18, radius 5. **Address card:** 52 high, with the page’s title over its verified site and a 2-point accent outline while it has the keyboard. **Space name:** small, muted and above the pins. It opens a popover with the spaces.
 - **Page color in the sidebar:** the site's bounded theme color over the tint, 22% in dark and 15% in light. Omit it while answering a question, with increased contrast or reduced transparency, and in inactive windows. Use steady colors with Reduce Motion.
 - **Start page:** column 748 wide, name 62 bold, date 16 medium, search bar 56 high with radius 28.
 - **Edge zone for the hidden sidebar:** 18 points wide with a 35 ms pause. The overlay has a stronger 82% tint.
@@ -41,8 +44,9 @@ In code these live only in `General Views/Theme.swift`.
 Compare the sidebar and start page against the same synthetic backgrounds. Check primary and secondary text, closed pins and the search field separately. Aim for at least 4.5:1 contrast for ordinary text in both appearances. Check the solid search field independently of the surrounding glass.
 
 - **Settings.** Use a stable, labeled Mac toolbar, the shared coast artwork on General, grouped controls and a glass space label where permissions depend on the profile. Keep that label opaque with reduced transparency or increased contrast.
-- **Sidebar header.** Keep the space name and Close tab. Pinning belongs in the row menu and Tabs menu. Keep awake stays in Tabs.
+- **Sidebar header.** Keep the space name. The selected row always shows its close button. Tiles and icons use the close badge. Pinning belongs in the row menu and Tabs menu. Keep awake stays in Tabs.
 - **Sidebar footer.** Show New tab without the shortcut hint. Keep split actions in the Tabs menu, tab menus and group headers. Leave the Downloads button out until the list has an entry. On arrival, show a brief stationary notice at the lower leading corner of the active window, regardless of sidebar visibility.
+- **Icons only.** Back and Forward share the line under the window buttons. The bottom pairs Hide Sidebar with New tab. Downloads joins the space’s initial while it has entries, with the same progress ring. A warning that needs words becomes one symbol that opens the full panel.
 - **Chosen surfaces.** The sidebar uses regular Liquid Glass with muted ink at 70% or above in dark and 90% in light. Let the material show the actual background behind the window.
 - **Start page.** The start controls use the same regular Liquid Glass, tint and square edges as the fixed sidebar. This larger surface is specific to the start page. Keep the website area free of glass while browsing. The title above the shelf sits directly on the same frosted surface as the date. Check its contrast over both dark and bright patterns while moving across the pins. A single plate of Clear Liquid Glass holds the shelf below a solid search field. Narrow windows page the pins in smaller groups.
 - **Accessibility.** Increase Contrast and Reduce Transparency give the start page a solid background. The start page, shelf and sidebar also go solid in inactive windows.
@@ -78,7 +82,7 @@ A standard question has up to 352 points for its content and margins. Website me
 - **Genie:** 520 ms. The top edge travels during the first 62% and the bottom edge during the last 70%, both easing. The sides narrow
   toward the icon. The icon fades into the sheet at the start. Going back plays it in reverse. At any moment it can turn around from where it is.
 - **Handoff to a page.** The browser starts the load with the flight. The last sheet fades for 100 ms. If there is no eligible image the sheet uses the pin’s color and icon. Reduce Motion skips the sheet.
-- **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. Reduce Motion applies the final width immediately.
+- **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. A dragged edge follows the pointer, then a 0.24 s spring and one trackpad tap mark the change to another size. Names and icons fade out before the other layout fades in, because they stand in different places. An icon grows by 8% under the pointer. Reduce Motion applies the final size immediately.
 - Motion explains where things come from and go. It can be interrupted, never blocks input, and never runs at rest.
 
 ### Reading decisions

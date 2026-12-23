@@ -68,6 +68,70 @@ import Testing
         #expect(PageDecoration.caption(title: nil, site: "garden.example.other") == "garden.example.other")
     }
 
+    /// The first line of the address card is the page’s own text and must never read as another site or a lock.
+    @Test(arguments: [
+        ("Winter in the tide pools", "Winter in the tide pools"), ("Version 2.4.1 at 10.30", "Version 2.4.1 at 10.30"),
+        ("Notes on garden.example", "Notes on garden.example"), ("www.garden.example news", "www.garden.example news"),
+        ("bank.example", "Garden"), ("Sign in to bank.example", "Garden"), ("BANK.EXAMPLE – sign in", "Garden"),
+        ("evilgarden.example", "Garden"), ("login.garden.example", "Garden"), ("bank\u{3002}example", "Garden"),
+        ("bank\u{FF0E}example", "Garden"), ("bánk.example", "Garden"), ("\u{1F512} Secure", "Garden"),
+        ("\u{1F510}Garden", "Garden"), ("bank\u{2024}example", "Garden"), ("bank\u{FE52}example", "Garden"),
+        ("bank\u{200B}.example", "Garden"), ("bank.\u{FE0F}example", "Garden"),
+        ("ba\u{00AD}nk.\u{034F}example", "Garden"),
+        ("Family \u{1F468}\u{200D}\u{1F469} photos", "Family \u{1F468}\u{200D}\u{1F469} photos"),
+    ])
+    func `The address card replaces a title that claims an address or a lock`(title: String, shown: String) {
+        #expect(PageDecoration.cardTitle(title, site: "www.garden.example") == shown)
+        // A port is part of the identity, so the site’s name keeps it.
+        let ported = shown == "Garden" ? "garden.example:8443" : shown
+        #expect(PageDecoration.cardTitle(title, site: "www.garden.example:8443") == ported)
+        #expect(PageDecoration.cardTitle(nil, site: "www.garden.example") == "Garden")
+    }
+
+    /// Tiles stand beside each other, so their sides decide.
+    ///
+    /// In one column the top and bottom do.
+    @Test func `A dragged tab lands before or after a pinned tile from its sides`() async throws {
+        let model = TabsModel(store: nil) { _ in FakeTabPage() }
+        await model.restore(UUID())
+        defer { model.shutdown() }
+        let pin = try #require(model.selected?.id)
+        model.togglePin(pin)
+        model.add()
+        let moved = try #require(model.selected)
+        let frame = CGRect(x: 100, y: 100, width: 50, height: 46)
+        func zone(_ x: CGFloat, _ y: CGFloat, tiled: Bool) -> SidebarDrop.Zone? {
+            model.tiled = tiled
+            model.rowFrames = [pin: frame]
+            model.dragRow(moved, at: CGPoint(x: x, y: y))
+            return model.rowDrop?.zone
+        }
+        #expect(zone(104, 123, tiled: true) == .before)
+        #expect(zone(146, 123, tiled: true) == .after)
+        #expect(zone(125, 102, tiled: true) == .join)
+        #expect(zone(104, 123, tiled: false) == .join)
+        #expect(zone(125, 102, tiled: false) == .before)
+        #expect(zone(125, 144, tiled: false) == .after)
+        #expect(zone(400, 123, tiled: true) == nil)
+    }
+
+    @Test func `A dragged tab reaches the page only past the sidebar’s real edge`() async throws {
+        let model = TabsModel(store: nil) { _ in FakeTabPage() }
+        await model.restore(UUID())
+        defer { model.shutdown() }
+        let source = try #require(model.selected)
+        model.add()
+        model.splitTarget = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        model.sidebarEdge = 320
+        model.dragRow(source, at: CGPoint(x: 300, y: 300))
+        #expect(model.landing == nil)
+        model.dragRow(source, at: CGPoint(x: 340, y: 300))
+        #expect(model.landing != nil)
+        model.sidebarEdge = Theme.rail
+        model.dragRow(source, at: CGPoint(x: 90, y: 300))
+        #expect(model.landing != nil)
+    }
+
     @Test func `An icon fallback uses the page name and skips www on untitled pages`() {
         let site = "www.garden.example"
         #expect(PageDecoration.initial(title: "(3) Érables", site: site) == "É")

@@ -22,6 +22,10 @@ struct SidebarActions {
     let browser: BrowserModel?
     /// Adds or removes the reserved column.
     let toggle: () -> Void
+    /// Whether the column shows the names of the tabs.
+    var full = true
+    /// Changes between the full sidebar and its icons.
+    var flip: (() -> Void)?
     /// Opens the address field without changing the document width.
     let edit: () -> Void
     /// Opens the list for arrow-key selection.
@@ -65,6 +69,8 @@ struct SidebarCommands: Commands {
 
     private var active: SidebarActions? { actions?.blocked == false ? actions : nil }
     private var tabs: TabsModel? { active?.tabs }
+    /// Whether the address can be read and changed, which doesn’t wait for the page.
+    private var editable: Bool { active?.browser.map { $0.phase != .failed } == true }
     private var page: BrowserModel? { active?.browser?.phase == .ready ? active?.browser : nil }
 
     var body: some Commands {
@@ -124,7 +130,7 @@ struct SidebarCommands: Commands {
             }
             Button("Edit address") { active?.edit() }
                 .keyboardShortcut("l")
-                .disabled(page == nil && active?.tabs.usesStartPage != true)
+                .disabled(!editable && active?.tabs.usesStartPage != true)
             Button("Back") {
                 if page?.navigation.canGoBack == true { page?.perform(.back) } else { active?.returnToShelf?() }
             }
@@ -281,6 +287,12 @@ struct SidebarCommands: Commands {
             }
             .keyboardShortcut(preferences.keys(.sidebar))
             .disabled(actions?.blocked != false)
+            Button {
+                active?.flip?()
+            } label: {
+                if actions?.full != false { Text("Show Icons Only") } else { Text("Show Full Sidebar") }
+            }
+            .disabled(active?.flip == nil)
         }
     }
 

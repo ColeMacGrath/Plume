@@ -5,6 +5,8 @@ import SwiftUI
 struct SidebarTracking: NSViewRepresentable {
     /// Whether to expose this window's real title-bar controls.
     let controls: Bool
+    /// How far the temporary panel extends from the window’s edge.
+    var reach = Theme.sidebar + Theme.inset
     /// Changes to the narrow activation strip.
     let edge: (Bool) -> Void
     /// Changes to the larger panel area.
@@ -33,6 +35,7 @@ struct SidebarTracking: NSViewRepresentable {
         var owner: SidebarTracking? {
             didSet {
                 if oldValue?.controls != owner?.controls { updateButtons() }
+                if let oldValue, oldValue.reach != owner?.reach { updateTrackingAreas() }
                 if let host { owner?.register?(host) }
             }
         }
@@ -85,7 +88,7 @@ struct SidebarTracking: NSViewRepresentable {
             if let strip { removeTrackingArea(strip) }
             if let region { removeTrackingArea(region) }
             strip = track(Theme.edge)
-            region = track(Theme.sidebar + Theme.inset)
+            region = track(owner?.reach ?? Theme.sidebar + Theme.inset)
         }
 
         private func track(_ width: CGFloat) -> NSTrackingArea {

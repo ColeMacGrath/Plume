@@ -4,6 +4,12 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- The sidebar has a new look. The address card shows the page’s title above its site, and pins are icon tiles, so more fits without scrolling.
+- Drag the sidebar’s edge to choose its width. Drag it further to keep only the icons, or all the way to hide it. Plume remembers your choice. Double-click the edge, or choose View → Show Icons Only, to switch between names and icons.
+- Click the address, or press Command-L, while a page is still opening to copy it or go somewhere else.
+- Rest the pointer on a pin, in either size, to see its name and a small picture of its page when one is available.
+- Click the space’s name in the sidebar to choose another space from a list. An outline shows when the address field is ready for typing.
+- Close a tab from its hover card, or an open pin from the small ✕ on its edge. The pin stays, ready to open again.
 - Opening an extension’s settings no longer crashes Plume on macOS 26. An extension’s background page now also keeps to its space’s data and proxy. Extensions that keep data outside their own settings storage may start fresh once.
 - Settings → Extensions lists the Safari extensions you have installed, with their own icons. Installing or removing an app updates the list when you return. An extension that needs access Plume doesn’t offer names that access.
 - Add extensions from the Chrome Web Store to Chromium tabs. Open an extension’s page in the store, choose Add to Plume and review its access. Popups, settings, badges and menu items work beside your pages.

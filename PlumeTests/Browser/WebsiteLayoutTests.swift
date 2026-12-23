@@ -39,23 +39,27 @@ import Testing
     }
 
     /// Adds up the real widths, from the trailing edge to the sidebar button that sits above the row.
-    @Test(arguments: 0...3)
-    func `Back and Forward stay clear of the sidebar button`(icons: Int) {
-        func width(_ symbols: [String], spacing: CGFloat = Theme.space) -> CGFloat {
+    @Test(arguments: 0...3, [false, true])
+    func `Back and Forward stay clear of the sidebar button`(icons: Int, narrow: Bool) {
+        func width(_ symbols: [String], spacing: CGFloat = Theme.space, scale: Image.Scale = .medium) -> CGFloat {
             let row = HStack(spacing: spacing) {
                 ForEach(symbols, id: \.self) { symbol in Button("Button", systemImage: symbol) {} }
             }
-            return NSHostingView(rootView: row.labelStyle(.iconOnly).buttonStyle(.borderless)).fittingSize.width
+            return NSHostingView(rootView: row.imageScale(scale).labelStyle(.iconOnly).buttonStyle(.borderless))
+                .fittingSize.width
         }
-        var used = width(["chevron.backward", "chevron.forward"])
-        // The puzzle piece gives way to three permission icons.
-        if icons < 3 { used += Theme.space + width(["puzzlepiece.extension"]) }
-        used += CGFloat(ChromeButtons.room(beside: icons)) * (Theme.space + Theme.icon)
+        var used = width(["arrow.backward", "arrow.forward"])
+        // The puzzle piece gives way to three permission icons, or to any in a narrow sidebar.
+        if icons < (narrow ? 1 : 3) { used += Theme.space + width(["puzzlepiece.extension"]) }
+        used += CGFloat(narrow ? 0 : ChromeButtons.room(beside: icons)) * (Theme.space + Theme.icon)
         if icons > 0 {
-            let symbols = ["location.fill", "video.fill", "mic.fill"].prefix(icons)
-            used += Theme.space + width(Array(symbols), spacing: Theme.compact)
+            let symbols = ["location.fill", "video.fill", "mic.fill"].prefix(narrow ? 1 : icons)
+            used +=
+                Theme.space + width(Array(symbols), spacing: Theme.compact, scale: symbols.count > 1 ? .small : .medium)
         }
         let start = Theme.trafficLights + width(["sidebar.left"])
-        #expect(start + Theme.compact + used <= Theme.sidebar - Theme.inset - Theme.gap)
+        #expect(
+            start + Theme.compact + used <= (narrow ? Theme.sidebarRange.lowerBound : Theme.sidebar) - Theme.inset
+                - Theme.gap)
     }
 }

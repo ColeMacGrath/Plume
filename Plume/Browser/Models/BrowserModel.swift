@@ -36,13 +36,14 @@ import Observation
     private var snapshot: NSImage?
     private var source: WebAddress?
 
-    /// The initial destination's host and port while awaiting the first document, without any trust claim.
-    var openingAuthority: String? {
-        guard phase == .loading, draft.isEmpty, navigation.location == .empty, navigation.failure == nil else {
-            return nil
-        }
-        return source?.authority
+    /// The initial destination while awaiting the first document, without any trust claim.
+    var openingAddress: WebAddress? {
+        guard phase == .loading, navigation.location == .empty, navigation.failure == nil else { return nil }
+        return source
     }
+
+    /// The host and port of ``openingAddress`` until someone starts typing.
+    var openingAuthority: String? { draft.isEmpty ? openingAddress?.authority : nil }
 
     private let engine: any PageEngine
     @ObservationIgnored private weak var borrowedView: NSView?
@@ -275,7 +276,9 @@ import Observation
     /// - Parameter text: The contents of the address field on Return.
     /// - Returns: False if the page is unavailable or the text could not safely become a request.
     func submit(_ text: String) -> Bool {
-        guard phase == .ready, let address = SearchProviders.shared.resolve(text)?.address else { return false }
+        guard phase != .failed, let address = SearchProviders.shared.resolve(text)?.address else { return false }
+        // Before the first document there is nothing to navigate. The tab starts over with the new address.
+        guard phase == .ready else { return navigation.routeSubmission?(address) == true }
         if let offer = address.upgrade, offer.direct {
             guard !navigation.isLoading, !navigation.passive, !navigation.previewOnly,
                 navigation.finishAuthentication == nil, navigation.externalCallback == nil

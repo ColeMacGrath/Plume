@@ -154,6 +154,32 @@ import Testing
         #expect(!state.visible)
     }
 
+    @Test func `A tab card keeps the floating panel open only while it is on screen`() {
+        var state = SidebarPresentation()
+        state.hold(true)
+        #expect(!state.held && state.fixed)
+        state.choose(.hidden)
+        state.edge(true)
+        state.reveal()
+        state.hold(true)
+        state.panel(false)
+        #expect(state.held && state.floating)
+        state.hold(false)
+        #expect(!state.held && !state.visible)
+        // Coming back to the panel first leaves it open.
+        state.edge(true)
+        state.reveal()
+        state.hold(true)
+        state.panel(false)
+        state.panel(true)
+        state.hold(false)
+        #expect(state.floating)
+        // Choosing a size drops an earlier card.
+        state.hold(true)
+        state.toggle()
+        #expect(!state.held && !state.floating)
+    }
+
     @Test func `A hover reveal never reserves space or changes the fixed preference`() {
         var state = SidebarPresentation()
         state.toggle()
@@ -167,6 +193,101 @@ import Testing
         state.toggle()
         state.reveal()
         #expect(!state.visible)
+    }
+
+    /// A sidebar hidden from the rail comes back as the rail, whatever the panel over the page looked like.
+    @Test(arguments: [SidebarSize.full, .rail])
+    func `The sidebar button brings back the last size from the floating panel`(size: SidebarSize) {
+        var state = SidebarPresentation()
+        state.choose(size)
+        state.toggle()
+        #expect(state.size == .hidden && state.last == size)
+        state.edge(true)
+        state.reveal()
+        #expect(state.floating && state.expanded)
+        state.toggle()
+        #expect(state.shown == size && !state.floating)
+        // The shortcut takes the same path without a panel.
+        state.toggle()
+        state.toggle()
+        #expect(state.shown == size)
+    }
+
+    @Test func `A panel over the rail closes back to the rail`() {
+        var state = SidebarPresentation()
+        state.choose(.rail)
+        state.peek()
+        #expect(state.floating && state.expanded && state.shown == .rail)
+        state.toggle()
+        #expect(state.shown == .rail && !state.floating && !state.expanded)
+        state.focus(true)
+        #expect(state.floating)
+        state.focus(false)
+        #expect(!state.floating)
+        state.peek()
+        state.panel(false)
+        #expect(!state.floating && state.shown == .rail)
+        state.flip(SidebarWidth())
+        state.peek()
+        #expect(state.shown == .full && !state.floating)
+    }
+
+    @Test func `A small window borrows the rail and gives the full sidebar back`() {
+        let width = SidebarWidth()
+        width.set(340)
+        var state = SidebarPresentation()
+        width.fit(260)
+        state.crowd(width.crowded)
+        #expect(state.shown == .rail && state.size == .full && state.fixed)
+        width.fit(360)
+        state.crowd(width.crowded)
+        #expect(state.shown == .full && width.resting == 340)
+        // Asking for the full sidebar in a small window makes it fit.
+        width.fit(260)
+        state.crowd(width.crowded)
+        state.flip(width)
+        #expect(state.shown == .full && width.resting == 260)
+    }
+
+    @Test func `Dragging changes the size once per limit and never moves a floating panel`() {
+        var state = SidebarPresentation()
+        let early = state.drag(to: 200)
+        #expect(!early)
+        let first = state.drag(to: 120)
+        let second = state.drag(to: 120)
+        #expect(first && !second && state.shown == .rail && state.last == .rail)
+        let hid = state.drag(to: 0)
+        #expect(hid && state.shown == .hidden && state.last == .rail)
+        state.edge(true)
+        state.reveal()
+        let moved = state.drag(to: 300)
+        #expect(!moved)
+        #expect(state.floating && state.size == .hidden)
+    }
+
+    @Test func `Arrow keys stop at the narrowest width before the next size`() {
+        let width = SidebarWidth()
+        var state = SidebarPresentation()
+        for _ in 0..<3 { state.nudge(-Theme.widthStep, width: width) }
+        #expect(state.shown == .full && width.resting == 208)
+        state.nudge(-Theme.widthStep, width: width)
+        #expect(state.shown == .rail)
+        state.nudge(-Theme.widthStep, width: width)
+        #expect(state.shown == .hidden)
+        state.nudge(Theme.widthStep, width: width)
+        #expect(state.shown == .full && width.resting == 208)
+        for _ in 0..<30 { state.nudge(Theme.widthStep, width: width) }
+        #expect(width.resting == Theme.sidebarRange.upperBound)
+    }
+
+    @Test func `A restored window starts without a panel`() {
+        var state = SidebarPresentation()
+        state.choose(.rail)
+        state.peek()
+        state.restore(SidebarChoice(size: .hidden, last: .rail, width: 300))
+        #expect(!state.visible && !state.inside)
+        state.toggle()
+        #expect(state.shown == .rail)
     }
 
     @Test func `Typing holds the sidebar open and pinning cancels the timer`() {

@@ -35,7 +35,7 @@ The archive interval uses a compact picker with radio choices for assistive acti
 
 ### Keys and focus
 
-Command-S toggles the sidebar. To use Control-Command-S instead, choose it under Show or hide sidebar. Shift-Command-S always means Save Full Page as PDF in an eligible window.
+Command-S toggles the sidebar. To use Control-Command-S instead, choose it under Show or hide sidebar. It returns to the last visible size, full or icons only. View → Show Icons Only changes between those two. Shift-Command-S always means Save Full Page as PDF in an eligible window.
 
 Tabs → Switch to tab uses Command-1 through Command-8 for the first eight open tabs and Command-9 for the last. Control-Command-9 focuses the list by default. Choose Option-Command-9 in Shortcuts for the alternate binding.
 

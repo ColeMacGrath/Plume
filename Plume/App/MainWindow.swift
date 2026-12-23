@@ -43,6 +43,10 @@ struct MainWindow: View {
     #else
         @State private var sidebar = SidebarPresentation()
     #endif
+    @State private var sidebarWidth = SidebarWidth()
+    /// When a drag last crossed into another size, so the edge catches up with the pointer smoothly.
+    @State private var snapped: ContinuousClock.Instant?
+    @SceneStorage("sidebar") private var savedSidebar = ""
     @Environment(\.openSettings) private var openSettings
     @Environment(SettingsModel.self) private var preferences: SettingsModel?
     #if DEBUG
@@ -254,6 +258,11 @@ struct MainWindow: View {
             if CommandLine.arguments.contains("-uitest-start") || CommandLine.arguments.contains("-uitest-native")
                 || CommandLine.arguments.contains("-uitest-sidebar")
             {
+                if let html = FakeSite.document(restoration.address?.authority) {
+                    let engine = WebKitPage(restoration: restoration, simulated: html)
+                    engine.offlinePictureFixture = true
+                    return BrowserModel(engine: engine)
+                }
                 let heavyPin =
                     restoration.address?.authority == "maps.example"
                     && CommandLine.arguments.contains("-uitest-heavy-pin")
@@ -502,7 +511,7 @@ struct MainWindow: View {
     }
 
     private func focusSearch() {
-        if !sidebar.fixed { sidebar.reset() }
+        if sidebar.temporary { sidebar.reset() }
         searchRequest += 1
     }
 
@@ -603,7 +612,7 @@ struct MainWindow: View {
         guard relinquishPageInput() else { return }
         captureID = nil
         trip?.settle()
-        if !sidebar.fixed { sidebar.reset() }
+        if sidebar.temporary { sidebar.reset() }
         command = true
     }
 
@@ -633,12 +642,78 @@ struct MainWindow: View {
         }
     }
 
-    private func toggleSidebar() {
+    private func changeSidebar(_ change: () -> Void) {
         captureID = nil
         trip?.settle()
-        withAnimation(still ? nil : .timingCurve(0.3, 0.12, 0.7, 0.88, duration: Theme.slide)) {
+        withAnimation(still ? nil : .timingCurve(0.3, 0.12, 0.7, 0.88, duration: Theme.slide), change)
+        rememberSidebar()
+    }
+
+    private func toggleSidebar() {
+        changeSidebar {
+            if !sidebar.fixed, sidebar.last == .full { sidebar.makeRoom(sidebarWidth) }
             sidebar.toggle()
         }
+    }
+
+    private func flipSidebar() {
+        changeSidebar { sidebar.flip(sidebarWidth) }
+    }
+
+    private func dragSidebar(to edge: CGFloat) {
+        var next = sidebar
+        let snaps = next.drag(to: edge)
+        let now = ContinuousClock.now
+        if snaps {
+            captureID = nil
+            trip?.settle()
+            snapped = now
+            AlignmentFeedback.tap()
+        }
+        let settling = snapped.map { $0.duration(to: now) < .seconds(Theme.snap) } == true
+        withAnimation(still || !settling ? nil : .spring(duration: Theme.snap, bounce: 0)) {
+            if snaps { sidebar = next }
+            if next.floating {
+                sidebarWidth.follow(edge - Theme.inset)
+            } else if next.shown == .full {
+                sidebarWidth.follow(edge)
+            }
+        }
+    }
+
+    private func finishSidebarDrag() {
+        snapped = nil
+        // On its way to the rail the edge passes narrower widths that nobody chose.
+        if sidebar.expanded { sidebarWidth.settle() } else { sidebarWidth.restore() }
+        rememberSidebar()
+    }
+
+    private func rememberSidebar() {
+        let choice = SidebarChoice(size: sidebar.size, last: sidebar.last, width: sidebarWidth.resting)
+        guard savedSidebar != choice.text else { return }
+        savedSidebar = choice.text
+        SidebarChoice.recent = choice
+    }
+
+    private func restoreSidebar() {
+        #if DEBUG
+            // Offline checks always start from the same sidebar.
+            if CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest-") && $0 != "-uitest-appearance" }),
+                !CommandLine.arguments.contains("-uitest-remember")
+            {
+                return
+            }
+        #endif
+        guard let choice = SidebarChoice(savedSidebar) ?? .recent else { return }
+        sidebarWidth.set(choice.width)
+        sidebar.restore(choice)
+        sidebar.crowd(sidebarWidth.crowded)
+    }
+
+    private func editAddress() {
+        editRequest += 1
+        editingAddress = true
+        sidebar.focus(true)
     }
 
     private func extensionActions(_ host: ExtensionHost) -> some View {
@@ -655,6 +730,51 @@ struct MainWindow: View {
         }
     }
 
+    @ViewBuilder private var transfers: some View {
+        if let privateDownloads {
+            DownloadButton(model: privateDownloads, prepare: relinquishPageInput) { showingDownloads = true }
+        } else {
+            DownloadButton(model: sessions.downloads, prepare: relinquishPageInput)
+        }
+    }
+
+    private func isRemembered(_ page: PageNavigation) -> Bool {
+        !isPrivate && page.secureSite.map { sessions.permissions.hasChoices(for: $0) } == true
+    }
+
+    private func failsThreatCheck(_ page: PageNavigation?) -> Bool {
+        guard safeBrowsing, let page, page.engine == .chromium, !page.threatChecked, !page.automaticThreatCheck,
+            page.failure == nil, case .web = page.location
+        else { return false }
+        return true
+    }
+
+    /// Whether the full sidebar shows a message, which the rail announces with a symbol.
+    private func needsAttention(_ page: PageNavigation?) -> Bool {
+        tabs.storageFailed || updated || (page?.engine == .chromium && sessions.updates.chromiumWarning)
+            || (failsThreatCheck(page) && page?.checkingThreat == false)
+            || (!isPrivate && (tabs.archiveFailed || sessions.history?.missedVisit == true))
+    }
+
+    private func sidebarRail(browser: BrowserModel?, back: (() -> Void)?, blocked: Bool) -> some View {
+        let page = browser?.navigation
+        return SidebarRail(
+            tabs: tabs, browser: browser?.phase == .failed ? nil : browser, isPrivate: isPrivate,
+            remembered: page.map(isRemembered) == true, attention: needsAttention(page), back: back,
+            spaces: directory?.listings ?? [], selectedSpace: currentProfile, spaceName: spaceName,
+            chooseSpace: directory?.busy == false && !blocked ? { requestedSpace = $0 } : nil,
+            manageSpaces: manageSpaces, hide: toggleSidebar,
+            edit: { if browser == nil { focusSearch() } else { editAddress() } },
+            peek: { withAnimation(still ? nil : .smooth(duration: Theme.slide)) { sidebar.peek() } },
+            newTab: presentCommand
+        ) { transfers }
+    }
+
+    private func manageSpaces() {
+        preferences?.pane = .spaces
+        openSettings()
+    }
+
     private func tabList(manage: (() -> Void)?, blocked: Bool) -> some View {
         let start: (() -> Void)? = !blocked && tabs.canShowStartPage ? { showStartPage() } : nil
         let choose: ((UUID) -> Void)? = directory?.busy == false && !blocked ? { id in requestedSpace = id } : nil
@@ -666,24 +786,19 @@ struct MainWindow: View {
             showStartPage: start,
             spaces: directory?.listings ?? [], selectedSpace: currentProfile,
             chooseSpace: choose
-        ) {
-            if let privateDownloads {
-                DownloadButton(model: privateDownloads, prepare: relinquishPageInput) { showingDownloads = true }
-            } else {
-                DownloadButton(model: sessions.downloads, prepare: relinquishPageInput)
-            }
-        }
+        ) { transfers }
     }
 
     private func sidebarContent(browser: BrowserModel?, back: (() -> Void)?, covered: Bool, blocked: Bool) -> some View
     {
-        let manage: (() -> Void)? = isPrivate ? nil : { editingSpaces = true }
+        let manage: (() -> Void)? = isPrivate ? nil : { manageSpaces() }
         return VStack(spacing: 0) {
             if let browser {
                 let page = browser.navigation
-                let remembered = !isPrivate && page.secureSite.map { sessions.permissions.hasChoices(for: $0) } == true
+                let remembered = isRemembered(page)
+                let narrow = sidebarWidth.narrow
                 AddressBar(
-                    model: browser, sharing: !isPrivate, remembered: remembered,
+                    model: browser, sharing: !isPrivate, remembered: remembered, narrow: narrow,
                     onEdit: { editing in
                         sidebar.focus(editing || page.showingScripts)
                         if !editing { browser.takeInput() }
@@ -692,7 +807,7 @@ struct MainWindow: View {
                 ) {
                     let icons = page.permissionIcons(remembered: remembered)
                     // Three icons need the whole row. What a site is using matters more than the extensions menu.
-                    if icons > 2 {
+                    if icons > (narrow ? 0 : 2) {
                         EmptyView()
                     } else if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {
                         extensionActions(host)
@@ -700,7 +815,7 @@ struct MainWindow: View {
                     } else if page.engine == .chromium, page.extensionWindow != nil,
                         sessions.space.chromeSpace != nil
                     {
-                        ChromeButtons(store: .shared, page: page, indicators: icons) {
+                        ChromeButtons(store: .shared, page: page, indicators: icons, narrow: narrow) {
                             _ = page.openExtension?($0)
                         } manage: {
                             preferences?.pane = .extensions
@@ -709,7 +824,7 @@ struct MainWindow: View {
                         .disabled(blocked || browser.phase != .ready)
                     }
                 }
-                .disabled(browser.phase != .ready)
+                .disabled(browser.phase == .failed)
                 .popover(
                     isPresented: Binding(
                         get: { page.showingScripts && page.siteDetailsSite != nil && !covered },
@@ -745,8 +860,8 @@ struct MainWindow: View {
                 }
                 .buttonStyle(.borderless)
                 .padding(.horizontal, Theme.inset)
-                .frame(height: Theme.address)
-                .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
+                .frame(height: Theme.site)
+                .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.siteRadius))
                 .padding(.horizontal, Theme.inset)
             } else if let extensionPage = tabs.extensionPage {
                 Label(extensionPage.details.name, systemImage: "puzzlepiece.extension").lineLimit(1)
@@ -772,9 +887,7 @@ struct MainWindow: View {
                 {
                     ChromeStoreOffer(id: id, store: .shared, proxy: sessions.proxy)
                 }
-                if safeBrowsing, let page = browser?.navigation, page.engine == .chromium,
-                    !page.threatChecked, !page.automaticThreatCheck, page.failure == nil, case .web = page.location
-                {
+                if let page = browser?.navigation, failsThreatCheck(page) {
                     VStack(alignment: .leading, spacing: Theme.gap) {
                         if page.checkingThreat {
                             Label("Checking with Google…", systemImage: "shield")
@@ -831,70 +944,117 @@ struct MainWindow: View {
         }
     }
 
+    private func fullSidebar(
+        browser: BrowserModel?, back: (() -> Void)?, asking: Bool, covered: Bool, blocked: Bool
+    ) -> some View {
+        sidebarContent(browser: browser, back: back, covered: covered, blocked: blocked)
+            .overlay(alignment: .topLeading) {
+                SidebarWindowButtons()
+                    .frame(width: Theme.trafficLights, height: Theme.header)
+            }
+            .overlay(alignment: .topLeading) {
+                Button {
+                    toggleSidebar()
+                } label: {
+                    if sidebar.floating, sidebar.fixed {
+                        Label("Show Icons Only", systemImage: "sidebar.left")
+                    } else if sidebar.floating {
+                        Label("Show Sidebar", systemImage: "sidebar.left")
+                    } else {
+                        Label("Hide Sidebar", systemImage: "sidebar.left")
+                    }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .disabled(asking)
+                .help(
+                    !sidebar.floating
+                        ? Text("Hide Sidebar") : sidebar.fixed ? Text("Show Icons Only") : Text("Show Sidebar")
+                )
+                .frame(height: Theme.header)
+                .padding(.leading, Theme.trafficLights)
+            }
+    }
+
+    /// Where the visible sidebar ends in the window.
+    private var sidebarReach: CGFloat { overhang + sidebar.shown.column(full: sidebarWidth.resting) }
+
+    /// How far a panel over the page covers it.
+    private var overhang: CGFloat {
+        guard sidebar.floating else { return 0 }
+        return sidebarWidth.resting + Theme.inset - sidebar.shown.column(full: sidebarWidth.resting)
+    }
+
     private func sidebarLayer(
         browser: BrowserModel?, back: (() -> Void)?, video: Bool, asking: Bool,
         covered: Bool, blocked: Bool, moving: Bool, presenting: Bool
     ) -> some View {
         let opaque = solid || theme.increased || !active
-        let shape = RoundedRectangle(cornerRadius: sidebar.fixed ? 0 : Theme.indent)
-        return ZStack(alignment: .leading) {
+        // Only a panel over the page has rounded corners and a shadow. The rail is a column like the full sidebar.
+        let column = !sidebar.floating
+        let shape = RoundedRectangle(cornerRadius: column ? 0 : Theme.indent)
+        return ZStack(alignment: .topLeading) {
+            if !video, sidebar.floating, sidebar.shown == .rail {
+                // The reserved column keeps its glass while the panel stands over it.
+                Color.clear
+                    .background(opaque ? theme.surface : .clear)
+                    .glassEffect(opaque ? .identity : .regular.tint(theme.tint), in: .rect)
+                    .frame(width: Theme.rail)
+                    .transition(.identity)
+            }
             if !video && sidebar.visible {
-                sidebarContent(browser: browser, back: back, covered: covered, blocked: blocked || moving || presenting)
-                    .overlay(alignment: .topLeading) {
-                        SidebarWindowButtons()
-                            .frame(width: Theme.trafficLights, height: Theme.header)
-                    }
-                    .overlay(alignment: .topLeading) {
-                        Button {
-                            toggleSidebar()
-                        } label: {
-                            if sidebar.fixed {
-                                Label("Hide Sidebar", systemImage: "sidebar.left")
-                            } else {
-                                Label("Show Sidebar", systemImage: "sidebar.left")
+                ZStack(alignment: .topLeading) {
+                    if sidebar.expanded {
+                        fullSidebar(
+                            browser: browser, back: back, asking: asking, covered: covered,
+                            blocked: blocked || moving || presenting
+                        )
+                        .modifier(SidebarContentWidth(width: sidebarWidth))
+                        .transition(SidebarSwap(still: still))
+                    } else {
+                        sidebarRail(browser: browser, back: back, blocked: blocked || moving || presenting)
+                            .overlay(alignment: .top) {
+                                SidebarWindowButtons().frame(width: Theme.rail, height: Theme.header)
                             }
-                        }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .disabled(asking)
-                        .help(sidebar.fixed ? Text("Hide Sidebar") : Text("Show Sidebar"))
-                        .frame(height: Theme.header)
-                        .padding(.leading, Theme.trafficLights)
+                            .disabled(asking || covered)
+                            .frame(width: Theme.rail)
+                            .transition(SidebarSwap(still: still))
                     }
-                    .foregroundStyle(theme.ink)
-                    .frame(width: Theme.sidebar)
-                    .frame(maxHeight: .infinity)
-                    .background {
-                        if !blocked, !presenting, !moving, tabs.ready, let directory, directory.listings.count > 1 {
-                            SidebarSwipe(advance: advanceSpace).accessibilityHidden(true)
-                        }
+                }
+                .foregroundStyle(theme.ink)
+                .modifier(SidebarFrame(expanded: sidebar.expanded, width: sidebarWidth))
+                .clipShape(shape)
+                .background {
+                    if !blocked, !presenting, !moving, tabs.ready, let directory, directory.listings.count > 1 {
+                        SidebarSwipe(advance: advanceSpace).accessibilityHidden(true)
                     }
-                    .background {
-                        if !opaque, !asking, !covered, browser?.phase == .ready {
-                            SidebarTint(decoration: browser?.navigation.decoration, shape: shape, still: still)
-                        }
+                }
+                .background {
+                    if !opaque, !asking, !covered, browser?.phase == .ready {
+                        SidebarTint(decoration: browser?.navigation.decoration, shape: shape, still: still)
                     }
-                    .background {
-                        if !opaque, let item = listing {
-                            shape.fill(item.tint.color.opacity(item.tint == .lagoon ? 0 : (theme.dark ? 0.14 : 0.10)))
-                                .animation(still ? nil : .smooth(duration: Theme.slide), value: item.tint)
-                        }
+                }
+                .background {
+                    if !opaque, let item = listing {
+                        shape.fill(item.tint.color.opacity(item.tint == .lagoon ? 0 : (theme.dark ? 0.14 : 0.10)))
+                            .animation(still ? nil : .smooth(duration: Theme.slide), value: item.tint)
                     }
-                    .background(opaque ? theme.surface : .clear, in: shape)
-                    .glassEffect(
-                        opaque ? .identity : .regular.tint(sidebar.fixed ? theme.tint : theme.floating), in: shape
-                    )
-                    .overlay { shape.strokeBorder(sidebar.fixed ? Color.clear : theme.divider).allowsHitTesting(false) }
-                    .shadow(
-                        color: sidebar.fixed || !sidebar.visible ? .clear : theme.shadow, radius: Theme.margin,
-                        y: Theme.gap
-                    )
-                    .padding([.leading, .vertical], sidebar.fixed ? 0 : Theme.inset)
-                    .transition(still ? .identity : .offset(x: -Theme.sidebar - (sidebar.fixed ? 0 : Theme.inset)))
+                }
+                .background(opaque ? theme.surface : .clear, in: shape)
+                .glassEffect(opaque ? .identity : .regular.tint(column ? theme.tint : theme.floating), in: shape)
+                .overlay { shape.strokeBorder(column ? Color.clear : theme.divider).allowsHitTesting(false) }
+                .shadow(color: column ? .clear : theme.shadow, radius: Theme.margin, y: Theme.gap)
+                .padding([.leading, .vertical], column ? 0 : Theme.inset)
+                .transition(still ? .identity : .move(edge: .leading))
+            }
+            if !video {
+                SidebarEdge(
+                    size: sidebar.shown, floating: sidebar.floating, width: sidebarWidth, drag: dragSidebar,
+                    finish: finishSidebarDrag, flip: flipSidebar,
+                    nudge: { step in changeSidebar { sidebar.nudge(step, width: sidebarWidth) } })
             }
         }
         // Fixed toggles inherit the document’s animation. Only hover needs a separate one.
-        .frame(width: Theme.sidebar + Theme.inset, alignment: .leading)
         .animation(still ? nil : .smooth(duration: Theme.slide), value: sidebar.floating)
     }
 
@@ -930,7 +1090,7 @@ struct MainWindow: View {
                 PagePanel(page: browser.navigation) { tabs.openChild($0, from: browser.navigation) }
             }
             .id(ObjectIdentifier(browser))
-            .padding(.leading, sidebar.floating ? Theme.sidebar + Theme.inset : 0)
+            .padding(.leading, overhang)
             .padding(.top, Theme.header)
         }
     }
@@ -970,7 +1130,8 @@ struct MainWindow: View {
         let back: (() -> Void)? = canReturn && !blocked && !moving ? { returnToShelf() } : nil
         let emptyTab: (() -> Void)? = tabs.session.tabs.count < 1000 ? { tabs.add() } : nil
         let origin = SidebarOrigin(page?.location ?? .empty)
-        let revealSite = !sidebar.visible && !video && asking
+        // The rail has no room for the host, which a question must never appear without.
+        let revealSite = !sidebar.expanded && !video && asking
         let acceptsSplit = browser != nil && !blocked && !presenting && !moving && tabs.pair == nil
         let viewport = ZStack {
             if let browser, let id = tabs.session.selection, let left = tabs.leftSide(of: id) {
@@ -987,7 +1148,7 @@ struct MainWindow: View {
                         openSettings()
                     },
                     openChild: { tabs.openChild($0, from: browser.navigation) },
-                    deviceQuestion: prompt?.id, questionInset: sidebar.floating ? Theme.sidebar + Theme.inset : 0
+                    deviceQuestion: prompt?.id, questionInset: overhang
                 ) {
                     pageControls(browser, asking: asking)
                 }
@@ -1076,7 +1237,6 @@ struct MainWindow: View {
         .onChange(of: acceptsSplit) {
             tabs.splitTarget = acceptsSplit ? splitFrame : .null
         }
-        .modifier(SidebarViewport(width: !video && sidebar.fixed ? Theme.sidebar : 0))
         .padding(.top, revealSite ? Theme.header : 0)
         .background(revealSite ? Theme.canvas : .clear)
         .overlay(alignment: .topLeading) {
@@ -1091,6 +1251,7 @@ struct MainWindow: View {
                     .accessibilityIdentifier("committedSite")
             }
         }
+        .modifier(SidebarColumn(size: video ? .hidden : sidebar.shown, width: sidebarWidth))
         .modifier(
             BrowsingNotice(
                 page: page, visible: !blocked && !moving && !presenting && browser?.phase == .ready,
@@ -1149,8 +1310,11 @@ struct MainWindow: View {
                 .allowsHitTesting(false)
         }
         .overlayPreferenceValue(TabHover.Target.self) { target in
-            if let target, !isPrivate, !blocked, !moving, !presenting, sidebar.visible {
-                TabHover(model: tabs, row: target).id(target.id)
+            if !isPrivate, !blocked, !moving, !presenting, sidebar.visible {
+                TabHover(model: tabs, target: target, edge: tabs.sidebarEdge) { open in
+                    // Only a panel over the page needs this, so a fixed sidebar never updates the window here.
+                    if sidebar.held != (open && sidebar.floating) { sidebar.hold(open) }
+                }
             }
         }
         let manage: (() -> Void)? = isPrivate ? nil : { editingSpaces = true }
@@ -1182,14 +1346,12 @@ struct MainWindow: View {
                         || editingSpaces || tabs.editingPin != nil || showingDownloads || library != nil || asking
                         || covered || video
                         || presenting || moving || !tabs.ready,
-                    fixed: sidebar.fixed, tabs: tabs, browser: browser,
-                    toggle: toggleSidebar,
+                    fixed: sidebar.fixed && !sidebar.floating, tabs: tabs, browser: browser,
+                    toggle: toggleSidebar, full: sidebar.shown == .full, flip: flipSidebar,
                     edit: {
                         if tabs.selected?.transient == true { presentCommand(); return }
                         if browser == nil { focusSearch(); return }
-                        editRequest += 1
-                        editingAddress = true
-                        sidebar.focus(true)
+                        editAddress()
                     },
                     browse: {
                         browseRequest += 1
@@ -1202,12 +1364,12 @@ struct MainWindow: View {
             )
             .background {
                 SidebarTracking(
-                    controls: video || covered,
+                    controls: video || covered, reach: sidebarWidth.resting + Theme.inset,
                     edge: { entered in
                         if !sidebar.fixed { sidebar.edge(entered && !grid && active && !asking && !covered && !video) }
                     },
                     panel: { entered in
-                        if !sidebar.fixed && !asking { sidebar.panel(entered) }
+                        if sidebar.temporary && !asking { sidebar.panel(entered) }
                     },
                     register: { window in
                         if active { directory?.rememberSettingsTarget(window: window, tabs: tabs, sessions: sessions) }
@@ -1243,6 +1405,15 @@ struct MainWindow: View {
                 do { try await Task.sleep(for: SidebarPresentation.dwell) } catch { return }
                 if !Task.isCancelled { sidebar.reveal() }
             }
+            .onAppear(perform: restoreSidebar)
+            .onGeometryChange(for: CGFloat.self) {
+                SidebarWidth.limit(in: $0.size.width)
+            } action: { limit in
+                sidebarWidth.fit(limit)
+                withAnimation(still ? nil : .smooth(duration: Theme.slide)) { sidebar.crowd(sidebarWidth.crowded) }
+            }
+            .onChange(of: sidebarReach, initial: true) { tabs.sidebarEdge = sidebarReach }
+            .onChange(of: ObjectIdentifier(tabs)) { tabs.sidebarEdge = sidebarReach }
             .onChange(of: safeBrowsing && SafeBrowsing.shared.connected && active) {
                 guard active, safeBrowsing, SafeBrowsing.shared.connected, let page, !page.threatChecked,
                     page.threatFailure == .missingKey || page.threatFailure == .pending
@@ -1254,14 +1425,14 @@ struct MainWindow: View {
                 if !active && !asking && page?.showingScripts != true { sidebar.reset() }
             }
             .onChange(of: page?.showingScripts == true) { _, showing in
-                if !sidebar.fixed { sidebar.focus(showing) }
+                if sidebar.temporary { sidebar.focus(showing) }
             }
             .onChange(of: grid) { if grid { sidebar.reset() } }
             .onChange(of: video) { if video { sidebar.reset() } }
             .onChange(of: asking) {
                 if asking { page?.showingAlerts = false }
                 sidebar.edge(false)
-                if !asking && !sidebar.fixed { sidebar.reset() }
+                if !asking && sidebar.temporary { sidebar.reset() }
             }
             .onChange(of: origin) {
                 if trip?.flight?.to == 1 { trip?.picture = nil }

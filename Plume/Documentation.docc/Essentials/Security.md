@@ -153,6 +153,12 @@ A separate script reads only finite, bounded scroll coordinates and restores the
 
 ``SidebarOrigin`` compares the committed scheme, authority including port, and trust. A title, path or typed address cannot supply the site shown over a full-width document. Requests keep the verified identity visible and suppress edge reveals and the sidebar toggle. A website cannot supply the controls, symbols or glass treatment.
 
+The address card shows the page’s title, which the page chooses. The committed host stays below it in full ink with the lock or the insecure warning, and loses its beginning rather than its end when space runs out. ``PageDecoration`` replaces a title in the card that names another host or draws a padlock with the site’s own name. It compares the title as a person sees it, without invisible characters and with lookalike dots read as dots. With icons only, the card keeps the lock or warning symbol and the most sensitive device in use. That size has no room for a host, so a question shows the committed site above the page as it does with the sidebar hidden. Only the size and width are saved, never a site.
+
+The close buttons on a tab’s edge and in its hover card are native controls outside the page. Each acts on the identity of its own tab, not on a title or an address the page can change. The card covers the page only while it is open, and private windows never show one.
+
+Before the first document, the field offers the requested address as text the person can copy or replace. It carries no lock and allows no site action. A new address starts the same tab over with a fresh page. That works only for HTTPS, in the visible window, and never in a preview, a sign-in, an app’s authorization or a failed page.
+
 
 ``WebAddress`` limits both submitted and encoded addresses to 8192 bytes. It rejects credentials, ambiguous numeric hosts and invalid ports. International domain names appear as ASCII. The left edge of a long host truncates first to keep the suffix visible.
 

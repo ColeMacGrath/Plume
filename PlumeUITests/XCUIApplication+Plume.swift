@@ -107,15 +107,20 @@ extension XCUIApplication {
     /// Returns whether an accessibility finding is only about the container SwiftUI puts around everything in a window.
     ///
     /// Every SwiftUI window on the Mac has that group, as large as the window itself and without a name. Plume can't
-    /// name it, and VoiceOver reads what is inside. The audit reports it on every screen, seen with macOS 27.3. Anything
-    /// smaller than the window, or with another problem, still counts. Try without this after each macOS update: when the
-    /// audit passes, the system has given the group a name and this can go.
+    /// name it, and VoiceOver reads what is inside. The audit reports it on every screen, seen with macOS 27.3. A
+    /// popover and its own group have no name either. Anything smaller, or with another problem, still counts. Try
+    /// without this after each macOS update: when the audit passes, the system has named them and this can go.
     ///
     /// - Parameter issue: A finding from `performAccessibilityAudit(for:_:)`.
     /// - Returns: `true` when the finding can be ignored.
     func isSystemContainer(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
         guard issue.auditType == .sufficientElementDescription, let element = issue.element else { return false }
-        return element.elementType == .group && windows.allElementsBoundByIndex.contains { $0.frame == element.frame }
+        // SwiftUI has no way to name the popover itself.
+        if element.elementType == .popover { return true }
+        return element.elementType == .group
+            && (windows.allElementsBoundByIndex + popovers.allElementsBoundByIndex).contains {
+                $0.frame == element.frame
+            }
     }
 
     /// Returns whether a contrast finding misreads the start page's date.

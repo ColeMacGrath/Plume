@@ -12,6 +12,105 @@
         }
       }
     },
+    "%lld points" : {
+      "comment" : "VoiceOver value for the sidebar’s width.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld puntos"
+          }
+        }
+      }
+    },
+    "Icons only" : {
+      "comment" : "VoiceOver value for the sidebar when it shows only icons.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo iconos"
+          }
+        }
+      }
+    },
+    "Hidden" : {
+      "comment" : "VoiceOver value for the sidebar’s width when no sidebar is showing.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oculta"
+          }
+        }
+      }
+    },
+    "Sidebar width" : {
+      "comment" : "VoiceOver label for the edge that resizes the sidebar.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancho de la barra lateral"
+          }
+        }
+      }
+    },
+    "Show Icons Only" : {
+      "comment" : "Menu command that makes the sidebar one column of icons.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar solo iconos"
+          }
+        }
+      }
+    },
+    "Show Full Sidebar" : {
+      "comment" : "Menu command that brings back the names in the sidebar.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar barra lateral completa"
+          }
+        }
+      }
+    },
+    "On a call" : {
+      "comment" : "Second line of a tab whose page has a call.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En llamada"
+          }
+        }
+      }
+    },
+    "Show message" : {
+      "comment" : "Symbol in the narrow sidebar. It opens the full one, where a warning can be read.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar mensaje"
+          }
+        }
+      }
+    },
+    "Sidebar" : {
+      "comment" : "VoiceOver label for the narrow sidebar.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra lateral"
+          }
+        }
+      }
+    },
     "Keep the list up to date" : {
       "comment" : "Chromium security list in Privacy settings.",
       "localizations" : {
@@ -9292,6 +9391,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Buscar o ir a un sitio"
+          }
+        }
+      }
+    },
+    "Search or URL" : {
+      "comment" : "Short hint in the sidebar’s address card, which can be 110 points wide.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar o URL"
           }
         }
       }

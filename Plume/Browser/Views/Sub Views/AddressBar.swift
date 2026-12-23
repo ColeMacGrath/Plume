@@ -8,6 +8,8 @@ struct AddressBar<Actions: View>: View {
     var sharing = true
     /// Whether this site has a saved device choice in the current space.
     var remembered = false
+    /// Whether the header has room for only one permission icon.
+    var narrow = false
     /// Tells the window to keep the address visible during keyboard input.
     var onEdit: (Bool) -> Void = { _ in }
     /// Whether this field is being created by the address shortcut.
@@ -31,11 +33,14 @@ struct AddressBar<Actions: View>: View {
         return false
     }
 
-    private var addressSymbol: String {
-        if showingSite, case .web(_, let secure) = model.navigation.location {
-            return secure ? "lock" : "exclamationmark.triangle"
-        }
-        return "magnifyingglass"
+    private var siteIcon: some View {
+        TabIcon(badge: model.navigation.decoration, site: site, side: Theme.margin)
+            .contentShape(Rectangle())
+    }
+
+    private var site: String? {
+        guard case .web(let address, _) = model.navigation.location else { return nil }
+        return address.authority
     }
 
     private var proxyBadgeSymbol: String {
@@ -75,7 +80,7 @@ struct AddressBar<Actions: View>: View {
         if case .web(let address, _) = model.navigation.location {
             originalAddress = address.url.absoluteString
         } else {
-            originalAddress = nil
+            originalAddress = model.openingAddress?.url.absoluteString
         }
         model.draft = originalAddress ?? ""
         editing = true
@@ -84,6 +89,7 @@ struct AddressBar<Actions: View>: View {
 
     var body: some View {
         let opening = model.openingAuthority
+        let ready = model.phase == .ready
         VStack(spacing: 0) {
             HStack(spacing: Theme.space) {
                 Rectangle().fill(.clear).contentShape(Rectangle())
@@ -97,11 +103,17 @@ struct AddressBar<Actions: View>: View {
                         if model.navigation.showsDeviceAccess {
                             HStack(spacing: Theme.compact) {
                                 if model.navigation.camera { Label("Camera on", systemImage: "video.fill") }
-                                if model.navigation.microphone { Label("Microphone on", systemImage: "mic.fill") }
-                                if model.navigation.locationSite != nil {
+                                if model.navigation.microphone, !narrow || !model.navigation.camera {
+                                    Label("Microphone on", systemImage: "mic.fill")
+                                }
+                                if model.navigation.locationSite != nil,
+                                    !narrow || !(model.navigation.camera || model.navigation.microphone)
+                                {
                                     Label("Location allowed", systemImage: "location.fill")
                                 }
                             }
+                            // Two or more share the row with the extensions button at the standard width.
+                            .imageScale(model.navigation.permissionIcons(remembered: remembered) > 1 ? .small : .medium)
                             .foregroundStyle(theme.accent)
                         } else {
                             Label("Site permissions", systemImage: "hand.raised.fill")
@@ -109,14 +121,15 @@ struct AddressBar<Actions: View>: View {
                     }
                     .help("Site permissions")
                 }
-                Button("Back", systemImage: "chevron.backward") {
+                Button("Back", systemImage: "arrow.backward") {
                     if model.navigation.canGoBack { model.perform(.back) } else { returnToShelf?() }
                 }
                 .disabled(!model.navigation.canGoBack && returnToShelf == nil)
-                Button("Forward", systemImage: "chevron.forward") { model.perform(.forward) }
+                Button("Forward", systemImage: "arrow.forward") { model.perform(.forward) }
                     .disabled(!model.navigation.canGoForward)
                 actions()
             }
+            .disabled(!ready)
             .frame(height: Theme.header)
             .padding(.trailing, Theme.gap)
             .labelStyle(.iconOnly)
@@ -126,18 +139,24 @@ struct AddressBar<Actions: View>: View {
                     Image(systemName: "globe")
                         .accessibilityLabel("Opening page…")
                 } else if showingSite, model.navigation.siteDetailsSite != nil {
-                    Button("Site information", systemImage: addressSymbol) {
+                    Button {
                         model.navigation.showingScripts.toggle()
+                    } label: {
+                        siteIcon
                     }
+                    .accessibilityLabel("Site information")
                     .accessibilityIdentifier("siteInfo")
+                    .disabled(!ready)
                     .help("Site information")
+                } else if showingSite {
+                    Button(action: editAddress) { siteIcon }.accessibilityLabel("Edit address")
                 } else {
-                    Button("Edit address", systemImage: addressSymbol) { editAddress() }
+                    Button("Edit address", systemImage: "magnifyingglass") { editAddress() }
                 }
                 TextField(
                     "Search or enter address", text: $model.draft, selection: $selection,
                     prompt: showingSite || model.phase == .loading
-                        ? Text(verbatim: "") : Text("Search or enter address").foregroundStyle(theme.muted)
+                        ? Text(verbatim: "") : Text("Search or URL").foregroundStyle(theme.muted)
                 )
                 .textFieldStyle(.plain)
                 .focused($editing)
@@ -160,7 +179,7 @@ struct AddressBar<Actions: View>: View {
                 .accessibilityLabel("Search or enter address")
                 .accessibilityIdentifier("address")
                 .help(SearchProviders.shared.provider(for: model.draft)?.host ?? "")
-                .allowsHitTesting(!showingSite)
+                .allowsHitTesting(!showingSite && opening == nil)
                 .overlay(alignment: .leading) {
                     if let opening {
                         Text(verbatim: opening)
@@ -168,25 +187,17 @@ struct AddressBar<Actions: View>: View {
                             .foregroundStyle(theme.muted)
                             .lineLimit(1)
                             .truncationMode(.head)
-                    } else if showingSite, case .web(let address, let secure) = model.navigation.location {
-                        HStack(spacing: Theme.compact) {
-                            if !secure { Text("Not secure").fontWidth(.condensed).fixedSize() }
-                            Text(verbatim: address.authority)
-                                .fontWeight(.semibold)
-                                .fontWidth(secure ? .standard : .condensed)
-                                .lineLimit(1)
-                                .truncationMode(.head)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: Theme.address, alignment: .leading)
-                        .accessibilityElement(children: .contain)
-                        .overlay {
-                            // The button owns the first mouse-up. Keep the host and warning readable to VoiceOver.
-                            Button(action: editAddress) {
-                                Color.clear.contentShape(Rectangle())
+                            .frame(maxWidth: .infinity, minHeight: Theme.site, alignment: .leading)
+                            .overlay {
+                                // The address can be copied or replaced before the page answers.
+                                Button(action: editAddress) { Color.clear.contentShape(Rectangle()) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityHidden(true)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityHidden(true)
-                        }
+                    } else if showingSite, case .web(let address, let secure) = model.navigation.location {
+                        SiteSummaryLine(
+                            title: model.navigation.decoration.title, authority: address.authority, secure: secure,
+                            edit: editAddress)
                     }
                 }
                 .onSubmit {
@@ -224,10 +235,12 @@ struct AddressBar<Actions: View>: View {
                         .foregroundStyle(proxyBadgeColor)
                     }
                     .accessibilityIdentifier("proxyStatusBadge")
+                    .disabled(!ready)
                     .help(Text(verbatim: proxyBadgeHelp))
                     .transition(.opacity)
                 }
-                if sharing, showingSite, !model.navigation.isLoading, model.navigation.failure == nil,
+                // A narrow card gives its room to the host. Sharing stays in the File menu.
+                if sharing, !narrow, showingSite, !model.navigation.isLoading, model.navigation.failure == nil,
                     let link = PageOutput.link(model.navigation.location)
                 {
                     ShareLink(item: link) {
@@ -236,11 +249,20 @@ struct AddressBar<Actions: View>: View {
                     .accessibilityIdentifier("sharePage")
                     .help(Text(verbatim: link.absoluteString))
                 }
-                LoadControl(model: model)
+                LoadControl(model: model).disabled(!ready)
             }
             .padding(.horizontal, Theme.inset)
-            .frame(height: Theme.address)
-            .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.inset))
+            .frame(height: Theme.site)
+            .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.siteRadius))
+            .overlay {
+                // The keyboard types here now, which the caret alone doesn’t make clear.
+                RoundedRectangle(cornerRadius: Theme.siteRadius)
+                    .strokeBorder(theme.accent, lineWidth: Theme.hair)
+                    .opacity(editing ? 1 : 0)
+                    .animation(still ? nil : .smooth(duration: Theme.fade), value: editing)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
 

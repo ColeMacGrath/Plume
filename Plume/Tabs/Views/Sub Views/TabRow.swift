@@ -14,6 +14,8 @@ struct TabRow: View {
     let editPin: (Tab) -> Void
     /// Reports a finished click or drag, when the page can have the keyboard.
     let leave: () -> Void
+    /// The shape for the sidebar’s current size.
+    var style = TabStyle.row
 
     private var index: Int {
         let rows = model.session.tabs
@@ -25,6 +27,12 @@ struct TabRow: View {
     @Environment(\.accessibilityReduceMotion) private var still
     @GestureState private var dragging = false
     @State private var hovering = false
+
+    /// How far the close badge hangs over the icon’s edge, always less than the space between two tabs.
+    private var badgeReach: CGSize {
+        style == .rail
+            ? CGSize(width: Theme.compact, height: Theme.hair) : CGSize(width: Theme.status, height: Theme.status)
+    }
 
     private var selected: Bool { original.id == model.session.selection }
     private func name(for state: Tab.State, caption: String) -> String {
@@ -48,46 +56,23 @@ struct TabRow: View {
         let name = name(for: tab.state, caption: caption)
         let left = model.leftSide(of: tab.id)
         let call = model.call(in: tab.id)
-        HStack(spacing: 0) {
+        let compact = style != .row
+        let stack =
+            style == .rail ? AnyLayout(VStackLayout(spacing: Theme.compact)) : AnyLayout(HStackLayout(spacing: 0))
+        stack {
             Button {
                 model.select(tab.id)
                 leave()
             } label: {
-                HStack(spacing: Theme.gap) {
-                    if tab.transient {
-                        Image(systemName: tab.localFile ? "doc.richtext" : "puzzlepiece.extension")
-                            .frame(width: Theme.icon, height: Theme.icon)
-                            .accessibilityHidden(true)
-                    } else {
-                        TabIcon(
-                            badge: badge, site: tab.address?.authority, pinTitle: tab.pinCaption, artwork: tab.artwork
-                        )
-                        .grayscale(closed ? 1 : 0)
-                        .opacity(closed ? theme.inactiveOpacity : 1)
-                    }
-                    Text(verbatim: caption)
-                        .font(Theme.body.weight(selected ? .semibold : closed ? .regular : .medium))
-                        .foregroundStyle(closed ? theme.inactive : theme.ink)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                    Spacer(minLength: 0)
-                    if let left {
-                        if tab.pinned {
-                            Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.muted)
-                                .accessibilityHidden(true)
-                        }
-                        Image(systemName: left ? "rectangle.lefthalf.filled" : "rectangle.righthalf.filled")
-                            .foregroundStyle(theme.accent)
-                            .accessibilityHidden(true)
-                    }
-                    if watching {
-                        Image(systemName: "bell.fill").foregroundStyle(theme.accent).accessibilityHidden(true)
-                    }
-                    if let call { CallDevices(call: call).foregroundStyle(theme.accent) }
+                if compact {
+                    TabTile(
+                        tab: tab, badge: badge, rail: style == .rail, selected: selected,
+                        hovering: hovering && !dragging, watching: watching, calling: call != nil)
+                } else {
+                    TabLabel(
+                        tab: tab, badge: badge, caption: caption, selected: selected, left: left,
+                        watching: watching, call: call)
                 }
-                .padding(.leading, left != nil || tab.parent == nil || tab.pinned ? 0 : Theme.indent)
-                .frame(height: Theme.row)
-                .contentShape(Rectangle())
             }
             .accessibilityLabel(Text("Tab \(position + 1), \(name)"))
             .accessibilityIdentifier("tab-\(position + 1)")
@@ -125,6 +110,10 @@ struct TabRow: View {
                 {
                     Button("Add to split view", systemImage: "rectangle.split.2x1") { model.split(with: tab.id) }
                 }
+                if left != nil {
+                    Button("Swap sides") { model.swapSides(of: tab.id) }
+                    Button("Ungroup") { model.ungroup(tab.id) }
+                }
                 if tab.pinned {
                     if !model.isPrivate, tab.savedAddress?.url.scheme == "https" {
                         Button("Edit Pin…", systemImage: "pencil") { editPin(tab) }
@@ -145,17 +134,19 @@ struct TabRow: View {
                 if !closed { Button("Close tab") { model.close(tab.id) } }
             }
             if let call, let site = call.secureSite, !dragging {
-                EndCallButton(call: call, site: site)
+                EndCallButton(call: call, site: site, compact: style == .rail)
                     .accessibilityIdentifier("end-call-\(position + 1)")
                     .transition(OpacityTransition().combined(with: ScaleTransition(0.6)))
             }
             // A calling row always shows both buttons, so hovering never moves one under the pointer.
-            if !closed && (hovering || call != nil) && !dragging {
+            if !compact && !closed && (hovering || selected || call != nil) && !dragging {
                 Button {
                     model.close(tab.id)
                 } label: {
                     Image(systemName: "xmark")
-                        .frame(width: Theme.row, height: Theme.row)
+                        .font(.system(size: Theme.space, weight: .medium))
+                        .foregroundStyle(theme.muted)
+                        .frame(width: Theme.outer, height: Theme.row)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Close tab")
@@ -167,18 +158,42 @@ struct TabRow: View {
         .animation(still ? nil : .smooth(duration: Theme.fade), value: call != nil)
         .buttonStyle(.plain)
         .contentShape(Rectangle())
-        .background { RowTracking(hovering: $hovering).accessibilityHidden(true) }
+        .overlay(alignment: .topLeading) {
+            if compact, !closed, hovering, !dragging {
+                CloseBadge { model.close(tab.id) }
+                    .accessibilityIdentifier("close-tab-\(position + 1)")
+                    .offset(x: -badgeReach.width, y: -badgeReach.height)
+                    .transition(.opacity)
+            }
+        }
+        .background {
+            // Only the two sides under the badge reach out, so the pointer is never over two tabs at once.
+            RowTracking(hovering: $hovering)
+                .padding(.leading, compact ? -badgeReach.width : 0)
+                .padding(.top, compact ? -badgeReach.height : 0)
+                .accessibilityHidden(true)
+        }
         .onDisappear { hovering = false }
-        .padding(.horizontal, Theme.gap)
+        .padding(.leading, compact ? 0 : Theme.inset)
+        .padding(.trailing, compact ? 0 : Theme.compact)
         .background(
-            selected ? theme.selected : left == nil ? .clear : theme.accent.opacity(0.09),
-            in: RoundedRectangle(cornerRadius: Theme.gap)
+            compact ? .clear : fill(grouped: left != nil), in: RoundedRectangle(cornerRadius: Theme.tabRadius)
         )
+        // A tile has no name of its own. The hover card supplies it wherever that card may appear.
+        .help(compact && (selected || model.isPrivate) ? Text(verbatim: caption) : Text(verbatim: ""))
+        .animation(still ? nil : .smooth(duration: Theme.fade), value: hovering)
+        .animation(still ? nil : .smooth(duration: Theme.fade), value: selected)
         .anchorPreference(key: TabHover.Target.self, value: .bounds) { bounds in
             hovering && !model.isPrivate && !dragging && !selected ? TabHover.Row(id: tab.id, bounds: bounds) : nil
         }
         .opacity(dragging && left == nil ? 0.4 : 1)
         .transition(.opacity)
+    }
+
+    private func fill(grouped: Bool) -> Color {
+        if selected { return theme.selected }
+        if hovering { return theme.hover }
+        return grouped ? theme.accent.opacity(0.09) : .clear
     }
 
     private func cancelGuide() {

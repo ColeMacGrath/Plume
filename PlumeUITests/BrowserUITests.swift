@@ -1281,6 +1281,45 @@ import XCUIAutomation
         #expect(!app.buttons["sharePage"].exists)
     }
 
+    /// A slow page never keeps its address from being read, copied or replaced.
+    @Test(arguments: Appearance.allCases)
+    func `An address can be edited while its page is still opening`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments.append("-uitest-opening-address")
+        app.launch()
+        defer { app.terminate() }
+        let field = app.textFields["address"]
+        let host = app.staticTexts.matching(NSPredicate(format: "value == %@", "birds.example")).firstMatch
+        try #require(host.waitForExistence(timeout: 8))
+        func showsWholeAddress() -> Bool {
+            let deadline = ContinuousClock.now + .seconds(4)
+            while field.value as? String != "https://birds.example", .now < deadline {
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            return field.value as? String == "https://birds.example"
+        }
+        for shortcut in [false, true] {
+            if shortcut { app.typeKey("l", modifierFlags: .command) } else { field.click() }
+            try #require(showsWholeAddress())
+            #expect(!app.buttons["siteInfo"].exists)
+            #expect(!app.buttons["Back"].isEnabled && !app.buttons["Forward"].isEnabled)
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Opening address, \(appearance)")
+            // The whole address starts selected, so typing replaces it.
+            field.typeText("x")
+            #expect(field.value as? String == "x")
+            field.typeKey(.escape, modifierFlags: [])
+            try #require(host.waitForExistence(timeout: 4))
+        }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.menuBars.menuBarItems["View"].click()
+        app.menuItems["Show Icons Only"].firstMatch.click()
+        let tile = app.buttons["railAddress"]
+        try #require(tile.waitForExistence(timeout: 4))
+        tile.click()
+        #expect(field.waitForExistence(timeout: 4))
+        #expect(showsWholeAddress())
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Keyboard navigation opens saved pages and traverses history`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

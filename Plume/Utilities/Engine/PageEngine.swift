@@ -605,6 +605,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
         private func isPictureFixture(_ url: URL) -> Bool {
             guard offlinePictureFixture, simulated != nil else { return false }
+            if url.scheme == "https", FakeSite.document(url.host()) != nil { return true }
             switch url.absoluteString {
             case "https://picture.example/": return true
             case "https://mail.example/", "https://calendar.example/":

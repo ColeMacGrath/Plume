@@ -9,7 +9,45 @@ struct Theme {
     /// The recommended radius for a window-shaped surface inside the native window.
     static let windowRadius: CGFloat = 18
     /// Space reserved for the sidebar and the system window buttons.
-    static let sidebar: CGFloat = 248
+    nonisolated static let sidebar: CGFloat = 248
+    /// The narrowest and widest full sidebar.
+    nonisolated static let sidebarRange: ClosedRange<CGFloat> = 208...360
+    /// Width of the sidebar with icons only.
+    nonisolated static let rail: CGFloat = 76
+    /// The least width a page keeps beside the full sidebar, enough for two panes.
+    nonisolated static let document: CGFloat = 512
+    /// Width of the area that resizes the sidebar.
+    static let handle: CGFloat = 8
+    /// Size of the grip that appears on that edge.
+    static let grip = CGSize(width: 4, height: 42)
+    /// Distance between keyboard steps of the sidebar’s width.
+    static let widthStep: CGFloat = 16
+    /// Height of the two-line address in the sidebar.
+    static let site: CGFloat = 52
+    /// Radius of the two-line address.
+    static let siteRadius: CGFloat = 14
+    /// Height of a pinned tile in the full sidebar.
+    static let tile: CGFloat = 46
+    /// Radius of a pinned tile.
+    static let tileRadius: CGFloat = 13
+    /// Space between pinned tiles.
+    nonisolated static let tileGap: CGFloat = 7
+    /// Side of the site icon in a tile and in the rail.
+    static let tileIcon: CGFloat = 21
+    /// Size of one destination in the rail.
+    static let railTile = CGSize(width: 46, height: 38)
+    /// Height of a tab with its name.
+    static let tab: CGFloat = 34
+    /// Height of a tab in a call, which adds a second line.
+    static let callTab: CGFloat = 44
+    /// Radius of a tab with its name, and the space after its icon.
+    static let tabRadius: CGFloat = 11
+    /// Side of the dot on an open pin, shown only with Differentiate Without Color.
+    static let dot: CGFloat = 4
+    /// Thickness of the ring around the selected tile.
+    static let ring: CGFloat = 1.5
+    /// Side of the circle with the space’s initial in the rail.
+    static let initial: CGFloat = 26
     /// Height of the draggable window header.
     static let header: CGFloat = 54
     /// Height of an address field.
@@ -116,7 +154,7 @@ struct Theme {
     /// Foreground for the fallback tile.
     static let tileInk = Color.white
     /// Fine separator spacing.
-    static let hair: CGFloat = 2
+    nonisolated static let hair: CGFloat = 2
     /// Distance between closely related labels.
     static let compact: CGFloat = 4
     /// Vertical inset of a one-line status.
@@ -124,7 +162,7 @@ struct Theme {
     /// Row radius and gap between controls.
     static let gap: CGFloat = 8
     /// Address radius and outer inset for sidebar controls.
-    static let inset: CGFloat = 10
+    nonisolated static let inset: CGFloat = 10
     /// Spacing between text and secondary controls.
     static let space: CGFloat = 12
     /// Spacing between distinct elements within a group.
@@ -141,6 +179,10 @@ struct Theme {
     static let host = Font.system(size: 14, weight: .semibold, design: .monospaced)
     /// The name of a space.
     static let heading = Font.system(size: 22, weight: .bold)
+    /// The name of a space above the sidebar’s tabs.
+    static let spaceName = Font.system(size: 13, weight: .semibold)
+    /// The verified host under a page’s title.
+    static let siteHost = Font.system(size: 12, weight: .medium)
     /// The title of a question.
     static let title = Font.system(size: 18, weight: .semibold)
     /// The name on the start page.
@@ -161,6 +203,8 @@ struct Theme {
     static let questionClose = 0.12
     /// Duration of the sidebar slide for pointer, button and keyboard changes in seconds.
     static let slide = 0.30
+    /// Time for the sidebar to settle after a drag crosses into another size, in seconds.
+    static let snap = 0.24
     /// Duration of the shelf expansion in seconds.
     static let genie = 0.52
     /// A neutral page while web content loads.
@@ -201,6 +245,10 @@ struct Theme {
     var floating: Color { surface.opacity(0.82) }
     /// The backing of the selected row.
     var selected: Color { ink.opacity(dark ? 0.15 : 0.10) }
+    /// The quiet backing of a pinned tile.
+    var tileFill: Color { ink.opacity(dark ? 0.09 : 0.055) }
+    /// The backing of a destination under the pointer.
+    var hover: Color { ink.opacity(dark ? 0.11 : 0.07) }
     /// A line between groups or around a floating surface.
     var divider: Color { ink.opacity(increased ? 0.55 : (dark ? 0.20 : 0.16)) }
     /// Accent on the symbol distinguishing a native question from a website message.

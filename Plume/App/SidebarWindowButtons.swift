@@ -37,7 +37,9 @@ struct SidebarWindowButtons: NSViewRepresentable {
         /// Centers the controls vertically using the sizes AppKit chose.
         override func layout() {
             super.layout()
-            var x = Theme.indent
+            // The rail has no room for the usual margin, so the same buttons stand in its middle.
+            let width = subviews.reduce(-Theme.gap) { $0 + $1.frame.width + Theme.gap }
+            var x = bounds.width < Theme.trafficLights ? ((bounds.width - width) / 2).rounded() : Theme.indent
             for button in subviews {
                 button.setFrameOrigin(NSPoint(x: x, y: (bounds.height - button.frame.height) / 2))
                 x += button.frame.width + Theme.gap
@@ -48,4 +50,5 @@ struct SidebarWindowButtons: NSViewRepresentable {
 
 #if DEBUG
     #Preview { SidebarWindowButtons().frame(width: Theme.trafficLights, height: Theme.header) }
+    #Preview("Rail") { SidebarWindowButtons().frame(width: Theme.rail, height: Theme.header) }
 #endif

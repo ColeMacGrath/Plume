@@ -51,6 +51,43 @@ import XCUIAutomation
         #expect(shelf.label == original)
     }
 
+    @Test func `The hover card waits for the pointer and closes its tab`() async throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES", "-uitest-tab-picture", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let pin = app.buttons["tab-1"]
+        let other = app.buttons["tab-2"]
+        let close = app.buttons["hover-close"]
+        let rows = app.buttons.matching(NSPredicate(format: "identifier MATCHES %@", "tab-[0-9]+"))
+        try #require(pin.waitForExistence(timeout: 8))
+        other.click()
+        try #require(other.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let count = rows.count
+        pin.hover()
+        try #require(close.waitForExistence(timeout: 5))
+        // The button keeps its own size, so assistive tools find it where it is drawn.
+        #expect(close.frame.width < 60)
+        close.click()
+        #expect(close.waitForNonExistence(timeout: 5))
+        // A pin closes its page and stays.
+        #expect(pin.label.contains("Closed") && rows.count == count)
+
+        let row = app.buttons["tab-\(count)"]
+        let title = row.label
+        row.hover()
+        try #require(close.waitForExistence(timeout: 5))
+        close.hover()
+        // Longer than the time the card waits after the pointer leaves the tab.
+        try await Task.sleep(for: .milliseconds(600))
+        try #require(close.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Hover card close")
+        close.click()
+        #expect(close.waitForNonExistence(timeout: 5))
+        #expect(rows.count == count - 1 && !rows.allElementsBoundByIndex.contains { $0.label == title })
+        #expect(app.buttons.matching(NSPredicate(format: "isSelected == true")).firstMatch.exists)
+    }
+
     @Test(arguments: Appearance.allCases)
     func sidebarPicture(appearance: Appearance) async throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
@@ -296,6 +333,165 @@ import XCUIAutomation
         #expect(window.waitForNonExistence(timeout: 5))
     }
 
+    /// The rail stays the rail after it is hidden, revealed over the page and shown again.
+    @Test(arguments: Appearance.allCases)
+    func sidebarRail(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments.append("-uitest-sidebar")
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let article = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
+        try #require(article.waitForExistence(timeout: 10))
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let viewport = window.scrollViews.containing(.webView, identifier: nil).firstMatch
+        let full = viewport.frame
+        let address = app.textFields["address"]
+        let tile = app.buttons["railAddress"]
+        let center = window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 9, dy: 0))
+        func view(_ command: String) throws {
+            app.menuBars.menuBarItems["View"].click()
+            let item = app.menuItems[command].firstMatch
+            try #require(item.waitForExistence(timeout: 4))
+            item.click()
+            center.hover()
+        }
+        try view("Show Icons Only")
+        try #require(tile.waitForExistence(timeout: 4))
+        try #require(address.waitForNonExistence(timeout: 4))
+        let rail = viewport.frame
+        #expect(abs(window.frame.width - rail.width - 76) < 2)
+        #expect(article.exists)
+        // Every destination keeps its name and stays inside the column.
+        for index in 1...8 {
+            let tab = app.buttons["tab-\(index)"]
+            try #require(tab.exists)
+            #expect(!tab.label.isEmpty)
+            #expect(tab.frame.minX >= window.frame.minX && tab.frame.maxX <= rail.minX + 1)
+        }
+        #expect(app.buttons["tab-1"].label.contains("Mail"))
+        app.buttons["tab-8"].click()
+        try #require(app.buttons["tab-8"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        app.buttons["tab-7"].click()
+        try #require(article.waitForExistence(timeout: 8))
+        center.hover()
+        try #require(app.helpTags.firstMatch.waitForNonExistence(timeout: 3))
+        Attachment.record(window.screenshot().image, named: "Rail, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        // The address opens the full panel over the page. Its button goes back to the icons.
+        tile.click()
+        try #require(address.waitForExistence(timeout: 4))
+        #expect(viewport.frame == rail)
+        Attachment.record(window.screenshot().image, named: "Panel over the rail, \(appearance)")
+        app.buttons["Show Icons Only"].click()
+        try #require(address.waitForNonExistence(timeout: 4))
+        try #require(tile.waitForExistence(timeout: 4))
+        app.buttons["Hide Sidebar"].click()
+        try #require(tile.waitForNonExistence(timeout: 4))
+        #expect(abs(viewport.frame.width - window.frame.width) < 2)
+        center.hover()
+        edge.hover()
+        try #require(address.waitForExistence(timeout: 4))
+        app.buttons["Show Sidebar"].click()
+        try #require(tile.waitForExistence(timeout: 4))
+        #expect(address.waitForNonExistence(timeout: 4))
+        #expect(viewport.frame == rail)
+        try view("Show Full Sidebar")
+        try #require(address.waitForExistence(timeout: 4))
+        #expect(viewport.frame == full)
+    }
+
+    /// The pointer, a double-click and the arrow keys move the same edge, and a new launch keeps the result.
+    @Test func sidebarEdge() throws {
+        let app = XCUIApplication.freshPlume()
+        app.launchArguments += ["-uitest-sidebar", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let window = app.windows.firstMatch
+        let edge = app.sliders["sidebarEdge"]
+        let address = app.textFields["address"]
+        let tile = app.buttons["railAddress"]
+        try #require(edge.waitForExistence(timeout: 10))
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let viewport = window.scrollViews.containing(.webView, identifier: nil).firstMatch
+        try #require(viewport.waitForExistence(timeout: 8))
+        var column: CGFloat { window.frame.width - viewport.frame.width }
+        func pull(to x: CGFloat) {
+            let start = edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.click(forDuration: 0.2, thenDragTo: start.withOffset(CGVector(dx: x - column, dy: 0)))
+        }
+        func settles(at width: CGFloat) -> Bool {
+            for _ in 0..<20 {
+                if abs(column - width) < 6 { return true }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            return false
+        }
+        #expect(settles(at: 248))
+        pull(to: 320)
+        #expect(settles(at: 320))
+        #expect(address.exists)
+        Attachment.record(window.screenshot().image, named: "Wide sidebar")
+        pull(to: 90)
+        #expect(settles(at: 76))
+        try #require(tile.waitForExistence(timeout: 4))
+        edge.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).doubleClick()
+        try #require(address.waitForExistence(timeout: 4))
+        // Coming back keeps the width from before.
+        #expect(settles(at: 320))
+        pull(to: 210)
+        #expect(settles(at: 210))
+        #expect(address.exists)
+        Attachment.record(window.screenshot().image, named: "Narrow sidebar")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        pull(to: 5)
+        #expect(settles(at: 0))
+        // At the window's edge the pointer opens the sidebar over the page, with an edge of its own.
+        viewport.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)).hover()
+        #expect(edge.waitForNonExistence(timeout: 4))
+    }
+
+    @Test func rememberedSidebar() throws {
+        let app = XCUIApplication.freshPlume()
+        app.launchArguments += ["-uitest-sidebar", "YES", "-uitest-remember", "YES"]
+        let address = app.textFields["address"]
+        let tile = app.buttons["railAddress"]
+        func choose(_ command: String) throws {
+            app.menuBars.menuBarItems["View"].click()
+            let item = app.menuItems[command].firstMatch
+            try #require(item.waitForExistence(timeout: 4))
+            item.click()
+        }
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
+        // An earlier run may have left any of the three sizes, and a pointer at the edge would open the hidden one.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
+        if !tile.waitForExistence(timeout: 2) {
+            if !address.exists {
+                try choose("Show Full Sidebar")
+                try #require(address.waitForExistence(timeout: 4))
+            }
+            try choose("Show Icons Only")
+        }
+        try #require(tile.waitForExistence(timeout: 4))
+        app.typeKey("q", modifierFlags: .command)
+        try #require(app.wait(for: .notRunning, timeout: 8))
+        app.launch()
+        try #require(tile.waitForExistence(timeout: 10))
+        #expect(!address.exists)
+        try choose("Show Full Sidebar")
+        try #require(address.waitForExistence(timeout: 4))
+        app.typeKey("q", modifierFlags: .command)
+        try #require(app.wait(for: .notRunning, timeout: 8))
+        app.launch()
+        #expect(address.waitForExistence(timeout: 10))
+    }
+
     @Test(arguments: Appearance.allCases)
     func questionBesideSidebar(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
@@ -487,6 +683,10 @@ import XCUIAutomation
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
         app.typeKey("s", modifierFlags: .command)
         try #require(address.waitForNonExistence(timeout: 4))
+        // A narrow card shows the warning as a symbol with the same name.
+        let warning = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ OR value == %@", "Not secure", "Not secure")
+        ).firstMatch
         for host in ["garden.example", "tidewater.example"] {
             app.typeKey("l", modifierFlags: .command)
             try #require(address.waitForExistence(timeout: 4))
@@ -495,11 +695,11 @@ import XCUIAutomation
             try #require(address.waitForNonExistence(timeout: 4))
             let identity = app.staticTexts.matching(NSPredicate(format: "value == %@", host)).firstMatch
             #expect(!identity.waitForExistence(timeout: 1))
-            #expect(!app.staticTexts["Not secure"].exists)
+            #expect(!warning.exists)
             Attachment.record(app.windows.firstMatch.screenshot().image, named: "Unobstructed page")
             app.typeKey("s", modifierFlags: .command)
             try #require(identity.waitForExistence(timeout: 3))
-            #expect(app.staticTexts["Not secure"].exists)
+            #expect(warning.exists)
             app.typeKey("s", modifierFlags: .command)
             try #require(address.waitForNonExistence(timeout: 4))
         }
@@ -530,7 +730,7 @@ import XCUIAutomation
         let source = app.buttons["tab-8"]
         try #require(source.label.contains("How sea stars heal"))
         let from = source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        let edge = app.buttons["tab-2"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        let edge = app.buttons["tab-2"].coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.5))
         from.click(forDuration: 0.3, thenDragTo: edge)
         let moved = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "How sea stars heal")).firstMatch
         try #require(moved.waitForExistence(timeout: 5))
@@ -705,7 +905,16 @@ import XCUIAutomation
         try #require(page.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
         app.typeKey("p", modifierFlags: [.option, .command])
         try #require(app.offersTabCommand("Unpin tab", timeout: 5))
-        app.buttons["Close tab"].click()
+        let pin = app.buttons["tab-1"]
+        let close = app.buttons["close-tab-1"]
+        #expect(!close.exists)
+        pin.hover()
+        try #require(close.waitForExistence(timeout: 5))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Close badge, \(appearance)")
+        // The badge hangs over the pin’s top left corner.
+        #expect(close.frame.maxX < pin.frame.midX && close.frame.maxY < pin.frame.midY)
+        close.click()
+        #expect(close.waitForNonExistence(timeout: 5) && pin.exists)
         try #require(page.waitForNonExistence(timeout: 5))
         try #require(app.buttons["Reopen pinned tab"].waitForExistence(timeout: 5))
         let picture = app.windows.firstMatch.screenshot()

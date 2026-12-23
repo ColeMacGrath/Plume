@@ -8,6 +8,8 @@ struct ChromeButtons: View {
     let page: PageNavigation
     /// How many permission icons stand in the same row.
     var indicators = 0
+    /// Whether the sidebar is narrower than its standard width.
+    var narrow = false
     /// Opens an extension’s popup, or tells it about the click when it has none.
     let open: (ChromeExtension) -> Void
     /// Selects Extensions in the app’s Settings window.
@@ -16,7 +18,7 @@ struct ChromeButtons: View {
 
     /// The most buttons beside the puzzle piece.
     ///
-    /// The sidebar has a fixed width. A second button would push Forward under the sidebar button, which takes its
+    /// At the standard width a second button would push Forward under the sidebar button, which takes its
     /// clicks, and a permission icon needs the same space. The puzzle menu always lists every extension.
     ///
     /// - Parameter indicators: How many permission icons stand in the same row.
@@ -29,7 +31,7 @@ struct ChromeButtons: View {
             Button("Extensions", systemImage: "puzzlepiece.extension") { manage() }
                 .help("Extensions")
         } else {
-            ForEach(items.filter(\.choice.pinned).prefix(Self.room(beside: indicators))) { item in
+            ForEach(items.filter(\.choice.pinned).prefix(narrow ? 0 : Self.room(beside: indicators))) { item in
                 ChromeButton(item: item, page: page, open: open)
                     .contextMenu {
                         Button("Hide from Sidebar") { store.setPinned(item.id, false) }

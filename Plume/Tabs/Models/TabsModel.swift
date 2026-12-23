@@ -266,6 +266,10 @@ import Observation
 
     /// Visible block frames, collected only during a local drag.
     @ObservationIgnored var rowFrames: [UUID: CGRect] = [:]
+    /// Whether pins stand beside each other, so a drop goes before or after one from its sides.
+    @ObservationIgnored var tiled = false
+    /// Where the sidebar ends in the window, and a dragged tab reaches the page.
+    @ObservationIgnored var sidebarEdge = Theme.sidebar
     /// Whether the sidebar needs to report row geometry.
     private(set) var draggingRow = false
     /// The current insertion edge or pairing target.
@@ -284,11 +288,21 @@ import Observation
         }
     }
 
+    /// Whether a destination is a tile with others on its sides.
+    ///
+    /// - Parameter id: A tab in this window.
+    /// - Returns: False in the rail, for ordinary tabs, and for pins that need a line of their own.
+    private func standsBeside(_ id: UUID) -> Bool {
+        tiled && groups[id] == nil && call(in: id) == nil
+            && session.tabs.first { $0.id == id }?.pinned == true
+    }
+
     private func sidebarDrop(_ id: UUID, at point: CGPoint) -> SidebarDrop? {
         guard let (target, frame) = rowFrames.first(where: { $0.value.contains(point) }),
             id != target, groups[id] == nil
         else { return nil }
-        let fraction = (point.y - frame.minY) / frame.height
+        let fraction =
+            standsBeside(target) ? (point.x - frame.minX) / frame.width : (point.y - frame.minY) / frame.height
         if fraction < 0.24 { return SidebarDrop(target: target, zone: .before) }
         if fraction > 0.76 && groups[target] == nil { return SidebarDrop(target: target, zone: .after) }
         guard groups[target]?.partner == nil else { return nil }
@@ -304,7 +318,7 @@ import Observation
         if !draggingRow { draggingRow = true }
         let drop = sidebarDrop(tab.id, at: point)
         if rowDrop != drop { rowDrop = drop }
-        guideSplit(tab, at: drop == nil && point.x > Theme.sidebar ? point : nil)
+        guideSplit(tab, at: drop == nil && point.x > sidebarEdge ? point : nil)
     }
 
     /// Commits a single local placement using the current layout.
@@ -890,15 +904,21 @@ import Observation
                 page.requestPrint()
             }
         }
-        page.navigation.routeSubmission = { [weak self, weak source = page.navigation] address in
+        page.navigation.routeSubmission = { [weak self, weak page, weak source = page.navigation] address in
             guard let self, let source, session.selection == id, let tab = selected,
                 current?.navigation === source, pages[id]?.navigation === source, !source.passive,
                 !source.previewOnly, source.finishAuthentication == nil, source.failure == nil,
-                address.url.scheme == "https", let engines = source.engines,
-                case .web(let currentAddress, true) = source.location,
-                DeviceRequest.authority(address) != DeviceRequest.authority(currentAddress),
-                engines.engine(for: address) != source.engine
+                address.url.scheme == "https"
             else { return false }
+            // A page nobody has seen yet has nothing to lose. A visible one stays unless its engine changes.
+            if (page as? BrowserModel)?.phase == .loading {
+                guard source.externalCallback == nil else { return false }
+            } else {
+                guard let engines = source.engines, case .web(let currentAddress, true) = source.location,
+                    DeviceRequest.authority(address) != DeviceRequest.authority(currentAddress),
+                    engines.engine(for: address) != source.engine
+                else { return false }
+            }
             source.onLocation = nil
             pages.removeValue(forKey: id)?.close()
             sleeping[id] = PageRestoration(address: address)
@@ -1305,6 +1325,14 @@ import Observation
                 return row
             }
             session = TabSession(tabs: rows, selection: root)
+            guard FakeSite.active else { return }
+            Task { [weak self] in
+                for i in rows.indices {
+                    let artwork = await FakeSite.artwork(i)
+                    guard let self, let index = session.tabs.firstIndex(where: { $0.id == rows[i].id }) else { return }
+                    session.tabs[index].artwork = artwork
+                }
+            }
         }
 
         /// The number of scheduled sleep checks visible to tests.

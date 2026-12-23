@@ -28,8 +28,9 @@ Use the linked flow articles for implementation details and supported interactio
 **The window (the "Smoke" look)**
 - English and Spanish for the native app and system permission descriptions.
 - One smoked-glass sidebar with light and dark appearances: words with a small site icon on the left. A custom layout keeps the address and tabs together.
+- Three sizes of one sidebar: full, icons only and hidden. The person drags its edge, and the size and width come back later. Names give way to icons before anything is cut off.
 - Pinned tabs on top, a thin line, then the other open tabs. No folder section and no "Today" section.
-- Pinned and open: bright text, icon in color. Pinned and not open: light gray.
+- Pinned and open: bright text, icon in color. Pinned and not open: gray. In the full sidebar pins are icon tiles, because people know them by their icon.
 - Closing a tab that isn't pinned removes it from the list.
 - The address lives in the sidebar. There is no top bar.
 - With the sidebar hidden, the page fills the whole window. The pointer at the left edge slides the sidebar over the page.

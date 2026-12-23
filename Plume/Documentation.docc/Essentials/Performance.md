@@ -63,7 +63,7 @@ Measure security settings as described in <doc:xcode-security-settings>.
 - Nothing runs when nothing happens: no polling, no repeating timers, no endless animations.
 - Disk, database, icon decoding and search run off the main thread, and can be cancelled.
 - Views get only the values they show. Lists use stable identities.
-- Resize the live page continuously only for window resizing and the fixed sidebar button or shortcut. Leave the document untouched for a hover reveal. For other animations use an eligible snapshot, then swap the page in. Never blur over a playing video.
+- Resize the live page continuously only for window resizing, dragging the sidebar’s edge and the fixed sidebar button or shortcut. Leave the document untouched for a hover reveal. For other animations use an eligible snapshot, then swap the page in. Never blur over a playing video.
 - Use `GlassEffectContainer` when several glass pieces are on screen: Apple recommends it for rendering speed.
 - Respect Low Power Mode and the visible state of the window.
 - Use the sanitizer checks in <doc:Testing> for races and memory errors. Check for leaks with Instruments when a change creates web views, windows or long tasks.
@@ -72,6 +72,8 @@ Measure security settings as described in <doc:xcode-security-settings>.
 ### Sidebar movement
 
 A fixed sidebar toggle changes the WebKit layout viewport inside a stationary host. Moving the host’s origin before WebKit had painted the new width made the title move backwards. ``SidebarViewport`` groups nearby values into at most 12 changes over the 248-point slide. No separate clock or screenshot is needed. Hover leaves the viewport unchanged.
+
+A drag of the sidebar’s edge arrives in whole points and stops at the same limits as the panel. ``SidebarWidth`` holds the moving width apart from ``SidebarPresentation``. Only ``SidebarColumn``, ``SidebarFrame``, ``SidebarContentWidth`` and ``SidebarEdge`` read it, so the window’s other views stay still until the size changes. The choice is saved when the drag ends. Measure a drag over the dense article as window resizing, against the same budget.
 
 Toggle the sidebar repeatedly on the same offline article, first with a simple layout and then with thousands of decorative tiles. Compare the layout viewport and scroll position throughout the transition. Inspect view construction and layer commits when the header reattaches. Report the overlay separately because it leaves the document width unchanged.
 
