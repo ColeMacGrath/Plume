@@ -2118,7 +2118,9 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       <style>body{font:28px system-ui;margin:20px}</style><p contenteditable lang="en"></p><script>
       const note = document.querySelector('p');
       note.oninput = () => { document.title = note.textContent; };
-      requestAnimationFrame(() => requestAnimationFrame(() => { note.focus(); document.title = 'Ready'; }));
+      // Chromium may skip spelling in a field that a script focused, so a click has to give it the keyboard.
+      note.onfocus = () => { if (!note.textContent) document.title = 'Focused'; };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
       </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(note, sizeof(note) - 1));
   }

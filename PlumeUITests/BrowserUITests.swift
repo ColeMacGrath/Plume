@@ -272,7 +272,12 @@ import XCUIAutomation
         try await waitForTitle("Ready")
         let corner = page.coordinate(withNormalizedOffset: .zero)
         let word = corner.withOffset(CGVector(dx: 60, dy: 36))
-        word.click()
+        // Chromium ignores a press that comes right after a page loads, so press until the field has the keyboard.
+        for _ in 0..<5 where page.value as? String != "Focused" {
+            word.click()
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        try await waitForTitle("Focused")
         app.typeText("Recieve it")
         let fix = app.menuItems["Receive"].firstMatch
         // The Mac checks a word shortly after it is typed.
