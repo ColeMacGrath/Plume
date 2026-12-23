@@ -690,13 +690,17 @@ struct MainWindow: View {
                     },
                     editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back
                 ) {
-                    if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {
+                    let icons = page.permissionIcons(remembered: remembered)
+                    // Three icons need the whole row. What a site is using matters more than the extensions menu.
+                    if icons > 2 {
+                        EmptyView()
+                    } else if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {
                         extensionActions(host)
                             .disabled(blocked || browser.phase != .ready)
                     } else if page.engine == .chromium, page.extensionWindow != nil,
                         sessions.space.chromeSpace != nil
                     {
-                        ChromeButtons(store: .shared, page: page) {
+                        ChromeButtons(store: .shared, page: page, indicators: icons) {
                             _ = page.openExtension?($0)
                         } manage: {
                             preferences?.pane = .extensions

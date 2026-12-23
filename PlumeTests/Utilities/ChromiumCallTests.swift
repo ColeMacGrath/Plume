@@ -411,14 +411,19 @@ import XPC
         try await page.wait(for: "Filled 10")
     }
 
-    /// Both engines must run the same login and passkey rules.
-    @Test(arguments: ["login-rules", "passkey-rules"])
+    /// Both engines must run the same login, passkey and location rules.
+    @Test(arguments: ["login-rules", "passkey-rules", "location-rules"])
     func scriptsMatchWebKit(path: String) async throws {
+        let source =
+            switch path {
+            case "login-rules": LoginFields.rules
+            case "passkey-rules": PasskeyBridge.source
+            default: LocationBridge.source
+            }
         let page = try Fixture(path)
         defer { page.close() }
         try await page.wait(for: "Rules")
-        let rules = (path == "login-rules" ? LoginFields.rules : PasskeyBridge.source).trimmingCharacters(
-            in: .whitespacesAndNewlines)
+        let rules = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let digest = SHA256.hash(data: Data(rules.utf8)).map { String($0, radix: 16) }.joined(separator: " ")
         #expect(page.title == "Rules " + digest)
     }

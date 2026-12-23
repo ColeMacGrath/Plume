@@ -29,6 +29,11 @@ struct BrowsingNotice: ViewModifier {
                 localized:
                     "macOS blocked the camera. In System Settings → Privacy & Security → Camera, allow Plume, then retry the call."
             )
+        case .location:
+            return String(
+                localized:
+                    "macOS blocked your location. In System Settings → Privacy & Security → Location Services, allow Plume, then reload the page."
+            )
         default: break
         }
         if address.url.scheme == "http" {
@@ -43,17 +48,23 @@ struct BrowsingNotice: ViewModifier {
             localized: "Safe Browsing unavailable. Plume can’t check this page for phishing or malware right now.")
     }
 
+    private var symbol: String {
+        switch page?.systemDenial {
+        case .microphone: "mic.slash"
+        case .camera: "video.slash"
+        case .location: "location.slash"
+        default: "exclamationmark.shield"
+        }
+    }
+
     func body(content: Content) -> some View {
         let current = page.map(ObjectIdentifier.init)
         let notice = message
         content.overlay(alignment: .top) {
             if visible, showing, let notice {
                 HStack(spacing: Theme.gap) {
-                    Image(
-                        systemName: page?.systemDenial == .microphone
-                            ? "mic.slash" : page?.systemDenial == .camera ? "video.slash" : "exclamationmark.shield"
-                    )
-                    .accessibilityHidden(true)
+                    Image(systemName: symbol)
+                        .accessibilityHidden(true)
                     Text(verbatim: notice)
                         .font(Theme.body.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)

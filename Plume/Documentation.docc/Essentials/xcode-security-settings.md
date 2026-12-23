@@ -36,7 +36,7 @@ The `-string` entitlements target macOS 26.4 and later. Plume also includes thei
 - Both Plume builds enable camera and audio input for calls through `ENABLE_RESOURCE_ACCESS_CAMERA` and `ENABLE_RESOURCE_ACCESS_AUDIO_INPUT`. The generated privacy descriptions explain each use.
 - Plume sets `ENABLE_RESOURCE_ACCESS_PRINTING` to `YES` and `ENABLE_USER_SELECTED_FILES` to `readwrite` for printing and user-selected PDF destinations. Both configurations can read and write files the user selects, including files chosen for upload. Plume only reads uploads. See <doc:BrowserFlow>.
 - `ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER` is `readwrite` so verified downloads reach the person's Downloads folder by default. `com.apple.security.files.bookmarks.app-scope` lets Plume remember another folder the person chose in an open panel. No other folder permission is added. See <doc:DownloadsFlow>.
-- `ENABLE_RESOURCE_ACCESS_LOCATION` supplies the location entitlement to both Plume builds. `NSLocationUsageDescription` describes the reason. Site grants require macOS 27. The older delegate always refuses. See <doc:SitePanelFlow>.
+- `ENABLE_RESOURCE_ACCESS_LOCATION` supplies the location entitlement to both Plume builds. `NSLocationUsageDescription` describes the reason. Plume uses it for both engines, and Chromium’s own processes don’t have it. See <doc:SitePanelFlow>.
 - `com.apple.security.hardened-process`
 - `com.apple.security.hardened-process.enhanced-security-version-string` to `2`: this also turns on guard objects, which catch the use of freed memory.
 - `com.apple.security.hardened-process.enhanced-security-version` to `2`: the older form of the one above. See <doc:xcode-security-settings#macOS-26.0-to-26.3>.

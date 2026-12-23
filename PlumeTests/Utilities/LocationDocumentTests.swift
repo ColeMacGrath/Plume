@@ -7,20 +7,19 @@ import WebKit
 /// Checks that taking back location drops the live page without loading another site.
 @MainActor struct LocationDocumentTests {
     private final class Presenter: DeviceDelegate {
-        var beforeReply: (() -> Void)?
         var requests = 0
         func prepareLocation() async -> Bool { true }
         func request(_ request: DeviceRequest, on page: PageNavigation, reply: @escaping (Bool) -> Void) {
             requests += 1
             page.authorize(request)
-            beforeReply?()
             reply(true)
         }
         func cancel(_ page: PageNavigation) {}
     }
 
+    /// The page still asks through ``LocationBridge``.
     @available(macOS 27, *)
-    @Test func `The engine denies same site subframes legacy requests and late main frame replies`() async throws {
+    @Test func `WebKit's own location requests are refused without a question`() async throws {
         let site = try #require(AddressInput.destination("birds.example"))
         let engine = WebKitPage(restoration: PageRestoration(address: site), simulated: "<body>Birds</body>")
         engine.status.scripts = ScriptPolicy()
@@ -33,7 +32,6 @@ import WebKit
         try #require(engine.status.runningScripts)
         let (main, embedded) = try await DocumentFrames.capture(in: view)
         try #require(embedded.securityOrigin.host == site.authority)
-        try #require(embedded.securityOrigin.protocol == "https")
         let presenter = Presenter()
         engine.status.devices = presenter
         engine.status.location = .web(site, secure: true)
@@ -42,14 +40,11 @@ import WebKit
         var legacy: [WKPermissionDecision] = []
         engine.denyLegacyLocation(view, origin: origin, frame: main) { legacy.append($0) }
         #expect(legacy == [.deny])
-        #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: embedded) == .deny)
+        for frame in [main, embedded] {
+            #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: frame) == .deny)
+        }
         #expect(presenter.requests == 0)
-        #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: main) == .grant)
-        #expect(presenter.requests == 1)
-        engine.status.replacedDocument()
-        presenter.beforeReply = { engine.webView(view, didStartProvisionalNavigation: nil) }
-        #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: main) == .deny)
-        #expect(presenter.requests == 2)
+        #expect(engine.status.locationSite == nil)
     }
 
     @Test(arguments: [PageFailure.locationEnded, .terminated, .certificate])

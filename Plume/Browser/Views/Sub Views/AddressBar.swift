@@ -89,16 +89,8 @@ struct AddressBar<Actions: View>: View {
                 Rectangle().fill(.clear).contentShape(Rectangle())
                     .gesture(WindowDragGesture())
                     .accessibilityHidden(true)
-                Button("Back", systemImage: "chevron.backward") {
-                    if model.navigation.canGoBack { model.perform(.back) } else { returnToShelf?() }
-                }
-                .disabled(!model.navigation.canGoBack && returnToShelf == nil)
-                Button("Forward", systemImage: "chevron.forward") { model.perform(.forward) }
-                    .disabled(!model.navigation.canGoForward)
-                actions()
-                if model.navigation.scriptSite != nil && !model.navigation.hasCall
-                    && (remembered || model.navigation.showsDeviceAccess)
-                {
+                // Comes and goes, so it stands first and never moves the buttons after it.
+                if model.navigation.permissionIcons(remembered: remembered) > 0 {
                     Button {
                         model.navigation.showingScripts.toggle()
                     } label: {
@@ -117,6 +109,13 @@ struct AddressBar<Actions: View>: View {
                     }
                     .help("Site permissions")
                 }
+                Button("Back", systemImage: "chevron.backward") {
+                    if model.navigation.canGoBack { model.perform(.back) } else { returnToShelf?() }
+                }
+                .disabled(!model.navigation.canGoBack && returnToShelf == nil)
+                Button("Forward", systemImage: "chevron.forward") { model.perform(.forward) }
+                    .disabled(!model.navigation.canGoForward)
+                actions()
             }
             .frame(height: Theme.header)
             .padding(.trailing, Theme.gap)

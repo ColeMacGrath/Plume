@@ -66,6 +66,12 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 `passkey` from the engine carries a random `id`, the page’s `text`, the `url` of the document that asked, and `clicked`. `PageClient` reads the address from the frame, so the page can’t choose it. Plume answers once with the same `id` and a `text`. `create` turns this on with `passkeys`, which private pages leave off. The renderer helper installs the function in `PasskeyScript.h` from `OnLoadStart`, before the first script of an HTTPS main document. `OnContextCreated` is too early, because Chromium hasn’t added the passkey classes yet. A document can have 32 calls open and each text is limited to 65,536 bytes.
 
+### Location
+
+`location` from the engine means that a main HTTPS document starts or stops needing the Mac’s position. It carries a random `id` for the document, its `url`, `value` for starting, and `precise` when the page asked for high accuracy. Plume answers any number of times with the `id`, the `site` that may receive it and a `kind`: `allowed`, `position`, `unavailable` or `denied`. A position has `latitude`, `longitude`, `accuracy` and `time`, and optional `altitude`, `altitudeAccuracy`, `heading` and `speed`. `PageClient` checks every range and the origin of the open document before it passes one on.
+
+`create` turns this on with `location`, which private and extension pages never have. The renderer helper installs the function in `LocationScript.h` from `OnLoadStart`. It starts a page’s timeout once the person agrees, joins several calls into one request, and reports the state in `navigator.permissions`. The engine has no location entitlement, and `OnShowPermissionPrompt` still refuses Chromium’s own requests, such as those from embedded frames. Chromium’s `<geolocation>` button is off, because it asks without naming its frame. Sites then use the ordinary calls.
+
 ### Protected playback
 
 `playback` from the engine means that Chromium refused a document’s request for Widevine, FairPlay or PlayReady. It has no values. The renderer helper replaces `requestMediaKeySystemAccess` from `OnContextCreated` in every web frame that offers it, calls the original and returns its promise. `PageClient` passes on one report per main document. The helper releases the original function in `OnContextReleased`.

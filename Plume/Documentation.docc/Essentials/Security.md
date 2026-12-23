@@ -156,7 +156,7 @@ A separate script reads only finite, bounded scroll coordinates and restores the
 
 ``WebAddress`` limits both submitted and encoded addresses to 8192 bytes. It rejects credentials, ambiguous numeric hosts and invalid ports. International domain names appear as ASCII. The left edge of a long host truncates first to keep the suffix visible.
 
-Device prompts live in native controls. The app has camera, audio input and location entitlements. A trusted site needs an explicit choice in its space before a grant. Covering the window with the script quit warning revokes active capture and blocks new grants until the warning closes. Location requires a trusted main frame on macOS 27 or newer. The legacy callback in `PrivateWebKit.swift` only denies. Expiry and reset release documents granted access, even in other tabs. See <doc:SitePanelFlow>.
+Device prompts live in native controls. The app has camera, audio input and location entitlements. A trusted site needs an explicit choice in its space before a grant. Covering the window with the script quit warning revokes active capture and blocks new grants until the warning closes. Location requires a trusted main frame. Plume refuses every request that WebKit or Chromium makes itself, through the public delegate, the legacy callback in `PrivateWebKit.swift` and `OnShowPermissionPrompt`. Expiry and reset release WebKit documents granted access and cut off Chromium documents, even in other tabs. See <doc:SitePanelFlow>.
 
 A page can ask to open another app through a custom scheme only after a native question that names the verified site, the app and its signing team. Plume excludes web, file, script, network share, terminal and automation schemes, requires a signature from Apple's chain, rechecks the document and handler after consent and opens the exact link only with that app. Embedded frames, previews and sign-in windows cannot ask. See <doc:BrowserFlow>. The stricter incoming authorization return below keeps its own rules.
 
@@ -270,11 +270,21 @@ A login is offered only on the active page with trust evidence, after the person
 
 - The site is the exact HTTPS authority. Only a leading `www.` counts as the same site. A subdomain or another port never matches.
 - Each password opens after Touch ID or the Mac’s password. Plume checks the tab, document and site again afterwards, and the page script compares its own origin before writing. A page that moved on gets nothing.
-- ``LoginFields`` runs in an isolated WebKit world. In Chromium the renderer helper runs the same fixed rules from `LoginScript.h` in the page’s context. That and the passkey function below are the only scripts Plume runs there as source text. A page could change what it returns, which reveals only text that page already has. Names and passwords travel as arguments and never become source text.
+- ``LoginFields`` runs in an isolated WebKit world. In Chromium the renderer helper runs the same fixed rules from `LoginScript.h` in the page’s context. That and the location and passkey functions below are the only scripts Plume runs there as source text. A page could change what it returns, which reveals only text that page already has. Names and passwords travel as arguments and never become source text.
 - A typed login is read once, when the person presses Return or clicks after typing. It must come from the verified origin. Plume offers to save it only after the password field is gone, keeps it in memory for at most two minutes, and drops it after a refusal, a decision or closing the page.
 - ``LoginFile`` seals each password with a fresh ML-KEM-768 secret, HKDF-SHA256 and AES-256-GCM, bound to the space, record, site and name. The private key stays in the Secure Enclave with user presence. A second AES-256-GCM layer under the installation’s key hides names and sites.
 - Private windows have no vault. Backups and <doc:SyncFlow> leave logins out. Removing a space deletes them.
 - An unreadable file is never replaced. Settings offers to remove it. An older copy of a valid file would still open on the same Mac, with its older passwords.
+
+### Location
+
+Neither engine reads the location. WebKit on the Mac can grant a page access but has no source of positions, so a granted page would wait forever. Chromium stores its answers per site and can’t tell a frame from the page. A fixed function therefore replaces a page’s `navigator.geolocation` calls in both, from ``LocationBridge`` in WebKit and `LocationScript.h` in Chromium. ``SiteLocation`` asks the person, and only then does ``MacPosition`` read the position with Core Location in Plume. The page can change or fake that function. It gains nothing, because Plume decides what to send.
+
+- In WebKit an isolated listener names the document, and WebKit supplies its origin. The page never sees the name. The listener drops a reading for any other document, even one that opened while the reading was on its way.
+- Chromium names the document and adds its address, so a page can’t ask for another site. Before a reading enters a page, `PageClient` compares the open document’s origin again. The renderer helper drops an answer for a document that is gone.
+- Embedded frames keep the engine’s own calls, which Plume refuses. Private pages, extension pages, assistants and HTTP visits never get the function.
+- Plume never lets an engine store or give a grant of its own.
+- Core Location stops when the page no longer asks, when nobody can see it, and when its grant ends. Plume doesn’t keep or log a reading. Readings older than a minute are dropped.
 
 ### Passkeys
 

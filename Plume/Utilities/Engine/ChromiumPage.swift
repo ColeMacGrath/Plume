@@ -72,6 +72,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var transfers: [Int64: ChromiumTransfer] = [:]
     private var transferGeneration = UUID()
     private var uploads: [ChromiumUpload] = []
+    /// Where websites' positions come from, replaced by a fixed place in tests.
+    var positions: any PositionSource = SiteLocation.source
+    private lazy var place = SiteLocation(status: status, source: positions) { [weak self] in
+        self?.sendLocation($2, to: $0, site: $1)
+    }
     private var preparingUpload: Task<Void, Never>?
 
     private func releaseUpload() {
@@ -228,6 +233,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             guard let self, attached else { return }
             fail(.callEnded)
         }
+        // The page stays open, because ending the readings and telling it is enough.
+        status.endLocationDocument = { [weak self] in self?.place.refuse() }
+        status.onPresenter = { [weak self] in self?.place.ask() }
         return page
     }
 
@@ -327,6 +335,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     private func fromView(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
         guard attached else { return }
+        if operation == ChromiumMessage.visible || operation == ChromiumMessage.covered {
+            var change = XPCDictionary()
+            fill(&change)
+            let value: Bool? = change["value"]
+            if operation == ChromiumMessage.visible {
+                place.show(hidden: value == false)
+            } else {
+                place.show(covered: value == true)
+            }
+        }
         if operation == ChromiumMessage.resize {
             var size = XPCDictionary()
             fill(&size)
@@ -392,6 +410,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 if self.assistant { $0["assistantURL"] = first.absoluteString }
                 $0["allowPeers"] = self.startedWithPeers
                 $0["passkeys"] = !self.assistant && self.storage?.logins != nil
+                $0["location"] = self.persistent && !self.assistant && !plain
                 $0["scriptsEnabled"] = !self.assistant && !plain && self.status.scripts?.ready == true
                 $0["width"] = size.width
                 $0["height"] = size.height
@@ -561,6 +580,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     private func endRequests() {
+        place.end()
         lookup?.cancel()
         lookup = nil
         cancelAddressCheck()
@@ -730,6 +750,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             mediaGeneration &+= 1
             replacing = true
             status.awaitingSiteCommit = true
+            place.leave()
             status.devices?.cancel(status)
             fullScreen?.leave()
         case "document":
@@ -737,6 +758,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             forgetLogins()
         case ChromiumMessage.login: login(message)
         case ChromiumMessage.passkey: passkey(message)
+        case ChromiumMessage.location: location(message)
         case ChromiumMessage.playback: status.playback.refuse()
         case "callDocumentEnded":
             // CEF has already committed a replacement. Revoking would close the new page.
@@ -758,7 +780,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.state:
             state(message)
             reportChange()
-        case ChromiumMessage.security: security(message)
+            place.ask()
+        case ChromiumMessage.security:
+            security(message)
+            place.ask()
         case ChromiumMessage.failure: failure(message)
         case ChromiumMessage.blocked: blocked(message)
         case ChromiumMessage.cursor:
@@ -1158,6 +1183,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     private func replaceDocument() {
         mediaGeneration &+= 1
+        place.replaced()
         edited = false
         title = nil
         releaseUpload()
@@ -1196,6 +1222,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func firstFrame() {
         hasFrame = true
         presentIfReady()
+        place.ask()
     }
 
     private func presentIfReady() {
@@ -1781,6 +1808,43 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             ChromiumEngine.shared.send(ChromiumMessage.passkey, page: identifier) {
                 $0["id"] = id
                 $0["text"] = answer
+            }
+        }
+    }
+
+    /// Handles a main document that starts or stops needing the Mac's position.
+    ///
+    /// The engine names the document and adds its address, so a page can't ask for another site.
+    private func location(_ message: ChromiumEvent) {
+        guard let id = message.string("id", limit: ChromiumMessage.identifier), !id.isEmpty,
+            let needed = message.flag("value"), let precise = message.flag("precise")
+        else { return }
+        guard needed else { return place.stop(document: id) }
+        guard persistent, !assistant, isolatedVisit == nil, let url = message.url(), url.scheme == "https",
+            let address = WebAddress(url)
+        else { return }
+        place.start(document: id, site: DeviceRequest.authority(address), precise: precise)
+    }
+
+    private func sendLocation(_ answer: SiteLocation.Answer, to document: String, site: String) {
+        guard created else { return }
+        ChromiumEngine.shared.send(ChromiumMessage.location, page: identifier) {
+            $0["id"] = document
+            $0["site"] = "https://" + site
+            switch answer {
+            case .allowed: $0["kind"] = "allowed"
+            case .update(.denied): $0["kind"] = "denied"
+            case .update(.unavailable): $0["kind"] = "unavailable"
+            case .update(.position(let position)):
+                $0["kind"] = "position"
+                $0["latitude"] = position.latitude
+                $0["longitude"] = position.longitude
+                $0["accuracy"] = position.accuracy
+                $0["time"] = (position.date.timeIntervalSince1970 * 1000).rounded()
+                if let altitude = position.altitude { $0["altitude"] = altitude }
+                if let accuracy = position.altitudeAccuracy { $0["altitudeAccuracy"] = accuracy }
+                if let heading = position.heading { $0["heading"] = heading }
+                if let speed = position.speed { $0["speed"] = speed }
             }
         }
     }

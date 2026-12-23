@@ -19,6 +19,7 @@
 #include "Extensions.h"
 #include "Messages.h"
 #include "PageAccessibility.h"
+#include "LocationScript.h"
 #include "PasskeyScript.h"
 #include "include/base/cef_bind.h"
 #include "include/base/cef_callback.h"
@@ -412,6 +413,7 @@ bool PageClient::Start(const std::string& url, CefRefPtr<CefRequestContext> cont
   auto extra = CefDictionaryValue::Create();
   extra->SetBool("allowPeers", allow_peers);
   extra->SetBool("passkeys", passkeys);
+  extra->SetBool("location", location);
   started_ = CefBrowserHost::CreateBrowser(window, this, first, settings, extra, context);
   return started_;
 }
@@ -561,6 +563,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     Login(message);
   } else if (operation == message::kPasskey) {
     PasskeyAnswer(message);
+  } else if (operation == message::kLocation) {
+    LocationAnswer(message);
   } else if (operation == message::kFind) {
     auto text = ReadString(message, "text", message::kMaxTextBytes);
     if (!text || text->empty()) {
@@ -919,6 +923,12 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
     }
     return true;
   }
+  if (message->GetName() == message::kLocation) {
+    if (!closing_ && location && !assistant_url && frame && frame->IsMain()) {
+      LocationCall(frame, message->GetArgumentList());
+    }
+    return true;
+  }
   if (message->GetName() == message::kPlayback) {
     // Players often sit in an embedded frame. One report is enough for a document.
     if (!closing_ && !assistant_url && frame && !std::exchange(playback_refused_, true)) {
@@ -1014,6 +1024,55 @@ void PageClient::PasskeyAnswer(xpc_object_t message) {
   auto answer = CefProcessMessage::Create(message::kPasskey);
   answer->GetArgumentList()->SetString(0, *id);
   answer->GetArgumentList()->SetString(1, *text);
+  frame->SendProcessMessage(PID_RENDERER, answer);
+}
+
+// MARK: Location
+
+void PageClient::LocationCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list) {
+  const std::string id = list->GetString(0), url = frame->GetURL();
+  if (!url.starts_with("https://") || url.size() > message::kMaxAddressBytes || id.empty() || id.size() > 64) return;
+  auto event = Message(message::kLocation);
+  xpc_dictionary_set_string(event, "id", id.c_str());
+  xpc_dictionary_set_string(event, "url", url.c_str());
+  xpc_dictionary_set_bool(event, "value", list->GetBool(1));
+  xpc_dictionary_set_bool(event, "precise", list->GetBool(2));
+  Engine::Shared().Send(event);
+}
+
+void PageClient::LocationAnswer(xpc_object_t message) {
+  const auto id = ReadString(message, "id", 64), kind = ReadString(message, "kind", 16),
+             site = ReadString(message, "site", message::kMaxAddressBytes);
+  const auto frame = browser_->GetMainFrame();
+  if (!location || closing_ || !id || !kind || !site || !frame || !frame->IsValid()) return;
+  // The identifier belongs to one document. The address also keeps a position from a page that replaced it.
+  const auto asked = Parse(*site), open = Parse(frame->GetURL());
+  if (!asked || !open || asked->scheme != "https" || asked->origin != open->origin) return;
+  auto answer = CefProcessMessage::Create(message::kLocation);
+  auto list = answer->GetArgumentList();
+  list->SetString(0, *id);
+  list->SetString(1, *kind);
+  if (*kind == "position") {
+    struct Part {
+      const char* name;
+      double low, high;
+      bool required;
+    };
+    constexpr Part parts[] = {{"latitude", -90, 90, true},   {"longitude", -180, 180, true},
+                              {"accuracy", 0, 1e8, true},    {"altitude", -1e6, 1e6, false},
+                              {"altitudeAccuracy", 0, 1e6, false}, {"heading", 0, 360, false},
+                              {"speed", 0, 1e6, false},      {"time", 0, 1e15, true}};
+    int index = 2;
+    for (const auto& part : parts) {
+      double value = 0;
+      if (ReadDouble(message, part.name, part.low, part.high, value)) list->SetDouble(index, value);
+      else if (part.required) return;
+      else list->SetNull(index);
+      ++index;
+    }
+  } else if (*kind != "allowed" && *kind != "denied" && *kind != "unavailable") {
+    return;
+  }
   frame->SendProcessMessage(PID_RENDERER, answer);
 }
 
@@ -1875,6 +1934,38 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(audio, sizeof(audio) - 1));
   }
+  if (url == "https://www.example.com/place") {
+    // Asks as soon as it opens, first from a frame, then once, then with a watch that a click ends.
+    static char place[] = R"HTML(<title>Asking</title><script>
+      const early = !String(navigator.geolocation.getCurrentPosition).includes('native code');
+      const once = (where, options) => new Promise((done, fail) =>
+          where.navigator.geolocation.getCurrentPosition(done, fail, options));
+      const state = async () => (await navigator.permissions.query({name: 'geolocation'})).state;
+      const changes = [];
+      addEventListener('load', async () => {
+        const status = await navigator.permissions.query({name: 'geolocation'});
+        status.onchange = () => changes.push(status.state);
+        const before = await state(), button = 'HTMLGeolocationElement' in window;
+        const inner = await once(document.querySelector('iframe').contentWindow).then(() => 'open', error => error.code);
+        try {
+          const place = await once(window, {timeout: 60000, maximumAge: 0}), {coords} = place;
+          const real = place instanceof GeolocationPosition && coords instanceof GeolocationCoordinates;
+          const copy = JSON.parse(JSON.stringify(place)).coords.latitude === coords.latitude;
+          document.title = ['Place', early, button, inner, before, await state(), coords.latitude, coords.longitude,
+              coords.accuracy, coords.altitude, coords.heading, real, copy].join(' ');
+          let count = 0;
+          const watch = navigator.geolocation.watchPosition(place => {
+            document.title = `Watch ${++count} ${place.coords.latitude}`;
+            // The Mac isn't moving, so this has to be answered without another reading.
+            if (count === 1) once(window).then(place => { document.title = `Again ${place.coords.latitude}`; });
+          }, error => { document.title = `Ended ${error.code} ${error instanceof GeolocationPositionError} ${changes}`; },
+              {enableHighAccuracy: true});
+          onclick = () => { navigator.geolocation.clearWatch(watch); document.title = 'Cleared'; };
+        } catch (error) { document.title = `Refused ${error.code} ${error.PERMISSION_DENIED}`; }
+      });
+    </script><iframe srcdoc="Inside"></iframe>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(place, sizeof(place) - 1));
+  }
   if (url == "https://plume-call.invalid/outside") {
     const std::string page = "<title>Outside " + std::to_string(ExtensionRequestsOutsideSpaces()) + "</title>";
     return new CefStreamResourceHandler(
@@ -2061,6 +2152,11 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
   }
   if (url == "https://plume-call.invalid/passkey-rules") {
     const std::string page = RulesPage(kPasskeyScript);
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/location-rules") {
+    const std::string page = RulesPage(kLocationScript);
     return new CefStreamResourceHandler(
         "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
   }

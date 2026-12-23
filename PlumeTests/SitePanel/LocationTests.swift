@@ -422,4 +422,20 @@ import Testing
         try Data(repeating: 1, count: 262145).write(to: file)
         await #expect(throws: CocoaError.self) { try await first.read() }
     }
+
+    @Test func `Permission icons take the place of extension buttons in the narrow row`() throws {
+        let model = SitePanelModel()
+        let (page, request) = try page(model)
+        let rules = ScriptPolicy.preview(available: true, failure: nil)
+        page.scripts = rules
+        #expect(page.permissionIcons(remembered: false) == 0)
+        #expect(page.permissionIcons(remembered: true) == 1)
+        page.authorize(request)
+        #expect(page.permissionIcons(remembered: true) == 1)
+        page.camera = true
+        page.microphone = true
+        #expect(page.permissionIcons(remembered: false) == 3)
+        #expect((0...3).map { ChromeButtons.room(beside: $0) } == [1, 0, 0, 0])
+        withExtendedLifetime(rules) {}
+    }
 }

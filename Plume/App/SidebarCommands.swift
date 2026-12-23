@@ -268,11 +268,9 @@ struct SidebarCommands: Commands {
                 preferences.selectPrivacy(.proxy)
                 openSettings()
             }
-            if #available(macOS 27, *) {
-                Button("Location Access") {
-                    preferences.selectPrivacy(.sites)
-                    openSettings()
-                }
+            Button("Location Access") {
+                preferences.selectPrivacy(.sites)
+                openSettings()
             }
         }
         CommandGroup(after: .sidebar) {

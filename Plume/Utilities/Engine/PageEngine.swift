@@ -168,6 +168,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var printButton: PagePrintButton?
     private var loginFields: LoginFields?
     private var passkeyBridge: PasskeyBridge?
+    private var locationBridge: LocationBridge?
+    /// Where websites' positions come from, replaced by a fixed place in tests.
+    var positions: any PositionSource = SiteLocation.source
+    private lazy var place = SiteLocation(status: status, source: positions) { [weak self] document, _, answer in
+        self?.locationBridge?.send(answer, to: document)
+    }
     private var provisional = false {
         didSet { status.awaitingSiteCommit = provisional }
     }
@@ -308,6 +314,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     await passkeys.answer(text, origin: origin, clicked: clicked)
                 }
                 passkeyBridge = bridge
+                // Private pages have no login store either, and never get the location.
+                let places = LocationBridge()
+                places.install(in: configuration.userContentController)
+                places.requested = { [weak self] in self?.locate($0) }
+                locationBridge = places
             }
         }
         configuration.preferences.isElementFullscreenEnabled = !assistant && status.makeFullScreenNotice != nil
@@ -436,6 +447,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             guard let self, let view, self.page === view else { return }
             self.endLocationAccess(notify: self.report)
         }
+        status.onPresenter = { [weak self] in self?.place.ask() }
         status.canAnswer = { [weak self, weak view] in
             guard let self, !status.passive, !status.previewOnly, status.peek == nil, let view, view === page,
                 let content = NSApplication.shared.keyWindow?.contentView,
@@ -470,6 +482,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         printButton?.attach(view)
         loginFields?.attach(view)
         passkeyBridge?.attach(view)
+        locationBridge?.attach(view)
         if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
             status.extensionFocus = { [weak view, weak windows] focused in
                 if let view { windows?.select(view, focused: focused) }
@@ -798,6 +811,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         loginFields = nil
         passkeyBridge?.detach()
         passkeyBridge = nil
+        place.end()
+        locationBridge?.detach()
+        locationBridge = nil
         unavailable = nil
         loadingRules?.cancel()
         loadingRules = nil
@@ -1808,6 +1824,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.revoke()
         active = navigation
         provisional = true
+        place.leave()
         status.failed = false
         status.failure = nil
         status.retryAddress = nil
@@ -1829,6 +1846,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         printButton?.committed()
         status.decoration.clear()
         status.replacedDocument()
+        place.replaced()
         provisional = false
         clickedResource = nil
         generatedResource = nil
@@ -2428,6 +2446,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         #endif
         status.location = .committed(address, trusted: view.serverTrust != nil, encrypted: view.hasOnlySecureContent)
         recordAutoplayPreferences(view)
+        place.ask()
         // Never turn a provisional URL, an authentication callback or a preview into an interactive tab.
         if !hasDisplayedPage, active != nil, status.secureSite != nil, status.failure == nil,
             !status.previewOnly, status.finishAuthentication == nil, status.onFirstPresentation != nil
@@ -2445,6 +2464,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             endLocationAccess(reason: reason, notify: report)
             return
         }
+        place.end()
         let savedProxy = status.proxyDecision
         status.exitWebsite?()
         showExit(false, on: view)
@@ -2750,27 +2770,20 @@ extension WebKitPage: WKUIDelegate {
         }
     }
 
+    /// Refuses WebKit's own location requests.
+    ///
+    /// WebKit on the Mac has no source of positions, so a granted page would wait forever. ``LocationBridge`` handles
+    /// main documents instead, and nothing else may have the position.
     @available(macOS 27, *)
     func webView(
         _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
         initiatedBy frame: WKFrameInfo
-    ) async -> WKPermissionDecision {
-        guard let site = source(webView, frame), Self.authority(origin) == site,
-            let presenter = status.devices, status.scripts != nil, status.runningScripts,
-            let request = DeviceRequest(
-                location: status.location, origin: site, frame: site, embedded: false, resource: .location)
-        else { return .deny }
-        let document = documentID
-        guard await presenter.prepareLocation(), !Task.isCancelled,
-            document == documentID, status.devices === presenter, source(webView, frame) == site
-        else { return .deny }
-        let allowed = await withCheckedContinuation { response in
-            presenter.request(request, on: status) { response.resume(returning: $0) }
-        }
-        guard allowed, !Task.isCancelled, document == documentID, status.devices === presenter,
-            status.canAnswerDevice, source(webView, frame) == site, status.locationSite == site
-        else { return .deny }
-        return .grant
+    ) async -> WKPermissionDecision { .deny }
+
+    private func locate(_ request: LocationBridge.Request) {
+        guard request.needed else { return place.stop(document: request.document) }
+        place.show(hidden: !request.visible)
+        place.start(document: request.document, site: request.site, precise: request.precise)
     }
 
     private static func authority(_ origin: WKSecurityOrigin) -> String? {

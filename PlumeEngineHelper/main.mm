@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../PlumeEngine/EngineRuntime.h"
+#include "../PlumeEngine/LocationScript.h"
 #include "../PlumeEngine/LoginScript.h"
 #include "../PlumeEngine/PasskeyScript.h"
 #include "../PlumeEngine/Messages.h"
@@ -176,6 +177,74 @@ class PasskeyCalls : public CefV8Handler {
   IMPLEMENT_REFCOUNTING(PasskeyCalls);
 };
 
+using plume::message::kLocation;
+
+// Tells Plume when a document needs the position, and hands each answer to that document's own function.
+class LocationCalls : public CefV8Handler {
+ public:
+  // Runs Plume's fixed function in an entered context of a main document.
+  void Install(CefRefPtr<CefV8Context> context) {
+    CefRefPtr<CefV8Value> install;
+    CefRefPtr<CefV8Exception> error;
+    if (!context->Eval(plume::kLocationScript, "plume:location", 1, install, error) || !install ||
+        !install->IsFunction()) {
+      return;
+    }
+    const auto receive = install->ExecuteFunction(nullptr, {CefV8Value::CreateFunction("send", this)});
+    if (!receive || !receive->IsFunction()) return;
+    documents_[std::to_string(arc4random()) + "-" + std::to_string(arc4random()) + "-" + std::to_string(++count_)] =
+        {context, receive};
+  }
+
+  bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& arguments,
+               CefRefPtr<CefV8Value>& result, CefString&) override {
+    const auto context = CefV8Context::GetCurrentContext();
+    const auto frame = context ? context->GetFrame() : nullptr;
+    if (!frame || !frame->IsMain() || arguments.size() != 2 || !arguments[0]->IsBool() || !arguments[1]->IsBool()) {
+      return false;
+    }
+    result = CefV8Value::CreateUndefined();
+    for (const auto& [id, document] : documents_) {
+      if (!document.context->IsSame(context)) continue;
+      auto message = CefProcessMessage::Create(kLocation);
+      message->GetArgumentList()->SetString(0, id);
+      message->GetArgumentList()->SetBool(1, arguments[0]->GetBoolValue());
+      message->GetArgumentList()->SetBool(2, arguments[1]->GetBoolValue());
+      frame->SendProcessMessage(PID_BROWSER, message);
+      break;
+    }
+    return true;
+  }
+
+  void Answer(CefRefPtr<CefListValue> list) {
+    const auto found = documents_.find(list->GetString(0));
+    if (found == documents_.end()) return;
+    const auto document = found->second;
+    if (!document.context->IsValid() || !document.context->Enter()) return;
+    CefV8ValueList values = {CefV8Value::CreateString(list->GetString(1))};
+    for (size_t index = 2; index < list->GetSize(); ++index) {
+      values.push_back(list->GetType(index) == VTYPE_DOUBLE ? CefV8Value::CreateDouble(list->GetDouble(index))
+                                                            : CefV8Value::CreateNull());
+    }
+    document.receive->ExecuteFunction(nullptr, values);
+    document.context->Exit();
+  }
+
+  void Release(CefRefPtr<CefV8Context> context) {
+    std::erase_if(documents_, [&](const auto& item) { return item.second.context->IsSame(context); });
+  }
+
+ private:
+  struct Document {
+    CefRefPtr<CefV8Context> context;
+    CefRefPtr<CefV8Value> receive;
+  };
+
+  std::map<std::string, Document> documents_;
+  uint64_t count_ = 0;
+  IMPLEMENT_REFCOUNTING(LocationCalls);
+};
+
 using plume::message::kPlayback;
 
 // Notices when Chromium can't give a page the protected playback it asked for.
@@ -270,33 +339,38 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
 
   // Runs once a document commits, before its first script. A new context doesn't have the passkey classes yet.
   void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType) override {
-    if (!browser || !frame || !frame->IsMain() || !passkeys_.contains(browser->GetIdentifier()) ||
-        frame->GetURL().ToString().rfind("https://", 0) != 0) {
-      return;
-    }
+    if (!browser || !frame || !frame->IsMain() || frame->GetURL().ToString().rfind("https://", 0) != 0) return;
+    const bool passkeys = passkeys_.contains(browser->GetIdentifier());
+    const bool location = located_.contains(browser->GetIdentifier());
+    if (!passkeys && !location) return;
     const auto context = frame->GetV8Context();
     if (!context || !context->Enter()) return;
     CefRefPtr<CefV8Value> install;
     CefRefPtr<CefV8Exception> error;
-    if (context->Eval(plume::kPasskeyScript, "plume:passkey", 1, install, error) && install && install->IsFunction()) {
+    if (passkeys && context->Eval(plume::kPasskeyScript, "plume:passkey", 1, install, error) && install &&
+        install->IsFunction()) {
       install->ExecuteFunction(nullptr, {CefV8Value::CreateFunction("send", calls_)});
     }
+    if (location) places_->Install(context);
     context->Exit();
   }
 
   void OnBrowserCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDictionaryValue> extra) override {
     if (extra && extra->GetBool("allowPeers")) direct_.insert(browser->GetIdentifier());
     if (extra && extra->GetBool("passkeys")) passkeys_.insert(browser->GetIdentifier());
+    if (extra && extra->GetBool("location")) located_.insert(browser->GetIdentifier());
   }
 
   void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override {
     direct_.erase(browser->GetIdentifier());
     fields_.erase(browser->GetIdentifier());
     passkeys_.erase(browser->GetIdentifier());
+    located_.erase(browser->GetIdentifier());
   }
 
   void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
     calls_->Release(context);
+    places_->Release(context);
     playback_->Release(context);
   }
 
@@ -321,6 +395,10 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
     const auto list = message->GetArgumentList();
     if (message->GetName() == kPasskey) {
       calls_->Answer(list->GetString(0), list->GetString(1));
+      return true;
+    }
+    if (message->GetName() == kLocation) {
+      places_->Answer(list);
       return true;
     }
     if (message->GetName() != kLogin) return false;
@@ -352,7 +430,7 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
     auto global = context->GetGlobal();
     if (!global) return;
     if (!browser || !direct_.contains(browser->GetIdentifier())) {
-      // Include blank and child frames. Only the fixed login and passkey scripts run source text in a page.
+      // Include blank and child frames. Only Plume's fixed scripts run source text in a page.
       for (auto key : {"RTCPeerConnection", "webkitRTCPeerConnection"}) {
         global->SetValue(key, CefV8Value::CreateUndefined(),
                          static_cast<cef_v8_propertyattribute_t>(V8_PROPERTY_ATTRIBUTE_READONLY |
@@ -377,7 +455,10 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
   std::set<int> fields_;
   // Browsers whose websites may ask Plume for passkeys.
   std::set<int> passkeys_;
+  // Browsers whose websites may ask Plume for the Mac's position.
+  std::set<int> located_;
   CefRefPtr<PasskeyCalls> calls_ = new PasskeyCalls;
+  CefRefPtr<LocationCalls> places_ = new LocationCalls;
   CefRefPtr<PlaybackRequests> playback_ = new PlaybackRequests;
   bool filling_ = false;
   IMPLEMENT_REFCOUNTING(HelperApp);

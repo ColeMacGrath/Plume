@@ -323,8 +323,10 @@ void EngineApp::OnBeforeCommandLineProcessing(const CefString& process_type,
   }
   command_line->AppendSwitchWithValue("disable-features", disabled);
   // Embedded media controls ask through OnShowPermissionPrompt without a frame.
-  // Let sites detect that limitation and use getUserMedia with verified native consent.
-  command_line->AppendSwitchWithValue("disable-blink-features", "UserMediaElement,CameraAndMicrophoneElements");
+  // Let sites detect that limitation and use getUserMedia with verified native consent. The same goes for the
+  // embedded location button and navigator.geolocation.
+  command_line->AppendSwitchWithValue("disable-blink-features",
+                                      "UserMediaElement,CameraAndMicrophoneElements,GeolocationElement");
   command_line->AppendSwitchWithValue("autoplay-policy", "document-user-activation-required");
   // Route HTTP/proxy 401/407 challenges through CefRequestHandler::GetAuthCredentials instead of Chrome's Views dialog.
   command_line->AppendSwitch("disable-chrome-login-prompt");
@@ -526,6 +528,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   client->ReadRate(message);
   client->allow_peers = client->enable_scripts && xpc_dictionary_get_bool(message, "allowPeers");
   client->passkeys = client->enable_scripts && xpc_dictionary_get_bool(message, "passkeys");
+  client->location = client->enable_scripts && !is_private && xpc_dictionary_get_bool(message, "location");
   if (xpc_dictionary_get_value(message, "assistantURL")) {
     const auto target = ReadString(message, "assistantURL", message::kMaxAddressBytes);
     CefURLParts parts;
@@ -542,7 +545,7 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
     if (is_private || !extension || !IsExtensionIdentifier(*extension)) return;
     client->extension = *extension;
     client->fits = xpc_dictionary_get_bool(message, "fits");
-    client->allow_previews = client->allow_peers = false;
+    client->allow_previews = client->allow_peers = client->location = false;
   }
   if (is_private) ephemeral_pages_[page] = "private:" + *space;
   pages_[page] = client;

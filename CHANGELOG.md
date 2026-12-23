@@ -7,10 +7,12 @@ What changed for the person using Plume, newest first.
 - Opening an extension’s settings no longer crashes Plume on macOS 26. An extension’s background page now also keeps to its space’s data and proxy. Extensions that keep data outside their own settings storage may start fresh once.
 - Settings → Extensions lists the Safari extensions you have installed, with their own icons. Installing or removing an app updates the list when you return. An extension that needs access Plume doesn’t offer names that access.
 - Add extensions from the Chrome Web Store to Chromium tabs. Open an extension’s page in the store, choose Add to Plume and review its access. Popups, settings, badges and menu items work beside your pages.
-- Turn Chrome extensions on and off, keep up to three buttons beside the puzzle piece and choose their keyboard shortcuts in Settings → Extensions. Extensions can take pictures of the visible page, change its zoom and ask you for more access.
+- Turn Chrome extensions on and off, keep one beside the puzzle piece and choose their keyboard shortcuts in Settings → Extensions. Extensions can take pictures of the visible page, change its zoom and ask you for more access.
 - Script managers such as Tampermonkey can run your scripts after you turn on Allow User Scripts for them in Settings → Extensions. It is off until you confirm it, because no store checks those scripts.
 - Chromium no longer comes with uBlock Origin Lite. If you relied on it, add it from the Chrome Web Store, where it also updates by itself.
 - When a page in Chromium asks for protected video or music, which Chromium in Plume can’t play, Plume offers to try it in WebKit once or always for that site. WebKit may not play it either, and Plume never switches by itself.
+- Back and Forward stay clickable when you keep several Chrome extensions in the sidebar. The first one has its own button, and the puzzle piece lists them all.
+- Maps, weather and store finders can use your location in both engines after you allow it, once, for a day or until you change it. Plume stops reading it when the page is hidden or no longer needs it. macOS asks once whether Plume may use your location.
 - Choose a tab and scroll or type in its page right away, without clicking it first. Clicking a tab no longer draws a blue frame around the whole list.
 - Website messages, permission questions, login suggestions and tab previews stay easy to read whatever the page behind them looks like.
 - Chromium uses less memory, because its processes now share more of the engine. They also enter their sandbox earlier.

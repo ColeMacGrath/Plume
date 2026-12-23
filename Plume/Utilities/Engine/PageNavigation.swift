@@ -333,14 +333,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Protected playback that Chromium refused, and the offer to try WebKit.
     let playback = PagePlayback()
     /// The question presenter while this page is selected.
-    @ObservationIgnored weak var devices: (any DeviceDelegate)?
+    @ObservationIgnored weak var devices: (any DeviceDelegate)? {
+        didSet { if devices != nil, devices !== oldValue { onPresenter?() } }
+    }
+    /// Learns that questions can be shown here, for a request that arrived earlier.
+    @ObservationIgnored var onPresenter: (() -> Void)?
     /// Checks whether the original view still has focus and trust.
     @ObservationIgnored var canAnswer: () -> Bool = { false }
     /// Stops current streams through the owning engine.
     @ObservationIgnored var stopCapture: (() -> Void)?
     /// The trusted site with location access in this document, even if macOS later denies it.
     private(set) var locationSite: String?
-    /// Ends the current document because WebKit has no public stop-location command.
+    /// Stops the position.
+    ///
+    /// Both engines end the readings. A WebKit page also closes, so nothing it already knew stays on screen.
     @ObservationIgnored var endLocationDocument: (() -> Void)?
 
     /// Ends an existing location grant and releases the document that could still be watching.
@@ -367,6 +373,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// The last device macOS withheld on the current document, for a native recovery notice.
     private(set) var systemDenial: DeviceRequest.Resource?
+
+    /// Notes that macOS withholds the location that the person just allowed for this site.
+    func refusedLocation() { systemDenial = .location }
 
     #if DEBUG
         /// Test-only substitute for macOS consent.
@@ -573,6 +582,16 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Whether an active device or location grant needs a visible indicator.
     var showsDeviceAccess: Bool { hasCall || camera || microphone || locationSite != nil }
+
+    /// Counts the permission icons beside Back, which share a narrow row with extension buttons.
+    ///
+    /// - Parameter remembered: Whether this site has a saved device choice in the current space.
+    /// - Returns: Zero while the row shows none, such as during a call, which has its own controls.
+    func permissionIcons(remembered: Bool) -> Int {
+        guard scriptSite != nil, !hasCall else { return 0 }
+        let active = [camera, microphone, locationSite != nil].count { $0 }
+        return active == 0 && remembered ? 1 : active
+    }
 
     /// Whether WebKit reports active video capture.
     var camera = false
@@ -839,6 +858,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         recordInitialVisit = false
         locationSite = nil
         endLocationDocument = nil
+        onPresenter = nil
         video.end()
         dismissPanels()
         panels.permit(nil)

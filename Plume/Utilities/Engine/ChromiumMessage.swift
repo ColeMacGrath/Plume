@@ -74,6 +74,8 @@ nonisolated enum ChromiumMessage {
     static let login = "login"
     /// A passkey call from the main document, and Plume's answer.
     static let passkey = "passkey"
+    /// A document that needs the Mac's position, and Plume's answers.
+    static let location = "location"
     /// What an assistive app can read of the page.
     static let outline = "outline"
     /// Chromium refused the page's request for protected playback, with no details.

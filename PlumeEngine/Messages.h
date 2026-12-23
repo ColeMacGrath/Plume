@@ -19,7 +19,7 @@ inline constexpr char kPage[] = "page";
 
 // Plume → engine.
 inline constexpr char kHello[] = "hello";          // reply: version, ready
-inline constexpr char kCreate[] = "create";        // space, private, url, size, scale, visible, scriptsEnabled, allowPeers, passkeys, blockThirdParty
+inline constexpr char kCreate[] = "create";        // space, private, url, size, scale, visible, scriptsEnabled, allowPeers, passkeys, location, blockThirdParty
 inline constexpr char kClose[] = "close";
 inline constexpr char kNavigate[] = "navigate";    // url, http (one exact origin allowed over HTTP)
 inline constexpr char kBack[] = "back";
@@ -80,6 +80,9 @@ inline constexpr char kSignIn[] = "signIn";        // site, retry; reply: accept
 inline constexpr char kLogin[] = "login";  // kind, id, name, password, origin; reply: kind, x, y, width, height, named, secret, value
 // A passkey call from the main document. The engine sends id, text, url and clicked. Plume answers with id and text.
 inline constexpr char kPasskey[] = "passkey";
+// A main document that starts or stops needing the Mac's position. The engine sends id, url, value and precise. Plume
+// answers with id, site and kind (allowed, position, unavailable or denied), and the numbers of a position.
+inline constexpr char kLocation[] = "location";
 // What an assistive app can read. Plume turns it on with value. The engine sends change as JSON data for PageReader,
 // or x and y when the page scrolled.
 inline constexpr char kOutline[] = "outline";

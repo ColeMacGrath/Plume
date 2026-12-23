@@ -35,7 +35,7 @@ An installed provider app supplies the update. Check the signed provider, plug-i
 
 Open an extension’s page in the Chrome Web Store and choose Add to Plume in the sidebar. The store’s own button works only in Chrome. Plume downloads the package, checks its signatures and shows what the extension can do. Add Extension agrees to that access, restarts Chromium and reopens its pages. Settings → Extensions → Open Chrome Web Store leads to the store.
 
-The puzzle piece beside Forward lists the extensions of a Chromium tab, with each one’s icon and badge. Choosing one opens its popup beside the page. Without a popup, the extension hears about the click. Its items also appear in the page’s menu. Up to three buttons can stay beside the puzzle piece. They show the icon and badge that the extension chose for the page.
+The puzzle piece beside Forward lists the extensions of a Chromium tab, with each one’s icon and badge. Choosing one opens its popup beside the page. Without a popup, the extension hears about the click. Its items also appear in the page’s menu. The first extension you keep in the sidebar gets its own button beside the puzzle piece. The sidebar has no room for more, and a site’s permission icon takes that place while it shows. Every extension stays in the puzzle menu. They show the icon and badge that the extension chose for the page.
 
 Settings → Extensions shows each extension’s access and opens its settings in a tab. It turns an extension off without deleting anything, and removes it with everything it saved. A command can have keys that work while a Chromium page is in front. The developer’s suggestion counts unless Plume, a menu or another extension already uses those keys. ``ChromeShortcut`` keeps the browser’s own keys out of reach.
 

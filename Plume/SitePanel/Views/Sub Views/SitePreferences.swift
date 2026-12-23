@@ -152,9 +152,7 @@ struct SitePreferences: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.inset)
         }
-        if #available(macOS 27, *) {
-            GroupBox { LocationAccess(model: model).padding(Theme.inset) }
-        }
+        GroupBox { LocationAccess(model: model).padding(Theme.inset) }
         if htmlPermissions?.entries.isEmpty == true, rules?.autoplay.isEmpty == true {
             HStack(alignment: .top, spacing: Theme.space) { otherPermissions }
         } else {

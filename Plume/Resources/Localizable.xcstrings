@@ -2048,6 +2048,16 @@
         }
       }
     },
+    "macOS blocked your location. In System Settings → Privacy & Security → Location Services, allow Plume, then reload the page." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS bloqueó tu ubicación. En Ajustes del Sistema → Privacidad y seguridad → Localización, permite el acceso a Plume y vuelve a cargar la página."
+          }
+        }
+      }
+    },
     "macOS blocked the microphone. In System Settings → Privacy & Security → Microphone, allow Plume, then retry the call." : {
       "localizations" : {
         "es" : {
@@ -8518,13 +8528,13 @@
         }
       }
     },
-    "Removing access closes pages using this permission. Save edits first." : {
+    "Removing access stops sharing at once and can close the page. Save edits first." : {
       "comment" : "Warn before revoking ongoing location access.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Al retirar el acceso, se cerrarán las páginas que usan este permiso. Guarda tus cambios primero."
+            "value" : "Al retirar el acceso, la ubicación deja de compartirse de inmediato y la página puede cerrarse. Guarda tus cambios primero."
           }
         }
       }

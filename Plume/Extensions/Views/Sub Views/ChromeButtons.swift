@@ -6,14 +6,22 @@ struct ChromeButtons: View {
     let store: ChromeStore
     /// The visible page.
     let page: PageNavigation
+    /// How many permission icons stand in the same row.
+    var indicators = 0
     /// Opens an extension’s popup, or tells it about the click when it has none.
     let open: (ChromeExtension) -> Void
     /// Selects Extensions in the app’s Settings window.
     let manage: () -> Void
     @State private var icons: [String: CGImage] = [:]
 
-    /// The most buttons beside the puzzle piece, so Back and Forward keep their place in a narrow sidebar.
-    static let room = 3
+    /// The most buttons beside the puzzle piece.
+    ///
+    /// The sidebar has a fixed width. A second button would push Forward under the sidebar button, which takes its
+    /// clicks, and a permission icon needs the same space. The puzzle menu always lists every extension.
+    ///
+    /// - Parameter indicators: How many permission icons stand in the same row.
+    /// - Returns: The number of buttons that still fit.
+    static func room(beside indicators: Int) -> Int { indicators == 0 ? 1 : 0 }
 
     var body: some View {
         let items = store.items.filter(\.choice.enabled)
@@ -21,7 +29,7 @@ struct ChromeButtons: View {
             Button("Extensions", systemImage: "puzzlepiece.extension") { manage() }
                 .help("Extensions")
         } else {
-            ForEach(items.filter(\.choice.pinned).prefix(Self.room)) { item in
+            ForEach(items.filter(\.choice.pinned).prefix(Self.room(beside: indicators))) { item in
                 ChromeButton(item: item, page: page, open: open)
                     .contextMenu {
                         Button("Hide from Sidebar") { store.setPinned(item.id, false) }

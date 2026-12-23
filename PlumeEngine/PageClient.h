@@ -55,6 +55,8 @@ class PageClient : public CefClient,
   bool allow_peers = false;
   // Whether websites may ask Plume for passkeys. Private pages have none.
   bool passkeys = false;
+  // Whether websites may ask Plume for the Mac's position. Private pages can't.
+  bool location = false;
   /// Reads the display's frame rate from a create or resize message.
   void ReadRate(xpc_object_t message);
   /// Set before Start and immutable across CEF threads. Only this exact assistant document may load.
@@ -314,6 +316,10 @@ class PageClient : public CefClient,
   void PasskeyCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list);
   /// Returns Plume's answer to the document that is waiting for it.
   void PasskeyAnswer(xpc_object_t message);
+  /// Tells Plume that a document starts or stops needing the position, with the address of that document.
+  void LocationCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list);
+  /// Passes one checked answer to the document it is for, if that site is still open.
+  void LocationAnswer(xpc_object_t message);
   void Resize(xpc_object_t message);
   void Blocked(const std::string& url, const char* reason);
 
