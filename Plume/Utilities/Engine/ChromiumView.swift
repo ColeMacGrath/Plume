@@ -9,7 +9,7 @@ import XPC
 /// The engine draws each page into a ring of shared GPU surfaces. This view only swaps which surface
 /// its layer shows, so a frame costs one layer update and no copy in Plume. Keyboard text goes
 /// through AppKit's input system first, so dead keys, input methods and the emoji picker work.
-final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
+final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedPage {
     weak var gestureOwner: PageNavigation?
     // SwiftUI already sizes the CEF surface to the unobscured area.
     var leadingInset: CGFloat = 0
@@ -62,10 +62,16 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     private var dragSpot = CGPoint.zero
     private var dragOrigin: CGPoint?
     private var acceptsDrop = false
-    /// Whether the page may receive files from another app now.
+    /// What another app would receive, while the page's own item is held.
+    private var held: ChromiumDragItem?
+    /// Whether macOS carries the item, because the pointer left the page.
+    private var exporting = false
+    /// Whether an item that macOS carries was dropped back on this page.
+    private var returned = false
+    /// Whether the page may receive something from another app now.
     var canReceiveFiles: (() -> Bool)?
-    /// Receives dropped files and the position, in document points.
-    var onDrop: (([URL], CGPoint) -> Void)?
+    /// Receives a drop and its position, in document points.
+    var onDrop: ((ChromiumDrop, CGPoint) -> Void)?
 
     /// Creates an empty page surface.
     init() {
@@ -79,7 +85,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         }
         popup.isHidden = true
         dragged.isHidden = true
-        registerForDraggedTypes([.fileURL])
+        registerForDraggedTypes(ChromiumDrop.types)
         setAccessibilityElement(true)
         setAccessibilityIdentifier("chromiumDocument")
         setAccessibilityRole(.group)
@@ -678,6 +684,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
             let location = convert(host.mouseLocationOutsideOfEventStream, from: nil)
                 .applying(presentation.inverted())
             acceptsDrop = false
+            held = ChromiumDragItem(message)
             dragOrigin = location
             dragSpot = CGPoint(
                 x: message.number("x", in: -4096...4096) ?? 0, y: message.number("y", in: -4096...4096) ?? 0)
@@ -711,6 +718,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
     private func endDrag(delivered: Bool) {
         guard let origin = dragOrigin else { return }
         dragOrigin = nil
+        held = nil
         setCursor(.arrow)
         guard !delivered, !dragged.isHidden, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             dragged.isHidden = true
@@ -731,59 +739,135 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
         CATransaction.commit()
     }
 
-    private func filesAbove(_ sender: any NSDraggingInfo) -> [URL] {
-        guard sender.draggingSourceOperationMask.contains(.copy), !shielded, canReceiveFiles?() == true else {
-            return []
+    /// Lets macOS carry the item once the pointer leaves the page.
+    ///
+    /// Inside the page the engine keeps control, so a card or row moves as smoothly as before.
+    private func export(_ event: NSEvent, from location: CGPoint) {
+        guard !exporting, dragOrigin != nil, !shielded, event.type == .leftMouseDragged, let held, !held.isEmpty,
+            !bounds.contains(convert(event.locationInWindow, from: nil))
+        else { return }
+        let item = NSDraggingItem(pasteboardWriter: held.writer())
+        let visible = CGRect(
+            origin: CGPoint(x: location.x - dragSpot.x, y: location.y - dragSpot.y), size: dragged.bounds.size)
+        let picture = dragged.contents.map { contents in
+            // The layer only ever holds the picture made for this drag.
+            NSImage(cgImage: unsafe unsafeDowncast(contents as AnyObject, to: CGImage.self), size: visible.size)
         }
-        // Folders and app bundles aren't data, so refuse a drag that contains one instead of dropping part of it.
-        let found = sender.draggingPasteboard.readObjects(
-            forClasses: [NSURL.self],
-            options: [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: [UTType.data.identifier]])
-        let files = found as? [URL] ?? []
-        guard files.count == sender.draggingPasteboard.pasteboardItems?.count else { return [] }
-        return (1...64).contains(files.count) ? files : []
+        let empty = CGRect(origin: location, size: CGSize(width: 1, height: 1))
+        item.setDraggingFrame(picture == nil ? empty : visible.applying(presentation), contents: picture)
+        exporting = true
+        returned = false
+        dragged.isHidden = true
+        let session = beginDraggingSession(with: [item], event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail =
+            !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    func draggingSession(
+        _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+    ) -> NSDragOperation { [.copy, .link, .generic] }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        exporting = false
+        held = nil
+        dragOrigin = nil
+        dragged.contents = nil
+        setCursor(.arrow)
+        guard !returned else { return }
+        send(ChromiumMessage.drag) {
+            $0["kind"] = "out"
+            $0["value"] = !operation.isEmpty
+        }
+    }
+
+    /// Whether macOS brought this page's own item back over it.
+    private func isOwn(_ sender: any NSDraggingInfo) -> Bool {
+        exporting && sender.draggingSource as? ChromiumView === self
+    }
+
+    /// Passes the pointer on while macOS holds the mouse during a drag.
+    private func steer(_ kind: String, _ location: CGPoint) {
+        guard dragOrigin != nil else { return }
+        send(ChromiumMessage.mouse) {
+            $0["kind"] = kind
+            $0["x"] = Double(location.x)
+            $0["y"] = Double(location.y)
+            $0["button"] = Int64(0)
+            $0["clicks"] = Int64(1)
+            // Chromium's flag for a held left button.
+            $0["modifiers"] = UInt64(kind == "up" ? 0 : 1 << 4)
+        }
+    }
+
+    private func above(_ sender: any NSDraggingInfo) -> ChromiumDrop? {
+        guard !sender.draggingSourceOperationMask.isDisjoint(with: [.copy, .link, .generic]), !shielded,
+            canReceiveFiles?() == true
+        else { return nil }
+        return ChromiumDrop(sender.draggingPasteboard)
+    }
+
+    /// The first operation both sides allow, or none if the page refuses.
+    private func operation(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard acceptsDrop else { return [] }
+        return [.copy, .link, .generic].first { sender.draggingSourceOperationMask.contains($0) } ?? []
     }
 
     private func place(_ sender: any NSDraggingInfo) -> CGPoint {
         convert(sender.draggingLocation, from: nil).applying(presentation.inverted())
     }
 
-    private func sendDrag(_ kind: String, _ sender: any NSDraggingInfo, count: Int = 0) {
+    private func sendDrag(_ kind: String, _ sender: any NSDraggingInfo, _ item: ChromiumDrop? = nil) {
         let location = place(sender)
         send(ChromiumMessage.drag) {
             $0["kind"] = kind
             $0["x"] = max(0, Double(location.x))
             $0["y"] = max(0, Double(location.y))
-            if count > 0 { $0["count"] = Int64(count) }
+            switch item {
+            case .files(let files): $0["count"] = Int64(files.count)
+            case .promises(let files): $0["count"] = Int64(files.count)
+            case .words(let link, _, let text):
+                $0["link"] = link != nil
+                $0["plain"] = text != nil
+            case nil: break
+            }
         }
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        let files = filesAbove(sender)
         acceptsDrop = false
-        guard !files.isEmpty else { return [] }
-        sendDrag("enter", sender, count: files.count)
+        if isOwn(sender) {
+            steer("move", place(sender))
+            return []
+        }
+        guard let item = above(sender) else { return [] }
+        sendDrag("enter", sender, item)
         return []
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        sendDrag("over", sender)
-        return acceptsDrop ? .copy : []
+        if isOwn(sender) { steer("move", place(sender)) } else { sendDrag("over", sender) }
+        return operation(sender)
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         acceptsDrop = false
+        if exporting { return steer("move", CGPoint(x: -1, y: -1)) }
         send(ChromiumMessage.drag) { $0["kind"] = "exit" }
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        let files = filesAbove(sender)
-        guard acceptsDrop, !files.isEmpty, let onDrop else {
+        if isOwn(sender) {
+            guard acceptsDrop else { return false }
+            returned = true
+            steer("up", place(sender))
+            return true
+        }
+        guard acceptsDrop, let item = above(sender), let onDrop else {
             draggingExited(sender)
             return false
         }
         acceptsDrop = false
-        onDrop(files, place(sender))
+        onDrop(item, place(sender))
         return true
     }
 
@@ -797,6 +881,7 @@ final class ChromiumView: NSView, NSTextInputClient, ShieldedPage {
             $0["y"] = Double(location.y)
             $0["modifiers"] = flags
         }
+        export(event, from: location)
     }
 
     override func scrollWheel(with event: NSEvent) {

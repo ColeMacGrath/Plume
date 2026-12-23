@@ -119,9 +119,9 @@ Services that sell video or music often ask the browser for copy protection, kno
 
 Plume never switches by itself. The card appears after the page loads, leaves the page usable and doesn’t take the keyboard. Calls, edits and downloads must finish first. Sign-ins stay with Chromium. ``PagePlayback`` holds this state for one page. The offer needs a refused request, so a player that fails for another reason, such as a missing H.264 decoder, shows nothing.
 
-### Dragging inside Chromium pages
+### Dragging in Chromium pages
 
-Cards, rows and pictures can be dragged within one page. ``ChromiumView`` shows the item under the pointer. Letting go where the page doesn’t accept it, or pressing Escape, returns the item to its place. Reduce Motion skips the return. An item can’t leave its page.
+Cards, rows and pictures can be dragged within one page. ``ChromiumView`` shows the item under the pointer. Letting go where the page doesn’t accept it, or pressing Escape, returns the item to its place. Reduce Motion skips the return. When the pointer leaves the page, macOS carries the item, so a picture, link or selected text can go to Finder, another app or another tab. Files, pictures, links and text from elsewhere can be dropped where a page asks for them, but not on another website embedded in it.
 
 ### Ownership
 

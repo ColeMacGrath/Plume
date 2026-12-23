@@ -929,6 +929,14 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
     }
     return true;
   }
+  if (message->GetName() == message::kDropSpot) {
+    const auto list = message->GetArgumentList();
+    if (drop_ && frame && frame->IsMain() && list->GetInt(0) == drop_id_) {
+      if (list->GetBool(1)) Deliver();
+      else LeaveDrop();
+    }
+    return true;
+  }
   if (message->GetName() == message::kPlayback) {
     // Players often sit in an embedded frame. One report is enough for a document.
     if (!closing_ && !assistant_url && frame && !std::exchange(playback_refused_, true)) {
@@ -1110,6 +1118,7 @@ bool PageClient::StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData> dat
       break;
     }
   }
+  Export(data, message);
   Engine::Shared().Send(message);
   // A quick flick can end before Chromium reports the drag. Finish it where the pointer stopped.
   if (!held_) {
@@ -1119,6 +1128,41 @@ bool PageClient::StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData> dat
     });
   }
   return true;
+}
+
+void PageClient::Export(CefRefPtr<CefDragData> data, xpc_object_t message) const {
+  const auto add = [&](const char* key, const CefString& value, size_t limit) {
+    const auto text = value.ToString();
+    if (!text.empty() && text.size() <= limit) xpc_dictionary_set_string(message, key, text.c_str());
+  };
+  add("url", data->GetLinkURL(), message::kMaxAddressBytes);
+  add("title", data->GetLinkTitle(), message::kMaxTitleBytes);
+  add("text", data->GetFragmentText(), message::kMaxTextBytes);
+  // Collects a picture's file in memory. Chromium writes it once, in order.
+  class Bytes : public CefWriteHandler {
+   public:
+    size_t Write(const void* source, size_t size, size_t count) override {
+      if (!size || count > (message::kMaxPictureBytes - data.size()) / size) return 0;
+      const auto bytes = static_cast<const uint8_t*>(source);
+      data.insert(data.end(), bytes, bytes + size * count);
+      return count;
+    }
+    int Seek(int64_t, int) override { return -1; }
+    int64_t Tell() override { return static_cast<int64_t>(data.size()); }
+    int Flush() override { return 0; }
+    bool MayBlock() override { return false; }
+    std::vector<uint8_t> data;
+
+   private:
+    IMPLEMENT_REFCOUNTING(Bytes);
+  };
+  const size_t size = data->GetFileContents(nullptr);
+  if (!size || size > message::kMaxPictureBytes) return;
+  CefRefPtr<Bytes> file = new Bytes;
+  file->data.reserve(size);
+  if (data->GetFileContents(CefStreamWriter::CreateForHandler(file)) != size || file->data.size() != size) return;
+  xpc_dictionary_set_data(message, "picture", file->data.data(), file->data.size());
+  add("name", data->GetFileName(), 255);
 }
 
 void PageClient::UpdateDragCursor(CefRefPtr<CefBrowser>, DragOperation operation) {
@@ -1167,7 +1211,7 @@ void PageClient::DropDrag(const CefMouseEvent& event) {
   });
 }
 
-void PageClient::EndDrag(const CefMouseEvent& event, bool drop) {
+void PageClient::EndDrag(const CefMouseEvent& event, bool drop, DragOperation outside) {
   drop_at_.reset();
   if (!std::exchange(dragged_, nullptr) || !browser_) return;
   const auto host = browser_->GetHost();
@@ -1175,7 +1219,7 @@ void PageClient::EndDrag(const CefMouseEvent& event, bool drop) {
   if (delivered) host->DragTargetDrop(event);
   else if (drag_inside_) host->DragTargetDragLeave();
   drag_inside_ = false;
-  host->DragSourceEndedAt(event.x, event.y, delivered ? drag_operation_ : DRAG_OPERATION_NONE);
+  host->DragSourceEndedAt(event.x, event.y, delivered ? drag_operation_ : outside);
   host->DragSourceSystemDragEnded();
   auto message = Message(message::kDrag);
   xpc_dictionary_set_string(message, "kind", "end");
@@ -1202,11 +1246,20 @@ void PageClient::DragFiles(xpc_object_t message) {
   const auto kind = ReadString(message, "kind", 16);
   const auto host = browser_->GetHost();
   constexpr auto copy = DRAG_OPERATION_COPY;
+  constexpr auto link = static_cast<DragOperationsMask>(DRAG_OPERATION_COPY | DRAG_OPERATION_LINK);
   double x = 0, y = 0;
   int count = 0;
-  if (!kind || dragged_) return;
+  if (!kind) return;
+  if (*kind == "out") {  // The page's own item ended in another app, or nowhere.
+    held_ = false;
+    if (!drop_at_) {
+      EndDrag(pointer_, false, xpc_dictionary_get_bool(message, "value") ? DRAG_OPERATION_COPY : DRAG_OPERATION_NONE);
+    }
+    return;
+  }
+  if (dragged_) return;
   if (*kind == "exit" || !visible_ || closing_ || assistant_url) {
-    if (std::exchange(files_inside_, false)) host->DragTargetDragLeave();
+    LeaveDrop();
     return;
   }
   if (!ReadDouble(message, "x", 0, message::kMaxViewPoints, x) ||
@@ -1214,27 +1267,73 @@ void PageClient::DragFiles(xpc_object_t message) {
   CefMouseEvent event;
   event.x = static_cast<int>(std::lround(x));
   event.y = static_cast<int>(std::lround(y));
-  if (*kind == "enter" && !files_inside_ && OneSite() && ReadInt(message, "count", 1, 64, count)) {
-    // A page can count files before a drop but never learns their names, so these never exist.
+  if (*kind == "enter") {
+    // Pages learn only how many files or what kind of item is above them. These stand-ins hold nothing real.
     auto data = CefDragData::Create();
-    for (int i = 0; i < count; ++i) data->AddFile("/var/empty/PlumeDrop" + std::to_string(i), "");
+    if (ReadInt(message, "count", 1, 64, count)) {
+      for (int i = 0; i < count; ++i) data->AddFile("/var/empty/PlumeDrop" + std::to_string(i), "");
+    } else {
+      if (xpc_dictionary_get_bool(message, "link")) data->SetLinkURL("https://plume.invalid/");
+      else if (!xpc_dictionary_get_bool(message, "plain")) return;
+      data->SetFragmentText(" ");
+    }
+    LeaveDrop();
     files_inside_ = true;
+    inside_ = data;
     drag_operation_ = DRAG_OPERATION_NONE;
-    host->DragTargetDragEnter(data, event, copy);
-    host->DragTargetDragOver(event, copy);
+    inside_allowed_ = count ? copy : link;
+    host->DragTargetDragEnter(data, event, inside_allowed_);
+    host->DragTargetDragOver(event, inside_allowed_);
   } else if (*kind == "over" && files_inside_) {
-    host->DragTargetDragOver(event, copy);
-  } else if (*kind == "drop") {
-    const auto paths = StagedFiles(xpc_dictionary_get_value(message, message::kFiles), 64);
-    const auto page = browser_->GetMainFrame()->GetURL().ToString();
-    if (std::exchange(files_inside_, false)) host->DragTargetDragLeave();
-    if (!paths || !OneSite() || ReadString(message, "url", message::kMaxAddressBytes) != page) return;
-    auto data = CefDragData::Create();
-    for (const auto& path : *paths) data->AddFile(path, std::filesystem::path(path.ToString()).filename().string());
-    host->DragTargetDragEnter(data, event, copy);
-    host->DragTargetDragOver(event, copy);
-    host->DragTargetDrop(event);
+    host->DragTargetDragOver(event, inside_allowed_);
+  } else if (*kind == "drop" && files_inside_ && !drop_) {
+    const auto files = xpc_dictionary_get_value(message, message::kFiles);
+    Drop drop{event, browser_->GetMainFrame()->GetURL().ToString(), {}, {}, {}, {}};
+    if (ReadString(message, "url", message::kMaxAddressBytes) != drop.document) return LeaveDrop();
+    if (files) {
+      const auto paths = StagedFiles(files, 64);
+      if (!paths) return LeaveDrop();
+      drop.files = *paths;
+    } else {
+      drop.link = ReadString(message, "link", message::kMaxAddressBytes);
+      drop.text = ReadString(message, "text", message::kMaxTextBytes);
+      drop.title = ReadString(message, "title", message::kMaxTitleBytes);
+      const auto parts = drop.link ? Parse(*drop.link) : std::nullopt;
+      if (drop.link ? !parts || (parts->scheme != "https" && parts->scheme != "http") : !drop.text) return LeaveDrop();
+    }
+    drop_ = drop;
+    if (OneSite()) return Deliver();
+    // CEF doesn't say which frame gets a drop. Only the page itself may, never an embedded website in it.
+    auto question = CefProcessMessage::Create(message::kDropSpot);
+    question->GetArgumentList()->SetInt(0, ++drop_id_);
+    question->GetArgumentList()->SetDouble(1, x / std::max(1, width_));
+    question->GetArgumentList()->SetDouble(2, y / std::max(1, height_));
+    browser_->GetMainFrame()->SendProcessMessage(PID_RENDERER, question);
   }
+}
+
+void PageClient::LeaveDrop() {
+  drop_.reset();
+  inside_ = nullptr;
+  if (std::exchange(files_inside_, false)) browser_->GetHost()->DragTargetDragLeave();
+}
+
+void PageClient::Deliver() {
+  if (!drop_ || !inside_ || !visible_ || closing_ || dragged_ ||
+      browser_->GetMainFrame()->GetURL().ToString() != drop_->document) return LeaveDrop();
+  // Chromium hands over what the item holds at the drop. Filling it only now keeps the page unaware until then. An item
+  // that leaves and enters again would find a page such as an image search no longer ready for it.
+  inside_->ClearFilenames();
+  for (const auto& path : drop_->files) {
+    inside_->AddFile(path, std::filesystem::path(path.ToString()).filename().string());
+  }
+  inside_->SetLinkURL(drop_->link.value_or(std::string()));
+  inside_->SetLinkTitle(drop_->title.value_or(std::string()));
+  inside_->SetFragmentText(drop_->text.value_or(std::string()));
+  browser_->GetHost()->DragTargetDrop(drop_->event);
+  files_inside_ = false;
+  inside_ = nullptr;
+  drop_.reset();
 }
 
 void PageClient::Key(xpc_object_t message) {
@@ -1709,6 +1808,8 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     CancelSignIn();
     EndDrag(CefMouseEvent(), false);
     files_inside_ = false;
+    inside_ = nullptr;
+    drop_.reset();
     opening_.clear();
     // Browser-wide loading also covers child frames. Only a main navigation
     // invalidates the native device prompt, including a same-address reload.
@@ -2221,7 +2322,7 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(note, sizeof(note) - 1));
   }
-  if (url == "https://plume-call.invalid/drag") {
+  if (url == "https://plume-call.invalid/drag" || url == "https://plume-call.invalid/drag-frame") {
     static char board[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
     <style>body{font:20px system-ui;margin:0}#card,#tray{position:absolute;left:20px;width:240px;box-sizing:border-box;
     padding:20px;border-radius:12px}#card{top:20px;height:80px;background:#1c6b6b;color:white}
@@ -2241,6 +2342,12 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       // Wait until the card has been drawn, so a press can find it.
       requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
     </script>)HTML";
+    // An embedded website beside the tray, as many sites have.
+    static std::string framed = std::string(board) + R"HTML(<iframe src="https://www.example.com/place"
+        style="position:absolute;left:300px;top:180px;width:240px;height:180px;border:0"></iframe>)HTML";
+    if (url.ends_with("-frame")) {
+      return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(framed.data(), framed.size()));
+    }
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(board, sizeof(board) - 1));
   }
   if (url == "https://plume-call.invalid/priority") {

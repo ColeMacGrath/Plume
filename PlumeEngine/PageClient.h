@@ -331,7 +331,13 @@ class PageClient : public CefClient,
   /// Releases the dragged item, then finishes once the page has answered or after a short limit.
   void DropDrag(const CefMouseEvent& event);
   /// Ends the drag now, delivering the item only when the page accepts it at `event`.
-  void EndDrag(const CefMouseEvent& event, bool drop);
+  void EndDrag(const CefMouseEvent& event, bool drop, DragOperation outside = DRAG_OPERATION_NONE);
+  /// Adds what another app may receive: a web address, text and the picture's own file.
+  void Export(CefRefPtr<CefDragData> data, xpc_object_t message) const;
+  /// Hands a checked drop to the page at the place where the person let go.
+  void Deliver();
+  /// Takes another app's item away from the page without dropping it.
+  void LeaveDrop();
   /// Shows files from another app over the page, then delivers Plume's private copies on a drop.
   void DragFiles(xpc_object_t message);
   /// Resolves at most `limit` private upload copies made by Plume for this page.
@@ -431,7 +437,7 @@ class PageClient : public CefClient,
   // The document a running copy belongs to. A newer copy or a hidden page ends the older one.
   std::string copying_;
   int64_t copy_id_ = 0;
-  // Something dragged from this page, which never leaves it. It enters the page with the next pointer move.
+  // Something dragged from this page. It enters the page with the next pointer move. Plume hands it to other apps.
   CefRefPtr<CefDragData> dragged_;
   DragOperationsMask drag_allowed_ = DRAG_OPERATION_NONE;
   DragOperation drag_operation_ = DRAG_OPERATION_NONE;
@@ -451,6 +457,18 @@ class PageClient : public CefClient,
   std::chrono::steady_clock::time_point pressed_at_{};
   // Files from another app are over the page. Their names stay out of the engine until the drop.
   bool files_inside_ = false;
+  DragOperationsMask inside_allowed_ = DRAG_OPERATION_NONE;
+  // What Chromium holds over the page: stand-ins until the drop.
+  CefRefPtr<CefDragData> inside_;
+  // A drop that waits until the main document says it isn't over an embedded website.
+  struct Drop {
+    CefMouseEvent event;
+    std::string document;
+    std::vector<CefString> files;
+    std::optional<std::string> link, title, text;
+  };
+  std::optional<Drop> drop_;
+  int drop_id_ = 0;
   // The HTTPS main navigation still waiting for its response, and its unanswered sign-in.
   std::string opening_;
   int sign_in_attempts_ = 0;

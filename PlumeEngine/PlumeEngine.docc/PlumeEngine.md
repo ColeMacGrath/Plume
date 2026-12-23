@@ -78,9 +78,9 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 ### Dragging
 
-`StartDragging` keeps the page’s drag data in the engine and sends only its picture. Pointer messages then become `DragTarget` calls. The page answers each position later through `UpdateDragCursor`, so a drop waits for the last answer, at most half a second. A quick flick can release the button before `StartDragging` arrives. Finish that drag where the pointer stopped.
+`StartDragging` sends the item’s image and what another app may receive: a web address, text and a picture’s own bytes. Plume hands these to macOS only after the pointer leaves the page, then reports the end with `out`. Until then the engine keeps the drag. Pointer messages then become `DragTarget` calls. The page answers each position later through `UpdateDragCursor`, so a drop waits for the last answer, at most half a second. A quick flick can release the button before `StartDragging` arrives. Finish that drag where the pointer stopped.
 
-For files from another app, `enter` carries a count and the engine uses placeholder paths. `drop` carries descriptors for Plume’s private copies, which `StagedFiles` checks as it does for the picker, together with the page’s address.
+For something from another app, `enter` carries a count of files, `link` or `plain`, and the engine shows the page stand-ins. `drop` carries the page’s address with a web address, text or descriptors for Plume’s private copies, which `StagedFiles` checks as it does for the picker. `Deliver` fills in the item Chromium already holds and drops it. Don’t leave and enter again with the real contents. A page such as an image search closes its drop area and misses the drop. If a frame has another origin, `dropSpot` first asks the main document’s renderer what is at that point.
 
 ### Device requests and contextual downloads
 

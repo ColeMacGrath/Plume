@@ -3,6 +3,7 @@ import CryptoKit
 import IOSurface
 import PDFKit
 import Testing
+import UniformTypeIdentifiers
 import XPC
 @testable import Plume
 
@@ -279,8 +280,8 @@ import XPC
         let drag = FileDrag([note], at: view.convert(CGPoint(x: 60, y: 260), to: nil))
         defer { drag.draggingPasteboard.releaseGlobally() }
 
-        var received: ([URL], CGPoint)?
-        view.onDrop = { received = ($0, $1) }
+        var received: [URL]?
+        view.onDrop = { item, _ in if case .files(let files) = item { received = files } }
         view.canReceiveFiles = { false }
         #expect(view.draggingEntered(drag) == [] && !view.performDragOperation(drag))
         #expect(received == nil)
@@ -292,11 +293,16 @@ import XPC
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(view.performDragOperation(drag))
-        #expect(received?.0.map(\.lastPathComponent) == ["note.txt"])
+        #expect(received?.map(\.lastPathComponent) == ["note.txt"])
 
         let inputs = try #require(ChromiumUpload.capture([note]))
         let copies = try await ChromiumUpload.prepare(inputs, page: page.engine.identifier, budget: 1024)
         for address in ["https://plume-call.invalid/other", "https://plume-call.invalid/drag"] {
+            // Every drop follows its own hover, and a refused one ends it.
+            _ = view.draggingEntered(drag)
+            for _ in 0..<50 where view.draggingUpdated(drag) != .copy {
+                try await Task.sleep(for: .milliseconds(20))
+            }
             view.send(ChromiumMessage.drag) {
                 $0["kind"] = "drop"
                 $0["url"] = address
@@ -314,6 +320,60 @@ import XPC
         let folders = FileDrag([folder], at: drag.draggingLocation)
         defer { folders.draggingPasteboard.releaseGlobally() }
         #expect(!view.performDragOperation(folders))
+    }
+
+    /// A page with an embedded website takes a drop on itself, and nothing dropped on that website.
+    @Test(arguments: [(60.0, true), (380.0, false)])
+    func dropBesideEmbeddedSite(x: Double, arrives: Bool) async throws {
+        let page = try Fixture("drag-frame")
+        defer { page.close() }
+        try await page.wait(for: "Ready")
+        for _ in 0..<200 where page.engine.status.isLoading { try await Task.sleep(for: .milliseconds(20)) }
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        // The page accepts the item over its own tray first. Only the release can be over the embedded website.
+        for kind in ["enter", "over"] {
+            view.send(ChromiumMessage.drag) {
+                $0["kind"] = kind
+                $0["plain"] = true
+                $0["x"] = 60.0
+                $0["y"] = 260.0
+            }
+        }
+        try await page.wait(for: "Over 1")
+        view.send(ChromiumMessage.drag) {
+            $0["kind"] = "drop"
+            $0["url"] = "https://plume-call.invalid/drag-frame"
+            $0["x"] = x
+            $0["y"] = 260.0
+            $0["text"] = "heron"
+        }
+        if arrives { return try await page.wait(for: "Dropped heron") }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(page.title == "Over 1")
+    }
+
+    /// Only a web address, text and a real picture can leave a page.
+    @Test func dragOutOfPage() throws {
+        // The smallest valid PNG, one transparent point.
+        let png = try #require(
+            Data(
+                base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN"
+                    + "kYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="))
+        for (name, expected) in [
+            ("heron.jpg", "heron.png"), ("../../.profile", "profile.png"),
+            ("run.command\u{202E}gpj.png", "run.command gpj.png"),
+            ("...", "Tide pool.png"),
+        ] {
+            let file = try #require(ChromiumDragItem.picture(png, named: name, title: "Tide pool"))
+            #expect(file.name == expected)
+            #expect(file.type == .png)
+        }
+        for (start, type) in [
+            ("GIF89a", UTType.gif), ("RIFF\0\0\0\0WEBP", .webP), ("\0\0\0\u{20}ftypavif", UTType("public.avif")),
+            ("#!/bin/sh", nil), ("RIFF\0\0\0\0WAVE", nil), ("<svg", nil), ("", nil),
+        ] {
+            #expect(ChromiumDragItem.picture(Data(start.utf8), named: "heron.png", title: nil)?.type == type)
+        }
     }
 
     /// The engine writes every page into Plume's private folder, and refuses another document or folder.

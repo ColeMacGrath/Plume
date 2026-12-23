@@ -23,7 +23,7 @@ What changed for the person using Plume, newest first.
 - Websites in Chromium can use the whole display for videos, slides and games. Press Escape to return.
 - Sites that need a name and password before opening now ask in a native question, in both engines.
 - Chromium warns before you leave a page with unsent work, and shows a website’s own mouse pointer.
-- Drop files from Finder on Chromium pages, and drag cards, rows and pictures within a page.
+- Drop files, pictures, links and text on Chromium pages, including pages with other websites inside them. Drag pictures, links and selected text out to Finder and other apps.
 - Reloading a Chromium page ends one-time location access, so the site has to ask again.
 - An HTTP exception for a private address now opens the page without asking every time.
 - VoiceOver, Voice Control and other assistive apps can read and use Chromium pages, with lists of headings, links, regions and fields.

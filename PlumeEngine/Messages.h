@@ -83,6 +83,8 @@ inline constexpr char kPasskey[] = "passkey";
 // A main document that starts or stops needing the Mac's position. The engine sends id, url, value and precise. Plume
 // answers with id, site and kind (allowed, position, unavailable or denied), and the numbers of a position.
 inline constexpr char kLocation[] = "location";
+// Asks the main document what is under a drop, and its answer. Only between the engine and its renderer.
+inline constexpr char kDropSpot[] = "dropSpot";
 // What an assistive app can read. Plume turns it on with value. The engine sends change as JSON data for PageReader,
 // or x and y when the page scrolled.
 inline constexpr char kOutline[] = "outline";

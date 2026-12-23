@@ -192,7 +192,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             guard let self else { return false }
             return canReceiveFiles
         }
-        page.onDrop = { [weak self] files, place in self?.receiveFiles(files, at: place) }
+        page.onDrop = { [weak self] item, place in self?.receive(item, at: place) }
         view = page
         status.tabPicture = { [weak self] temporary in
             guard temporary else { return nil }
@@ -1469,15 +1469,69 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         return status.undisturbed && showsVerifiedSite(view)
     }
 
+    /// Tells the page that an item above it left without being dropped.
+    private func cancelDrop() {
+        ChromiumEngine.shared.send(ChromiumMessage.drag, page: identifier) { $0["kind"] = "exit" }
+    }
+
+    /// Delivers whatever was dropped on the page.
+    private func receive(_ item: ChromiumDrop, at place: CGPoint) {
+        switch item {
+        case .files(let files): receiveFiles(files, at: place)
+        case .promises(let promises): collect(promises, at: place)
+        case .words(let link, let title, let text):
+            guard canReceiveFiles, let url = committed, attached else { return cancelDrop() }
+            ChromiumEngine.shared.send(ChromiumMessage.drag, page: identifier) {
+                $0["kind"] = "drop"
+                $0["url"] = url.absoluteString
+                $0["x"] = max(0, Double(place.x))
+                $0["y"] = max(0, Double(place.y))
+                if let link { $0["link"] = link.url.absoluteString }
+                if let title { $0["title"] = title }
+                if let text { $0["text"] = text }
+            }
+        }
+    }
+
+    /// Waits until the other app has written its files into a private folder, then delivers them to the same document.
+    private func collect(_ promises: [NSFilePromiseReceiver], at place: CGPoint) {
+        guard canReceiveFiles, let folder = try? SessionDirectory(upload: identifier) else { return cancelDrop() }
+        let document = status.searchIdentity
+        let queue = OperationQueue()
+        let (files, written) = AsyncStream.makeStream(of: URL?.self)
+        for promise in promises {
+            promise.receivePromisedFiles(atDestination: folder.url, options: [:], operationQueue: queue) { url, error in
+                written.yield(error == nil ? url : nil)
+            }
+        }
+        // The other app may never write what it promised.
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(60))
+            written.finish()
+        }
+        Task { [weak self] in
+            defer { limit.cancel() }
+            var found: [URL] = []
+            for await file in files {
+                guard let file else { break }
+                found.append(file)
+                if found.count == promises.count { break }
+            }
+            // The private copies are opened before this folder goes away.
+            defer { withExtendedLifetime(folder) {} }
+            guard let self, status.searchIdentity == document else { return }
+            guard found.count == promises.count else { return cancelDrop() }
+            receiveFiles(found, at: place)
+        }
+    }
+
     /// Delivers files dropped on the page as private copies.
     private func receiveFiles(_ files: [URL], at place: CGPoint) {
-        let cancel: () -> Void = { [identifier] in
-            ChromiumEngine.shared.send(ChromiumMessage.drag, page: identifier) { $0["kind"] = "exit" }
-        }
-        guard canReceiveFiles, let site = status.secureSite, let url = committed, attached else { return cancel() }
+        guard canReceiveFiles, let site = status.secureSite, let url = committed, attached else { return cancelDrop() }
         stage(files, site: site, url: url, while: { [weak self] in self?.canReceiveFiles == true }) {
-            [identifier] selection in
-            guard let selection else { return cancel() }
+            [weak self] selection in
+            guard let self else { return }
+            guard let selection else { return cancelDrop() }
             ChromiumEngine.shared.send(ChromiumMessage.drag, page: identifier) {
                 $0["kind"] = "drop"
                 $0["url"] = url.absoluteString
