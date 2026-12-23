@@ -45,7 +45,7 @@ The address field, reading controls and security panel belong to the selected ta
 
 ### Navigation
 
-Type a private IPv4 address to try HTTPS first. If the connection fails at the root address, **Review HTTP visit…** can open a separate warning. Cancel returns to the original error. Enter the HTTP scheme explicitly to request an isolated visit directly. Choose **Visit once** to keep the decision temporary or **Add HTTP Exception…** to confirm the exact host and port in an ordinary space. A saved choice never accepts a certificate or skips the warning after a TLS failure.
+Type a private IPv4 address to try HTTPS first. If the connection fails at the root address, **Review HTTP visit…** can open a separate warning. Cancel returns to the original error. Enter the HTTP scheme explicitly to request an isolated visit directly. Choose **Visit once** to keep the decision temporary or **Add HTTP Exception…** to confirm the exact host and port in an ordinary space. After you add an exception, typing the address opens the HTTP visit as soon as HTTPS fails. An exception never accepts a certificate.
 
 The temporary page shows Not secure. Local services can use JavaScript, same-port WebSockets and same-origin redirects under the rules in <doc:Security>. Click a link or enter the full HTTP address of another port on the same private IP to open that service in this tab. Confirm the displayed port unless you already saved it. The new page can use the tab’s temporary cookies. Open a new tab for a separate session. Public HTTP pages remain restricted to a single request. Never enter passwords. Remove saved choices in Settings → Privacy or in Site information on a secure page.
 

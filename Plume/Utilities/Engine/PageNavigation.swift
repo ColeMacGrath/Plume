@@ -741,7 +741,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
             httpOffer = nil
         }
     }
-    /// An optional separate review, never a certificate exception or an automatic HTTP visit.
+    /// An optional separate review, never a certificate exception.
+    ///
+    /// It opens by itself only when the space has an exception for this host and port.
     private(set) var routerReview: HTTPDestination?
 
     /// Offers a review only while the failed, directly typed destination still owns the page.
@@ -769,6 +771,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var httpOffer: HTTPDestination?
     /// A local tab’s ephemeral session with no cookies inherited from an ordinary space.
     @ObservationIgnored var localSession: LocalHTTPSession?
+
+    /// Opens the reviewed HTTP visit without another question if this space has an exception for its host and port.
+    func openSavedHTTPVisit() async {
+        guard let review = routerReview, let list = httpExceptions else { return }
+        await list.prepare()
+        // Loading the list takes time, so check again that the same failed page is still waiting.
+        guard !Task.isCancelled, list.allows(review.site), httpExceptions === list, routerReview == review,
+            !passive, !previewOnly, !isLoading, finishAuthentication == nil, externalCallback == nil,
+            let target = WebAddress(review.plain)
+        else { return }
+        // The tab only accepts the visit this page offers. If it still refuses, the ordinary warning stays.
+        httpOffer = review
+        replacePage?(PageRestoration(address: target, httpVisit: review, engine: .webKit))
+    }
 
     /// Checks whether a new HTTP decision can keep the active local session.
     ///

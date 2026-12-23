@@ -788,9 +788,12 @@ import XCUIAutomation
         app.launch()
         defer { app.terminate() }
         let field = app.textFields["startSearch"]
-        try #require(field.waitForExistence(timeout: 6))
-        field.typeText("10.0.0.1")
-        app.typeKey(.return, modifierFlags: [])
+        func submit() throws {
+            try #require(field.waitForExistence(timeout: 6))
+            field.typeText("10.0.0.1")
+            app.typeKey(.return, modifierFlags: [])
+        }
+        try submit()
         let review = app.buttons["reviewRouterHTTP"]
         let visit = app.buttons["visitHTTPOnce"]
         try #require(review.waitForExistence(timeout: 6))
@@ -804,7 +807,25 @@ import XCUIAutomation
         review.click()
         try #require(visit.waitForExistence(timeout: 4))
         visit.click()
-        #expect(app.staticTexts["Saved page"].waitForExistence(timeout: 5))
+        let loaded = app.staticTexts["Saved page"]
+        try #require(loaded.waitForExistence(timeout: 5))
+        // One visit saves nothing, so the next one asks. An exception then opens the page by itself.
+        app.typeKey("h", modifierFlags: [.control, .command])
+        try submit()
+        try #require(review.waitForExistence(timeout: 6))
+        review.click()
+        let remember = app.buttons["allowHTTPInSpace"]
+        try #require(remember.waitForExistence(timeout: 4))
+        remember.click()
+        let add = app.buttons["Add Exception"].firstMatch
+        try #require(add.waitForExistence(timeout: 4))
+        add.click()
+        try #require(loaded.waitForExistence(timeout: 5))
+        app.typeKey("h", modifierFlags: [.control, .command])
+        try submit()
+        #expect(loaded.waitForExistence(timeout: 5))
+        #expect(!review.exists && !visit.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Saved exception \(appearance)")
     }
 
     @Test(arguments: Appearance.allCases)

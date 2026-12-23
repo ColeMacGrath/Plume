@@ -115,6 +115,61 @@ import WebKit
         }
     }
 
+    @Test(arguments: [PageFailure.certificate, .unreachable])
+    func `A saved exception opens a bare private address without asking`(failure: PageFailure) async throws {
+        let review = try #require(AddressInput.destination("10.0.0.1")?.routerReview)
+        for saved in ["10.0.0.1:80", "10.0.0.1:8080", "10.0.0.2:80"] {
+            var visits: [PageRestoration] = []
+            let page = PageNavigation()
+            page.replacePage = { visits.append($0) }
+            page.httpExceptions = HTTPExceptions(read: { [saved] })
+            page.failure = failure
+            await page.openSavedHTTPVisit()
+            #expect(visits.isEmpty)
+            page.offerRouterReview(review, failed: review.secure)
+            page.passive = true
+            await page.openSavedHTTPVisit()
+            #expect(visits.isEmpty)
+            page.passive = false
+            await page.openSavedHTTPVisit()
+            #expect(visits.map(\.httpVisit) == (saved == review.site ? [review] : []))
+        }
+        // Private windows have no list, so they always ask.
+        let page = PageNavigation()
+        page.replacePage = { _ in Issue.record("A private window must ask first") }
+        page.failure = failure
+        page.offerRouterReview(review, failed: review.secure)
+        await page.openSavedHTTPVisit()
+        #expect(page.routerReview == review)
+    }
+
+    /// The real tab must accept the visit and open HTTP, or a saved exception changes nothing.
+    @Test(arguments: [PageFailure.certificate, .unreachable])
+    func `A tab opens a private address that has a saved exception`(failure: PageFailure) async throws {
+        let address = try #require(AddressInput.destination("10.0.0.1"))
+        let review = try #require(address.routerReview)
+        for saved in [review.site, "10.0.0.1:8080"] {
+            var opened: [PageRestoration] = []
+            let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { restoration in
+                opened.append(restoration)
+                let engine = WebKitPage(restoration: restoration, simulated: "<title>Local</title>")
+                engine.status.scripts = ScriptPolicy()
+                engine.status.httpExceptions = HTTPExceptions(read: { [saved] })
+                return BrowserModel(engine: engine, restoration: restoration)
+            }
+            await tabs.restore(UUID(), fresh: true)
+            try #require(tabs.visitFromStart(address))
+            let page = try #require(tabs.current?.navigation)
+            defer { tabs.current?.close() }
+            page.failure = failure
+            page.offerRouterReview(review, failed: review.secure)
+            await page.openSavedHTTPVisit()
+            let next = try #require(tabs.current?.navigation)
+            #expect((next !== page) == (saved == review.site))
+            #expect(opened.last?.httpVisit == (saved == review.site ? review : nil))
+        }
+    }
+
     @Test func localServiceLinksRequireAnIndependentPortDecision() throws {
         let origin = try #require(AddressInput.destination("http://10.20.30.40/")?.upgrade)
         let destination = try #require(URL(string: "http://10.20.30.40:8081/panel"))

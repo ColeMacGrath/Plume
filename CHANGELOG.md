@@ -25,6 +25,7 @@ What changed for the person using Plume, newest first.
 - Chromium warns before you leave a page with unsent work, and shows a website’s own mouse pointer.
 - Drop files from Finder on Chromium pages, and drag cards, rows and pictures within a page.
 - Reloading a Chromium page ends one-time location access, so the site has to ask again.
+- An HTTP exception for a private address now opens the page without asking every time.
 - VoiceOver, Voice Control and other assistive apps can read and use Chromium pages, with lists of headings, links, regions and fields.
 - Chromium pages use less power while they move, from a blinking caret to a page that changes completely.
 - Chromium pages scroll and move at the full rate of 120 Hz displays, and use your Mac’s language instead of always asking sites for English.

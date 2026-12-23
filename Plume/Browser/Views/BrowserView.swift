@@ -157,6 +157,7 @@ struct BrowserView<Panel: View>: View {
                     LoadingPage(status: model.navigation)
                 }
             }
+            .task(id: model.navigation.routerReview?.site) { await model.navigation.openSavedHTTPVisit() }
             .overlay(alignment: .topLeading) {
                 if visible, !overlay, !covered, !inTransit, !floating, let site = model.navigation.secureSite {
                     LoginSuggestions(login: model.navigation.login, site: site)
