@@ -235,6 +235,70 @@ import XCTest
         try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
+    @Test func `Drag a pin to another place, then off the shelf to remove it`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-closed-pins", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let first = app.buttons["shelf-1"]
+        try #require(first.waitForExistence(timeout: 8))
+        let pins = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-'"))
+        let count = pins.count
+        let moved = first.label
+        let second = app.buttons["shelf-2"].label
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        first.coordinate(withNormalizedOffset: center)
+            .click(forDuration: 0.2, thenDragTo: app.buttons["shelf-3"].coordinate(withNormalizedOffset: center))
+        #expect(first.wait(for: \.label, toEqual: second, timeout: 4))
+        #expect(app.buttons["shelf-3"].label == moved && pins.count == count)
+        // The keyboard ring stays away until a key is pressed.
+        #expect(!pins.allElementsBoundByIndex.contains { $0.isSelected })
+        app.typeKey(.rightArrow, modifierFlags: [])
+        #expect(pins.allElementsBoundByIndex.contains { $0.isSelected })
+        // The sidebar shows the same order.
+        #expect(app.buttons["tab-3"].label.contains(moved))
+        #expect(!app.webViews.firstMatch.exists)
+
+        let third = app.buttons["shelf-3"].coordinate(withNormalizedOffset: center)
+        third.click(
+            forDuration: 0.2, thenDragTo: third.withOffset(CGVector(dx: 0, dy: -160)), withVelocity: .default,
+            thenHoldForDuration: 0.4)
+        #expect(app.buttons["shelf-\(count)"].waitForNonExistence(timeout: 4))
+        #expect(!pins.allElementsBoundByIndex.contains { $0.label == moved || $0.isSelected })
+        #expect(!app.webViews.firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Pin removed")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Edit a pin's address from the shelf and refuse one that is not a website`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-closed-pins", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let shelf = app.buttons["shelf-4"]
+        try #require(shelf.waitForExistence(timeout: 8))
+        shelf.rightClick()
+        let edit = app.menuItems["Edit Pin…"].firstMatch
+        try #require(edit.waitForExistence(timeout: 4))
+        edit.click()
+        let address = app.textFields["pinAddress"]
+        try #require(address.waitForExistence(timeout: 4))
+        address.click()
+        app.typeKey("a", modifierFlags: .command)
+        address.typeText("not a website")
+        #expect(app.staticTexts["Check the address and try again."].waitForExistence(timeout: 4))
+        #expect(!app.buttons["Save"].firstMatch.isEnabled)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Pin address refused \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("a", modifierFlags: .command)
+        address.typeText("garden.example")
+        app.typeKey(.return, modifierFlags: [])
+        try #require(address.waitForNonExistence(timeout: 4))
+        #expect(shelf.wait(for: \.label, toEqual: "Garden", timeout: 4))
+        #expect(shelf.value as? String == "Closed" && !app.webViews.firstMatch.exists)
+    }
+
     @Test func `Empty shelf and local rejection of unsafe input`() throws {
         let app = XCUIApplication.freshPlume(article: false)
         app.launch()

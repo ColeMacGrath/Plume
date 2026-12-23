@@ -82,6 +82,8 @@ A standard question has up to 352 points for its content and margins. Website me
 - **Genie:** 520 ms. The top edge travels during the first 62% and the bottom edge during the last 70%, both easing. The sides narrow
   toward the icon. The icon fades into the sheet at the start. Going back plays it in reverse. At any moment it can turn around from where it is.
 - **Handoff to a page.** The browser starts the load with the flight. The last sheet fades for 100 ms. If there is no eligible image the sheet uses the pin’s color and icon. Reduce Motion skips the sheet.
+- **Dragging a pin:** The held icon keeps its hover size and a small shadow under the pointer. The others make room with a 0.24 s spring. Off the glass the gap closes and a Remove capsule appears above the icon.
+- **Cloud:** 500 ms, white in both appearances with a thin gray outline, light from the upper left and a soft shadow. One full cloud grows for the first tenth, parts into four and then into twenty pieces that drift outward and shrink to nothing. The icon is gone before the cloud parts. Reduce Motion fades the pin instead.
 - **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. A dragged edge follows the pointer, then a 0.24 s spring and one trackpad tap mark the change to another size. Names and icons fade out before the other layout fades in, because they stand in different places. An icon grows by 8% under the pointer. Reduce Motion applies the final size immediately.
 - Motion explains where things come from and go. It can be interrupted, never blocks input, and never runs at rest.
 
@@ -100,4 +102,4 @@ The requester and embedding site each have their own line. Long requesting domai
 
 ### Tactile feedback
 
-An accepted tab drop gets one system alignment tap. A pinch into the grid can tap once when it first reaches halfway. Spreading out can tap as soon as the highlighted card would open on release. Reversing and crossing again within either gesture stays quiet. Keyboard switching, page changes and programmatic layout changes never request feedback. Hardware and system settings decide whether a tap is felt.
+An accepted tab drop gets one system alignment tap. A dragged pin taps when it takes another place on the shelf and when it crosses the point where letting go removes it. A pinch into the grid can tap once when it first reaches halfway. Spreading out can tap as soon as the highlighted card would open on release. Reversing and crossing again within either gesture stays quiet. Keyboard switching, page changes and programmatic layout changes never request feedback. Hardware and system settings decide whether a tap is felt.

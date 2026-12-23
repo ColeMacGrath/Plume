@@ -14,11 +14,11 @@ An older copy without a database label still verifies the account. Plume ignores
 
 ### What travels
 
-Space names, order and colors, eligible HTTPS pins, bookmarks including folders, and exact domains routed to ordinary spaces can travel. Saved URLs can contain private paths, queries or fragments. Common sign-in and payment routes are excluded from pins. Received pins stay closed. Opening one uses the receiving Mac’s own website session.
+Space names, order and colors, eligible HTTPS pins, bookmarks including folders, and exact domains routed to ordinary spaces can travel. Saved URLs can contain private paths, queries or fragments. Common sign-in and payment routes are excluded from pins. A pin that Edit Pin moves to one of them stays on this Mac and goes away on the others. Received pins stay closed. Opening one uses the receiving Mac’s own website session.
 
 Update both Macs before customizing a pin. The first sync with a custom name or image upgrades the encrypted collection to version 2. Older apps pause sync to avoid losing customizations. The CloudKit record type and field stay the same.
 
-The saved address and any name or thumbnail explicitly chosen in Edit Pin travel together. The original image file, automatic site icons and automatic titles stay local. If no name was chosen, a new Mac derives a stable name from the original website, even while you browse elsewhere in that tab. Navigating inside an open pin does not rewrite it. History, archived and unpinned tabs, page previews, private windows, browser-app destinations, script settings, HTTP exceptions, autoplay choices, permission grants, extensions and cookies stay local.
+The saved address and any name or thumbnail explicitly chosen in Edit Pin travel together. When another Mac changes the address of a pin that is open here, the open page stays and the pin uses the new address the next time it opens. The original image file, automatic site icons and automatic titles stay local. If no name was chosen, a new Mac derives a stable name from the original website, even while you browse elsewhere in that tab. Navigating inside an open pin does not rewrite it. History, archived and unpinned tabs, page previews, private windows, browser-app destinations, script settings, HTTP exceptions, autoplay choices, permission grants, extensions and cookies stay local.
 
 ### Offline changes
 

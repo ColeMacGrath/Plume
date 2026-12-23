@@ -15,6 +15,8 @@ struct ShelfPin: Identifiable {
     let image: CGImage?
     /// Whether an open or sleeping tab belongs to this pin.
     let open: Bool
+    /// Whether the pin can have its own name, icon and address, which private windows never save.
+    let editable: Bool
 
     /// Creates a shelf item without resolving a site or decoding more pixels.
     ///
@@ -24,7 +26,8 @@ struct ShelfPin: Identifiable {
     ///   - site: The committed destination's authority.
     ///   - image: A thumbnail from the page, if available.
     ///   - open: Whether the tab has yet to be closed.
-    init(id: UUID, title: String?, site: String, image: CGImage?, open: Bool) {
+    ///   - editable: Whether the window can save changes to it.
+    init(id: UUID, title: String?, site: String, image: CGImage?, open: Bool, editable: Bool = false) {
         self.id = id
         self.site = String(site.unicodeScalars.prefix(255))
         let invalid = CharacterSet.controlCharacters.union(.newlines)
@@ -38,5 +41,6 @@ struct ShelfPin: Identifiable {
         initial = PageDecoration.initial(title: trimmed, site: self.site) ?? ""
         self.image = image.flatMap { IsolatedImage.fitsIcon($0) ? $0 : nil }
         self.open = open
+        self.editable = editable
     }
 }

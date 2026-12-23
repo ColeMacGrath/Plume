@@ -115,7 +115,7 @@ struct TabRow: View {
                     Button("Ungroup") { model.ungroup(tab.id) }
                 }
                 if tab.pinned {
-                    if !model.isPrivate, tab.savedAddress?.url.scheme == "https" {
+                    if model.canEdit(tab) {
                         Button("Edit Pin…", systemImage: "pencil") { editPin(tab) }
                     }
                     Button("Unpin tab") { model.togglePin(tab.id) }

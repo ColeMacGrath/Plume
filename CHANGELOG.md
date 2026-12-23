@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
+- Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.
 - The sidebar has a new look. The address card shows the page’s title above its site, and pins are icon tiles, so more fits without scrolling.
 - Drag the sidebar’s edge to choose its width. Drag it further to keep only the icons, or all the way to hide it. Plume remembers your choice. Double-click the edge, or choose View → Show Icons Only, to switch between names and icons.
 - Click the address, or press Command-L, while a page is still opening to copy it or go somewhere else.

@@ -62,6 +62,18 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
         return name.isEmpty ? nil : name
     }
 
+    /// Checks an address typed for a pin, without searching or contacting a server.
+    ///
+    /// - Parameter text: The line from the pin editor.
+    /// - Returns: A checked HTTPS address without tracking fields, or nil for anything else, such as a search.
+    static func pinDestination(_ text: String) -> WebAddress? {
+        guard let checked = AddressInput.destination(text, search: { _ in nil }), checked.url.scheme == "https" else {
+            return nil
+        }
+        // A pin keeps only the secure address, never the plain one it may have been typed as.
+        return WebAddress(checked.url)
+    }
+
     /// A redrawn icon for this ordinary HTTPS pin, absent for transient destinations.
     var pinIcon: Data?
     /// Whether automatic sleep is disabled.

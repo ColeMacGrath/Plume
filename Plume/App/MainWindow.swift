@@ -59,6 +59,7 @@ struct MainWindow: View {
     @State private var splitFrame = CGRect.null
     @State private var library: LibraryBrowser?
     @State private var trip: ShelfTrip?
+    @State private var shelfExit = ShelfExit()
     @State private var revealingPage = false
     private var safeBrowsing: Bool { SafeBrowsing.shared.enabled }
     @State private var captureID: UUID?
@@ -500,13 +501,20 @@ struct MainWindow: View {
         return browser
     }
 
+    private var shelfActions: ShelfActions {
+        ShelfActions(
+            move: { pin, next in tabs.move(pin, before: next, pinned: true) },
+            remove: { pin, _ in tabs.togglePin(pin.id) },
+            edit: { id in tabs.editingPin = tabs.session.tabs.first { $0.id == id } })
+    }
+
     private var shelf: [ShelfPin] {
         tabs.session.tabs.prefix(while: \.pinned).compactMap { tab in
             guard let site = tab.address?.authority ?? tab.savedAddress?.authority else { return nil }
             let badge = tabs.decoration(for: tab.id)
             return ShelfPin(
                 id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: tab.artwork?.image ?? badge.icon,
-                open: tab.state != .closed)
+                open: tab.state != .closed, editable: tabs.canEdit(tab))
         }
     }
 
@@ -1193,7 +1201,7 @@ struct MainWindow: View {
                     }, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
                     locate: { rect in
                         if trip?.flight?.to == 0 { trip?.icon = rect }
-                    }
+                    }, actions: shelfActions, exit: shelfExit
                 )
                 .id(shelfID)
                 .disabled(moving)

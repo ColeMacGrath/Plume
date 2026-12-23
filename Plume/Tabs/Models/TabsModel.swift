@@ -1041,16 +1041,26 @@ import Observation
     /// Pin presented in this window's editor, independent of sidebar visibility.
     var editingPin: Tab?
 
+    /// Tells whether a pin can have its own name, icon and address in this window.
+    ///
+    /// - Parameter tab: A tab from this window.
+    /// - Returns: True for a saved HTTPS pin, which private windows never have.
+    func canEdit(_ tab: Tab) -> Bool {
+        !isPrivate && tab.pinned && !tab.transient && tab.savedAddress?.url.scheme == "https"
+    }
+
     /// Saves a change only if the original pin is still in this ordinary window.
+    ///
+    /// A new address never moves an open page. The pin goes there the next time it opens.
     ///
     /// - Parameters:
     ///   - original: The pin at the time the editor opened.
     ///   - name: A user label or an empty string to restore the default.
     ///   - artwork: A selected thumbnail or nil for the website icon.
+    ///   - address: The HTTPS destination from now on, or nil to keep the saved one.
     /// - Returns: False when the destination or customization changed while editing.
-    func customize(_ original: Tab, name: String, artwork: PinArtwork?) -> Bool {
-        guard ready, !isPrivate, !unreadable, original.pinned, !original.transient,
-            original.savedAddress?.url.scheme == "https",
+    func customize(_ original: Tab, name: String, artwork: PinArtwork?, address: WebAddress? = nil) -> Bool {
+        guard ready, !unreadable, canEdit(original), address == nil || address?.url.scheme == "https",
             let index = session.tabs.firstIndex(where: { $0.id == original.id })
         else { return false }
         var tab = session.tabs[index]
@@ -1060,6 +1070,19 @@ import Observation
         else { return false }
         tab.customName = Tab.cleanPinTitle(name)
         tab.artwork = artwork
+        if let address, address != tab.savedAddress {
+            // The old site's name and icon say nothing about the new one.
+            if address.authority != tab.savedAddress?.authority { tab.pinTitle = nil }
+            tab.pinIcon = nil
+            iconWrites.removeValue(forKey: tab.id)?.cancel()
+            if tab.state == .closed {
+                tab.address = address
+                tab.pinHome = nil
+                labels[tab.id]?.clear()
+            } else {
+                tab.pinHome = tab.address == address ? nil : address
+            }
+        }
         guard tab != session.tabs[index] || artwork?.detail != original.artwork?.detail else { return true }
         session.tabs[index] = tab
         save()
@@ -1527,7 +1550,13 @@ import Observation
         var pins: [Tab] = []
         for pin in incoming {
             if var tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
-                guard tab.savedAddress == pin.address else { throw LocalStorage.Failure.invalid }
+                if tab.savedAddress != pin.address {
+                    // Another Mac changed the address. The page that is open here stays where it is.
+                    if tab.savedAddress?.authority != pin.address?.authority { tab.pinTitle = nil }
+                    tab.pinHome = tab.address == pin.address ? nil : pin.address
+                    tab.pinIcon = nil
+                    iconWrites.removeValue(forKey: tab.id)?.cancel()
+                }
                 tab.customName = pin.customName
                 if tab.artwork != pin.artwork { tab.artwork = pin.artwork }
                 pins.append(tab)

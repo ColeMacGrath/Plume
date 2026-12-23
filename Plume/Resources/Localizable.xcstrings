@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Address" : {
+      "comment" : "Field for a pin's saved website address",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección"
+          }
+        }
+      }
+    },
     "Chromium security list" : {
       "comment" : "Heading in Privacy settings for the list of refused certificates.",
       "localizations" : {
@@ -41,6 +52,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oculta"
+          }
+        }
+      }
+    },
+    "Move earlier" : {
+      "comment" : "Accessibility action for a pin on the start page",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover antes"
+          }
+        }
+      }
+    },
+    "Move later" : {
+      "comment" : "Accessibility action for a pin on the start page",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover después"
           }
         }
       }
@@ -162,6 +195,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Al retirar el acceso, la ubicación deja de compartirse de inmediato. Las páginas siguen abiertas."
+          }
+        }
+      }
+    },
+    "The open page stays. The pin uses this address the next time it opens." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La página abierta se queda. La pestaña fijada usará esta dirección la próxima vez que se abra."
           }
         }
       }

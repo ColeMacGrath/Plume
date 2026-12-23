@@ -95,7 +95,12 @@ import Testing
         invalid = sample
         invalid.routes["unknown.example"] = UUID()
         #expect(throws: SyncIssue.self) { try invalid.validate() }
-        for address in ["file:///example.html", "http://birds.example", "https://birds.example/login"] {
+        for address in [
+            "file:///example.html", "http://birds.example", "https://birds.example/login", "", "birds.example",
+            "https://", "javascript:alert(1)", "data:text/html,hi", "https://name:word" + "@birds.example",
+            "https://birds.example\\@evil.example", "https://birds.example\nevil.example", "https://birds.example:0",
+            "https://birds.example/" + String(repeating: "a", count: WebAddress.limit),
+        ] {
             invalid = sample
             invalid.profiles[0].pins = [.init(id: UUID(), address: address)]
             #expect(throws: SyncIssue.self) { try invalid.validate() }

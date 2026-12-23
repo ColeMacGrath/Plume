@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Edits an ordinary pin without opening its website or changing the saved destination.
+/// Edits an ordinary pin’s name, icon and address without opening its website.
 struct PinEditor: View {
     private let model: TabsModel
     private let pin: Tab
@@ -9,12 +9,15 @@ struct PinEditor: View {
     @Environment(\.plumeTheme) private var theme
     @State private var reset = false
     @State private var name: String
+    @State private var address: String
     @State private var artwork: PinArtwork?
     @State private var choosing = false
     @State private var file: URL?
     @State private var failed = false
     @State private var stale = false
-    @FocusState private var focused: Bool
+    @FocusState private var focus: Field?
+
+    private enum Field { case name, address }
 
     /// Takes an immutable copy to detect concurrent changes before saving.
     ///
@@ -25,23 +28,50 @@ struct PinEditor: View {
         self.model = model
         self.pin = pin
         _name = State(initialValue: pin.customName ?? "")
+        _address = State(initialValue: pin.savedAddress?.url.absoluteString ?? "")
         _artwork = State(initialValue: pin.artwork)
     }
 
     private var tooLong: Bool { name.unicodeScalars.count > 64 }
 
+    /// The saved address while its text is untouched, so opening the editor never rewrites it.
+    private var destination: WebAddress? {
+        address == pin.savedAddress?.url.absoluteString ? pin.savedAddress : Tab.pinDestination(address)
+    }
+
     private func save() {
-        guard !tooLong, file == nil, !stale else { return }
-        if model.customize(pin, name: name, artwork: artwork) { dismiss() } else { stale = true }
+        guard !tooLong, file == nil, !stale, let destination else { return }
+        if model.customize(pin, name: name, artwork: artwork, address: destination) {
+            dismiss()
+        } else {
+            stale = true
+        }
+    }
+
+    private func field(
+        _ text: Binding<String>, label: LocalizedStringResource, identifier: String, prompt: String, focused: Bool
+    ) -> some View {
+        SearchField(
+            draft: text, send: save, down: { false }, cancel: { dismiss() }, identifier: identifier, prompt: prompt
+        )
+        .accessibilityLabel(Text(label))
+        .padding(Theme.gap)
+        .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.gap))
+        .overlay {
+            RoundedRectangle(cornerRadius: Theme.gap)
+                .strokeBorder(focused ? theme.accent : theme.divider, lineWidth: focused ? Theme.hair : Theme.rule)
+                .allowsHitTesting(false)
+        }
     }
 
     var body: some View {
-        let site = pin.savedAddress?.authority ?? ""
-        let fallback = pin.pinTitle ?? PageDecoration.caption(title: nil, site: site)
+        let site = destination?.authority ?? pin.savedAddress?.authority ?? ""
+        let moved = site != pin.savedAddress?.authority
+        let fallback = (moved ? nil : pin.pinTitle) ?? PageDecoration.caption(title: nil, site: site)
         VStack(alignment: .leading, spacing: Theme.indent) {
             HStack(spacing: Theme.group) {
                 TabIcon(
-                    badge: model.decoration(for: pin.id), site: site,
+                    badge: moved ? PageDecoration() : model.decoration(for: pin.id), site: site,
                     pinTitle: Tab.cleanPinTitle(name) ?? fallback, artwork: artwork
                 )
                 .scaleEffect(2)
@@ -53,23 +83,24 @@ struct PinEditor: View {
             }
             VStack(alignment: .leading, spacing: Theme.gap) {
                 Text("Pin name").font(.headline)
-                SearchField(
-                    draft: $name, send: save, down: { false }, cancel: { dismiss() },
-                    identifier: "pinName", prompt: fallback
+                field($name, label: "Pin name", identifier: "pinName", prompt: fallback, focused: focus == .name)
+                    .id(reset)
+                    .focused($focus, equals: .name)
+                if tooLong { Text("Use up to 64 characters.").font(.callout) }
+            }
+            VStack(alignment: .leading, spacing: Theme.gap) {
+                Text("Address").font(.headline)
+                field(
+                    $address, label: "Address", identifier: "pinAddress", prompt: "https://",
+                    focused: focus == .address
                 )
                 .id(reset)
-                .focused($focused)
-                .accessibilityLabel("Pin name")
-                .padding(Theme.gap)
-                .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.gap))
-                .overlay {
-                    RoundedRectangle(cornerRadius: Theme.gap)
-                        .strokeBorder(
-                            focused ? theme.accent : theme.divider, lineWidth: focused ? Theme.hair : Theme.rule
-                        )
-                        .allowsHitTesting(false)
+                .focused($focus, equals: .address)
+                if destination == nil {
+                    Text("Check the address and try again.").font(.callout)
+                } else if moved, pin.state != .closed {
+                    Text("The open page stays. The pin uses this address the next time it opens.").font(.callout)
                 }
-                if tooLong { Text("Use up to 64 characters.").font(.callout) }
             }
             HStack {
                 Button("Choose Image…") { choosing = true }
@@ -93,6 +124,7 @@ struct PinEditor: View {
                 Button("Reset") {
                     name = ""
                     artwork = nil
+                    address = pin.savedAddress?.url.absoluteString ?? ""
                     failed = false
                     reset.toggle()
                 }
@@ -101,12 +133,12 @@ struct PinEditor: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(file != nil || stale || tooLong)
+                    .disabled(file != nil || stale || tooLong || destination == nil)
             }
         }
         .padding(Theme.outer)
         .frame(width: 420)
-        .defaultFocus($focused, true)
+        .defaultFocus($focus, .name)
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.png, .jpeg, .heic]) { result in
             file = try? result.get()
             failed = file == nil

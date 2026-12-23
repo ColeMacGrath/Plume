@@ -20,6 +20,10 @@ struct StartPageView: View {
     var returning: UUID?
     /// Updates the return destination when the shelf has moved.
     let locate: (CGRect) -> Void
+    /// Changes the saved pins.
+    let actions: ShelfActions
+    /// Holds the pin that is turning into a cloud.
+    let exit: ShelfExit
     /// Stable name for measuring an icon in content coordinates.
     static let coordinateSpace = "StartPage"
 
@@ -30,6 +34,16 @@ struct StartPageView: View {
     @State private var draft = ""
     @State private var rejected = false
     @FocusState private var focus: StartFocus?
+
+    /// The window’s actions, with a cloud before a pin goes away.
+    private var farewells: ShelfActions {
+        ShelfActions(
+            move: actions.move,
+            remove: { pin, center in
+                exit.farewell = ShelfFarewell(pin: pin, center: center, start: .now)
+                actions.remove(pin, center)
+            }, edit: actions.edit)
+    }
 
     var body: some View {
         let opaque = solid || theme.increased || !active
@@ -100,7 +114,7 @@ struct StartPageView: View {
             } else {
                 PinShelf(
                     pins: pins, opaque: opaque, focus: $focus, select: select, returning: returning,
-                    locate: locate, tuning: tuning
+                    locate: locate, actions: farewells, tuning: tuning
                 )
                 .frame(height: Theme.shelfArea)
             }
@@ -115,6 +129,14 @@ struct StartPageView: View {
                 theme.surface
             } else {
                 StartContrast()
+            }
+        }
+        .overlay {
+            if let farewell = exit.farewell {
+                PuffView(farewell: farewell, tuning: tuning) {
+                    if exit.farewell?.id == farewell.id { exit.farewell = nil }
+                }
+                .id(farewell.id)
             }
         }
         .coordinateSpace(.named(Self.coordinateSpace))
