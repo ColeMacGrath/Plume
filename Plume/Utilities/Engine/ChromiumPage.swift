@@ -60,6 +60,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     ///
     /// A script can also change the address in place.
     private var replacing = true
+    /// Whether Chromium opened a document whose address hasn't been handled yet.
+    private var opened = false
     private var upgrade: HTTPDestination?
     private var secureAttempt: URL?
     private var pendingAddress: WebAddress?
@@ -754,6 +756,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             fullScreen?.leave()
         case "document":
             replacing = true
+            opened = true
             forgetLogins()
         case ChromiumMessage.login: login(message)
         case ChromiumMessage.passkey: passkey(message)
@@ -1145,7 +1148,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
 
     private func commit(_ url: URL, verified: Bool) {
         defer { replacing = false }
-        guard url != committed else { return }
+        // A reload opens a new document at the same address. It must not keep the old one's permissions.
+        guard url != committed || opened else { return }
+        opened = false
         let location = PageLocation.committed(url, trusted: verified, encrypted: verified)
         guard location != .empty else { return }
         if location == .local, committed == nil { return }

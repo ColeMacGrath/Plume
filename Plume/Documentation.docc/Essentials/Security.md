@@ -284,6 +284,8 @@ Neither engine reads the location. WebKit on the Mac can grant a page access but
 - Chromium names the document and adds its address, so a page can’t ask for another site. Before a reading enters a page, `PageClient` compares the open document’s origin again. The renderer helper drops an answer for a document that is gone.
 - Embedded frames keep the engine’s own calls, which Plume refuses. Private pages, extension pages, assistants and HTTP visits never get the function.
 - Plume never lets an engine store or give a grant of its own.
+- A one-time answer belongs to the document it was given for. ``SiteLocation`` withdraws it as soon as another document asks, and a reload in Chromium counts as another document even at the same address. A page that already got its reading still learns that its access ended.
+- Ending access can’t make a website forget a position it already received. A site can keep the last one with its own website data and show it after a reload, without asking Plume.
 - Core Location stops when the page no longer asks, when nobody can see it, and when its grant ends. Plume doesn’t keep or log a reading. Readings older than a minute are dropped.
 
 ### Passkeys

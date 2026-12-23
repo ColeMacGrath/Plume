@@ -17,6 +17,12 @@ final class SiteLocation {
     private let send: (_ document: String, _ site: String, _ answer: Answer) -> Void
     private var asker: Asker?
     private var allowed = false
+    /// The person's agreement, which never passes to a later document.
+    private struct Approval {
+        let document: String
+        let site: String
+    }
+    private var approval: Approval?
     /// Whether this page's question is on screen.
     private var showing = false
     private var asking: Task<Void, Never>?
@@ -77,6 +83,11 @@ final class SiteLocation {
             return
         }
         end()
+        // A page can ask before Plume hears that it replaced the approved one, such as after a reload.
+        if approval?.document != document {
+            approval = nil
+            status.forgetLocation()
+        }
         asker = Asker(id: document, site: site, precise: precise)
         // A page can ask before Plume has checked it, or in a window behind another one.
         let changes = NotificationCenter.default.notifications(named: NSWindow.didBecomeKeyNotification)
@@ -122,6 +133,7 @@ final class SiteLocation {
             asking = nil
             focus?.cancel()
             allowed = true
+            approval = Approval(document: asker.id, site: asker.site)
             send(asker.id, asker.site, .allowed)
             watch()
         }
@@ -141,17 +153,20 @@ final class SiteLocation {
     }
 
     /// Tells the document that it lost access, then forgets it.
+    ///
+    /// A page that got its reading and stopped asking has to learn it too, or it goes on using that reading.
     func refuse() {
-        guard let asker else { return }
+        guard let lost = asker.map({ ($0.id, $0.site) }) ?? approval.map({ ($0.document, $0.site) }) else { return }
         end()
-        send(asker.id, asker.site, .update(.denied))
+        approval = nil
+        send(lost.0, lost.1, .update(.denied))
     }
 
     /// Refuses a question that a new navigation left behind.
     ///
     /// A document that is still open keeps its access.
     func leave() {
-        if !allowed { refuse() }
+        if asker != nil, !allowed { refuse() }
     }
 
     /// Forgets the document that another one just replaced.
@@ -159,6 +174,7 @@ final class SiteLocation {
     /// The new document can ask before Plume hears that it opened, so a question that hasn't been shown stays.
     func replaced() {
         if allowed || asking != nil { end() }
+        approval = nil
     }
 
     /// Stops the hardware and forgets the document without telling it.

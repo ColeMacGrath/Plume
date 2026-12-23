@@ -356,6 +356,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
         stopLocation?()
     }
 
+    /// Withdraws an earlier document's access, which a new document must never inherit.
+    func forgetLocation() { locationSite = nil }
+
     /// Forgets document-only access after a different document replaces this one.
     func replacedDocument() {
         devices?.cancel(self)

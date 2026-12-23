@@ -186,6 +186,37 @@ import WebKit
         #expect(setup.place.isActive)
     }
 
+    @Test func `A reload that asks before Plume hears about it gets a question`() async throws {
+        let setup = try Setup(site)
+        setup.model.attach(setup.page)
+        setup.place.start(document: "one", site: site, precise: false)
+        try await setup.allow()
+        setup.answers = []
+        // Nothing has told Plume that the first document is gone.
+        setup.place.start(document: "two", site: site, precise: false)
+        try await setup.until { setup.source.listeners == 0 }
+        try await setup.settle()
+        #expect(setup.answers.contains(.allowed) == false)
+        #expect(setup.page.locationSite == nil)
+        #expect(setup.source.requests.count == 1)
+    }
+
+    /// A page can read the place once and keep showing it until it learns that access ended.
+    @Test func `A reset also reaches a page that already stopped asking`() async throws {
+        let setup = try Setup(site)
+        setup.model.attach(setup.page)
+        setup.place.start(document: "one", site: site, precise: false)
+        try await setup.allow()
+        setup.place.stop(document: "one")
+        #expect(setup.page.locationSite == site)
+        // Starting to leave isn't leaving yet, so the open page keeps its access.
+        setup.place.leave()
+        #expect(setup.answers == [.allowed])
+        setup.model.reset(site)
+        #expect(setup.answers == [.allowed, .update(.denied)])
+        #expect(setup.page.locationSite == nil)
+    }
+
     @Test func `A block in macOS ends the request and explains itself`() async throws {
         let setup = try Setup(site)
         setup.model.attach(setup.page)
@@ -383,6 +414,24 @@ import WebKit
         withExtendedLifetime(policy) {}
     }
 
+    /// Reloads a Chromium page and requires a new question, answered only if there is an answer.
+    private func reloadAndAnswer(
+        _ engine: ChromiumPage, model: SitePanelModel, address: WebAddress, answer: Bool?
+    ) async throws {
+        let document = engine.status.searchIdentity
+        engine.perform(.reload)
+        for _ in 0..<200 where engine.status.searchIdentity == document { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(engine.status.searchIdentity != document, "A reload must count as a new document")
+        for _ in 0..<200 where engine.status.isLoading { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(engine.status.locationSite == nil)
+        engine.status.location = .web(address, secure: true)
+        engine.status.devices = nil
+        model.attach(engine.status)
+        for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
+        let prompt = try #require(model.question, "A reload must ask again")
+        if let answer { model.answer(prompt, on: engine.status, allow: answer) }
+    }
+
     /// The whole way through Chromium: a page asks while it loads, and its own frame gets nothing.
     ///
     /// Uses a disposable saved Debug profile, because private pages never have a location.
@@ -440,6 +489,19 @@ import WebKit
                 for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
                 #expect(source.listeners == 0)
                 #expect(engine.status.failure == nil)
+                // Allow it again, then reload. The new document has the same address but no access.
+                try await Task.sleep(for: .seconds(5))
+                try await reloadAndAnswer(engine, model: model, address: address, answer: true)
+                for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+                source.send(.position(try #require(FixturePosition.island)))
+                try await wait(for: "Place")
+                let readings = source.requests.count
+                try await Task.sleep(for: .seconds(5))
+                try await reloadAndAnswer(engine, model: model, address: address, answer: nil)
+                #expect(engine.status.locationSite == nil)
+                #expect(source.listeners == 0)
+                #expect(source.requests.count <= readings + 1)
+                #expect(title == "Asking")
             } else {
                 try await wait(for: "Refused 1 1")
                 #expect(source.requests.isEmpty)
