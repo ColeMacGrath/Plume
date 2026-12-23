@@ -30,7 +30,7 @@ Apple publishes many documentation pages as Markdown. Append `.md` to the page p
 
 The local build helper and CI reject Swift package declarations, the previous package override and a SwiftPM lockfile before building. The MCP implementation uses system frameworks. Verify the separate Chromium runtime as before. DocC must produce both Plume and Plume Engine catalogs with warnings as errors. See [Security](../Plume/Documentation.docc/Essentials/Security.md).
 
-3. Reproduce the problem offline, add a test, change the code, update DocC and the changelog, and stage only reviewed paths. `before` builds HEAD. `after` and `check` build the staged tree in temporary directories. Unstaged files are excluded. Only the ignored signing configuration is copied into these directories. New tests must be staged too. Warn before automation takes the keyboard and pointer.
+3. Reproduce the problem offline, add a test, change the code, update DocC and the changelog, and stage only reviewed paths. `before` builds HEAD. `after` and `check` build the staged tree in temporary directories. The recorder attaches to the exact process that `profile` starts, so other registered copies of Plume cannot be recorded by mistake. Unstaged files are excluded. Only the ignored signing configuration is copied into these directories. New tests must be staged too. Warn before automation takes the keyboard and pointer.
 
 ```sh
 git diff --cached

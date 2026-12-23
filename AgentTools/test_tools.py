@@ -16,6 +16,7 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from checks import results, selected
+from instruments import record
 from layout import misplaced, order_problems
 from policy import APP_COPYRIGHT, plain, privacy, scope
 from project import build, save
@@ -193,6 +194,39 @@ class Rules(unittest.TestCase):
         self.assertEqual(failures(None, HERE.parent), [])
         self.assertEqual(failures({"testNodes": [None, {"children": 1}]}, HERE.parent), [])
 
+
+    def test_recording_attaches_to_its_own_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seen = root / "seen"
+
+            def fake(name, script):
+                tool = root / name
+                tool.write_text("#!/bin/sh\n" + script)
+                tool.chmod(0o700)
+
+            def attempt():
+                record(["/bin/sleep", "60"], "Time Profiler", 3, root / "run.trace", root / "record.log")
+
+            # The last argument is the process number.
+            fake("xcrun", f'for pid; do :; done; echo "$@" > "{seen}"; ps -o stat=,command= -p "$pid" >> "{seen}"\n')
+            fake("notifyutil", "exit 0\n")
+            with mock.patch.dict(os.environ, PATH=f"{root}:{os.environ['PATH']}"), mock.patch("builtins.print"):
+                attempt()
+                arguments, process = seen.read_text().splitlines()
+                self.assertNotIn("--launch", arguments)
+                self.assertRegex(arguments, r"--time-limit 3s .*--attach [0-9]+$")
+                self.assertIn("/bin/sleep 60", process)
+                pid = int(arguments.split()[-1])
+                self.assertRaises(ProcessLookupError, os.kill, pid, 0)
+
+                # The process waits for the recorder. One that never starts leaves nothing behind.
+                fake("notifyutil", "exec sleep 60\n")
+                fake("xcrun", f'for pid; do :; done; echo "$pid" > "{seen}"; ps -o stat= -p "$pid" >> "{seen}"; exit 1\n')
+                self.assertRaises(ValueError, attempt)
+                pid, state = seen.read_text().split()
+                self.assertTrue(state.startswith("T"), state)
+                self.assertRaises(ProcessLookupError, os.kill, int(pid), 0)
 
     def test_profiles_must_match(self):
         with tempfile.TemporaryDirectory() as tmp:
