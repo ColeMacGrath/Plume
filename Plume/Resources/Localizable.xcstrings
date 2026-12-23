@@ -56,6 +56,17 @@
         }
       }
     },
+    "Removing access stops sharing at once. Pages stay open." : {
+      "comment" : "Above the button that removes a site’s remembered location access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al retirar el acceso, la ubicación deja de compartirse de inmediato. Las páginas siguen abiertas."
+          }
+        }
+      }
+    },
     "Waiting. Your proxy rules or kill switch don’t leave one route that every space allows." : {
       "comment" : "Chromium security list in Privacy settings.",
       "localizations" : {
@@ -261,6 +272,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esta página pidió reproducción protegida. Puedes probarla en WebKit."
+          }
+        }
+      }
+    },
+    "You can stop sharing at any time in the site’s controls. The page stays open." : {
+      "comment" : "Location question. The site’s controls open from the lock in the address field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes dejar de compartirla cuando quieras en los controles del sitio. La página sigue abierta."
           }
         }
       }
@@ -4799,17 +4821,6 @@
         }
       }
     },
-    "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first." : {
-      "comment" : "Deny or the Escape key revokes one-time grants across tabs for the displayed site. Warn about unsaved edits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Denegar o pulsar Esc cierra otras páginas con acceso de una sola vez. Las páginas afectadas también se cierran al restablecer o vencer el permiso. Guarda tus cambios primero."
-          }
-        }
-      }
-    },
     "Direct (bypass proxy)" : {
       "comment" : "Rule action to bypass the proxy.",
       "localizations" : {
@@ -6266,17 +6277,6 @@
         }
       }
     },
-    "Location access ended." : {
-      "comment" : "Heading after ending access to location.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El acceso a la ubicación terminó."
-          }
-        }
-      }
-    },
     "Location allowed" : {
       "comment" : "Indicates a site has location permission in Plume.",
       "localizations" : {
@@ -6284,18 +6284,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ubicación permitida"
-          }
-        }
-      }
-    },
-    "Location ended" : {
-      "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ubicación finalizada"
           }
         }
       }
@@ -7712,17 +7700,6 @@
         }
       }
     },
-    "Plume closed this page to stop sharing your location. Reopen it when you’re ready." : {
-      "comment" : "Recovery after a location grant ended.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume cerró esta página para dejar de compartir tu ubicación. Ábrela de nuevo cuando quieras."
-          }
-        }
-      }
-    },
     "Plume couldn’t establish an encrypted connection." : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -8524,17 +8501,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Borrar los datos del grupo de WebKit, las visitas a este sitio, los permisos y el zoom? Se conservan los datos de Chromium."
-          }
-        }
-      }
-    },
-    "Removing access stops sharing at once and can close the page. Save edits first." : {
-      "comment" : "Warn before revoking ongoing location access.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Al retirar el acceso, la ubicación deja de compartirse de inmediato y la página puede cerrarse. Guarda tus cambios primero."
           }
         }
       }

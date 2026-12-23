@@ -358,7 +358,7 @@ import XCUIAutomation
         #expect(app.buttons["Deny"].exists)
         #expect(
             app.staticTexts[
-                "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first."
+                "You can stop sharing at any time in the site’s controls. The page stays open."
             ].exists)
         #expect(!app.staticTexts["Location allowed"].exists)
         #expect(app.staticTexts["birds.example"].exists)
@@ -398,36 +398,18 @@ import XCUIAutomation
         app.buttons["Reset site permissions"].click()
         #expect(active.waitForNonExistence(timeout: 5))
         #expect(!app.staticTexts["Until reset"].exists)
-        let title = app.staticTexts["recoveryHeading"]
-        try #require(title.waitForExistence(timeout: 5))
-        #expect(title.label == "Location access ended." || title.value as? String == "Location access ended.")
-        #expect(!content.exists)
-        let recovery = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(recovery))
-        Attachment.record(recovery.image, named: "Location ended, \(appearance)")
+        // A site may need the location only to sign in, so ending it leaves the page alone.
+        #expect(content.exists)
+        #expect(!app.staticTexts["recoveryHeading"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.buttons["Reset site permissions"].waitForNonExistence(timeout: 5))
+        let ended = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(ended, sampleLeadingPadding: true))
+        Attachment.record(ended.image, named: "Location ended, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        try #require(!content.exists)
-        if appearance == .light {
-            app.typeKey(.return, modifierFlags: [])
-        } else {
-            app.buttons["Try again"].click()
-        }
-        // The reopened document requests location again. A reset must never authorize that request.
-        try #require(duration.waitForExistence(timeout: 5))
+        #expect(content.exists)
         #expect(!active.exists)
-        #expect(!content.exists)
-        duration.click()
-        let once = app.menuItems["Allow This Time Only"]
-        try #require(once.waitForExistence(timeout: 3))
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(once.waitForNonExistence(timeout: 3))
-        #expect(duration.exists)
-        #expect(!active.exists)
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(duration.waitForNonExistence(timeout: 5))
-        #expect(content.waitForExistence(timeout: 5))
-        #expect(!title.exists)
-        #expect(!active.exists)
+        #expect(!duration.exists)
     }
 
     @available(macOS 27, *)

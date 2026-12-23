@@ -36,9 +36,7 @@ struct LocationChoices: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.gap) {
-            Text(
-                "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first."
-            )
+            Text("You can stop sharing at any time in the site’s controls. The page stays open.")
             #if DEBUG
                 Text("In Debug, all choices end at quit.").font(.caption)
             #endif

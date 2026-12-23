@@ -29,7 +29,7 @@ import WebKit
             page.location = .web(try #require(AddressInput.destination(site)), secure: true)
             page.canAnswer = { [weak self] in self?.canAnswer == true }
             page.onPresenter = { [weak self] in self?.place.ask() }
-            page.endLocationDocument = { [weak self] in self?.place.refuse() }
+            page.stopLocation = { [weak self] in self?.place.refuse() }
         }
 
         func allow(_ duration: SitePanelModel.DurationChoice = .once) async throws {
@@ -238,9 +238,11 @@ import WebKit
                   document.title = ['Place', inner, before, status.state, coords.latitude, coords.longitude,
                       coords.accuracy, coords.altitude, String(coords.heading), real,
                       Math.abs(Date.now() - place.timestamp) < 60000].join(' ');
-                  navigator.geolocation.watchPosition(
-                      place => { document.title = `Watch ${place.coords.latitude}`; }, () => {},
+                  window.follow = name => navigator.geolocation.watchPosition(
+                      place => { document.title = `${name} ${place.coords.latitude}`; },
+                      error => { document.title = `Ended ${name} ${error.code} ${changes}`; },
                       {enableHighAccuracy: true});
+                  follow('Watch');
                 } catch (error) { document.title = `Refused ${inner} ${error.code} ${changes}`; }
               });
             </script>
@@ -283,6 +285,7 @@ import WebKit
         model.attach(engine.status)
         for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
         let prompt = try #require(model.question)
+        let asked = ContinuousClock.now
         #expect(prompt.request.site == "www.example.com" && prompt.request.resource == .location)
         model.answer(prompt, on: engine.status, allow: answer == "allowed")
         guard answer == "allowed" else {
@@ -299,12 +302,84 @@ import WebKit
         #expect(source.requests == [false, true])
         source.send(.position(island))
         try await wait(for: "Watch 1.5")
+        // Like a bank that needs the location only to sign in: ending access keeps the page and its session.
+        model.reset("www.example.com")
+        try await wait(for: "Ended Watch 1 granted,denied")
+        for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(source.listeners == 0)
+        #expect(engine.status.failure == nil)
+        #expect(engine.open { _ in } === view)
+        // The open page can't nag: asking again right away is refused without a question.
+        if ContinuousClock.now - asked < .seconds(4) {
+            _ = try await view.callAsyncJavaScript("follow('Soon')", contentWorld: .page)
+            try await wait(for: "Ended Soon 1")
+            #expect(model.question == nil)
+        }
+        // Later the same document can ask again, and only a new answer gives it the position.
+        try await Task.sleep(until: asked + .seconds(5.1), clock: .continuous)
+        _ = try await view.callAsyncJavaScript("follow('Later')", contentWorld: .page)
+        for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(source.listeners == 0)
+        model.answer(try #require(model.question), on: engine.status, allow: true)
+        for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        source.send(.position(island))
+        try await wait(for: "Later 1.5")
         // Another document never inherits the access or the readings.
         engine.webView(view, didStartProvisionalNavigation: nil)
         engine.webView(view, didCommit: nil)
         for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
         #expect(source.listeners == 0)
         #expect(engine.status.locationSite == nil)
+        withExtendedLifetime(policy) {}
+    }
+
+    /// Closes a WebKit page while it follows the position, the moment a leak would keep the hardware running.
+    @Test func `Closing a page that follows the position frees it and stops the hardware`() async throws {
+        let address = try #require(AddressInput.destination("https://www.example.com/place"))
+        let html = "<title>Asking</title><script>navigator.geolocation.watchPosition(() => {});</script>"
+        let source = FixturePosition()
+        let model = SitePanelModel()
+        let policy = ScriptPolicy()
+        weak var freedEngine: WebKitPage?
+        weak var freedPage: PageNavigation?
+        weak var freedView: WKWebView?
+        do {
+            let engine = WebKitPage(
+                storage: WebKitStorage(preview: UUID()), restoration: PageRestoration(address: address),
+                simulated: html)
+            engine.positions = source
+            engine.status.scripts = policy
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 320, height: 240), styleMask: .borderless, backing: .buffered,
+                defer: false)
+            window.isReleasedWhenClosed = false
+            let view = try #require(engine.open { _ in } as? WKWebView)
+            (freedEngine, freedPage, freedView) = (engine, engine.status, view)
+            window.contentView = view
+            window.orderFrontRegardless()
+            defer {
+                engine.close()
+                window.contentView = nil
+                window.close()
+            }
+            for _ in 0..<250 where view.title != "Asking" || engine.status.isLoading {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            engine.status.location = .web(address, secure: true)
+            engine.status.canAnswer = { true }
+            model.attach(engine.status)
+            for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
+            model.answer(try #require(model.question), on: engine.status, allow: true)
+            for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(source.listeners == 1)
+        }
+        for _ in 0..<250 where freedEngine != nil || freedPage != nil || freedView != nil || source.listeners != 0 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(source.listeners == 0)
+        #expect(freedEngine == nil)
+        #expect(freedPage == nil)
+        #expect(freedView == nil)
         withExtendedLifetime(policy) {}
     }
 

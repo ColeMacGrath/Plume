@@ -233,8 +233,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             guard let self, attached else { return }
             fail(.callEnded)
         }
-        // The page stays open, because ending the readings and telling it is enough.
-        status.endLocationDocument = { [weak self] in self?.place.refuse() }
+        status.stopLocation = { [weak self] in self?.place.refuse() }
         status.onPresenter = { [weak self] in self?.place.ask() }
         return page
     }

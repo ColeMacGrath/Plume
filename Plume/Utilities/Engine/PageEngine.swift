@@ -34,19 +34,6 @@ protocol PageEngine: AnyObject {
     func close()
 }
 
-extension PageEngine {
-    /// Closes a document with location access and preserves the reason for recovery.
-    ///
-    /// - Parameters:
-    ///   - reason: The page failure, or ``PageFailure/locationEnded`` for a revoked grant.
-    ///   - notify: The open page's load callback, captured before close clears it.
-    func endLocationAccess(reason: PageFailure = .locationEnded, notify: ((Bool) -> Void)?) {
-        close()
-        status.failure = reason
-        notify?(false)
-    }
-}
-
 /// A per-tab, in-memory store for services on one private device.
 ///
 /// The tab hands it off directly without serialization or host lookup.
@@ -443,10 +430,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
         view.navigationDelegate = self
         view.uiDelegate = self
-        status.endLocationDocument = { [weak self, weak view] in
-            guard let self, let view, self.page === view else { return }
-            self.endLocationAccess(notify: self.report)
-        }
+        status.stopLocation = { [weak self] in self?.place.refuse() }
         status.onPresenter = { [weak self] in self?.place.ask() }
         status.canAnswer = { [weak self, weak view] in
             guard let self, !status.passive, !status.previewOnly, status.peek == nil, let view, view === page,
@@ -2460,10 +2444,6 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private func fail(_ view: WKWebView, reason: PageFailure = .unavailable) {
         guard view === page, report != nil else { return }
         status.decoration.hue = nil
-        if status.locationSite != nil {
-            endLocationAccess(reason: reason, notify: report)
-            return
-        }
         place.end()
         let savedProxy = status.proxyDecision
         status.exitWebsite?()

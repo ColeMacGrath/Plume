@@ -1064,7 +1064,6 @@ import XCUIAutomation
         for (reason, title) in [
             ("offline", "You’re offline."),
             ("unavailable", "This page couldn’t open."),
-            ("locationEnded", "Location access ended."),
             ("unreachable", "This site couldn’t be reached."),
             ("certificate", "The connection isn’t secure."),
             ("terminated", "This page stopped responding."),

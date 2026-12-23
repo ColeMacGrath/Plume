@@ -126,7 +126,6 @@ extension PageFailure {
         case .certificate: "lock.trianglebadge.exclamationmark"
         case .callEnded: "hand.raised.fill"
         case .terminated: "arrow.clockwise.circle"
-        case .locationEnded: "location.slash"
         case .proxyBlocked: "shield.slash"
         case .suspectedThreat: "exclamationmark.shield"
         case .unavailable: "doc.questionmark"
@@ -141,7 +140,6 @@ extension PageFailure {
         case .certificate: "The connection isn’t secure."
         case .callEnded: "Capture stopped."
         case .terminated: "This page stopped responding."
-        case .locationEnded: "Location access ended."
         case .proxyBlocked: "Blocked by Proxy Kill Switch."
         case .suspectedThreat: "This site may be dangerous."
         case .unavailable: "This page couldn’t open."
@@ -156,7 +154,6 @@ extension PageFailure {
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .callEnded: "Plume closed this page to stop all capture. Reopen it when you’re ready."
         case .terminated: "Your other tabs are still open. Reload this page when you’re ready."
-        case .locationEnded: "Plume closed this page to stop sharing your location. Reopen it when you’re ready."
         case .proxyBlocked: "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
         case .suspectedThreat:
             "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake."

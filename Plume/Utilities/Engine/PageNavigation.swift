@@ -344,16 +344,16 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var stopCapture: (() -> Void)?
     /// The trusted site with location access in this document, even if macOS later denies it.
     private(set) var locationSite: String?
-    /// Stops the position.
+    /// Stops the position and tells the page, which stays open.
     ///
-    /// Both engines end the readings. A WebKit page also closes, so nothing it already knew stays on screen.
-    @ObservationIgnored var endLocationDocument: (() -> Void)?
+    /// A site may need the location only to sign in, so losing it never costs the person their session.
+    @ObservationIgnored var stopLocation: (() -> Void)?
 
-    /// Ends an existing location grant and releases the document that could still be watching.
+    /// Ends an existing location grant without closing the page.
     func revokeLocation() {
         guard locationSite != nil else { return }
         locationSite = nil
-        endLocationDocument?()
+        stopLocation?()
     }
 
     /// Forgets document-only access after a different document replaces this one.
@@ -857,7 +857,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         onVisit = nil
         recordInitialVisit = false
         locationSite = nil
-        endLocationDocument = nil
+        stopLocation = nil
         onPresenter = nil
         video.end()
         dismissPanels()

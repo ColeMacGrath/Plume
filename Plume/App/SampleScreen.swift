@@ -13,8 +13,6 @@
         case terminated
         /// Capture stopped.
         case callEnded
-        /// Location ended.
-        case locationEnded
         /// Blocked by proxy kill switch.
         case proxyBlocked
         /// Certificate rejected.
@@ -70,7 +68,6 @@
             case .unavailable: "Load failed"
             case .callEnded: "Capture stopped"
             case .terminated: "Page stopped"
-            case .locationEnded: "Location ended"
             case .proxyBlocked: "Proxy kill switch"
             case .certificate: "Certificate rejected"
             case .suspectedThreat: "This site may be dangerous."

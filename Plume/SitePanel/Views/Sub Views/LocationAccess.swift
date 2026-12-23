@@ -50,7 +50,7 @@ struct LocationAccess: View {
                     }
                 }
                 if permission != nil {
-                    Text("Removing access stops sharing at once and can close the page. Save edits first.")
+                    Text("Removing access stops sharing at once. Pages stay open.")
                     Button("Remove location access", role: .destructive) {
                         model.forgetLocation(site)
                     }

@@ -13,8 +13,6 @@ nonisolated enum PageFailure: String, CaseIterable {
     case terminated
     /// The calling document was closed to stop media capture.
     case callEnded
-    /// The open document was released to end a location watch.
-    case locationEnded
     /// A required proxy was unreachable or the kill switch blocked traffic locally.
     case proxyBlocked
     /// A fresh Safe Browsing response contained a matching full hash.

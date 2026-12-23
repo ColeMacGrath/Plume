@@ -28,7 +28,7 @@ Each ``SitePanelModel/Prompt`` has a fresh identity for its lifetime on screen. 
 
 After site approval, Plume requests only the relevant macOS device access and rechecks the foreground document before answering. A system denial shows where to restore access in Privacy & Security. Retry the call after changing it. System consent cannot override a site denial.
 
-A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or closes a document with a one-time location grant. Plume leaves website full screen if the page holds a camera, microphone or location grant.
+A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or ends a one-time location grant. Plume leaves website full screen if the page holds a camera, microphone or location grant.
 
 The tests use simulated sites and devices. The Debug fixture starts its request after the permission view attaches to the selected page.
 
@@ -38,12 +38,12 @@ The Allow menu exposes each duration as a separate named accessibility action. O
 
 Only a trusted HTTPS main page running website scripts in an ordinary space can ask. Plume denies embedded frames. Both engines work on every supported macOS. A page that asks before you can see it waits, and its question appears when you open the tab. macOS controls Location Services separately. “Location allowed” shows the page’s permission in Plume. It does not indicate that macOS supplied a position. The first time you allow a site, macOS asks whether Plume may use your location. If macOS blocks it, a notice says where to change that. While a site has access, its location icon stands before Back, so the other buttons stay in place.
 
-- **Deny** blocks requests from this site in this space until reset or quit. It closes other documents using a one-time grant for this site.
+- **Deny** blocks requests from this site in this space until reset or quit. It ends one-time access for this site in other tabs. Those pages stay open.
 - **Allow This Time Only** covers the current document, including repeated requests. Switching tabs leaves that document open.
 - **Allow for a Day** lasts up to 24 hours, including time asleep. Plume checks both the saved end date and time elapsed since granting or loading the choice. Moving the clock back cannot extend a running grant. When the clock changes, the page and Privacy pane show the earlier deadline on the adjusted clock. After a restart only the saved dates are available, so this depends on the Mac’s clock. A date before the original grant invalidates it.
 - **Allow Forever** lasts until reset. In Debug even remembered choices end at quit.
 
-Choose Reset site permissions to forget this site's choices. In Chromium, reset, expiry or loss of trust stops the position at once and the page stays open. In WebKit the position stops too, and Plume also closes the affected documents in the space. Save edits first. Try again reopens the last destination without restoring a form. While the quit warning is visible, Plume refuses new requests. Existing location access can continue until quit is confirmed so that cancelling preserves edits.
+Choose Reset site permissions to forget this site's choices. Reset, expiry or loss of trust stops the position at once in both engines. The page stays open and learns that it lost access. A bank may need the location only to sign in, and ending it must not end the session. While the quit warning is visible, Plume refuses new requests. Existing location access can continue until quit is confirmed.
 
 Before revisiting a site, choose Settings → Privacy or Window → Location Access. Check the ordinary space name before making a change. This pane also lets you add and remove HTTP exceptions by exact host and port. For location access, use the separate lookup field. Enter its exact name and port or paste an HTTPS address. Press Return or click Check to look it up locally. Choose Remove location access to cancel a day or permanent grant without changing other devices. Use the page controls for a one-time grant. After loading saved settings, Plume shows the location duration under the address even before the page asks. Only a document that has received a grant shows the separate Location allowed indicator.
 

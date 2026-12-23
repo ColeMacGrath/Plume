@@ -261,7 +261,7 @@ import Observation
         }
     }
 
-    /// Releases location documents only after all quit decisions have been confirmed.
+    /// Ends location access only after all quit decisions have been confirmed.
     func endLocationSessions() {
         for page in pages.allObjects { page.revokeLocation() }
     }

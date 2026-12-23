@@ -4,7 +4,7 @@ import WebKit
 
 @testable import Plume
 
-/// Checks that taking back location drops the live page without loading another site.
+/// Checks that WebKit never grants location itself and that ending access leaves the page alone.
 @MainActor struct LocationDocumentTests {
     private final class Presenter: DeviceDelegate {
         var requests = 0
@@ -47,17 +47,16 @@ import WebKit
         #expect(engine.status.locationSite == nil)
     }
 
-    @Test(arguments: [PageFailure.locationEnded, .terminated, .certificate])
-    func `Closing a location document releases its view and preserves the recovery reason`(reason: PageFailure)
-        async throws
-    {
+    @Test(arguments: [nil, PageFailure.terminated, .certificate])
+    func `Ending location keeps the document, and a failure keeps its own reason`(reason: PageFailure?) async throws {
         let engine = WebKitPage()
         var ready: Bool?
-        weak let view = engine.open { ready = $0 } as? WKWebView
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        defer { engine.close() }
         let limit = ContinuousClock.now + .seconds(10)
         while ready == nil, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready == true)
-        try #require(view != nil)
+        _ = try await view.callAsyncJavaScript("window.draft = 'unsent'", contentWorld: .page)
         let site = "birds.example"
         let page = engine.status
         page.location = .web(try #require(AddressInput.destination(site)), secure: true)
@@ -66,19 +65,17 @@ import WebKit
                 location: page.location, origin: site, frame: site, embedded: false, resource: .location))
         page.authorize(request)
         try #require(page.locationSite == site)
-        if let view {
-            switch reason {
-            case .terminated: engine.webViewWebContentProcessDidTerminate(view)
-            case .certificate: engine.webView(view, didFail: nil, withError: URLError(.serverCertificateUntrusted))
-            default: page.revokeLocation()
-            }
+        switch reason {
+        case .terminated: engine.webViewWebContentProcessDidTerminate(view)
+        case .certificate: engine.webView(view, didFail: nil, withError: URLError(.serverCertificateUntrusted))
+        default: page.revokeLocation()
         }
         #expect(page.locationSite == nil)
         #expect(page.failure == reason)
-        #expect(page.retryAddress == nil)
-        #expect(ready == false)
-        let end = ContinuousClock.now + .seconds(5)
-        while view != nil, .now < end { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(view == nil)
+        #expect(ready == (reason == nil))
+        guard reason == nil else { return }
+        #expect(engine.open { _ in } === view)
+        let draft = try await view.callAsyncJavaScript("return window.draft", contentWorld: .page)
+        #expect(draft as? String == "unsent")
     }
 }
