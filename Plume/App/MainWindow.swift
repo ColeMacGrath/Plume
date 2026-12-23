@@ -684,7 +684,10 @@ struct MainWindow: View {
                 let remembered = !isPrivate && page.secureSite.map { sessions.permissions.hasChoices(for: $0) } == true
                 AddressBar(
                     model: browser, sharing: !isPrivate, remembered: remembered,
-                    onEdit: { sidebar.focus($0 || page.showingScripts) },
+                    onEdit: { editing in
+                        sidebar.focus(editing || page.showingScripts)
+                        if !editing { browser.takeInput() }
+                    },
                     editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back
                 ) {
                     if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {

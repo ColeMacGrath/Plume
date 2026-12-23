@@ -25,7 +25,8 @@ struct PageView: NSViewRepresentable {
         // One host per presentation. Retiring a split slot must not detach the
         // tab’s live document from the new single-page presentation.
         let document = model.open()
-        let host = NSView(frame: document.bounds)
+        let host = PageHost(frame: document.bounds)
+        host.offer = { [weak model] in model?.takeInput() }
         document.removeFromSuperview()
         document.autoresizingMask = [.width, .height]
         document.frame = host.bounds
@@ -41,5 +42,21 @@ struct PageView: NSViewRepresentable {
         nsView.isHidden =
             covered || model.navigation.failure != nil || model.phase == .failed
             || (shielded && document == nil)
+        (host as? PageHost)?.open = !shielded && !nsView.isHidden
+    }
+
+    /// Carries a document and offers it the keyboard each time it appears or is uncovered.
+    private final class PageHost: NSView {
+        /// Offers the keyboard to the document.
+        var offer: (() -> Void)?
+        /// Whether a person can use the document now.
+        var open = false {
+            didSet { if open, !oldValue, unsafe window != nil { offer?() } }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if open, unsafe window != nil { offer?() }
+        }
     }
 }

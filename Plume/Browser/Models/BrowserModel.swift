@@ -104,6 +104,13 @@ import Observation
         return window.makeFirstResponder(nil)
     }
 
+    /// Lets the visible document answer the keyboard once no control in its window does.
+    func takeInput() {
+        guard let page = borrowedView as? any ShieldedPage else { return }
+        // The control that had the keyboard gives it up at the end of the current event.
+        Task { page.takeFreeInput() }
+    }
+
     /// Checks whether a browser warning can be presented in this window.
     ///
     /// - Parameter content: The current key window's content view.

@@ -599,6 +599,80 @@ import XCUIAutomation
         #expect(app.windows.firstMatch.frame.contains(last.frame))
     }
 
+    /// The page of a chosen tab scrolls with Space at once, and the list only shows a ring for keyboard use.
+    @Test(arguments: Appearance.allCases)
+    func `A chosen tab gives its page the keyboard`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let long = app.webViews.firstMatch.staticTexts["Winter in the tide pools"].firstMatch
+        let short = app.webViews.firstMatch.staticTexts["How sea stars heal"].firstMatch
+        try #require(long.waitForExistence(timeout: 10))
+        func scrollsWithSpace(_ way: Comment) throws {
+            try #require(long.waitForExistence(timeout: 8), way)
+            let start = long.frame.minY
+            app.typeKey(.space, modifierFlags: [])
+            var moved = false
+            for _ in 0..<20 where !moved { moved = long.frame.minY < start - 50 }
+            #expect(moved, way)
+        }
+        // The middle of a row holds its title. Its button spans the trailing controls.
+        func press(_ row: String) {
+            app.buttons[row].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).click()
+        }
+        press("tab-8")
+        try #require(short.waitForExistence(timeout: 8))
+        press("tab-7")
+        try #require(long.waitForExistence(timeout: 8))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chosen tab, \(appearance)")
+        try scrollsWithSpace("after a click")
+        press("tab-7")
+        try scrollsWithSpace("after a click on the open tab")
+        app.typeKey("5", modifierFlags: .command)
+        try #require(short.waitForExistence(timeout: 8))
+        app.typeKey("4", modifierFlags: .command)
+        try scrollsWithSpace("after Command-4")
+        app.typeKey("9", modifierFlags: [.control, .command])
+        app.typeKey(.downArrow, modifierFlags: [])
+        try #require(short.waitForExistence(timeout: 8))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Tab list focus, \(appearance)")
+        app.typeKey(.upArrow, modifierFlags: [])
+        try #require(long.waitForExistence(timeout: 8))
+        app.typeKey(.escape, modifierFlags: [])
+        try scrollsWithSpace("after leaving the list")
+        // The covered page must not scroll while a phrase is typed. Start from the top, once scrolling has settled.
+        app.typeKey(.home, modifierFlags: [])
+        var start = long.frame.minY
+        for _ in 0..<20 {
+            Thread.sleep(forTimeInterval: 0.3)
+            let now = long.frame.minY
+            if now == start, now > 0 { break }
+            start = now
+        }
+        try #require(start > 0)
+        app.typeKey("t", modifierFlags: .command)
+        let field = app.textFields["commandSearch"]
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("a b")
+        #expect(field.value as? String == "a b")
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(field.waitForNonExistence(timeout: 4))
+        try #require(long.waitForExistence(timeout: 8))
+        #expect(long.frame.minY == start)
+        try scrollsWithSpace("after the command bar")
+        app.typeKey("l", modifierFlags: .command)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        try scrollsWithSpace("after the address field")
+        app.typeKey("f", modifierFlags: .command)
+        let find = app.textFields["findOnPage"]
+        try #require(find.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(find.waitForNonExistence(timeout: 4))
+        try scrollsWithSpace("after Find")
+    }
+
     @Test(arguments: Appearance.allCases)
     func `An idle article wakes when selected`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

@@ -31,6 +31,38 @@ import WebKit
         #expect(view.acceptsFirstResponder == original)
     }
 
+    @Test func `A page takes the keyboard only while nothing else has it`() throws {
+        let web = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
+        let pages: [any ShieldedPage] = [try #require(web as? any ShieldedPage), ChromiumView()]
+        for page in pages {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
+                defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let content = try #require(window.contentView)
+            let field = NSTextField(string: "Draft")
+            page.frame = content.bounds
+            content.addSubview(page)
+            content.addSubview(field)
+            window.makeFirstResponder(field)
+            let editor = window.firstResponder
+            page.takeFreeInput()
+            #expect(window.firstResponder === editor)
+            window.makeFirstResponder(nil)
+            page.shielded = true
+            page.takeFreeInput()
+            #expect(window.firstResponder === window)
+            page.shielded = false
+            page.isHidden = true
+            page.takeFreeInput()
+            #expect(window.firstResponder === window)
+            page.isHidden = false
+            page.takeFreeInput()
+            #expect(window.firstResponder === page)
+        }
+    }
+
     @Test func `Zero cannot select a WebKit profile`() throws {
         let zero = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
         #expect(WebKitStorage(identifier: zero) == nil)

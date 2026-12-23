@@ -4,15 +4,17 @@ import SwiftUI
 struct TabList: View {
     /// The available destinations and their ordering.
     let model: TabsModel
+    /// Gives the keyboard back to the page after a finished click or drag.
+    var leave: () -> Void = {}
     @Environment(\.plumeTheme) private var theme
     @Environment(\.tabListCovered) private var covered
     @Environment(\.accessibilityReduceMotion) private var still
 
     private func row(_ index: Int, in session: TabSession) -> some View {
         let tab = session.tabs[index]
-        return TabRow(model: model, original: tab, badge: model.decoration(for: tab.id), offset: index) {
-            model.editingPin = $0
-        }
+        return TabRow(
+            model: model, original: tab, badge: model.decoration(for: tab.id), offset: index,
+            editPin: { model.editingPin = $0 }, leave: leave)
     }
 
     @ViewBuilder private func entry(_ index: Int?, in session: TabSession) -> some View {

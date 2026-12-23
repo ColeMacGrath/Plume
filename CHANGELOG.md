@@ -11,6 +11,7 @@ What changed for the person using Plume, newest first.
 - Script managers such as Tampermonkey can run your scripts after you turn on Allow User Scripts for them in Settings → Extensions. It is off until you confirm it, because no store checks those scripts.
 - Chromium no longer comes with uBlock Origin Lite. If you relied on it, add it from the Chrome Web Store, where it also updates by itself.
 - When a page in Chromium asks for protected video or music, which Chromium in Plume can’t play, Plume offers to try it in WebKit once or always for that site. WebKit may not play it either, and Plume never switches by itself.
+- Choose a tab and scroll or type in its page right away, without clicking it first. Clicking a tab no longer draws a blue frame around the whole list.
 - Website messages, permission questions, login suggestions and tab previews stay easy to read whatever the page behind them looks like.
 - Chromium uses less memory, because its processes now share more of the engine. They also enter their sandbox earlier.
 - Stay in several calls at once, in either engine. Each calling tab shows its camera, microphone or screen and its own hang-up button beside the close button.

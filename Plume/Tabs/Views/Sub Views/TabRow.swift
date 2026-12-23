@@ -12,6 +12,8 @@ struct TabRow: View {
     let offset: Int
     /// Presents the editor without selecting or waking the pin.
     let editPin: (Tab) -> Void
+    /// Reports a finished click or drag, when the page can have the keyboard.
+    let leave: () -> Void
 
     private var index: Int {
         let rows = model.session.tabs
@@ -49,6 +51,7 @@ struct TabRow: View {
         HStack(spacing: 0) {
             Button {
                 model.select(tab.id)
+                leave()
             } label: {
                 HStack(spacing: Theme.gap) {
                     if tab.transient {
@@ -110,6 +113,7 @@ struct TabRow: View {
                     }
                     .onEnded { sample in
                         if model.dropRow(tab.id, at: sample.location) { AlignmentFeedback.tap() }
+                        leave()
                     }
             )
             .onChange(of: dragging) { if !dragging { cancelGuide() } }

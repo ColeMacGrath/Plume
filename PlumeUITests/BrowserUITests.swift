@@ -254,6 +254,22 @@ import XCUIAutomation
         #expect(!app.staticTexts["Couldn’t finish printing or saving. Check the page and try again."].exists)
     }
 
+    /// A Chromium page answers the keyboard before anyone clicks it.
+    @Test func chromiumKeyboard() async throws {
+        let app = XCUIApplication.freshPlume(in: .light)
+        app.launchArguments += ["-uitest-chromium", "spelling"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+        try #require(page.waitForExistence(timeout: 15))
+        for _ in 0..<100 where page.value as? String != "Ready" { try await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<5 where page.value as? String != "Heard" {
+            app.typeKey(.pageDown, modifierFlags: [])
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        #expect(page.value as? String == "Heard")
+    }
+
     /// Typing marks a misspelled word, and its menu corrects it.
     ///
     /// An ordinary spot offers navigation instead.

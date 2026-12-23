@@ -97,6 +97,7 @@ struct BrowserView<Panel: View>: View {
             {
                 FindBar(finder: model.finder, page: model.navigation)
                     .padding(.leading, documentInset == 0 ? Theme.trafficLights : 0)
+                    .onDisappear { model.takeInput() }
             }
             ZStack {
                 if model.phase == .failed {

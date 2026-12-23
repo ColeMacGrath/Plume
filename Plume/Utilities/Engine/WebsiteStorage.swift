@@ -378,6 +378,16 @@ extension ShieldedPage {
         else { return }
         host.makeFirstResponder(self)
     }
+
+    /// Gives the document the keyboard when nothing else in its window has it.
+    ///
+    /// A field, a button or the tab list keeps the keyboard. A covered document refuses it.
+    func takeFreeInput() {
+        guard !shielded, let host = unsafe window, host.firstResponder === host, host.attachedSheet == nil,
+            !isHiddenOrHasHiddenAncestor
+        else { return }
+        host.makeFirstResponder(self)
+    }
 }
 
 /// Reports the web view’s live children again as soon as the native question is gone.

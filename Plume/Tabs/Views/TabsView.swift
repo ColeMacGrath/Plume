@@ -29,7 +29,14 @@ struct TabsView<Transfers: View>: View {
     /// The download summary provided by the app for this space.
     @ViewBuilder let transfers: () -> Transfers
     @FocusState private var browsing: Bool
+    /// Whether a click gave the list the keyboard, which needs no ring until an arrow key is used.
+    @State private var pointed = false
     @Environment(\.plumeTheme) private var theme
+
+    private func leaveList() {
+        browsing = false
+        model.current?.takeInput()
+    }
 
     var body: some View {
         VStack(spacing: Theme.gap) {
@@ -65,8 +72,9 @@ struct TabsView<Transfers: View>: View {
             }
             .padding(.horizontal, Theme.gap)
             .padding(.top, Theme.space)
-            TabList(model: model)
+            TabList(model: model, leave: leaveList)
                 .focusable()
+                .focusEffectDisabled(pointed)
                 .focused($browsing)
                 .onChange(of: browseRequest) { browsing = true }
                 .task {
@@ -74,8 +82,14 @@ struct TabsView<Transfers: View>: View {
                     await Task.yield()
                     if !Task.isCancelled { browsing = true }
                 }
-                .onChange(of: browsing) { onBrowse(browsing) }
+                .onChange(of: browsing) {
+                    // Moving focus while the button is down would cancel the click, so only hide the ring.
+                    pointed = browsing && NSApplication.shared.currentEvent?.type == .leftMouseDown
+                    onBrowse(browsing)
+                    if !browsing { model.current?.takeInput() }
+                }
                 .onMoveCommand { direction in
+                    pointed = false
                     if direction == .down { model.advance(by: 1) }
                     if direction == .up { model.advance(by: -1) }
                 }
