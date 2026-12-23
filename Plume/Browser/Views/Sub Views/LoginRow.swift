@@ -24,7 +24,8 @@ struct LoginRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
                     title.font(Theme.body.weight(.medium))
-                    detail.font(.caption).foregroundStyle(theme.muted).truncationMode(.head)
+                    detail.font(.caption).foregroundStyle(selected || hovering ? theme.ink : theme.muted)
+                        .truncationMode(.head)
                 }
                 .lineLimit(1)
                 Spacer(minLength: 0)

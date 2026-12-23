@@ -30,7 +30,7 @@ struct PasskeyQuestion: View {
     }
 
     var body: some View {
-        QuestionCard(width: Theme.message, readingSurface: theme.surface.opacity(0.72)) {
+        QuestionCard(width: Theme.message) {
             VStack(alignment: .leading, spacing: Theme.inset) {
                 QuestionHeading(title: title, symbol: "person.badge.key.fill", site: item.site, compact: true)
                 if case .create(let name) = prompt, !name.isEmpty {

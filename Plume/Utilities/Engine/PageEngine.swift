@@ -2005,8 +2005,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 // Keep the child on the permitted local blank document. An inline
                 // srcdoc frame navigates to a scheme the real policy denies.
                 let frame = "<iframe title='Notebook' width='360' height='180'></iframe>"
+                // A site may paint its page against the Mac's appearance, which is hardest on the glass above it.
+                let opposite = CommandLine.arguments.contains("-uitest-opposite-page")
+                let paint = opposite ? "<style>html{background:light-dark(black,white)}</style>" : ""
                 let form = """
-                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">\(paint)
                     <title>Field notes</title><style>body{padding:2em;font:18px system-ui}textarea{font:inherit}</style>
                     \(embedded ? frame : field)
                     """

@@ -1124,6 +1124,20 @@ import XCUIAutomation
     }
 
     @Test(arguments: Appearance.allCases)
+    func `A website message stays readable over a page painted against it`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-panels", "-uitest-opposite-page"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.buttons["OK"].waitForExistence(timeout: 10))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Opposite page, \(appearance)")
+        let message = app.staticTexts["Your draft is ready."].firstMatch
+        let contrast = try #require(message.screenshot().textContrast)
+        #expect(contrast >= 4.5)
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    }
+
+    @Test(arguments: Appearance.allCases)
     func `A pending app return names the site and handler and Escape cancels`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-panels", "-uitest-external-callback"]

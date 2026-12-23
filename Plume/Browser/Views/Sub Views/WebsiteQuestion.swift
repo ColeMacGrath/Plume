@@ -35,11 +35,7 @@ struct WebsiteQuestion: View {
     }
 
     private var question: some View {
-        QuestionCard(
-            width: item.kind == .leave ? Theme.question : Theme.message,
-            readingSurface: item.kind == .leave || retrying != nil || filling != nil
-                ? theme.surface.opacity(0.72) : .clear
-        ) {
+        QuestionCard(width: item.kind == .leave ? Theme.question : Theme.message) {
             VStack(alignment: .leading, spacing: Theme.inset) {
                 if item.kind == .leave {
                     QuestionHeading(

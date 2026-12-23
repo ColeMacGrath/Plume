@@ -118,6 +118,22 @@ extension XCUIApplication {
         return element.elementType == .group && windows.allElementsBoundByIndex.contains { $0.frame == element.frame }
     }
 
+    /// Returns whether a contrast finding misreads the start page's date.
+    ///
+    /// The audit judges a few points inside a label's box. On the frosted start page they can all miss the letters, so it
+    /// compares the background with itself. With the same colors in the same place, Tuesdays, Fridays and Saturdays failed
+    /// and the other days passed, seen with macOS 27.3. The label's own pixels decide instead, so a date that is hard to
+    /// read still counts. Try without this after each macOS update.
+    ///
+    /// - Parameter issue: A finding from `performAccessibilityAudit(for:_:)`.
+    /// - Returns: `true` only for a contrast finding on the date when its pixels reach 4.5:1.
+    func isMisreadDate(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType == .contrast, let element = issue.element, element.identifier == "startDate",
+            let contrast = element.screenshot().textContrast
+        else { return false }
+        return contrast >= 4.5
+    }
+
     /// Returns whether a contrast or action finding is about an element that a scroll view's edge cuts off.
     ///
     /// The audit samples screen pixels and acts on screen points, so content that a scroll view leaves partly
@@ -135,5 +151,33 @@ extension XCUIApplication {
         return scroll.descendants(matching: element.elementType).allElementsBoundByIndex.contains {
             $0.frame == element.frame
         }
+    }
+}
+
+extension XCUIScreenshot {
+    /// The contrast between a label's letters and what lies behind them, or `nil` when the picture can't be read.
+    ///
+    /// Letters cover less than half of their box, so the middle brightness is the background. The letters are the
+    /// strongest hundredth of the pixels on the side that differs most.
+    var textContrast: Double? {
+        guard let picture = NSBitmapImageRep(data: pngRepresentation) else { return nil }
+        var levels: [Double] = []
+        for x in 0..<picture.pixelsWide {
+            for y in 0..<picture.pixelsHigh {
+                guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
+                func linear(_ part: CGFloat) -> Double {
+                    let part = Double(part)
+                    return part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4)
+                }
+                levels.append(
+                    0.2126 * linear(color.redComponent) + 0.7152 * linear(color.greenComponent) + 0.0722
+                        * linear(color.blueComponent))
+            }
+        }
+        guard levels.count >= 100 else { return nil }
+        levels.sort()
+        let back = levels[levels.count / 2] + 0.05
+        let edge = levels.count / 100
+        return max(back / (levels[edge] + 0.05), (levels[levels.count - 1 - edge] + 0.05) / back)
     }
 }

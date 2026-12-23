@@ -72,7 +72,7 @@ struct TabHover: View {
                         .foregroundStyle(theme.ink)
                         .background(solid || theme.increased ? theme.surface : .clear)
                         .clipShape(shape)
-                        .glassEffect(solid || theme.increased ? .identity : .regular, in: shape)
+                        .glassEffect(solid || theme.increased ? .identity : .regular.tint(theme.tint), in: shape)
                         .overlay { shape.strokeBorder(theme.divider, lineWidth: Theme.rule) }
                         .shadow(color: theme.shadow, radius: Theme.space, y: Theme.compact)
                         .position(x: anchor.maxX + Theme.outer + Theme.tabPreview.width / 2, y: y)

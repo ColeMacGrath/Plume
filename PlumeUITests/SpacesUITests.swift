@@ -21,7 +21,7 @@ import XCUIAutomation
             NSPredicate(format: "label == %@", "Studio")
         ).firstMatch
         try #require(item.waitForExistence(timeout: 5))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
         item.click()
         try #require(item.waitForNonExistence(timeout: 4))
         try #require(field.waitForNonExistence(timeout: 4))
@@ -39,7 +39,7 @@ import XCUIAutomation
         #expect(studio.isSelected)
         #expect(!personal.isSelected)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space dots, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test(arguments: Appearance.allCases)
@@ -92,7 +92,7 @@ import XCUIAutomation
         try #require(window.textFields["commandSearch"].waitForExistence(timeout: 4))
         #expect(!window.descendants(matching: .any)["suggestions"].exists)
         app.typeKey(.escape, modifierFlags: [])
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
         app.typeKey("w", modifierFlags: .command)
         // Close Tab returns to the empty private start page. Close Window ends the session.
         try #require(window.webViews.firstMatch.waitForNonExistence(timeout: 5))

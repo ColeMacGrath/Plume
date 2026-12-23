@@ -19,7 +19,7 @@ struct DownloadArrival: View {
                     .padding(.vertical, Theme.inset)
                     .padding(.horizontal, Theme.indent)
                     .background(solid ? theme.surface : .clear, in: Capsule())
-                    .glassEffect(solid ? .identity : .regular, in: .capsule)
+                    .glassEffect(solid ? .identity : .regular.tint(theme.tint), in: .capsule)
                     .padding(.leading, Theme.margin)
                     .padding(.bottom, Theme.picker)
                     .transition(IdentityTransition())

@@ -1117,7 +1117,7 @@ struct MainWindow: View {
                     .font(.callout.weight(.semibold))
                     .fixedSize()
                     .padding(Theme.inset)
-                    .glassEffect(.regular, in: .capsule)
+                    .glassEffect(.regular.tint(theme.tint), in: .capsule)
                     .padding(Theme.gap)
             }
         }

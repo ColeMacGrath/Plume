@@ -195,7 +195,7 @@ struct Theme {
             ? Color(.sRGB, red: 48 / 255, green: 60 / 255, blue: 69 / 255)
             : Color(.sRGB, red: 226 / 255, green: 233 / 255, blue: 235 / 255)
     }
-    /// The tint shared by the fixed sidebar and start page.
+    /// The tint of the fixed sidebar, the start page and any glass over a page, whose colors a site chooses.
     var tint: Color { surface.opacity(dark ? 0.66 : 0.64) }
     /// A stronger tint for an overlay sidebar.
     var floating: Color { surface.opacity(0.82) }

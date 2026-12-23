@@ -66,7 +66,7 @@ struct LoginSuggestions: View {
         .background {
             // The same Liquid Glass as website questions.
             shape.fill(solid ? theme.surface : .clear)
-                .glassEffect(solid ? .identity : .regular, in: shape)
+                .glassEffect(solid ? .identity : .regular.tint(theme.tint), in: shape)
                 .overlay { shape.strokeBorder(theme.divider) }
                 .shadow(color: opaque ? .clear : theme.shadow, radius: Theme.margin, y: Theme.gap)
                 .allowsHitTesting(false)
