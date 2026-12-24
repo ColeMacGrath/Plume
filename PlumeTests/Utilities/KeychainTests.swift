@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Synchronization
 import Testing
 
@@ -61,12 +62,33 @@ struct KeychainTests {
         }
     }
 
+    /// The earlier keychain as macOS treats a request that names none, where a deletion also reaches the new one.
+    private nonisolated struct Leaky: KeychainItems {
+        let own: Pretend
+        let other: Pretend
+        /// Whether reading and listing reach the new keychain too.
+        let shows: Bool
+
+        func read(_ account: String) throws -> Data? {
+            if let data = try own.read(account) { return data }
+            return shows ? try other.read(account) : nil
+        }
+        func write(_ data: Data, for account: String) throws { try own.write(data, for: account) }
+        func remove(_ account: String) throws {
+            try own.remove(account)
+            try other.remove(account)
+        }
+        func accounts() throws -> [String] {
+            Array(Set(try own.accounts() + (shows ? other.accounts() : [])))
+        }
+    }
+
     private let name = "Plume synthetic " + UUID().uuidString
     private let robin = Data("robin".utf8)
     private let wren = Data("wren".utf8)
 
     private func keychain(
-        _ earlier: Pretend, _ current: Pretend?, permanent: Bool = false, moves: Bool = true
+        _ earlier: any KeychainItems, _ current: Pretend?, permanent: Bool = false, moves: Bool = true
     ) -> Keychain {
         Keychain.relaunch(name)
         return Keychain(name: name, earlier: earlier, current: current, permanent: permanent, moves: moves)
@@ -132,6 +154,38 @@ struct KeychainTests {
         try current.write(robin, for: "a")
         _ = try keychain(earlier, current, permanent: true).read("a")
         #expect(earlier.items.isEmpty)
+    }
+
+    @Test(arguments: [true, false])
+    func `The database key survives every launch even if a deletion reaches both keychains`(shows: Bool) throws {
+        let current = Pretend()
+        let earlier = Leaky(own: Pretend(["a": robin, "b": wren]), other: current, shows: shows)
+        for _ in 1...5 {
+            let launch = keychain(earlier, current, permanent: true)
+            #expect(try launch.read("a") == robin && launch.read("b") == wren)
+        }
+    }
+
+    @Test func `Receipts and passwords survive when the earlier keychain also shows the new one`() throws {
+        let current = Pretend()
+        let earlier = Leaky(own: Pretend(["a": robin]), other: current, shows: true)
+        for _ in 1...5 { #expect(try keychain(earlier, current).read("a") == robin) }
+    }
+
+    @Test func `A lost mark never deletes or replaces the database key`() throws {
+        let current = Pretend(["a": robin])
+        #expect(try keychain(Pretend(), current, permanent: true).read("a") == robin)
+        let other = Pretend(["a": robin])
+        _ = try? keychain(Pretend(["a": wren]), other, permanent: true).read("a")
+        #expect(other.items["a"] == robin)
+    }
+
+    @Test(arguments: [true, false])
+    func `Every request to macOS names exactly one keychain`(guarded: Bool) {
+        let keychain = MacKeychain(service: name, guarded: guarded)
+        for fields in [keychain.query(), keychain.query("a")] {
+            #expect(fields[kSecUseDataProtectionKeychain as String] as? Bool == guarded)
+        }
     }
 
     @Test func `A failed deletion is tried again at the next launch`() throws {

@@ -41,12 +41,17 @@ nonisolated struct MacKeychain: KeychainItems {
     /// Otherwise they are in the login keychain, the only one for an app without a provisioning profile.
     let guarded: Bool
 
-    private func query(_ account: String? = nil) -> [String: Any] {
+    /// Describes the items of this group in this one keychain.
+    ///
+    /// - Parameter account: One item’s name, or nil for the whole group.
+    /// - Returns: The fields that every request to macOS starts with.
+    func query(_ account: String? = nil) -> [String: Any] {
         var fields: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
             kSecAttrSynchronizable as String: false,
+            // Always name one keychain. Without this key, macOS 27.3 also deletes the match in the other one.
+            kSecUseDataProtectionKeychain as String: guarded,
         ]
-        if guarded { fields[kSecUseDataProtectionKeychain as String] = true }
         if let account { fields[kSecAttrAccount as String] = account }
         return fields
     }
@@ -182,12 +187,15 @@ nonisolated struct Keychain: KeychainItems {
     }
 
     /// Copies the whole group and checks every copy before the mark makes it count.
+    ///
+    /// A key that data depends on is never deleted or replaced here, even if the mark was lost after an earlier move.
     private func move(to current: any KeychainItems) -> Bool {
         do {
             // An interrupted move can have left copies of items that were deleted since.
-            for account in try current.accounts() { try current.remove(account) }
+            if !permanent { for account in try current.accounts() { try current.remove(account) } }
             for account in try earlier.accounts() {
                 guard let data = try earlier.read(account) else { continue }
+                if permanent, let kept = try current.read(account), kept != data { return false }
                 try current.write(data, for: account)
                 guard try current.read(account) == data else { return false }
             }
@@ -200,13 +208,25 @@ nonisolated struct Keychain: KeychainItems {
     }
 
     /// Deletes the earlier copy, one launch after the move.
+    ///
+    /// Only the new place ever holds the mark. Seeing it in the earlier one means that both names reach the same items,
+    /// so nothing is deleted. A key that data depends on is also read again after each deletion and put back if it went
+    /// too.
     private func retire(_ current: any KeychainItems) {
         do {
-            for account in try earlier.accounts() {
-                if permanent {
-                    guard let data = try earlier.read(account), try current.read(account) == data else { return }
+            let accounts = try earlier.accounts()
+            guard !accounts.contains(Self.mark), try earlier.read(Self.mark) == nil else { return }
+            for account in accounts {
+                guard permanent else {
+                    try earlier.remove(account)
+                    continue
                 }
+                guard let data = try earlier.read(account), try current.read(account) == data else { return }
                 try earlier.remove(account)
+                guard try current.read(account) == data else {
+                    try current.write(data, for: account)
+                    return
+                }
             }
             try current.write(Self.finished, for: Self.mark)
         } catch {
