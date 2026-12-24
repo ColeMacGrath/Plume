@@ -50,22 +50,35 @@ nonisolated enum ThreatLookup {
         }
     }
 
-    private static func unescape(_ input: String) -> String? {
-        var value = input
-        for _ in 0..<16 {
-            guard let decoded = value.removingPercentEncoding else {
-                return value.contains(/%[0-9A-Fa-f]{2}/) ? nil : value
+    /// Undoes percent-encoding until nothing encoded is left, however often it was repeated.
+    ///
+    /// Each new byte can only finish an escape at the end of what is already decoded, so one pass is enough and no
+    /// address is too deeply encoded to check. The result is bytes, because it needn’t be valid text.
+    private static func unescape(_ input: String) -> [UInt8] {
+        func digit(_ byte: UInt8) -> UInt8? {
+            switch byte {
+            case 48...57: byte - 48
+            case 65...70: byte - 55
+            case 97...102: byte - 87
+            default: nil
             }
-            if decoded == value { return value }
-            value = decoded
         }
-        return nil
-    }
-
-    private static func escaped(_ input: String) -> String {
-        let hex = Array("0123456789ABCDEF".utf8)
         var result: [UInt8] = []
         for byte in input.utf8 {
+            result.append(byte)
+            while result.count >= 3, result[result.count - 3] == 37,
+                let high = digit(result[result.count - 2]), let low = digit(result[result.count - 1])
+            {
+                result.replaceSubrange((result.count - 3)..., with: [high << 4 | low])
+            }
+        }
+        return result
+    }
+
+    private static func escaped(_ input: [UInt8]) -> String {
+        let hex = Array("0123456789ABCDEF".utf8)
+        var result: [UInt8] = []
+        for byte in input {
             if byte <= 32 || byte >= 127 || byte == 35 || byte == 37 {
                 result.append(contentsOf: [37, hex[Int(byte >> 4)], hex[Int(byte & 15)]])
             } else {
@@ -75,47 +88,79 @@ nonisolated enum ThreatLookup {
         return String(decoding: result, as: UTF8.self)
     }
 
+    /// The names Google may list an address under: the exact host and up to four domains above it.
+    ///
+    /// The shortest one is the domain its owner registered. A suffix that unrelated owners share, such as `co.uk`,
+    /// is never looked up.
+    private static func names(_ host: String) -> Set<String> {
+        let labels = host.split(separator: ".")
+        let owned = PasskeyRequest.domain(of: host).split(separator: ".").count
+        return Set((owned..<max(owned, min(labels.count, owned + 4))).map { labels.suffix($0).joined(separator: ".") })
+            .union([host])
+    }
+
+    private static func isLocal(_ address: UInt32) -> Bool {
+        switch (address >> 24, address >> 16) {
+        case (0, _), (10, _), (127, _), (169, 0xa9fe), (172, 0xac10...0xac1f), (192, 0xc0a8), (100, 0x6440...0x647f),
+            (224..., _):
+            true
+        default: false
+        }
+    }
+
     /// Derives bounded suffix and path expressions from Chromium’s serialized destination.
-    /// - Returns: No expressions for local addresses, unsupported encodings or malformed input.
+    ///
+    /// Follows Google’s [URLs and Hashing](https://developers.google.com/safe-browsing/reference/URLs.and.Hashing).
+    ///
+    /// - Returns: No expressions for local addresses or malformed input.
     static func expressions(_ url: URL) -> Set<String> {
         guard url.scheme == "https", url.user == nil, url.password == nil,
-            url.absoluteString.utf8.count <= 8192, let raw = url.host(),
-            let path = unescape(url.path(percentEncoded: true)), !path.contains("\\")
+            url.absoluteString.utf8.count <= 8192, let raw = url.host()
         else { return [] }
+        let path = unescape(url.path(percentEncoded: true))
         let host = ProxyEndpoint.cleanHost(raw)
-        guard ProxyEndpoint.isValidHost(host), !ProxyEndpoint.isLocalOrSingleLabel(host),
+        guard ProxyEndpoint.isValidHost(host), !ProxyEndpoint.isLoopbackHost(host), !ProxyEndpoint.isLocalName(host),
             ![".invalid", ".example", ".test", ".local", ".internal", ".onion", ".home.arpa"].contains(
                 where: host.hasSuffix)
         else { return [] }
-        var hosts: Set<String> = [host]
-        if let ip = IPRange.parseIPv4(host) {
-            switch (ip >> 24, ip >> 16) {
-            case (0, _), (10, _), (127, _), (169, 0xa9fe), (172, 0xac10...0xac1f),
-                (192, 0xc0a8), (100, 0x6440...0x647f), (224..., _):
-                return []
-            default: break
+        let hosts: Set<String>
+        if let address = IPRange.parseIPv4(host) {
+            guard !isLocal(address) else { return [] }
+            hosts = [host]
+        } else if let address = IPRange.parseIPv6(host) {
+            // Google lists the IPv4 address that such an IPv6 address stands for.
+            if let inner = IPRange.embeddedIPv4(high: address.high, low: address.low) {
+                guard !isLocal(inner) else { return [] }
+                hosts = [IPRange.formatIPv4(inner)]
+            } else {
+                guard address.high >> 61 == 1 else { return [] }
+                hosts = ["[" + IPRange.canonicalIPv6(high: address.high, low: address.low) + "]"]
             }
-        } else if let ip = IPRange.parseIPv6(host) {
-            guard ip.high >> 61 == 1 else { return [] }
-            hosts = ["[" + host + "]"]
         } else {
-            let labels = host.split(separator: ".")
-            for count in 2...min(labels.count, 5) { hosts.insert(labels.suffix(count).joined(separator: ".")) }
+            hosts = names(host)
         }
-        var parts: [Substring] = []
-        for part in path.split(separator: "/") {
-            if part == ".." { if !parts.isEmpty { parts.removeLast() } } else if part != "." { parts.append(part) }
+        let slash = UInt8(ascii: "/")
+        var parts: [ArraySlice<UInt8>] = []
+        var last: ArraySlice<UInt8> = []
+        for part in path.split(separator: slash) {
+            last = part
+            if part.elementsEqual("..".utf8) {
+                if !parts.isEmpty { parts.removeLast() }
+            } else if !part.elementsEqual(".".utf8) {
+                parts.append(part)
+            }
         }
-        let trailing = path.hasSuffix("/") || path.hasSuffix("/.") || path.hasSuffix("/..")
-        var full = "/" + parts.joined(separator: "/")
-        if trailing && !parts.isEmpty { full += "/" }
-        var paths: Set<String> = [full, "/"]
+        let trailing = path.last == slash || last.elementsEqual(".".utf8) || last.elementsEqual("..".utf8)
+        func joined(_ count: Int, folder: Bool) -> [UInt8] {
+            [slash] + parts.prefix(count).joined(separator: [slash]) + (folder && count > 0 ? [slash] : [])
+        }
+        let full = joined(parts.count, folder: trailing)
+        var paths: Set<[UInt8]> = [full, [slash]]
         if let query = url.query(percentEncoded: true) {
-            guard let decoded = unescape(query) else { return [] }
-            paths.insert(full + "?" + decoded)
+            paths.insert(full + [UInt8(ascii: "?")] + unescape(query))
         }
-        for n in 0..<min(3, trailing ? parts.count : max(0, parts.count - 1)) {
-            paths.insert("/" + parts.prefix(n + 1).joined(separator: "/") + "/")
+        for count in 0..<min(4, trailing ? parts.count + 1 : max(1, parts.count)) {
+            paths.insert(joined(count, folder: true))
         }
         return Set(hosts.flatMap { host in paths.map { host + escaped($0) } })
     }
@@ -155,6 +200,8 @@ nonisolated enum ThreatLookup {
             guard match.fullHash.count == 32, prefixes.contains(match.fullHash.prefix(4)),
                 !match.fullHashDetails.isEmpty
             else { throw URLError(.cannotParseResponse) }
+            // Google defines attributes only for trial matches and for frames. It asks clients to skip a detail that
+            // has a value they don’t know. Plume checks main documents, so any attribute means no warning.
             if match.fullHashDetails.contains(where: {
                 ["MALWARE", "SOCIAL_ENGINEERING", "UNWANTED_SOFTWARE"].contains($0.threatType)
                     && ($0.attributes ?? []).isEmpty

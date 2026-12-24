@@ -10,6 +10,9 @@ nonisolated struct WebAddress: Sendable, Equatable {
     let url: URL
 
     /// The ASCII host and explicit port, without a path or user information.
+    ///
+    /// An IPv6 address has the one spelling that both engines use, however it was typed, so rules for a site can’t be
+    /// avoided with another one.
     let authority: String
 
     /// An explicit HTTP source retained for this submission only, never for a committed or decoded page.
@@ -70,7 +73,25 @@ nonisolated struct WebAddress: Sendable, Equatable {
         }
         guard source.lowercased() == authority else { return nil }
         self.url = url.absoluteURL
-        self.authority = authority
+        self.authority = Self.canonical(host) + authority.dropFirst(host.count)
+    }
+
+    /// Brings a site saved by an earlier version to today’s spelling.
+    ///
+    /// Only an IPv6 address can differ. Check the result like any other saved site.
+    ///
+    /// - Parameter site: An authority, such as `[2001:0db8::1]:8080`.
+    /// - Returns: The same site with a canonical address, or the text itself for anything else.
+    static func current(_ site: String) -> String {
+        guard let end = site.lastIndex(of: "]") else { return site }
+        return canonical(String(site[...end])) + site[site.index(after: end)...]
+    }
+
+    private static func canonical(_ host: String) -> String {
+        guard host.hasPrefix("["), let address = IPRange.parseIPv6(String(host.dropFirst().dropLast())) else {
+            return host
+        }
+        return "[" + IPRange.canonicalIPv6(high: address.high, low: address.low) + "]"
     }
 
     /// Returns a cleaned HTTPS destination without credentials, literal IPs, local names or unusual ports.
@@ -80,7 +101,9 @@ nonisolated struct WebAddress: Sendable, Equatable {
         guard url.scheme == "https", !WebKitPage.signInAddress(url), url.port == nil,
             let address = WebAddress.submitted(url), let last = address.authority.split(separator: ".").last,
             address.authority.contains("."), last.contains(where: \.isLetter),
-            !["local", "localhost", "internal", "lan", "home", "arpa"].contains(String(last)),
+            ![
+                "local", "localhost", "localdomain", "internal", "intranet", "private", "corp", "lan", "home", "arpa",
+            ].contains(String(last)),
             !address.authority.hasPrefix("[")
         else { return nil }
         return address

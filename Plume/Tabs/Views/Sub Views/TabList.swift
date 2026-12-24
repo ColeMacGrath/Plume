@@ -4,25 +4,43 @@ import SwiftUI
 struct TabList: View {
     /// The available destinations and their ordering.
     let model: TabsModel
+    /// Gives the keyboard back to the page after a finished click or drag.
+    var leave: () -> Void = {}
+    /// Whether the list stands in the rail, where every destination is an icon.
+    var rail = false
     @Environment(\.plumeTheme) private var theme
     @Environment(\.tabListCovered) private var covered
     @Environment(\.accessibilityReduceMotion) private var still
 
+    /// Whether a pin fits among the others.
+    ///
+    /// A group or a call needs the whole width for its controls.
+    private func isTile(_ tab: Tab) -> Bool {
+        !rail && tab.pinned && model.groups[tab.id] == nil && model.call(in: tab.id) == nil
+    }
+
     private func row(_ index: Int, in session: TabSession) -> some View {
         let tab = session.tabs[index]
-        return TabRow(model: model, original: tab, badge: model.decoration(for: tab.id), offset: index) {
-            model.editingPin = $0
-        }
+        return TabRow(
+            model: model, original: tab, badge: model.decoration(for: tab.id), offset: index,
+            editPin: { model.editingPin = $0 }, leave: leave, style: rail ? .rail : isTile(tab) ? .tile : .row)
     }
 
     @ViewBuilder private func entry(_ index: Int?, in session: TabSession) -> some View {
         if let index {
             row(index, in: session)
+        } else if rail {
+            Image(systemName: "plus")
+                .foregroundStyle(theme.muted)
+                .frame(width: Theme.railTile.width, height: Theme.railTile.height)
+                .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.gap))
+                .accessibilityLabel("Drag a tab here")
+                .accessibilityIdentifier("vacantSide")
         } else {
             Label("Drag a tab here", systemImage: "plus")
                 .font(.callout)
                 .foregroundStyle(theme.muted)
-                .frame(maxWidth: .infinity, minHeight: Theme.row)
+                .frame(maxWidth: .infinity, minHeight: Theme.tab)
                 .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.gap))
                 .accessibilityIdentifier("vacantSide")
         }
@@ -56,7 +74,8 @@ struct TabList: View {
     }
 
     private func block(_ item: SidebarBlock, in session: TabSession) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.space)
+        let beside = isTile(session.tabs[item.index])
+        let shape = RoundedRectangle(cornerRadius: beside ? Theme.tileRadius : Theme.space)
         let drop = model.rowDrop
         let tracking = model.draggingRow
         return VStack(spacing: 0) {
@@ -64,11 +83,11 @@ struct TabList: View {
                 let left = model.leftSide(of: item.id) == true
                 let active = model.session.selection.flatMap { model.groups[$0] } == group
                 VStack(spacing: Theme.compact) {
-                    groupHeader(group)
+                    if !rail { groupHeader(group) }
                     entry(left ? item.index : item.other, in: session)
                     entry(left ? item.other : item.index, in: session)
                 }
-                .padding(Theme.compact)
+                .padding(rail ? Theme.hair : Theme.compact)
                 .background(theme.field, in: shape)
                 .overlay {
                     shape.strokeBorder(active ? theme.accent.opacity(0.64) : theme.divider, lineWidth: Theme.rule)
@@ -86,8 +105,15 @@ struct TabList: View {
                     shape.fill(theme.accent.opacity(0.12))
                         .overlay { shape.strokeBorder(theme.accent, lineWidth: Theme.hair) }
                 } else {
-                    Capsule().fill(theme.accent).frame(height: Theme.hair)
-                        .frame(maxHeight: .infinity, alignment: drop.zone == .before ? .top : .bottom)
+                    let before = drop.zone == .before
+                    Capsule().fill(theme.accent)
+                        .frame(width: beside ? Theme.hair : nil, height: beside ? nil : Theme.hair)
+                        .frame(
+                            maxWidth: .infinity, maxHeight: .infinity,
+                            alignment: beside ? (before ? .leading : .trailing) : (before ? .top : .bottom)
+                        )
+                        // The line stands in the space between two tiles.
+                        .padding(.horizontal, beside ? -Theme.tileGap / 2 - Theme.rule : 0)
                 }
             }
         }
@@ -113,27 +139,51 @@ struct TabList: View {
         }
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(blocks.prefix(boundary)) { item in block(item, in: session) }
+                // The pins stay outside the lazy list, so a new one can be scrolled to from far down.
+                VStack(spacing: Theme.hair) {
+                    PinLayout {
+                        ForEach(blocks.prefix(boundary)) { item in
+                            block(item, in: session)
+                                .layoutValue(
+                                    key: PinLayout.Wide.self, value: !rail && !isTile(session.tabs[item.index]))
+                        }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Pinned sites")
+                    .accessibilityHidden(boundary == 0)
                     Rectangle().fill(theme.divider)
-                        .frame(height: Theme.rule)
-                        .padding(.vertical, Theme.inset)
+                        .frame(width: rail ? Theme.row : nil, height: Theme.rule)
+                        .padding(.vertical, Theme.gap)
+                        .padding(.horizontal, rail ? 0 : Theme.gap)
                         .accessibilityHidden(true)
-                    ForEach(blocks.dropFirst(boundary)) { item in block(item, in: session) }
+                    LazyVStack(spacing: Theme.hair) {
+                        ForEach(blocks.dropFirst(boundary)) { item in block(item, in: session) }
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Tabs")
                 }
+                .frame(maxWidth: rail ? Theme.railTile.width : .infinity)
+                .frame(maxWidth: .infinity)
+                // Room for the ring and the badges, which the scroll area would cut off.
+                .padding(.top, rail ? Theme.hair : Theme.status)
+                .padding(.horizontal, rail ? 0 : Theme.status)
                 .animation(still ? nil : .easeOut(duration: Theme.fade), value: session.tabs.count)
                 .animation(still ? nil : .smooth(duration: Theme.fade), value: model.groups)
                 .background {
                     if covered { CoveredTabList().allowsHitTesting(false).accessibilityHidden(true) }
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Tabs")
             }
+            .scrollIndicators(rail ? .never : .automatic)
+            // The scroll area grows by the same amount, so the tabs stay where they are.
+            .padding(.top, rail ? 0 : Theme.hair - Theme.status)
+            .padding(.horizontal, rail ? 0 : -Theme.status)
+            .onChange(of: rail, initial: true) { model.tiled = !rail }
             .onChange(of: scrollTarget, initial: true) {
                 if let scrollTarget { proxy.scrollTo(scrollTarget) }
             }
             .onChange(of: model.selected?.pinned) {
-                if let scrollTarget { proxy.scrollTo(scrollTarget) }
+                // The row moves from one list to the other, so its new place exists only after this update.
+                Task { if let scrollTarget { proxy.scrollTo(scrollTarget) } }
             }
         }
     }
@@ -141,5 +191,6 @@ struct TabList: View {
 
 #if DEBUG
     #Preview { TabList(model: TabsModel.preview()) }
+    #Preview("Rail") { TabList(model: TabsModel.preview(), rail: true).frame(width: Theme.rail) }
     #Preview("Long address") { TabList(model: TabsModel.preview(long: true)) }
 #endif

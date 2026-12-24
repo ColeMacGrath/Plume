@@ -16,6 +16,12 @@ struct SitePreferences: View {
     let spaceID: UUID
     /// The active space’s default engine, absent where only WebKit is offered.
     var engines: EngineChoice? = nil
+    /// The active space’s saved logins.
+    var logins: LoginVault? = nil
+    /// The active space’s choices about work sign-in.
+    var work: WorkSignIns? = nil
+    /// The active space’s page colors.
+    var colors: SiteColors? = nil
     /// Applies an explicit selection to this space and its foreground page.
     let selectEngine: (EngineKind) -> Void
     /// The ordinary profile that owns these permissions.
@@ -51,6 +57,20 @@ struct SitePreferences: View {
                                 EngineSettings(choice: engines, select: selectEngine, spaceName: spaceName)
                                     .padding(Theme.inset)
                             }
+                            if engines.available {
+                                GroupBox { EngineRules(choice: engines).padding(Theme.inset) }
+                                GroupBox { SecurityListSettings(proxy: proxy).padding(Theme.inset) }
+                                GroupBox { SecureDNSSettings(proxy: proxy).padding(Theme.inset) }
+                            }
+                        }
+                        if #available(macOS 27.3, *), let colors, colors.supported {
+                            GroupBox { PageColorSettings(colors: colors).padding(Theme.inset) }
+                        }
+                        if let logins {
+                            GroupBox { SavedLogins(vault: logins).padding(Theme.inset) }
+                        }
+                        if let work {
+                            GroupBox { WorkSites(saved: work).padding(Theme.inset) }
                         }
                     case .sites:
                         sites
@@ -138,9 +158,7 @@ struct SitePreferences: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Theme.inset)
         }
-        if #available(macOS 27, *) {
-            GroupBox { LocationAccess(model: model).padding(Theme.inset) }
-        }
+        GroupBox { LocationAccess(model: model).padding(Theme.inset) }
         if htmlPermissions?.entries.isEmpty == true, rules?.autoplay.isEmpty == true {
             HStack(alignment: .top, spacing: Theme.space) { otherPermissions }
         } else {

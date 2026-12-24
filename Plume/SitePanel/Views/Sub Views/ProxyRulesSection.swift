@@ -75,24 +75,32 @@ struct ProxyRulesSection: View {
                     .foregroundStyle(.orange)
                 }
                 Toggle(
-                    "Bypass localhost and single-label hosts",
+                    "Connect directly to this Mac (localhost)",
                     isOn: Binding(
                         get: { spaceConfig.bypassLocalhost },
-                        set: { bypass in
-                            Task {
-                                await controller.setSpacePolicy(
-                                    mode: spaceConfig.mode,
-                                    defaultEndpointID: spaceConfig.defaultEndpointID,
-                                    bypassLocalhost: bypass,
-                                    for: spaceID
-                                )
-                            }
-                        }
+                        set: { updateLocal(bypass: $0, names: spaceConfig.allowsLocalNames == true) }
                     )
                 )
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .disabled(controller.busy || controller.lockedOut)
+                Toggle(
+                    "Allow local network names",
+                    isOn: Binding(
+                        get: { spaceConfig.allowsLocalNames == true },
+                        set: { updateLocal(bypass: spaceConfig.bypassLocalhost, names: $0) }
+                    )
+                )
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .disabled(controller.busy || controller.lockedOut)
+                .accessibilityIdentifier("allowsLocalNames")
+                Text(
+                    "Names such as nas, router and printer.local connect directly. On a network you don’t trust, someone can answer to such a name."
+                )
+                .font(.callout)
+                .foregroundStyle(theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             HStack(spacing: Theme.gap) {
@@ -121,6 +129,14 @@ struct ProxyRulesSection: View {
             )
             .font(.callout)
             .foregroundStyle(theme.ink)
+            if displayedRules.contains(where: \.widensPath) {
+                Text(
+                    "A path that uses a proxy sends its whole website through that proxy. A blocked path blocks only that path."
+                )
+                .font(.callout)
+                .foregroundStyle(theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            }
 
             VStack(alignment: .leading, spacing: Theme.gap) {
                 TextField(
@@ -149,9 +165,7 @@ struct ProxyRulesSection: View {
                     .accessibilityLabel("Rule action")
                     Spacer()
                     Button("Add rules") { addRules() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.surface)
+                        .prominent()
                         .disabled(
                             controller.busy || controller.lockedOut
                                 || patternInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -259,6 +273,14 @@ struct ProxyRulesSection: View {
             return String(localized: "Block locally · Zero traffic out")
         case .direct:
             return String(localized: "Direct connection")
+        }
+    }
+
+    private func updateLocal(bypass: Bool, names: Bool) {
+        Task {
+            await controller.setSpacePolicy(
+                mode: spaceConfig.mode, defaultEndpointID: spaceConfig.defaultEndpointID, bypassLocalhost: bypass,
+                allowsLocalNames: names, for: spaceID)
         }
     }
 

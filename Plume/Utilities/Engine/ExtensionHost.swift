@@ -13,6 +13,8 @@ enum AddonState: Equatable {
     case review(ExtensionRights)
     /// Running with the displayed mandatory rights.
     case loaded(ExtensionRights)
+    /// Needs mandatory access that Plume doesn’t offer.
+    case unsupported([String])
     /// Unavailable, untrusted, or reporting a runtime error.
     case failed
     /// WebKit could not release the extension.
@@ -27,10 +29,17 @@ enum AddonState: Equatable {
     let windows = ExtensionWindows()
     /// Presentation state, independent of any claims by the website.
     private(set) var states: [BrowserAddon: AddonState] = [:]
+    /// The Safari extensions found in Applications, sorted by name.
+    ///
+    /// Nil until the first search ends.
+    private(set) var installed: [BrowserAddon]?
+    /// Whether an earlier approval still needs a search or a load.
+    var pending: Bool { installed == nil ? !records.isEmpty : states.values.contains(.waiting) }
     /// Whether a verification or load is in progress.
     private(set) var busy = false
     private let profile: UUID
     private let approvals: LocalStorage?
+    private let search: @Sendable () async -> [BrowserAddon]
     @ObservationIgnored private var clearing = false
     @ObservationIgnored private var signatures: [BrowserAddon: Data] = [:]
     @ObservationIgnored private var rechecking = false
@@ -41,17 +50,44 @@ enum AddonState: Equatable {
     ///
     /// - Parameters:
     ///   - profile: The ordinary space.
-    ///   - store: Its website data boundary.
+    ///   - store: Its website data boundary, shared by every page an extension opens in this space.
     ///   - approvals: The installation’s storage actor, absent when activation must fail closed.
-    init(profile: UUID, store: WKWebsiteDataStore, approvals: LocalStorage?) {
+    ///   - search: Lists installed extensions. Tests supply their own.
+    init(
+        profile: UUID, store: WKWebsiteDataStore, approvals: LocalStorage?,
+        search: @escaping @Sendable () async -> [BrowserAddon] = { await BrowserAddon.installed() }
+    ) {
         self.profile = profile
         self.approvals = approvals
+        self.search = search
         let config = WKWebExtensionController.Configuration(identifier: profile)
         config.defaultWebsiteDataStore = store
+        // Background and popup views are built from this configuration, which otherwise uses the app-wide store.
+        // Without site isolation, WebKit also raises an exception when related extension views have different stores.
+        let pages = WKWebViewConfiguration()
+        pages.websiteDataStore = store
+        config.webViewConfiguration = pages
         controller = WKWebExtensionController(configuration: config)
         super.init()
         controller.delegate = windows
-        for addon in BrowserAddon.allCases where record(addon) != nil { states[addon] = .waiting }
+    }
+
+    /// Searches Applications again and stops any extension whose app was removed.
+    ///
+    /// A removed extension keeps its sealed approval, so an app update in progress never revokes access.
+    /// Loading it again still requires the same developer, identifier, signature and access.
+    func refresh() async {
+        guard !clearing else { return }
+        let found = await search()
+        guard !Task.isCancelled, !clearing else { return }
+        for addon in states.keys where !found.contains(addon) {
+            generation[addon] = nil
+            if stop(addon) { states[addon] = nil }
+        }
+        for addon in found where states[addon] == nil {
+            states[addon] = record(addon) == nil ? .off : .waiting
+        }
+        if installed != found { installed = found }
     }
 
     @ObservationIgnored private var options: [BrowserAddon: NSHashTable<ExtensionOptions>] = [:]
@@ -97,7 +133,15 @@ enum AddonState: Equatable {
         return page
     }
 
-    private func key(_ addon: BrowserAddon) -> String { "addons.\(profile.uuidString).\(addon.rawValue)" }
+    private var prefix: String { "addons.\(profile.uuidString)." }
+    private var names: String { "addon-names.\(profile.uuidString)" }
+    private func key(_ addon: BrowserAddon) -> String { prefix + addon.record }
+
+    // Includes approvals for extensions that are no longer installed.
+    private var records: [String] {
+        UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix(prefix) }
+            .map { String($0.dropFirst(prefix.count)) }
+    }
 
     // Presence only schedules validation. It never authorizes a web extension.
     private func record(_ addon: BrowserAddon) -> Data? {
@@ -136,7 +180,8 @@ enum AddonState: Equatable {
 
     /// Resumes only already approved installations after the visible page settles.
     func resume() async {
-        for addon in BrowserAddon.allCases where states[addon] == .waiting {
+        if installed == nil { await refresh() }
+        for addon in installed ?? [] where states[addon] == .waiting {
             guard !Task.isCancelled, !busy else { return }
             await inspect(addon)
             await Task.yield()
@@ -165,11 +210,22 @@ enum AddonState: Equatable {
             else { throw Failure.identity }
             try Task.checkCancellation()
             guard token == generation[addon] else { return }
+            // The signature has just proved the developer. A review below may remove the earlier approval.
+            var names = UserDefaults.standard.dictionary(forKey: names) as? [String: String] ?? [:]
+            let name = addon.storageName(known: record(addon) != nil, in: &names)
+            UserDefaults.standard.set(names, forKey: self.names)
             let plugin = try await WKWebExtension(appExtensionBundle: bundle)
             guard plugin.errors.isEmpty else { throw Failure.identity }
             let rights = ExtensionRights(
                 permissions: plugin.requestedPermissions.map(\.rawValue).sorted(),
                 sites: plugin.allRequestedMatchPatterns.map(\.string).sorted())
+            guard rights.unavailable.isEmpty else {
+                guard token == generation[addon], !Task.isCancelled else { return }
+                UserDefaults.standard.removeObject(forKey: key(addon))
+                states[addon] = .unsupported(rights.unavailable)
+                try? await approvals?.revokeApproval(addon.record, space: profile)
+                return
+            }
             guard rights.supported, let origin = Self.origin() else { throw Failure.identity }
             guard token == generation[addon], !Task.isCancelled else { return }
             guard let approvals else { throw Failure.identity }
@@ -183,7 +239,7 @@ enum AddonState: Equatable {
             } else {
                 guard token == generation[addon], !Task.isCancelled else { return }
                 if record(addon) != nil {
-                    try await approvals.revokeApproval(addon, space: profile)
+                    try await approvals.revokeApproval(addon.record, space: profile)
                     guard token == generation[addon], !Task.isCancelled else { return }
                 }
                 UserDefaults.standard.removeObject(forKey: key(addon))
@@ -194,7 +250,7 @@ enum AddonState: Equatable {
             guard await addon.signature() == signature else { throw Failure.identity }
             guard token == generation[addon], !Task.isCancelled else { return }
             let context = WKWebExtensionContext(for: plugin)
-            context.uniqueIdentifier = addon.pluginID
+            context.uniqueIdentifier = name
             context.baseURL = origin
             context.hasAccessToPrivateData = false
             for right in plugin.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: right) }
@@ -228,7 +284,7 @@ enum AddonState: Equatable {
         guard stop(addon) else { return }
         states[addon] = .off
         do {
-            try await approvals?.revokeApproval(addon, space: profile)
+            try await approvals?.revokeApproval(addon.record, space: profile)
         } catch {
             if states[addon] == .off { states[addon] = .failed }
         }
@@ -251,12 +307,17 @@ enum AddonState: Equatable {
     /// - Returns: True only when deletion reports no errors and no stored bytes remain.
     func eraseProviderData() async -> Bool {
         guard clearing, loaded.isEmpty else { return false }
-        for addon in BrowserAddon.allCases { await disable(addon) }
+        for addon in states.keys { await disable(addon) }
+        for record in self.records {
+            UserDefaults.standard.removeObject(forKey: prefix + record)
+            do { try await approvals?.revokeApproval(record, space: profile) } catch { return false }
+        }
         let types = WKWebExtensionController.allExtensionDataTypes
         let records = await controller.dataRecords(ofTypes: types)
         let fetched = records.allSatisfy { $0.errors.isEmpty }
         await controller.removeData(ofTypes: types, from: records)
         let remaining = await controller.dataRecords(ofTypes: types)
+        UserDefaults.standard.removeObject(forKey: names)
         return fetched && records.allSatisfy { $0.errors.isEmpty }
             && remaining.allSatisfy { $0.errors.isEmpty && $0.totalSizeInBytes == 0 }
     }
@@ -266,8 +327,18 @@ enum AddonState: Equatable {
     /// - Throws: An error if WebKit still has an active context.
     func retireOrigins() throws {
         generation.removeAll()
-        for addon in BrowserAddon.allCases {
+        for addon in states.keys {
             guard stop(addon) else { throw Failure.context }
+            states[addon] = record(addon) == nil ? .off : .waiting
+        }
+    }
+
+    /// Stops every extension, because its background page keeps the connections that it opened under the old rules.
+    ///
+    /// Each one starts again with the next settled page. One that WebKit can’t stop asks for a restart of Plume.
+    func routeChanged() {
+        generation.removeAll()
+        for addon in loaded.keys where stop(addon) {
             states[addon] = record(addon) == nil ? .off : .waiting
         }
     }

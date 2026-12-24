@@ -93,7 +93,7 @@ struct AssistantReview: View {
         }
         .controlSize(.large)
         .task {
-            do { try await Task.sleep(for: Theme.shieldDelay) } catch { return }
+            do { try await Task.sleep(for: Theme.answerDelay) } catch { return }
             ready = true
         }
     }

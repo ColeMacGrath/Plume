@@ -97,6 +97,7 @@ struct BrowserView<Panel: View>: View {
             {
                 FindBar(finder: model.finder, page: model.navigation)
                     .padding(.leading, documentInset == 0 ? Theme.trafficLights : 0)
+                    .onDisappear { model.takeInput() }
             }
             ZStack {
                 if model.phase == .failed {
@@ -143,7 +144,7 @@ struct BrowserView<Panel: View>: View {
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
@@ -151,11 +152,43 @@ struct BrowserView<Panel: View>: View {
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         previous: model.navigation.location,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
                 } else if model.phase == .loading {
                     LoadingPage(status: model.navigation)
                 }
             }
+            .task(id: model.navigation.routerReview?.site) { await model.navigation.openSavedHTTPVisit() }
+            .overlay(alignment: .topLeading) {
+                if visible, !overlay, !covered, !inTransit, !floating, let site = model.navigation.secureSite {
+                    LoginSuggestions(login: model.navigation.login, site: site)
+                }
+            }
+            .animation(still ? nil : .easeOut(duration: Theme.questionOpen), value: model.navigation.login.field)
+            .overlay(alignment: .topTrailing) {
+                if visible, !overlay, !covered, !inTransit, !floating, let item = model.navigation.login.draft {
+                    SaveLogin(item: item, login: model.navigation.login)
+                        .frame(maxWidth: Theme.message, alignment: .trailing)
+                        .padding(.top, Theme.space)
+                        .transition(
+                            OpacityTransition().combined(
+                                with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
+                        )
+                        .id(item.id)
+                } else if visible, !overlay, !covered, !inTransit, !floating,
+                    let site = model.navigation.playback.site
+                {
+                    ProtectedPlayback(browser: model, site: site)
+                        .frame(maxWidth: Theme.message, alignment: .trailing)
+                        .padding(.top, Theme.space)
+                        .transition(
+                            OpacityTransition().combined(
+                                with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
+                        )
+                        .id(site)
+                }
+            }
+            .animation(still ? nil : .snappy, value: model.navigation.login.draft)
+            .animation(still ? nil : .snappy, value: model.navigation.playback.site)
             .background(Theme.page)
             .overlay(alignment: .top) {
                 if !floating && model.navigation.video.presenting {
@@ -218,7 +251,10 @@ struct BrowserView<Panel: View>: View {
                     case .web(let address, _) = model.navigation.location,
                     address.authority == "tidewater.example"
                 {
-                    panels.ask(site: address.authority, kind: .leave, message: "") { _ in }
+                    let signIn = CommandLine.arguments.contains("-uitest-signin")
+                    panels.ask(
+                        site: address.authority, kind: signIn ? .signIn(retry: false) : .leave, message: ""
+                    ) { _ in }
                 }
             }
         #endif

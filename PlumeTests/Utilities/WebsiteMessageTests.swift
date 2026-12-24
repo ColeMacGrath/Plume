@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import WebKit
+import XPC
 @testable import Plume
 
 /// Uses isolated scripts on simulated content to exercise WebKit's actual dialog callbacks.
@@ -9,6 +10,53 @@ import WebKit
 /// Staggers WebKit launches while other suites run under the sanitizers.
 @Suite(.serialized)
 @MainActor struct WebsiteMessageTests {
+    /// Large values are kept only for the message that needs them.
+    @Test func `Chromium messages have limits of their own`() throws {
+        func event(_ operation: String, text: Int = 0, picture: Int = 0) -> ChromiumEvent {
+            var message = XPCDictionary()
+            message[ChromiumMessage.operation] = operation
+            message["text"] = String(repeating: "a", count: text)
+            if picture > 0 {
+                message.withUnsafeUnderlyingDictionary {
+                    unsafe xpc_dictionary_set_data($0, "picture", [UInt8](repeating: 1, count: picture), picture)
+                }
+            }
+            return ChromiumEvent(ChromiumSnapshot(message))
+        }
+        let largest = PasskeyRequest.largest
+        // A passkey question with many saved passkeys is longer than any other text.
+        #expect(event(ChromiumMessage.passkey, text: largest).string("text", limit: largest)?.utf8.count == largest)
+        #expect(event(ChromiumMessage.passkey, text: largest + 1).string("text", limit: .max) == nil)
+        #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text).string("text", limit: .max) != nil)
+        #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text + 1).string("text", limit: .max) == nil)
+        #expect(event(ChromiumMessage.copyImage, picture: 64).picture?.count == 64)
+        #expect(event(ChromiumMessage.drag, picture: 64).picture?.count == 64)
+        #expect(event(ChromiumMessage.menu, picture: 64).picture == nil)
+    }
+
+    /// Another app names the files it promised, so only its own new files may be read.
+    @Test func `Promised files count only inside their folder`() throws {
+        let folder = try SessionDirectory(upload: UUID().uuidString)
+        let outside = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data("other".utf8).write(to: outside)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let file = folder.url.appending(path: "notes.txt")
+        try Data("mine".utf8).write(to: file)
+        let link = folder.url.appending(path: "link.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        let inner = folder.url.appending(path: "inner", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: false)
+        try Data("deep".utf8).write(to: inner.appending(path: "deep.txt"))
+        #expect(folder.holds(file))
+        #expect(!folder.holds(link))
+        #expect(!folder.holds(outside))
+        #expect(!folder.holds(inner))
+        #expect(!folder.holds(inner.appending(path: "deep.txt")))
+        #expect(!folder.holds(folder.url.appending(path: "../" + outside.lastPathComponent)))
+        #expect(!folder.holds(folder.url.appending(path: ".plume-session")))
+        #expect(!folder.holds(folder.url.appending(path: "missing.txt")))
+    }
+
     @Test(arguments: [
         "<p>Article</p>", "<input type=password>", "<textarea></textarea>",
         "<div contenteditable></div>", "<iframe></iframe>", "<input autocomplete=cc-number>",
@@ -42,6 +90,60 @@ import WebKit
         }
         edits.detach()
         #expect(await !edits.allowsPicture(view))
+    }
+
+    /// A receipt may ask to print once by itself.
+    ///
+    /// Repeating it needs a click, and the page sees no Plume channel. A page counts as hidden until its window is on
+    /// screen, so a request made before that waits instead of getting lost.
+    @Test(arguments: [true, false]) func websitePrintRequest(shown: Bool) async throws {
+        let button = PagePrintButton()
+        let configuration = WKWebViewConfiguration()
+        button.install(in: configuration.userContentController)
+        let rect = NSRect(x: 0, y: 0, width: 320, height: 240)
+        let view = WKWebView(frame: rect, configuration: configuration)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        // Other tests open windows at the same time, and a covered page counts as hidden.
+        window.level = .floating
+        if shown { window.orderFrontRegardless() }
+        button.attach(view)
+        defer {
+            button.detach()
+            window.close()
+        }
+        var requests = 0
+        var early = false
+        button.requested = { [weak view] in
+            requests += 1
+            if view?.isLoading != false { early = true }
+        }
+        // plume-allow: JavaScript in an offline page asks for the print panel.
+        let html = "<p>Receipt</p><script>print(); print()</script><iframe srcdoc='<script>print()</script>'></iframe>"
+        view.loadHTMLString(html, baseURL: nil)
+        let deadline = ContinuousClock.now + .seconds(6)
+        while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(!view.isLoading)
+        if !shown { #expect(requests == 0, "A hidden page must not open the panel") }
+        button.finished()
+        if !shown {
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(requests == 0, "A hidden page must not open the panel")
+            window.orderFrontRegardless()
+        }
+        while requests == 0 && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(requests == 1)
+        // The request can arrive just after loading ends, before this test calls finished, and is allowed then.
+        #expect(!early, "A page still loading must not open the panel")
+        // plume-allow: JavaScript checks what a website can see of the print function.
+        let shape = "print(); print.name + typeof print + typeof window.webkit"
+        #expect(try await view.evaluateJavaScript(shape) as? String == "printfunctionundefined")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(requests == 1)
+        button.committed()
+        button.finished()
+        #expect(requests == 1)
     }
 
     @Test(arguments: [

@@ -21,7 +21,7 @@ The main scene lets macOS restore the window frame, following the system prefere
 - Every command is in the menu bar, in the order Mac users expect: Plume, File, Edit, View, then Plume's own, Window, Help.
 - Commands that don't apply are dimmed, not hidden.
 - Standard shortcuts keep their standard meaning. New ones only for things done often.
-- Everything works with the keyboard alone, with a visible focus. Undo and redo work, including for closing a tab.
+- Everything works with the keyboard alone, with a visible focus. The sidebar’s edge takes the Left and Right arrows, and VoiceOver reads it as a slider. Undo and redo work, including for closing a tab.
 - Copy, paste, drag and drop, the Services menu and right-click menus work where a Mac user would try them.
 
 ### Text

@@ -113,13 +113,19 @@ struct PrivacyControls: View {
             } else if let scope {
                 if scope == .chromium {
                     Text(verbatim: site).bold()
-                    Text("Remove Chromium host cookies? Shared domain cookies and other storage may remain.")
+                    Text(
+                        "Clear this website’s cookies and storage in Chromium? Sites that share its sign-in are signed out too."
+                    )
                 } else if scope == .forget {
                     if let group { Text(verbatim: group.domain).bold() }
-                    Text(
-                        "Remove WebKit group data, visits to this site, device permissions and zoom? Chromium storage stays."
-                    )
-                    Text("Tabs, files, bookmarks and security restrictions stay.").font(.callout)
+                    if page.engine == .chromium {
+                        Text("Remove this site’s data in both engines, its visits, permissions and other choices?")
+                    } else {
+                        Text(
+                            "Remove this site’s WebKit data, visits, permissions and other choices? Chromium data stays."
+                        )
+                    }
+                    Text("Tabs, files, bookmarks, saved logins and blocked scripts stay.").font(.callout)
                 } else if scope == .site, let group {
                     Text(verbatim: group.domain).bold()
                     Text("Remove WebKit cookies and storage for this group of sites? Extension settings stay.")
@@ -145,7 +151,7 @@ struct PrivacyControls: View {
                 if let clearedCookies {
                     if clearedCookies {
                         Text(
-                            "Chromium removed host cookies. Other data may remain. Reset saved Chromium data in Privacy."
+                            "Chromium cleared this site. Cached files stay until you reset saved Chromium data in Privacy."
                         )
                     } else {
                         Text("Chromium could not confirm removal.")
@@ -173,11 +179,11 @@ struct PrivacyControls: View {
                 switch scope {
                 case .chromium:
                     guard case .web(let address, _) = page.location else { throw WebKitStorage.Failure.incomplete }
-                    clearedCookies = await page.removeChromiumCookies?(address) ?? false
+                    clearedCookies = await page.clearChromiumSite?(address) ?? false
                 case .forget:
-                    guard let permissions, let forget = page.forgetVisits, page.secureSite == site else {
-                        throw WebKitStorage.Failure.incomplete
-                    }
+                    guard let permissions, let forget = page.forgetVisits, page.secureSite == site,
+                        case .web(let address, _) = page.location, let host = address.url.host()
+                    else { throw WebKitStorage.Failure.incomplete }
                     page.panels.permit(nil)
                     if let rules = page.scripts {
                         await rules.flush()
@@ -187,13 +193,16 @@ struct PrivacyControls: View {
                     }
                     permissions.reset(site)
                     page.changeZoom?(0)
-                    store.colors.set(site, adapt: true)
-                    if !store.links.cleans(site) { store.links.toggle(site) }
+                    let forgotten = store.forgetChoices(for: site)
+                    let secured = await page.httpExceptions?.forget(host: host) ?? true
                     await permissions.flushLocation()
                     try await forget(site)
                     if !site.contains(":") { try await forget(site + ":443") }
                     if let group { try await group.remove() }
-                    guard !permissions.locationError else { throw WebKitStorage.Failure.incomplete }
+                    let emptied = page.engine == .webKit ? true : await page.clearChromiumSite?(address) ?? false
+                    guard forgotten, secured, emptied, !permissions.locationError else {
+                        throw WebKitStorage.Failure.incomplete
+                    }
                 case .site:
                     guard let group else { throw WebKitStorage.Failure.incomplete }
                     try await group.remove()
@@ -219,7 +228,7 @@ struct PrivacyControls: View {
                 .disabled(lookup)
         }
         if page.engine == .chromium {
-            Button("Clear Chromium cookies…") { if current { scope = .chromium } }
+            Button("Clear Chromium site data…") { if current { scope = .chromium } }
         }
         Button("Clear WebKit site data…") { if current, group != nil { scope = .site } }
             .disabled(lookup || group == nil)

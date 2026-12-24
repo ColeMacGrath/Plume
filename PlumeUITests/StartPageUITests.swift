@@ -38,7 +38,7 @@ import XCTest
         app.typeText("tide")
         try #require(field.value as? String == "tide")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start typing")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test(arguments: Appearance.allCases)
@@ -55,7 +55,14 @@ import XCTest
         #expect(maps.label == "Maps")
         #expect(maps.value as? String == "Closed")
         #expect(app.buttons["shelf-1"].value as? String == "Open")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+        let pins = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-'"))
+        let last = try #require(pins.allElementsBoundByIndex.compactMap { Int($0.identifier.dropFirst(6)) }.max())
+        for index in [1, last] {
+            app.buttons["shelf-\(index)"].hover()
+            try await Task.sleep(for: .milliseconds(250))
+            Attachment.record(window.screenshot().image, named: "Edge \(index), \(appearance)")
+        }
         maps.hover()
         // Capture the settled glass and label after the entry animation.
         try await Task.sleep(for: .milliseconds(250))
@@ -105,7 +112,7 @@ import XCTest
         try #require(app.textFields["startSearch"].waitForExistence(timeout: 5))
         #expect(maps.value as? String == "Open")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Returned shelf \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test(arguments: [false, true])
@@ -132,7 +139,7 @@ import XCTest
         app.typeKey(.escape, modifierFlags: [])
         app.typeText("tide")
         try #require(app.textFields["startSearch"].value as? String == "tide")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test(arguments: [false, true])
@@ -151,7 +158,7 @@ import XCTest
         try #require(title.waitForExistence(timeout: 10))
         try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: still ? "Still article" : "Shelf article")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
         let back = app.buttons["Back"].firstMatch
         try #require(back.isEnabled)
         back.click()
@@ -171,6 +178,9 @@ import XCTest
         let pin = app.buttons["shelf-4"]
         let search = app.textFields["startSearch"]
         try #require(pin.waitForExistence(timeout: 8))
+        // An earlier test can leave another size, and the audit then samples the date's edges as low contrast.
+        let restore = try app.sizeDocumentForAudit()
+        defer { restore() }
         pin.click()
         try #require(app.staticTexts["Saved page"].waitForExistence(timeout: 6))
         try #require(app.buttons["reverseShelf"].waitForNonExistence(timeout: 4))
@@ -188,7 +198,7 @@ import XCTest
         try #require(search.waitForExistence(timeout: 5))
         #expect(pin.value as? String == "Open")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start shortcut, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test func `General settings resize the visible shelf and can turn off magnification`() throws {
@@ -222,7 +232,71 @@ import XCTest
         pin.hover()
         #expect(pin.frame.width == resized)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Large shelf")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+    }
+
+    @Test func `Drag a pin to another place, then off the shelf to remove it`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-closed-pins", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let first = app.buttons["shelf-1"]
+        try #require(first.waitForExistence(timeout: 8))
+        let pins = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-'"))
+        let count = pins.count
+        let moved = first.label
+        let second = app.buttons["shelf-2"].label
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        first.coordinate(withNormalizedOffset: center)
+            .click(forDuration: 0.2, thenDragTo: app.buttons["shelf-3"].coordinate(withNormalizedOffset: center))
+        #expect(first.wait(for: \.label, toEqual: second, timeout: 4))
+        #expect(app.buttons["shelf-3"].label == moved && pins.count == count)
+        // The keyboard ring stays away until a key is pressed.
+        #expect(!pins.allElementsBoundByIndex.contains { $0.isSelected })
+        app.typeKey(.rightArrow, modifierFlags: [])
+        #expect(pins.allElementsBoundByIndex.contains { $0.isSelected })
+        // The sidebar shows the same order.
+        #expect(app.buttons["tab-3"].label.contains(moved))
+        #expect(!app.webViews.firstMatch.exists)
+
+        let third = app.buttons["shelf-3"].coordinate(withNormalizedOffset: center)
+        third.click(
+            forDuration: 0.2, thenDragTo: third.withOffset(CGVector(dx: 0, dy: -160)), withVelocity: .default,
+            thenHoldForDuration: 0.4)
+        #expect(app.buttons["shelf-\(count)"].waitForNonExistence(timeout: 4))
+        #expect(!pins.allElementsBoundByIndex.contains { $0.label == moved || $0.isSelected })
+        #expect(!app.webViews.firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Pin removed")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Edit a pin's address from the shelf and refuse one that is not a website`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-start", "YES", "-uitest-closed-pins", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let shelf = app.buttons["shelf-4"]
+        try #require(shelf.waitForExistence(timeout: 8))
+        shelf.rightClick()
+        let edit = app.menuItems["Edit Pin…"].firstMatch
+        try #require(edit.waitForExistence(timeout: 4))
+        edit.click()
+        let address = app.textFields["pinAddress"]
+        try #require(address.waitForExistence(timeout: 4))
+        address.click()
+        app.typeKey("a", modifierFlags: .command)
+        address.typeText("not a website")
+        #expect(app.staticTexts["Check the address and try again."].waitForExistence(timeout: 4))
+        #expect(!app.buttons["Save"].firstMatch.isEnabled)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Pin address refused \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("a", modifierFlags: .command)
+        address.typeText("garden.example")
+        app.typeKey(.return, modifierFlags: [])
+        try #require(address.waitForNonExistence(timeout: 4))
+        #expect(shelf.wait(for: \.label, toEqual: "Garden", timeout: 4))
+        #expect(shelf.value as? String == "Closed" && !app.webViews.firstMatch.exists)
     }
 
     @Test func `Empty shelf and local rejection of unsafe input`() throws {
@@ -239,7 +313,7 @@ import XCTest
         #expect(app.staticTexts["Check the address and try again."].waitForExistence(timeout: 4))
         #expect(!app.webViews.firstMatch.exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Start empty")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test func `Search and shelf remain accessible across changes of focus and sidebar visibility`() throws {
@@ -254,12 +328,12 @@ import XCTest
         app.typeText("shore")
         try #require(search.value as? String == "shore")
         app.typeKey(.escape, modifierFlags: [])
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
         app.typeKey(.downArrow, modifierFlags: [])
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
         app.typeKey("s", modifierFlags: .command)
         try #require(app.buttons["New tab"].waitForExistence(timeout: 4))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test func `Reach the last pin and submit a search`() throws {

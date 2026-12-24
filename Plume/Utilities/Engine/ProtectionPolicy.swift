@@ -115,6 +115,15 @@ struct DocumentProtection: Equatable {
         values[site] = value
     }
 
+    /// Returns a site to the default protections.
+    ///
+    /// - Parameter site: The exact trusted authority.
+    func reset(_ site: String) {
+        guard values.removeValue(forKey: site) != nil || trackingChoices[site] != nil else { return }
+        trackingChoices[site] = nil
+        changed.insert(site)
+    }
+
     /// Checks if a suspended document can still use the original policy.
     ///
     /// - Parameters:

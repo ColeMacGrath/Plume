@@ -5,11 +5,12 @@ import Observation
 nonisolated enum LinkPrivacy {
     private static let trackers: Set<String> = [
         "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "utm_id",
-        "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid",
+        "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "ttclid", "li_fat_id",
     ]
     private static let sensitive: Set<String> = [
         "signature", "sig", "token", "state", "code", "access_token", "redirect_uri",
         "redirect", "return_to", "url", "next", "destination", "hmac", "key", "expires", "samlrequest",
+        "oauth_signature", "id_token", "jwt", "nonce",
     ]
 
     /// Cleans one link, preserving opaque, signed, redirect and authorization requests.

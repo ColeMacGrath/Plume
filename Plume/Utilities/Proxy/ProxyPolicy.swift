@@ -54,10 +54,19 @@ nonisolated struct SpaceProxyConfig: Codable, Equatable, Sendable {
     var defaultEndpointID: UUID?
     /// Per-site and per-domain rules scoped to this space.
     var rules: [ProxyRule] = []
-    /// Whether `localhost`, `127.0.0.0/8`, `::1`, and single-label hosts bypass the space default proxy.
+    /// Whether `localhost`, `127.0.0.0/8` and `::1` bypass the space default proxy.
     var bypassLocalhost: Bool = true
+    /// Whether local network names such as `nas` bypass the space default proxy.
+    ///
+    /// Missing means no.
+    var allowsLocalNames: Bool?
     /// Missing entries inherit the app-wide choice.
     var paused: [RoutedFeature: Bool]?
+
+    /// Domains that skip the space default proxy and can be listed in advance.
+    var directDomains: Set<String> {
+        Set(bypassLocalhost ? ProxyNetworkConfig.loopback : []).union(allowsLocalNames == true ? ["local"] : [])
+    }
 }
 
 /// Complete validated proxy policy for all spaces, global kill-switch rules, and proxy endpoints.
@@ -145,6 +154,26 @@ nonisolated struct ProxyConfigurationSet: Codable, Equatable, Sendable {
         }
         return true
     }
+
+    /// Names the servers that a space’s traffic can reach, so it never holds a password for another one.
+    ///
+    /// - Parameter spaceID: Ordinary space identifier, or `nil` for private/isolated sessions.
+    /// - Returns: Identifiers from the rules for all spaces, the space’s own rules and its default.
+    func endpointIDs(for spaceID: UUID?) -> Set<UUID> {
+        let space = spaceConfig(for: spaceID)
+        let rules = globalRules + (space.mode == .direct ? [] : space.rules)
+        var result = Set(
+            rules.compactMap { rule -> UUID? in
+                guard rule.enabled, case .proxy(let id) = rule.action else { return nil }
+                return id
+            })
+        if space.mode == .allTraffic, let id = space.defaultEndpointID { result.insert(id) }
+        if let id = localInterceptEndpointID { result.insert(id) }
+        return result
+    }
+
+    /// Whether any space, or private windows, need a proxy or the kill switch now.
+    var isActive: Bool { isActive(for: nil) || spaces.keys.contains { isActive(for: $0) } }
 
     /// Whether any proxy rule, space-wide proxy, local intercept, or manual kill switch is active for a space.
     ///
@@ -249,11 +278,12 @@ nonisolated struct ProxyRuleEngine: Equatable, Sendable {
     ///
     /// Precedence:
     /// 1. Storage lockout or manual kill switch (always fail closed for non-local hosts).
-    /// 2. Global rules (sorted by specificity: CIDR > host+path > domain > glob > token/path).
-    /// 3. Space rules (same specificity order; skipped when space mode is ``SpaceProxyMode/direct``).
-    /// 4. Localhost/single-label bypass when configured.
-    /// 5. Space ``SpaceProxyMode/allTraffic`` default proxy (fails closed if endpoint is missing!).
-    /// 6. Optional non-forced local intercept proxy, otherwise direct.
+    /// 2. Blocked paths. No other rule reopens one.
+    /// 3. Global rules (sorted by specificity: CIDR > host+path > domain > glob > token/path).
+    /// 4. Space rules (same specificity order; skipped when space mode is ``SpaceProxyMode/direct``).
+    /// 5. Localhost, and local network names when the person allowed them.
+    /// 6. Space ``SpaceProxyMode/allTraffic`` default proxy (fails closed if endpoint is missing!).
+    /// 7. Optional non-forced local intercept proxy, otherwise direct.
     ///
     /// - Parameters:
     ///   - host: Normalized lowercase hostname or IP literal.
@@ -262,52 +292,93 @@ nonisolated struct ProxyRuleEngine: Equatable, Sendable {
     ///   - spaceID: Owning ordinary space identifier, or `nil` for private/isolated sessions.
     /// - Returns: Deterministic routing decision.
     func decision(host: String, port: Int? = nil, path: String = "/", spaceID: UUID?) -> ProxyDecision {
-        let normalizedHost = ProxyEndpoint.cleanHost(host)
-        let normalizedPath = path.isEmpty ? "/" : path.lowercased()
+        let host = ProxyEndpoint.cleanHost(host)
+        let path = path.isEmpty ? "/" : path.lowercased()
 
         if lockedOut {
             return .blocked(.storageUnavailable)
         }
         if configuration.manualKillSwitch {
-            return ProxyEndpoint.isLoopbackHost(normalizedHost) ? .direct : .blocked(.manualKillSwitch)
+            return ProxyEndpoint.isLoopbackHost(host) ? .direct : .blocked(.manualKillSwitch)
         }
 
         // These are page requests. The transport opens its own connection to the selected proxy.
         let space = configuration.spaceConfig(for: spaceID)
+        let spaceRules = space.mode == .direct ? [] : space.rules
 
-        // 1. Global rules apply across every space and private window (cannot be bypassed).
-        if let globalMatch = bestMatch(in: configuration.globalRules, host: normalizedHost, path: normalizedPath) {
-            return resolve(rule: globalMatch, isGlobal: true)
+        for rules in [configuration.globalRules, spaceRules] {
+            if let blocked = rules.first(where: { $0.blocksPath && $0.matches(host: host, path: path) }) {
+                return .blocked(.explicitBlockRule(blocked.pattern))
+            }
+        }
+        // Rules for all spaces also apply in private windows, and a space can't bypass them.
+        if let rule = bestMatch(in: configuration.globalRules, host: host, path: path) {
+            return resolve(rule: rule, isGlobal: true)
+        }
+        if let rule = bestMatch(in: spaceRules, host: host, path: path) {
+            return resolve(rule: rule, isGlobal: false)
         }
 
-        // 2. Space-scoped rules (per-site and per-domain overrides).
-        if space.mode != .direct,
-            let spaceMatch = bestMatch(in: space.rules, host: normalizedHost, path: normalizedPath)
-        {
-            return resolve(rule: spaceMatch, isGlobal: false)
-        }
-
-        // 3. Localhost / single-label bypass when enabled.
-        if space.bypassLocalhost && ProxyEndpoint.isLocalOrSingleLabel(normalizedHost) {
-            return .direct
-        }
-
-        // 4. Space-wide All Traffic mode (fails closed if the default endpoint is missing or invalid).
+        let loopback = ProxyEndpoint.isLoopbackHost(host)
+        let localName = ProxyEndpoint.isLocalName(host)
         if space.mode == .allTraffic {
+            if loopback && space.bypassLocalhost || localName && space.allowsLocalNames == true { return .direct }
+            // Fails closed if the default endpoint is missing or invalid.
             guard let endpoint = configuration.endpoint(id: space.defaultEndpointID) else {
                 return .blocked(.missingEndpoint("Space default proxy"))
             }
             return .proxy(endpoint, source: .spaceAllTraffic)
         }
 
-        // 5. Optional local debugging intercept proxy for non-forced traffic only.
-        if !ProxyEndpoint.isLocalOrSingleLabel(normalizedHost),
-            let local = configuration.endpoint(id: configuration.localInterceptEndpointID)
-        {
+        // Optional local debugging intercept proxy for non-forced traffic only.
+        if !loopback, !localName, let local = configuration.endpoint(id: configuration.localInterceptEndpointID) {
             return .localIntercept(local)
         }
-
         return .direct
+    }
+
+    /// Lists the rules that choose a route in a space, the deciding one first.
+    ///
+    /// - Parameter spaceID: Owning ordinary space identifier, or nil for private and isolated sessions.
+    /// - Returns: Enabled rules for all spaces, followed by the space’s own.
+    func routingRules(for spaceID: UUID?) -> [ProxyRule] {
+        let space = configuration.spaceConfig(for: spaceID)
+        return [configuration.globalRules, space.mode == .direct ? [] : space.rules].flatMap { rules in
+            rules.filter { $0.enabled && $0.routed != nil }.sorted { $0.precedes($1) }
+        }
+    }
+
+    /// Lists the enabled rules that block a path in a space.
+    ///
+    /// - Parameter spaceID: Owning ordinary space identifier, or nil for private and isolated sessions.
+    /// - Returns: Rules for all spaces, followed by the space’s own.
+    func blockedPaths(for spaceID: UUID?) -> [ProxyRule] {
+        let space = configuration.spaceConfig(for: spaceID)
+        return (configuration.globalRules + (space.mode == .direct ? [] : space.rules))
+            .filter { $0.enabled && $0.blocksPath }
+    }
+
+    /// Whether WebKit needs a host named in its settings before it follows a decision.
+    ///
+    /// WebKit’s settings only know domains. Any other rule matches hosts that nobody can list in advance.
+    ///
+    /// - Parameters:
+    ///   - host: Normalized destination host.
+    ///   - path: Lowercase URL path.
+    ///   - spaceID: Owning ordinary space identifier, or nil for private and isolated sessions.
+    /// - Returns: True when the settings can’t cover the host by themselves.
+    func needsPromotion(host: String, path: String, spaceID: UUID?) -> Bool {
+        let space = configuration.spaceConfig(for: spaceID)
+        let rule =
+            bestMatch(in: configuration.globalRules, host: host, path: path)
+            ?? (space.mode == .direct ? nil : bestMatch(in: space.rules, host: host, path: path))
+        if let rule {
+            if case .domain = rule.routed { return false }
+            return true
+        }
+        // The default proxy covers every other host, so only an exception for this one needs a name.
+        return space.mode == .allTraffic && decision(host: host, path: path, spaceID: spaceID) == .direct
+            && !space.directDomains.contains { ProxyRule.hostMatchesDomain(host, domain: $0) }
     }
 
     /// Evaluates the routing decision for a verified site authority (`host` or `host:port`).
@@ -330,13 +401,8 @@ nonisolated struct ProxyRuleEngine: Equatable, Sendable {
 
     private func bestMatch(in rules: [ProxyRule], host: String, path: String) -> ProxyRule? {
         var winner: ProxyRule?
-        var bestScore = (-1, -1)
-        for rule in rules where rule.matches(host: host, path: path) {
-            let score = (rule.kind.specificity, rule.pattern.count)
-            if score > bestScore {
-                bestScore = score
-                winner = rule
-            }
+        for rule in rules where rule.routes(host: host, path: path) {
+            if winner.map({ rule.precedes($0) }) ?? true { winner = rule }
         }
         return winner
     }

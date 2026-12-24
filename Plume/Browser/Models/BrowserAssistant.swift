@@ -33,7 +33,9 @@ import Observation
     private(set) var approved: Bool?
     /// True after the connection has been closed permanently.
     private(set) var stopped = false
-    private let storage = WebKitStorage()
+    /// The website data of this session, replaced by an empty one after a pause.
+    private(set) var storage: WebKitStorage
+    private let proxy: ProxyController
     private var engine: (any PageEngine)?
     /// Automatic browsing lasts only for this connection and its initial client family.
     private(set) var automatic = false
@@ -70,8 +72,15 @@ import Observation
     ///   - authorized: Checks that the launch still belongs to the active opt-in.
     init(proxy: ProxyController, lifetime: Duration = .seconds(60), authorized: @escaping () -> Bool) {
         self.authorized = authorized
-        storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
+        self.proxy = proxy
         self.lifetime = lifetime
+        storage = Self.emptyStorage(proxy)
+    }
+
+    private static func emptyStorage(_ proxy: ProxyController) -> WebKitStorage {
+        let storage = WebKitStorage()
+        storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
+        return storage
     }
 
     /// Completes only the named review, leaving newer decisions untouched.
@@ -88,7 +97,7 @@ import Observation
         reply.resume(returning: allow ? options : nil)
     }
 
-    /// Revokes automation, pending replies and script grants without making a network request.
+    /// Revokes automation, pending replies, script grants and website data without making a network request.
     func askEveryTime() {
         generation = UUID()
         automatic = false
@@ -100,6 +109,7 @@ import Observation
         browser?.close()
         browser = nil
         engine = nil
+        if !stopped { storage = Self.emptyStorage(proxy) }
     }
 
     /// Denies outstanding work and releases the only web view.
@@ -207,6 +217,7 @@ import Observation
         }
         approved = nil
         let output: String?
+        var moves = false
         switch action.tool {
         case .site: output = page?.secureSite
         case .status:
@@ -233,9 +244,15 @@ import Observation
                 action.detail != "chromium" || ChromiumEngine.installed
             else { return nil }
             output = nil
-        case .scroll, .reveal:
+        case .scroll:
             guard web != nil else { return nil }
             output = nil
+        case .reveal:
+            guard let found = await web?.reviewedExcerpt(.locate, value: action.detail), current() else { return nil }
+            output =
+                found == "Found"
+                ? String(localized: "Match on this page.") : String(localized: "No match on this page.")
+            moves = found == "Found"
         case .read, .headings, .links, .find, .inspect:
             let kind: DocumentExcerpt.Kind =
                 action.tool == .inspect
@@ -264,6 +281,9 @@ import Observation
             automatic = true
         }
         approved = true
+        if moves {
+            guard await web?.reviewedExcerpt(.reveal, value: action.detail) != nil, current() else { return nil }
+        }
         if let output { return output }
         switch action.tool {
         case .open:
@@ -272,7 +292,14 @@ import Observation
             if item.offersSessionScripts, decision.automatic, decision.sessionScripts {
                 scriptFamily = action.client ?? ""
             }
-            if !decision.automatic, let browser, web != nil, browser.phase == .ready, !browser.navigation.failed,
+            // A page that may run scripts never stays behind another site’s page in the history.
+            var keepsPage = web != nil
+            switch web?.assistantScriptGrant {
+            case .site(let authority): keepsPage = authority == address.authority
+            case .session: keepsPage = false
+            case nil: break
+            }
+            if !decision.automatic, keepsPage, let browser, browser.phase == .ready, !browser.navigation.failed,
                 browser.navigation.failure == nil
             {
                 browser.perform(.visit(address))
@@ -284,12 +311,8 @@ import Observation
                 auto || page?.canAnswerDevice == true
             else { return nil }
             replace(address, with: action.detail == "chromium" ? .chromium : .webKit, scripts: action.tool == .scripts)
-        case .scroll, .reveal:
-            guard
-                let result = await web?.reviewedExcerpt(
-                    action.tool == .scroll ? .scroll : .reveal, value: action.detail),
-                current()
-            else { return nil }
+        case .scroll:
+            guard let result = await web?.reviewedExcerpt(.scroll, value: action.detail), current() else { return nil }
             return result
         case .back: browser?.perform(.back)
         case .forward: browser?.perform(.forward)

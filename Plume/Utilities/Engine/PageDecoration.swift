@@ -36,6 +36,35 @@ import UniformTypeIdentifiers
         return first.uppercased() + label.dropFirst()
     }
 
+    /// Chooses the first line of the address card, where text could pass for the site’s identity.
+    ///
+    /// A title naming a host other than the page’s own, or drawing a lock, gives way to the site’s name.
+    ///
+    /// - Parameters:
+    ///   - title: The cleaned, bounded page title, chosen by the page.
+    ///   - site: The committed authority.
+    /// - Returns: The title when it claims nothing about the address, otherwise the site’s name.
+    static func cardTitle(_ title: String?, site: String) -> String {
+        let fallback = caption(title: nil, site: site)
+        guard let title else { return fallback }
+        let host = site.split(separator: ":").first.map { $0.lowercased() } ?? site
+        // U+1F50F to U+1F513 are the padlock pictures.
+        guard !title.unicodeScalars.contains(where: { (0x1F50F...0x1F513).contains($0.value) }) else { return fallback }
+        // Compare what a person sees: no invisible characters, and one dot for all its lookalikes.
+        var visible = String.UnicodeScalarView()
+        for scalar in title.unicodeScalars where !scalar.properties.isDefaultIgnorableCodePoint {
+            let dot = ["\u{2024}", "\u{3002}", "\u{FE52}", "\u{FF0E}", "\u{FF61}"].contains(scalar)
+            visible.append(dot ? "." : scalar)
+        }
+        for match in String(visible).matches(of: /[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+/) {
+            let name = match.output.lowercased()
+            // A version number or a time has no letters after its last dot.
+            guard name.split(separator: ".").last?.contains(where: \.isLetter) == true else { continue }
+            guard host == name || host.hasSuffix("." + name) else { return fallback }
+        }
+        return caption(title: title, site: site)
+    }
+
     private static func isAddress(_ title: String, site: String) -> Bool {
         if title == site { return true }
         let prefix = title.prefix(8).lowercased()
@@ -122,8 +151,9 @@ import UniformTypeIdentifiers
     /// - Parameter image: A small decoded icon.
     /// - Returns: At most 4 KiB of PNG, or nil if the input or output exceeds the budget.
     @concurrent static func savedIcon(_ image: CGImage) async -> Data? {
-        guard image.width <= 54, image.height <= 54 else { return nil }
-        for side in [54, 28] {
+        guard IsolatedImage.fitsIcon(image) else { return nil }
+        for side in [IsolatedImage.iconSide, 54, 28]
+        where side == IsolatedImage.iconSide || max(image.width, image.height) > side {
             guard !Task.isCancelled else { return nil }
             let scale = min(1, Double(side) / Double(max(image.width, image.height)))
             let width = max(1, Int(Double(image.width) * scale))
@@ -149,7 +179,7 @@ import UniformTypeIdentifiers
     /// Decodes a single small PNG or one bounded icon representation without fetching an address or drawing on the main actor.
     ///
     /// - Parameter encoded: At most 64 KiB of Base64 text.
-    /// - Returns: A raster no larger than 54 pixels per side, or nil for malformed or excessive input.
+    /// - Returns: A raster no larger than 112 pixels per side, or nil for malformed or excessive input.
     @concurrent static func thumbnail(_ encoded: String) async -> CGImage? {
         guard !Task.isCancelled, encoded.utf8.count <= 65536, let data = Data(base64Encoded: encoded),
             !data.isEmpty

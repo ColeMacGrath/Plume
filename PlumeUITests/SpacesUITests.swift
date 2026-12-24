@@ -21,11 +21,13 @@ import XCUIAutomation
             NSPredicate(format: "label == %@", "Studio")
         ).firstMatch
         try #require(item.waitForExistence(timeout: 5))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
         item.click()
         try #require(item.waitForNonExistence(timeout: 4))
         try #require(field.waitForNonExistence(timeout: 4))
-        #expect(app.buttons["Studio"].firstMatch.exists)
+        let menu = app.buttons["spaceMenu"].firstMatch
+        try #require(menu.waitForExistence(timeout: 4))
+        #expect(menu.value as? String == "Studio")
         try #require(app.staticTexts["Studio"].firstMatch.waitForExistence(timeout: 4))
         app.typeKey(.leftArrow, modifierFlags: [.control, .option, .command])
         try #require(app.staticTexts["Personal"].firstMatch.waitForExistence(timeout: 4))
@@ -38,8 +40,18 @@ import XCUIAutomation
         try #require(app.staticTexts["Studio"].firstMatch.waitForExistence(timeout: 4))
         #expect(studio.isSelected)
         #expect(!personal.isSelected)
+        menu.click()
+        let choices = app.buttons.matching(identifier: "spaceChoice")
+        let home = choices.matching(NSPredicate(format: "label == %@", "Personal")).firstMatch
+        try #require(home.waitForExistence(timeout: 4))
+        #expect(choices.matching(NSPredicate(format: "label == %@", "Studio")).firstMatch.isSelected)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space chooser, \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+        home.click()
+        try #require(home.waitForNonExistence(timeout: 4))
+        #expect(menu.value as? String == "Personal")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space dots, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
     }
 
     @Test(arguments: Appearance.allCases)
@@ -84,15 +96,20 @@ import XCUIAutomation
         #expect(marker.label == "Private window")
         #expect(!window.staticTexts["Closing clears site data. Downloaded files stay on disk."].exists)
         app.typeKey("s", modifierFlags: .command)
-        try #require(window.buttons["Private"].waitForExistence(timeout: 4))
-        #expect(window.buttons["Private"].isHittable)
-        #expect(window.buttons["Private"].frame.height <= 32)
+        // A private window has no spaces to choose from, so its name is only a title.
+        let name = window.staticTexts.matching(NSPredicate(format: "value == %@", "Private")).firstMatch
+        try #require(name.waitForExistence(timeout: 4))
+        #expect(!window.buttons["spaceMenu"].exists)
+        #expect(name.isHittable)
+        #expect(name.frame.height <= 32)
         app.typeKey("s", modifierFlags: .command)
         app.typeKey("t", modifierFlags: .command)
         try #require(window.textFields["commandSearch"].waitForExistence(timeout: 4))
         #expect(!window.descendants(matching: .any)["suggestions"].exists)
         app.typeKey(.escape, modifierFlags: [])
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        // Its backdrop fades out, and the audit would find it halfway.
+        try #require(window.textFields["commandSearch"].waitForNonExistence(timeout: 4))
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
         app.typeKey("w", modifierFlags: .command)
         // Close Tab returns to the empty private start page. Close Window ends the session.
         try #require(window.webViews.firstMatch.waitForNonExistence(timeout: 5))

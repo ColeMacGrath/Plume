@@ -108,6 +108,7 @@ struct LibraryView: View {
         .background(theme.surface)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Library")
+        .privacySensitive()
         .defaultFocus($focused, true)
         .task(id: model.revision) { await model.load() }
         .sheet(item: $model.action) { LibraryEditor(model: model, action: $0) }

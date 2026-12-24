@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import Security
 import SwiftData
 
 /// The public reference to a database key and a check that it still opens this database.
@@ -92,43 +91,25 @@ nonisolated protocol StorageKeys: Sendable {
 
 /// Uses the local Mac Keychain from the storage actor, without synchronization.
 nonisolated struct MacStorageKeys: StorageKeys {
-    private let service: String
+    private let keychain: Keychain
 
     /// Scopes keys to the signed app or a disposable test service.
     ///
     /// - Parameter service: The Keychain service name.
     init(service: String) {
-        self.service = service
-    }
-
-    private func query(_ account: UUID) -> [String: Any] {
-        // The signed app has no provisioned keychain access group. Use SecItem's macOS default.
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account.uuidString,
-        ]
+        keychain = Keychain(service: service, permanent: true)
     }
 
     func create() throws -> StorageCipher {
         let account = UUID()
         let key = SymmetricKey(size: .bits256)
-        var fields = query(account)
         // The copy for Security is made inside the key's bounded byte access.
-        fields[kSecValueData as String] = unsafe key.withUnsafeBytes { unsafe Data($0) }
-        guard SecItemAdd(fields as CFDictionary, nil) == errSecSuccess else {
-            throw LocalStorage.Failure.keyUnavailable
-        }
+        try keychain.write(unsafe key.withUnsafeBytes { unsafe Data($0) }, for: account.uuidString)
         return try StorageCipher(account: account, key: key)
     }
 
     func existing(_ account: UUID) throws -> StorageCipher {
-        var fields = query(account)
-        fields[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        // Security writes a retained result only into this local variable during the synchronous call.
-        let status = unsafe SecItemCopyMatching(fields as CFDictionary, &item)
-        guard status == errSecSuccess, let data = item as? Data, data.count == 32 else {
+        guard let data = try keychain.read(account.uuidString), data.count == 32 else {
             throw LocalStorage.Failure.keyUnavailable
         }
         return try StorageCipher(account: account, key: SymmetricKey(data: data))

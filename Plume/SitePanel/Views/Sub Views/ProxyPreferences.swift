@@ -10,6 +10,7 @@ struct ProxyPreferences: View {
     let spaceName: String
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
+    @Environment(\.appearsActive) private var active
     @State private var confirmingReset = false
     @State private var serversExpanded = false
     @State private var rulesExpanded = false
@@ -32,7 +33,10 @@ struct ProxyPreferences: View {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     HStack(alignment: .center, spacing: Theme.gap) {
                         Label(
-                            killSwitchArmed ? "Kill Switch Armed · Zero Traffic Out" : "Proxy & Hard Kill Switch",
+                            !killSwitchArmed
+                                ? "Proxy & Hard Kill Switch"
+                                : controller.settling
+                                    ? "Closing connections…" : "Kill Switch Armed · Zero Traffic Out",
                             systemImage: killSwitchArmed ? "shield.slash.fill" : "network.badge.shield.half.filled"
                         )
                         .font(Theme.questionTitle)
@@ -50,7 +54,8 @@ struct ProxyPreferences: View {
                             )
                             .toggleStyle(.switch)
                             .controlSize(.small)
-                            .disabled(controller.busy)
+                            // Turning it on never waits for another change.
+                            .disabled(controller.busy && controller.configuration.manualKillSwitch)
                             .accessibilityIdentifier("manualKillSwitchToggle")
                         }
                     }
@@ -87,9 +92,13 @@ struct ProxyPreferences: View {
                     }
 
                     if controller.saveFailed && !controller.lockedOut {
-                        Text("Couldn’t save proxy settings. Previous verified rules remain active.")
-                            .font(.callout.weight(.medium))
-                            .foregroundStyle(dangerColor)
+                        Text(
+                            controller.configuration.manualKillSwitch
+                                ? "The kill switch is on, but Plume couldn’t save it. Free up disk space and turn it on again before you quit."
+                                : "Couldn’t save proxy settings. Previous verified rules remain active."
+                        )
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(dangerColor)
                     }
                     Divider()
                     DisclosureGroup(isExpanded: $servicesExpanded) {
@@ -125,6 +134,22 @@ struct ProxyPreferences: View {
             }
         }
         .task { await controller.load() }
+        .onAppear { controller.canAsk(true) }
+        .onDisappear { controller.canAsk(false) }
+        .confirmationDialog(
+            "Reload open pages?",
+            isPresented: Binding(
+                get: { controller.interruption != nil && active },
+                set: { if !$0 { controller.answerInterruption(false) } }),
+            presenting: controller.interruption
+        ) { _ in
+            Button("Apply and Reload") { controller.answerInterruption(true) }
+            Button("Cancel", role: .cancel) { controller.answerInterruption(false) }
+        } message: { pages in
+            Text(
+                "This change reloads \(pages) open pages, because their connections still use the old route. Text you haven’t sent is lost, and calls end."
+            )
+        }
     }
     private var services: ProxyServices { controller.configuration.services ?? ProxyServices() }
 

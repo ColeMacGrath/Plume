@@ -1,7 +1,6 @@
 import SwiftUI
 
 /// Inspects a remembered location grant without opening or contacting the website.
-@available(macOS 27, *)
 struct LocationAccess: View {
     /// The ordinary space that owns the saved choices.
     let model: SitePanelModel
@@ -25,7 +24,7 @@ struct LocationAccess: View {
                 TextField("Site name", text: $input)
                     .accessibilityLabel("Site name")
                     .accessibilityIdentifier("locationSite")
-                    .textFieldStyle(.bordered)
+                    .textFieldStyle(.roundedBorder)
                     .autocorrectionDisabled()
                     .focused($editing)
                     .onSubmit(check)
@@ -51,7 +50,7 @@ struct LocationAccess: View {
                     }
                 }
                 if permission != nil {
-                    Text("Removing access closes pages using this permission. Save edits first.")
+                    Text("Removing access stops sharing at once. Pages stay open.")
                     Button("Remove location access", role: .destructive) {
                         model.forgetLocation(site)
                     }
@@ -76,6 +75,6 @@ struct LocationAccess: View {
 
 #if DEBUG
     #Preview {
-        if #available(macOS 27, *) { LocationAccess(model: SitePanelModel()) }
+        LocationAccess(model: SitePanelModel())
     }
 #endif

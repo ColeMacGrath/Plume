@@ -4,23 +4,22 @@ import WebKit
 
 @testable import Plume
 
-/// Checks that taking back location drops the live page without loading another site.
+/// Checks that WebKit never grants location itself and that ending access leaves the page alone.
 @MainActor struct LocationDocumentTests {
     private final class Presenter: DeviceDelegate {
-        var beforeReply: (() -> Void)?
         var requests = 0
         func prepareLocation() async -> Bool { true }
         func request(_ request: DeviceRequest, on page: PageNavigation, reply: @escaping (Bool) -> Void) {
             requests += 1
             page.authorize(request)
-            beforeReply?()
             reply(true)
         }
         func cancel(_ page: PageNavigation) {}
     }
 
+    /// The page still asks through ``LocationBridge``.
     @available(macOS 27, *)
-    @Test func `The engine denies same site subframes legacy requests and late main frame replies`() async throws {
+    @Test func `WebKit's own location requests are refused without a question`() async throws {
         let site = try #require(AddressInput.destination("birds.example"))
         let engine = WebKitPage(restoration: PageRestoration(address: site), simulated: "<body>Birds</body>")
         engine.status.scripts = ScriptPolicy()
@@ -33,7 +32,6 @@ import WebKit
         try #require(engine.status.runningScripts)
         let (main, embedded) = try await DocumentFrames.capture(in: view)
         try #require(embedded.securityOrigin.host == site.authority)
-        try #require(embedded.securityOrigin.protocol == "https")
         let presenter = Presenter()
         engine.status.devices = presenter
         engine.status.location = .web(site, secure: true)
@@ -42,27 +40,23 @@ import WebKit
         var legacy: [WKPermissionDecision] = []
         engine.denyLegacyLocation(view, origin: origin, frame: main) { legacy.append($0) }
         #expect(legacy == [.deny])
-        #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: embedded) == .deny)
+        for frame in [main, embedded] {
+            #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: frame) == .deny)
+        }
         #expect(presenter.requests == 0)
-        #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: main) == .grant)
-        #expect(presenter.requests == 1)
-        engine.status.replacedDocument()
-        presenter.beforeReply = { engine.webView(view, didStartProvisionalNavigation: nil) }
-        #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: main) == .deny)
-        #expect(presenter.requests == 2)
+        #expect(engine.status.locationSite == nil)
     }
 
-    @Test(arguments: [PageFailure.locationEnded, .terminated, .certificate])
-    func `Closing a location document releases its view and preserves the recovery reason`(reason: PageFailure)
-        async throws
-    {
+    @Test(arguments: [nil, PageFailure.terminated, .certificate])
+    func `Ending location keeps the document, and a failure keeps its own reason`(reason: PageFailure?) async throws {
         let engine = WebKitPage()
         var ready: Bool?
-        weak let view = engine.open { ready = $0 } as? WKWebView
+        let view = try #require(engine.open { ready = $0 } as? WKWebView)
+        defer { engine.close() }
         let limit = ContinuousClock.now + .seconds(10)
         while ready == nil, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready == true)
-        try #require(view != nil)
+        _ = try await view.callAsyncJavaScript("window.draft = 'unsent'", contentWorld: .page)
         let site = "birds.example"
         let page = engine.status
         page.location = .web(try #require(AddressInput.destination(site)), secure: true)
@@ -71,19 +65,17 @@ import WebKit
                 location: page.location, origin: site, frame: site, embedded: false, resource: .location))
         page.authorize(request)
         try #require(page.locationSite == site)
-        if let view {
-            switch reason {
-            case .terminated: engine.webViewWebContentProcessDidTerminate(view)
-            case .certificate: engine.webView(view, didFail: nil, withError: URLError(.serverCertificateUntrusted))
-            default: page.revokeLocation()
-            }
+        switch reason {
+        case .terminated: engine.webViewWebContentProcessDidTerminate(view)
+        case .certificate: engine.webView(view, didFail: nil, withError: URLError(.serverCertificateUntrusted))
+        default: page.revokeLocation()
         }
         #expect(page.locationSite == nil)
         #expect(page.failure == reason)
-        #expect(page.retryAddress == nil)
-        #expect(ready == false)
-        let end = ContinuousClock.now + .seconds(5)
-        while view != nil, .now < end { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(view == nil)
+        #expect(ready == (reason == nil))
+        guard reason == nil else { return }
+        #expect(engine.open { _ in } === view)
+        let draft = try await view.callAsyncJavaScript("return window.draft", contentWorld: .page)
+        #expect(draft as? String == "unsent")
     }
 }

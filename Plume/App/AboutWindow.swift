@@ -31,17 +31,7 @@ struct AboutWindow: View {
             UpdatePanel(status: updates.status, unfinished: updates.unfinished) {
                 updates.check(proxy, requested: true)
             }
-            if let checked = updates.checked {
-                Text("Signed feed verified \(checked.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.callout).foregroundStyle(theme.muted)
-            } else {
-                Text("No verified update check yet.").font(.callout).foregroundStyle(theme.muted)
-            }
-            if updates.chromiumWarning {
-                Label(
-                    "Security issue confirmed in this Chromium build. WebKit is recommended.",
-                    systemImage: "exclamationmark.shield")
-            }
+            UpdateNotices(updates: updates)
             Text(verbatim: copyright).font(.callout).foregroundStyle(theme.muted)
         }
         .multilineTextAlignment(.center)

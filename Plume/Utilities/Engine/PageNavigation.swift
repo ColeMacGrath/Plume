@@ -89,6 +89,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var extensionWindow: UUID?
     /// Updates selection as this page returns to the foreground.
     @ObservationIgnored var extensionFocus: ((Bool) -> Void)?
+    /// Opens a Chrome extension’s popup beside this page, or tells the extension about the click when it has none.
+    @ObservationIgnored var openExtension: ((ChromeExtension, _ clicked: Bool) -> Bool)?
 
     /// Matches system callbacks only inside the dedicated sign-in window.
     @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?
@@ -137,6 +139,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Creates a page where a single native interaction owns Escape.
     init() {
+        login.attach(self)
+        passkeys.attach(self)
+        playback.attach(self)
         panels.didPresent = { [weak self] in
             guard let self else { return }
             exitWebsite?()
@@ -152,10 +157,12 @@ nonisolated enum PageLocation: Equatable, Sendable {
     }
 
     /// Whether a permission decision can take keyboard focus on this page.
-    var canAnswerDevice: Bool {
+    var canAnswerDevice: Bool { undisturbed && canAnswer() }
+
+    /// Whether no other question, panel or presentation of this page is waiting for the person.
+    var undisturbed: Bool {
         !previewOnly && !passive && exitWebsite == nil && panels.question == nil && panels.popup == nil
-            && !video.presenting && failure == nil
-            && selection == nil && canAnswer()
+            && !video.presenting && failure == nil && selection == nil
     }
 
     /// Creates a notice from the committed host, transport evidence and exit action.
@@ -309,6 +316,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
         invalidateExternalCallback()
+        login.hide()
         showingAlerts = false
         peek = nil
         exitWebsite?()
@@ -318,30 +326,49 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Native controls bound to this page.
     let panels = PagePanels()
+    /// Suggestions for the page's login fields, and the offer to save a login.
+    let login = PageLogin()
+    /// Passkeys the page asks for.
+    let passkeys = PagePasskeys()
+    /// Protected playback that Chromium refused, and the offer to try WebKit.
+    let playback = PagePlayback()
     /// The question presenter while this page is selected.
-    @ObservationIgnored weak var devices: (any DeviceDelegate)?
+    @ObservationIgnored weak var devices: (any DeviceDelegate)? {
+        didSet { if devices != nil, devices !== oldValue { onPresenter?() } }
+    }
+    /// Learns that questions can be shown here, for a request that arrived earlier.
+    @ObservationIgnored var onPresenter: (() -> Void)?
     /// Checks whether the original view still has focus and trust.
     @ObservationIgnored var canAnswer: () -> Bool = { false }
     /// Stops current streams through the owning engine.
     @ObservationIgnored var stopCapture: (() -> Void)?
     /// The trusted site with location access in this document, even if macOS later denies it.
     private(set) var locationSite: String?
-    /// Ends the current document because WebKit has no public stop-location command.
-    @ObservationIgnored var endLocationDocument: (() -> Void)?
+    /// Stops the position and tells the page, which stays open.
+    ///
+    /// A site may need the location only to sign in, so losing it never costs the person their session.
+    @ObservationIgnored var stopLocation: (() -> Void)?
 
-    /// Ends an existing location grant and releases the document that could still be watching.
+    /// Ends an existing location grant without closing the page.
     func revokeLocation() {
         guard locationSite != nil else { return }
         locationSite = nil
-        endLocationDocument?()
+        stopLocation?()
     }
+
+    /// Withdraws an earlier document's access, which a new document must never inherit.
+    func forgetLocation() { locationSite = nil }
 
     /// Forgets document-only access after a different document replaces this one.
     func replacedDocument() {
+        devices?.cancel(self)
         systemDenial = nil
         endAlerts()
         showingAlerts = false
         alertsDenied = false
+        login.committed()
+        passkeys.forget()
+        playback.forget()
         searchIdentity = UUID()
         peek = nil
         locationSite = nil
@@ -349,6 +376,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// The last device macOS withheld on the current document, for a native recovery notice.
     private(set) var systemDenial: DeviceRequest.Resource?
+
+    /// Notes that macOS withholds the location that the person just allowed for this site.
+    func refusedLocation() { systemDenial = .location }
 
     #if DEBUG
         /// Test-only substitute for macOS consent.
@@ -416,6 +446,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
             #else
                 granted = await access(type)
             #endif
+            // The system prompt belongs to another process and takes the focus until macOS returns it.
+            if granted, !canAnswerDevice { await focusReturn(document) }
             guard current() else { return false }
             guard granted else {
                 systemDenial = capability.resource
@@ -425,14 +457,36 @@ nonisolated enum PageLocation: Equatable, Sendable {
         return true
     }
 
+    /// Waits briefly for the window to become key again after a macOS permission prompt.
+    ///
+    /// The caller checks the page again, so returning early never grants anything.
+    private func focusReturn(_ document: UUID) async {
+        let changes = NotificationCenter.default.notifications(named: NSWindow.didBecomeKeyNotification)
+        let focused = Task { [weak self] in
+            guard self?.canAnswerDevice == false else { return }
+            for await _ in changes.map({ _ in }) {
+                guard let self, document == searchIdentity, !canAnswerDevice else { return }
+            }
+        }
+        let limit = Task {
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            focused.cancel()
+        }
+        await focused.value
+        limit.cancel()
+    }
+
     private var granted = Set<DeviceRequest.Resource>()
 
-    /// Reserves the window’s single background capture session.
+    /// Registers the call with its tab, so it can continue in the background and end from the sidebar.
     @ObservationIgnored var reserveCall: (() -> Bool)?
 
     /// Releases the calling WebKit document, including any system-managed presentation.
     @ObservationIgnored var endCallDocument: (() -> Void)?
     @ObservationIgnored private var sawWebKitCapture = false
+    /// Devices approved during a call that WebKit hasn't started yet.
+    @ObservationIgnored private var starting: Set<DeviceRequest.Resource> = []
+    @ObservationIgnored private var ending: Task<Void, Never>?
 
     /// Whether the main document can keep approved capture across tab switches.
     private(set) var hasCall = false
@@ -442,6 +496,15 @@ nonisolated enum PageLocation: Equatable, Sendable {
         guard hasCall else { return }
         if let endCallDocument { endCallDocument() } else { revoke() }
     }
+
+    /// Whether WebKit holds back the call’s microphone, for example while another page starts to share the screen.
+    var microphonePaused = false
+
+    /// Whether WebKit holds back the call’s camera.
+    var cameraPaused = false
+
+    /// Turns a paused device on again after the person asks for it.
+    @ObservationIgnored var resumeCapture: ((DeviceRequest.Resource) -> Void)?
 
     /// Whether the document has camera access, including while waiting for macOS.
     var cameraAccess: Bool { granted.contains(.camera) }
@@ -455,7 +518,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Reserves capture for the current document before replying to the engine.
     ///
     /// - Parameter request: A foreground permission just approved for this document.
-    /// - Returns: False for a stale page or a different call in this window.
+    /// - Returns: False for a stale page, a private window or a tab that is no longer selected.
     func beginCall(_ request: DeviceRequest) -> Bool {
         guard request.resource != .location, !request.embedded,
             request.resource != .screen || engine == .chromium,
@@ -491,13 +554,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
             if !request.embedded { locationSite = request.site }
             return
         }
-        granted.formUnion(request.capabilities.map(\.resource))
+        let resources = request.capabilities.map(\.resource)
+        granted.formUnion(resources)
+        if sawWebKitCapture { starting = Set(resources) }
     }
 
     private func clearMedia() {
         granted.removeAll()
         sawWebKitCapture = false
+        starting = []
+        ending?.cancel()
+        ending = nil
         hasCall = false
+        microphonePaused = false
+        cameraPaused = false
     }
 
     /// Ends even a pending grant, including streams waiting for macOS permission.
@@ -507,7 +577,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
         stopCapture?()
     }
 
-    /// Stops streams that arrive after a revocation or page change.
+    /// Stops streams that arrive after a revocation or page change, and ends the call with its last device.
+    ///
+    /// A site that changes devices can stop the old one just before the approved one starts. The call then waits for it,
+    /// for five seconds at most.
     ///
     /// - Parameters:
     ///   - video: Whether WebKit reports video capture, including muted video.
@@ -517,19 +590,44 @@ nonisolated enum PageLocation: Equatable, Sendable {
             stopCapture?()
         } else if hasCall {
             // Other KVO changes can arrive while macOS still has a pending permission prompt.
-            if video || audio { sawWebKitCapture = true } else if sawWebKitCapture { clearMedia() }
+            if video { starting.remove(.camera) }
+            if audio { starting.remove(.microphone) }
+            if video || audio {
+                sawWebKitCapture = true
+                ending?.cancel()
+                ending = nil
+            } else if sawWebKitCapture, starting.isEmpty {
+                clearMedia()
+            } else if sawWebKitCapture, ending == nil {
+                ending = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    self?.clearMedia()
+                }
+            }
         }
     }
 
     /// Whether an active device or location grant needs a visible indicator.
     var showsDeviceAccess: Bool { hasCall || camera || microphone || locationSite != nil }
 
+    /// Counts the permission icons beside Back, which share a narrow row with extension buttons.
+    ///
+    /// - Parameter remembered: Whether this site has a saved device choice in the current space.
+    /// - Returns: Zero while the row shows none, such as during a call, which has its own controls.
+    func permissionIcons(remembered: Bool) -> Int {
+        guard scriptSite != nil, !hasCall else { return 0 }
+        let active = [camera, microphone, locationSite != nil].count { $0 }
+        return active == 0 && remembered ? 1 : active
+    }
+
     /// Whether WebKit reports active video capture.
     var camera = false
     /// Whether WebKit reports active audio capture.
     var microphone = false
     /// The current trusted HTTPS authority, or nil without transport evidence.
-    var secureSite: String? {
+    var secureSite: String? { Self.site(location) }
+
+    private static func site(_ location: PageLocation) -> String? {
         guard case .web(let address, true) = location, address.url.scheme?.lowercased() == "https" else { return nil }
         return DeviceRequest.authority(address)
     }
@@ -547,7 +645,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
                 endAlerts()
                 showingAlerts = false
                 dismissPanels()
-                devices?.cancel(self)
+                // A script can change the address without leaving the document. The engines cancel a
+                // question themselves when another document replaces this one.
+                if secureSite == nil || Self.site(oldValue) != secureSite { devices?.cancel(self) }
                 if let locationSite, secureSite != locationSite { revokeLocation() }
                 if secureSite == nil && !granted.isEmpty { revoke() }
                 onLocation?(location)
@@ -569,6 +669,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
 
     /// Captures a print action bound to this particular document and key window.
     @ObservationIgnored var output: ((NSWindow) -> ((URL?) async -> Bool)?)?
+
+    /// Receives a website's own request to print this document, already limited by the engine.
+    @ObservationIgnored var onPrintRequest: (() -> Void)?
 
     /// Whether the native notification choice is open for this page.
     var showingAlerts = false
@@ -622,8 +725,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var resumeThreatCheck: (() -> Void)?
     /// Retry without resubmitting the page or interrupting a call.
     @ObservationIgnored var retryThreatCheck: (() -> Void)?
-    /// Erases only cookies in the Chromium context that actually rendered this tab.
-    @ObservationIgnored var removeChromiumCookies: ((WebAddress) async -> Bool)?
+    /// Empties what the shown website stored in the Chromium profile that rendered this tab.
+    @ObservationIgnored var clearChromiumSite: ((WebAddress) async -> Bool)?
     /// The owning space's engine rules, absent outside ordinary and private browsing.
     var engines: EngineChoice? { privacyStore?.engines }
 
@@ -662,7 +765,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
             httpOffer = nil
         }
     }
-    /// An optional separate review, never a certificate exception or an automatic HTTP visit.
+    /// An optional separate review, never a certificate exception.
+    ///
+    /// It opens by itself only when the space has an exception for this host and port.
     private(set) var routerReview: HTTPDestination?
 
     /// Offers a review only while the failed, directly typed destination still owns the page.
@@ -691,6 +796,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// A local tab’s ephemeral session with no cookies inherited from an ordinary space.
     @ObservationIgnored var localSession: LocalHTTPSession?
 
+    /// Opens the reviewed HTTP visit without another question if this space has an exception for its host and port.
+    func openSavedHTTPVisit() async {
+        guard let review = routerReview, let list = httpExceptions else { return }
+        await list.prepare()
+        // Loading the list takes time, so check again that the same failed page is still waiting.
+        guard !Task.isCancelled, list.allows(review.site), httpExceptions === list, routerReview == review,
+            !passive, !previewOnly, !isLoading, finishAuthentication == nil, externalCallback == nil,
+            let target = WebAddress(review.plain)
+        else { return }
+        // The tab only accepts the visit this page offers. If it still refuses, the ordinary warning stays.
+        httpOffer = review
+        replacePage?(PageRestoration(address: target, httpVisit: review, engine: .webKit))
+    }
+
     /// Checks whether a new HTTP decision can keep the active local session.
     ///
     /// - Parameter visit: A candidate already checked for an exact literal host and port.
@@ -707,6 +826,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var httpExceptions: HTTPExceptions?
     /// Replaces the selected document with a one-use, isolated HTTP visit or a fresh secure request.
     @ObservationIgnored var replacePage: ((PageRestoration) -> Void)?
+    /// Replaces this tab’s page after its route changed.
+    ///
+    /// Returns false when no tab can open it again.
+    @ObservationIgnored var reopen: ((PageRestoration) -> Bool)?
     /// Replaces the engine only for a validated address submitted through native browser controls.
     @ObservationIgnored var routeSubmission: ((WebAddress) -> Bool)?
     /// A checked destination safe to retry as a GET.
@@ -762,6 +885,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
         showingAlerts = false
         alertsDenied = false
         installSignals = nil
+        login.close()
+        passkeys.forget()
+        playback.forget()
         searchIdentity = UUID()
         peek = nil
         onOverview = nil
@@ -778,7 +904,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
         onVisit = nil
         recordInitialVisit = false
         locationSite = nil
-        endLocationDocument = nil
+        stopLocation = nil
+        onPresenter = nil
         video.end()
         dismissPanels()
         panels.permit(nil)
@@ -786,6 +913,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         revoke()
         stopCapture = nil
         endCallDocument = nil
+        resumeCapture = nil
         takeLinkAction = nil
         canAnswer = { false }
         camera = false

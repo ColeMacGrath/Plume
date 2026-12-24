@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Synchronization
 import Testing
 
 @testable import Plume
@@ -54,6 +55,117 @@ import Testing
         #expect(ThreatLookup.destination([]) == nil)
         #expect(ThreatLookup.destination(hashes) == nil)
         #expect(ThreatLookup.destination([Data(repeating: 251, count: 4)])?.absoluteString.contains("%2B") == true)
+    }
+
+    /// Google’s own examples, as published with the rules.
+    @Test(arguments: [
+        (
+            "https://a.b.com/1/2.html?param=1",
+            ["a.b.com", "b.com"], ["/1/2.html?param=1", "/1/2.html", "/", "/1/"]
+        ),
+        (
+            "https://a.b.c.d.e.f.com/1.html",
+            ["a.b.c.d.e.f.com", "c.d.e.f.com", "d.e.f.com", "e.f.com", "f.com"], ["/1.html", "/"]
+        ),
+        ("https://1.2.3.4/1/", ["1.2.3.4"], ["/1/", "/"]),
+        ("https://example.co.uk/1", ["example.co.uk"], ["/1", "/"]),
+    ])
+    func googlesExamples(address: String, hosts: [String], paths: [String]) throws {
+        let url = try #require(URL(string: address))
+        #expect(ThreatLookup.expressions(url) == Set(hosts.flatMap { host in paths.map { host + $0 } }))
+    }
+
+    /// A suffix shared by unrelated sites is never looked up, and what lies between it and the page always is.
+    @Test(arguments: [
+        ("a.b.c.d.e.example.co.uk", ["c.d.e.example.co.uk", "d.e.example.co.uk", "e.example.co.uk", "example.co.uk"]),
+        ("www.school.pvt.k12.ma.us", ["school.pvt.k12.ma.us"]),
+        ("blog.someone.github.io", ["someone.github.io"]),
+        ("www.xn--80ak6aa92e.xn--p1ai", ["xn--80ak6aa92e.xn--p1ai"]),
+        ("co.uk", []),
+    ])
+    func sharedSuffixes(host: String, others: [String]) throws {
+        let url = try #require(URL(string: "https://\(host)/"))
+        #expect(ThreatLookup.expressions(url) == Set(([host] + others).map { $0 + "/" }))
+    }
+
+    /// Encoding an address again and again, or with bytes that aren’t text, doesn’t hide it.
+    @Test func deepEncodingIsChecked() throws {
+        func paths(_ path: String) throws -> Set<String> {
+            ThreatLookup.expressions(try #require(URL(string: "https://example.com" + path)))
+        }
+        let plain = try paths("/bad/a")
+        #expect(plain == ["example.com/", "example.com/bad/", "example.com/bad/a"])
+        #expect(try paths("/%" + String(repeating: "25", count: 40) + "62ad/a") == plain)
+        #expect(try paths("/%" + String(repeating: "25", count: 2500) + "62ad/a") == plain)
+        // One escape can finish another: the inner one gives the last digit of the outer.
+        #expect(try paths("/%6%32ad/a") == plain)
+        #expect(try paths("/%FF/a") == ["example.com/", "example.com/%FF/", "example.com/%FF/a"])
+        #expect(try paths("/x%5Cy") == ["example.com/", "example.com/x\\y"])
+        #expect(try paths("/50%25/a") == ["example.com/", "example.com/50%25/", "example.com/50%25/a"])
+        #expect(try paths("/bad/.//%2e/x/../a") == plain)
+        #expect(try paths("/bad/x/..") == ["example.com/", "example.com/bad/"])
+    }
+
+    /// An IPv6 address that stands for an IPv4 one is looked up as that one.
+    @Test(
+        arguments: [
+            ("[::ffff:8.8.8.8]", "8.8.8.8/"), ("[::ffff:808:808]", "8.8.8.8/"), ("[64:ff9b::808:808]", "8.8.8.8/"),
+            ("[2001:DB8:0:0:1:0:0:1]", "[2001:db8::1:0:0:1]/"), ("[::ffff:192.168.0.2]", nil),
+            ("[64:ff9b::a00:1]", nil),
+            ("[::ffff:127.0.0.1]", nil), ("[fe80::1]", nil),
+        ] as [(String, String?)])
+    func addressForms(host: String, expected: String?) throws {
+        let url = try #require(URL(string: "https://\(host)/"))
+        #expect(ThreatLookup.expressions(url) == Set([expected].compactMap(\.self)))
+    }
+
+    /// Only Google’s attribute-free details may stop a page.
+    @Test(arguments: [([], true), (["CANARY"], false), (["FRAME_ONLY"], false), (["SOMETHING_NEW"], false)])
+    func attributes(_ attributes: [String], blocks: Bool) throws {
+        let hash = Data(repeating: 3, count: 32)
+        let reply: [String: Any] = [
+            "cacheDuration": "300s",
+            "fullHashes": [
+                [
+                    "fullHash": hash.base64EncodedString(),
+                    "fullHashDetails": [["threatType": "SOCIAL_ENGINEERING", "attributes": attributes]],
+                ]
+            ],
+        ]
+        let data = try JSONSerialization.data(withJSONObject: reply)
+        #expect(try ThreatLookup.parse(data, prefixes: [Data(hash.prefix(4))]).matches.contains(hash) == blocks)
+    }
+
+    /// A page that opens while many checks run waits for its own instead of opening unchecked.
+    @Test func manyChecksWaitTheirTurn() async throws {
+        #if DEBUG
+            let running = Mutex(0)
+            let most = Mutex(0)
+            let gate = AsyncStream<Void>.makeStream()
+            let service = SafeBrowsing { prefixes, _ in
+                let now = running.withLock {
+                    $0 += 1; return $0
+                }
+                most.withLock { $0 = max($0, now) }
+                for await _ in gate.stream { break }
+                running.withLock { $0 -= 1 }
+                return .success(ThreatLookup.Answer(matches: [], expires: .now + .seconds(60)))
+            }
+            await service.change(String(repeating: "a", count: 39))
+            try #require(service.connected)
+            let bridge = WebKitProxyBridge(controller: ProxyController(), spaceID: nil)
+            let checks = try (0..<40).map { number in
+                let url = try #require(URL(string: "https://example\(number).com/"))
+                return Task { await service.threat(url, bridge: bridge, cache: SafeBrowsing.Cache()) }
+            }
+            while running.withLock({ $0 }) < SafeBrowsing.limit { try await Task.sleep(for: .milliseconds(5)) }
+            gate.continuation.finish()
+            for check in checks { #expect(await check.value == false) }
+            #expect(most.withLock { $0 } == SafeBrowsing.limit)
+            // Turning the service off ends the wait.
+            await service.change(nil)
+            #expect(!service.connected)
+        #endif
     }
 
     @Test func credentialAndResponseBoundary() throws {

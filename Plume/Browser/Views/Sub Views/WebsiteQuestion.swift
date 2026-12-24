@@ -9,20 +9,43 @@ struct WebsiteQuestion: View {
     @Environment(\.plumeTheme) private var theme
     @FocusState private var refusing: Bool
     @State private var response = ""
+    @State private var name = ""
+    @State private var password = ""
 
     private var opensApp: Bool {
         if case .appLink = item.kind { true } else { false }
     }
 
+    /// Whether an earlier answer was refused, or nil for any other question.
+    private var retrying: Bool? {
+        if case .signIn(let retry) = item.kind { retry } else { nil }
+    }
+
+    /// The fields a login card shows, or nil for any other question.
+    private var filling: (name: Bool, password: Bool)? {
+        if case .fill(let name, let password) = item.kind { (name, password) } else { nil }
+    }
+
     var body: some View {
-        QuestionCard(
-            width: item.kind == .leave ? Theme.question : Theme.message,
-            readingSurface: item.kind == .leave ? theme.surface.opacity(0.72) : .clear
-        ) {
+        if case .passkey(let prompt) = item.kind {
+            PasskeyQuestion(item: item, prompt: prompt, panels: panels)
+        } else if case .work(let request) = item.kind {
+            WorkQuestion(item: item, request: request, panels: panels)
+        } else {
+            question
+        }
+    }
+
+    private var question: some View {
+        QuestionCard(width: item.kind == .leave ? Theme.question : Theme.message) {
             VStack(alignment: .leading, spacing: Theme.inset) {
                 if item.kind == .leave {
                     QuestionHeading(
                         title: "Leave this page?", symbol: "square.and.pencil", site: item.site, compact: true)
+                } else if retrying != nil {
+                    QuestionHeading(title: "Sign in", symbol: "key.fill", site: item.site, compact: true)
+                } else if filling != nil {
+                    QuestionHeading(title: "Fill in your login", symbol: "key.fill", site: item.site, compact: true)
                 } else if item.kind == .generatedDownload {
                     QuestionHeading(
                         title: "Download this file?", symbol: "arrow.down.to.line", site: item.site, compact: true)
@@ -39,6 +62,21 @@ struct WebsiteQuestion: View {
                 if item.kind == .leave {
                     Text("Leaving may discard changes you haven’t sent.")
                         .font(Theme.body.weight(.medium))
+                } else if let retrying {
+                    Text(
+                        retrying
+                            ? "That name or password didn’t work. Try again."
+                            : "This site needs a name and password. Plume doesn’t save them."
+                    )
+                    .font(Theme.body.weight(.medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    SignInFields(name: $name, password: $password)
+                } else if let filling {
+                    Text("Click a field and choose Passwords to use a login from Apple Passwords.")
+                        .font(Theme.body.weight(.medium))
+                        .fixedSize(horizontal: false, vertical: true)
+                    SignInFields(
+                        name: $name, password: $password, asksName: filling.name, asksPassword: filling.password)
                 } else if item.kind == .generatedDownload {
                     Text("Only save this file if you requested it. It won’t open automatically.")
                 } else {
@@ -77,17 +115,35 @@ struct WebsiteQuestion: View {
                             .focused($refusing)
                         Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
                             .keyboardShortcut("l", modifiers: [.command, .shift])
+                            .agrees()
+                    } else if retrying != nil {
+                        Button("Cancel") { panels.finish(item, value: nil) }
+                            .keyboardShortcut(.cancelAction)
+                        // HTTP separates the two with a colon, so a name can't contain one.
+                        Button("Sign in") { panels.finish(item, value: "\(name):\(password)") }
+                            .keyboardShortcut(.defaultAction)
+                            .disabled(name.isEmpty || name.contains(":"))
+                            .agrees()
+                    } else if filling != nil {
+                        Button("Cancel") { panels.finish(item, value: nil) }
+                            .keyboardShortcut(.cancelAction)
+                        Button("Fill") { panels.finish(item, value: name + "\n" + password) }
+                            .keyboardShortcut(.defaultAction)
+                            // A line break separates the two on their way to the page.
+                            .disabled(
+                                name.isEmpty && password.isEmpty || (name + password).contains(where: \.isNewline)
+                            )
+                            .agrees()
                     } else if item.kind == .externalApp || item.kind == .generatedDownload || opensApp {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
                             .focused($refusing)
                         if item.kind == .generatedDownload {
-                            Button("Save") { panels.finish(item, value: "") }
-                        } else if opensApp {
-                            Button("Open") { panels.finish(item, value: "") }
-                                .accessibilityIdentifier("openApp")
+                            Button("Save") { panels.finish(item, value: "") }.agrees()
                         } else {
                             Button("Open app") { panels.finish(item, value: "") }
+                                .agrees()
+                                .accessibilityIdentifier("openApp")
                         }
                     } else {
                         if item.kind != .alert {
@@ -95,12 +151,14 @@ struct WebsiteQuestion: View {
                                 .keyboardShortcut(.cancelAction)
                                 .focused($refusing)
                         }
-                        Button("OK") { panels.finish(item, value: response) }
+                        // Closing a plain message agrees to nothing, so it doesn’t wait.
+                        let close = Button("OK") { panels.finish(item, value: response) }
                             .keyboardShortcut("o", modifiers: [.command, .shift])
+                        if item.kind == .alert { close } else { close.agrees() }
                     }
                 }
             }
-            .defaultFocus($refusing, item.kind != .alert)
+            .defaultFocus($refusing, item.kind != .alert && retrying == nil && filling == nil)
             .buttonStyle(.glass)
             .controlSize(.regular)
         }
@@ -122,6 +180,16 @@ struct WebsiteQuestion: View {
         WebsiteQuestion(
             item: PageQuestion(
                 site: "notes.example", kind: .appLink("Notes Example"), message: "com.example.notes · ABCDE12345"),
+            panels: PagePanels())
+    }
+    #Preview("Sign in") {
+        WebsiteQuestion(
+            item: PageQuestion(site: "archive.example", kind: .signIn(retry: false), message: ""),
+            panels: PagePanels())
+    }
+    #Preview("Fill") {
+        WebsiteQuestion(
+            item: PageQuestion(site: "birds.example", kind: .fill(name: true, password: true), message: ""),
             panels: PagePanels())
     }
     #Preview("Leave") {

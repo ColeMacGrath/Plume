@@ -220,7 +220,7 @@ nonisolated struct ProxyEndpoint: Identifiable, Codable, Hashable, Sendable {
     /// Checks whether a host refers to the local loopback interface.
     ///
     /// - Parameter host: Normalized lowercase host.
-    /// - Returns: True for `localhost`, `*.localhost`, `127.0.0.0/8`, and `::1`.
+    /// - Returns: True for `localhost`, `*.localhost`, `127.0.0.0/8`, `::1`, and mapped spellings of them.
     static func isLoopbackHost(_ host: String) -> Bool {
         let clean = cleanHost(host)
         if clean == "localhost" || clean.hasSuffix(".localhost") || clean == "::1" {
@@ -230,21 +230,21 @@ nonisolated struct ProxyEndpoint: Identifiable, Codable, Hashable, Sendable {
             return (ip4 >> 24) == 127
         }
         if let ip6 = IPRange.parseIPv6(clean) {
-            return ip6.high == 0 && ip6.low == 1
+            // Mapped addresses stay on this Mac too: ::ffff:127.0.0.0/104.
+            return ip6.high == 0 && (ip6.low == 1 || ip6.low >> 24 == 0xFFFF_7F)
         }
         return false
     }
 
-    /// Checks whether a host is local or single-label (no dot and not an IPv6 address).
+    /// Checks whether a host looks like a device on the local network, such as `nas` or `printer.local`.
     ///
-    /// Matches the local bypass semantics used in proxy auto-configuration scripts.
+    /// The network decides what such a name reaches, so it says nothing about where the traffic goes.
     ///
     /// - Parameter host: Normalized lowercase host.
-    /// - Returns: True for loopback addresses and single-label local hostnames.
-    static func isLocalOrSingleLabel(_ host: String) -> Bool {
+    /// - Returns: True for a name without a dot, or one that ends in `.local`.
+    static func isLocalName(_ host: String) -> Bool {
         let clean = cleanHost(host)
-        guard !clean.isEmpty else { return false }
-        if isLoopbackHost(clean) { return true }
-        return !clean.contains(".") && !clean.contains(":")
+        guard !clean.isEmpty, !isLoopbackHost(clean) else { return false }
+        return clean.hasSuffix(".local") || (!clean.contains(".") && !clean.contains(":"))
     }
 }

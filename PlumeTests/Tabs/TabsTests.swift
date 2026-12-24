@@ -112,6 +112,58 @@ import Testing
         #expect(navigation.location == .web(address, secure: false))
     }
 
+    /// Replacing an address before its page appears starts the same tab over, and nothing else may use that path.
+    @Test(arguments: ["first", "ready", "preview", "passive", "callback", "failed", "other"])
+    func `An opening tab takes a new address only from its own visible window`(_ change: String) async throws {
+        let first = try #require(AddressInput.destination("birds.example"))
+        let next = try #require(AddressInput.destination("https://shore.example/path"))
+        var loads: [WebAddress?] = []
+        var engines: [FakePage] = []
+        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+            loads.append(request.address)
+            let engine = FakePage()
+            engines.append(engine)
+            return BrowserModel(engine: engine, restoration: request)
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        try #require(tabs.visitFromStart(first))
+        let id = try #require(tabs.selected?.id)
+        let page = try #require(tabs.current as? BrowserModel)
+        _ = page.open()
+        try #require(page.phase == .loading)
+        switch change {
+        case "ready": engines[0].report?(true)
+        case "preview": page.navigation.previewOnly = true
+        case "passive": page.navigation.passive = true
+        case "callback":
+            let request = "https://birds.example/authorize?response_type=code&state=sample_state_12345"
+            let redirect = "&redirect_uri=sample-app%3A%2F%2Fauth%2Fcallback"
+            let address = try #require(URL(string: request + redirect).flatMap(WebAddress.init))
+            page.navigation.externalCallback = ExternalAppCallback(address)
+            try #require(page.navigation.externalCallback != nil)
+        case "failed": engines[0].report?(false)
+        case "other": tabs.add()
+        default: break
+        }
+        let accepted = page.submit(next.url.absoluteString)
+        if change == "first" {
+            #expect(accepted)
+            #expect(loads == [first, next])
+            #expect(tabs.selected?.id == id && tabs.session.tabs.count == 1)
+            let current = try #require(tabs.current as? BrowserModel)
+            #expect(current !== page && current.phase == .loading)
+            _ = current.open()
+            #expect(current.openingAddress == next)
+            // The closed page can’t replace the tab again.
+            #expect(!page.submit(first.url.absoluteString))
+            #expect(loads.count == 2)
+        } else {
+            #expect(accepted == (change == "ready"))
+            #expect(!loads.contains(next))
+        }
+    }
+
     @Test func `Show Start Page reuses a blank while an uncommitted document stays open`() async throws {
         let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
         await tabs.restore(UUID())
@@ -722,6 +774,15 @@ import Testing
         model.current?.draft = "do not close"
         model.redoClose()
         #expect(model.session.selection == id)
+        // Deleted history leaves no closed tab that still knows its address, in either direction.
+        model.current?.draft = ""
+        model.closeSelected()
+        #expect(model.canReopen)
+        model.forgetClosed()
+        #expect(!model.canReopen && !model.canReclose)
+        let count = model.session.tabs.count
+        model.undoClose()
+        #expect(model.session.tabs.count == count)
         let temporary = TabsModel(store: nil) { _ in FakeTabPage() }
         defer { temporary.shutdown() }
         await temporary.restore(UUID())

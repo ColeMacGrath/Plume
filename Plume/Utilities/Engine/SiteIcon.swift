@@ -10,8 +10,12 @@ final class SiteIcon {
         let image: CGImage
         /// The latest time another tab may reuse this image.
         let expires: ContinuousClock.Instant
+
+        /// Cost of this decoded plane, including row padding.
+        var bytes: Int { image.bytesPerRow * image.height }
     }
 
+    private var used = 0
     private var entries: [String: Entry] = [:]
 
     /// Looks up a fresh image without starting a request.
@@ -22,7 +26,11 @@ final class SiteIcon {
     /// - Returns: The most recent image or nil after expiry.
     func entry(for site: String, now: ContinuousClock.Instant = .now) -> Entry? {
         guard let item = entries[site] else { return nil }
-        guard item.expires > now else { entries[site] = nil; return nil }
+        guard item.expires > now else {
+            entries[site] = nil
+            used -= item.bytes
+            return nil
+        }
         return item
     }
 
@@ -36,14 +44,21 @@ final class SiteIcon {
     ///   - now: The start of the request, so time spent loading counts against freshness.
     func insert(_ image: CGImage, for site: String, path: String, seconds: Int, now: ContinuousClock.Instant) {
         guard seconds > 0, path.hasPrefix("/"), path.utf8.count <= 2048,
-            image.width <= 54, image.height <= 54
+            IsolatedImage.fitsIcon(image)
         else { return }
-        if entries[site] == nil, entries.count >= 64,
+        // Keep the original 64 × 54 × 54 RGBA byte budget even for larger icons.
+        let budget = 64 * 54 * 54 * 4
+        guard image.bytesPerRow <= budget / image.height else { return }
+        let entry = Entry(path: path, image: image, expires: now + .seconds(min(seconds, 900)))
+        used -= entries.removeValue(forKey: site)?.bytes ?? 0
+        while entries.count >= 64 || used + entry.bytes > budget,
             let oldest = entries.min(by: { $0.value.expires < $1.value.expires })
         {
+            used -= oldest.value.bytes
             entries[oldest.key] = nil
         }
-        entries[site] = Entry(path: path, image: image, expires: now + .seconds(min(seconds, 900)))
+        entries[site] = entry
+        used += entry.bytes
     }
 
     /// Prefers inline PNG, then an exact-origin icon, touch icon or root favicon without a retry.
@@ -56,7 +71,7 @@ final class SiteIcon {
         const nodes = document.head.children;
         const prefix = 'data:image/png;base64,';
         let candidate = null;
-        let touch = null;
+        let quality = -1;
         for (let i = 0; i < Math.min(nodes.length, 64); ++i) {
             const node = nodes[i];
             if (node.localName !== 'link') continue;
@@ -67,21 +82,29 @@ final class SiteIcon {
             if (!value) continue;
             if (value.length <= prefix.length + 65536 && value.startsWith(prefix))
                 return { data: value.slice(prefix.length) };
-            if (!remote || candidate || value.length > 1024) continue;
+            if (!remote || value.length > 1024) continue;
             try {
                 const url = new URL(value, document.baseURI);
                 if (url.origin !== location.origin || url.protocol !== 'https:' || url.username ||
                     url.password || url.search || url.hash || url.href.length > 2048) continue;
                 const path = url.pathname.toLowerCase();
-                if (icon && (path.endsWith('.ico') || path.endsWith('.png'))) candidate = url.href;
-                if (!icon && !touch && path.endsWith('.png')) touch = url.href;
+                if (!path.endsWith('.png') && !(icon && path.endsWith('.ico'))) continue;
+                // Treat dimensions only as a hint. The service verifies every frame independently.
+                const sizes = node.getAttribute('sizes') || '';
+                const square = sizes.length <= 16 && /^([1-9][0-9]{0,2})x([1-9][0-9]{0,2})$/i.exec(sizes);
+                const side = square && square[1] === square[2] ? Number(square[1]) : 0;
+                const rank = side && side <= 512 ? Math.min(side, \(IsolatedImage.iconSide)) : icon ? 1 : 0;
+                if (rank > quality) {
+                    quality = rank;
+                    candidate = url.href;
+                }
             } catch { continue; }
         }
         if (!remote || location.protocol !== 'https:' || !isSecureContext) return null;
         const sensitive = 'input[type="password" i],[autocomplete*="password" i],[autocomplete*="cc-" i],' +
             '[autocomplete~="one-time-code" i],[autocomplete~="username" i],[autocomplete~="webauthn" i]';
         if (document.querySelector(sensitive)) return null;
-        const target = candidate || touch || new URL('/favicon.ico', origin).href;
+        const target = candidate || new URL('/favicon.ico', origin).href;
         const path = new URL(target).pathname;
         if (path === cached) return { hit: true };
         const abort = new AbortController();

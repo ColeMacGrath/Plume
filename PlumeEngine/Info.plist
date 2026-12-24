@@ -4,10 +4,12 @@
 <dict>
     <key>NSScreenCaptureUsageDescription</key>
     <string>Plume shares your screen during a call only when you approve the site’s request.</string>
+	<key>PlumeBuildSuffix</key>
+	<string>$(PLUME_BUNDLE_SUFFIX)</string>
 	<key>PlumeClientIdentifier</key>
 	<string>$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX)</string>
 	<key>PlumeKeychainService</key>
-	<string>$(PLUME_APP_NAME) Engine Storage Key</string>
+	<string>$(PLUME_APP_NAME)$(PLUME_BUNDLE_SUFFIX) Engine Storage Key</string>
 	<key>PlumeServiceIdentifier</key>
 	<string>$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Engine</string>
 </dict>

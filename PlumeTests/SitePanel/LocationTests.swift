@@ -18,7 +18,7 @@ import Testing
         let (first, request) = try page(model)
         let (second, _) = try page(model)
         var ends = 0
-        first.endLocationDocument = { ends += 1 }
+        first.stopLocation = { ends += 1 }
         model.request(request, on: first) { allowed in #expect(allowed) }
         model.allowLocation(try #require(model.question), on: first, for: .once)
         try #require(first.locationSite == site)
@@ -73,7 +73,7 @@ import Testing
         #expect(await store.read().isEmpty == writable)
     }
 
-    @Test func `A day grant expires and closes the document without another request or focus change`() async throws {
+    @Test func `A day grant expires and ends access without another request or focus change`() async throws {
         let key = LocalLocationStore.key(site, space: profile)
         let start = Date.now
         var date = start
@@ -84,7 +84,7 @@ import Testing
         let (tab, request) = try page(model)
         var stops = 0
         var stoppedAt: ContinuousClock.Instant?
-        tab.endLocationDocument = {
+        tab.stopLocation = {
             stops += 1
             stoppedAt = .now
         }
@@ -144,8 +144,8 @@ import Testing
         let (first, request) = try page(model)
         let (second, _) = try page(model)
         var closed = 0
-        first.endLocationDocument = { closed += 1 }
-        second.endLocationDocument = { closed += 1 }
+        first.stopLocation = { closed += 1 }
+        second.stopLocation = { closed += 1 }
         var replies = [Bool]()
         model.request(request, on: first) { replies.append($0) }
         model.allowLocation(try #require(model.question), on: first, for: .forever)
@@ -180,7 +180,7 @@ import Testing
         let (first, request) = try page(model)
         let (other, _) = try page(model)
         var stops = 0
-        first.endLocationDocument = { stops += 1 }
+        first.stopLocation = { stops += 1 }
         var replies = [Bool]()
         model.request(request, on: first) { replies.append($0) }
         model.allowLocation(try #require(model.question), on: first, for: .once)
@@ -318,7 +318,7 @@ import Testing
         try #require(await model.prepareLocation())
         let (next, _) = try page(model)
         var stopped = 0
-        next.endLocationDocument = { stopped += 1 }
+        next.stopLocation = { stopped += 1 }
         model.request(request, on: next) { answers.append($0) }
         #expect(answers == [true, true])
         #expect(model.question == nil)
@@ -341,8 +341,8 @@ import Testing
         let (b, _) = try page(model)
         let (c, other) = try page(model, host: "birds.example:8443")
         var stops = 0
-        a.endLocationDocument = { stops += 1 }
-        b.endLocationDocument = { stops += 1 }
+        a.stopLocation = { stops += 1 }
+        b.stopLocation = { stops += 1 }
         var answers = [Bool]()
         model.request(request, on: a) { answers.append($0) }
         model.allowLocation(try #require(model.question), on: a, for: .forever)
@@ -385,7 +385,7 @@ import Testing
         first.canAnswer = { true }
         first.authorize(request)
         var stops = 0
-        first.endLocationDocument = { stops += 1 }
+        first.stopLocation = { stops += 1 }
         first.location = .web(try #require(AddressInput.destination(site)), secure: false)
         #expect(stops == 1)
         #expect(first.locationSite == nil)
@@ -421,5 +421,21 @@ import Testing
         await #expect(throws: CocoaError.self) { try await second.read() }
         try Data(repeating: 1, count: 262145).write(to: file)
         await #expect(throws: CocoaError.self) { try await first.read() }
+    }
+
+    @Test func `Permission icons take the place of extension buttons in the narrow row`() throws {
+        let model = SitePanelModel()
+        let (page, request) = try page(model)
+        let rules = ScriptPolicy.preview(available: true, failure: nil)
+        page.scripts = rules
+        #expect(page.permissionIcons(remembered: false) == 0)
+        #expect(page.permissionIcons(remembered: true) == 1)
+        page.authorize(request)
+        #expect(page.permissionIcons(remembered: true) == 1)
+        page.camera = true
+        page.microphone = true
+        #expect(page.permissionIcons(remembered: false) == 3)
+        #expect((0...3).map { ChromeButtons.room(beside: $0) } == [1, 0, 0, 0])
+        withExtendedLifetime(rules) {}
     }
 }

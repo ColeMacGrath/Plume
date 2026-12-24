@@ -14,9 +14,10 @@ trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -rf "$work"'
 printf '%s' "$CLOUD_PROFILE" | base64 -D > "$work/Plume.provisionprofile"
 unset CLOUD_PROFILE
 password=$(openssl rand -hex 32)
-security create-keychain -p "$password" "$chain"
-security set-keychain-settings -lut 3600 "$chain"
-security unlock-keychain -p "$password" "$chain"
+# Passwords go through standard input. Arguments are visible to every process on the machine.
+printf 'create-keychain -p %s "%s"\nset-keychain-settings -lut 3600 "%s"\nunlock-keychain -p %s "%s"\n' \
+    "$password" "$chain" "$chain" "$password" "$chain" | security -i >/dev/null
+[[ -f "$chain" ]] || exit 1
 security list-keychains -d user -s "$chain"
 printf '%s' "$P12" | base64 -D > "$work/cert.p12"
 printf '%s' "$NOTARY_KEY" | base64 -D > "$work/key.p8"
@@ -37,15 +38,18 @@ subprocess.run(["/usr/bin/security", "import", "/dev/stdin", "-k", sys.argv[2], 
                 "-t", "agg", "-x", "-T", "/usr/bin/codesign"], stdin=reader, check=True)
 os.close(reader)
 PY
-security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$chain" >/dev/null
+printf 'set-key-partition-list -S apple-tool:,apple:,codesign: -s -k %s "%s"\n' "$password" "$chain" |
+    security -i >/dev/null
+rm "$work/cert.p12"
 unset P12 P12_PASSWORD NOTARY_KEY password
 IDENTITY=$(security find-identity -v -p codesigning "$chain" | awk -v team="($TEAM)" '/Developer ID Application:/ && index($0,team) {print $2}')
 [[ "$IDENTITY" =~ ^[0-9A-F]{40}$ ]] || { echo "Expected one valid personal signing identity." >&2; exit 1; }
 export IDENTITY
 root="$RUNNER_TEMP/plume-build"
 # Keep the update signing seeds out of the build and notarization subprocesses.
-ed="$ED_SEED"; ml="$ML_SEED"
-unset ED_SEED ML_SEED
+# The two NEXT seeds exist only while the publisher replaces the update keys.
+ed="$ED_SEED"; ml="$ML_SEED"; next_ed="${NEXT_ED_SEED:-}"; next_ml="${NEXT_ML_SEED:-}"
+unset ED_SEED ML_SEED NEXT_ED_SEED NEXT_ML_SEED
 # Signing logs include personal certificate details. Keep them on the ephemeral runner.
 echo "Building Plume $VERSION (build $BUILD) with the pinned engine."
 if ! bash AgentTools/ci-build release > "$work/build.log" 2>&1; then
@@ -77,9 +81,8 @@ notices="$app/Contents/Resources/Notices"
 mkdir -p "$notices"
 cp LICENSE "$notices/Plume.txt"
 cp CEF/LICENSE.txt "$notices/CEF.txt"
-version=$(plutil -extract cef.version raw PlumeEngine/Runtime.json)
-ditto "$HOME/Library/Application Support/Plume Engine/Runtime/$version/Extensions" "$app/Contents/Resources/PlumeExtensions"
-ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" keys "$app/Contents/Resources/UpdateKeys.json"
+ED_SEED="$ed" ML_SEED="$ml" NEXT_ED_SEED="$next_ed" NEXT_ML_SEED="$next_ml" \
+    "$root/components/sign" keys "$app/Contents/Resources/UpdateKeys.json"
 # Add the restricted grants only to the distribution browser, never to a helper or test host.
 /usr/bin/python3 -IB AgentTools/cloud_release.py prepare "$work" "$app"
 codesign --force --preserve-metadata=requirements --entitlements "$work/production.plist" \
@@ -97,6 +100,7 @@ ditto -c -k --keepParent "$app" "$work/submit.zip"
 echo "Submitting the signed app to Apple for notarization."
 xcrun notarytool submit "$work/submit.zip" --wait --key "$work/key.p8" --key-id "$NOTARY_ID" \
     --issuer "$NOTARY_ISSUER" --output-format json > "$work/result.json"
+rm "$work/key.p8"
 [[ "$(plutil -extract status raw "$work/result.json")" == Accepted ]] || exit 1
 xcrun stapler staple "$app"
 xcrun stapler validate "$app"
@@ -104,8 +108,9 @@ spctl --assess --type execute "$app"
 codesign --verify --deep --strict --all-architectures -R='notarized' "$app"
 mkdir "$root/assets"
 ditto -c -k --keepParent "$app" "$root/assets/Plume.zip"
-ED_SEED="$ed" ML_SEED="$ml" "$root/components/sign" sign "$root/assets"
-unset ed ml
+ED_SEED="$ed" ML_SEED="$ml" NEXT_ED_SEED="$next_ed" NEXT_ML_SEED="$next_ml" \
+    "$root/components/sign" sign "$root/assets" AgentTools/advisory.json
+unset ed ml next_ed next_ml
 # Test the final ZIP with the public keys actually sealed into the distributed app.
 mkdir "$work/verify"
 ditto -x -k "$root/assets/Plume.zip" "$work/verify"

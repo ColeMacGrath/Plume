@@ -5,6 +5,38 @@ import Foundation
 @main private enum ReleaseSigner {
     private enum Failure: Error { case invalid }
 
+    /// What the publisher reviewed by hand in advisory.json. Unknown or misspelled fields stop the release.
+    private struct Advisory: Decodable {
+        let secureBuild: Int?
+        let systems: [String: String]
+        let chromium: [String: Bool]
+
+        init(_ file: URL) throws {
+            let data = try Data(contentsOf: file)
+            guard let fields = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                Set(fields.keys) == ["secureBuild", "systems", "chromium"] else { throw Failure.invalid }
+            self = try JSONDecoder().decode(Self.self, from: data)
+        }
+    }
+
+    private struct Seeds {
+        let classical: Curve25519.Signing.PrivateKey
+        let quantum: MLDSA65.PrivateKey
+        var keys: UpdateKeys {
+            UpdateKeys(ed25519: classical.publicKey.rawRepresentation, mlDSA65: quantum.publicKey.rawRepresentation)
+        }
+
+        init(_ first: String?, _ second: String?) throws {
+            guard let ed = Data(base64Encoded: first ?? ""), ed.count == 32,
+                let ml = Data(base64Encoded: second ?? ""), ml.count == 32, ed != ml else { throw Failure.invalid }
+            classical = try Curve25519.Signing.PrivateKey(rawRepresentation: ed)
+            quantum = try MLDSA65.PrivateKey(seedRepresentation: ml, publicKey: nil)
+        }
+    }
+
+    /// Long enough to cover a quiet spell between releases, which each carry a new date.
+    private static let lifetime = 60 * 86400
+
     static func main() throws {
         let env = ProcessInfo.processInfo.environment
         if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "verify" {
@@ -21,20 +53,22 @@ import Foundation
                 try release.matches(assets.appending(path: "Plume.zip")) else { throw Failure.invalid }
             return
         }
-        guard let ed = Data(base64Encoded: env["ED_SEED"] ?? ""), ed.count == 32,
-            let ml = Data(base64Encoded: env["ML_SEED"] ?? ""), ml.count == 32, ed != ml,
-            CommandLine.arguments.count == 3 else { throw Failure.invalid }
-        let classical = try Curve25519.Signing.PrivateKey(rawRepresentation: ed)
-        let quantum = try MLDSA65.PrivateKey(seedRepresentation: ml, publicKey: nil)
-        let keys = UpdateKeys(ed25519: classical.publicKey.rawRepresentation, mlDSA65: quantum.publicKey.rawRepresentation)
+        let current = try Seeds(env["ED_SEED"], env["ML_SEED"])
+        // Both replacement seeds or none. Half of a pair is a mistake, never a release without the other half.
+        let replaced = [env["NEXT_ED_SEED"], env["NEXT_ML_SEED"]].contains { $0?.isEmpty == false }
+        let next = replaced ? try Seeds(env["NEXT_ED_SEED"], env["NEXT_ML_SEED"]) : nil
+        if let next, next.keys.ed25519 == current.keys.ed25519 || next.keys.mlDSA65 == current.keys.mlDSA65 {
+            throw Failure.invalid
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
+        guard CommandLine.arguments.count >= 3 else { throw Failure.invalid }
         let path = URL(filePath: CommandLine.arguments[2])
-        if CommandLine.arguments[1] == "keys" {
-            try encoder.encode(keys).write(to: path, options: .withoutOverwriting)
+        if CommandLine.arguments[1] == "keys", CommandLine.arguments.count == 3 {
+            try encoder.encode((next ?? current).keys).write(to: path, options: .withoutOverwriting)
             return
         }
-        guard CommandLine.arguments[1] == "sign", let build = Int(env["BUILD"] ?? ""),
+        guard CommandLine.arguments[1] == "sign", CommandLine.arguments.count == 4, let build = Int(env["BUILD"] ?? ""),
             let revision = env["GITHUB_SHA"], let version = env["VERSION"] else { throw Failure.invalid }
         let archive = path.appending(path: "Plume.zip")
         let file = try FileHandle(forReadingFrom: archive)
@@ -45,13 +79,26 @@ import Foundation
             hash.update(data: block)
             size += block.count
         }
-        let manifest = UpdateManifest(product: "Plume-macOS-arm64-stable-v1", build: build,
+        let advisory = try Advisory(URL(filePath: CommandLine.arguments[3]))
+        var manifest = UpdateManifest(product: "Plume-macOS-arm64-stable-v1", build: build,
             bytes: size, digest: Data(hash.finalize()), revision: revision, version: version)
+        let issued = Int(Date.now.timeIntervalSince1970)
+        manifest.issued = issued
+        manifest.expires = issued + lifetime
+        manifest.secureBuild = advisory.secureBuild
+        manifest.systems = advisory.systems.isEmpty ? nil : advisory.systems
+        manifest.chromium = advisory.chromium.isEmpty ? nil : advisory.chromium
+        manifest.nextKeys = next?.keys
         let payload = try encoder.encode(manifest)
         let envelope = try encoder.encode(UpdateManifest.Envelope(payload: payload,
-            ed25519: classical.signature(for: payload), mlDSA65: quantum.signature(for: payload)))
-        guard UpdateManifest.verified(envelope, keys: keys, current: 1) == manifest, try manifest.matches(archive)
-        else { throw Failure.invalid }
+            ed25519: current.classical.signature(for: payload), mlDSA65: current.quantum.signature(for: payload),
+            next: next.map { try .init(ed25519: $0.classical.signature(for: payload),
+                mlDSA65: $0.quantum.signature(for: payload)) }))
+        // Copies with either set of keys must be able to read what is published.
+        for keys in [current.keys, (next ?? current).keys] {
+            guard UpdateManifest.verified(envelope, keys: keys, current: 1) == manifest else { throw Failure.invalid }
+        }
+        guard try manifest.matches(archive) else { throw Failure.invalid }
         try envelope.write(to: path.appending(path: "latest.json"), options: .withoutOverwriting)
     }
 }

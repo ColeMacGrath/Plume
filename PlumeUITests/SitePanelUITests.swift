@@ -18,8 +18,12 @@ import XCUIAutomation
         let shot = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(shot))
         Attachment.record(shot.image, named: "Screen consent, \(appearance)")
+        // A pointer left on a control by an earlier test would add its help tag to the audit.
+        let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
+        center.hover()
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        let access = app.staticTexts["captureSite"]
+        let access = app.buttons["end-call-1"]
+        let floating = app.staticTexts["captureSite"]
         if appearance == .dark {
             app.typeKey(.escape, modifierFlags: [])
             #expect(share.waitForNonExistence(timeout: 3))
@@ -30,14 +34,14 @@ import XCUIAutomation
             #expect(share.waitForNonExistence(timeout: 3))
             Attachment.record(app.windows.firstMatch.screenshot().image, named: "Screen access")
             try app.performAccessibilityAudit { app.isSystemContainer($0) }
-            let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
             center.hover()
             app.typeKey("s", modifierFlags: .command)
             try #require(access.waitForNonExistence(timeout: 4))
+            #expect(floating.waitForExistence(timeout: 4))
             #expect(!app.buttons["Reset site permissions"].exists)
             app.typeKey("s", modifierFlags: .command)
             try #require(access.waitForExistence(timeout: 4))
-            #expect(!app.buttons["End call"].exists)
+            #expect(!floating.exists)
             app.typeKey("w", modifierFlags: .command)
             #expect(access.waitForNonExistence(timeout: 4))
         }
@@ -57,13 +61,20 @@ import XCUIAutomation
         #expect(!app.buttons["Share once"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit call consent, \(appearance)")
         allow.click()
-        let access = app.staticTexts["captureSite"]
+        let access = app.buttons["end-call-1"]
         try #require(access.waitForExistence(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit sidebar, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        #expect(!app.buttons["End call"].exists)
-        app.typeKey("w", modifierFlags: .command)
+        #expect(app.buttons["close-tab-1"].exists)
+        // Clicking the AX button directly scrolls the row out from under the pointer.
+        let window = app.windows.firstMatch
+        let point = access.frame
+        try #require(point.width > 0 && point.height > 0 && window.frame.contains(point))
+        window.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: point.midX - window.frame.minX, dy: point.midY - window.frame.minY)
+        ).click()
         #expect(access.waitForNonExistence(timeout: 4))
+        #expect(app.buttons["tab-1"].exists)
     }
 
     // A popover closes if the test clicks a control outside its visible viewport.
@@ -347,7 +358,7 @@ import XCUIAutomation
         #expect(app.buttons["Deny"].exists)
         #expect(
             app.staticTexts[
-                "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first."
+                "You can stop sharing at any time in the site’s controls. The page stays open."
             ].exists)
         #expect(!app.staticTexts["Location allowed"].exists)
         #expect(app.staticTexts["birds.example"].exists)
@@ -387,36 +398,18 @@ import XCUIAutomation
         app.buttons["Reset site permissions"].click()
         #expect(active.waitForNonExistence(timeout: 5))
         #expect(!app.staticTexts["Until reset"].exists)
-        let title = app.staticTexts["recoveryHeading"]
-        try #require(title.waitForExistence(timeout: 5))
-        #expect(title.label == "Location access ended." || title.value as? String == "Location access ended.")
-        #expect(!content.exists)
-        let recovery = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(recovery))
-        Attachment.record(recovery.image, named: "Location ended, \(appearance)")
+        // A site may need the location only to sign in, so ending it leaves the page alone.
+        #expect(content.exists)
+        #expect(!app.staticTexts["recoveryHeading"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.buttons["Reset site permissions"].waitForNonExistence(timeout: 5))
+        let ended = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(ended, sampleLeadingPadding: true))
+        Attachment.record(ended.image, named: "Location ended, \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        try #require(!content.exists)
-        if appearance == .light {
-            app.typeKey(.return, modifierFlags: [])
-        } else {
-            app.buttons["Try again"].click()
-        }
-        // The reopened document requests location again. A reset must never authorize that request.
-        try #require(duration.waitForExistence(timeout: 5))
+        #expect(content.exists)
         #expect(!active.exists)
-        #expect(!content.exists)
-        duration.click()
-        let once = app.menuItems["Allow This Time Only"]
-        try #require(once.waitForExistence(timeout: 3))
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(once.waitForNonExistence(timeout: 3))
-        #expect(duration.exists)
-        #expect(!active.exists)
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(duration.waitForNonExistence(timeout: 5))
-        #expect(content.waitForExistence(timeout: 5))
-        #expect(!title.exists)
-        #expect(!active.exists)
+        #expect(!duration.exists)
     }
 
     @available(macOS 27, *)
@@ -535,9 +528,9 @@ import XCUIAutomation
     }
 
     @available(macOS 27.3, *)
-    @Test("An exception can be changed independently from the space appearance")
-    func siteAppearance() throws {
-        let app = XCUIApplication.freshPlume(in: .dark)
+    @Test("An exception can be changed independently from the space appearance", arguments: Appearance.allCases)
+    func siteAppearance(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-scripts", "YES"]
         app.launch()
         defer { app.terminate() }
@@ -545,6 +538,11 @@ import XCUIAutomation
         app.typeKey("j", modifierFlags: [.command, .option])
         let master = app.descendants(matching: .any)["adaptivePages"].firstMatch
         let site = app.descendants(matching: .any)["adaptiveSite"].firstMatch
+        // Off until chosen, since it slows pages down.
+        try #require(master.waitForExistence(timeout: 5))
+        #expect(!site.exists)
+        try reveal(master, in: app)
+        master.click()
         try #require(site.waitForExistence(timeout: 5))
         try reveal(site, in: app)
         let initial = String(describing: site.value)
@@ -557,6 +555,23 @@ import XCUIAutomation
         master.click()
         try #require(site.waitForExistence(timeout: 3))
         #expect(String(describing: site.value) != initial)
+
+        // Settings shows the same choice for the space.
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Privacy"].firstMatch.click()
+        let settings = app.windows["Privacy"]
+        try #require(settings.waitForExistence(timeout: 5))
+        let all = settings.descendants(matching: .any)["adaptAllPages"].firstMatch
+        for _ in 0..<6 where !all.isHittable { settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -200) }
+        #expect((all.value as? Int) == 1 || (all.value as? String) == "1")
+        let scroll = settings.scrollViews.firstMatch
+        scroll.scroll(byDeltaX: 0, deltaY: -160)
+        Attachment.record(settings.screenshot().image, named: "Dark pages \(appearance)")
+        app.separateWindowsForAudit()
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: scroll) }
+        all.click()
+        #expect((all.value as? Int) == 0 || (all.value as? String) == "0")
     }
 
     @Test func `Quitting with a temporary block requires explicit confirmation`() throws {
@@ -675,6 +690,9 @@ import XCUIAutomation
         try #require(question.waitForExistence(timeout: 6))
         #expect(app.staticTexts["calls.example"].exists)
         #expect(app.staticTexts["Embedded in birds.example"].exists)
+        // The pointer can rest where the last case left it, and a help tag would cover the text.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).hover()
+        #expect(app.helpTags.firstMatch.waitForNonExistence(timeout: 4))
         let permissionPicture = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(permissionPicture))
         Attachment.record(permissionPicture.image, named: "Permission, \(appearance)")
@@ -754,7 +772,8 @@ import XCUIAutomation
         try #require(storage.waitForExistence(timeout: 4))
         #expect(pane.checkBoxes["Google Safe Browsing in Chromium"].exists)
         Attachment.record(pane.screenshot().image, named: "Chromium privacy \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        let content = pane.scrollViews.firstMatch
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: content) }
         pane.descendants(matching: .any)["Sites"].firstMatch.click()
         try #require(storage.waitForNonExistence(timeout: 4))
         let field = pane.textFields["httpExceptionInput"]
@@ -786,6 +805,86 @@ import XCUIAutomation
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         remove.click()
         #expect(remove.waitForNonExistence(timeout: 4))
+    }
+
+    /// Adds, rejects, changes and removes a site engine rule with the keyboard and pointer.
+    @Test(arguments: Appearance.allCases)
+    func engineRuleSettings(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+        app.menuBars.menuBarItems["Window"].click()
+        app.menuItems["Proxy & Kill Switch"].firstMatch.click()
+        let pane = app.windows["Privacy"]
+        try #require(pane.waitForExistence(timeout: 6))
+        let browser = pane.descendants(matching: .any)["Browser"].firstMatch
+        try #require(browser.waitForExistence(timeout: 4))
+        browser.click()
+        let field = pane.textFields["engineRuleInput"]
+        let add = pane.buttons["addEngineRule"]
+        let empty = pane.staticTexts["engineRulesEmpty"]
+        let remove = pane.buttons["removeEngineRule"].firstMatch
+        let scroll = pane.scrollViews.firstMatch
+        try #require(field.waitForExistence(timeout: 4))
+        for _ in 0..<6 where !field.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -200)
+        }
+        try #require(field.isHittable)
+        #expect(empty.exists)
+        #expect(!add.isEnabled)
+        // Type each colon as a key press. typeText can drop it on some keyboard layouts.
+        func enter(_ text: String) {
+            for (index, part) in text.split(separator: ":", omittingEmptySubsequences: false).enumerated() {
+                if index > 0 { field.typeKey(":", modifierFlags: []) }
+                if !part.isEmpty { field.typeText(String(part)) }
+            }
+        }
+        field.click()
+        enter("https://user:pw@example.com")
+        app.typeKey(.return, modifierFlags: [])
+        let hint = pane.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Enter a site", "Enter a site")
+        ).firstMatch
+        try #require(hint.waitForExistence(timeout: 3))
+        #expect(!remove.exists)
+        field.typeKey("a", modifierFlags: .command)
+        enter("https://Docs.Tidal.example/notes?id=1")
+        app.typeKey(.return, modifierFlags: [])
+        try #require(remove.waitForExistence(timeout: 4))
+        #expect(pane.staticTexts["docs.tidal.example"].exists)
+        #expect(!empty.exists)
+        #expect(field.value as? String != "https://Docs.Tidal.example/notes?id=1")
+        field.click()
+        enter("tidal.example")
+        add.click()
+        try #require(pane.staticTexts["tidal.example"].waitForExistence(timeout: 4))
+        #expect(pane.buttons.matching(identifier: "removeEngineRule").count == 2)
+        let choice = pane.buttons.matching(identifier: "engineRuleChoice").firstMatch
+        try #require(choice.exists)
+        // Bring the last row into view in small steps so the audit can sample every row.
+        let last = pane.buttons.matching(identifier: "removeEngineRule").element(boundBy: 1)
+        for _ in 0..<8 where !last.isHittable {
+            scroll.scroll(byDeltaX: 0, deltaY: -40)
+        }
+        try #require(choice.isHittable && last.isHittable && field.isHittable)
+        // Rest the pointer on the field, away from a site name's tooltip, before sampling the screen.
+        field.hover()
+        Attachment.record(pane.screenshot().image, named: "Engine rules \(appearance)")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: scroll) }
+        choice.click()
+        // The Page menu has a WebKit item too, so choose from the menu this button opened.
+        let webKit = pane.menus.menuItems["WebKit"].firstMatch
+        try #require(webKit.waitForExistence(timeout: 3))
+        webKit.click()
+        #expect(choice.value as? String == "WebKit")
+        for _ in 0..<3 where remove.exists {
+            remove.click()
+            _ = remove.waitForNonExistence(timeout: 1)
+        }
+        #expect(empty.waitForExistence(timeout: 4))
     }
 
     @Test(arguments: Appearance.allCases)

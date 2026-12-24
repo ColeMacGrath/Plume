@@ -17,6 +17,9 @@ protocol TabContent: AnyObject {
     /// - Returns: Whether the outgoing document can no longer receive typed characters.
     func relinquishInput() -> Bool
 
+    /// Gives keyboard input to the visible document unless a control in its window has it.
+    func takeInput()
+
     /// Releases the live document.
     func close()
 }

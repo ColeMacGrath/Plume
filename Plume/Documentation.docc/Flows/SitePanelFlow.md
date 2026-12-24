@@ -28,7 +28,7 @@ Each ``SitePanelModel/Prompt`` has a fresh identity for its lifetime on screen. 
 
 After site approval, Plume requests only the relevant macOS device access and rechecks the foreground document before answering. A system denial shows where to restore access in Privacy & Security. Retry the call after changing it. System consent cannot override a site denial.
 
-A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or closes a document with a one-time location grant. Plume asks WebKit to leave website full screen if the page holds a camera, microphone or location grant.
+A website message, leave warning, pop-up offer, full-screen video or website full-screen transition cancels an unanswered device question. Plume declines device requests while these controls are visible. Neither action saves a denial or ends a one-time location grant. Plume leaves website full screen if the page holds a camera, microphone or location grant.
 
 The tests use simulated sites and devices. The Debug fixture starts its request after the permission view attaches to the selected page.
 
@@ -36,14 +36,14 @@ The tests use simulated sites and devices. The Debug fixture starts its request 
 
 The Allow menu exposes each duration as a separate named accessibility action. Opening the menu cannot grant access. The decision still has to match the active page and question.
 
-On macOS 27 or later, only a trusted HTTPS main page running website scripts in an ordinary space can ask. Plume denies embedded frames. The older WebKit delegate always denies access. macOS controls Location Services separately. “Location allowed” shows the page’s permission in Plume. It does not indicate that macOS supplied a position.
+Only a trusted HTTPS main page running website scripts in an ordinary space can ask. Plume denies embedded frames. Both engines work on every supported macOS. A page that asks before you can see it waits, and its question appears when you open the tab. macOS controls Location Services separately. “Location allowed” shows the page’s permission in Plume. It does not indicate that macOS supplied a position. The first time you allow a site, macOS asks whether Plume may use your location. If macOS blocks it, a notice says where to change that. While a site has access, its location icon stands before Back, so the other buttons stay in place.
 
-- **Deny** blocks requests from this site in this space until reset or quit. It closes other documents using a one-time grant for this site.
+- **Deny** blocks requests from this site in this space until reset or quit. It ends one-time access for this site in other tabs. Those pages stay open.
 - **Allow This Time Only** covers the current document, including repeated requests. Switching tabs leaves that document open.
 - **Allow for a Day** lasts up to 24 hours, including time asleep. Plume checks both the saved end date and time elapsed since granting or loading the choice. Moving the clock back cannot extend a running grant. When the clock changes, the page and Privacy pane show the earlier deadline on the adjusted clock. After a restart only the saved dates are available, so this depends on the Mac’s clock. A date before the original grant invalidates it.
 - **Allow Forever** lasts until reset. In Debug even remembered choices end at quit.
 
-Choose Reset site permissions to forget this site's choices. WebKit has no public control for stopping an existing location watch. Reset, expiry or loss of trust closes affected documents in the space. Save edits first. Try again reopens the last destination without restoring a form. While the quit warning is visible, Plume refuses new requests. Existing location access can continue until quit is confirmed so that cancelling preserves edits.
+Choose Reset site permissions to forget this site's choices. Reset, expiry or loss of trust stops the position at once in both engines. The page stays open and learns that it lost access. A bank may need the location only to sign in, and ending it must not end the session. A site can still remember a position it already received. While the quit warning is visible, Plume refuses new requests. Existing location access can continue until quit is confirmed.
 
 Before revisiting a site, choose Settings → Privacy or Window → Location Access. Check the ordinary space name before making a change. This pane also lets you add and remove HTTP exceptions by exact host and port. For location access, use the separate lookup field. Enter its exact name and port or paste an HTTPS address. Press Return or click Check to look it up locally. Choose Remove location access to cancel a day or permanent grant without changing other devices. Use the page controls for a one-time grant. After loading saved settings, Plume shows the location duration under the address even before the page asks. Only a document that has received a grant shows the separate Location allowed indicator.
 
@@ -81,29 +81,33 @@ Plume asks WebKit to limit cross-site fingerprinting by default. An unavailable 
 
 ### Connection and site details
 
-``SiteProxyControls`` inside the address lock popover shows the live proxy decision for the committed site (direct, local intercept, proxied with kill switch armed, or blocked) and lets an ordinary space apply a one-click per-site proxy override or open Proxy settings. See <doc:SettingsFlow> and <doc:Security>.
+``SiteProxyControls`` inside the address lock popover shows the live proxy decision for the committed site (direct, local intercept, proxied with kill switch armed, or blocked) and lets an ordinary space apply a one-click per-site proxy override or open Proxy settings. It judges the page’s full address, so a rule for a path shows too. ``ProxyReloadQuestion`` asks here before a choice reloads open pages. See <doc:SettingsFlow> and <doc:Security>.
 
 In an ordinary space, expand HTTP exceptions on a secure page to remove a remembered host and port. Clearing the whole space also removes these exceptions. See <doc:Security>.
 
 Open the lock in the address bar or press Option-Command-J. While a verified page is loading, the panel opens with connection details expanded. The native popover stays attached to the address, including when the sidebar appears temporarily. The native glass rim and arrow surround a single solid area for the site and controls. This keeps changing page colors away from permission labels. Reduce Transparency or increased contrast restores a solid surface. Click outside or press Escape to dismiss. Plume checks the Mac’s current camera and microphone restrictions when the ordinary popover opens without asking for new access. The site is the committed HTTPS authority. Expand Encrypted connection to inspect the leaf certificate subject and expiration when macOS provides an evaluated chain. A certificate subject is supplied by the certificate and cannot rename the site. The control never initiates a new trust evaluation. Open the lock as soon as the committed page has verified transport, even if it is still loading resources. The site name and available connection details can be inspected while loading. The settings, permission changes, data removal and zoom controls become available once loading ends. A new provisional navigation closes the popover and requires fresh evidence before reopening.
 
-Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, device choices, zoom, the temporary cleaning exception and ordinary history for that authority. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files and security restrictions stay. A failure may leave a partially cleared site.
+Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, visits, device and location choices, zoom, page color, link cleaning, autoplay, lowered tracking protection, HTTP exceptions and the saved work sign-in for that site. On a Chromium page it also clears the site’s cookies and storage there. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files, saved logins and blocked JavaScript stay. A failure may leave a partially cleared site.
 
 ### Page colors
 
-On macOS 27.3 and later, Adapt pages in Dark Mode follows the Mac's appearance. Include this site lets a page keep its original colors. The first choice applies to the whole current space or private window. Each live view keeps its own preferences. A change updates those preferences without reloading, injecting scripts or disturbing a form.
+On macOS 27.3 and later, Adapt pages in Dark Mode follows the Mac's appearance. It is off until chosen, here or in Settings → Privacy, because WebKit does more work on light pages while it is on. See <doc:Performance>. Include this site lets a page keep its original colors. The first choice applies to the whole current space or private window. Each live view keeps its own preferences. A change updates those preferences without reloading, injecting scripts or disturbing a form.
 
 Ordinary Release encrypts the color exception table for the space, like zoom. A private window retains nothing after closing. Forget site removes its color exception. If the WebKit switch fails its runtime check, the controls disappear.
 
 ### Calls in WebKit
 
-An approved camera or microphone request from the main page reserves capture for that tab. The tab stays awake while waiting for macOS, while capture is muted and until the final device track stops. Close that tab to end access. Resetting a device permission stops camera and microphone access.
+An approved camera or microphone request from the main page starts a call in that tab. The tab stays awake while waiting for macOS, while capture is muted and until the final device track stops. When a site stops one device while an approved one still starts, the call waits up to five seconds for it. Hang up on its row or close the tab to end access. Resetting a device permission stops camera and microphone access.
+
+Several tabs can hold calls together. WebKit mutes every other page in the app when one starts to capture. Before Plume grants a request, ``WebKitPage`` notes which devices of the other calls are live and turns only those on again, once. It stops watching soon after the new call is live, and after two seconds at most. A device that the site or the person had already muted stays muted. WebKit mutes the microphone and camera of a page together, so one that goes quiet alone during that moment was muted on purpose and stays muted. In a call with only a microphone, a mute at that exact moment looks the same as WebKit’s own, so check the row’s symbol after joining a second call. A mute made inside the page is never touched. WebKit gives no such notice for screen sharing, so sharing from one call can pause another. Its row then shows a crossed-out symbol, and **Turn microphone on** or **Turn camera on** in the row’s menu resumes it.
 
 WebKit presents its own display chooser separately. Plume does not intercept that choice. A screen-only presentation may have no sidebar call control. Stop it in the meeting or in macOS. A missing camera or microphone indicator does not mean screen sharing has ended.
 
 ### Change the default engine
 
-Changing the space default can reopen the selected HTTPS page of the window that opened Settings. Other tabs keep their engine. A site rule takes precedence. Plume rechecks the selection and document after checking for edits. Loading pages, private windows, sign-in callbacks, active device access and pending questions stay where they are. Save work first. Sign-ins and forms do not move between engines.
+Changing the space default can reopen the selected HTTPS page of the window that opened Settings. Other tabs keep their engine. A site rule, including one for a parent domain, takes precedence. Plume rechecks the selection and document after checking for edits. Loading pages, private windows, sign-in callbacks, active device access and pending questions stay where they are. Save work first. Sign-ins and forms do not move between engines.
+
+A Chromium page that asks for protected playback can offer the same change for one tab or as a site rule. See <doc:BrowserFlow>.
 
 ### Chromium permissions
 
@@ -111,18 +115,18 @@ In an ordinary window, the main HTTPS document can ask for a camera, microphone 
 
 Plume does not offer Chromium’s embedded microphone and camera buttons. Meeting sites can use the standard media request before you join. The site may show different controls or go straight to Plume’s question. A site that only supports the embedded buttons needs a fallback.
 
-Chromium may ask for the camera and microphone separately while the page is loading other resources. Plume holds one additional device request, including a microphone-only retry after a combined request. If macOS already blocks the camera, the combined request ends without saving a microphone decision. A background frame loading leaves the question open. A new main navigation or hiding the page cancels both requests. After approval the visible page can regain focus to select an input.
+Chromium may ask for the camera and microphone separately while the page is loading other resources. Plume holds one additional device request, including a microphone-only retry after a combined request. If macOS already blocks the camera, the combined request ends without saving a microphone decision. A background frame loading leaves the question open. A new main navigation or hiding the page cancels both requests. A site that only changes its own address, as meeting sites do before you join, keeps its question. Another site or a page without a verified connection ends it. If macOS asks first, Plume waits up to three seconds for its window to become active again and then checks the page once more. After approval the visible page can regain focus to select an input.
 
-One tab per ordinary window can reserve capture. A site can request additional streams in that tab. While an approved microphone track is live, the document can observe microphone permission even when Chromium has no saved choice. In temporary spaces, Chromium reflects the live microphone status at that site until the last matching capture ends, then restores its previous status. Camera access stays separate.
+Any number of tabs in an ordinary window can capture, including several at the same site. A site can request additional streams in its tab, and can stop one device while the next one starts without ending the call. After an approved microphone or camera request, the document can observe that permission even when Chromium has no saved choice. This lasts until the document ends or a later request for that device is refused, because meeting sites stop a first test stream before the call uses the device. In temporary spaces, Chromium reflects the live microphone status at that site until the last matching capture ends, then restores its previous status. Camera access stays separate.
 
-Switching tabs keeps capture available. The sidebar shows which devices the site has permission to use. These symbols cannot tell whether the site is running a meeting, dictation or a device test. Command-S hides the sidebar and its indicators. Stop presenting in the meeting to keep talking, or close the originating tab to end all access. Chromium combines camera and screen video, so a symbol can remain until the last media track ends.
+Switching tabs keeps capture available. The tab’s row shows which devices the site has permission to use. These symbols cannot tell whether the site is running a meeting, dictation or a device test. When Command-S hides the sidebar, the symbols and hang-up buttons move over the page. Stop presenting in the meeting to keep talking, or hang up to end all of that tab’s access. Chromium combines camera and screen video, so a symbol can remain until the last media track ends.
 
 Following a link that replaces the document ends its streams and opens the destination normally, even on the same site. The new page needs its own permission request. Changing a fragment or history state inside the same secure document can keep the session active.
 
-The native upload picker accepts regular files only on an unambiguous, single-frame ordinary page.
+The native upload picker accepts regular files only on an unambiguous ordinary page. In Chromium, a file request doesn’t say which frame made it. If every frame shares the page’s verified origin or is blank, the picker opens at once. With another website embedded, it opens only when nobody has clicked or typed in that website for six seconds. See <doc:Security>.
 
 ## Consent and clearing
 
 Device approval has a short delay to avoid accepting a prompt with the click that opened it. Denial remains available. Keep location choices for one use, 24 hours or until revoked. A missing or mismatched local receipt requires fresh permission. Use the native stop control to end capture.
 
-Removing cookies for a Chromium host can leave storage, cache and other origins behind. The separate full reset in Privacy → Browser affects saved Chromium data for that space. Keep pending status until the engine confirms deletion. See <doc:SpacesFlow>.
+Clear Chromium site data removes the storage of the open page’s exact origin and every cookie that page can read. Related sites that share a sign-in are signed out. Other subdomains keep their own storage, and cached files stay. The separate full reset in Privacy → Browser affects saved Chromium data for that space. Keep pending status until the engine confirms deletion. See <doc:SpacesFlow>.

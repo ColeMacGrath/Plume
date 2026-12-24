@@ -11,8 +11,12 @@ import Observation
     @ObservationIgnored let webKitPages = NSHashTable<WebKitPage>.weakObjects()
 
     private func updateChromium() {
-        // One message per shared profile suffices.
-        chromiumPages.allObjects.first?.updateScripts()
+        // One page speaks for its whole profile, but a space can have a saved and a temporary one at the same time.
+        var profiles: [ChromiumContext] = []
+        for page in chromiumPages.allObjects where page.receivesScripts && !profiles.contains(page.context) {
+            profiles.append(page.context)
+            page.updateScripts()
+        }
     }
 
     private var blocked = Set<String>()

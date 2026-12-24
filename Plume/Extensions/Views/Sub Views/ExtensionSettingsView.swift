@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Presents one extension’s settings using the current Plume space.
 struct ExtensionSettingsView: View {
-    /// The name supplied by Plume’s verified provider list.
+    /// The verified extension that owns this page.
     let addon: BrowserAddon
     /// The document retained by this tab as the person switches pages.
     let options: ExtensionOptions

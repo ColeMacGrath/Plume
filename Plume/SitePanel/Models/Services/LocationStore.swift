@@ -113,6 +113,13 @@ actor LocalLocationStore: LocationStore {
         else { throw CocoaError(.fileWriteUnknown) }
     }
 
+    /// Deletes the list of a space that is going away.
+    ///
+    /// - Throws: A file error when the list is still there.
+    func erase() throws {
+        do { try FileManager.default.removeItem(at: file) } catch CocoaError.fileNoSuchFile { return }
+    }
+
     /// Derives a lookup key without storing the site's name in clear text.
     ///
     /// A digest is guessable given a candidate site and the space identity.

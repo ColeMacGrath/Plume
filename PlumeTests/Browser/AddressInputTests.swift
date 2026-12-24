@@ -24,7 +24,10 @@ struct AddressInputTests {
         #expect(AddressInput.destination(input)?.url.absoluteString == expected)
     }
 
-    @Test(arguments: ["feathers", "flight feathers", "C++ & Swift", "a=b#c", "café ☕️", "find example.com"])
+    @Test(arguments: [
+        "feathers", "flight feathers", "C++ & Swift", "a=b#c", "café ☕️", "find example.com", "tcp/ip",
+        "1/2 cup and/or 3/4",
+    ])
     func `A search keeps the words in one parameter`(input: String) throws {
         let result = try #require(AddressInput.destination(input))
         #expect(result.authority == "www.google.com")
@@ -43,9 +46,16 @@ struct AddressInputTests {
         "010.0.0.1", "192.168.8.01", "192.168.8.1.", "0xc0.168.8.1",
         "https://example.com\\other", "exa\nmple.com", "https://safe.example/\u{202E}evil",
         "exam\u{2066}ple.com", "https://example..com", "bad host://example.com",
+        "~/Documents/plan.pdf", "~robin", "./notes/plan", "../plan", "Users/robin/plan", "server/share/plan",
+        "robin@example.com hunter2", "login robin@example.com", "plan\u{202E}gpj", "bird\u{200F}s nest",
     ])
     func `Unusable or misleading input never becomes a search`(input: String) {
         #expect(AddressInput.destination(input) == nil)
+    }
+
+    @Test(arguments: [("nas/", "https://nas/"), ("router:8443/", "https://router:8443/")])
+    func `A single name with a slash opens a local device`(input: String, expected: String) {
+        #expect(AddressInput.destination(input)?.url.absoluteString == expected)
     }
 
     @Test(arguments: ["10.0.0.1", "172.16.0.1", "172.31.255.254", "192.168.8.1:8080"])

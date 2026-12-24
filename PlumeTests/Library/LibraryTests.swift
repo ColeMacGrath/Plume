@@ -59,6 +59,26 @@ struct LibraryTests {
         #expect(clears == 1)
     }
 
+    @MainActor @Test func `Deleting visits tells the window and other changes do not`() async throws {
+        let store = FakeLibraryStore()
+        let space = UUID()
+        let entry = LibraryEntry(address: "https://shore.example/", title: "Tides")
+        for place in [LibraryCollection.history, .bookmarks, .archive] {
+            try await store.append([entry], to: place, in: space)
+        }
+        let model = LibraryBrowser(store: store, space: space)
+        var told = 0
+        model.visitsDeleted = { told += 1 }
+        model.collection = .bookmarks
+        try await model.apply(.forget(entry), value: nil, group: nil)
+        #expect(told == 0)
+        model.collection = .history
+        try await model.apply(.visit(entry), value: nil, group: nil)
+        #expect(told == 1)
+        try await model.apply(.erase(nil, .distantPast), value: nil, group: nil)
+        #expect(told == 2)
+    }
+
     @MainActor @Test func `Paging and filtering restart from the newest matching visit`() async throws {
         let store = FakeLibraryStore()
         let space = UUID()

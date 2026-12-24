@@ -40,6 +40,18 @@ import Observation
         return true
     }
 
+    @ObservationIgnored private var panels: [UUID: ChromePanel] = [:]
+    /// Supplies the space whose copy of a Chrome extension opens in this window.
+    ///
+    /// Nil for private windows.
+    @ObservationIgnored var extensionSpace: (() -> (id: UUID, storage: WebKitStorage)?)?
+
+    /// The Chrome extension page in the active tab, if any.
+    var extensionPage: ChromePanel? {
+        guard let id = session.selection else { return nil }
+        return panels[id]
+    }
+
     /// The selected provider document, never a browsing or preview source.
     var settingsPage: ExtensionOptions? {
         guard let id = session.selection else { return nil }
@@ -91,12 +103,23 @@ import Observation
 
     /// The selected website, absent for start and temporary tabs or when only closed pins remain.
     private(set) var current: (any TabContent)?
-    private weak var callOwner: PageNavigation?
+    private struct Caller {
+        weak var page: PageNavigation?
+    }
+    private var callers: [UUID: Caller] = [:]
 
-    /// This window's approved call, including when its document is in a background tab.
-    var call: PageNavigation? {
-        guard let callOwner, callOwner.hasCall else { return nil }
-        return callOwner
+    /// This window's approved calls in tab order, including those in background tabs.
+    var calls: [PageNavigation] {
+        callers.isEmpty ? [] : session.tabs.compactMap { call(in: $0.id) }
+    }
+
+    /// Finds the approved call of one tab.
+    ///
+    /// - Parameter id: A window-local tab identifier.
+    /// - Returns: The calling document or nil when the tab has no call.
+    func call(in id: UUID) -> PageNavigation? {
+        guard let page = callers[id]?.page, page.hasCall else { return nil }
+        return page
     }
 
     @ObservationIgnored private var recent = RecentOrder()
@@ -243,6 +266,10 @@ import Observation
 
     /// Visible block frames, collected only during a local drag.
     @ObservationIgnored var rowFrames: [UUID: CGRect] = [:]
+    /// Whether pins stand beside each other, so a drop goes before or after one from its sides.
+    @ObservationIgnored var tiled = false
+    /// Where the sidebar ends in the window, and a dragged tab reaches the page.
+    @ObservationIgnored var sidebarEdge = Theme.sidebar
     /// Whether the sidebar needs to report row geometry.
     private(set) var draggingRow = false
     /// The current insertion edge or pairing target.
@@ -261,11 +288,21 @@ import Observation
         }
     }
 
+    /// Whether a destination is a tile with others on its sides.
+    ///
+    /// - Parameter id: A tab in this window.
+    /// - Returns: False in the rail, for ordinary tabs, and for pins that need a line of their own.
+    private func standsBeside(_ id: UUID) -> Bool {
+        tiled && groups[id] == nil && call(in: id) == nil
+            && session.tabs.first { $0.id == id }?.pinned == true
+    }
+
     private func sidebarDrop(_ id: UUID, at point: CGPoint) -> SidebarDrop? {
         guard let (target, frame) = rowFrames.first(where: { $0.value.contains(point) }),
             id != target, groups[id] == nil
         else { return nil }
-        let fraction = (point.y - frame.minY) / frame.height
+        let fraction =
+            standsBeside(target) ? (point.x - frame.minX) / frame.width : (point.y - frame.minY) / frame.height
         if fraction < 0.24 { return SidebarDrop(target: target, zone: .before) }
         if fraction > 0.76 && groups[target] == nil { return SidebarDrop(target: target, zone: .after) }
         guard groups[target]?.partner == nil else { return nil }
@@ -281,7 +318,7 @@ import Observation
         if !draggingRow { draggingRow = true }
         let drop = sidebarDrop(tab.id, at: point)
         if rowDrop != drop { rowDrop = drop }
-        guideSplit(tab, at: drop == nil && point.x > Theme.sidebar ? point : nil)
+        guideSplit(tab, at: drop == nil && point.x > sidebarEdge ? point : nil)
     }
 
     /// Commits a single local placement using the current layout.
@@ -551,6 +588,7 @@ import Observation
     func restore(_ id: UUID, fresh: Bool = false) async {
         guard !ready, window == nil else { return }
         window = id
+        if !isPrivate { ChromeTabs.shared.register(self, id: extensionWindow) }
         do {
             let saved = try await store?.load(id)
             guard !Task.isCancelled, window == id else { return }
@@ -610,6 +648,33 @@ import Observation
         session.tabs.insert(child, at: max(last + 1, pinCount))
         pendingVisits.insert(child.id)
         return child.id
+    }
+
+    private func append(_ address: WebAddress, selecting: Bool) -> Bool {
+        guard address.url.scheme?.lowercased() == "https" else { return false }
+        let tab = Tab(address: address, state: .asleep)
+        session.tabs.append(tab)
+        pendingVisits.insert(tab.id)
+        if selecting { select(tab.id) } else { save() }
+        return true
+    }
+
+    private func tab(showing page: PageNavigation) -> UUID? { pages.first { $0.value.navigation === page }?.key }
+
+    private func add(_ panel: ChromePanel) -> Bool {
+        let tab = Tab(extensionPage: true)
+        panels[tab.id] = panel
+        panel.onClose = { [weak self] in self?.close(tab.id) }
+        panel.openWebsite = { [weak self] address in _ = self?.openTab(address, selecting: true) }
+        decoration(for: tab.id).rename(panel.details.name)
+        session.tabs.append(tab)
+        select(tab.id)
+        guard session.selection == tab.id else {
+            panels[tab.id] = nil
+            remove(tab.id)
+            return false
+        }
+        return true
     }
 
     /// Selects the next row in the requested direction, stopping at the ends.
@@ -824,23 +889,36 @@ import Observation
         pages[id] = page
         page.navigation.reserveCall = { [weak self, weak source = page.navigation] in
             guard let self, let source, current?.navigation === source, pages[id]?.navigation === source,
-                !isPrivate, call == nil || call === source
+                !isPrivate
             else { return false }
-            callOwner = source
+            callers = callers.filter { $0.value.page?.hasCall == true }
+            callers[id] = Caller(page: source)
             return true
         }
         if pendingVisits.remove(id) != nil { page.navigation.recordInitialVisit = true }
         page.navigation.allowsTabPicture = allowsPictures
         if !isPrivate, restoration.httpVisit == nil { page.navigation.extensionWindow = extensionWindow }
-        page.navigation.routeSubmission = { [weak self, weak source = page.navigation] address in
+        if !isPrivate, let page = page as? BrowserModel {
+            page.navigation.onPrintRequest = { [weak self, weak page] in
+                guard let self, let page, current?.navigation === page.navigation else { return }
+                page.requestPrint()
+            }
+        }
+        page.navigation.routeSubmission = { [weak self, weak page, weak source = page.navigation] address in
             guard let self, let source, session.selection == id, let tab = selected,
                 current?.navigation === source, pages[id]?.navigation === source, !source.passive,
                 !source.previewOnly, source.finishAuthentication == nil, source.failure == nil,
-                address.url.scheme == "https", let engines = source.engines,
-                case .web(let currentAddress, true) = source.location,
-                DeviceRequest.authority(address) != DeviceRequest.authority(currentAddress),
-                engines.engine(for: address) != source.engine
+                address.url.scheme == "https"
             else { return false }
+            // A page nobody has seen yet has nothing to lose. A visible one stays unless its engine changes.
+            if (page as? BrowserModel)?.phase == .loading {
+                guard source.externalCallback == nil else { return false }
+            } else {
+                guard let engines = source.engines, case .web(let currentAddress, true) = source.location,
+                    DeviceRequest.authority(address) != DeviceRequest.authority(currentAddress),
+                    engines.engine(for: address) != source.engine
+                else { return false }
+            }
             source.onLocation = nil
             pages.removeValue(forKey: id)?.close()
             sleeping[id] = PageRestoration(address: address)
@@ -877,6 +955,12 @@ import Observation
             activate(tab)
             if next.engine == .webKit { ChromiumEngine.shared.releaseIfUnused() }
             current?.navigation.recordInitialVisit = next.httpVisit == nil
+        }
+        page.navigation.reopen = { [weak self, weak source = page.navigation] next in
+            guard let self, let source, pages[id]?.navigation === source, !source.previewOnly,
+                source.finishAuthentication == nil, source.externalCallback == nil
+            else { return false }
+            return reopen(id, with: next)
         }
         page.navigation.openBackgroundTab = { [weak self, weak source = page.navigation] address in
             guard let self, let source, session.selection == id, pages[id]?.navigation === source,
@@ -963,25 +1047,49 @@ import Observation
     /// Pin presented in this window's editor, independent of sidebar visibility.
     var editingPin: Tab?
 
+    /// Tells whether a pin can have its own name, icon and address in this window.
+    ///
+    /// - Parameter tab: A tab from this window.
+    /// - Returns: True for a saved HTTPS pin, which private windows never have.
+    func canEdit(_ tab: Tab) -> Bool {
+        !isPrivate && tab.pinned && !tab.transient && tab.savedAddress?.url.scheme == "https"
+    }
+
     /// Saves a change only if the original pin is still in this ordinary window.
+    ///
+    /// A new address never moves an open page. The pin goes there the next time it opens.
     ///
     /// - Parameters:
     ///   - original: The pin at the time the editor opened.
     ///   - name: A user label or an empty string to restore the default.
     ///   - artwork: A selected thumbnail or nil for the website icon.
+    ///   - address: The HTTPS destination from now on, or nil to keep the saved one.
     /// - Returns: False when the destination or customization changed while editing.
-    func customize(_ original: Tab, name: String, artwork: PinArtwork?) -> Bool {
-        guard ready, !isPrivate, !unreadable, original.pinned, !original.transient,
-            original.savedAddress?.url.scheme == "https",
+    func customize(_ original: Tab, name: String, artwork: PinArtwork?, address: WebAddress? = nil) -> Bool {
+        guard ready, !unreadable, canEdit(original), address == nil || address?.url.scheme == "https",
             let index = session.tabs.firstIndex(where: { $0.id == original.id })
         else { return false }
         var tab = session.tabs[index]
         guard tab.pinned, !tab.transient, tab.savedAddress == original.savedAddress,
-            tab.customName == original.customName, tab.artwork == original.artwork
+            tab.customName == original.customName, tab.artwork == original.artwork,
+            tab.artwork?.detail == original.artwork?.detail
         else { return false }
         tab.customName = Tab.cleanPinTitle(name)
         tab.artwork = artwork
-        guard tab != session.tabs[index] else { return true }
+        if let address, address != tab.savedAddress {
+            // The old site's name and icon say nothing about the new one.
+            if address.authority != tab.savedAddress?.authority { tab.pinTitle = nil }
+            tab.pinIcon = nil
+            iconWrites.removeValue(forKey: tab.id)?.cancel()
+            if tab.state == .closed {
+                tab.address = address
+                tab.pinHome = nil
+                labels[tab.id]?.clear()
+            } else {
+                tab.pinHome = tab.address == address ? nil : address
+            }
+        }
+        guard tab != session.tabs[index] || artwork?.detail != original.artwork?.detail else { return true }
         session.tabs[index] = tab
         save()
         pinsChanged?()
@@ -1086,6 +1194,31 @@ import Observation
         current?.draft = draft
     }
 
+    /// Replaces a page whose connections must end.
+    ///
+    /// Only a visible tab loads again right away.
+    private func reopen(_ id: UUID, with next: PageRestoration) -> Bool {
+        guard next.address?.url.scheme == "https", let page = pages[id],
+            let index = session.tabs.firstIndex(where: { $0.id == id && !$0.transient })
+        else { return false }
+        let draft = page.draft
+        pages[id] = nil
+        timers.removeValue(forKey: id)?.cancel()
+        page.navigation.onLocation = nil
+        page.close()
+        sleeping[id] = next
+        if session.tabs[index].address == nil { pendingVisits.insert(id) }
+        if let selection = session.selection, id == selection {
+            activate(session.tabs[index])
+        } else if let selection = session.selection, pair?.other(id) == selection {
+            showCompanion(for: selection)
+        } else {
+            session.tabs[index].state = .asleep
+        }
+        if !draft.isEmpty { pageForDisplay(session.tabs[index])?.draft = draft }
+        return true
+    }
+
     /// Closes one open tab, leaving the last empty start page for the window to handle.
     ///
     /// - Returns: True if the command was handled here. Otherwise the window can close normally.
@@ -1118,6 +1251,10 @@ import Observation
         if let page = settingsPages.removeValue(forKey: id) {
             page.onRetire = nil
             page.close()
+        }
+        if let panel = panels.removeValue(forKey: id) {
+            panel.onClose = nil
+            panel.close()
         }
         if store != nil, !tab.transient {
             let group = !closures.isRedoing
@@ -1169,6 +1306,14 @@ import Observation
     func redoClose() {
         guard ready, closures.canRedo else { return }
         closures.redo()
+        refreshHistory()
+    }
+
+    /// Forgets the closed tabs that Undo Close Tab could bring back.
+    ///
+    /// Call it when history is deleted, because a closed tab still knows its address.
+    func forgetClosed() {
+        closures.removeAllActions()
         refreshHistory()
     }
 
@@ -1242,6 +1387,14 @@ import Observation
                 return row
             }
             session = TabSession(tabs: rows, selection: root)
+            guard FakeSite.active else { return }
+            Task { [weak self] in
+                for i in rows.indices {
+                    let artwork = await FakeSite.artwork(i)
+                    guard let self, let index = session.tabs.firstIndex(where: { $0.id == rows[i].id }) else { return }
+                    session.tabs[index].artwork = artwork
+                }
+            }
         }
 
         /// The number of scheduled sleep checks visible to tests.
@@ -1385,7 +1538,7 @@ import Observation
         hasUnsavedChanges = true
         let previous = write?.task
         previous?.cancel()
-        let snapshot = settingsPages.isEmpty && files.isEmpty ? session : session.restorable
+        let snapshot = settingsPages.isEmpty && files.isEmpty && panels.isEmpty ? session : session.restorable
         let task = Task { [weak self, snapshot] in
             await previous?.value
             guard !Task.isCancelled else { return }
@@ -1436,9 +1589,15 @@ import Observation
         var pins: [Tab] = []
         for pin in incoming {
             if var tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
-                guard tab.savedAddress == pin.address else { throw LocalStorage.Failure.invalid }
+                if tab.savedAddress != pin.address {
+                    // Another Mac changed the address. The page that is open here stays where it is.
+                    if tab.savedAddress?.authority != pin.address?.authority { tab.pinTitle = nil }
+                    tab.pinHome = tab.address == pin.address ? nil : pin.address
+                    tab.pinIcon = nil
+                    iconWrites.removeValue(forKey: tab.id)?.cancel()
+                }
                 tab.customName = pin.customName
-                tab.artwork = pin.artwork
+                if tab.artwork != pin.artwork { tab.artwork = pin.artwork }
                 pins.append(tab)
             } else {
                 pins.append(pin)
@@ -1522,6 +1681,11 @@ import Observation
             page.close()
         }
         settingsPages.removeAll()
+        for panel in panels.values {
+            panel.onClose = nil
+            panel.close()
+        }
+        panels.removeAll()
         for file in files.values { file.close() }
         files.removeAll()
         for task in iconWrites.values { task.cancel() }
@@ -1531,8 +1695,42 @@ import Observation
         pictures.removeAll()
         current = nil
         if store == nil { session = .initial }
+        ChromeTabs.shared.unregister(extensionWindow)
         window = nil
         unreadable = false
         ready = false
+    }
+}
+
+extension TabsModel: ChromeWindow {
+    var visiblePage: PageNavigation? { current?.navigation }
+
+    func place(of page: PageNavigation) -> (index: Int, pinned: Bool)? {
+        guard !isPrivate, let id = tab(showing: page), let index = session.tabs.firstIndex(where: { $0.id == id })
+        else { return nil }
+        return (index, session.tabs[index].pinned)
+    }
+
+    func openTab(_ address: WebAddress?, selecting: Bool) -> Bool {
+        guard ready, !isPrivate, session.tabs.count < 1000 else { return false }
+        guard let address else {
+            add()
+            return true
+        }
+        return append(address, selecting: selecting)
+    }
+
+    func show(_ page: PageNavigation) {
+        if let id = tab(showing: page) { select(id) }
+    }
+
+    func close(_ page: PageNavigation) {
+        if let id = tab(showing: page) { close(id) }
+    }
+
+    func openPage(_ path: String, of extension: ChromeExtension) -> Bool {
+        guard ready, !isPrivate, session.tabs.count < 1000, let space = extensionSpace?() else { return false }
+        let panel = ChromePanel(`extension`, path: path, space: space.id, storage: space.storage, popup: false)
+        return add(panel)
     }
 }

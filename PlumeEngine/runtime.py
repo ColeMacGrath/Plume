@@ -1,28 +1,31 @@
 #!/usr/bin/python3 -I
 """Install, check or remove Plume's Chromium runtime.
 
-The runtime is the prebuilt CEF framework and the extensions Plume ships with the Chromium engine.
-Every download is pinned in PlumeEngine/Runtime.json by size and SHA-256 (and SHA-1 where the
+The runtime is the prebuilt CEF framework. The download contains no browser extensions. Plume’s own small one, in
+PlumeEngine/Preview.bundle, comes with the source.
+The download is pinned in PlumeEngine/Runtime.json by size and SHA-256 (and SHA-1 where the
 publisher lists one). Nothing is unpacked before every hash matches. The framework and its libraries
 are signed with the engine's team for library validation. Installed files are read-only.
 The Embed Chromium Runtime build phase copies the framework into the engine app inside PlumeEngine.xpc.
 The scheme's ensure command checks the layout against PlumeEngine/Runtime.xcfilelist. Only an explicit
-install can rewrite that list. The engine verifies each extension's tree digest before loading it.
+install can rewrite that list.
 
     PlumeEngine/runtime.py install [--identity SHA1] [--release]
     PlumeEngine/runtime.py check
     PlumeEngine/runtime.py ensure   # Plume scheme, install a missing personal development runtime
     PlumeEngine/runtime.py audit    # check upstream and vendored files without installing
     PlumeEngine/runtime.py remove
-    PlumeEngine/runtime.py tree DIRECTORY     # prints an extension's tree digest
+    PlumeEngine/runtime.py tree DIRECTORY     # prints a folder's digest, for Preview.bundle
 
 Runs with the system Python and its standard library only. Downloads use /usr/bin/curl over HTTPS
 with the system trust store.
 """
 
+import contextlib
 import hashlib
 import unicodedata
 import json
+import lzma
 import os
 import re
 import shutil
@@ -31,7 +34,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import zipfile
 from pathlib import Path, PurePosixPath
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -94,6 +96,27 @@ def safe_member(name):
             and all(ord(c) >= 32 and ord(c) != 127 for c in name))
 
 
+class Bounded:
+    """Reads unpacked bytes up to a total. An archive's own headers can claim or hide any size."""
+
+    def __init__(self, stream, limit):
+        self.stream, self.left = stream, limit
+
+    def read(self, size=-1):
+        block = self.stream.read(self.left + 1 if size < 0 else min(size, self.left + 1))
+        self.left -= len(block)
+        if self.left < 0:
+            fail("archive exceeds expanded size limit")
+        return block
+
+
+@contextlib.contextmanager
+def unpack(archive, limit=2 << 30):
+    """Open an XZ tar in one pass, counting every unpacked byte. Read each member before asking for the next."""
+    with lzma.open(archive) as stream, tarfile.open(fileobj=Bounded(stream, limit), mode="r|") as bundle:
+        yield bundle
+
+
 def bounded_members(entries, *, expanded):
     """Reject ambiguous APFS names and excessively large inputs before writing any runtime bytes."""
     names = set()
@@ -113,7 +136,7 @@ def bounded_members(entries, *, expanded):
 def tree(directory):
     """SHA-256 over every file's relative path and SHA-256, sorted, skipping Chromium's _metadata cache.
 
-    Matches main.mm, which checks the same digest before the engine loads an extension.
+    Matches TreeDigest in Extensions.mm. main.mm checks the same digest before the engine loads Preview.bundle.
     """
     if directory.is_symlink() or not directory.is_dir():
         fail("missing or linked extension directory")
@@ -214,7 +237,7 @@ def verify_sources(archive, cef):
     root = REPOSITORY / "CEF"
     remaining = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
     prefix = cef["file"].removesuffix(".tar.xz") + "/"
-    with tarfile.open(archive, "r:xz") as bundle:
+    with unpack(archive) as bundle:
         for member in bounded_members(bundle, expanded=2 << 30):
             name = member.name.removeprefix(prefix)
             if not member.name.startswith(prefix) or name not in remaining:
@@ -239,19 +262,17 @@ def audit():
         folder = Path(scratch)
         index = folder / "index.json"
         download("https://cef-builds.spotifycdn.com/index.json", index, 64 << 20)
-        stable = next(v for v in json.loads(index.read_bytes())["macosarm64"]["versions"]
-                      if v["channel"] == "stable")
-        if stable["cef_version"] != cef["version"]:
-            fail("review the new stable CEF version before changing pins")
-        record = next(item for item in stable["files"] if item["name"] == cef["file"])
-        if record["sha1"] != cef["sha1"] or record["size"] != cef["bytes"]:
-            fail("CEF index mismatch")
-        for entry in [cef, *data["extensions"]]:
-            package = folder / "package"
-            download(entry["url"], package, entry["bytes"])
-            verify(package, entry)
-            if entry is cef:
-                verify_sources(package, cef)
+        sys.path.insert(0, str(REPOSITORY / "AgentTools"))
+        import chromium  # The same tracked-branch selection as the automatic update, never list order.
+        try:
+            if chromium.candidate(json.loads(index.read_bytes()), cef, chromium.track(data)) is not None:
+                fail("review the newer CEF build on the tracked branch before changing pins")
+        except (KeyError, TypeError, ValueError) as error:
+            fail(f"CEF index check failed: {error}")
+        package = folder / "package"
+        download(cef["url"], package, cef["bytes"])
+        verify(package, cef)
+        verify_sources(package, cef)
 
 
 def install(identity, release, *, fresh=False):
@@ -273,7 +294,7 @@ def install(identity, release, *, fresh=False):
         staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=RUNTIME))
         try:
             prefix = cef["file"].removesuffix(".tar.xz") + "/Release/" + FRAMEWORK
-            with tarfile.open(archive, "r:xz") as bundle:
+            with unpack(archive) as bundle:
                 for member in bounded_members(bundle, expanded=2 << 30):
                     if not (member.name == prefix or member.name.startswith(prefix + "/")):
                         continue
@@ -293,25 +314,6 @@ def install(identity, release, *, fresh=False):
             print("Signing the framework with your team")
             sign(framework, identity, release)
             read_only(framework)
-
-            for extension in data["extensions"]:
-                package = scratch / "download" / f"{extension['name']}.zip"
-                print(f"Downloading {extension['name']} {extension['version']}")
-                download(extension["url"], package, extension["bytes"])
-                verify(package, extension)
-                folder = staging / "Extensions" / extension["name"]
-                folder.mkdir(parents=True)
-                with zipfile.ZipFile(package) as bundle:
-                    for member in bounded_members(bundle.infolist(), expanded=256 << 20):
-                        mode = member.external_attr >> 16
-                        if member.flag_bits & 1 or stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
-                            fail(f"unsafe entry in {extension['name']}: {member.filename}")
-                        if PurePosixPath(member.filename).parts[0] == SKIPPED_IN_TREE:
-                            fail(f"{extension['name']} ships a {SKIPPED_IN_TREE} folder")
-                    bundle.extractall(folder)
-                if tree(folder) != extension["tree"]:
-                    fail(f"{extension['name']}: unpacked files don't match the pinned tree digest")
-                read_only(folder)
 
             if fresh:
                 if target.exists() or target.is_symlink():
@@ -340,9 +342,6 @@ def check():
     verify_signature(framework)
     if not FILE_LIST.exists() or FILE_LIST.read_text() != file_list(framework):
         fail("PlumeEngine/Runtime.xcfilelist doesn't list the installed framework; run install")
-    for extension in data["extensions"]:
-        if tree(target / "Extensions" / extension["name"]) != extension["tree"]:
-            fail(f"{extension['name']} was changed after it was installed")
     print(f"Runtime {data['cef']['version']} is installed and intact")
 
 

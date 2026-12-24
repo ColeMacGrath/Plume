@@ -28,8 +28,9 @@ Use the linked flow articles for implementation details and supported interactio
 **The window (the "Smoke" look)**
 - English and Spanish for the native app and system permission descriptions.
 - One smoked-glass sidebar with light and dark appearances: words with a small site icon on the left. A custom layout keeps the address and tabs together.
+- Three sizes of one sidebar: full, icons only and hidden. The person drags its edge, and the size and width come back later. Names give way to icons before anything is cut off.
 - Pinned tabs on top, a thin line, then the other open tabs. No folder section and no "Today" section.
-- Pinned and open: bright text, icon in color. Pinned and not open: light gray.
+- Pinned and open: bright text, icon in color. Pinned and not open: gray. In the full sidebar pins are icon tiles, because people know them by their icon.
 - Closing a tab that isn't pinned removes it from the list.
 - The address lives in the sidebar. There is no top bar.
 - With the sidebar hidden, the page fills the whole window. The pointer at the left edge slides the sidebar over the page.
@@ -47,15 +48,17 @@ Use the linked flow articles for implementation details and supported interactio
 **Features**
 - Tabs: spaces, pinned tabs, auto-archive, split view, recent tab switcher, nested tabs, search inside open tabs.
 - Getting around: Peek, full tabs for incoming links, link rules, custom shortcuts, two-finger back, pinch to see all tabs, page zoom.
-- Reading and media: floating video, dark mode for any site.
+- Reading and media: floating video, and optional dark mode for any site. It starts off because it costs speed. See <doc:Performance>.
 - Page tools include a full-page screenshot, the Mac share menu and Downloads. Opening downloaded PDFs in Preview is manual by default.
 - Feel: colors that follow the page, a theme for each space, full page mode, trackpad haptics.
 - Optional <doc:SyncFlow> in the provisioned Release build.
-- Supported Safari extensions load from their installed providers. See <doc:ExtensionsFlow>.
+- Safari web extensions load from the apps installed in Applications, after a review of their access. WebKit has none built in. Chromium can’t load Safari extensions, so it runs its own from the Chrome Web Store, after the same kind of review. Neither engine has an extension built in. See <doc:ExtensionsFlow>.
 
 **Privacy**
-- Plume has no password manager integration. Enter passwords manually when needed. Plume never reads or stores them.
-- Fingerprinting: uBlock Origin Lite plus WebKit's own protection, with a switch per site. No scripts that fake values.
+- Plume suggests logins under the fields of an existing sign-in and offers to save new ones for each space on this Mac. Touch ID or the Mac’s password opens each one. Apple gives no public way to list a person’s Apple Passwords for any site, so Plume opens a native card where the system’s own AutoFill works. See <doc:Security>.
+- Chromium in Plume has no copy protection for video and music. Google licenses its Widevine module separately, so Plume offers WebKit for a page that asks, and the person decides.
+- Plume keeps its own passkeys on this Mac and uses them in both engines, because Apple’s are open only to its approved browsers. A site that accepts ML-DSA-65 gets a quantum-resistant one.
+- Fingerprinting: WebKit's own protection, plus a content blocker you add, with a switch per site. No scripts that fake values.
 - Site notifications only while that site's tab is open.
 - Private WebKit switches are allowed for dark mode and for fingerprinting protection.
 
@@ -67,7 +70,7 @@ Reader mode, Web Inspector, importing browser profiles and restoring recent acti
 
 ### Known limits
 
-- Passkeys need an entitlement Apple gives to organizations, so expect them to fail on many sites.
+- Passkeys saved in Apple Passwords, on an iPhone or on a security key don’t work in Plume. Its own passkeys stay on one Mac and are lost with it, so keep another way into each account. A site that demands a certified device may refuse them.
 - Video call support depends on site requirements, permission decisions and the codecs available in each engine.
 - Web push for closed sites is not available to apps like this.
 - No browser can hide everything: the IP address, time zone and language stay visible to sites.
@@ -80,4 +83,4 @@ On an unzoomed page an inward pinch begins the tab overview. On a zoomed page th
 
 Sign in with Apple on the web uses the site’s own Services ID, domain and return URL. Plume keeps that website flow. A native authorization request for Plume would identify a different client. See Apple’s [web configuration guide](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/).
 
-Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. Plume does not include this entitlement. Use a browser that supports the site for passkey-only sign-in. A session there does not automatically transfer to Plume.
+Apple's [web view guidance](https://developer.apple.com/documentation/authenticationservices/supporting-passkeys) requires an associated domain for ordinary web views. The [browser entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.web-browser.public-key-credential) for arbitrary sites requires an organization and Apple approval. Plume does not include this entitlement, so ``PagePasskeys`` acts as the passkey provider itself. Use another browser for an account whose only passkey is in Apple Passwords, and add one for Plume from the account’s settings. A session there does not automatically transfer to Plume.

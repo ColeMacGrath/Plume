@@ -20,8 +20,8 @@ final class WindowSessions: NSObject {
     /// Shared proxy rules, per-space routing, and hard kill switch across all windows.
     let proxy: ProxyController
 
-    /// Release update owner for the ordinary registry.
-    let updates = BrowserUpdates()
+    /// The one release check of this process, shared by the windows of every space.
+    let updates: BrowserUpdates
     /// The tab storage namespace for this particular registry.
     private(set) lazy var windowStore: any TabStore = {
         if let secondary, let database = store as? LocalStorage {
@@ -116,6 +116,7 @@ final class WindowSessions: NSObject {
         ) {
             self.permissions = permissions
             self.key = key
+            updates = BrowserUpdates()
             store = FakeTabStore()
             space = SpacesModel(storage: WebKitStorage())
             proxy = ProxyController()
@@ -166,11 +167,13 @@ final class WindowSessions: NSObject {
     ///   - initial: The website profile registered with this database.
     ///   - secondary: The namespace for additional spaces, absent in the initial registry.
     ///   - proxy: Shared proxy controller reused by secondary spaces.
+    ///   - updates: The first registry’s release check, reused by secondary spaces.
     init(
         key: String?, store: any TabStore, initial: SpacesModel? = nil, secondary: UUID? = nil,
-        proxy: ProxyController? = nil
+        proxy: ProxyController? = nil, updates: BrowserUpdates? = nil
     ) {
         self.secondary = secondary
+        self.updates = updates ?? BrowserUpdates()
         #if DEBUG
             if let proxy {
                 self.proxy = proxy
@@ -362,6 +365,11 @@ final class WindowSessions: NSObject {
         return id
     }
 
+    /// Forgets the closed tabs of every window in this space after history was deleted.
+    func forgetClosedTabs() {
+        for tabs in live.values { tabs.forgetClosed() }
+    }
+
     /// Retains closed pins after a successful write when a window closes.
     ///
     /// - Parameter tabs: The departing window.
@@ -476,7 +484,7 @@ final class WindowSessions: NSObject {
                     additions.map { pin in
                         if var old = previousTabs[pin.id], old.address == pin.address {
                             old.customName = pin.customName
-                            old.artwork = pin.artwork
+                            if old.artwork != pin.artwork { old.artwork = pin.artwork }
                             return old
                         }
                         return pin
@@ -535,7 +543,7 @@ final class WindowSessions: NSObject {
         await downloads.clear()
         #if !DEBUG
             guard let secondary, let database = store as? LocalStorage else { throw LocalStorage.Failure.invalid }
-            try await LocalLocationStore(space: secondary, storage: database).save([:])
+            try await LocalLocationStore(space: secondary, storage: database).erase()
         #endif
         try await space.remove()
         return retiringWindows ?? []
@@ -568,6 +576,9 @@ final class WindowSessions: NSObject {
     }
 
     /// Delays termination until outstanding writes finish and asks before losing temporary blocks.
+    ///
+    /// After the last decision, Chromium gets a bounded wait to save its profiles and exit, because
+    /// launchd stops the engine service as soon as Plume exits.
     ///
     /// - Parameter sender: The quitting application.
     /// - Returns: A request to wait for the asynchronous reply.
@@ -646,6 +657,8 @@ final class WindowSessions: NSObject {
                 await downloads.end()
                 await self.prepareToQuit()
                 await closeForQuit()
+                // launchd stops the engine when Plume exits, so let Chromium save its cookies first.
+                await ChromiumEngine.shared.finish()
                 await updates.finish()
                 sender.reply(toApplicationShouldTerminate: true)
             }

@@ -54,6 +54,11 @@ nonisolated struct IPRange: Codable, Hashable, Sendable {
                 prefix = 128
             }
             let masked = Self.maskIPv6(high: ip6.high, low: ip6.low, prefix: prefix)
+            if prefix >= 96, let inner = Self.embeddedIPv4(high: masked.high, low: masked.low) {
+                address = .v4(network: inner, prefix: prefix - 96)
+                canonical = "\(Self.formatIPv4(inner))/\(prefix - 96)"
+                return
+            }
             address = .v6(high: masked.high, low: masked.low, prefix: prefix)
             canonical = "\(Self.formatIPv6(high: masked.high, low: masked.low))/\(prefix)"
             return
@@ -64,7 +69,8 @@ nonisolated struct IPRange: Codable, Hashable, Sendable {
 
     /// Checks whether an IP literal falls inside this range.
     ///
-    /// Hostnames return `false` without any DNS lookup.
+    /// Hostnames return `false` without any DNS lookup. An IPv4 range also covers its addresses written as IPv6, in
+    /// the mapped (`::ffff:192.0.2.1`) and NAT64 (`64:ff9b::192.0.2.1`) forms, because both reach the same server.
     ///
     /// - Parameter host: Lowercase host string (IPv4 or IPv6 literal, optional brackets).
     /// - Returns: True only if `host` is an IP literal matching this family and prefix.
@@ -72,7 +78,8 @@ nonisolated struct IPRange: Codable, Hashable, Sendable {
         let clean = ProxyEndpoint.cleanHost(host)
         switch address {
         case .v4(let network, let prefix):
-            guard let ip4 = Self.parseIPv4(clean) else { return false }
+            let written = Self.parseIPv6(clean).flatMap { Self.embeddedIPv4(high: $0.high, low: $0.low) }
+            guard let ip4 = Self.parseIPv4(clean) ?? written else { return false }
             let mask: UInt32 = prefix == 0 ? 0 : (UInt32.max << (32 - prefix))
             return (ip4 & mask) == network
         case .v6(let high, let low, let prefix):
@@ -82,9 +89,22 @@ nonisolated struct IPRange: Codable, Hashable, Sendable {
         }
     }
 
-    /// Whether this range overlaps loopback (`127.0.0.1` or `::1`).
+    /// Whether this range overlaps loopback (`127.0.0.0/8` or `::1`).
     var containsLoopback: Bool {
-        contains(host: "127.0.0.1") || contains(host: "::1")
+        if case .v4(let network, let prefix) = address, prefix >= 8 { return network >> 24 == 127 }
+        return contains(host: "127.0.0.1") || contains(host: "::1")
+    }
+
+    /// Reads the IPv4 address that a mapped or NAT64 IPv6 address stands for.
+    ///
+    /// - Parameters:
+    ///   - high: Upper half of the IPv6 address.
+    ///   - low: Lower half of the IPv6 address.
+    /// - Returns: The IPv4 address, or nil for any other IPv6 address.
+    static func embeddedIPv4(high: UInt64, low: UInt64) -> UInt32? {
+        let mapped = high == 0 && low >> 32 == 0xFFFF
+        let translated = high == 0x0064_FF9B_0000_0000 && low >> 32 == 0
+        return mapped || translated ? UInt32(truncatingIfNeeded: low) : nil
     }
 
     /// Strictly parses a dotted-quad decimal IPv4 literal without octal or shorthand forms.
@@ -168,8 +188,35 @@ nonisolated struct IPRange: Codable, Hashable, Sendable {
         return (high, low & lowMask)
     }
 
-    private static func formatIPv4(_ ip: UInt32) -> String {
+    /// Writes an IPv4 address in dotted decimal form.
+    ///
+    /// - Parameter ip: The address.
+    /// - Returns: Four numbers separated by dots.
+    static func formatIPv4(_ ip: UInt32) -> String {
         "\((ip >> 24) & 0xFF).\((ip >> 16) & 0xFF).\((ip >> 8) & 0xFF).\(ip & 0xFF)"
+    }
+
+    /// Writes an IPv6 address the way web browsers do in a page’s origin.
+    ///
+    /// The first longest run of zeros becomes `::` and digits are lowercase. An IPv4 tail stays hexadecimal.
+    ///
+    /// - Parameters:
+    ///   - high: Upper half of the address.
+    ///   - low: Lower half of the address.
+    /// - Returns: The one accepted spelling, without brackets.
+    static func canonicalIPv6(high: UInt64, low: UInt64) -> String {
+        let groups = [high, low].flatMap { half in [48, 32, 16, 0].map { UInt16(truncatingIfNeeded: half >> $0) } }
+        var longest = 0..<0
+        var start = 0
+        for index in 0...groups.count where index == groups.count || groups[index] != 0 {
+            if index - start > longest.count { longest = start..<index }
+            start = index + 1
+        }
+        func text(_ part: ArraySlice<UInt16>) -> String {
+            part.map { String($0, radix: 16) }.joined(separator: ":")
+        }
+        guard longest.count > 1 else { return text(groups[...]) }
+        return text(groups[..<longest.lowerBound]) + "::" + text(groups[longest.upperBound...])
     }
 
     private static func formatIPv6(high: UInt64, low: UInt64) -> String {
@@ -275,6 +322,58 @@ nonisolated struct ProxyRule: Identifiable, Codable, Hashable, Sendable {
         self.init(pattern: parsed.pattern, kind: parsed.kind, action: action, enabled: enabled)
     }
 
+    /// Which hosts this rule covers when Plume chooses a route, or nil when it never chooses one.
+    ///
+    /// Neither engine can send one path of a website somewhere else. Chromium even hides the path of an encrypted
+    /// address from its proxy script. A path that needs a proxy therefore takes its whole website along. Blocked
+    /// paths are enforced on their own, and a path can’t open a direct route for its website.
+    var routed: ProxyRuleKind? {
+        guard case .subpath(let host, _) = kind else { return kind }
+        guard case .proxy = action else { return nil }
+        guard let host else { return kind }
+        return host.contains(".") ? .domain(host) : .token(host)
+    }
+
+    /// Whether this rule names a path but moves its whole website to a proxy.
+    var widensPath: Bool {
+        if case .subpath = kind, case .proxy = action { return true }
+        return false
+    }
+
+    /// Whether this rule blocks one path rather than a whole host.
+    var blocksPath: Bool {
+        if case .subpath = kind { return action == .block }
+        return false
+    }
+
+    /// Whether a request to a host can’t be judged before its path is known.
+    ///
+    /// - Parameter host: Normalized destination host.
+    /// - Returns: True for a blocked path there, and for a path that uses a proxy on every website.
+    func dependsOnPath(on host: String) -> Bool {
+        guard enabled, case .subpath(let required, _) = kind else { return false }
+        guard let required else { return action != .direct }
+        return blocksPath && matches(host: host, path: "/", kind: .token(required))
+    }
+
+    /// Whether this rule comes before another one of the same scope.
+    ///
+    /// - Parameter other: The rule to compare with.
+    /// - Returns: True when this rule is more specific.
+    func precedes(_ other: ProxyRule) -> Bool {
+        (kind.specificity, pattern.count) > (other.kind.specificity, other.pattern.count)
+    }
+
+    /// Whether this rule chooses the route of an address.
+    ///
+    /// - Parameters:
+    ///   - host: Normalized destination host.
+    ///   - path: Lowercase URL path. It only matters for a path rule that names no website.
+    /// - Returns: True when enabled and matched.
+    func routes(host: String, path: String) -> Bool {
+        routed.map { matches(host: host, path: path, kind: $0) } ?? false
+    }
+
     /// Evaluates whether this rule matches a destination URL.
     ///
     /// - Parameter url: Candidate web or socket URL.
@@ -292,7 +391,9 @@ nonisolated struct ProxyRule: Identifiable, Codable, Hashable, Sendable {
     ///   - host: Normalized ASCII hostname or IP literal (no brackets, no trailing dot).
     ///   - path: Lowercase URL path beginning with `/`.
     /// - Returns: True when enabled and matched.
-    func matches(host: String, path: String) -> Bool {
+    func matches(host: String, path: String) -> Bool { matches(host: host, path: path, kind: kind) }
+
+    private func matches(host: String, path: String, kind: ProxyRuleKind) -> Bool {
         guard enabled, !host.isEmpty else { return false }
         switch kind {
         case .domain(let domain):
@@ -310,10 +411,35 @@ nonisolated struct ProxyRule: Identifiable, Codable, Hashable, Sendable {
             } else {
                 hostMatches = true
             }
-            return hostMatches && path.contains(subpath)
+            return hostMatches && Self.plain(path).contains(Self.plain(subpath))
         case .cidr(let range):
             return range.contains(host: host)
         }
+    }
+
+    /// Resolves percent escapes once, as a server does, so `/%61dmin` can’t pass for a different path than `/admin`.
+    ///
+    /// - Parameter path: A URL path or the path of a rule.
+    /// - Returns: The lowercase path without escapes.
+    static func plain(_ path: String) -> String {
+        guard path.utf8.contains(UInt8(ascii: "%")) else { return path }
+        var bytes: [UInt8] = []
+        var rest = Array(path.utf8)[...]
+        while let byte = rest.popFirst() {
+            if byte == UInt8(ascii: "%"), let high = rest.first.flatMap(hex),
+                let low = rest.dropFirst().first.flatMap(hex)
+            {
+                bytes.append(high << 4 | low)
+                rest = rest.dropFirst(2)
+            } else {
+                bytes.append(byte)
+            }
+        }
+        return String(decoding: bytes, as: UTF8.self).lowercased()
+    }
+
+    private static func hex(_ byte: UInt8) -> UInt8? {
+        Character(UnicodeScalar(byte)).hexDigitValue.map { UInt8($0) }
     }
 
     /// Exact or dot-bounded subdomain match (`a.corp.example` matches `corp.example`; `mycorp.example` does not).

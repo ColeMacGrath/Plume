@@ -6,7 +6,7 @@ actor AssistantProtocol {
     private static let legacy = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
     private static let info = ["name": "Plume", "version": "1.0"]
     private static let prefix = "io.modelcontextprotocol/"
-    private let connected: @Sendable (String) async -> Void
+    private let connected: @Sendable (String) async -> Bool
     private let perform: @Sendable (BrowserAction) async -> String?
     private let write: @Sendable (Data) throws -> Void
     private var legacyFamily: String?
@@ -18,11 +18,11 @@ actor AssistantProtocol {
 
     /// Creates one serial connection without starting a listener.
     /// - Parameters:
-    ///   - connected: Reports the unverified client family.
+    ///   - connected: Reports the unverified client family. False closes the connection.
     ///   - perform: Runs one checked request on the assistant window.
     ///   - write: Receives a complete newline-terminated reply.
     init(
-        connected: @escaping @Sendable (String) async -> Void,
+        connected: @escaping @Sendable (String) async -> Bool,
         perform: @escaping @Sendable (BrowserAction) async -> String?,
         write: @escaping @Sendable (Data) throws -> Void = { try FileHandle.standardOutput.write(contentsOf: $0) }
     ) {
@@ -136,7 +136,7 @@ actor AssistantProtocol {
             else { return send(id, invalid, error: true) }
             modern = true
             family = label
-            await connected(label)
+            guard await connected(label) else { return close() }
             if method == "server/discover" {
                 description["supportedVersions"] = versions
                 return send(id, description)
@@ -146,7 +146,7 @@ actor AssistantProtocol {
                 let label = client(params["clientInfo"], params["capabilities"])
             else { return send(id, invalid, error: true) }
             legacyFamily = label
-            await connected(label)
+            guard await connected(label) else { return close() }
             description["serverInfo"] = Self.info
             description["protocolVersion"] = Self.legacy.contains(version) ? version : Self.legacy[0]
             return send(id, description)

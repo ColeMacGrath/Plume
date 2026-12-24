@@ -19,6 +19,7 @@
         }
 
         func relinquishInput() -> Bool { true }
+        func takeInput() {}
 
         func close() {
             draft = ""

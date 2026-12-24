@@ -83,6 +83,15 @@ import Observation
         } catch { failed = true }
     }
 
+    /// Removes the rules that open links in a deleted space.
+    ///
+    /// - Parameter space: The space that is gone.
+    func forget(space: UUID) async {
+        await load()
+        let kept = rows.filter { $0.target != .space(space) }
+        if kept.count < rows.count { await replace(kept) }
+    }
+
     /// Resolves a checked authority with no suffix or substring matching.
     ///
     /// - Parameter address: The incoming, cleaned destination.

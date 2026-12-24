@@ -68,6 +68,70 @@ import Testing
         #expect(PageDecoration.caption(title: nil, site: "garden.example.other") == "garden.example.other")
     }
 
+    /// The first line of the address card is the page’s own text and must never read as another site or a lock.
+    @Test(arguments: [
+        ("Winter in the tide pools", "Winter in the tide pools"), ("Version 2.4.1 at 10.30", "Version 2.4.1 at 10.30"),
+        ("Notes on garden.example", "Notes on garden.example"), ("www.garden.example news", "www.garden.example news"),
+        ("bank.example", "Garden"), ("Sign in to bank.example", "Garden"), ("BANK.EXAMPLE – sign in", "Garden"),
+        ("evilgarden.example", "Garden"), ("login.garden.example", "Garden"), ("bank\u{3002}example", "Garden"),
+        ("bank\u{FF0E}example", "Garden"), ("bánk.example", "Garden"), ("\u{1F512} Secure", "Garden"),
+        ("\u{1F510}Garden", "Garden"), ("bank\u{2024}example", "Garden"), ("bank\u{FE52}example", "Garden"),
+        ("bank\u{200B}.example", "Garden"), ("bank.\u{FE0F}example", "Garden"),
+        ("ba\u{00AD}nk.\u{034F}example", "Garden"),
+        ("Family \u{1F468}\u{200D}\u{1F469} photos", "Family \u{1F468}\u{200D}\u{1F469} photos"),
+    ])
+    func `The address card replaces a title that claims an address or a lock`(title: String, shown: String) {
+        #expect(PageDecoration.cardTitle(title, site: "www.garden.example") == shown)
+        // A port is part of the identity, so the site’s name keeps it.
+        let ported = shown == "Garden" ? "garden.example:8443" : shown
+        #expect(PageDecoration.cardTitle(title, site: "www.garden.example:8443") == ported)
+        #expect(PageDecoration.cardTitle(nil, site: "www.garden.example") == "Garden")
+    }
+
+    /// Tiles stand beside each other, so their sides decide.
+    ///
+    /// In one column the top and bottom do.
+    @Test func `A dragged tab lands before or after a pinned tile from its sides`() async throws {
+        let model = TabsModel(store: nil) { _ in FakeTabPage() }
+        await model.restore(UUID())
+        defer { model.shutdown() }
+        let pin = try #require(model.selected?.id)
+        model.togglePin(pin)
+        model.add()
+        let moved = try #require(model.selected)
+        let frame = CGRect(x: 100, y: 100, width: 50, height: 46)
+        func zone(_ x: CGFloat, _ y: CGFloat, tiled: Bool) -> SidebarDrop.Zone? {
+            model.tiled = tiled
+            model.rowFrames = [pin: frame]
+            model.dragRow(moved, at: CGPoint(x: x, y: y))
+            return model.rowDrop?.zone
+        }
+        #expect(zone(104, 123, tiled: true) == .before)
+        #expect(zone(146, 123, tiled: true) == .after)
+        #expect(zone(125, 102, tiled: true) == .join)
+        #expect(zone(104, 123, tiled: false) == .join)
+        #expect(zone(125, 102, tiled: false) == .before)
+        #expect(zone(125, 144, tiled: false) == .after)
+        #expect(zone(400, 123, tiled: true) == nil)
+    }
+
+    @Test func `A dragged tab reaches the page only past the sidebar’s real edge`() async throws {
+        let model = TabsModel(store: nil) { _ in FakeTabPage() }
+        await model.restore(UUID())
+        defer { model.shutdown() }
+        let source = try #require(model.selected)
+        model.add()
+        model.splitTarget = CGRect(x: 0, y: 0, width: 1000, height: 600)
+        model.sidebarEdge = 320
+        model.dragRow(source, at: CGPoint(x: 300, y: 300))
+        #expect(model.landing == nil)
+        model.dragRow(source, at: CGPoint(x: 340, y: 300))
+        #expect(model.landing != nil)
+        model.sidebarEdge = Theme.rail
+        model.dragRow(source, at: CGPoint(x: 90, y: 300))
+        #expect(model.landing != nil)
+    }
+
     @Test func `An icon fallback uses the page name and skips www on untitled pages`() {
         let site = "www.garden.example"
         #expect(PageDecoration.initial(title: "(3) Érables", site: site) == "É")
@@ -103,7 +167,7 @@ import Testing
         let badge = second.decoration(for: pin.id)
         let deadline = ContinuousClock.now + .seconds(5)
         while badge.icon == nil, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(badge.icon != nil)
+        #expect(badge.icon?.width == 96)
         #expect(second.current == nil)
         second.togglePin(pin.id)
         await second.flush()
@@ -136,6 +200,21 @@ import Testing
         #expect(cache.entry(for: "a.example", now: now) == nil)
     }
 
+    @Test func `Large icons share the original cache byte budget`() throws {
+        let context = unsafe CGContext(
+            data: nil, width: 112, height: 112, bitsPerComponent: 8, bytesPerRow: 448,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let image = try #require(context?.makeImage())
+        let cache = SiteIcon()
+        let now = ContinuousClock.now
+        for index in 0..<15 {
+            cache.insert(image, for: "\(index).example", path: "/icon.png", seconds: index + 1, now: now)
+        }
+        #expect(cache.entry(for: "0.example", now: now) == nil)
+        #expect(cache.entry(for: "1.example", now: now)?.image === image)
+        #expect(cache.entry(for: "14.example", now: now)?.image === image)
+    }
+
     @Test func `An icon container must describe its actual frames`() async throws {
         // ImageIO expects a square icon. This is a 16 by 16 solid teal RGBA PNG.
         let square =
@@ -144,7 +223,7 @@ import Testing
         var file = Data([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, UInt8(pixels.count), 0, 0, 0, 22, 0, 0, 0])
         file.append(pixels)
         let icon = try #require(await PageDecoration.thumbnail(file.base64EncodedString()))
-        #expect(icon.width <= 54 && icon.height <= 54)
+        #expect(icon.width == 16 && icon.height == 16)
         for count: UInt8 in [0, 2, 9] {
             file[4] = count
             #expect(await PageDecoration.thumbnail(file.base64EncodedString()) == nil)
@@ -157,7 +236,7 @@ import Testing
         let wide =
             "iVBORw0KGgoAAAANSUhEUgAAAgEAAAABCAIAAADIG+ofAAAAFklEQVR4nGOQzK8YRaNoFI2iUTQyEQCj/wEfh39+ZAAAAABJRU5ErkJggg=="
         let icon = try #require(await PageDecoration.thumbnail(small))
-        #expect(icon.width <= 54 && icon.height <= 54)
+        #expect(icon.width == 96 && icon.height == 1)
         for data in [wide, String(repeating: "A", count: 65537), "not a picture", "PHN2Zz48L3N2Zz4="] {
             #expect(await PageDecoration.thumbnail(data) == nil)
         }
@@ -185,7 +264,7 @@ import Testing
         try #require(ready)
         #expect(badge.title == "Garden notes")
         let image = try #require(badge.icon)
-        #expect(image.width <= 54 && image.height <= 54)
+        #expect(image.width == 96 && image.height == 1)
     }
 
     @Test func `Changing a title leaves the other 299 labels and session untouched`() async throws {

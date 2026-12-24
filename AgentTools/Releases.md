@@ -4,9 +4,15 @@ The workflow in [chromium.yml](../.github/workflows/chromium.yml) runs on the de
 
 ## Automatic engine updates
 
-At 08:27 UTC daily and on main pushes, inspection selects the stable Mac ARM64 minimal package. A new release needs a verified commit on the official CEF release branch, a matching Chromium compatibility declaration and the exact Chromium source tag. The publisher supplies the archive, size and SHA-1. Plume computes SHA-256, checks the generated version header against a local template and requires all other vendored files to match. Each job independently reproduces the same Git revision. The Mac downloads the archive again, verifies both hashes and checks the embedded file list before building.
+At 08:27 UTC daily and on main pushes, inspection considers only stable Mac ARM64 minimal XZ packages on the reviewed branch named by `cef_track` in `PlumeEngine/Runtime.json`. It takes the highest Chromium and then CEF version on that branch, whatever the order of the index. Other branches are ignored, so an upload elsewhere cannot block a release. Older entries on the branch are not validated. A newer build on the branch in another format stops automation with an explicit error. A new release needs a verified commit on the official CEF release branch that follows the pinned commit, an archive within a quarter of the pinned size, a matching Chromium compatibility declaration and the exact Chromium source tag. The publisher supplies the archive, size and SHA-1. Plume computes SHA-256, checks the generated version header against a local template and requires all other vendored files to match. Each job independently reproduces the same Git revision. The Mac downloads the archive again, verifies both hashes and checks the embedded file list before building.
 
 These checks trust the binary publisher. A verified source commit cannot establish that the publisher compiled those exact bytes. Changes to headers, wrapper code or runtime layout beyond the typed version fields stop automation. Review new APIs, sandbox behavior, file lists and licenses before adapting the integration. Extension updates stay separately pinned.
+
+### Branch policy and freshness
+
+Plume follows CEF's Extended branches, every fourth Chromium milestone such as 156, 160 and 164. CEF keeps them patched for about eight weeks. Its other stable branches stop after about two weeks. Its LTS branches receive only platform-agnostic fixes and currently lack Mac ARM64 builds. See [CEF branches](https://chromiumembedded.github.io/cef/branches_and_building). Automation can change the pin within the branch but never `cef_track`. New patches on the tracked branch arrive automatically. The branch moves about every eight weeks, as soon as CEF publishes a stable Mac ARM64 XZ build of the next Extended milestone, not when the old branch nears its end. Never pin a beta.
+
+The scheduled run also compares the pin with Google's Chrome Extended channel using the public [VersionHistory API](https://developer.chrome.com/docs/web-platform/versionhistory/guide). The bounded reply is advisory and never selects an archive. The job summary reports when CEF has not yet published Chrome's newest Extended patch. It suggests a preflight when CEF publishes a beta of the next Extended milestone. Compare that beta's headers and wrapper with the vendored set without changing the pin, so the migration is ready on the day CEF marks it stable. The job fails without blocking a release when CEF publishes a stable XZ build of a newer Extended milestone or the tracked milestone leaves Chrome Extended. Then migrate that week. Update the vendored headers and wrapper from the verified archive, adapt the engine, recheck the Blink feature names and privacy switches, and confirm that an idle engine makes no unexpected external requests. Regenerate `Runtime.xcfilelist` with `runtime.py install` and change `cef_track` with the pin in one reviewed commit. Run `python3 -IB AgentTools/chromium.py freshness` for the same report locally.
 
 Only the publishing job can write releases or pull requests. After testing, notarization and attestations, it pushes the verified three-file revision to its own automation branch. It opens a pull request against the exact main revision and merges only a non-draft PR created by the Actions bot for that head. It never submits an approval. Publication requires the expected two parents and the tested source tree at the new main tip. A concurrent change or failed merge blocks publication. The bot token avoids a recursive push run.
 
@@ -42,11 +48,32 @@ Require a pull request to update main with no bypass, deletion or force pushes. 
 | NOTARY_KEY, NOTARY_ID and NOTARY_ISSUER | Base64 of the personal team's App Store Connect API private key, its key ID and issuer UUID |
 | ED_SEED and ML_SEED | Two independent Base64-encoded 32-byte random seeds, generated once and backed up securely offline |
 
-Keep all credentials out of files in Git, shell history, logs and chat. Keep the same seeds between builds. The public keys are derived during signing and sealed in Plume. Changing either seed without a transition release strands existing clients. If a key is lost or compromised, disable publishing and deliver a newly verified installation manually. Do not relax signature checks.
+Keep all credentials out of files in Git, shell history, logs and chat. Keep the same seeds between builds. The public keys are derived during signing and sealed in Plume. Changing either seed without the transition below strands existing clients. If a key is lost or compromised, disable publishing and deliver a newly verified installation manually. Do not relax signature checks.
+
+### Replace the update keys
+
+1. Check that every copy in use has a build that understands `nextKeys`. Older copies need a manual installation.
+2. Generate two new seeds and back them up offline. Add them to the same environment as `NEXT_ED_SEED` and `NEXT_ML_SEED`. One without the other stops the release.
+3. Publish as usual. The app then contains the new public keys, and the feed is signed by both pairs and names the new keys.
+4. Keep both pairs until the copies in use have moved. Then store the new seeds as `ED_SEED` and `ML_SEED` and delete the two `NEXT` secrets.
+
+A thief with the current pair can do the same, so this replaces keys in good order and never recovers from a stolen pair.
+
+## Security notices
+
+`AgentTools/advisory.json` holds what a person reviewed. Its contents are signed into each feed. A misspelled or impossible value stops the release.
+
+| Field | Meaning |
+|---|---|
+| `secureBuild` | The oldest build without a serious problem, or `null`. Older copies call the update a security update and may download it over a hotspot. Never lower it. |
+| `systems` | The latest security release of each supported macOS from [Apple’s list](https://support.apple.com/en-us/100100). Change it with the next release after Apple publishes one. An old value only means a missing notice. |
+| `chromium` | Reviewed decisions by exact CEF version, `true` for a confirmed issue and `false` to take it back. |
+
+Each feed says for sixty days that it is current. If no release happens for that long, start a manual run, or About will say that its information is old.
 
 When renewing the Developer ID certificate, issue a matching profile and update both secrets together. Verify that the production schema contains the encrypted bytes field `PlumeCollection.sealed`. Keep the profile outside the checkout. Its public authorization is embedded in the signed browser. The release job checks the certificate, team, expiration, production services and CloudKit linkage on both architectures before notarization and checks the entitlements and embedded profile again after extracting the final ZIP. Run `python3 -IB AgentTools/test_cloud_release.py` for offline rejection cases.
 
-Verify the signing inputs and distribution rights. Test upgrades on disposable Developer ID installations on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the verified inputs, embeds extension starter files and the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
+Verify the signing inputs and distribution rights. Test upgrades on disposable Developer ID installations on macOS 26 and later. Set the repository variable PLUME_RELEASES to enabled only when ready. A protected main push or manual run then requests the environment. The signing job uses a temporary keychain, builds the verified inputs, embeds the non-admin installer, checks signatures, obtains and staples Apple's ticket and signs the final archive digest. Only the final job has release write permission. It rechecks hashes and the current main revision, creates provenance attestations, and publishes Plume.zip and latest.json together. Build numbers use the workflow run number plus one. Preserve the workflow history. Replaying an old run must never replace a newer release.
 
 ## Verify and recover
 

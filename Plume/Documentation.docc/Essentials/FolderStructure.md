@@ -90,7 +90,7 @@ Only two things are shared from the first day: the design system in `General Vie
 
 Use the `Plume` scheme for development. The app depends on `PlumeEngineService`, which launches `PlumeEngine` on demand through XPC. `CEFWrapper` compiles the pinned C++ wrapper. The headers, wrapper and license live in `CEF/`. The shared scheme downloads and verifies the pinned framework outside the checkout. See <doc:Security> for isolation and signing requirements.
 
-The helper targets share `PlumeEngineHelper/main.mm`. Each produces a separately signed bundle with the name and identifier expected by Chromium. Keep each role’s entitlements scoped to its own bundle.
+The helper targets share `PlumeEngineHelper/main.mm`. Each produces a separately signed bundle with the name and identifier expected by Chromium. Keep each role’s entitlements scoped to its own bundle. `PlumeSandbox` builds the small library in `Sandbox.c` that every helper links first, so Chromium’s sandbox is on before other code runs.
 
 | Target | Role | JIT entitlement |
 | --- | --- | --- |

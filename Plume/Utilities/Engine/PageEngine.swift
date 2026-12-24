@@ -34,19 +34,6 @@ protocol PageEngine: AnyObject {
     func close()
 }
 
-extension PageEngine {
-    /// Closes a document with location access and preserves the reason for recovery.
-    ///
-    /// - Parameters:
-    ///   - reason: The page failure, or ``PageFailure/locationEnded`` for a revoked grant.
-    ///   - notify: The open page's load callback, captured before close clears it.
-    func endLocationAccess(reason: PageFailure = .locationEnded, notify: ((Bool) -> Void)?) {
-        close()
-        status.failure = reason
-        notify?(false)
-    }
-}
-
 /// A per-tab, in-memory store for services on one private device.
 ///
 /// The tab hands it off directly without serialization or host lookup.
@@ -72,6 +59,12 @@ final class LocalHTTPSession {
 /// A browser page bound to one website data store.
 final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     let status = PageNavigation()
+    /// Every open WebKit page in the app, because WebKit's capture rules cross windows and spaces.
+    private static let live = NSHashTable<WebKitPage>.weakObjects()
+    private var interrupted: (devices: Set<DeviceRequest.Resource>, limit: ContinuousClock.Instant)?
+    /// Whether this page was just allowed to capture and hasn't started yet.
+    private var joining = false
+    private var returning: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var pendingScripts = false
@@ -96,6 +89,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
     private var upgrade: HTTPDestination?
+    /// The last answer about a work account or a certificate.
+    ///
+    /// Agreeing once lasts while the tab stays on that server.
+    private var workAnswer: (server: String, visit: WKNavigation?, answer: Task<WorkProof?, Never>)?
     private var routerReview: HTTPDestination?
     private weak var secureAttempt: WKNavigation? {
         didSet { if secureAttempt == nil { routerReview = nil } }
@@ -162,6 +159,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var appOffer: Task<Void, Never>?
     private var iconDocument: UUID?
     private var edits: PageEdits?
+    private var printButton: PagePrintButton?
+    private var loginFields: LoginFields?
+    private var passkeyBridge: PasskeyBridge?
+    private var locationBridge: LocationBridge?
+    /// Where websites' positions come from, replaced by a fixed place in tests.
+    var positions: any PositionSource = SiteLocation.source
+    private lazy var place = SiteLocation(status: status, source: positions) { [weak self] document, _, answer in
+        self?.locationBridge?.send(answer, to: document)
+    }
     private var provisional = false {
         didSet { status.awaitingSiteCommit = provisional }
     }
@@ -267,6 +273,47 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             let observer = PageEdits()
             observer.install(in: configuration.userContentController)
             edits = observer
+            // Private windows can't print, so their pages keep WebKit's own function.
+            if status.onPrintRequest != nil, !assistant {
+                let button = PagePrintButton()
+                button.install(in: configuration.userContentController)
+                button.requested = { [weak self] in
+                    guard let self, !provisional, status.failure == nil, status.canAnswerDevice else { return }
+                    status.onPrintRequest?()
+                }
+                printButton = button
+            }
+        }
+        // Sign-in windows for other apps run no script of Plume's.
+        if !assistant, status.finishAuthentication == nil {
+            let fields = LoginFields()
+            fields.install(in: configuration.userContentController)
+            fields.changed = { [weak self] in self?.status.login.offer(self?.provisional == false ? $0 : nil) }
+            fields.moved = { [weak self] step in
+                guard let login = self?.status.login else { return }
+                if step == 0 { _ = login.confirm() } else { login.move(step) }
+            }
+            fields.submitted = { [weak self] in
+                self?.status.login.submitted(name: $0, password: $1, origin: $2)
+            }
+            status.login.fill = { [weak fields] in
+                await fields?.fill(name: $0, password: $1, origin: $2) == true
+            }
+            status.login.showsPassword = { [weak fields] in await fields?.showsPassword() }
+            loginFields = fields
+            if storage?.logins != nil {
+                let bridge = PasskeyBridge()
+                bridge.install(in: configuration.userContentController)
+                bridge.requested = { [passkeys = status.passkeys] text, origin, clicked in
+                    await passkeys.answer(text, origin: origin, clicked: clicked)
+                }
+                passkeyBridge = bridge
+                // Private pages have no login store either, and never get the location.
+                let places = LocationBridge()
+                places.install(in: configuration.userContentController)
+                places.requested = { [weak self] in self?.locate($0) }
+                locationBridge = places
+            }
         }
         configuration.preferences.isElementFullscreenEnabled = !assistant && status.makeFullScreenNotice != nil
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
@@ -390,10 +437,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
         view.navigationDelegate = self
         view.uiDelegate = self
-        status.endLocationDocument = { [weak self, weak view] in
-            guard let self, let view, self.page === view else { return }
-            self.endLocationAccess(notify: self.report)
-        }
+        status.stopLocation = { [weak self] in self?.place.refuse() }
+        status.onPresenter = { [weak self] in self?.place.ask() }
         status.canAnswer = { [weak self, weak view] in
             guard let self, !status.passive, !status.previewOnly, status.peek == nil, let view, view === page,
                 let content = NSApplication.shared.keyWindow?.contentView,
@@ -416,10 +461,19 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             view?.setCameraCaptureState(.none, completionHandler: nil)
             view?.setMicrophoneCaptureState(.none, completionHandler: nil)
         }
+        status.resumeCapture = { [weak self, weak view] resource in
+            guard let self, let view, self.page === view, status.hasCall else { return }
+            resume(resource, in: view)
+        }
+        Self.live.add(self)
         self.report = report
         page = view
         status.scripts?.webKitPages.add(self)
         edits?.attach(view)
+        printButton?.attach(view)
+        loginFields?.attach(view)
+        passkeyBridge?.attach(view)
+        locationBridge?.attach(view)
         if status.extensionWindow != nil, let windows = storage?.extensions?.windows {
             status.extensionFocus = { [weak view, weak windows] focused in
                 if let view { windows?.select(view, focused: focused) }
@@ -558,6 +612,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
         private func isPictureFixture(_ url: URL) -> Bool {
             guard offlinePictureFixture, simulated != nil else { return false }
+            if url.scheme == "https", FakeSite.document(url.host()) != nil { return true }
             switch url.absoluteString {
             case "https://picture.example/": return true
             case "https://mail.example/", "https://calendar.example/":
@@ -650,7 +705,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// - Parameter url: The current committed destination.
     /// - Returns: Whether previews and icon lookups must be withheld.
     nonisolated static func signInAddress(_ url: URL) -> Bool {
-        guard let decoded = url.absoluteString.removingPercentEncoding else { return true }
+        // A server may decode an address more than once. Anything still encoded after three times is suspicious.
+        var decoded = url.absoluteString
+        for _ in 0..<4 {
+            guard let next = decoded.removingPercentEncoding else { return true }
+            if next == decoded { break }
+            decoded = next
+        }
+        guard decoded.removingPercentEncoding == decoded else { return true }
         let lower = decoded.lowercased()
         return [
             "login", "log-in", "signin", "sign-in", "sign_in", "password", "passkey", "auth",
@@ -742,6 +804,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         autoplayHistory = nil
         edits?.detach()
         edits = nil
+        printButton?.detach()
+        printButton = nil
+        loginFields?.detach()
+        loginFields = nil
+        passkeyBridge?.detach()
+        passkeyBridge = nil
+        place.end()
+        locationBridge?.detach()
+        locationBridge = nil
         unavailable = nil
         loadingRules?.cancel()
         loadingRules = nil
@@ -1092,7 +1163,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             permittedResponse = visit
             return .allow
         }
-        if main == true, let url = action.request.url, status.finishAuthentication?(url) == true {
+        if main == true, let url = action.request.url, status.finishAuthentication != nil,
+            speaksForPage(action.sourceFrame), status.finishAuthentication?(url) == true
+        {
             return .cancel
         }
         if main == true, status.finishAuthentication == nil, let callback = status.externalCallback,
@@ -1347,7 +1420,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard !assistant, !status.previewOnly, !status.passive, status.finishAuthentication == nil,
             !action.shouldPerformDownload, !action.isContentRuleListRedirect,
             action.request.httpMethod == nil || action.request.httpMethod == "GET",
-            action.request.httpBody == nil, action.request.httpBodyStream == nil, status.canAnswerDevice
+            action.request.httpBody == nil, action.request.httpBodyStream == nil,
+            // A redirect arrives while the next page loads. The current one can answer again once that stops.
+            provisional ? status.undisturbed && asks(in: view) : status.canAnswerDevice
         else { return }
         let site: String
         var clicked = false
@@ -1371,6 +1446,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             // frame. A script can also activate a link, so the navigation type alone is not enough.
             var fromClick = clicked
             if !fromClick, let edits = self?.edits { fromClick = await edits.takeClick(view, in: frame) }
+            for _ in 0..<100 where clicked && self?.provisional == true {
+                do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+            }
             await self?.askToOpen(view, link: link, site: site, document: document, clicked: fromClick)
         }
     }
@@ -1408,6 +1486,17 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard let url, let address = WebAddress(url), let store = storage else { return DocumentProtection() }
         let protected = status.previewOnly || status.finishAuthentication != nil || status.externalCallback != nil
         return store.protection.document(address, isolated: protected)
+    }
+
+    /// Whether a frame may end a sign-in for the page around it.
+    ///
+    /// An advertisement or widget from someone else must not hand the waiting app an answer of its own.
+    private func speaksForPage(_ frame: WKFrameInfo) -> Bool {
+        if frame.isMainFrame { return true }
+        guard frame.securityOrigin.`protocol` == "https", case .web(let address, _) = status.location,
+            let host = address.url.host()?.lowercased()
+        else { return false }
+        return PasskeyRequest.sameOwner(frame.securityOrigin.host.lowercased(), host)
     }
 
     private func routerScripts(_ visit: HTTPDestination, at url: URL?) -> Bool {
@@ -1582,6 +1671,31 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return status.downloads
     }
 
+    /// Whether this page may hold a connection that new rules would end.
+    var live: Bool { page != nil && report != nil }
+
+    /// Ends the document, because its open connections keep the route that they started with.
+    ///
+    /// Stopping the load or changing the store’s settings leaves a WebSocket connected. Only a new document closes it.
+    func proxyRulesChanged() {
+        guard let page, report != nil, let controller = storage?.proxy?.controller else { return }
+        var address = pendingAddress
+        if case .web(let committed, _) = status.location { address = committed }
+        if controller.closed || isolatedVisit != nil || assistant
+            || status.reopen?(PageRestoration(address: address, engine: chosenEngine)) != true
+        {
+            pendingAddress = address
+            status.proxyDecision = .blocked(
+                !controller.closed
+                    ? .routeChanged : controller.engine.lockedOut ? .storageUnavailable : .manualKillSwitch)
+            fail(page, reason: .proxyBlocked)
+        }
+        page.navigationDelegate = nil
+        page.uiDelegate = nil
+        page.stopLoading()
+        page.loadHTMLString("", baseURL: nil)
+    }
+
     /// Releases active call permissions when a new routing policy cannot carry them.
     func stopProtectedCall() { status.endCall() }
 
@@ -1664,7 +1778,116 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         if challenge.protectionSpace.authenticationMethod != NSURLAuthenticationMethodServerTrust {
             secureAttempt = nil
         }
-        return (.performDefaultHandling, nil)
+        if let credential = await signIn(webView, challenge) { return (.useCredential, credential) }
+        let space = challenge.protectionSpace
+        switch space.authenticationMethod {
+        case NSURLAuthenticationMethodClientCertificate:
+            // Without a credential the connection continues, and the server learns nothing.
+            return (.useCredential, await certificate(webView, space))
+        case NSURLAuthenticationMethodNegotiate, NSURLAuthenticationMethodNTLM:
+            guard !space.isProxy() else { return (.performDefaultHandling, nil) }
+            // Windows sign-in needs a saved name and password. Without them there is nothing to ask about.
+            guard challenge.previousFailureCount == 0,
+                space.authenticationMethod == NSURLAuthenticationMethodNegotiate
+                    || challenge.proposedCredential != nil,
+                await agreed(webView, space, offers: [.account]) != nil
+            else { return (.rejectProtectionSpace, nil) }
+            return (.performDefaultHandling, nil)
+        default: return (.performDefaultHandling, nil)
+        }
+    }
+
+    private func certificate(_ view: WKWebView, _ space: URLProtectionSpace) async -> URLCredential? {
+        guard !space.isProxy(), opening(view, space) != nil || storage?.work?.choices.isEmpty == false else {
+            return nil
+        }
+        let found = await WorkCertificate.matching(space.distinguishedNames ?? [])
+        guard let proof = await agreed(view, space, offers: found.map(\.proof)) else { return nil }
+        return found.first { $0.proof.same(proof) }?.credential
+    }
+
+    /// Finds the answer about something this Mac could show a server, asking the first time.
+    ///
+    /// Only the server being opened can cause a question. A picture or frame uses a saved choice, and only inside a
+    /// page the person also marked as safe, so another website can't make the Mac sign in somewhere.
+    private func agreed(_ view: WKWebView, _ space: URLProtectionSpace, offers: [WorkProof]) async -> WorkProof? {
+        guard !offers.isEmpty, view === page, space.protocol == NSURLProtectionSpaceHTTPS, !assistant,
+            !status.previewOnly, !status.passive
+        else { return nil }
+        let main = opening(view, space)
+        let server = space.host.lowercased() + (space.port == 443 ? "" : ":\(space.port)")
+        let saved = storage?.work
+        if main != nil || status.secureSite.map({ saved?.knows($0) == true }) == true,
+            let known = offers.first(where: { saved?.trusts($0, on: server) == true })
+        {
+            return known
+        }
+        if let last = workAnswer, last.server == server {
+            // Several connections can open at once. They share one question.
+            let answer = await last.answer.value
+            if let answer { return offers.first { $0.same(answer) } }
+            if last.visit === active { return nil }
+        }
+        guard let main, asks(in: view), view === page, provisional, let visit = active else { return nil }
+        let document = documentID
+        let answer = Task { [weak self] () -> WorkProof? in
+            guard let self else { return nil }
+            let names = offers.compactMap(\.name)
+            let reply: String? = await withCheckedContinuation { continuation in
+                self.status.panels.ask(
+                    site: DeviceRequest.authority(main),
+                    kind: .work(WorkRequest(certificates: names, remembers: saved != nil)), message: ""
+                ) { continuation.resume(returning: $0) }
+            }
+            guard provisional, active === visit, documentID == document,
+                let choice = PageQuestion.work(reply, of: names.count)
+            else { return nil }
+            if choice.always { saved?.allow(offers[choice.index], on: server) }
+            return offers[choice.index]
+        }
+        workAnswer = (server, visit, answer)
+        return await answer.value
+    }
+
+    /// Whether the person can see a question about this page now.
+    private func asks(in view: WKWebView) -> Bool {
+        NSApplication.shared.keyWindow?.contentView.map(view.isDescendant(of:)) == true
+    }
+
+    /// The address being opened, when it belongs to the server that asks.
+    private func opening(_ view: WKWebView, _ space: URLProtectionSpace) -> WebAddress? {
+        guard provisional, active != nil, status.finishAuthentication == nil, !assistant, !status.previewOnly,
+            !status.passive, let url = view.url, url.scheme?.lowercased() == "https",
+            url.host()?.lowercased() == space.host.lowercased(), (url.port ?? 443) == space.port,
+            let address = WebAddress(url)
+        else { return nil }
+        return address
+    }
+
+    /// Asks for the name and password of the exact HTTPS server being opened.
+    ///
+    /// Pictures, frames and other servers never reach this question. WebKit keeps the answer in memory
+    /// with this space's website data until Plume quits. Plume itself doesn't keep it.
+    private func signIn(_ view: WKWebView, _ challenge: URLAuthenticationChallenge) async -> URLCredential? {
+        let space = challenge.protectionSpace
+        let failures = challenge.previousFailureCount
+        let methods = [NSURLAuthenticationMethodHTTPBasic, NSURLAuthenticationMethodHTTPDigest]
+        guard methods.contains(space.authenticationMethod), !space.isProxy(),
+            space.protocol == NSURLProtectionSpaceHTTPS,
+            failures > 0 || challenge.proposedCredential?.hasPassword != true, failures < 5,
+            let navigation = active, let address = opening(view, space), asks(in: view)
+        else { return nil }
+        let document = documentID
+        let answer: String? = await withCheckedContinuation { continuation in
+            status.panels.ask(
+                site: DeviceRequest.authority(address), kind: .signIn(retry: failures > 0), message: "",
+                clicked: failures > 0
+            ) { continuation.resume(returning: $0) }
+        }
+        guard view === page, provisional, active === navigation, documentID == document,
+            let login = PageQuestion.login(answer)
+        else { return nil }
+        return URLCredential(user: login.user, password: login.password, persistence: .forSession)
     }
 
     private func trackUpgrade(_ address: WebAddress, navigation: WKNavigation?) {
@@ -1721,6 +1944,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         status.revoke()
         active = navigation
         provisional = true
+        place.leave()
         status.failed = false
         status.failure = nil
         status.retryAddress = nil
@@ -1738,9 +1962,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         upgrade = nil
         secureAttempt = nil
+        if let server = workAnswer?.server, webView.url.flatMap(WebAddress.init).map(DeviceRequest.authority) != server
+        {
+            workAnswer = nil
+        }
         edits?.committed()
+        printButton?.committed()
         status.decoration.clear()
         status.replacedDocument()
+        place.replaced()
         provisional = false
         clickedResource = nil
         generatedResource = nil
@@ -1885,6 +2115,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         pendingAddress = nil
         hasDisplayedPage = true
         report?(true)
+        printButton?.finished()
+        status.login.finished()
         #if DEBUG
             if simulated != nil, CommandLine.arguments.contains("-uitest-heavy-pin"),
                 case .web(let destination, _) = status.location, destination.authority == "maps.example"
@@ -1892,7 +2124,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 OSSignposter(subsystem: "Plume", category: .pointsOfInterest).emitEvent("Offline pin loaded")
             }
             if let address = uploadExample, simulated != nil,
-                webView.url == address.url, address.authority == "upload.example"
+                webView.url == address.url, ["upload.example", "login.example"].contains(address.authority)
             {
                 // This simulated response has no TLS connection. Confine test trust to this exact document.
                 let document = documentID
@@ -1915,8 +2147,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 // Keep the child on the permitted local blank document. An inline
                 // srcdoc frame navigates to a scheme the real policy denies.
                 let frame = "<iframe title='Notebook' width='360' height='180'></iframe>"
+                // A site may paint its page against the Mac's appearance, which is hardest on the glass above it.
+                let opposite = CommandLine.arguments.contains("-uitest-opposite-page")
+                let paint = opposite ? "<style>html{background:light-dark(black,white)}</style>" : ""
                 let form = """
-                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">
+                    <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">\(paint)
                     <title>Field notes</title><style>body{padding:2em;font:18px system-ui}textarea{font:inherit}</style>
                     \(embedded ? frame : field)
                     """
@@ -2264,11 +2499,83 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         ]
     }
 
+    /// Notes which calls are live before WebKit lets this page capture, because WebKit then mutes all the others.
+    private func keepOtherCalls() {
+        joining = true
+        let limit = ContinuousClock.now + .seconds(2)
+        for other in Self.live.allObjects where other !== self && other.status.hasCall {
+            guard let view = other.page else { continue }
+            var devices = other.interrupted.map { $0.limit > .now ? $0.devices : [] } ?? []
+            if view.microphoneCaptureState == .active { devices.insert(.microphone) }
+            if view.cameraCaptureState == .active { devices.insert(.camera) }
+            other.interrupted = devices.isEmpty ? nil : (devices, limit)
+        }
+    }
+
+    /// Stops watching the other calls soon after this one is live, because WebKit has muted them by then.
+    ///
+    /// A mute that comes later was made by the person or the site.
+    private func finishJoining() {
+        guard joining else { return }
+        joining = false
+        let limit = ContinuousClock.now + .milliseconds(300)
+        for other in Self.live.allObjects where other !== self {
+            if let interrupted = other.interrupted, interrupted.limit > limit { other.interrupted?.limit = limit }
+        }
+    }
+
+    /// Brings back only what was live, and only once.
+    ///
+    /// WebKit mutes every live device of a page within a millisecond. One that goes quiet while the other stays live was
+    /// muted on purpose, so it stays muted. So does a device the site or the person had muted before.
+    private func continueInterruptedCall(_ view: WKWebView) {
+        guard let interrupted else { return }
+        guard status.hasCall, interrupted.limit > .now else {
+            self.interrupted = nil
+            return
+        }
+        guard returning == nil, !quiet(interrupted.devices, in: view).isEmpty else { return }
+        returning = Task { [weak self, weak view] in
+            // WebKit reports the microphone and the camera one after the other.
+            do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
+            guard let self else { return }
+            returning = nil
+            guard let view, view === page, status.hasCall, let noted = self.interrupted?.devices else { return }
+            let muted = quiet(noted, in: view)
+            if muted == noted {
+                self.interrupted = nil
+                for device in muted { resume(device, in: view) }
+            } else {
+                self.interrupted?.devices.subtract(muted)
+            }
+        }
+    }
+
+    private func quiet(
+        _ devices: Set<DeviceRequest.Resource>, in view: WKWebView
+    ) -> Set<DeviceRequest.Resource> {
+        devices.filter { ($0 == .microphone ? view.microphoneCaptureState : view.cameraCaptureState) == .muted }
+    }
+
+    private func resume(_ resource: DeviceRequest.Resource, in view: WKWebView) {
+        if resource == .microphone, status.microphoneAccess, view.microphoneCaptureState == .muted {
+            view.setMicrophoneCaptureState(.active, completionHandler: nil)
+        } else if resource == .camera, status.cameraAccess, view.cameraCaptureState == .muted {
+            view.setCameraCaptureState(.active, completionHandler: nil)
+        }
+    }
+
     private func refresh(_ view: WKWebView) {
         guard view === page, report != nil else { return }
+        continueInterruptedCall(view)
         status.camera = view.cameraCaptureState == .active
         status.microphone = view.microphoneCaptureState == .active
+        if status.camera || status.microphone { finishJoining() }
         status.checkCapture(video: view.cameraCaptureState != .none, audio: view.microphoneCaptureState != .none)
+        let microphonePaused = status.hasCall && view.microphoneCaptureState == .muted
+        if status.microphonePaused != microphonePaused { status.microphonePaused = microphonePaused }
+        let cameraPaused = status.hasCall && view.cameraCaptureState == .muted
+        if status.cameraPaused != cameraPaused { status.cameraPaused = cameraPaused }
         status.canGoBack = view.canGoBack
         status.canGoForward = view.canGoForward
         // URL observation can precede didStart. Do not publish a pending download as the
@@ -2293,6 +2600,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         #endif
         status.location = .committed(address, trusted: view.serverTrust != nil, encrypted: view.hasOnlySecureContent)
         recordAutoplayPreferences(view)
+        place.ask()
         // Never turn a provisional URL, an authentication callback or a preview into an interactive tab.
         if !hasDisplayedPage, active != nil, status.secureSite != nil, status.failure == nil,
             !status.previewOnly, status.finishAuthentication == nil, status.onFirstPresentation != nil
@@ -2306,10 +2614,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private func fail(_ view: WKWebView, reason: PageFailure = .unavailable) {
         guard view === page, report != nil else { return }
         status.decoration.hue = nil
-        if status.locationSite != nil {
-            endLocationAccess(reason: reason, notify: report)
-            return
-        }
+        place.end()
         let savedProxy = status.proxyDecision
         status.exitWebsite?()
         showExit(false, on: view)
@@ -2609,32 +2914,26 @@ extension WebKitPage: WKUIDelegate {
                 } else if !status.beginCall(request) {
                     return decisionHandler(.deny)
                 }
+                keepOtherCalls()
                 decisionHandler(.grant)
             }
         }
     }
 
+    /// Refuses WebKit's own location requests.
+    ///
+    /// WebKit on the Mac has no source of positions, so a granted page would wait forever. ``LocationBridge`` handles
+    /// main documents instead, and nothing else may have the position.
     @available(macOS 27, *)
     func webView(
         _ webView: WKWebView, requestGeolocationPermissionFor origin: WKSecurityOrigin,
         initiatedBy frame: WKFrameInfo
-    ) async -> WKPermissionDecision {
-        guard let site = source(webView, frame), Self.authority(origin) == site,
-            let presenter = status.devices, status.scripts != nil, status.runningScripts,
-            let request = DeviceRequest(
-                location: status.location, origin: site, frame: site, embedded: false, resource: .location)
-        else { return .deny }
-        let document = documentID
-        guard await presenter.prepareLocation(), !Task.isCancelled,
-            document == documentID, status.devices === presenter, source(webView, frame) == site
-        else { return .deny }
-        let allowed = await withCheckedContinuation { response in
-            presenter.request(request, on: status) { response.resume(returning: $0) }
-        }
-        guard allowed, !Task.isCancelled, document == documentID, status.devices === presenter,
-            status.canAnswerDevice, source(webView, frame) == site, status.locationSite == site
-        else { return .deny }
-        return .grant
+    ) async -> WKPermissionDecision { .deny }
+
+    private func locate(_ request: LocationBridge.Request) {
+        guard request.needed else { return place.stop(document: request.document) }
+        place.show(hidden: !request.visible)
+        place.start(document: request.document, site: request.site, precise: request.precise)
     }
 
     private static func authority(_ origin: WKSecurityOrigin) -> String? {

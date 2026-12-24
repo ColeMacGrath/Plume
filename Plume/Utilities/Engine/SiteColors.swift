@@ -9,7 +9,9 @@ import WebKit
     /// Whether the verified switches worked on the last configuration.
     private(set) var supported = true
     /// Whether to adapt light pages when the system uses dark appearance.
-    private(set) var enabled = true
+    ///
+    /// Off until the person chooses it, because WebKit does more work on light pages while it adapts them.
+    private(set) var enabled = false
     private var exceptions: Set<String> = []
     private let defaults: UserDefaults?
     private let prefix: String
@@ -23,7 +25,7 @@ import WebKit
     init(id: UUID? = nil, defaults: UserDefaults? = nil) {
         prefix = "pageColors." + (id ?? UUID()).uuidString
         self.defaults = id == nil ? nil : defaults
-        enabled = self.defaults?.object(forKey: prefix + ".enabled") as? Bool ?? true
+        enabled = self.defaults?.object(forKey: prefix + ".enabled") as? Bool ?? false
         let stored: [String]? = ProtectedPreference.read(prefix, in: self.defaults)
         let legacy =
             self.defaults?.object(forKey: "protected." + prefix) == nil

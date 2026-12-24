@@ -1,6 +1,1956 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Address" : {
+      "comment" : "Field for a pin's saved website address",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección"
+          }
+        }
+      }
+    },
+    "Chromium security list" : {
+      "comment" : "Heading in Privacy settings for the list of refused certificates.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista de seguridad de Chromium"
+          }
+        }
+      }
+    },
+    "%lld points" : {
+      "comment" : "VoiceOver value for the sidebar’s width.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld puntos"
+          }
+        }
+      }
+    },
+    "Icons only" : {
+      "comment" : "VoiceOver value for the sidebar when it shows only icons.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo iconos"
+          }
+        }
+      }
+    },
+    "Hidden" : {
+      "comment" : "VoiceOver value for the sidebar’s width when no sidebar is showing.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oculta"
+          }
+        }
+      }
+    },
+    "Move earlier" : {
+      "comment" : "Accessibility action for a pin on the start page",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover antes"
+          }
+        }
+      }
+    },
+    "Move later" : {
+      "comment" : "Accessibility action for a pin on the start page",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mover después"
+          }
+        }
+      }
+    },
+    "Sidebar width" : {
+      "comment" : "VoiceOver label for the edge that resizes the sidebar.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ancho de la barra lateral"
+          }
+        }
+      }
+    },
+    "Show Icons Only" : {
+      "comment" : "Menu command that makes the sidebar one column of icons.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar solo iconos"
+          }
+        }
+      }
+    },
+    "Show Full Sidebar" : {
+      "comment" : "Menu command that brings back the names in the sidebar.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar barra lateral completa"
+          }
+        }
+      }
+    },
+    "On a call" : {
+      "comment" : "Second line of a tab whose page has a call.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En llamada"
+          }
+        }
+      }
+    },
+    "Show message" : {
+      "comment" : "Symbol in the narrow sidebar. It opens the full one, where a warning can be read.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar mensaje"
+          }
+        }
+      }
+    },
+    "Sidebar" : {
+      "comment" : "VoiceOver label for the narrow sidebar.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Barra lateral"
+          }
+        }
+      }
+    },
+    "Keep the list up to date" : {
+      "comment" : "Chromium security list in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener la lista actualizada"
+          }
+        }
+      }
+    },
+    "Last checked %@" : {
+      "comment" : "When Plume last confirmed the security list. The value is a date and time.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última comprobación: %@"
+          }
+        }
+      }
+    },
+    "Plume checks the next time you use Chromium." : {
+      "comment" : "Chromium security list in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume lo comprobará la próxima vez que uses Chromium."
+          }
+        }
+      }
+    },
+    "Removing access stops sharing at once. Pages stay open." : {
+      "comment" : "Above the button that removes a site’s remembered location access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al retirar el acceso, la ubicación deja de compartirse de inmediato. Las páginas siguen abiertas."
+          }
+        }
+      }
+    },
+    "The open page stays. The pin uses this address the next time it opens." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La página abierta se queda. La pestaña fijada usará esta dirección la próxima vez que se abra."
+          }
+        }
+      }
+    },
+    "Waiting. Your proxy rules or kill switch don’t leave one route that every space allows." : {
+      "comment" : "Chromium security list in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En espera. Tus reglas de proxy o el interruptor de corte no dejan una ruta que todos los espacios permitan."
+          }
+        }
+      }
+    },
+    "End call" : {
+      "comment" : "Ends one tab's call from its menu.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar llamada"
+          }
+        }
+      }
+    },
+    "End call on %@" : {
+      "comment" : "Spoken name of a tab's hang-up button. The value is the verified site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar la llamada en %@"
+          }
+        }
+      }
+    },
+    "Closes the calling page and keeps its tab" : {
+      "comment" : "Spoken hint of the hang-up button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra la página de la llamada y conserva su pestaña"
+          }
+        }
+      }
+    },
+    "End call and close its page\n%@: %@" : {
+      "comment" : "Help of the hang-up button. The second line has the verified site and its devices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminar la llamada y cerrar su página\n%1$@: %2$@"
+          }
+        }
+      }
+    },
+    "Microphone (paused)" : {
+      "comment" : "Part of a list of a call's devices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micrófono (en pausa)"
+          }
+        }
+      }
+    },
+    "Camera (paused)" : {
+      "comment" : "Part of a list of a call's devices.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cámara (en pausa)"
+          }
+        }
+      }
+    },
+    "Turn microphone on" : {
+      "comment" : "Resumes a call's microphone that WebKit paused.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar micrófono"
+          }
+        }
+      }
+    },
+    "Turn camera on" : {
+      "comment" : "Resumes a call's camera that WebKit paused.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar cámara"
+          }
+        }
+      }
+    },
+    "Replace what you copy" : {
+      "comment" : "What a Chrome extension can do, before it is added.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reemplazar lo que copias"
+          }
+        }
+      }
+    },
+    "Show notifications" : {
+      "comment" : "What a Chrome extension can do, before it is added.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar notificaciones"
+          }
+        }
+      }
+    },
+    "On" : {
+      "comment" : "Beside the switch that turns a Chrome extension on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activada"
+          }
+        }
+      }
+    },
+    "Try this page in WebKit?" : {
+      "comment" : "A Chromium page asked for protected (DRM) playback.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Probar esta página en WebKit?"
+          }
+        }
+      }
+    },
+    "This page asked for protected playback, which Chromium in Plume can’t provide. WebKit might play it, but that isn’t certain." : {
+      "comment" : "Protected playback means DRM video or music.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página pidió reproducción protegida, que Chromium no puede ofrecer en Plume. Quizá WebKit pueda reproducirla, pero no es seguro."
+          }
+        }
+      }
+    },
+    "Some sites ask only to identify your browser. If nothing is failing, you don’t need to switch." : {
+      "comment" : "Some sites request DRM only for fingerprinting.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Algunos sitios lo piden solo para identificar tu navegador. Si nada falla, no necesitas cambiar."
+          }
+        }
+      }
+    },
+    "Just Once" : {
+      "comment" : "Open this page in WebKit for this tab only.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo una vez"
+          }
+        }
+      }
+    },
+    "Always for This Site" : {
+      "comment" : "Save a rule that opens this site in WebKit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Siempre en este sitio"
+          }
+        }
+      }
+    },
+    "Protected playback" : {
+      "comment" : "VoiceOver name of the offer to try WebKit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reproducción protegida"
+          }
+        }
+      }
+    },
+    "This page asked for protected playback. You can try it in WebKit." : {
+      "comment" : "VoiceOver announcement.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página pidió reproducción protegida. Puedes probarla en WebKit."
+          }
+        }
+      }
+    },
+    "You can stop sharing at any time in the site’s controls. The page stays open." : {
+      "comment" : "Location question. The site’s controls open from the lock in the address field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puedes dejar de compartirla cuando quieras en los controles del sitio. La página sigue abierta."
+          }
+        }
+      }
+    },
+    "“%@” on" : {
+      "comment" : "Switch that turns a Chrome extension on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” activada"
+          }
+        }
+      }
+    },
+    "Applying…" : {
+      "comment" : "Progress while Chromium restarts with a changed extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicando…"
+          }
+        }
+      }
+    },
+    "Chromium couldn’t load this extension. Add it again from the store." : {
+      "comment" : "State of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo cargar esta extensión. Vuelve a añadirla desde la tienda."
+          }
+        }
+      }
+    },
+    "Take Back Extra Access…" : {
+      "comment" : "Button that removes optional access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirar acceso adicional…"
+          }
+        }
+      }
+    },
+    "Show beside the puzzle piece" : {
+      "comment" : "Switch that keeps a Chrome extension’s button visible.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar junto a la pieza de rompecabezas"
+          }
+        }
+      }
+    },
+    "Allow User Scripts" : {
+      "comment" : "Chrome’s name for this permission. Switch and button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir scripts de usuario"
+          }
+        }
+      }
+    },
+    "Lets it run scripts that you add and no store has checked. Off unless you turn it on here." : {
+      "comment" : "Explains the user scripts switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le permite ejecutar scripts que añadas y que ninguna tienda ha revisado. Está desactivado hasta que lo actives aquí."
+          }
+        }
+      }
+    },
+    "Chromium couldn’t save this change, so nothing changed. Try again." : {
+      "comment" : "Failure of a Chrome extension’s switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo guardar el cambio, así que todo sigue igual. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Turn on “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Activar “%@”?"
+          }
+        }
+      }
+    },
+    "Turn off “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Desactivar “%@”?"
+          }
+        }
+      }
+    },
+    "Let “%@” run scripts that nobody has checked?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Permitir que “%@” ejecute scripts que nadie ha revisado?"
+          }
+        }
+      }
+    },
+    "Stop user scripts in “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Detener los scripts de usuario en “%@”?"
+          }
+        }
+      }
+    },
+    "Take back the extra access of “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Retirar el acceso adicional de “%@”?"
+          }
+        }
+      }
+    },
+    "Turn On and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar y recargar"
+          }
+        }
+      }
+    },
+    "Turn Off and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar y recargar"
+          }
+        }
+      }
+    },
+    "Stop and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener y recargar"
+          }
+        }
+      }
+    },
+    "Take Back and Reload" : {
+      "comment" : "Button that restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirar y recargar"
+          }
+        }
+      }
+    },
+    "Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Before restarting Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
+          }
+        }
+      }
+    },
+    "It keeps what it saved. Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Before turning off a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserva lo que guardó. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
+          }
+        }
+      }
+    },
+    "A user script can read and change everything on the sites this extension reaches, including passwords you type and pages where you’re signed in. The Chrome Web Store doesn’t check these scripts. Add only scripts you trust. Open Chromium pages reload now." : {
+      "comment" : "Warning before allowing user scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un script de usuario puede leer y cambiar todo en los sitios a los que llega esta extensión, incluidas las contraseñas que escribas y las páginas donde hayas iniciado sesión. Chrome Web Store no revisa estos scripts. Añade solo los que te den confianza. Las páginas abiertas de Chromium se recargarán ahora."
+          }
+        }
+      }
+    },
+    "Your scripts stay saved in the extension but no longer run. Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Before stopping user scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus scripts siguen guardados en la extensión, pero dejan de ejecutarse. Las páginas abiertas de Chromium se recargarán ahora, así que termina antes cualquier formulario."
+          }
+        }
+      }
+    },
+    "Plume or another extension already uses these keys." : {
+      "comment" : "A refused shortcut.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume u otra extensión ya usa estas teclas."
+          }
+        }
+      }
+    },
+    "They work while a Chromium page is in front." : {
+      "comment" : "Below the shortcuts of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funcionan mientras hay una página de Chromium al frente."
+          }
+        }
+      }
+    },
+    "Activate the extension" : {
+      "comment" : "The command that acts like a click on an extension’s button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activar la extensión"
+          }
+        }
+      }
+    },
+    "Type the keys" : {
+      "comment" : "A shortcut control that waits for keys.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pulsa las teclas"
+          }
+        }
+      }
+    },
+    "Records new keys. Escape cancels." : {
+      "comment" : "Accessibility hint of a shortcut control.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Graba teclas nuevas. Escape cancela."
+          }
+        }
+      }
+    },
+    "Remove keys" : {
+      "comment" : "Button that clears a shortcut.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitar teclas"
+          }
+        }
+      }
+    },
+    "“%@” wants more access" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” quiere más acceso"
+          }
+        }
+      }
+    },
+    "It could also:" : {
+      "comment" : "Introduces the access a Chrome extension asks for later.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También podría:"
+          }
+        }
+      }
+    },
+    "Open Chromium pages reload if you allow it. You can take this back in Settings → Extensions." : {
+      "comment" : "Below the access a Chrome extension asks for later.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las páginas abiertas de Chromium se recargarán si lo permites. Puedes retirarlo en Ajustes → Extensiones."
+          }
+        }
+      }
+    },
+    "Allow and Reload" : {
+      "comment" : "Button that agrees to more access and restarts Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir y recargar"
+          }
+        }
+      }
+    },
+    "Hide from Sidebar" : {
+      "comment" : "Menu item that unpins a Chrome extension’s button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar de la barra lateral"
+          }
+        }
+      }
+    },
+    "Run scripts you add, only after you allow it in Settings" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ejecutar scripts que añadas, solo cuando lo permitas en Ajustes"
+          }
+        }
+      }
+    },
+    "None" : {
+      "comment" : "A Chrome extension’s command without keys.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ninguna"
+          }
+        }
+      }
+    },
+    "Don’t Allow" : {
+      "comment" : "Button that refuses access to a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No permitir"
+          }
+        }
+      }
+    },
+    "Access" : {
+      "comment" : "What a Chrome extension can reach.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acceso"
+          }
+        }
+      }
+    },
+    "Add Extension" : {
+      "comment" : "Button that agrees to a Chrome extension’s access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir extensión"
+          }
+        }
+      }
+    },
+    "Add to Plume…" : {
+      "comment" : "Button beside a Chrome Web Store page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir a Plume…"
+          }
+        }
+      }
+    },
+    "Add “%@”?" : {
+      "comment" : "Title of the review of a Chrome extension’s access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Añadir “%@”?"
+          }
+        }
+      }
+    },
+    "Added to Chromium" : {
+      "comment" : "The visible store page’s extension is installed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadida a Chromium"
+          }
+        }
+      }
+    },
+    "Adding extension…" : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadiendo extensión…"
+          }
+        }
+      }
+    },
+    "additional content" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contenido adicional"
+          }
+        }
+      }
+    },
+    "article" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "artículo"
+          }
+        }
+      }
+    },
+    "Ask for your location" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedir tu ubicación"
+          }
+        }
+      }
+    },
+    "Ask who you are signed in as" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preguntar con qué cuenta has iniciado sesión"
+          }
+        }
+      }
+    },
+    "banner" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "encabezado"
+          }
+        }
+      }
+    },
+    "Capture the contents of pages" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capturar el contenido de las páginas"
+          }
+        }
+      }
+    },
+    "Chromium couldn’t save this extension. Try again." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium no pudo guardar esta extensión. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Couldn’t add this extension" : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo añadir esta extensión"
+          }
+        }
+      }
+    },
+    "Dark pages" : {
+      "comment" : "Settings for recoloring websites in Dark Mode.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Páginas oscuras"
+          }
+        }
+      }
+    },
+    "Delete Chromium browsing data" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar datos de navegación de Chromium"
+          }
+        }
+      }
+    },
+    "Downloading extension…" : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargando extensión…"
+          }
+        }
+      }
+    },
+    "For Chromium tabs" : {
+      "comment" : "Explains Add to Plume.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para las pestañas de Chromium"
+          }
+        }
+      }
+    },
+    "From the App Store" : {
+      "comment" : "Heading in Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De la App Store"
+          }
+        }
+      }
+    },
+    "From the Chrome Web Store" : {
+      "comment" : "Heading in Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De Chrome Web Store"
+          }
+        }
+      }
+    },
+    "In every space, never in private windows." : {
+      "comment" : "Where Chrome extensions work.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En todos los espacios, nunca en ventanas privadas."
+          }
+        }
+      }
+    },
+    "Install an app with a Safari extension in Applications. It appears here when you return." : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Instala en Aplicaciones una app con una extensión de Safari. Aparecerá aquí cuando vuelvas."
+          }
+        }
+      }
+    },
+    "It can:" : {
+      "comment" : "Introduces the list of what a Chrome extension can do.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede:"
+          }
+        }
+      }
+    },
+    "It needs a newer version of Chromium. Update Plume and try again." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesita una versión más reciente de Chromium. Actualiza Plume e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "It wants to control connections or site settings, which Plume keeps under your control." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quiere controlar las conexiones o los ajustes de los sitios, que Plume deja en tus manos."
+          }
+        }
+      }
+    },
+    "It was made for an older extension system that Chrome no longer runs either." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se creó para un sistema de extensiones antiguo que Chrome tampoco ejecuta ya."
+          }
+        }
+      }
+    },
+    "It works in Chromium tabs in every space, never in private windows or WebKit tabs. Open Chromium pages reload now, so finish any forms first." : {
+      "comment" : "Review of a Chrome extension’s access.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Funciona en las pestañas de Chromium de todos los espacios, nunca en ventanas privadas ni en pestañas de WebKit. Las páginas de Chromium abiertas se recargan ahora, así que termina antes cualquier formulario."
+          }
+        }
+      }
+    },
+    "Looking for extensions…" : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscando extensiones…"
+          }
+        }
+      }
+    },
+    "main content" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contenido principal"
+          }
+        }
+      }
+    },
+    "Manage Chromium downloads" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestionar las descargas de Chromium"
+          }
+        }
+      }
+    },
+    "Manage Extensions…" : {
+      "comment" : "Menu command that opens Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gestionar extensiones…"
+          }
+        }
+      }
+    },
+    "navigation" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "navegación"
+          }
+        }
+      }
+    },
+    "No Safari extensions installed" : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay extensiones de Safari instaladas"
+          }
+        }
+      }
+    },
+    "No special access" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin acceso especial"
+          }
+        }
+      }
+    },
+    "Open a browser window in this space first." : {
+      "comment" : "A Chrome extension’s settings need a window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre antes una ventana del navegador en este espacio."
+          }
+        }
+      }
+    },
+    "Open an extension’s page in the store, then choose Add to Plume." : {
+      "comment" : "Empty list of Chrome extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre la página de una extensión en la tienda y elige Añadir a Plume."
+          }
+        }
+      }
+    },
+    "Open Chrome Web Store" : {
+      "comment" : "Button in Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Chrome Web Store"
+          }
+        }
+      }
+    },
+    "page information" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "información de la página"
+          }
+        }
+      }
+    },
+    "Plume can’t run this extension because it needs access Plume doesn’t offer." : {
+      "comment" : "Extensions pane and permission review.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede ejecutar esta extensión porque necesita un acceso que Plume no ofrece."
+          }
+        }
+      }
+    },
+    "Plume couldn’t read this extension." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo leer esta extensión."
+          }
+        }
+      }
+    },
+    "Read and change Chromium’s own bookmarks" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar los marcadores propios de Chromium"
+          }
+        }
+      }
+    },
+    "Read and change Chromium’s own history" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar el historial propio de Chromium"
+          }
+        }
+      }
+    },
+    "Read and change cookies on allowed sites" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar cookies en los sitios permitidos"
+          }
+        }
+      }
+    },
+    "Read and change every website you open in Chromium" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer y cambiar todos los sitios web que abras en Chromium"
+          }
+        }
+      }
+    },
+    "Read what you copy" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer lo que copias"
+          }
+        }
+      }
+    },
+    "Recolors light websites opened with WebKit while your Mac is in Dark Mode. Your Mac works harder as you scroll, and busy pages can run about a fifth slower. Sites with their own dark design don’t need it." : {
+      "comment" : "Explains what adapting pages costs.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambia los colores de los sitios claros abiertos con WebKit mientras el Mac está en modo oscuro. El Mac trabaja más al desplazarte, y las páginas con mucha actividad pueden ir alrededor de una quinta parte más lentas. Los sitios con su propio diseño oscuro no lo necesitan."
+          }
+        }
+      }
+    },
+    "Create Passkey" : {
+      "comment" : "Save a new passkey for the site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear llave de acceso"
+          }
+        }
+      }
+    },
+    "Create a passkey?" : {
+      "comment" : "A website asks to create a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Crear una llave de acceso?"
+          }
+        }
+      }
+    },
+    "No passkey for this site" : {
+      "comment" : "A website asks for a passkey Plume doesn’t have.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay llave de acceso para este sitio"
+          }
+        }
+      }
+    },
+    "Passkey" : {
+      "comment" : "A passkey, also shown when it has no account name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llave de acceso"
+          }
+        }
+      }
+    },
+    "Passkey for %@" : {
+      "comment" : "The site a passkey belongs to.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llave de acceso para %@"
+          }
+        }
+      }
+    },
+    "Plume has none on this Mac. Choose another way to sign in on the page." : {
+      "comment" : "Explains a missing passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no tiene ninguna en este Mac. Elige otra forma de iniciar sesión en la página."
+          }
+        }
+      }
+    },
+    "Plume keeps one for this account on this Mac. You can sign in with it." : {
+      "comment" : "Explains an existing passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume guarda una para esta cuenta en este Mac. Puedes iniciar sesión con ella."
+          }
+        }
+      }
+    },
+    "Quantum-resistant passkey" : {
+      "comment" : "A passkey that uses ML-DSA-65.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Llave de acceso resistente a la computación cuántica"
+          }
+        }
+      }
+    },
+    "Remove Passkey" : {
+      "comment" : "Confirm deleting a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar llave de acceso"
+          }
+        }
+      }
+    },
+    "Remove this passkey?" : {
+      "comment" : "Ask before deleting a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar esta llave de acceso?"
+          }
+        }
+      }
+    },
+    "Remove “%@”?" : {
+      "comment" : "The value is a Chrome extension’s name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar “%@”?"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "comment" : "Asks before removing a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar…"
+          }
+        }
+      }
+    },
+    "Safari extensions work in WebKit tabs. Chrome extensions work in Chromium tabs." : {
+      "comment" : "Settings, Extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las extensiones de Safari funcionan en las pestañas de WebKit. Las de Chrome, en las de Chromium."
+          }
+        }
+      }
+    },
+    "search area" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "área de búsqueda"
+          }
+        }
+      }
+    },
+    "See the addresses of your Chromium tabs" : {
+      "comment" : "Access of a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver las direcciones de tus pestañas de Chromium"
+          }
+        }
+      }
+    },
+    "Sign in later with Touch ID or your Mac’s password. The passkey stays on this Mac, so keep another way to sign in." : {
+      "comment" : "Explains a new passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Después podrás iniciar sesión con Touch ID o la contraseña de tu Mac. La llave de acceso se queda en este Mac, así que conserva otra forma de entrar."
+          }
+        }
+      }
+    },
+    "Sign in with a passkey" : {
+      "comment" : "A website asks for a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iniciar sesión con una llave de acceso"
+          }
+        }
+      }
+    },
+    "Signed by the Chrome Web Store · %@" : {
+      "comment" : "The value is the extension’s version.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Firmada por Chrome Web Store · %@"
+          }
+        }
+      }
+    },
+    "The Chrome Web Store didn’t answer. Check your connection and try again." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome Web Store no respondió. Comprueba tu conexión e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "This deletes the extension and everything it saved, in every space. Open Chromium pages reload now." : {
+      "comment" : "Asks before removing a Chrome extension.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se borrará la extensión y todo lo que guardó, en todos los espacios. Las páginas de Chromium abiertas se recargan ahora."
+          }
+        }
+      }
+    },
+    "This file isn’t signed by the Chrome Web Store for this extension. Nothing was installed." : {
+      "comment" : "Chrome Web Store installation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este archivo no está firmado por Chrome Web Store para esta extensión. No se instaló nada."
+          }
+        }
+      }
+    },
+    "Touch ID or your Mac’s password confirms your choice." : {
+      "comment" : "Explains using a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touch ID o la contraseña de tu Mac confirma tu elección."
+          }
+        }
+      }
+    },
+    "Updates when Chromium next starts" : {
+      "comment" : "A Chrome extension with a waiting update.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se actualizará cuando Chromium vuelva a iniciarse"
+          }
+        }
+      }
+    },
+    "Used in Chromium tabs" : {
+      "comment" : "Heading of a Chrome extension’s settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se usa en las pestañas de Chromium"
+          }
+        }
+      }
+    },
+    "Version %@" : {
+      "comment" : "A Chrome extension’s version.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@"
+          }
+        }
+      }
+    },
+    "You already have a passkey" : {
+      "comment" : "A website asks to create a second passkey for one account.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya tienes una llave de acceso"
+          }
+        }
+      }
+    },
+    "You can’t sign in with it again. Make sure you have another way into this account." : {
+      "comment" : "Warns before deleting a passkey.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No podrás volver a iniciar sesión con ella. Asegúrate de tener otra forma de entrar en esta cuenta."
+          }
+        }
+      }
+    },
+    "create a passkey for %@" : {
+      "comment" : "The system adds the app name before this and asks for Touch ID.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "crear una llave de acceso para %@"
+          }
+        }
+      }
+    },
+    "sign in to %@ with a passkey" : {
+      "comment" : "The system adds the app name before this and asks for Touch ID.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iniciar sesión en %@ con una llave de acceso"
+          }
+        }
+      }
+    },
+    "Saved logins available. Press Down Arrow to choose." : {
+      "comment" : "Announced when suggestions appear under a sign-in field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay cuentas guardadas. Pulsa Flecha abajo para elegir."
+          }
+        }
+      }
+    },
+    "Saved password" : {
+      "comment" : "A saved login without a name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseña guardada"
+          }
+        }
+      }
+    },
+    "Passwords…" : {
+      "comment" : "Open a card where macOS can insert a login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contraseñas…"
+          }
+        }
+      }
+    },
+    "Other Passwords…" : {
+      "comment" : "Open a card where macOS can insert another login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otras contraseñas…"
+          }
+        }
+      }
+    },
+    "Login suggestions" : {
+      "comment" : "Accessibility label of the list under a sign-in field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sugerencias de inicio de sesión"
+          }
+        }
+      }
+    },
+    "Update this password?" : {
+      "comment" : "Offer to replace a saved password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Actualizar esta contraseña?"
+          }
+        }
+      }
+    },
+    "Save this login?" : {
+      "comment" : "Offer to save a name and password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Guardar esta cuenta?"
+          }
+        }
+      }
+    },
+    "Plume couldn’t save this login. Nothing was stored." : {
+      "comment" : "Saving a login failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo guardar esta cuenta. No se almacenó nada."
+          }
+        }
+      }
+    },
+    "It stays on this Mac. Filling it asks for Touch ID or your Mac’s password." : {
+      "comment" : "Where a saved login goes.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se queda en este Mac. Para rellenarla se pide Touch ID o la contraseña del Mac."
+          }
+        }
+      }
+    },
+    "Never for This Site" : {
+      "comment" : "Stop offering to save logins on a site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca en este sitio"
+          }
+        }
+      }
+    },
+    "Not Now" : {
+      "comment" : "Dismiss an offer to save a login or to try WebKit.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ahora no"
+          }
+        }
+      }
+    },
+    "Update" : {
+      "comment" : "Replace a saved password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar"
+          }
+        }
+      }
+    },
+    "Save login" : {
+      "comment" : "Accessibility label of the offer to save a login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar cuenta"
+          }
+        }
+      }
+    },
+    "Saved logins" : {
+      "comment" : "Heading in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuentas guardadas"
+          }
+        }
+      }
+    },
+    "Each password and passkey is sealed to this Mac’s Secure Enclave. Backups and iCloud sync leave them out." : {
+      "comment" : "Explains saved logins.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada contraseña y llave de acceso está sellada con el Secure Enclave de este Mac. Las copias de seguridad y la sincronización con iCloud no las incluyen."
+          }
+        }
+      }
+    },
+    "Plume can’t read the saved logins on this Mac. They stay untouched until you remove them." : {
+      "comment" : "The saved logins file can't be opened.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no puede leer las cuentas guardadas en este Mac. No se modifican hasta que las elimines."
+          }
+        }
+      }
+    },
+    "Remove All Logins…" : {
+      "comment" : "Open the confirmation.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar todas las cuentas…"
+          }
+        }
+      }
+    },
+    "Offer to save logins" : {
+      "comment" : "Toggle in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ofrecer guardar cuentas"
+          }
+        }
+      }
+    },
+    "Couldn’t save that change. Try again." : {
+      "comment" : "A change to saved logins failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo guardar el cambio. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "No saved logins in this space." : {
+      "comment" : "Empty list.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay cuentas guardadas en este espacio."
+          }
+        }
+      }
+    },
+    "Search logins" : {
+      "comment" : "Search field for saved logins.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar cuentas"
+          }
+        }
+      }
+    },
+    "Never saved" : {
+      "comment" : "A site where Plume doesn't offer to save logins.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nunca se guarda"
+          }
+        }
+      }
+    },
+    "Remove all logins saved in this space?" : {
+      "comment" : "Confirmation title.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar todas las cuentas guardadas en este espacio?"
+          }
+        }
+      }
+    },
+    "Remove All Logins" : {
+      "comment" : "Confirm removing every login.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar todas las cuentas"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "comment" : "Hide a shown password.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "comment" : "Show a password after Touch ID.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar"
+          }
+        }
+      }
+    },
+    "Fill in your login" : {
+      "comment" : "Title of the native login card.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rellena tu cuenta"
+          }
+        }
+      }
+    },
+    "Click a field and choose Passwords to use a login from Apple Passwords." : {
+      "comment" : "Explains the native login card.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haz clic en un campo y elige Contraseñas para usar una cuenta de Contraseñas de Apple."
+          }
+        }
+      }
+    },
+    "Fill" : {
+      "comment" : "Insert the login into the page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rellenar"
+          }
+        }
+      }
+    },
+    "use your saved login for %@" : {
+      "comment" : "Completes the system's sentence: Plume is trying to… The value is a site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "usar tu cuenta guardada de %@"
+          }
+        }
+      }
+    },
     "Check This Page" : {
       "localizations" : {
         "es" : {
@@ -17,6 +1967,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comprobando con Google…"
+          }
+        }
+      }
+    },
+    "Learn Spelling" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprender ortografía"
+          }
+        }
+      }
+    },
+    "Look Up “%@”" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultar “%@”"
+          }
+        }
+      }
+    },
+    "No Guesses Found" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontraron sugerencias"
+          }
+        }
+      }
+    },
+    "Paste and Match Style" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pegar con el mismo estilo"
+          }
+        }
+      }
+    },
+    "Search with %@" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar con %@"
+          }
+        }
+      }
+    },
+    "Select All" : {
+      "comment" : "Context menu in a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seleccionar todo"
           }
         }
       }
@@ -137,6 +2153,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS bloqueó la cámara. En Ajustes del Sistema → Privacidad y seguridad → Cámara, permite el acceso a Plume y vuelve a intentar la llamada."
+          }
+        }
+      }
+    },
+    "macOS blocked your location. In System Settings → Privacy & Security → Location Services, allow Plume, then reload the page." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS bloqueó tu ubicación. En Ajustes del Sistema → Privacidad y seguridad → Localización, permite el acceso a Plume y vuelve a cargar la página."
           }
         }
       }
@@ -1396,17 +3422,6 @@
         }
       }
     },
-    "Bypass localhost and single-label hosts" : {
-      "comment" : "Toggle to let local hosts bypass the space default proxy.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Omitir localhost y hosts locales simples"
-          }
-        }
-      }
-    },
     "Calls and screen sharing" : {
       "localizations" : {
         "es" : {
@@ -1613,13 +3628,13 @@
         }
       }
     },
-    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Use Page → Engine for This Site to set an exception." : {
+    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Site rules below, or Page → Engine for This Site, set exceptions." : {
       "comment" : "Browser engine settings and native page controls.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cambiar de motor puede recargar la pestaña actual. Guarda tu trabajo antes. Cada motor conserva sus propias sesiones. Usa Página → Motor para este sitio para añadir una excepción."
+            "value" : "Cambiar de motor puede recargar la pestaña actual. Guarda tu trabajo antes. Cada motor conserva sus propias sesiones. Las reglas por sitio de abajo, o Página → Motor para este sitio, añaden excepciones."
           }
         }
       }
@@ -1913,16 +3928,6 @@
         }
       }
     },
-    "Chromium removed host cookies. Other data may remain. Reset saved Chromium data in Privacy." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chromium eliminó las cookies del servidor. Pueden quedar otros datos. Restablece los datos guardados de Chromium en Privacidad."
-          }
-        }
-      }
-    },
     "Claude Code (Code tab + CLI)" : {
       "comment" : "Local MCP assistant controls and setup.",
       "localizations" : {
@@ -1952,16 +3957,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpiar enlaces de seguimiento"
-          }
-        }
-      }
-    },
-    "Clear Chromium cookies…" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Borrar cookies de Chromium…"
           }
         }
       }
@@ -2303,6 +4298,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudo copiar"
+          }
+        }
+      }
+    },
+    "Copy Image" : {
+      "comment" : "Context menu item for a picture on a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar imagen"
           }
         }
       }
@@ -2871,17 +4877,6 @@
         }
       }
     },
-    "Deny or Escape closes other pages with one-time access. Reset and expiry close affected pages too. Save edits first." : {
-      "comment" : "Deny or the Escape key revokes one-time grants across tabs for the displayed site. Warn about unsaved edits.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Denegar o pulsar Esc cierra otras páginas con acceso de una sola vez. Las páginas afectadas también se cierran al restablecer o vencer el permiso. Guarda tus cambios primero."
-          }
-        }
-      }
-    },
     "Direct (bypass proxy)" : {
       "comment" : "Rule action to bypass the proxy.",
       "localizations" : {
@@ -3439,7 +5434,15 @@
       }
     },
     "Fingerprint protection is unavailable on this Mac." : {
-
+      "comment" : "Warning in the site panel.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La protección contra identificación no está disponible en esta Mac."
+          }
+        }
+      }
     },
     "Finish calls, edits and downloads before reopening this page." : {
       "localizations" : {
@@ -3899,7 +5902,15 @@
       }
     },
     "JavaScript" : {
-
+      "comment" : "Name of the web language. Not translated.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript"
+          }
+        }
+      }
     },
     "JavaScript for this session" : {
       "comment" : "Local assistant controls and review.",
@@ -4338,17 +6349,6 @@
         }
       }
     },
-    "Location access ended." : {
-      "comment" : "Heading after ending access to location.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El acceso a la ubicación terminó."
-          }
-        }
-      }
-    },
     "Location allowed" : {
       "comment" : "Indicates a site has location permission in Plume.",
       "localizations" : {
@@ -4356,18 +6356,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ubicación permitida"
-          }
-        }
-      }
-    },
-    "Location ended" : {
-      "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ubicación finalizada"
           }
         }
       }
@@ -4526,17 +6514,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Coincidencia en el fragmento."
-          }
-        }
-      }
-    },
-    "Matching archived tabs are deleted too." : {
-      "comment" : "Search and restore saved sleeping tabs.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "También se eliminan las pestañas archivadas que coincidan."
           }
         }
       }
@@ -5784,17 +7761,6 @@
         }
       }
     },
-    "Plume closed this page to stop sharing your location. Reopen it when you’re ready." : {
-      "comment" : "Recovery after a location grant ended.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plume cerró esta página para dejar de compartir tu ubicación. Ábrela de nuevo cuando quieras."
-          }
-        }
-      }
-    },
     "Plume couldn’t establish an encrypted connection." : {
       "comment" : "Site panel or secure connection error.",
       "localizations" : {
@@ -6193,7 +8159,15 @@
       }
     },
     "Proxy rule patterns" : {
-
+      "comment" : "VoiceOver name of the field for rule patterns.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patrones de las reglas de proxy"
+          }
+        }
+      }
     },
     "Proxy rules failed verification. Traffic fails closed." : {
       "comment" : "Site panel detail during storage lockout.",
@@ -6207,10 +8181,26 @@
       }
     },
     "Proxy server address" : {
-
+      "comment" : "VoiceOver name of the server address field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección del servidor proxy"
+          }
+        }
+      }
     },
     "Proxy server name" : {
-
+      "comment" : "VoiceOver name of the server name field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre del servidor proxy"
+          }
+        }
+      }
     },
     "Proxy servers" : {
       "comment" : "Heading for configured proxy servers list.",
@@ -6502,16 +8492,6 @@
         }
       }
     },
-    "Remove Chromium host cookies? Shared domain cookies and other storage may remain." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Eliminar las cookies del servidor en Chromium? Podrían quedar cookies de dominio compartidas y otros datos."
-          }
-        }
-      }
-    },
     "Remove exceptions in Site information on any secure page in this space." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -6585,28 +8565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Borrar las cookies y el almacenamiento de WebKit de este grupo de sitios? Se conservan los ajustes de las extensiones."
-          }
-        }
-      }
-    },
-    "Remove WebKit group data, visits to this site, device permissions and zoom? Chromium storage stays." : {
-      "comment" : "Site panel or secure connection error.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Borrar los datos del grupo de WebKit, las visitas a este sitio, los permisos y el zoom? Se conservan los datos de Chromium."
-          }
-        }
-      }
-    },
-    "Removing access closes pages using this permission. Save edits first." : {
-      "comment" : "Warn before revoking ongoing location access.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Al retirar el acceso, se cerrarán las páginas que usan este permiso. Guarda tus cambios primero."
           }
         }
       }
@@ -7402,6 +9360,17 @@
         }
       }
     },
+    "Search or URL" : {
+      "comment" : "Short hint in the sidebar’s address card, which can be 110 points wide.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar o URL"
+          }
+        }
+      }
+    },
     "Search suggestions" : {
       "localizations" : {
         "es" : {
@@ -8093,26 +10062,6 @@
         }
       }
     },
-    "Stop access" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detener acceso"
-          }
-        }
-      }
-    },
-    "Stop access and close the calling page" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Detener el acceso y cerrar la página de la llamada"
-          }
-        }
-      }
-    },
     "Stop alerts" : {
       "comment" : "Opt-in Mac alerts from a verified ordinary tab.",
       "localizations" : {
@@ -8385,17 +10334,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudieron restaurar o guardar las pestañas. Los cambios de esta ventana podrían perderse al salir."
-          }
-        }
-      }
-    },
-    "Tabs, files, bookmarks and security restrictions stay." : {
-      "comment" : "Site panel or secure connection error.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se conservan las pestañas, los archivos, los favoritos y las restricciones de seguridad."
           }
         }
       }
@@ -8712,6 +10650,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Esta página podría enviar archivos privados del proyecto por internet."
+          }
+        }
+      }
+    },
+    "This site needs a name and password. Plume doesn’t save them." : {
+      "comment" : "A server asks for HTTP sign-in before sending the page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio necesita un usuario y una contraseña. Plume no los guarda."
+          }
+        }
+      }
+    },
+    "That name or password didn’t work. Try again." : {
+      "comment" : "The server refused the HTTP sign-in.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ese usuario o contraseña no funcionó. Inténtalo de nuevo."
           }
         }
       }
@@ -9319,23 +11279,6 @@
         }
       }
     },
-    "Via %@ · Global rule %@. Reload after changing." : {
-      "comment" : "Site panel detail for a global proxy rule match.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Via %1$@ · Global rule %2$@. Reload after changing."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Por %@ · Regla global %@. Recarga tras cambiar."
-          }
-        }
-      }
-    },
     "Via %@ · Space all-traffic proxy." : {
       "comment" : "Site panel detail for a space all-traffic proxy match.",
       "localizations" : {
@@ -9343,23 +11286,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Por %@ · Proxy de todo el tráfico del espacio."
-          }
-        }
-      }
-    },
-    "Via %@ · Space rule %@. Reload after changing." : {
-      "comment" : "Site panel detail for a space-scoped proxy rule match.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Via %1$@ · Space rule %2$@. Reload after changing."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Por %@ · Regla del espacio %@. Recarga tras cambiar."
           }
         }
       }
@@ -9656,6 +11582,866 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Reducir la página?"
+          }
+        }
+      }
+    },
+    "Site rules" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reglas por sitio"
+          }
+        }
+      }
+    },
+    "Open these sites and their subdomains with a chosen engine. Other sites use the default above." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abre estos sitios y sus subdominios con el motor que elijas. Los demás sitios usan el predeterminado de arriba."
+          }
+        }
+      }
+    },
+    "Site, like example.com" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sitio, como example.com"
+          }
+        }
+      }
+    },
+    "Engine for the new rule" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor para la nueva regla"
+          }
+        }
+      }
+    },
+    "Add Rule" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añadir regla"
+          }
+        }
+      }
+    },
+    "Enter a site such as example.com, or paste its address. Leave out passwords." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escribe un sitio como example.com o pega su dirección. No incluyas contraseñas."
+          }
+        }
+      }
+    },
+    "This space has the most site rules it can keep. Remove one to add another." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este espacio ya tiene el máximo de reglas por sitio. Elimina una para añadir otra."
+          }
+        }
+      }
+    },
+    "No site rules. Every site opens with %@." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay reglas por sitio. Todos los sitios se abren con %@."
+          }
+        }
+      }
+    },
+    "Remove Earlier Rules" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar reglas anteriores"
+          }
+        }
+      }
+    },
+    "Engine for %@" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Motor para %@"
+          }
+        }
+      }
+    },
+    "Same as %@" : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Igual que %@"
+          }
+        }
+      }
+    },
+    "%lld earlier rules aren’t listed yet. Each appears here the next time you open its site." : {
+      "comment" : "Browser engine settings and native page controls.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier rule isn’t listed yet. It appears here the next time you open its site."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld earlier rules aren’t listed yet. Each appears here the next time you open its site."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld regla anterior aún no aparece. Aparecerá aquí la próxima vez que abras su sitio."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld reglas anteriores aún no aparecen. Cada una aparecerá aquí la próxima vez que abras su sitio."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Connect directly to this Mac (localhost)" : {
+      "comment" : "Toggle that lets localhost bypass the space default proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar directamente con este Mac (localhost)"
+          }
+        }
+      }
+    },
+    "Allow local network names" : {
+      "comment" : "Toggle that lets names such as nas bypass the space default proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir nombres de la red local"
+          }
+        }
+      }
+    },
+    "Names such as nas, router and printer.local connect directly. On a network you don’t trust, someone can answer to such a name." : {
+      "comment" : "Explains the local network names toggle.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombres como nas, router o printer.local se conectan directamente. En una red que no sea de confianza, alguien puede responder a ese nombre."
+          }
+        }
+      }
+    },
+    "A path that uses a proxy sends its whole website through that proxy. A blocked path blocks only that path." : {
+      "comment" : "Below the proxy rules when one names a path.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una ruta que usa un proxy envía todo su sitio web por ese proxy. Una ruta bloqueada bloquea solo esa ruta."
+          }
+        }
+      }
+    },
+    "Closing connections…" : {
+      "comment" : "Banner title while engines stop after the kill switch is turned on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrando conexiones…"
+          }
+        }
+      }
+    },
+    "The kill switch is on, but Plume couldn’t save it. Free up disk space and turn it on again before you quit." : {
+      "comment" : "Shown when the kill switch works but its state could not be stored.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El interruptor de corte está activado, pero Plume no pudo guardarlo. Libera espacio en el disco y vuelve a activarlo antes de salir."
+          }
+        }
+      }
+    },
+    "Reload open pages?" : {
+      "comment" : "Title of the question before a proxy rule change.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Recargar las páginas abiertas?"
+          }
+        }
+      }
+    },
+    "Apply and Reload" : {
+      "comment" : "Button that applies a proxy rule change and reloads pages.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar y recargar"
+          }
+        }
+      }
+    },
+    "Their connections still use the old route. Text you haven’t sent is lost, and calls end." : {
+      "comment" : "Why a proxy rule change reloads pages.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sus conexiones siguen usando la ruta anterior. Se pierde el texto que no hayas enviado y las llamadas terminan."
+          }
+        }
+      }
+    },
+    "Via %@ · Global rule %@." : {
+      "comment" : "Site panel detail for a global proxy rule match.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %1$@ · Regla global %2$@."
+          }
+        }
+      }
+    },
+    "Via %@ · Space rule %@." : {
+      "comment" : "Site panel detail for a space-scoped proxy rule match.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %1$@ · Regla del espacio %2$@."
+          }
+        }
+      }
+    },
+    "This change reloads %lld open pages." : {
+      "comment" : "Asks before a proxy rule change reloads pages.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open page."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open pages."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld página abierta."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld páginas abiertas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This change reloads %lld open pages, because their connections still use the old route. Text you haven’t sent is lost, and calls end." : {
+      "comment" : "Asks before a proxy rule change reloads pages.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open page, because its connections still use the old route. Text you haven’t sent is lost, and calls end."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open pages, because their connections still use the old route. Text you haven’t sent is lost, and calls end."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld página abierta, porque sus conexiones siguen usando la ruta anterior. Se pierde el texto que no hayas enviado y las llamadas terminan."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld páginas abiertas, porque sus conexiones siguen usando la ruta anterior. Se pierde el texto que no hayas enviado y las llamadas terminan."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Match on this page." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay una coincidencia en esta página."
+          }
+        }
+      }
+    },
+    "No match on this page." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin coincidencias en esta página."
+          }
+        }
+      }
+    },
+    "Read the page you’re on when you choose it" : {
+      "comment" : "What a Chrome extension can do",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer la página en la que estás cuando la eliges"
+          }
+        }
+      }
+    },
+    "Plume keeps it from managing your other extensions" : {
+      "comment" : "Access a Chrome extension asked for and never gets",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no le permite gestionar tus otras extensiones"
+          }
+        }
+      }
+    },
+    "Plume keeps it from reaching other apps on this Mac" : {
+      "comment" : "Access a Chrome extension asked for and never gets",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no le permite comunicarse con otras apps de este Mac"
+          }
+        }
+      }
+    },
+    "An extension works in every space, but your proxy rules block the Chrome Web Store or don’t agree on one proxy for it. Change them in Settings → Privacy → Proxy." : {
+      "comment" : "Why a Chrome extension can’t be downloaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una extensión funciona en todos los espacios, pero tus reglas de proxy bloquean Chrome Web Store o no coinciden en un solo proxy para ella. Cámbialas en Ajustes → Privacidad → Proxy."
+          }
+        }
+      }
+    },
+    "The store offered an older version than the one you have. Nothing changed." : {
+      "comment" : "Why a Chrome extension wasn’t added",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tienda ofreció una versión anterior a la que tienes. No ha cambiado nada."
+          }
+        }
+      }
+    },
+    "Off. The Chrome Web Store says it can harm you." : {
+      "comment" : "Status of a Chrome extension",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada. Chrome Web Store dice que puede perjudicarte."
+          }
+        }
+      }
+    },
+    "Off. The Chrome Web Store no longer offers it." : {
+      "comment" : "Status of a Chrome extension",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada. Chrome Web Store ya no la ofrece."
+          }
+        }
+      }
+    },
+    "Version %@, without updates. The Chrome Web Store no longer offers it." : {
+      "comment" : "Status of a Chrome extension. The placeholder is its version.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@, sin actualizaciones. Chrome Web Store ya no la ofrece."
+          }
+        }
+      }
+    },
+    "Updates are waiting. Your proxy rules block the Chrome Web Store or don’t agree on one proxy for it." : {
+      "comment" : "Why Chrome extensions don’t update",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las actualizaciones están en espera. Tus reglas de proxy bloquean Chrome Web Store o no coinciden en un solo proxy para ella."
+          }
+        }
+      }
+    },
+    "Plume turned off %@" : {
+      "comment" : "Alert title. The placeholder lists the names of Chrome extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume ha desactivado %@"
+          }
+        }
+      }
+    },
+    "The Chrome Web Store says it can harm you. What it saved stays until you remove it in Settings → Extensions." : {
+      "comment" : "Alert about an extension that the store calls harmful",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome Web Store dice que puede perjudicarte. Lo que guardó se conserva hasta que la elimines en Ajustes → Extensiones."
+          }
+        }
+      }
+    },
+    "The Chrome Web Store no longer offers it. What it saved is still here, and you can turn it on again in Settings → Extensions." : {
+      "comment" : "Alert about an extension that left the store",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome Web Store ya no la ofrece. Lo que guardó sigue aquí y puedes volver a activarla en Ajustes → Extensiones."
+          }
+        }
+      }
+    },
+    "Use your work account?" : {
+      "comment" : "Title of the question before a site uses the Mac's Kerberos or Windows account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar tu cuenta del trabajo?"
+          }
+        }
+      }
+    },
+    "Use your certificate?" : {
+      "comment" : "Title of the question before a site uses a certificate from the keychain",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar tu certificado?"
+          }
+        }
+      }
+    },
+    "Certificate" : {
+      "comment" : "Label of the menu that picks one of several certificates",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificado"
+          }
+        }
+      }
+    },
+    "This site will learn who you are from the account your Mac uses at work." : {
+      "comment" : "Explains the work account question",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio sabrá quién eres por la cuenta que tu Mac usa en el trabajo."
+          }
+        }
+      }
+    },
+    "This site will learn who you are from the name in your certificate." : {
+      "comment" : "Explains the certificate question",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio sabrá quién eres por el nombre de tu certificado."
+          }
+        }
+      }
+    },
+    "Work sign-in" : {
+      "comment" : "Settings section listing sites that use a work account or certificate",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio de sesión del trabajo"
+          }
+        }
+      }
+    },
+    "Plume asks before a site uses your Mac’s work account or a certificate. These sites no longer ask." : {
+      "comment" : "Explains the list of work sites in Settings",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume pregunta antes de que un sitio use la cuenta del trabajo de tu Mac o un certificado. Estos sitios ya no preguntan."
+          }
+        }
+      }
+    },
+    "No sites in this space." : {
+      "comment" : "Empty list of work sites in Settings",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay sitios en este espacio."
+          }
+        }
+      }
+    },
+    "Work account" : {
+      "comment" : "Shown beside a site that uses the Mac's work account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta del trabajo"
+          }
+        }
+      }
+    },
+    "Its saved passwords and passkeys are deleted too. Without another way to sign in, you can lose access to those accounts." : {
+      "comment" : "Warning before deleting a space",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También se eliminan sus contraseñas y llaves de acceso guardadas. Sin otra forma de iniciar sesión, puedes perder el acceso a esas cuentas."
+          }
+        }
+      }
+    },
+    "This deletes every password and passkey in this space and can’t be undone. Without another way to sign in, you can lose access to those accounts." : {
+      "comment" : "Warning before removing all logins of a space",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminan todas las contraseñas y llaves de acceso de este espacio y no se puede deshacer. Sin otra forma de iniciar sesión, puedes perder el acceso a esas cuentas."
+          }
+        }
+      }
+    },
+    "Plume couldn’t remember that choice. Allow a site you no longer need in Settings → Privacy, then try again." : {
+      "comment" : "Shown when the list of sites that never offer to save is full",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo recordar esa decisión. Permite un sitio que ya no necesites en Ajustes → Privacidad e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Lets Chromium refuse websites whose certificates were withdrawn. While you use Chromium, Plume asks Google for a new list at most every six hours, or ten minutes after a failed try. Google sees your IP address, or your proxy’s, but not the websites you visit. This applies to every space." : {
+      "comment" : "Chromium security list in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite que Chromium rechace los sitios web cuyos certificados se retiraron. Mientras usas Chromium, Plume pide a Google una lista nueva cada seis horas como máximo, o diez minutos después de un intento fallido. Google ve tu dirección IP, o la de tu proxy, pero no los sitios que visitas. Se aplica a todos los espacios."
+          }
+        }
+      }
+    },
+    "Can run code. Open it only if you trust this website." : {
+      "comment" : "Shown in a saved download’s row for apps, installers and scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede ejecutar código. Ábrelo solo si confías en este sitio web."
+          }
+        }
+      }
+    },
+    "This update information is old. A newer Plume may exist." : {
+      "comment" : "Shown in About when the signed update feed has passed its date.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta información de actualización es antigua. Puede haber un Plume más reciente."
+          }
+        }
+      }
+    },
+    "macOS %@ has security fixes this Mac doesn’t have yet, including those for WebKit." : {
+      "comment" : "Shown in About. The placeholder is a version such as 27.3.1.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS %@ tiene correcciones de seguridad que este Mac aún no tiene, incluidas las de WebKit."
+          }
+        }
+      }
+    },
+    "Open Software Update…" : {
+      "comment" : "Button in About that opens System Settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Actualización de software…"
+          }
+        }
+      }
+    },
+    "Update ready" : {
+      "comment" : "Sidebar button. A new version of Plume installs after quitting.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización lista"
+          }
+        }
+      }
+    },
+    "Security update ready" : {
+      "comment" : "Sidebar button. The new version of Plume fixes a serious security problem.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización de seguridad lista"
+          }
+        }
+      }
+    },
+    "Remove this site’s data in both engines, its visits, permissions and other choices?" : {
+      "comment" : "Question for Forget Site on a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar los datos de este sitio en ambos motores, sus visitas, permisos y otras opciones?"
+          }
+        }
+      }
+    },
+    "Remove this site’s WebKit data, visits, permissions and other choices? Chromium data stays." : {
+      "comment" : "Question for Forget Site on a WebKit page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar los datos de WebKit de este sitio, sus visitas, permisos y otras opciones? Los datos de Chromium se conservan."
+          }
+        }
+      }
+    },
+    "Tabs, files, bookmarks, saved logins and blocked scripts stay." : {
+      "comment" : "What Forget Site keeps.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las pestañas, los archivos, los marcadores, los inicios de sesión guardados y los scripts bloqueados se conservan."
+          }
+        }
+      }
+    },
+    "Chromium cleared this site. Cached files stay until you reset saved Chromium data in Privacy." : {
+      "comment" : "Result of clearing one website in Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium borró los datos de este sitio. Los archivos en caché se conservan hasta que restablezcas los datos guardados de Chromium en Privacidad."
+          }
+        }
+      }
+    },
+    "Clear Chromium site data…" : {
+      "comment" : "Button that asks before clearing one website in Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar datos del sitio en Chromium…"
+          }
+        }
+      }
+    },
+    "Matching archived tabs are deleted too. Closed tabs can’t be reopened." : {
+      "comment" : "Note before deleting history.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También se eliminan las pestañas archivadas que coincidan. Las pestañas cerradas no se podrán volver a abrir."
+          }
+        }
+      }
+    },
+    "Open address" : {
+      "comment" : "Label of the command bar row that opens a typed address. An action, not a state.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir"
+          }
+        }
+      }
+    },
+    "Secure DNS" : {
+      "comment" : "Heading in Settings → Privacy → Browser.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS seguro"
+          }
+        }
+      }
+    },
+    "Use secure DNS in Chromium" : {
+      "comment" : "Switch in Settings → Privacy → Browser.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar DNS seguro en Chromium"
+          }
+        }
+      }
+    },
+    "Encrypts the names Chromium looks up when your Mac’s DNS provider supports it. Otherwise Chromium uses ordinary DNS. WebKit always follows your Mac’s settings. This applies to every space." : {
+      "comment" : "Explains the secure DNS switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifra los nombres que Chromium consulta si el proveedor de DNS de tu Mac lo permite. Si no, Chromium usa el DNS normal. WebKit siempre sigue los ajustes de tu Mac. Se aplica a todos los espacios."
+          }
+        }
+      }
+    },
+    "Clear this website’s cookies and storage in Chromium? Sites that share its sign-in are signed out too." : {
+      "comment" : "Question before clearing one website in Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Borrar las cookies y el almacenamiento de este sitio en Chromium? También se cerrará la sesión en los sitios que la comparten."
+          }
+        }
+      }
+    },
+    "You can’t change this while proxy rules or the kill switch are on. While a page follows them, Chromium uses no secure DNS." : {
+      "comment" : "Shown under the secure DNS switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No puedes cambiar esto mientras haya reglas de proxy o el interruptor de corte esté armado. Mientras una página las siga, Chromium no usa DNS seguro."
           }
         }
       }

@@ -4,6 +4,105 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Clicking or typing in a Chromium page no longer closes every Chromium tab when the page has just added an empty frame, as meeting sites do.
+- Google Meet and similar sites keep the microphone and camera after you allow them, instead of asking again on every click.
+- Changing the microphone or camera during a WebKit call no longer stops the call.
+- The kill switch now acts at once in both engines. It closes open pages, connections and extensions before anything is saved, and Settings shows when everything has stopped.
+- Changing a proxy rule asks before it reloads open pages. The visible page loads again through the new route, and other tabs wait until you choose them.
+- With all traffic going through a proxy, names on your local network such as nas or printer.local now use it too. Turn on Allow Local Network Names in Settings → Privacy → Proxy to reach them directly.
+- Proxy rules now work the same in both engines. A rule for one path sends its whole website through the proxy, and a blocked path stays blocked however it is written.
+- Plume notices when saved proxy rules were deleted or replaced by older ones, and stops browsing until you decide.
+- Chromium pages follow your Mac’s own proxy settings when Plume has no rules.
+- A local assistant now receives only the lines you can see in its window, and never words that a page hides from you.
+- Pausing a local assistant also forgets the cookies and other website data of its session.
+- Chrome extensions run only if their files are exactly the ones Plume checked. A changed file keeps an extension from starting.
+- Chrome extensions no longer reach other apps on your Mac or your other extensions. They can still be added, and the review says what they don’t get.
+- Plume turns off a Chrome extension that the store took down or calls harmful, keeps what it saved and tells you.
+- The review of a Chrome extension lists every site it reaches. An update that would reach further always waits for your agreement.
+- Chrome extensions keep a separate button, badge and menu in each space, and ask for more access only after you click in them.
+- Downloads and updates of Chrome extensions follow the proxy rules of all your spaces.
+- Plume asks before a site signs you in with your Mac’s work account or a certificate. Agree once or always for that site, and change your mind in Settings → Privacy.
+- Saved logins fill only the fields you were shown, and never a field that a page hides from you.
+- Your encryption key and proxy passwords move to the part of the keychain that only Plume can open.
+- Never for This Site always holds. If Plume can’t remember one more site, it tells you instead of dropping your choice.
+- Deleting a space or all logins now says that its passwords and passkeys go too.
+- Google’s advice on a dangerous site opens in the same space instead of your default browser.
+- Websites get their own shortcuts first, so Command-D can mute a meeting and an editor can use its own Find, zoom and print. If a page doesn’t use the keys, Plume does what it always did.
+- Shortcuts for tabs, windows, the address, Back, Forward and Reload always belong to Plume, on every keyboard layout.
+- Every question from a website waits half a second before you can agree, so a click or key press meant for the page can’t answer it. Refusing works at once, and Return never accepts a passkey.
+- A question also covers a page that was in full screen, and the page can’t change the pointer or keep a button held while you decide.
+- When a Chromium tab opens another website, the picture of the previous one no longer stays under the new name.
+- The first website in Chromium also gets checked against Google’s list of withdrawn certificates, and a failed update of that list is tried again after ten minutes.
+- Safe Browsing recognizes more ways of writing an address, and opening many tabs at once no longer skips a check.
+- Blocking JavaScript for a site now acts at once in every open Chromium page of the space.
+- A link in a local HTML file always opens as an ordinary tab, and its pages get the same tracker protection.
+- The sidebar shows when an update is ready, in every space. Updates that fix a serious security problem say so and also arrive over a personal hotspot.
+- About says when this Mac lacks a macOS security release, and when update information is too old to trust.
+- A Chromium security warning now appears in every space, not only the first one.
+- A download that can run or install something says so in its row.
+- Downloads can be saved to drives in formats such as exFAT.
+- A transfer that fails for good no longer leaves a partial file behind, and a private download keeps no web address.
+- A sign-in that sends you back to a Mac app through a redirect asks to open that app again. Only installed apps can be offered.
+- Link rules can send links to other browsers again, including Safari and apps with a space in their name.
+- With two calls open, muting one while the other starts keeps it muted.
+- Choose secure DNS for Chromium in Settings → Privacy. It is off until you turn it on, so Chromium looks up names the way your Mac does.
+- Clearing a site in Chromium now removes everything it stored, not only its cookies. Forget Site also clears Chromium’s data for that site and every choice you made for it.
+- Deleting history also forgets the closed tabs that Undo Close Tab could reopen.
+- Other apps can’t read the keyboard while you type a password in a Chromium page. A password shown in Settings hides again after 30 seconds.
+- Sync, Safe Browsing and other protections can only be switched in Plume. If something else changes one, it returns to its safe position.
+- Main buttons use one color that stays readable whatever accent color your Mac has.
+- The command bar never sends file paths, local names with a slash or addresses with passwords to your search provider. Long site names keep their registered domain visible.
+- An engine rule can’t cover a shared ending such as co.uk or github.io.
+- A Chromium page can open at most ten tabs in two seconds.
+- Look Up is missing in private windows and in spaces with proxy rules, because macOS may ask Apple about the text.
+- Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
+- Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.
+- The sidebar has a new look. The address card shows the page’s title above its site, and pins are icon tiles, so more fits without scrolling.
+- Drag the sidebar’s edge to choose its width. Drag it further to keep only the icons, or all the way to hide it. Plume remembers your choice. Double-click the edge, or choose View → Show Icons Only, to switch between names and icons.
+- Click the address, or press Command-L, while a page is still opening to copy it or go somewhere else.
+- Rest the pointer on a pin, in either size, to see its name and a small picture of its page when one is available.
+- Click the space’s name in the sidebar to choose another space from a list. An outline shows when the address field is ready for typing.
+- Close a tab from its hover card, or an open pin from the small ✕ on its edge. The pin stays, ready to open again.
+- Opening an extension’s settings no longer crashes Plume on macOS 26. An extension’s background page now also keeps to its space’s data and proxy. Extensions that keep data outside their own settings storage may start fresh once.
+- Settings → Extensions lists the Safari extensions you have installed, with their own icons. Installing or removing an app updates the list when you return. An extension that needs access Plume doesn’t offer names that access.
+- Add extensions from the Chrome Web Store to Chromium tabs. Open an extension’s page in the store, choose Add to Plume and review its access. Popups, settings, badges and menu items work beside your pages.
+- Turn Chrome extensions on and off, keep one beside the puzzle piece and choose their keyboard shortcuts in Settings → Extensions. Extensions can take pictures of the visible page, change its zoom and ask you for more access.
+- Script managers such as Tampermonkey can run your scripts after you turn on Allow User Scripts for them in Settings → Extensions. It is off until you confirm it, because no store checks those scripts.
+- Chromium no longer comes with uBlock Origin Lite. If you relied on it, add it from the Chrome Web Store, where it also updates by itself.
+- When a page in Chromium asks for protected video or music, which Chromium in Plume can’t play, Plume offers to try it in WebKit once or always for that site. WebKit may not play it either, and Plume never switches by itself.
+- Back and Forward stay clickable when you keep several Chrome extensions in the sidebar. The first one has its own button, and the puzzle piece lists them all.
+- Maps, weather and store finders can use your location in both engines after you allow it, once, for a day or until you change it. Plume stops reading it when the page is hidden or no longer needs it. Ending a site’s access never closes its page. macOS asks once whether Plume may use your location.
+- Choose a tab and scroll or type in its page right away, without clicking it first. Clicking a tab no longer draws a blue frame around the whole list.
+- Website messages, permission questions, login suggestions and tab previews stay easy to read whatever the page behind them looks like.
+- Chromium uses less memory, because its processes now share more of the engine. They also enter their sandbox earlier.
+- Stay in several calls at once, in either engine. Each calling tab shows its camera, microphone or screen and its own hang-up button beside the close button.
+- Call audio in Chromium no longer crackles or skips, even while the Mac is busy.
+- Chromium pages stop drawing while their window is minimized, hidden or covered. Sound and calls continue.
+- A camera or microphone question stays open when a meeting site changes its own address, and a first approval in macOS no longer counts as a refusal.
+- Websites in Chromium can use the whole display for videos, slides and games. Press Escape to return.
+- Sites that need a name and password before opening now ask in a native question, in both engines.
+- Chromium warns before you leave a page with unsent work, and shows a website’s own mouse pointer.
+- Drop files, pictures, links and text on Chromium pages, including pages with other websites inside them. Drag pictures, links and selected text out to Finder and other apps.
+- A website hidden inside part of a Chromium page can no longer receive a file or text dropped on the page around it.
+- Upload buttons work on Chromium pages that contain another website, such as an ad, a video or a sign-in box.
+- Reloading a Chromium page ends one-time location access, so the site has to ask again.
+- An HTTP exception for a private address now opens the page without asking every time.
+- VoiceOver, Voice Control and other assistive apps can read and use Chromium pages, with lists of headings, links, regions and fields.
+- Chromium pages use less power while they move, from a blinking caret to a page that changes completely.
+- Chromium pages scroll and move at the full rate of 120 Hz displays, and use your Mac’s language instead of always asking sites for English.
+- Plume suggests saved logins under the fields of a sign-in page and offers to save new ones. Touch ID or your Mac’s password opens each one. Manage them in Settings → Privacy.
+- WebKit pages run faster in Dark Mode. Adapting light websites to dark is now off until you turn it on in Settings → Privacy, where Plume says what it costs. A choice you already made stays.
+- Chromium refuses websites whose certificates are on Google’s short list of withdrawn ones. Plume fetches that list while you use Chromium, waits when the proxy rules of your spaces disagree, and shows when it last checked. Turn it off in Settings → Privacy.
+- Create and use passkeys in both engines. Touch ID or your Mac’s password confirms each one. They stay on this Mac, so keep another way to sign in.
+- Right-click Chromium pages for navigation, Copy Image, Look Up, search, spelling corrections and the Mac’s AutoFill menu with your saved passwords.
+- Print Chromium pages or save them as PDF, and use the Print buttons on websites. Tickets and receipts that print as they open no longer lose their request.
+- Chromium pages with frames from their own site can use the file picker, and long sessions no longer stop accepting files.
+- Start Page keeps sharper pin images and centers names over the first and last icons. Choose an older custom image again in Edit Pin to refresh it.
+
+- With Block third-party cookies in Chromium on, sites that use several subdomains, such as Google, keep you signed in. Embedded sites also can no longer keep cookies through scripts.
+- Settings → Privacy → Browser lists site rules. Choose which sites open in Chromium or WebKit, and a rule now covers subdomains too.
+- Chromium keeps you signed in to Google and other sites after you quit and reopen Plume. Quitting now waits a moment for Chromium to save its cookies.
+
 - Privacy settings now group controls under Browser, Sites and Proxy. The Window menu opens location and proxy settings directly.
 
 - Let meeting sites use Plume’s microphone and camera prompt before joining a call. Resetting a saved device choice lets the site ask again immediately.
@@ -94,7 +193,7 @@ What changed for the person using Plume, newest first.
 
 - Switch to tab and All Tabs show actual open tabs. Pinching moves the grid with your fingers, and eligible tabs can show previews in the grid and sidebar.
 - Choose Show Start Page without closing your tabs. Customize the shelf in General, see the icon’s colors during opening and switch spaces with the sidebar dots.
-- Extra tracking protection is now optional for ordinary secure sites.
+- Extra tracking protection starts off for ordinary secure sites and stays on in private windows. Turn it on in Settings → General, or for one site from the lock.
 - Standard sign-in forms can advance without a draft warning. Compatible app sign-ins ask before returning to the verified app.
 - A typed private network address can offer a one-time HTTP visit if the encrypted connection is unavailable.
 - Open an extension’s own options from its popup. Manage extensions and open their settings directly in Settings → Extensions.
@@ -107,7 +206,7 @@ What changed for the person using Plume, newest first.
 
 - Choose WebKit or Chromium per space or site. Option-Command-E reopens the current secure page in the other engine. Sign-ins and unsaved form data stay in the original engine.
 
-- Configure HTTP, HTTPS, and SOCKS5 proxies per space, per site, or globally with domains, segment tokens, host globs, URL subpaths, and static CIDR ranges across both WebKit and Chromium pages. Required proxies block direct fallback. Try again now keeps the first address and browser engine. The active tab can retry automatically when the proxy comes back.
+- Configure HTTP, HTTPS, and SOCKS5 proxies per space, per site, or globally with domains, segment tokens, host globs, URL subpaths, and static CIDR ranges across both WebKit and Chromium pages. A path that needs a proxy takes its whole website along. Required proxies block direct fallback. Try again now keeps the first address and browser engine. The active tab can retry automatically when the proxy comes back.
 
 - All Tabs now requests trackpad feedback while your fingers are still moving in either direction.
 
@@ -127,7 +226,6 @@ What changed for the person using Plume, newest first.
 
 - Type directly into the start page as soon as it appears, including when you return from the command bar.
 
-- Leave extra tracking protection on by default and let you turn it off for a site from the lock when forms fail.
 
 - Keep the original address and local name of each pin when you browse away, close it or relaunch Plume. Only the destination syncs. Other Macs show the original site name.
 - Ask WebKit to deny autoplay on every navigation without a site exception.
@@ -273,10 +371,10 @@ What changed for the person using Plume, newest first.
 - Press Return in an empty command bar to open a native start page. Search or enter an address, or choose a pinned site with the mouse or arrow keys. A dot marks each open site. The date follows the system calendar. The start page uses the same regular Liquid Glass as the fixed sidebar. Pin titles sit directly above the Liquid Glass shelf without individual backplates.
 
 - Slide the sidebar and page together with the sidebar button or Command-S. Pause briefly at the left edge to reveal it without resizing the page. Window buttons stay aligned with navigation after switching windows. The live page reflows as the column moves.
-- When the sidebar is hidden, see the committed site after a change and during a request. Permission and website questions open near the upper left, with the site on a solid background and the choices together on the left.
+- When the sidebar is hidden, see the site’s name while a page asks for something. Permission and website questions open near the upper left, with the site on a solid background and the choices together on the left.
 
 - Drag tabs above the sidebar divider to pin them, or reorder them within the window. Closing a pin keeps its destination. Control-Command-9 focuses the list for arrow-key navigation.
-- The sidebar shows the committed site and a summary of downloads. History and update notices have a solid background to keep them readable. Site icons use embedded images or local symbols without extra requests.
+- The sidebar shows the committed site and a summary of downloads. History and update notices have a solid background to keep them readable. Site icons come from the page or from one request to the same site without cookies.
 
 - The page reaches the window edges beside a glass sidebar. Website messages and permission requests show the requesting site on a solid card.
 - Plume now offers English and Spanish, including the permission descriptions shown by macOS.
@@ -293,7 +391,7 @@ What changed for the person using Plume, newest first.
 
 - Share files with an HTTPS page using the Mac file picker. Check the site in the sheet before choosing Share. Plume requests read-only access to the files you select.
 
-- On macOS 27, allow location for a single page, for 24 hours or until reset. Use Window → Location Access to remove a saved grant without visiting the site. Revoking access or reaching the time limit closes affected pages.
+- Allow location for a single page, for 24 hours or until reset. Use Window → Location Access to remove a saved grant without visiting the site. Ending access stops new positions, and the page stays open.
 
 - Ordinary websites can run JavaScript. Change the choice per site and space, then reload when ready. Scripted pages stay awake to protect drafts.
 
@@ -303,7 +401,7 @@ What changed for the person using Plume, newest first.
 
 - Plume explains connection problems, certificate failures and page crashes. It offers safe recovery actions and a reminder to reopen after a detected WebKit update.
 
-- Clicked downloads save inside Plume. Completed PDFs with a PDF header and confirmed quarantine open in Preview. The downloads window is still to come.
+- Clicked downloads save to your Downloads folder.
 
 - Review a new window request and open its destination in a related tab. Plume warns before leaving pages with possible unsent form edits.
 

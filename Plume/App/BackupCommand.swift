@@ -5,6 +5,11 @@ import SwiftUI
 @main enum PlumeLaunch {
     /// Opens the ordinary browser, a dedicated assistant window or one offline backup command.
     static func main() async {
+        #if !DEBUG
+            // Another program could start Plume with `-setting value`, which macOS puts above the saved settings.
+            // Removing the domain changes nothing, but an empty one replaces it.
+            UserDefaults.standard.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
+        #endif
         AssistantAccess.disconnect()
         let arguments = CommandLine.arguments.dropFirst()
         #if DEBUG
@@ -39,6 +44,8 @@ import SwiftUI
                     $0.isEqual(NSRunningApplication.current)
                 })
             else { throw LocalStorage.Failure.occupied }
+            let lock = try BackupCommand.claim()
+            defer { withExtendedLifetime(lock) {} }
             try await BackupCommand.run(restore: option == "--restore-backup")
             let message = String(localized: "Backup operation completed.")
             try FileHandle.standardOutput.write(contentsOf: Data((message + "\n").utf8))
@@ -53,6 +60,23 @@ import SwiftUI
 
 /// Handles a fixed local exchange file while the browser is closed.
 nonisolated enum BackupCommand {
+    /// Keeps a second backup command from running at the same time.
+    ///
+    /// The Mac doesn’t list a command among the running apps. It releases the lock when this one ends, even after a
+    /// crash.
+    ///
+    /// - Parameter directory: The app’s support directory or a temporary test directory.
+    /// - Returns: The lock, which lasts as long as this value.
+    /// - Throws: ``LocalStorage/Failure/occupied`` while another command works.
+    static func claim(in directory: URL = .applicationSupportDirectory) throws -> FileHandle {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fd = unsafe open(
+            directory.appending(path: "Plume.backup.lock").path(percentEncoded: false),
+            O_CREAT | O_RDWR | O_EXLOCK | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw LocalStorage.Failure.occupied }
+        return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    }
+
     /// Exports only restorable windows or imports into a fresh installation.
     ///
     /// - Parameters:

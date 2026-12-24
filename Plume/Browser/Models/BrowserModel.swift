@@ -36,13 +36,14 @@ import Observation
     private var snapshot: NSImage?
     private var source: WebAddress?
 
-    /// The initial destination's host and port while awaiting the first document, without any trust claim.
-    var openingAuthority: String? {
-        guard phase == .loading, draft.isEmpty, navigation.location == .empty, navigation.failure == nil else {
-            return nil
-        }
-        return source?.authority
+    /// The initial destination while awaiting the first document, without any trust claim.
+    var openingAddress: WebAddress? {
+        guard phase == .loading, navigation.location == .empty, navigation.failure == nil else { return nil }
+        return source
     }
+
+    /// The host and port of ``openingAddress`` until someone starts typing.
+    var openingAuthority: String? { draft.isEmpty ? openingAddress?.authority : nil }
 
     private let engine: any PageEngine
     @ObservationIgnored private weak var borrowedView: NSView?
@@ -104,6 +105,13 @@ import Observation
         return window.makeFirstResponder(nil)
     }
 
+    /// Lets the visible document answer the keyboard once no control in its window does.
+    func takeInput() {
+        guard let page = borrowedView as? any ShieldedPage else { return }
+        // The control that had the keyboard gives it up at the end of the current event.
+        Task { page.takeFreeInput() }
+    }
+
     /// Checks whether a browser warning can be presented in this window.
     ///
     /// - Parameter content: The current key window's content view.
@@ -153,17 +161,27 @@ import Observation
     }
 
     /// Reopens a stable, unedited Chromium page after a separate native confirmation.
-    /// - Parameter current: Rechecks the original tab after the engine reports its activity.
-    /// - Returns: False if a call, form, transfer or intervening navigation needs the tab.
-    func reopenInWebKit(while current: () -> Bool) async -> Bool {
+    /// - Parameters:
+    ///   - remember: Whether to also save a WebKit rule for the site. Nothing is saved if the page can't reopen.
+    ///   - current: Rechecks the original tab after the engine reports its activity.
+    /// - Returns: False if a call, form, transfer or intervening navigation needs the tab, or no rule fits.
+    func reopenInWebKit(remember: Bool = false, while current: () -> Bool) async -> Bool {
         let token = navigation.searchIdentity
         guard current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil,
             await engine.allowsDefaultSwitch(), !Task.isCancelled, token == navigation.searchIdentity,
             current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil
         else { return false }
+        if remember {
+            guard let site = navigation.secureSite, navigation.engines?.set(.webKit, for: site) == true else {
+                return false
+            }
+        }
         swapEngine()
         return true
     }
+
+    /// Whether the current site has a rule to change or room for a new one.
+    var canRememberEngine: Bool { siteEngine != nil || navigation.engines?.hasRoom == true }
 
     /// Reopens the committed page in the other engine, for this tab only.
     ///
@@ -201,7 +219,7 @@ import Observation
     }
 
     private func canFollowDefault(_ choice: EngineChoice) -> Bool {
-        navigation.engines === choice && choice.standard != navigation.engine && canSwapEngine && siteEngine == nil
+        navigation.engines === choice && choice.standard != navigation.engine && canSwapEngine && siteMatch == nil
             && navigation.canPreview && navigation.peek == nil && !navigation.showingAlerts
             && navigation.video.floatingSite == nil && draft.isEmpty && output == nil
     }
@@ -210,6 +228,18 @@ import Observation
     var siteEngine: EngineKind? {
         guard let site = navigation.secureSite else { return nil }
         return navigation.engines?.rule(for: site)
+    }
+
+    /// The rule that decides the current site, its own or a parent domain's, or nil when it follows the space.
+    var siteMatch: EngineRule? {
+        guard let site = navigation.secureSite else { return nil }
+        return navigation.engines?.match(for: site)
+    }
+
+    /// The parent domain's rule that applies when the current site has none of its own.
+    var inheritedEngine: EngineRule? {
+        guard let site = navigation.secureSite else { return nil }
+        return navigation.engines?.inherited(for: site)
     }
 
     /// Saves the current site's engine rule and reopens the page if its engine changes.
@@ -246,7 +276,9 @@ import Observation
     /// - Parameter text: The contents of the address field on Return.
     /// - Returns: False if the page is unavailable or the text could not safely become a request.
     func submit(_ text: String) -> Bool {
-        guard phase == .ready, let address = SearchProviders.shared.resolve(text)?.address else { return false }
+        guard phase != .failed, let address = SearchProviders.shared.resolve(text)?.address else { return false }
+        // Before the first document there is nothing to navigate. The tab starts over with the new address.
+        guard phase == .ready else { return navigation.routeSubmission?(address) == true }
         if let offer = address.upgrade, offer.direct {
             guard !navigation.isLoading, !navigation.passive, !navigation.previewOnly,
                 navigation.finishAuthentication == nil, navigation.externalCallback == nil
@@ -257,6 +289,14 @@ import Observation
         if navigation.routeSubmission?(address) == true { return true }
         perform(.visit(address))
         return true
+    }
+
+    /// Opens the print panel for a website's own Print button, unless something else needs the window.
+    func requestPrint() {
+        guard output == nil, PageOutput.printing, phase == .ready, draft.isEmpty, !navigation.isLoading,
+            navigation.failure == nil, navigation.panels.question == nil
+        else { return }
+        output = false
     }
 
     /// Presents the requested native panel and refuses to act on a replacement document.

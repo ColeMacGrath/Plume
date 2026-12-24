@@ -6,8 +6,6 @@ struct QuestionCard<Content: View>: View {
     var inset: CGFloat = Theme.group
     /// Width limit for this family of questions.
     var width: CGFloat = Theme.question
-    /// Extra contrast for warnings anchored over content of unpredictable brightness.
-    var readingSurface: Color = .clear
     /// The body shown inside the margins.
     @ViewBuilder let content: () -> Content
     @Environment(\.plumeTheme) private var theme
@@ -34,10 +32,10 @@ struct QuestionCard<Content: View>: View {
                 .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: width)
-        .background(readingSurface)
         .clipShape(shape)
+        // Escape refuses even while the card opens. Buttons that agree wait in every appearance.
+        .delaysAnswers(shown: visible)
         .opacity(visible ? 1 : 0)
-        .disabled(!visible)
         .allowsHitTesting(visible)
         .accessibilityHidden(true, isEnabled: !visible)
         .background {
@@ -45,7 +43,7 @@ struct QuestionCard<Content: View>: View {
                 QuestionGlass(immediate: presented) { presented = true }
             } else {
                 shape.fill(solid ? theme.surface : .clear)
-                    .glassEffect(solid ? .identity : .regular, in: shape)
+                    .glassEffect(solid ? .identity : .regular.tint(theme.tint), in: shape)
                     .overlay { shape.strokeBorder(theme.divider) }
                     .shadow(color: opaque ? .clear : theme.shadow, radius: Theme.margin, y: Theme.gap)
                     .allowsHitTesting(false)

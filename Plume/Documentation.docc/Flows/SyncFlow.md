@@ -4,7 +4,7 @@ Share saved destinations between personal Macs using the same iCloud account.
 
 ## Overview
 
-Open Settings → General and enable Sync with iCloud on each Mac. It starts off. Sync now asks for an immediate comparison. The date updates only after a successful comparison and local save. Turning the switch off stops future transfers on that Mac and leaves the existing copies in place.
+Open Settings → General and enable Sync with iCloud on each Mac. It starts off. Sync now asks for an immediate comparison. The date updates only after a successful comparison and local save. Only Plume can turn the switch on. If its saved position was changed by something else, sync stays off until you choose again. Turning the switch off stops future transfers on that Mac and leaves the existing copies in place.
 
 ### Moving from a test build
 
@@ -12,13 +12,15 @@ The signature selects the database. Each database has a separate switch, success
 
 An older copy without a database label still verifies the account. Plume ignores its revision and starts a fresh comparison using the local saved items. Existing items in the destination merge with local items. A first sync can create a missing private collection. Once this database has synced, Plume checks its own revision and pauses if that copy disappears. Keep your local data and check the original iCloud account if that happens.
 
+Plume also remembers in the Keychain which copy it compared last. If Plume’s preferences were deleted, sync pauses instead of taking the collection for a new one. Turn sync off and on again to start over. Items on both sides merge, and nothing is removed. An older copy put back in their place also pauses sync, and stays refused.
+
 ### What travels
 
-Space names, order and colors, eligible HTTPS pins, bookmarks including folders, and exact domains routed to ordinary spaces can travel. Saved URLs can contain private paths, queries or fragments. Common sign-in and payment routes are excluded from pins. Received pins stay closed. Opening one uses the receiving Mac’s own website session.
+Space names, order and colors, eligible HTTPS pins, bookmarks including folders, and exact domains routed to ordinary spaces can travel. Saved URLs can contain private paths, queries or fragments. Common sign-in and payment routes are excluded from pins. A pin that Edit Pin moves to one of them stays on this Mac and goes away on the others. Received pins stay closed. Opening one uses the receiving Mac’s own website session.
 
 Update both Macs before customizing a pin. The first sync with a custom name or image upgrades the encrypted collection to version 2. Older apps pause sync to avoid losing customizations. The CloudKit record type and field stay the same.
 
-The saved address and any name or thumbnail explicitly chosen in Edit Pin travel together. The original image file, automatic site icons and automatic titles stay local. If no name was chosen, a new Mac derives a stable name from the original website, even while you browse elsewhere in that tab. Navigating inside an open pin does not rewrite it. History, archived and unpinned tabs, page previews, private windows, browser-app destinations, script settings, HTTP exceptions, autoplay choices, permission grants, extensions and cookies stay local.
+The saved address and any name or thumbnail explicitly chosen in Edit Pin travel together. When another Mac changes the address of a pin that is open here, the open page stays and the pin uses the new address the next time it opens. The original image file, automatic site icons and automatic titles stay local. If no name was chosen, a new Mac derives a stable name from the original website, even while you browse elsewhere in that tab. Navigating inside an open pin does not rewrite it. History, archived and unpinned tabs, page previews, private windows, browser-app destinations, script settings, HTTP exceptions, autoplay choices, permission grants, extensions and cookies stay local.
 
 ### Offline changes
 

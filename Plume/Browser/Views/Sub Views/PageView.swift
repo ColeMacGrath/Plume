@@ -25,21 +25,59 @@ struct PageView: NSViewRepresentable {
         // One host per presentation. Retiring a split slot must not detach the
         // tab’s live document from the new single-page presentation.
         let document = model.open()
-        let host = NSView(frame: document.bounds)
+        let host = PageHost(frame: document.bounds)
+        host.offer = { [weak model] in model?.takeInput() }
         document.removeFromSuperview()
         document.autoresizingMask = [.width, .height]
         document.frame = host.bounds
+        host.document = document as? any ShieldedPage
         host.addSubview(document)
         return host
     }
 
     func updateNSView(_ host: NSView, context: Context) {
-        guard let nsView = host.subviews.first else { return }
-        let document = nsView as? any ShieldedPage
+        guard let host = host as? PageHost else { return }
+        // Full screen lends the document to another window. It must still know that a question covers it.
+        let document = host.document
         document?.shielded = shielded
         document?.leadingInset = inset
-        nsView.isHidden =
+        host.concealed =
             covered || model.navigation.failure != nil || model.phase == .failed
             || (shielded && document == nil)
+        host.open = !shielded && !host.concealed && !host.subviews.isEmpty
+    }
+
+    /// Carries a document and offers it the keyboard each time it appears or is uncovered.
+    private final class PageHost: NSView {
+        /// The live document, even while another window shows it, until another presentation takes it.
+        weak var document: (any ShieldedPage)? {
+            get {
+                if let other = unsafe lent?.superview as? PageHost, other !== self { return nil }
+                return lent
+            }
+            set { lent = newValue }
+        }
+        private weak var lent: (any ShieldedPage)?
+        /// Whether whatever stands here must not be seen.
+        var concealed = false {
+            didSet { subviews.first?.isHidden = concealed }
+        }
+        /// Offers the keyboard to the document.
+        var offer: (() -> Void)?
+        /// Whether a person can use the document now.
+        var open = false {
+            didSet { if open, !oldValue, unsafe window != nil { offer?() } }
+        }
+
+        // The document returns from full screen without a SwiftUI update.
+        override func didAddSubview(_ subview: NSView) {
+            super.didAddSubview(subview)
+            subview.isHidden = concealed
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if open, unsafe window != nil { offer?() }
+        }
     }
 }

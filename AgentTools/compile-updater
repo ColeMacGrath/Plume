@@ -8,6 +8,6 @@ flags=(-parse-as-library -swift-version 6 -warnings-as-errors -strict-memory-saf
 xcrun swiftc "${flags[@]}" Plume/App/UpdateManifest.swift "$out/ReleaseSigner.swift" -o "$out/sign"
 for arch in arm64 arm64e; do
     xcrun swiftc "${flags[@]}" -target "$arch-apple-macos26.0" -D PLUME_INSTALLER \
-        Plume/App/UpdateManifest.swift Plume/App/UpdateInstaller.swift -o "$out/installer-$arch"
+        Plume/App/UpdateManifest.swift Plume/App/UpdateFolder.swift Plume/App/UpdateInstaller.swift -o "$out/installer-$arch"
 done
 xcrun lipo -create "$out/installer-arm64" "$out/installer-arm64e" -output "$out/Installer"

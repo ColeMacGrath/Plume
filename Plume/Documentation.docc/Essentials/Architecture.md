@@ -69,11 +69,13 @@ Pinned tabs survive closing. Others are gone. At launch only the visible tab loa
 
 ### Extensions
 
-See <doc:ExtensionsFlow> for the supported providers. WebKit loads a Safari extension from its signed provider bundle using `WKWebExtension(appExtensionBundle:)`.
+Plume finds Safari web extensions in the apps installed in Applications. See <doc:ExtensionsFlow>. WebKit loads a Safari extension from its signed provider bundle using `WKWebExtension(appExtensionBundle:)`.
 
 - **Scheme.** Register `safari-web-extension` with `WKWebExtension.MatchPattern.registerCustomURLScheme(_:)` before setting the base URL. uBlock Origin Lite uses the scheme to select Safari behavior. This avoids unnecessary rule compilation. Strict blocking remains off, so blocking requests to a host does not imply a warning before navigating to it.
 - **Startup.** Schedule extensions individually after the first page becomes visible, outside animations. `WKWebExtensionController.load(_:)` can start background work on the main thread. Extension rules cannot block earlier requests retroactively. Plume applies its smaller built-in list before starting a remote load. Measure both phases using <doc:Performance>.
 - **Identity.** Generate a fresh host per launch and space. A page can observe extension resources and could correlate visits through a persistent host. Keep the extension and controller identifiers stable to preserve storage and avoid rebuilding lists.
+
+Chromium runs extensions from the Chrome Web Store. ``ChromeStore`` downloads a package, ``ChromePackage`` checks its signatures, ``ChromeArchive`` unpacks it and ``ChromeExtension`` prepares the files, all inside Plume’s sandbox. The engine copies the prepared folder and loads it with Chromium’s own switch at its next start. A page drawn without a window has no tab, window or toolbar in Chromium, so `plume-support.js` supplies those functions and ``ChromeTabs`` answers them. ``ChromePanel`` shows an extension’s popup and settings. See <doc:ExtensionsFlow>. ``SecurityLists`` uses the same package check to keep Chromium’s list of refused certificates current. See <doc:Security>.
 - **Storage.** The controller owns extension storage. The controller’s default website data store holds page data such as `localStorage`. Clearing website data can leave extension storage intact. Test each deletion scope separately.
 - **Tab state.** Report changes in address, title and loading state through `didChangeTabProperties(_:for:)` and keep the selected tab and window current.
 
@@ -123,7 +125,6 @@ Check availability against the selected SDK and exercise the fallback on the old
 | Extensions, `WKWebExtensionController` | 15.4 | Works |
 | Hardened mode for risky sites, `securityRestrictionMode` | 26.4 | Hide the option below 26.4 |
 | Enhanced Security settings that end in `-string` | 26.4 | The older whole-number forms, see <doc:xcode-security-settings> |
-| Location permission per site | 27.0 | The older WebKit delegate always denies. See <doc:SitePanelFlow>. |
 | Global Privacy Control, `globalPrivacyControlEnabled` | 27.0 | Not sent |
 | SwiftUI `reorderable()`, swipe actions outside lists | 27.0 | Own drag handling, or skip |
 | Adaptive dark mode (private) | 27.3 | Sites keep their colors |
@@ -156,10 +157,14 @@ The app assembles <doc:SyncFlow> from ordinary registries. The storage actor rea
 
 ### Two page engines
 
-The space’s ``EngineChoice`` selects an engine for each new web page. ``ChromiumEngine`` connects to one embedded XPC service on demand. The service starts a separate signed application hosting CEF. ``ChromiumView`` displays shared IOSurfaces and forwards native input. Each space gets a separate request context. Hiding a page stops presentation. Closing the last Chromium page starts a cancellable 30-second idle period before shutdown. Reopening during the grace period reuses the connection.
+The space’s ``EngineChoice`` selects an engine for each new web page: the most specific ``EngineRule`` for the site or a parent domain, then the space default. ``ChromiumEngine`` connects to one embedded XPC service on demand. The service starts a separate signed application hosting CEF. ``ChromiumView`` displays shared IOSurfaces and forwards native input. Each space gets a separate request context. Hiding a page stops presentation. Minimizing, hiding or fully covering its window only stops drawing, so sound, calls and questions continue. Closing the last Chromium page starts a cancellable 30-second idle period before shutdown. Reopening during the grace period reuses the connection.
 
-The release workflow seals the reviewed extension starter files inside the outer app. A clean engine copies them once into version-specific storage, checks the tree before and after the copy and refuses a damaged installation.
+launchd stops an app’s XPC services as soon as the app exits. After the last quit decision, Plume asks the engine to save each profile’s cookies and exit, and waits up to six seconds for it to disconnect. The engine waits up to three seconds for the cookie writes before closing its pages. Without this, Chromium could lose its most recent cookie changes. Sites that rotate sign-in cookies, such as Google, then sign out on the next launch. The service also joins the person’s login session through `JoinExistingSession`, because Chromium needs the login keychain to save any cookie.
+
+launchd also runs an XPC service at background priority while no message is outstanding. The engine keeps each page’s opening message until that page closes, which holds the service at the priority of the app that uses it. Without this, Chromium’s audio threads start late and calls crackle.
+
+The engine carries no store extension. Before Chromium starts, and while it holds the profile lock, the engine applies waiting installations and removals, then checks each folder’s files and identifier again. A change needs a restart of the engine, which reopens its pages.
 
 ### Updating Plume
 
-The ordinary session owns one ``BrowserUpdates`` check. ``AboutWindow`` observes it without taking ownership of the download. Closing the window leaves the work running. After the last quit decision, Plume hides its windows, drains pending work and starts the hardened installer if a verified release is ready. The helper initializes AppKit immediately so the host receives its launch acknowledgement before the helper waits for the host to exit. It takes no paths or commands and can only exchange the enclosing Plume.app in a conventional Applications folder. The browser keeps App Sandbox and never downloads an engine into a running process.
+The first space’s session owns one ``BrowserUpdates`` check, and every other space uses the same one, so a warning or a finished download appears in all of them. ``AboutWindow`` observes it without taking ownership of the download. Closing the window leaves the work running. After the last quit decision, Plume hides its windows, drains pending work and starts the hardened installer if a verified release is ready. The helper initializes AppKit immediately so the host receives its launch acknowledgement before the helper waits for the host to exit. It takes no paths or commands and can only exchange the enclosing Plume.app in a conventional Applications folder. The browser keeps App Sandbox and never downloads an engine into a running process.

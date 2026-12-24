@@ -87,6 +87,10 @@ struct SpacesView: View {
                 Text(
                     "Delete this space, including all tabs, site data, permissions, bookmarks and history? Saved files stay."
                 )
+                Text(
+                    "Its saved passwords and passkeys are deleted too. Without another way to sign in, you can lose access to those accounts."
+                )
+                .bold()
                 HStack {
                     Button("Cancel") { self.deletion = nil }
                     Button("Delete space", role: .destructive) {
@@ -121,7 +125,7 @@ struct SpacesView: View {
                     } label: {
                         if editing == nil { Text("Add space") } else { Text("Save changes") }
                     }
-                    .buttonStyle(.glassProminent)
+                    .prominent()
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

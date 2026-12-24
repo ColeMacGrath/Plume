@@ -53,6 +53,26 @@ import Testing
         #expect(model.openingAuthority == nil)
     }
 
+    /// The requested address can be copied or replaced while nothing has loaded, without counting as a site.
+    @Test func `An opening address is available for editing until a document or a failure arrives`() throws {
+        let target = try #require(AddressInput.destination("https://birds.example:8443/nest?q=red#egg"))
+        let engine = FakePage()
+        let model = BrowserModel(engine: engine, restoration: PageRestoration(address: target))
+        defer { model.close() }
+        _ = model.open()
+        #expect(model.openingAddress == target)
+        // Typing hides the label but keeps the address, and never supplies a verified site.
+        model.draft = "shore"
+        #expect(model.openingAuthority == nil && model.openingAddress == target)
+        #expect(model.navigation.secureSite == nil && model.navigation.siteDetailsSite == nil)
+        model.navigation.location = .web(target, secure: false)
+        #expect(model.openingAddress == nil)
+        model.navigation.location = .empty
+        engine.report?(false)
+        #expect(model.openingAddress == nil)
+        #expect(!model.submit("shore.example"))
+    }
+
     @Test func `Early presentation leaves progress active and late failure still covers the page`() throws {
         let address = try #require(AddressInput.destination("garden.example"))
         let engine = FakePage()

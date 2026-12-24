@@ -16,7 +16,17 @@ The active start page uses the fixed sidebar’s regular Liquid Glass and tint t
 
 Click a site icon or press Down from the search field. Left and Right move through the shelf, including pins on another page. Return or Space opens the selection. Up or Escape returns to search. A dot marks an open tab, including one asleep. Opening a closed pin reuses its tab. Command-1 through Command-8 switch open tabs in sidebar order. Command-9 selects the last one. These shortcuts never open a closed pin.
 
-The shelf centers each icon vertically on one shared glass plate, including as it grows. By default hover grows the image from 42 to 56 points within the original 62 to 70 point target. Settings → General → Start Page provides small, standard and large resting sizes, and offers off, standard or strong magnification. The plate accommodates the selected peak and the shelf pages its icons to fit the available width. Reduce Motion keeps them at rest. Open dots stay at the same height. The outward and return animations use that same center. It follows the pinned order in this window. An empty shelf skips shader preparation. A new tab starts keyboard selection on the first pin. Only the original start page follows a returning pin. It fits up to eight icons at once, with arrows for the rest. Only pins with a committed site appear. Pin a site from the sidebar with Option-Command-P. A new window without pins shows a hint.
+The shelf centers each icon vertically on one shared glass plate, including as it grows. By default hover grows the image from 42 to 56 points within the original 62 to 70 point target. Settings → General → Start Page provides small, standard and large resting sizes, and offers off, standard or strong magnification. The plate accommodates the selected peak and the shelf pages its icons to fit the available width. Reduce Motion keeps them at rest. Names stay centered over their icons, including at either end of the shelf. Open dots stay at the same height. The outward and return animations use that same center. It follows the pinned order in this window. An empty shelf skips shader preparation. A new tab starts keyboard selection on the first pin. Only the original start page follows a returning pin. It fits up to eight icons at once, with arrows for the rest. Only pins with a committed site appear. Pin a site from the sidebar with Option-Command-P. A new window without pins shows a hint.
+
+### Move, edit or remove a pin
+
+Drag a pin along the shelf to give it another place. The others make room, and the sidebar follows the same order. Drag it off the glass and a Remove label appears with one alignment tap. Let go there to take it off the shelf, as in the Dock. ``ShelfLift`` asks for a clear pull before it offers removal and a smaller one to take it back, so an unsteady hand never switches between both. A held pin cannot leave the page. When macOS cancels the drag, the pin returns to its place.
+
+Removing works like Unpin tab. A closed pin goes away. A pin with an open page becomes an ordinary tab, so no page is lost. Pin the site again to bring it back.
+
+``PuffView`` replaces the removed pin with a small cloud that breaks up in half a second. ``Puff`` places its pieces for each frame and a Metal shader draws them. The shader compiles when the pointer enters the shelf, and nothing keeps running after the last frame. ``ShelfExit`` holds the cloud apart from the shelf, so it finishes even when the last pin leaves. With Reduce Motion the pin fades and there is no cloud.
+
+Right-click a pin for Edit Pin and Unpin tab. Edit Pin changes the name, icon and address, as in <doc:TabsFlow>. Private windows only offer Unpin tab. VoiceOver and other assistive apps can move a pin earlier or later without dragging.
 
 ### Moving between a pin and the page
 
@@ -38,4 +48,4 @@ The private shelf identifies its window and warns that pins end with it. It does
 
 ## Search and pin images
 
-Start Page uses the same provider and one-search shortcuts as the <doc:CommandBarFlow>. Typing here stays local. Only submission creates a search request. Custom pin images pass through the sandboxed decoder. An unavailable decoder leaves the pin usable with a fallback image.
+Start Page uses the same provider and one-search shortcuts as the <doc:CommandBarFlow>. Typing here stays local. Only submission creates a search request. The sandboxed decoder keeps up to 112 pixels per side for the default 56-point hover size on Retina displays. A smaller file can still look soft. To refresh an older custom pin, choose the original picture again in Edit Pin. The larger copy stays on this Mac while space remains in the window’s image budget. Other Macs receive the compact thumbnail. An unavailable decoder leaves the pin usable with a fallback image.

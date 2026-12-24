@@ -60,6 +60,15 @@ import Testing
         #expect(panels.popup == nil)
     }
 
+    @Test(arguments: [
+        ("reader:pa:ss", "reader", "pa:ss"), ("reader:", "reader", ""), (":secret", nil, nil), ("reader", nil, nil),
+        (nil, nil, nil), (String(repeating: "a", count: 257) + ":x", nil, nil),
+    ])
+    func `A sign-in answer has one bounded name and password`(answer: String?, user: String?, password: String?) {
+        let login = PageQuestion.login(answer)
+        #expect(login?.user == user && login?.password == password)
+    }
+
     @Test func `A burst of alerts cannot queue or reuse a decision`() throws {
         let page = PageNavigation()
         let panels = page.panels

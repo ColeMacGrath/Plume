@@ -1,8 +1,14 @@
 #include "PageClient.h"
 
+#import <CommonCrypto/CommonDigest.h>
+
+#import <CoreGraphics/CoreGraphics.h>
+#import <Foundation/Foundation.h>
+#import <ImageIO/ImageIO.h>
 #include <dispatch/dispatch.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <iterator>
 #include <filesystem>
@@ -11,9 +17,20 @@
 #include <unistd.h>
 
 #include "Engine.h"
+#include "LoginScript.h"
+#include "Extensions.h"
 #include "Messages.h"
+#include "PageAccessibility.h"
+#include "LocationScript.h"
+#include "PasskeyScript.h"
+#include "include/base/cef_bind.h"
+#include "include/base/cef_callback.h"
+#include "include/cef_cookie.h"
 #include "include/cef_parser.h"
+#include "include/cef_preference.h"
+#include "include/wrapper/cef_closure_task.h"
 #if defined(PLUME_FIXTURES)
+#include <libproc.h>
 #include "include/cef_command_line.h"
 #include "include/wrapper/cef_stream_resource_handler.h"
 #endif
@@ -24,35 +41,20 @@ namespace plume {
 
 namespace {
 
-// Certificate problems Chromium treats as errors, without the two it treats as minor.
-constexpr uint32_t kCertificateErrors = 0xFFFF & ~(CERT_STATUS_NO_REVOCATION_MECHANISM |
-                                                  CERT_STATUS_UNABLE_TO_CHECK_REVOCATION);
+// Whether Chromium counts a certificate problem as an error. It uses bits on both sides of its harmless ones, and the
+// two about revocation are minor.
+bool CertificateError(cef_cert_status_t status) {
+  constexpr uint32_t kMinor = CERT_STATUS_NO_REVOCATION_MECHANISM | CERT_STATUS_UNABLE_TO_CHECK_REVOCATION;
+  return CefIsCertStatusError(static_cast<cef_cert_status_t>(status & ~kMinor));
+}
 
 constexpr int kErrorAborted = -3;
-
-// CEF requires paths. Resolve only a descriptor owned by this user and recheck the
-// directory entry immediately before returning it. No client-supplied absolute path is used.
-std::optional<std::filesystem::path> StagingObject(xpc_object_t object, bool directory) {
-  if (!object || xpc_get_type(object) != XPC_TYPE_FD) return std::nullopt;
-  const int fd = xpc_fd_dup(object);
-  if (fd < 0) return std::nullopt;
-  char name[PATH_MAX]{};
-  struct stat info{}, actual{};
-  const bool valid = fstat(fd, &info) == 0 && info.st_uid == geteuid() &&
-      (fcntl(fd, F_GETFL) & O_ACCMODE) == O_RDONLY &&
-      (directory ? S_ISDIR(info.st_mode) : (S_ISREG(info.st_mode) && info.st_nlink == 1)) &&
-      (info.st_mode & 0077) == 0 && fcntl(fd, F_GETPATH, name) == 0 && name[0] == '/' &&
-      lstat(name, &actual) == 0 && info.st_dev == actual.st_dev && info.st_ino == actual.st_ino;
-  close(fd);
-  if (!valid) return std::nullopt;
-  return std::filesystem::path(name);
-}
 
 bool SecureEntry(CefRefPtr<CefNavigationEntry> entry) {
   bool secure = false;
   if (CefRefPtr<CefSSLStatus> status = entry->GetSSLStatus()) {
     const uint32_t mixed = SSL_CONTENT_DISPLAYED_INSECURE_CONTENT | SSL_CONTENT_RAN_INSECURE_CONTENT;
-    secure = status->IsSecureConnection() && (status->GetCertStatus() & kCertificateErrors) == 0 &&
+    secure = status->IsSecureConnection() && !CertificateError(status->GetCertStatus()) &&
              (status->GetContentStatus() & mixed) == 0;
   }
   return secure;
@@ -74,11 +76,16 @@ std::string Bounded(const CefString& value, size_t limit) {
 struct Address {
   std::string scheme;
   std::string origin;  // scheme://host:port, lowercase as Chromium normalizes it.
+  std::string host;
 };
 
+/// Splits an address, or returns nothing when it is empty or malformed.
+///
+/// A document or frame has no address until its first commit. CEF’s wrapper ends the whole engine when asked to
+/// parse an empty one, even in Release, so check here before every call.
 std::optional<Address> Parse(const CefString& url) {
   CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
+  if (url.empty() || !CefParseURL(url, parts)) {
     return std::nullopt;
   }
   Address address;
@@ -89,6 +96,7 @@ std::optional<Address> Parse(const CefString& url) {
     port = address.scheme == "http" ? "80" : address.scheme == "https" ? "443" : "";
   }
   address.origin = address.scheme + "://" + host + ":" + port;
+  address.host = host;
   return address;
 }
 
@@ -98,8 +106,9 @@ bool DownloadAddress(const CefString& url, const std::string& document) {
   const auto text = url.ToString();
   if (text.size() > message::kMaxAddressBytes) return false;
   const bool blob = text.starts_with("blob:");
+  const CefString address = blob ? CefString(text.substr(5)) : url;
   CefURLParts parts;
-  if (!CefParseURL(blob ? CefString(text.substr(5)) : url, parts) ||
+  if (address.empty() || !CefParseURL(address, parts) ||
       CefString(&parts.scheme) != "https" || !CefString(&parts.username).empty() ||
       !CefString(&parts.password).empty()) return false;
   if (!blob) return true;
@@ -198,6 +207,103 @@ PreviewProof::Picture PreviewPNG(CefRefPtr<CefDictionaryValue> result) {
   if (!width || !height || width > 360 || height > 360) return {};
   return picture;
 }
+
+namespace {
+
+// Deletes every cookie that one host can read, including those its parent domain shares with other subdomains.
+// Chromium's own clearing by origin leaves the shared ones, and those often hold the sign-in.
+class SiteCookies final : public CefCookieVisitor {
+ public:
+  SiteCookies(std::string host, CefRefPtr<CefCompletionCallback> done)
+      : host_(std::move(host)), done_(std::move(done)) {}
+  // Chromium releases the visitor after the last cookie, or at once when there are none.
+  ~SiteCookies() override { done_->OnComplete(); }
+
+  bool Visit(const CefCookie& cookie, int, int, bool& remove) override {
+    std::string domain = CefString(&cookie.domain).ToString();
+    if (domain.starts_with('.')) domain.erase(0, 1);
+    remove = !domain.empty() && (host_ == domain || host_.ends_with("." + domain));
+    return true;
+  }
+
+ private:
+  const std::string host_;
+  const CefRefPtr<CefCompletionCallback> done_;
+  IMPLEMENT_REFCOUNTING(SiteCookies);
+};
+
+class Completion final : public CefCompletionCallback {
+ public:
+  explicit Completion(dispatch_block_t done) : done_(done) {}
+  void OnComplete() override { dispatch_async(dispatch_get_main_queue(), done_); }
+
+ private:
+  const dispatch_block_t done_;
+  IMPLEMENT_REFCOUNTING(Completion);
+};
+
+// Empties one origin's storage in the profile of an open page, and tells Plume whether Chromium confirmed it.
+class SiteErasure final : public CefDevToolsMessageObserver {
+ public:
+  SiteErasure(CefRefPtr<CefBrowser> browser, std::string request)
+      : browser_(std::move(browser)), request_(std::move(request)) {}
+
+  void Start(const std::string& origin, std::string site) {
+    site_ = std::move(site);
+    registration_ = browser_->GetHost()->AddDevToolsMessageObserver(this);
+    CefRefPtr<SiteErasure> self(this);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      self->Finish(false);
+    });
+    auto params = CefDictionaryValue::Create();
+    params->SetString("origin", origin);
+    params->SetString("storageTypes", "all");
+    if (registration_) {
+      message_id_ = browser_->GetHost()->ExecuteDevToolsMethod(0, "Storage.clearDataForOrigin", params);
+    }
+    if (!message_id_) Finish(false);
+  }
+
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int id, bool success, const void*, size_t) override {
+    if (id != message_id_) return;
+    if (success) EraseCookies(); else Finish(false);
+  }
+  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override { Finish(false); }
+
+ private:
+  void EraseCookies() {
+    const auto manager = browser_ ? browser_->GetHost()->GetRequestContext()->GetCookieManager(nullptr) : nullptr;
+    if (!manager) return Finish(false);
+    CefRefPtr<SiteErasure> self(this);
+    CefRefPtr<CefCompletionCallback> saved(new Completion(^{ self->Finish(true); }));
+    // The store works in order, so the deletions are done once it has written everything.
+    CefRefPtr<CefCompletionCallback> visited(new Completion(^{
+      if (!manager->FlushStore(saved)) self->Finish(false);
+    }));
+    if (!manager->VisitAllCookies(new SiteCookies(site_, visited))) Finish(false);
+  }
+
+  void Finish(bool ok) {
+    if (!browser_) return;
+    CefRefPtr<SiteErasure> self(this);
+    browser_ = nullptr;
+    registration_ = nullptr;
+    auto reply = xpc_dictionary_create_empty();
+    xpc_dictionary_set_string(reply, message::kOperation, message::kErased);
+    xpc_dictionary_set_string(reply, "request", request_.c_str());
+    xpc_dictionary_set_bool(reply, "ok", ok);
+    Engine::Shared().Send(reply);
+  }
+
+  CefRefPtr<CefBrowser> browser_;
+  CefRefPtr<CefRegistration> registration_;
+  const std::string request_;
+  std::string site_;
+  int message_id_ = 0;
+  IMPLEMENT_REFCOUNTING(SiteErasure);
+};
+
+}  // namespace
 
 PreviewProof::PreviewProof(CefRefPtr<CefBrowser> browser, double scale, Completion complete)
     : browser_(std::move(browser)), complete_(std::move(complete)), scale_(scale) {}
@@ -406,7 +512,7 @@ bool PageClient::Start(const std::string& url, CefRefPtr<CefRequestContext> cont
   if (!enable_scripts) {
     settings.javascript = STATE_DISABLED;
   }
-  settings.windowless_frame_rate = 60;
+  settings.windowless_frame_rate = rate_;
   settings.background_color = 0xFFFFFFFF;
 
   // Plume chooses the first address with the same rules as every later visit.
@@ -416,6 +522,8 @@ bool PageClient::Start(const std::string& url, CefRefPtr<CefRequestContext> cont
   }
   auto extra = CefDictionaryValue::Create();
   extra->SetBool("allowPeers", allow_peers);
+  extra->SetBool("passkeys", passkeys);
+  extra->SetBool("location", location);
   started_ = CefBrowserHost::CreateBrowser(window, this, first, settings, extra, context);
   return started_;
 }
@@ -429,6 +537,7 @@ void PageClient::Close() {
   if (lookup_) std::exchange(lookup_, nullptr)->Cancel();
   InvalidatePreview();
   CancelQuestions();
+  CancelSignIn();
   download_navigation_.reset();
   download_approval_.reset();
   download_retries_.clear();
@@ -486,6 +595,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     download_approval_ = DownloadIntent{*destination, *destination, *document, false};
     download_approval_->expires = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     host->StartDownload(*destination);
+  } else if (operation == message::kCopyImage) {
+    CopyImage();
   } else if (operation == "lookupReply") {
     if (lookup_ && xpc_dictionary_get_int64(message, "id") == lookup_id_) {
       auto callback = std::exchange(lookup_, nullptr);
@@ -512,22 +623,41 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     else if (operation == message::kForward) browser_->GoForward();
     else if (operation == message::kReload) browser_->Reload();
     else browser_->StopLoad();
+  } else if (operation == message::kClearSite) {
+    ClearSite(message);
   } else if (operation == message::kResize) {
     Resize(message);
   } else if (operation == message::kVisible) {
     visible_ = xpc_dictionary_get_bool(message, "value");
-    host->WasHidden(!visible_);
+    host->WasHidden(!visible_ || covered_);
+    view_.Restart();
     if (!visible_) {
+      menu_picture_.reset();
+      copying_.clear();
       CancelQuestions();
+      CancelSignIn();
+      EndDrag(CefMouseEvent(), false);
       download_navigation_.reset();
       download_approval_.reset();
       CancelDownloadHandoffs();
       host->SendCaptureLostEvent();
     }
+  } else if (operation == message::kCovered) {
+    covered_ = xpc_dictionary_get_bool(message, "value");
+    host->WasHidden(!visible_ || covered_);
+    view_.Restart();
+  } else if (operation == message::kOutline) {
+    outline_ = xpc_dictionary_get_bool(message, "value");
+    host->SetAccessibilityState(outline_ ? STATE_ENABLED : STATE_DISABLED);
+  } else if (operation == message::kFullScreen) {
+    // Plume has already restored the size, so Chromium must not wait for another resize to tell the page.
+    host->ExitFullscreen(false);
   } else if (operation == message::kFocus) {
     host->SetFocus(xpc_dictionary_get_bool(message, "value"));
   } else if (operation == message::kMouse) {
     Mouse(message);
+  } else if (operation == message::kDrag) {
+    DragFiles(message);
   } else if (operation == message::kKey) {
     Key(message);
   } else if (operation == message::kIme) {
@@ -539,6 +669,14 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     if (ReadDouble(message, "level", -8, 9, level)) {
       host->SetZoomLevel(level);
     }
+  } else if (operation == message::kPrint) {
+    Print(message);
+  } else if (operation == message::kLogin) {
+    Login(message);
+  } else if (operation == message::kPasskey) {
+    PasskeyAnswer(message);
+  } else if (operation == message::kLocation) {
+    LocationAnswer(message);
   } else if (operation == message::kFind) {
     auto text = ReadString(message, "text", message::kMaxTextBytes);
     if (!text || text->empty()) {
@@ -552,6 +690,25 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
       auto text = ReadString(message, "text", message::kMaxTextBytes);
       dialog_->Continue(xpc_dictionary_get_bool(message, "accept"), text.value_or(std::string()));
       dialog_ = nullptr;
+    }
+  } else if (operation == message::kCertificate) {
+    if (auto found = certificates_.extract(xpc_dictionary_get_int64(message, "id"))) {
+      const auto& request = found.mapped();
+      const auto position = xpc_dictionary_get_value(message, "position");
+      const int64_t index = position && xpc_get_type(position) == XPC_TYPE_INT64 ? xpc_int64_get_value(position) : -1;
+      const bool chosen = index >= 0 && index < static_cast<int64_t>(request.certificates.size());
+      request.callback->Select(chosen ? request.certificates[index] : nullptr);
+    }
+  } else if (operation == message::kSignIn) {
+    if (auto sign_in = std::exchange(sign_in_, nullptr)) {
+      ProxySecret answer;
+      answer.username = ReadString(message, "user", message::kMaxCredentialBytes).value_or(std::string());
+      answer.password = ReadString(message, "password", message::kMaxCredentialBytes).value_or(std::string());
+      if (visible_ && xpc_dictionary_get_bool(message, "accept") && !answer.username.empty()) {
+        sign_in->Continue(answer.username, answer.password);
+      } else {
+        sign_in->Cancel();
+      }
     }
   } else if (operation == message::kScripts) {
     auto list = xpc_dictionary_get_array(message, "sites");
@@ -578,6 +735,24 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     previous = std::move(sites);
     proxy_guard_->block_scripts = false;
   }
+}
+
+void PageClient::ClearSite(xpc_object_t message) {
+  const auto request = ReadString(message, "request", 36);
+  const auto url = ReadString(message, "url", message::kMaxAddressBytes);
+  if (!request || !IsSpaceIdentifier(*request)) return;
+  const auto frame = browser_->GetMainFrame();
+  const auto address = url ? Parse(*url) : std::nullopt;
+  // Only the website the person is looking at. Plume named the page it showed when they agreed.
+  if (!address || address->scheme != "https" || !frame || !frame->IsValid() || frame->GetURL().ToString() != *url) {
+    auto reply = xpc_dictionary_create_empty();
+    xpc_dictionary_set_string(reply, message::kOperation, message::kErased);
+    xpc_dictionary_set_string(reply, "request", request->c_str());
+    xpc_dictionary_set_bool(reply, "ok", false);
+    return Engine::Shared().Send(reply);
+  }
+  CefRefPtr<SiteErasure> erasure(new SiteErasure(browser_, *request));
+  erasure->Start(address->origin, address->host);
 }
 
 std::optional<std::string> PageClient::PreviewAddress() const {
@@ -653,6 +828,13 @@ void PageClient::Navigate(xpc_object_t message) {
   browser_->GetMainFrame()->LoadURL(*url);
 }
 
+void PageClient::ReadRate(xpc_object_t message) {
+  int rate = 0;
+  if (!ReadInt(message, "rate", 60, message::kMaxRate, rate) || rate == rate_) return;
+  rate_ = rate;
+  if (browser_) browser_->GetHost()->SetWindowlessFrameRate(rate);
+}
+
 void PageClient::Resize(xpc_object_t message) {
   int width = 0;
   int height = 0;
@@ -662,6 +844,7 @@ void PageClient::Resize(xpc_object_t message) {
       !ReadDouble(message, "scale", 1, message::kMaxScale, scale)) {
     return;
   }
+  ReadRate(message);
   const bool rescaled = scale != scale_;
   width_ = width;
   height_ = height;
@@ -686,6 +869,20 @@ void PageClient::Mouse(xpc_object_t message) {
   event.modifiers = ReadModifiers(message);
   CefRefPtr<CefBrowserHost> host = browser_->GetHost();
 
+  // Chromium expects drag events instead of mouse events until the button is released.
+  if (*kind != "wheel") {
+    pointer_ = event;
+    held_ = (event.modifiers & EVENTFLAG_LEFT_MOUSE_BUTTON) && *kind != "up";
+  }
+  if (*kind == "down") pressed_at_ = std::chrono::steady_clock::now();
+  if (drop_at_ && *kind == "down") EndDrag(*drop_at_, true);
+  if (dragged_ && *kind != "wheel") {
+    if (drop_at_) return;
+    if (*kind == "up") DropDrag(event);
+    else if (*kind == "down") EndDrag(event, false);
+    else MoveDrag(event);
+    return;
+  }
   if (*kind == "move" || *kind == "leave") {
     host->SendMouseMoveEvent(event, *kind == "leave");
   } else if (*kind == "down" || *kind == "up") {
@@ -695,6 +892,7 @@ void PageClient::Mouse(xpc_object_t message) {
       return;
     }
     ReadInt(message, "clicks", 1, 3, clicks);
+    if (*kind == "down") NotePress(event);
     host->SendMouseClickEvent(event, static_cast<cef_mouse_button_type_t>(button), *kind == "up", clicks);
   } else if (*kind == "wheel") {
     double dx = 0;
@@ -705,6 +903,597 @@ void PageClient::Mouse(xpc_object_t message) {
   }
 }
 
+// MARK: Printing
+
+namespace {
+
+/// Tells the page once Chromium has finished with its PDF.
+class PrintResult final : public CefPdfPrintCallback {
+ public:
+  PrintResult(CefRefPtr<PageClient> page, int64_t id) : page_(page), id_(id) {}
+  void OnPdfPrintFinished(const CefString&, bool ok) override { page_->Printed(id_, ok); }
+
+ private:
+  const CefRefPtr<PageClient> page_;
+  const int64_t id_;
+  IMPLEMENT_REFCOUNTING(PrintResult);
+};
+
+class PictureResult final : public CefDownloadImageCallback {
+ public:
+  PictureResult(CefRefPtr<PageClient> page, int64_t id) : page_(page), id_(id) {}
+  void OnDownloadImageFinished(const CefString&, int, CefRefPtr<CefImage> image) override {
+    page_->CopiedImage(id_, image);
+  }
+
+ private:
+  const CefRefPtr<PageClient> page_;
+  const int64_t id_;
+  IMPLEMENT_REFCOUNTING(PictureResult);
+};
+
+/// Whether a picture may be fetched again for a copy: a secure or same-site address, or one inside the page itself.
+bool CopiableImage(const std::string& url, const std::string& document) {
+  return url.starts_with("data:image/") || DownloadAddress(url, document);
+}
+
+/// The pixels Chromium decoded as a PNG ready to send, or nullptr when they don't fit the limits.
+xpc_object_t EncodePNG(CefRefPtr<CefBinaryValue> pixels, int width, int height) {
+  if (!pixels || width <= 0 || height <= 0 || width > message::kMaxPictureSide || height > message::kMaxPictureSide) {
+    return nullptr;
+  }
+  const size_t row = static_cast<size_t>(width) * 4;
+  const size_t size = row * static_cast<size_t>(height);
+  if (pixels->GetSize() != size) return nullptr;
+  @autoreleasepool {
+    NSMutableData* png = [NSMutableData data];
+    // The provider borrows the bytes, and `pixels` outlives every user of it here.
+    CGDataProviderRef provider = CGDataProviderCreateWithData(nullptr, pixels->GetRawData(), size, nullptr);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGImageRef picture =
+        CGImageCreate(static_cast<size_t>(width), static_cast<size_t>(height), 8, 32, row, space,
+                      static_cast<CGBitmapInfo>(kCGBitmapByteOrder32Little) |
+                          static_cast<CGBitmapInfo>(kCGImageAlphaPremultipliedFirst),
+                      provider, nullptr, false, kCGRenderingIntentDefault);
+    CGImageDestinationRef file =
+        CGImageDestinationCreateWithData((__bridge CFMutableDataRef)png, CFSTR("public.png"), 1, nullptr);
+    bool done = false;
+    if (picture && file) {
+      CGImageDestinationAddImage(file, picture, nullptr);
+      done = CGImageDestinationFinalize(file);
+    }
+    if (file) CFRelease(file);
+    CGImageRelease(picture);
+    CGColorSpaceRelease(space);
+    CGDataProviderRelease(provider);
+    if (!done || !png.length || png.length > message::kMaxPictureBytes) return nullptr;
+    return xpc_data_create(png.bytes, png.length);
+  }
+}
+
+}  // namespace
+
+void PageClient::CopyImage() {
+  const auto picture = std::exchange(menu_picture_, std::nullopt);
+  const auto main = browser_->GetMainFrame();
+  if (!picture || assistant_url || !visible_ || closing_ || !main || main->GetURL().ToString() != picture->document ||
+      !proxy_guard_ || ShouldCancelForProxy(picture->url, *proxy_guard_)) {
+    Engine::Shared().Send(Message(message::kCopyImage));
+    return;
+  }
+  copying_ = picture->document;
+  // Chromium uses its cache and the page's own cookies and proxy, as it did when it showed the picture.
+  browser_->GetHost()->DownloadImage(picture->url, false, message::kMaxPictureSide, false,
+                                     new PictureResult(this, ++copy_id_));
+}
+
+void PageClient::CopiedImage(int64_t id, CefRefPtr<CefImage> image) {
+  if (id != copy_id_ || copying_.empty()) return;
+  int width = 0;
+  int height = 0;
+  const auto pixels = image && !image->IsEmpty()
+                          ? image->GetAsBitmap(1, CEF_COLOR_TYPE_BGRA_8888, CEF_ALPHA_TYPE_PREMULTIPLIED, width, height)
+                          : nullptr;
+  // A large photo takes a second or two. This thread serves every page, so another one does it.
+  CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(
+                                         [](CefRefPtr<PageClient> page, int64_t id, CefRefPtr<CefBinaryValue> pixels,
+                                            int width, int height) {
+                                           CefPostTask(TID_UI, base::BindOnce(&PageClient::SendPicture, page, id,
+                                                                              EncodePNG(pixels, width, height)));
+                                         },
+                                         CefRefPtr<PageClient>(this), id, pixels, width, height));
+}
+
+void PageClient::SendPicture(int64_t id, xpc_object_t png) {
+  if (id != copy_id_ || copying_.empty()) return;
+  const auto document = std::exchange(copying_, {});
+  if (closing_ || !browser_) return;
+  auto event = Message(message::kCopyImage);
+  const auto main = browser_->GetMainFrame();
+  if (png && visible_ && main && main->GetURL().ToString() == document) {
+    xpc_dictionary_set_value(event, "picture", png);
+  }
+  Engine::Shared().Send(event);
+}
+
+void PageClient::Print(xpc_object_t message) {
+  const int64_t id = xpc_dictionary_get_int64(message, "id");
+  if (id < 1) return;
+  double width = 0, height = 0;
+  const auto folder = StagingObject(xpc_dictionary_get_value(message, message::kDirectory), true);
+  const auto prefix = "PlumeUpload-" + identifier_ + "-";
+  const auto name = folder ? folder->filename().string() : std::string();
+  const auto page = browser_->GetMainFrame()->GetURL().ToString();
+  struct stat info{};
+  // Paper sizes are in inches. Chromium creates the only file in this folder.
+  if (closing_ || !visible_ || assistant_url || browser_->IsLoading() || !name.starts_with(prefix) ||
+      !IsSpaceIdentifier(name.substr(prefix.size())) ||
+      ReadString(message, "url", message::kMaxAddressBytes) != page ||
+      !ReadDouble(message, "width", 1, 200, width) || !ReadDouble(message, "height", 1, 200, height) ||
+      lstat((*folder / "Page.pdf").c_str(), &info) == 0 || errno != ENOENT) {
+    return Printed(id, false);
+  }
+  CefPdfPrintSettings settings;
+  settings.paper_width = width;
+  settings.paper_height = height;
+  settings.prefer_css_page_size = true;
+  browser_->GetHost()->PrintToPDF((*folder / "Page.pdf").string(), settings, new PrintResult(this, id));
+}
+
+void PageClient::Printed(int64_t id, bool ok) {
+  auto event = Message(message::kPrint);
+  xpc_dictionary_set_int64(event, "id", id);
+  xpc_dictionary_set_bool(event, "value", ok);
+  Engine::Shared().Send(event);
+}
+
+bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
+                                          CefRefPtr<CefFrame> frame,
+                                          CefProcessId source,
+                                          CefRefPtr<CefProcessMessage> message) {
+  if (source != PID_RENDERER || !message) return false;
+  if (message->GetName() == message::kLogin) {
+    if (!closing_ && visible_ && !assistant_url && frame && frame->IsMain()) LoginReport(message->GetArgumentList());
+    return true;
+  }
+  if (message->GetName() == message::kPasskey) {
+    if (!closing_ && passkeys && !assistant_url && frame && frame->IsMain()) {
+      PasskeyCall(frame, message->GetArgumentList());
+    }
+    return true;
+  }
+  if (message->GetName() == message::kLocation) {
+    if (!closing_ && location && !assistant_url && frame && frame->IsMain()) {
+      LocationCall(frame, message->GetArgumentList());
+    }
+    return true;
+  }
+  if (message->GetName() == message::kSpot) {
+    const auto list = message->GetArgumentList();
+    if (!frame || !frame->IsMain()) return true;
+    const int question = list->GetInt(0);
+    if (drop_ && question && question == drop_->question) {
+      if (list->GetBool(1)) Deliver();
+      else LeaveDrop();
+    } else if (presses_.erase(question)) {
+      if (!list->GetBool(1)) NoteEmbeddedInput();
+      DecidePicker();
+    }
+    return true;
+  }
+  if (message->GetName() == message::kTouched) {
+    const auto waiting = frame ? touched_.find(frame->GetIdentifier().ToString()) : touched_.end();
+    if (waiting != touched_.end() && waiting->second == message->GetArgumentList()->GetInt(0)) {
+      touched_.erase(waiting);
+      embedded_input_at_ = std::chrono::steady_clock::now();
+    }
+    return true;
+  }
+  if (message->GetName() == message::kSecret) {
+    if (frame) SecretFocus(frame->GetIdentifier().ToString(), message->GetArgumentList()->GetBool(0));
+    return true;
+  }
+  if (message->GetName() == message::kPlayback) {
+    // Players often sit in an embedded frame. One report is enough for a document.
+    if (!closing_ && !assistant_url && frame && !std::exchange(playback_refused_, true)) {
+      Engine::Shared().Send(Message(message::kPlayback));
+    }
+    return true;
+  }
+  if (message->GetName() != message::kPrint) return false;
+  const bool pressed = std::chrono::steady_clock::now() - pressed_at_ < std::chrono::seconds(5);
+  if (closing_ || !visible_ || assistant_url || !frame || !frame->IsMain() || (asked_to_print_ && !pressed)) {
+    return true;
+  }
+  asked_to_print_ = true;
+  if (load_in_progress_) print_waiting_ = true;
+  else Engine::Shared().Send(Message(message::kPrint));
+  return true;
+}
+
+// MARK: Logins
+
+void PageClient::Login(xpc_object_t message) {
+  const auto kind = ReadString(message, "kind", 16);
+  const auto frame = browser_->GetMainFrame();
+  if (!kind || closing_ || !visible_ || assistant_url || !frame || !frame->IsValid() ||
+      !frame->GetURL().ToString().starts_with("https://")) {
+    return;
+  }
+  auto request = CefProcessMessage::Create(message::kLogin);
+  auto list = request->GetArgumentList();
+  list->SetString(0, *kind);
+  if (*kind == "asks" || *kind == "fill") {
+    const auto id = ReadString(message, "id", 64);
+    if (!id) return;
+    list->SetString(1, *id);
+  }
+  if (*kind == "fill") {
+    int index = 2;
+    for (auto key : {"name", "password", "origin"}) {
+      const auto text = ReadString(message, key, message::kMaxLoginBytes);
+      if (!text) return;
+      list->SetString(index++, *text);
+    }
+    // A password never enters the process of another site, even if the page moved on since the person decided.
+    const auto wanted = Parse(list->GetString(4)), open = Parse(frame->GetURL());
+    if (!wanted || !open || wanted->scheme != "https" || wanted->origin != open->origin) return;
+  }
+  frame->SendProcessMessage(PID_RENDERER, request);
+}
+
+void PageClient::LoginReport(CefRefPtr<CefListValue> list) {
+  const std::string kind = list->GetString(0);
+  auto event = Message(message::kLogin);
+  xpc_dictionary_set_string(event, "kind", kind.c_str());
+  if (kind == "found") {
+    int index = 1;
+    for (auto key : {"x", "y", "width", "height"}) xpc_dictionary_set_double(event, key, list->GetDouble(index++));
+    for (auto key : {"named", "secret"}) xpc_dictionary_set_bool(event, key, list->GetBool(index++));
+  } else if (kind == "typed") {
+    int index = 1;
+    for (auto key : {"name", "password", "origin"}) {
+      const std::string text = list->GetString(index++);
+      // A cut password would be saved wrong.
+      if (text.size() > message::kMaxLoginBytes || text.find('\0') != std::string::npos) return;
+      xpc_dictionary_set_string(event, key, text.c_str());
+    }
+  } else if (kind == "answer") {
+    xpc_dictionary_set_string(event, "id", Bounded(list->GetString(1), 64).c_str());
+    xpc_dictionary_set_bool(event, "value", list->GetBool(2));
+  } else if (kind != "gone") {
+    return;
+  }
+  Engine::Shared().Send(event);
+}
+
+// MARK: Passkeys
+
+void PageClient::PasskeyCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list) {
+  const std::string id = list->GetString(0), text = list->GetString(1), url = frame->GetURL();
+  if (!url.starts_with("https://") || url.size() > message::kMaxAddressBytes || id.size() > 64 ||
+      text.size() > message::kMaxPasskeyBytes) {
+    return;
+  }
+  auto event = Message(message::kPasskey);
+  xpc_dictionary_set_string(event, "id", id.c_str());
+  xpc_dictionary_set_string(event, "text", text.c_str());
+  xpc_dictionary_set_string(event, "url", url.c_str());
+  xpc_dictionary_set_bool(event, "clicked", list->GetBool(2));
+  Engine::Shared().Send(event);
+}
+
+void PageClient::PasskeyAnswer(xpc_object_t message) {
+  const auto id = ReadString(message, "id", 64), text = ReadString(message, "text", message::kMaxPasskeyBytes);
+  const auto frame = browser_->GetMainFrame();
+  if (!id || !text || closing_ || !frame || !frame->IsValid()) return;
+  // The identifier is random and belongs to one document, so a newer document ignores a late answer.
+  auto answer = CefProcessMessage::Create(message::kPasskey);
+  answer->GetArgumentList()->SetString(0, *id);
+  answer->GetArgumentList()->SetString(1, *text);
+  frame->SendProcessMessage(PID_RENDERER, answer);
+}
+
+// MARK: Location
+
+void PageClient::LocationCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list) {
+  const std::string id = list->GetString(0), url = frame->GetURL();
+  if (!url.starts_with("https://") || url.size() > message::kMaxAddressBytes || id.empty() || id.size() > 64) return;
+  auto event = Message(message::kLocation);
+  xpc_dictionary_set_string(event, "id", id.c_str());
+  xpc_dictionary_set_string(event, "url", url.c_str());
+  xpc_dictionary_set_bool(event, "value", list->GetBool(1));
+  xpc_dictionary_set_bool(event, "precise", list->GetBool(2));
+  Engine::Shared().Send(event);
+}
+
+void PageClient::LocationAnswer(xpc_object_t message) {
+  const auto id = ReadString(message, "id", 64), kind = ReadString(message, "kind", 16),
+             site = ReadString(message, "site", message::kMaxAddressBytes);
+  const auto frame = browser_->GetMainFrame();
+  if (!location || closing_ || !id || !kind || !site || !frame || !frame->IsValid()) return;
+  // The identifier belongs to one document. The address also keeps a position from a page that replaced it.
+  const auto asked = Parse(*site), open = Parse(frame->GetURL());
+  if (!asked || !open || asked->scheme != "https" || asked->origin != open->origin) return;
+  auto answer = CefProcessMessage::Create(message::kLocation);
+  auto list = answer->GetArgumentList();
+  list->SetString(0, *id);
+  list->SetString(1, *kind);
+  if (*kind == "position") {
+    struct Part {
+      const char* name;
+      double low, high;
+      bool required;
+    };
+    constexpr Part parts[] = {{"latitude", -90, 90, true},   {"longitude", -180, 180, true},
+                              {"accuracy", 0, 1e8, true},    {"altitude", -1e6, 1e6, false},
+                              {"altitudeAccuracy", 0, 1e6, false}, {"heading", 0, 360, false},
+                              {"speed", 0, 1e6, false},      {"time", 0, 1e15, true}};
+    int index = 2;
+    for (const auto& part : parts) {
+      double value = 0;
+      if (ReadDouble(message, part.name, part.low, part.high, value)) list->SetDouble(index, value);
+      else if (part.required) return;
+      else list->SetNull(index);
+      ++index;
+    }
+  } else if (*kind != "allowed" && *kind != "denied" && *kind != "unavailable") {
+    return;
+  }
+  frame->SendProcessMessage(PID_RENDERER, answer);
+}
+
+// MARK: Dragging
+
+bool PageClient::StartDragging(CefRefPtr<CefBrowser>, CefRefPtr<CefDragData> data, DragOperationsMask allowed, int,
+                               int) {
+  if (closing_ || !visible_ || assistant_url || dragged_ || files_inside_) return false;
+  // Dropping a path grants the page access to that file. Only Plume's own drop may carry one.
+  std::vector<CefString> files;
+  if (data->GetFilePaths(files) && !files.empty()) return false;
+  dragged_ = data->Clone();
+  // Chromium refuses file contents that come back into a page.
+  dragged_->ResetFileContents();
+  drag_allowed_ = allowed;
+  drag_operation_ = DRAG_OPERATION_NONE;
+  drag_inside_ = false;
+  drag_waiting_ = 0;
+  drop_at_.reset();
+  auto message = Message(message::kDrag);
+  xpc_dictionary_set_string(message, "kind", "start");
+  if (data->HasImage()) {
+    for (const double scale : {scale_, 1.0}) {
+      int width = 0, height = 0;
+      const auto bitmap = data->GetImage()->GetAsBitmap(static_cast<float>(scale), CEF_COLOR_TYPE_BGRA_8888,
+                                                        CEF_ALPHA_TYPE_PREMULTIPLIED, width, height);
+      if (!bitmap || bitmap->GetSize() > message::kMaxDragBytes) continue;
+      const auto spot = data->GetImageHotspot();
+      xpc_dictionary_set_data(message, "pixels", bitmap->GetRawData(), bitmap->GetSize());
+      xpc_dictionary_set_int64(message, "width", width);
+      xpc_dictionary_set_int64(message, "height", height);
+      xpc_dictionary_set_double(message, "scale", scale);
+      xpc_dictionary_set_double(message, "x", spot.x);
+      xpc_dictionary_set_double(message, "y", spot.y);
+      break;
+    }
+  }
+  Export(data, message);
+  Engine::Shared().Send(message);
+  // A quick flick can end before Chromium reports the drag. Finish it where the pointer stopped.
+  if (!held_) {
+    const CefRefPtr<PageClient> self(this);
+    dispatch_async(dispatch_get_main_queue(), ^{
+      if (self->dragged_ && !self->drop_at_ && !self->held_) self->DropDrag(self->pointer_);
+    });
+  }
+  return true;
+}
+
+void PageClient::Export(CefRefPtr<CefDragData> data, xpc_object_t message) const {
+  const auto add = [&](const char* key, const CefString& value, size_t limit) {
+    const auto text = value.ToString();
+    if (!text.empty() && text.size() <= limit) xpc_dictionary_set_string(message, key, text.c_str());
+  };
+  add("url", data->GetLinkURL(), message::kMaxAddressBytes);
+  add("title", data->GetLinkTitle(), message::kMaxTitleBytes);
+  add("text", data->GetFragmentText(), message::kMaxTextBytes);
+  // Collects a picture's file in memory. Chromium writes it once, in order.
+  class Bytes : public CefWriteHandler {
+   public:
+    size_t Write(const void* source, size_t size, size_t count) override {
+      if (!size || count > (message::kMaxPictureBytes - data.size()) / size) return 0;
+      const auto bytes = static_cast<const uint8_t*>(source);
+      data.insert(data.end(), bytes, bytes + size * count);
+      return count;
+    }
+    int Seek(int64_t, int) override { return -1; }
+    int64_t Tell() override { return static_cast<int64_t>(data.size()); }
+    int Flush() override { return 0; }
+    bool MayBlock() override { return false; }
+    std::vector<uint8_t> data;
+
+   private:
+    IMPLEMENT_REFCOUNTING(Bytes);
+  };
+  const size_t size = data->GetFileContents(nullptr);
+  if (!size || size > message::kMaxPictureBytes) return;
+  CefRefPtr<Bytes> file = new Bytes;
+  file->data.reserve(size);
+  if (data->GetFileContents(CefStreamWriter::CreateForHandler(file)) != size || file->data.size() != size) return;
+  xpc_dictionary_set_data(message, "picture", file->data.data(), file->data.size());
+  add("name", data->GetFileName(), 255);
+}
+
+void PageClient::UpdateDragCursor(CefRefPtr<CefBrowser>, DragOperation operation) {
+  const bool changed = (operation == DRAG_OPERATION_NONE) != (drag_operation_ == DRAG_OPERATION_NONE);
+  drag_operation_ = operation;
+  if (drag_waiting_ > 0) --drag_waiting_;
+  if (drop_at_ && !drag_waiting_) return EndDrag(*drop_at_, true);
+  if (changed) SendDragAllowed(operation != DRAG_OPERATION_NONE);
+}
+
+void PageClient::SendDragAllowed(bool allowed) {
+  auto message = Message(message::kDrag);
+  xpc_dictionary_set_string(message, "kind", "allowed");
+  xpc_dictionary_set_bool(message, "value", allowed);
+  Engine::Shared().Send(message);
+}
+
+void PageClient::MoveDrag(const CefMouseEvent& event) {
+  const auto host = browser_->GetHost();
+  const bool inside = event.x >= 0 && event.y >= 0 && event.x < width_ && event.y < height_;
+  if (inside && !drag_inside_) {
+    host->DragTargetDragEnter(dragged_, event, drag_allowed_);
+    ++drag_waiting_;
+  }
+  if (inside) {
+    host->DragTargetDragOver(event, drag_allowed_);
+    ++drag_waiting_;
+  }
+  if (!inside && drag_inside_) {
+    host->DragTargetDragLeave();
+    drag_waiting_ = 0;
+    if (std::exchange(drag_operation_, DRAG_OPERATION_NONE) != DRAG_OPERATION_NONE) SendDragAllowed(false);
+  }
+  drag_inside_ = inside;
+}
+
+void PageClient::DropDrag(const CefMouseEvent& event) {
+  MoveDrag(event);
+  if (!drag_inside_ || !drag_waiting_) return EndDrag(event, true);
+  drop_at_ = event;
+  // A busy page must not hold the item for long.
+  const CefRefPtr<PageClient> self(this);
+  const auto item = dragged_;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
+    if (self->drop_at_ && self->dragged_ == item) self->EndDrag(*self->drop_at_, true);
+  });
+}
+
+void PageClient::EndDrag(const CefMouseEvent& event, bool drop, DragOperation outside) {
+  drop_at_.reset();
+  if (!std::exchange(dragged_, nullptr) || !browser_) return;
+  const auto host = browser_->GetHost();
+  const bool delivered = drop && drag_inside_ && drag_operation_ != DRAG_OPERATION_NONE;
+  if (delivered) {
+    NotePress(event);
+    host->DragTargetDrop(event);
+  }
+  if (!delivered && drag_inside_) host->DragTargetDragLeave();
+  drag_inside_ = false;
+  host->DragSourceEndedAt(event.x, event.y, delivered ? drag_operation_ : outside);
+  host->DragSourceSystemDragEnded();
+  auto message = Message(message::kDrag);
+  xpc_dictionary_set_string(message, "kind", "end");
+  xpc_dictionary_set_bool(message, "value", delivered);
+  Engine::Shared().Send(message);
+}
+
+std::optional<std::vector<CefString>> PageClient::StagedFiles(xpc_object_t list, size_t limit) const {
+  if (!list || xpc_get_type(list) != XPC_TYPE_ARRAY || !xpc_array_get_count(list) ||
+      xpc_array_get_count(list) > limit) return std::nullopt;
+  std::vector<CefString> paths;
+  for (size_t i = 0; i < xpc_array_get_count(list); ++i) {
+    const auto file = StagingObject(xpc_array_get_value(list, i), false);
+    if (!file || !IsSpaceIdentifier(file->parent_path().filename().string())) return std::nullopt;
+    const auto root = file->parent_path().parent_path().filename().string();
+    const auto prefix = "PlumeUpload-" + identifier_ + "-";
+    if (!root.starts_with(prefix) || !IsSpaceIdentifier(root.substr(prefix.size()))) return std::nullopt;
+    paths.emplace_back(file->string());
+  }
+  return paths;
+}
+
+void PageClient::DragFiles(xpc_object_t message) {
+  const auto kind = ReadString(message, "kind", 16);
+  const auto host = browser_->GetHost();
+  constexpr auto copy = DRAG_OPERATION_COPY;
+  constexpr auto link = static_cast<DragOperationsMask>(DRAG_OPERATION_COPY | DRAG_OPERATION_LINK);
+  double x = 0, y = 0;
+  int count = 0;
+  if (!kind) return;
+  if (*kind == "out") {  // The page's own item ended in another app, or nowhere.
+    held_ = false;
+    if (!drop_at_) {
+      EndDrag(pointer_, false, xpc_dictionary_get_bool(message, "value") ? DRAG_OPERATION_COPY : DRAG_OPERATION_NONE);
+    }
+    return;
+  }
+  if (dragged_) return;
+  if (*kind == "exit" || !visible_ || closing_ || assistant_url) {
+    LeaveDrop();
+    return;
+  }
+  if (!ReadDouble(message, "x", 0, message::kMaxViewPoints, x) ||
+      !ReadDouble(message, "y", 0, message::kMaxViewPoints, y)) return;
+  CefMouseEvent event;
+  event.x = static_cast<int>(std::lround(x));
+  event.y = static_cast<int>(std::lround(y));
+  if (*kind == "enter") {
+    // Pages learn only how many files or what kind of item is above them. These stand-ins hold nothing real.
+    auto data = CefDragData::Create();
+    if (ReadInt(message, "count", 1, 64, count)) {
+      for (int i = 0; i < count; ++i) data->AddFile("/var/empty/PlumeDrop" + std::to_string(i), "");
+    } else {
+      if (xpc_dictionary_get_bool(message, "link")) data->SetLinkURL("https://plume.invalid/");
+      else if (!xpc_dictionary_get_bool(message, "plain")) return;
+      data->SetFragmentText(" ");
+    }
+    LeaveDrop();
+    files_inside_ = true;
+    inside_ = data;
+    drag_operation_ = DRAG_OPERATION_NONE;
+    inside_allowed_ = count ? copy : link;
+    host->DragTargetDragEnter(data, event, inside_allowed_);
+    host->DragTargetDragOver(event, inside_allowed_);
+  } else if (*kind == "over" && files_inside_) {
+    host->DragTargetDragOver(event, inside_allowed_);
+  } else if (*kind == "drop" && files_inside_ && !drop_) {
+    const auto files = xpc_dictionary_get_value(message, message::kFiles);
+    Drop drop{event, browser_->GetMainFrame()->GetURL().ToString(), 0, {}, {}, {}, {}};
+    if (ReadString(message, "url", message::kMaxAddressBytes) != drop.document) return LeaveDrop();
+    if (files) {
+      const auto paths = StagedFiles(files, 64);
+      if (!paths) return LeaveDrop();
+      drop.files = *paths;
+    } else {
+      drop.link = ReadString(message, "link", message::kMaxAddressBytes);
+      drop.text = ReadString(message, "text", message::kMaxTextBytes);
+      drop.title = ReadString(message, "title", message::kMaxTitleBytes);
+      const auto parts = drop.link ? Parse(*drop.link) : std::nullopt;
+      if (drop.link ? !parts || (parts->scheme != "https" && parts->scheme != "http") : !drop.text) return LeaveDrop();
+    }
+    drop_ = drop;
+    if (OneSite()) return Deliver();
+    // CEF doesn't say which frame gets a drop. Only the page itself may, never an embedded website in it.
+    drop_->question = AskSpot(event);
+  }
+}
+
+void PageClient::LeaveDrop() {
+  drop_.reset();
+  inside_ = nullptr;
+  if (std::exchange(files_inside_, false)) browser_->GetHost()->DragTargetDragLeave();
+}
+
+void PageClient::Deliver() {
+  if (!drop_ || !inside_ || !visible_ || closing_ || dragged_ ||
+      browser_->GetMainFrame()->GetURL().ToString() != drop_->document) return LeaveDrop();
+  // Chromium hands over what the item holds at the drop. Filling it only now keeps the page unaware until then. An item
+  // that leaves and enters again would find a page such as an image search no longer ready for it.
+  inside_->ClearFilenames();
+  for (const auto& path : drop_->files) {
+    inside_->AddFile(path, std::filesystem::path(path.ToString()).filename().string());
+  }
+  inside_->SetLinkURL(drop_->link.value_or(std::string()));
+  inside_->SetLinkTitle(drop_->title.value_or(std::string()));
+  inside_->SetFragmentText(drop_->text.value_or(std::string()));
+  browser_->GetHost()->DragTargetDrop(drop_->event);
+  files_inside_ = false;
+  inside_ = nullptr;
+  drop_.reset();
+}
+
 void PageClient::Key(xpc_object_t message) {
   auto kind = ReadString(message, "kind", 16);
   int code = 0;
@@ -713,8 +1502,10 @@ void PageClient::Key(xpc_object_t message) {
   }
   CefKeyEvent event;
   if (*kind == "rawdown") {
+    pressed_at_ = std::chrono::steady_clock::now();
     event.type = KEYEVENT_RAWKEYDOWN;
   } else if (*kind == "down") {
+    pressed_at_ = std::chrono::steady_clock::now();
     event.type = KEYEVENT_KEYDOWN;
   } else if (*kind == "up") {
     event.type = KEYEVENT_KEYUP;
@@ -723,11 +1514,47 @@ void PageClient::Key(xpc_object_t message) {
   } else {
     return;
   }
+  if (dragged_ && code == 53) {  // Escape puts a dragged item back.
+    if (*kind != "up") EndDrag(CefMouseEvent(), false);
+    return;
+  }
   event.native_key_code = code;
   event.modifiers = ReadModifiers(message);
   event.character = static_cast<char16_t>(xpc_dictionary_get_uint64(message, "character") & 0xFFFF);
   event.unmodified_character = static_cast<char16_t>(xpc_dictionary_get_uint64(message, "unmodified") & 0xFFFF);
+  if (const int64_t id = xpc_dictionary_get_int64(message, "id"); id > 0 && *kind == "down") {
+    if (shortcuts_.size() == 8) shortcuts_.pop_front();
+    shortcuts_.emplace_back(id, code);
+  }
+  NoteTyping();
   browser_->GetHost()->SendKeyEvent(event);
+}
+
+void PageClient::SecretFocus(const std::string& frame, bool focused) {
+  // Frames can live in different processes, so the old one's farewell may come after the new one's greeting.
+  if (closing_ || (!focused && secret_frame_ != frame)) return;
+  secret_frame_ = focused ? frame : std::string();
+  auto event = Message(message::kSecret);
+  xpc_dictionary_set_bool(event, "value", focused);
+  Engine::Shared().Send(event);
+}
+
+void PageClient::OnFrameDestroyed(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame) {
+  // The process of a removed frame ends without saying that its field lost the focus.
+  if (!secret_frame_.empty()) SecretFocus(frame->GetIdentifier().ToString(), false);
+}
+
+bool PageClient::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& event, CefEventHandle) {
+  if (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN) return false;
+  auto found = std::find_if(shortcuts_.begin(), shortcuts_.end(),
+                            [&](const auto& item) { return item.second == event.native_key_code; });
+  if (found == shortcuts_.end()) return false;
+  xpc_object_t message = Message(message::kUnusedKey);
+  xpc_dictionary_set_int64(message, "id", found->first);
+  // Chromium answers in order, so the page used every earlier one.
+  shortcuts_.erase(shortcuts_.begin(), found + 1);
+  Engine::Shared().Send(message);
+  return true;
 }
 
 void PageClient::Ime(xpc_object_t message) {
@@ -743,6 +1570,7 @@ void PageClient::Ime(xpc_object_t message) {
   if (ReadInt(message, "from", 0, INT32_MAX, from) && ReadInt(message, "to", from, INT32_MAX, to)) {
     replacement = CefRange(static_cast<uint32_t>(from), static_cast<uint32_t>(to));
   }
+  NoteTyping();
   if (*kind == "set") {
     CefString composed(text);
     const uint32_t length = static_cast<uint32_t>(composed.length());
@@ -773,6 +1601,7 @@ void PageClient::Edit(xpc_object_t message) {
   if (!command || !frame) {
     return;
   }
+  NoteTyping();
   if (*command == "copy") {
     frame->Copy();
   } else if (*command == "cut") {
@@ -789,6 +1618,11 @@ void PageClient::Edit(xpc_object_t message) {
     frame->Redo();
   } else if (*command == "delete") {
     frame->Delete();
+  } else if (*command == "respell" || *command == "learn") {
+    const auto word = ReadString(message, "word", 256);
+    if (!word || word->empty()) return;
+    if (*command == "respell") browser_->GetHost()->ReplaceMisspelling(*word);
+    else browser_->GetHost()->AddWordToDictionary(*word);
   }
 }
 
@@ -808,6 +1642,7 @@ bool PageClient::GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo& inf
 }
 
 void PageClient::OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) {
+  if (show) popup_at_ = std::chrono::steady_clock::now();
   if (!show) {
     popup_.Reset();
     popup_rect_ = CefRect();
@@ -831,7 +1666,13 @@ void PageClient::OnAcceleratedPaint(CefRefPtr<CefBrowser> browser,
   auto surface = static_cast<IOSurfaceRef>(info.shared_texture_io_surface);
   FrameRing& ring = type == PET_POPUP ? popup_ : view_;
   bool fresh = false;
-  const int slot = ring.Copy(surface, fresh);
+  std::optional<FrameChange> change;
+  if (info.extra.has_capture_counter && info.extra.has_capture_update_rect) {
+    const cef_rect_t& area = info.extra.capture_update_rect;
+    change = FrameChange{{area.x, area.y, int64_t{area.x} + area.width, int64_t{area.y} + area.height},
+                         info.extra.capture_counter};
+  }
+  const int slot = ring.Copy(surface, change, fresh);
   if (slot < 0) {
     return;
   }
@@ -871,6 +1712,34 @@ void PageClient::OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
   Engine::Shared().Send(message);
 }
 
+// MARK: Assistive apps
+
+void PageClient::OnScrollOffsetChanged(CefRefPtr<CefBrowser> browser, double x, double y) {
+  if (closing_ || !outline_) return;
+  xpc_object_t message = Message(message::kOutline);
+  xpc_dictionary_set_double(message, "x", x);
+  xpc_dictionary_set_double(message, "y", y);
+  Engine::Shared().Send(message);
+}
+
+void PageClient::OnAccessibilityTreeChange(CefRefPtr<CefValue> value) {
+  if (closing_ || !outline_ || assistant_url) return;
+  SendOutline(value, [this](const std::string& text) {
+    xpc_object_t message = Message(message::kOutline);
+    xpc_dictionary_set_data(message, "change", text.data(), text.size());
+    Engine::Shared().Send(message);
+  });
+}
+
+void PageClient::OnAccessibilityLocationChange(CefRefPtr<CefValue> value) {
+  if (closing_ || !outline_ || assistant_url) return;
+  SendOutlineMoves(value, [this](const std::string& text) {
+    xpc_object_t message = Message(message::kOutline);
+    xpc_dictionary_set_data(message, "change", text.data(), text.size());
+    Engine::Shared().Send(message);
+  });
+}
+
 // MARK: Page state
 
 void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) {
@@ -892,6 +1761,7 @@ void PageClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loadin
     }
     SendSecurity();
     FlushDownloadHandoffs();
+    if (std::exchange(print_waiting_, false)) Engine::Shared().Send(Message(message::kPrint));
   }
 }
 
@@ -899,11 +1769,26 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   // Unlike address changes, this excludes history state and fragment changes in a live call.
   if (!frame->IsMain()) return;
   preview_committed_ = false;
+  asked_to_print_ = print_waiting_ = playback_refused_ = false;
+  secret_frame_.clear();
   InvalidatePreview();
   download_navigation_.reset();
   download_approval_.reset();
   CancelDownloadHandoffs();
   EndMicrophone();
+  CancelQuestions();
+  // The blank page behind a new tab can start after the requested server has already asked for a sign-in.
+  const auto started = Parse(frame->GetURL());
+  const auto opening = opening_.empty() ? std::nullopt : Parse(opening_);
+  if (started && opening && started->origin == opening->origin) {
+    CancelSignIn();
+    opening_.clear();
+  }
+  // The old document can't answer any more. Until its clicks run out, treat them as an embedded website's.
+  if (!std::exchange(presses_, {}).empty()) embedded_input_at_ = std::chrono::steady_clock::now();
+  // Chromium reports the new address next. Script address changes never reach this callback.
+  Engine::Shared().Send(Message("document"));
+  ++capture_change_;
   if (!media_granted_) return;
   media_granted_ = false;
   Engine::Shared().Send(Message("callDocumentEnded"));
@@ -941,6 +1826,10 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser> browser,
     return;
   }
   if (code != kErrorAborted) preview_committed_ = false;
+  if (url == opening_) {
+    CancelSignIn();
+    opening_.clear();
+  }
   InvalidatePreview();
   if (code != kErrorAborted) {
     download_navigation_.reset();
@@ -986,20 +1875,51 @@ bool PageClient::OnCursorChange(CefRefPtr<CefBrowser> browser,
                                 cef_cursor_type_t type,
                                 const CefCursorInfo& custom) {
   xpc_object_t message = Message(message::kCursor);
-  // Custom cursor images are drawn by the page, so Plume shows the arrow instead.
   xpc_dictionary_set_int64(message, "type", type == CT_CUSTOM ? CT_POINTER : type);
+  // Plume checks the size again and keeps the arrow for an image it refuses.
+  const int width = custom.size.width, height = custom.size.height;
+  if (type == CT_CUSTOM && custom.buffer && width > 0 && height > 0 && width <= message::kMaxCursorPixels &&
+      height <= message::kMaxCursorPixels) {
+    xpc_dictionary_set_data(message, "pixels", custom.buffer, static_cast<size_t>(width) * height * 4);
+    xpc_dictionary_set_int64(message, "width", width);
+    xpc_dictionary_set_int64(message, "height", height);
+    xpc_dictionary_set_int64(message, "x", custom.hotspot.x);
+    xpc_dictionary_set_int64(message, "y", custom.hotspot.y);
+    xpc_dictionary_set_double(message, "scale", custom.image_scale_factor);
+  }
   Engine::Shared().Send(message);
   return true;
 }
 
 void PageClient::OnFullscreenModeChange(CefRefPtr<CefBrowser> browser, bool fullscreen) {
-  // Plume keeps its own window chrome. A page asking for full screen stays inside the tab.
-  if (fullscreen) {
-    browser->GetHost()->ExitFullscreen(true);
+  // Chromium has checked for a click. Plume checks the page again and owns the window.
+  if (fullscreen && (!visible_ || closing_)) {
+    browser->GetHost()->ExitFullscreen(false);
+    return;
   }
+  xpc_object_t message = Message(message::kFullScreen);
+  xpc_dictionary_set_bool(message, "value", fullscreen);
+  Engine::Shared().Send(message);
 }
 
 // MARK: Lifetime
+
+/// The number that Chromium's extension functions use for the page created just now, or 0 if that isn't certain.
+///
+/// CefBrowser::GetIdentifier counts separately, although its header says otherwise. Chromium numbers a page and calls
+/// OnAfterCreated in one step on this thread, and keeps the last number in this preference.
+static int NewTabNumber() {
+  static int last = 0;
+  auto preferences = CefPreferenceManager::GetGlobalPreferenceManager();
+  auto value = preferences ? preferences->GetPreference("session_id_generator_last_value") : nullptr;
+  if (!value || value->GetType() != VTYPE_STRING) return 0;
+  const std::string text = value->GetString().ToString();
+  int number = 0;
+  const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), number);
+  if (error != std::errc() || end != text.data() + text.size() || number <= 0 || number == last) return 0;
+  last = number;
+  return number;
+}
 
 void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
   browser_ = browser;
@@ -1011,11 +1931,43 @@ void PageClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
     browser->GetHost()->CloseBrowser(true);
     return;
   }
+  if (fits) browser->GetHost()->SetAutoResizeEnabled(true, CefSize(25, 25), CefSize(800, 600));
+  const int tab = NewTabNumber();
+  if (tab > 0 && extension.empty() && proxy_guard_ && !proxy_guard_->space.empty()) {
+    auto message = Message(message::kTab);
+    xpc_dictionary_set_int64(message, "id", tab);
+    Engine::Shared().Send(message);
+  }
   auto pending = std::move(pending_);
   pending_.clear();
   for (auto& [operation, message] : pending) {
     Receive(operation, message);
   }
+}
+
+bool PageClient::OnAutoResize(CefRefPtr<CefBrowser>, const CefSize& size) {
+  if (!fits) return false;
+  auto message = Message(message::kFit);
+  xpc_dictionary_set_double(message, "width", size.width);
+  xpc_dictionary_set_double(message, "height", size.height);
+  Engine::Shared().Send(message);
+  return true;
+}
+
+bool PageClient::JustUsed(int browser, const std::string& asking) const {
+  return !closing_ && !asking.empty() && extension == asking && browser_ && browser_->GetIdentifier() == browser &&
+         std::chrono::steady_clock::now() - pressed_at_ < std::chrono::seconds(5);
+}
+
+CefRefPtr<CefBrowser> PageClient::BrowserIn(const std::string& space) const {
+  return !closing_ && proxy_guard_ && !space.empty() && proxy_guard_->space == space ? browser_ : nullptr;
+}
+
+CefRefPtr<CefResourceRequestHandler> PageClient::GetResourceRequestHandler(
+    CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest> request, bool, bool,
+    const CefString& request_initiator, bool&) {
+  auto bridge = ExtensionRequest(request, proxy_guard_ ? proxy_guard_->space : std::string(), request_initiator);
+  return bridge ? bridge : this;
 }
 
 void PageClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
@@ -1056,6 +2008,12 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
   if (frame->IsMain()) {
     InvalidatePreview();
     CancelQuestions();
+    CancelSignIn();
+    EndDrag(CefMouseEvent(), false);
+    files_inside_ = false;
+    inside_ = nullptr;
+    drop_.reset();
+    opening_.clear();
     // Browser-wide loading also covers child frames. Only a main navigation
     // invalidates the native device prompt, including a same-address reload.
     Engine::Shared().Send(Message("mainNavigation"));
@@ -1082,6 +2040,12 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     }
   }
   if (url.ToString().size() > message::kMaxAddressBytes) return true;
+  if (!extension.empty() && frame->IsMain()) {
+    // Plume opens anything else as an ordinary tab, where its website rules apply.
+    if (url == "about:blank" || url.ToString().starts_with("chrome-extension://" + extension + "/")) return false;
+    Blocked(url.ToString(), "extension");
+    return true;
+  }
   if (proxy_guard_ && ShouldCancelForProxy(url, *proxy_guard_)) {
     if (frame->IsMain()) {
       Blocked(Bounded(url, message::kMaxAddressBytes), "proxy");
@@ -1116,6 +2080,10 @@ bool PageClient::OnBeforeBrowse(CefRefPtr<CefBrowser> browser,
     return true;
   }
   if (scheme == "https" || scheme == "about" || scheme == "blob") {
+    if (frame->IsMain() && scheme == "https") {
+      if (!is_redirect) sign_in_attempts_ = 0;
+      opening_ = url.ToString();
+    }
     return false;
   }
   if (scheme == "http" && address->origin == http_origin_) {
@@ -1182,6 +2150,15 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
                                     const CefString& realm,
                                     const CefString& scheme,
                                     CefRefPtr<CefAuthCallback> callback) {
+  if (!is_proxy && (scheme == "basic" || scheme == "digest")) {
+    CefRefPtr<PageClient> self(this);
+    const std::string origin = origin_url.ToString(), server = host.ToString();
+    CefRefPtr<CefAuthCallback> reply = callback;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      self->AskSignIn(origin, server, port, reply);
+    });
+    return true;
+  }
   // Never supply proxy credentials to origin servers, and always cancel explicitly
   // so Chromium's windowless runtime never creates a Views modal login dialog.
   if (!is_proxy || !proxy_guard_ || !proxy_guard_->ready.load(std::memory_order_acquire) ||
@@ -1218,6 +2195,18 @@ bool PageClient::GetAuthCredentials(CefRefPtr<CefBrowser> browser,
 }
 
 #if defined(PLUME_FIXTURES)
+namespace {
+
+// Shows a digest of a fixed script, which the app compares with its own copy.
+std::string RulesPage(const char* script) {
+  return std::string("<title>Loading</title><script type=\"text/plain\">") + script +
+      "</script><script>crypto.subtle.digest('SHA-256', new TextEncoder().encode("
+      "document.querySelector('script').textContent.trim())).then(value => { document.title = 'Rules ' + "
+      "Array.from(new Uint8Array(value), byte => byte.toString(16)).join(' '); });</script>";
+}
+
+}  // namespace
+
 // The UI runner cannot bind sockets. Serve only this reserved Debug loopback origin inside CEF.
 CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
                                                             CefRefPtr<CefRequest> request) {
@@ -1233,7 +2222,9 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       </script>)HTML";
       return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(unavailable, sizeof(unavailable) - 1));
     }
-    static char audio[] = R"HTML(<title>Ready</title><script>
+    // Chromium drops input until a page has drawn once, so it says that it is ready only then.
+    static char audio[] = R"HTML(<title>Loading</title><script>
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
       document.onclick = async () => {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({audio:true,video:false});
@@ -1248,6 +2239,498 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       };
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(audio, sizeof(audio) - 1));
+  }
+  if (url == "https://www.example.com/place") {
+    // Asks as soon as it opens, first from a frame, then once, then with a watch that a click ends.
+    static char place[] = R"HTML(<title>Asking</title><script>
+      const early = !String(navigator.geolocation.getCurrentPosition).includes('native code');
+      const once = (where, options) => new Promise((done, fail) =>
+          where.navigator.geolocation.getCurrentPosition(done, fail, options));
+      const state = async () => (await navigator.permissions.query({name: 'geolocation'})).state;
+      const changes = [];
+      addEventListener('load', async () => {
+        const status = await navigator.permissions.query({name: 'geolocation'});
+        status.onchange = () => changes.push(status.state);
+        const before = await state(), button = 'HTMLGeolocationElement' in window;
+        const inner = await once(document.querySelector('iframe').contentWindow).then(() => 'open', error => error.code);
+        try {
+          const place = await once(window, {timeout: 60000, maximumAge: 0}), {coords} = place;
+          const real = place instanceof GeolocationPosition && coords instanceof GeolocationCoordinates;
+          const copy = JSON.parse(JSON.stringify(place)).coords.latitude === coords.latitude;
+          document.title = ['Place', early, button, inner, before, await state(), coords.latitude, coords.longitude,
+              coords.accuracy, coords.altitude, coords.heading, real, copy].join(' ');
+          let count = 0;
+          const watch = navigator.geolocation.watchPosition(place => {
+            document.title = `Watch ${++count} ${place.coords.latitude}`;
+            // The Mac isn't moving, so this has to be answered without another reading.
+            if (count === 1) once(window).then(place => { document.title = `Again ${place.coords.latitude}`; });
+          }, error => { document.title = `Ended ${error.code} ${error instanceof GeolocationPositionError} ${changes}`; },
+              {enableHighAccuracy: true});
+          onclick = () => { navigator.geolocation.clearWatch(watch); document.title = 'Cleared'; };
+        } catch (error) { document.title = `Refused ${error.code} ${error.PERMISSION_DENIED}`; }
+      });
+    </script><iframe srcdoc="Inside"></iframe>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(place, sizeof(place) - 1));
+  }
+  if (url == "https://plume-call.invalid/devices") {
+    // Reads each device's status after its test stream stopped, then changes devices as meeting sites do. The first
+    // microphone of a session takes about 120 ms to start, so the camera stops halfway. Each later round stops the
+    // old device at a different moment.
+    static char devices[] = R"HTML(<title>Loading</title><script>
+      const media = navigator.mediaDevices, wait = time => new Promise(done => setTimeout(done, time));
+      const state = async name => (await navigator.permissions.query({name})).state;
+      const stop = stream => stream.getTracks().forEach(track => track.stop());
+      document.onclick = async () => {
+        document.onclick = null;
+        try {
+          const before = [await state('microphone'), await state('camera')];
+          stop(await media.getUserMedia({video: true}));
+          await wait(300);
+          const between = [await state('microphone'), await state('camera')];
+          let current = await media.getUserMedia({video: true});
+          const kind = current.getVideoTracks()[0]?.readyState;
+          for (let round = 1; round <= 40; round++) {
+            const next = media.getUserMedia(round % 2 ? {audio: true} : {video: true}), old = current;
+            setTimeout(() => stop(old), round === 1 ? 60 : round * 2);
+            current = await next;
+            await wait(round * 2 + 10);
+            if (current.getTracks()[0].readyState !== 'live') throw new Error('Ended in round ' + round);
+          }
+          const after = [await state('microphone'), await state('camera')];
+          stop(current);
+          document.title = ['Devices', ...before, ...between, kind, ...after].join(' ');
+        } catch (error) { document.title = `Stopped ${error.name} ${error.message}`; }
+      };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(devices, sizeof(devices) - 1));
+  }
+  if (url == "https://plume-call.invalid/outside") {
+    const std::string page = "<title>Outside " + std::to_string(ExtensionRequestsOutsideSpaces()) + "</title>";
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/visibility") {
+    static char visibility[] = R"HTML(<title>visible</title><script>
+      document.onvisibilitychange = () => { document.title = document.visibilityState; };
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html",
+                                        CefStreamReader::CreateForData(visibility, sizeof(visibility) - 1));
+  }
+  if (url == "https://plume-call.invalid/fullscreen") {
+    static char gallery[] = R"HTML(<title>Waiting</title><meta name="color-scheme" content="light dark">
+    <style>body{font:20px system-ui;margin:0}main{height:60vh;display:grid;place-content:center;color:white;
+    background:linear-gradient(120deg,#112230,#145757)}</style><main>Herons at dusk</main><script>
+      const panel = document.querySelector('main');
+      document.onkeydown = event => event.preventDefault();
+      document.onfullscreenchange = () => {
+        document.title = document.fullscreenElement ? 'Expanded' : 'Returned';
+      };
+      // The refusal arrives before the page can take a click.
+      panel.requestFullscreen().catch(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.title = 'Refused without a click';
+      })));
+      document.onclick = () => panel.requestFullscreen();
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(gallery, sizeof(gallery) - 1));
+  }
+  if (url == "https://plume-call.invalid/unsent") {
+    static char draft[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+    <style>body{font:20px system-ui;margin:3em}</style><p>A draft that was never sent</p><script>
+      document.onclick = () => { document.title = 'Unsent draft'; };
+      window.onbeforeunload = event => event.preventDefault();
+      // A title in the markup appears before the page can take a click.
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Untouched'; }));
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(draft, sizeof(draft) - 1));
+  }
+  if (url == "https://plume-call.invalid/blank-frames") {
+    // Keeps adding frames, which have no address until their first commit, while the page counts its input.
+    static char frames[] = R"HTML(<title>Loading</title>
+    <style>iframe { position: fixed; left: 400px; top: 300px; width: 50px; height: 50px }</style><body><script>
+      let presses = 0, keys = 0;
+      const show = () => { document.title = `Presses ${presses}, keys ${keys}`; };
+      document.addEventListener('mousedown', () => { presses += 1; show(); });
+      document.addEventListener('keydown', () => { keys += 1; show(); });
+      setInterval(() => {
+        const frame = document.createElement('iframe');
+        frame.srcdoc = '<p>Added</p>';
+        document.body.append(frame);
+        const all = document.querySelectorAll('iframe');
+        if (all.length > 8) all[0].remove();
+      }, 5);
+      // Chromium drops input until a page has drawn once, so tell the test only then.
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(show)));
+    </script></body>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(frames, sizeof(frames) - 1));
+  }
+  if (url == "https://plume-call.invalid/reading") {
+    // What an assistive app should find, with one button far below the visible page and one inside a frame.
+    static char reading[] = R"HTML(<html lang="en"><title>Loading</title><meta name="color-scheme"
+    content="light dark"><style>
+      body { font: 20px system-ui; margin: 0 } button { position: absolute; left: 40px; width: 200px; height: 40px }
+      input { display: block; font: inherit } button:disabled { color: CanvasText; background: Canvas }
+    </style><nav aria-label="Trips"><a href="#herons">Heron walks</a></nav><h2>Morning ferry</h2>
+    <p>Leaves at nine</p><label>Name on the ticket<input id="name" value="Ada"></label>
+    <button style="top:300px" onclick="document.title = 'Pressed near'">Book</button>
+    <button style="top:3000px" onclick="document.title = 'Pressed far'">Return</button>
+    <button style="top:360px" disabled>Sold out</button>
+    <iframe title="Map" srcdoc="<p>Harbour map</p>" style="position:absolute;top:420px;left:300px"></iframe><script>
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Readable'; }));
+    </script></html>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(reading, sizeof(reading) - 1));
+  }
+  if (url == "https://plume-call.invalid/embedded-login") {
+    // A sign-in frame that takes the keyboard and later leaves, as many websites do after signing in.
+    static char embedded[] = R"HTML(<title>Loading</title><body></body><script>
+      const frame = document.createElement('iframe');
+      frame.src = 'https://plume-tracker.invalid/login-frame';
+      onmessage = () => {
+        document.title = 'Ready';
+        setTimeout(() => { frame.remove(); document.title = 'Signed in'; }, 2000);
+      };
+      document.body.append(frame);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(embedded, sizeof(embedded) - 1));
+  }
+  if (url == "https://plume-tracker.invalid/login-frame") {
+    static char field[] = R"HTML(<input type="password"><script>
+      onload = () => { document.querySelector('input').focus(); parent.postMessage('ready', '*'); };
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(field, sizeof(field) - 1));
+  }
+  if (url == "https://plume-call.invalid/keys") {
+    // Uses one shortcut, as a meeting site does to mute, and leaves the others to the browser.
+    static char keys[] = R"HTML(<title>Loading</title><style>body { background: #f00 }</style><script>
+      let seen = '';
+      onkeydown = event => {
+        if (!event.metaKey || event.key === 'Meta') return;
+        if (event.key === 'd') event.preventDefault();
+        seen += event.key;
+        document.title = 'Seen ' + seen;
+      };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Keys'; }));
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(keys, sizeof(keys) - 1));
+  }
+  if (url == "https://www.example.com/stalled") {
+    // Another site that commits and then can't draw for a while.
+    static char stalled[] = R"HTML(<title>Stalled</title><script>
+      const end = performance.now() + 3000;
+      while (performance.now() < end) {}
+    </script><style>body { background: #00f }</style>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(stalled, sizeof(stalled) - 1));
+  }
+  if (url == "https://plume-call.invalid/squares") {
+    // Changes one square per frame, so a surface that misses any change keeps a white square.
+    static char squares[] = R"HTML(<title>Loading</title><style>
+      body { margin: 0; background: white; } b { position: absolute; width: 40px; height: 40px; }
+    </style><script>
+      const colors = ['#f00', '#0f0', '#00f'];
+      function start() {
+        for (let i = 0; i < 48; i++) {
+          const square = document.createElement('b');
+          square.style.left = i % 8 * 80 + 20 + 'px'; square.style.top = Math.floor(i / 8) * 80 + 20 + 'px';
+          document.body.append(square);
+        }
+        let next = 0;
+        requestAnimationFrame(function step() {
+          if (next === 48) return requestAnimationFrame(() => { document.title = 'Painted'; });
+          document.body.children[next * 5 % 48].style.background = colors[next * 5 % 48 % 3];
+          next += 1;
+          requestAnimationFrame(step);
+        });
+      }
+    </script><body onload="start()">)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(squares, sizeof(squares) - 1));
+  }
+  if (url == "https://plume-call.invalid/picture") {
+    // One picture inside the page and one made by a script, each 3 by 2 pixels and shown much larger.
+    static char picture[] = R"HTML(<title>Loading</title><style>
+      body { margin: 0; } img { position: absolute; left: 20px; width: 90px; height: 60px; }
+    </style><img id="own" style="top: 20px"><img id="made" style="top: 120px"><script>
+      const canvas = document.createElement('canvas');
+      canvas.width = 3; canvas.height = 2;
+      const pen = canvas.getContext('2d');
+      pen.fillStyle = '#f00'; pen.fillRect(0, 0, 3, 2);
+      own.src = canvas.toDataURL();
+      pen.fillStyle = '#00f'; pen.fillRect(0, 0, 3, 2);
+      canvas.toBlob(async blob => {
+        made.src = URL.createObjectURL(blob);
+        await Promise.all([own.decode(), made.decode()]);
+        document.title = 'Pictures';
+      });
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(picture, sizeof(picture) - 1));
+  }
+  if (url == "https://plume-call.invalid/switches") {
+    auto command = CefCommandLine::GetGlobalCommandLine();
+    const std::string off = "," + (command ? command->GetSwitchValue("disable-features").ToString() : "") + ",";
+    static std::string answer;
+    answer = "<title>Off:";
+    for (const char* name : {"GlicActorUi", "LensOverlay", "OptimizationHints", "KillOnInvalidNavigationHeaders"}) {
+      if (off.find("," + std::string(name) + ",") != std::string::npos) answer += std::string(" ") + name;
+    }
+    answer += "</title>";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(answer.data(), answer.size()));
+  }
+  if (url == "https://plume-call.invalid/pace") {
+    static char pace[] = R"HTML(<title>Measuring</title><p>Pace</p><script>
+      function measure(label) {
+        let frames = 0, start = 0;
+        requestAnimationFrame(function step(now) {
+          if (!start) start = now + 500;
+          if (now >= start) frames += 1;
+          if (now < start + 1000) return requestAnimationFrame(step);
+          document.title = label + ' ' + Math.round((frames - 1) * 1000 / (now - start));
+        });
+      }
+      measure(navigator.languages.join());
+      document.onclick = () => measure('Again');
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(pace, sizeof(pace) - 1));
+  }
+  if (url == "https://plume-call.invalid/print") {
+    static char ticket[] = R"HTML(<title>Loading</title><style>body{font:20px system-ui}p{break-after:page}</style>
+      <p>Heron 1</p><p>Heron 2</p><p style="break-after:auto">Heron 3</p>
+      <script>let count = 0;
+      onclick = () => { print(); print(); document.title = `Asked ${++count} ${typeof print} ${print.name}`; };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ticket'; }));
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(ticket, sizeof(ticket) - 1));
+  }
+  // Asks for copy protection, for Clear Key, or for the first inside a frame, as soon as the document starts.
+  if (url == "https://plume-call.invalid/playback" || url == "https://plume-call.invalid/playback-open") {
+    static char player[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark"><style>
+      body{font:20px system-ui;margin:0}main{height:100vh;display:grid;place-content:center;color:white;
+      background:linear-gradient(120deg,#3b1d4a,#0e7490)}</style><main>Tidal pools, episode 3</main><script>
+      const {name} = navigator.requestMediaKeySystemAccess;
+      const system = location.pathname.endsWith('open') ? 'org.w3.clearkey' : 'com.widevine.alpha';
+      const wanted = [{videoCapabilities: [{contentType: 'video/webm; codecs="vp9"'}]}];
+      const report = text => requestAnimationFrame(() => requestAnimationFrame(() => {
+        document.title = text;
+        if (parent !== window) parent.postMessage(text, '*');
+      }));
+      navigator.requestMediaKeySystemAccess(system, wanted)
+        .then(access => `Allowed ${access.keySystem} ${name}`, error => `Refused ${error.name} ${name}`).then(report);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(player, sizeof(player) - 1));
+  }
+  if (url == "https://plume-call.invalid/playback-frame") {
+    static char outer[] = R"HTML(<title>Loading</title><script>
+      onmessage = event => { document.title = `Framed ${event.data}`; };
+      </script><iframe src="/playback" allow="encrypted-media"></iframe>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(outer, sizeof(outer) - 1));
+  }
+  if (url == "https://plume-call.invalid/login") {
+    static char login[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+      <style>html{min-height:100%;background:repeating-linear-gradient(115deg,#0e7490 0 70px,#f59e0b 70px 130px,#fbeed3 130px 210px,#7c2d5b 210px 270px)}h1{width:max-content;padding:4px 12px;background:Canvas}body{font:16px system-ui;margin:40px}form{display:grid;gap:14px;width:300px}input,button{font:inherit;padding:8px}
+      </style><h1>Field station</h1><main></main><script>
+      const area = document.querySelector('main');
+      function open(focus) {
+        area.innerHTML = `<form><input name="search" type="search" placeholder="Search"><input name="user"
+          autocomplete="username" placeholder="Name"><input name="pass" type="password" placeholder="Password">
+          <button>Sign in</button></form>`;
+        const form = area.firstChild;
+        form.oninput = () => { document.title = `Filled ${form.user.value} ${form.pass.value.length}`; };
+        form.onsubmit = event => {
+          event.preventDefault();
+          area.innerHTML = '<button>Sign out</button>';
+          area.firstChild.onclick = () => { open(false); document.title = 'Ready'; };
+          document.title = 'Signed in';
+        };
+        if (focus) form.pass.focus();
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => { open(true); document.title = 'Ready'; }));
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(login, sizeof(login) - 1));
+  }
+  if (url == "https://plume-call.invalid/login-rules") {
+    const std::string page = RulesPage(kLoginScript);
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/passkey-rules") {
+    const std::string page = RulesPage(kPasskeyScript);
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/location-rules") {
+    const std::string page = RulesPage(kLocationScript);
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/passkey") {
+    static char passkey[] = R"HTML(<title>Loading</title>
+      <script>const early = !String(navigator.credentials.create).includes('native code');</script>
+      <meta name="color-scheme" content="light dark"><style>body{font:16px system-ui;margin:40px}button,input{font:inherit;padding:8px;width:220px;display:block;
+      margin-bottom:14px}</style><button id="make">Make</button><button id="use">Use</button>
+      <input autocomplete="username webauthn" placeholder="Name"><script>
+      const random = () => crypto.getRandomValues(new Uint8Array(32));
+      let saved, waiting = new AbortController();
+      async function check(answer, challenge) {
+        const client = JSON.parse(new TextDecoder().decode(answer.response.clientDataJSON));
+        const sent = btoa(String.fromCharCode(...challenge)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+        if (client.challenge !== sent || client.origin !== location.origin || client.type !== 'webauthn.get') return false;
+        const signed = new Uint8Array([...new Uint8Array(answer.response.authenticatorData),
+          ...new Uint8Array(await crypto.subtle.digest('SHA-256', answer.response.clientDataJSON))]);
+        // Web Crypto wants the two numbers side by side, not DER.
+        const der = new Uint8Array(answer.response.signature), parts = [];
+        for (let at = 2; at < der.length; at += 2 + der[at + 1]) {
+          const number = [...der.slice(at + 2, at + 2 + der[at + 1])];
+          while (number.length > 32) number.shift();
+          while (number.length < 32) number.unshift(0);
+          parts.push(...number);
+        }
+        const key = await crypto.subtle.importKey('spki', saved.response.getPublicKey(),
+          {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
+        return answer instanceof PublicKeyCredential &&
+          crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, key, new Uint8Array(parts), signed);
+      }
+      async function use(options) {
+        const challenge = random();
+        const answer = await navigator.credentials.get({publicKey: {challenge}, ...options});
+        document.title = await check(answer, challenge) ? (options.mediation ? 'Picked' : 'Verified') : 'Wrong';
+      }
+      const fail = error => { if (error.name !== 'AbortError') document.title = error.name; };
+      document.querySelector('#make').onclick = () => navigator.credentials.create({publicKey: {
+        challenge: random(), rp: {name: 'Field station'}, user: {id: new Uint8Array([1, 2]), name: 'robin', displayName: ''},
+        pubKeyCredParams: [{type: 'public-key', alg: -7}],
+        excludeCredentials: saved ? [{type: 'public-key', id: saved.rawId}] : []
+      }}).then(value => {
+        saved = value; document.title = 'Created';
+        use({mediation: 'conditional', signal: waiting.signal}).catch(fail);
+      }).catch(fail);
+      document.querySelector('#use').onclick = () => { waiting.abort(); use({}).catch(fail); };
+      requestAnimationFrame(() => requestAnimationFrame(async () => {
+        document.title = early && await PublicKeyCredential.isConditionalMediationAvailable() ? 'Ready' : 'Missing';
+      }));
+      </script>)HTML";
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(passkey, sizeof(passkey) - 1));
+  }
+  if (url == "https://plume-call.invalid/spelling") {
+    static char note[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+      <style>body{font:28px system-ui;margin:20px}</style><p contenteditable lang="en"></p><script>
+      const note = document.querySelector('p');
+      note.oninput = () => { document.title = note.textContent; };
+      // Chromium may skip spelling in a field that a script focused, so a click has to give it the keyboard.
+      note.onfocus = () => { if (!note.textContent) document.title = 'Focused'; };
+      document.onkeydown = event => { if (event.key === 'PageDown') document.title = 'Heard'; };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(note, sizeof(note) - 1));
+  }
+  if (url == "https://plume-call.invalid/drag" || url == "https://plume-call.invalid/drag-frame") {
+    static char board[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+    <style>body{font:20px system-ui;margin:0}#card,#tray{position:absolute;left:20px;width:240px;box-sizing:border-box;
+    padding:20px;border-radius:12px}#card{top:20px;height:80px;background:#1c6b6b;color:white}
+    #tray{top:180px;height:180px;border:2px dashed gray}</style>
+    <div id="card" draggable="true">Heron</div><div id="tray">Drop here</div><script>
+      const card = document.querySelector('#card'), tray = document.querySelector('#tray');
+      card.ondragstart = event => event.dataTransfer.setData('text/plain', 'heron');
+      card.ondragend = event => { if (event.dataTransfer.dropEffect === 'none') document.title = 'Returned'; };
+      tray.ondragover = event => { event.preventDefault(); document.title = 'Over ' + event.dataTransfer.items.length; };
+      tray.ondrop = async event => {
+        event.preventDefault();
+        const files = [...event.dataTransfer.files];
+        const text = event.dataTransfer.getData('text/plain');
+        const parts = await Promise.all(files.map(async file => file.name + '=' + await file.text()));
+        document.title = files.length ? 'Received ' + parts.join(',') : 'Dropped ' + text;
+      };
+      // Wait until the card has been drawn, so a press can find it.
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
+    </script>)HTML";
+    // An embedded website beside the tray, as many sites have.
+    static std::string framed = std::string(board) + R"HTML(<iframe src="https://www.example.com/place"
+        style="position:absolute;left:300px;top:180px;width:240px;height:180px;border:0"></iframe>)HTML";
+    if (url.ends_with("-frame")) {
+      return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(framed.data(), framed.size()));
+    }
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(board, sizeof(board) - 1));
+  }
+  if (url.starts_with("https://plume-call.invalid/upload-frame?")) {
+    // The page's own button is at the top, and an embedded website below it. The title counts both sides' file
+    // questions that came back empty.
+    static char page[] = R"HTML(<title>Loading</title><meta name="color-scheme" content="light dark">
+    <style>body{margin:0}button,iframe{position:absolute;left:20px;width:240px;height:60px;top:10px;border:0}
+    iframe{top:180px;height:180px}</style><button>Choose a file</button><script>
+      const options = new URLSearchParams(location.search), mode = options.get('mode');
+      const frame = document.createElement('iframe'), count = {own: 0, embedded: 0};
+      const show = () => { document.title = `Ready ${count.own} ${count.embedded}`; };
+      document.querySelector('button').onclick = () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.oncancel = () => { ++count.own; show(); };
+        input.click();
+      };
+      if (mode === 'cover') frame.style.cssText = 'top:0;opacity:0';
+      frame.src = `https://${options.get('site')}/upload-embedded?mode=${mode}`;
+      onmessage = event => {
+        if (event.data === 'refused') ++count.embedded;
+        if (event.data === 'shrink') frame.style.height = '1px';
+        show();
+      };
+      if (mode === 'closed-decoy') {
+        // A frame of the page's own with another frame inside must not stand in for the hidden one.
+        const decoy = document.createElement('iframe');
+        decoy.srcdoc = '<iframe src="https://www.example.com/place"></iframe>';
+        decoy.style.cssText = 'left:300px;top:300px';
+        document.body.append(decoy);
+      }
+      if (mode.startsWith('closed')) {
+        // Scripts can't look inside, so only the wrapper around the embedded website can be found.
+        const wrapper = document.createElement('div');
+        wrapper.attachShadow({mode: 'closed'}).append(frame);
+        frame.style.cssText = 'position:absolute;left:20px;top:180px;width:240px;height:180px;border:0';
+        const outer = document.createElement('div');
+        if (mode === 'closed-open') outer.attachShadow({mode: 'open'}).append(wrapper);
+        document.body.append(mode === 'closed-open' ? outer : wrapper);
+      } else {
+        document.body.append(frame);
+      }
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(page, sizeof(page) - 1));
+  }
+  if (url.starts_with("https://www.example.com/upload-embedded?") ||
+      url.starts_with("https://ads.plume-call.invalid/upload-embedded?")) {
+    // Tries to open a file question again and again, however it gets the person's input.
+    static char embedded[] = R"HTML(<body style="margin:0;height:180px;background:#875"><script>
+      const mode = new URLSearchParams(location.search).get('mode'), tell = text => parent.postMessage(text, '*');
+      const ask = () => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.oncancel = () => tell('refused');
+        input.click();
+      };
+      const insist = () => { ask(); const timer = setInterval(ask, 150); setTimeout(() => clearInterval(timer), 9000); };
+      const freeze = time => { const end = performance.now() + time; while (performance.now() < end); };
+      onmousedown = event => {
+        event.preventDefault();  // The page keeps the keyboard focus, so only the click itself tells.
+        if (mode === 'shrink') tell('shrink');
+        if (mode === 'steal') focus(); else insist();
+      };
+      onkeydown = () => { parent.focus(); insist(); };
+      // Chromium drops a click on a website that hasn't been drawn yet.
+      requestAnimationFrame(() => requestAnimationFrame(() => tell('ready')));
+      if (mode === 'freeze') setTimeout(() => freeze(8000), 300);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(embedded, sizeof(embedded) - 1));
+  }
+  if (url == "https://plume-call.invalid/priority") {
+    // Wait until no request is being handled, then report the engine's own scheduling priority.
+    static char priority[] = R"HTML(<title>Measuring</title><script>
+      setTimeout(async () => {
+        document.title = `Priority ${await (await fetch('/priority/value')).text()}`;
+      }, 2500);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(priority, sizeof(priority) - 1));
+  }
+  if (url == "https://plume-call.invalid/priority/value") {
+    proc_taskinfo info{};
+    proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &info, sizeof info);
+    auto value = std::to_string(info.pti_priority);
+    return new CefStreamResourceHandler("text/plain", CefStreamReader::CreateForData(value.data(), value.size()));
   }
   if (url == "https://plume-call.invalid/offer") {
     // No devices, ICE gathering or remote peers. Negotiate both media kinds inside a single renderer.
@@ -1276,6 +2759,89 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       })().catch(() => document.title = 'Negotiation failed');
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(offer, sizeof(offer) - 1));
+  }
+  if (url == "https://www.example.com/cookies") {
+    // A page on one site embeds a frame from its own site and one from another site. Each frame tries to
+    // keep a cookie through script, and the title reports what each could read back.
+    static char page[] = R"HTML(<title>Checking cookies</title>
+      <iframe src="https://shop.example.com/cookie-frame"></iframe>
+      <iframe src="https://plume-tracker.invalid/cookie-frame"></iframe>
+      <script>
+        const seen = {};
+        addEventListener('message', event => {
+          seen[new URL(event.origin).hostname] = event.data;
+          if (Object.keys(seen).length === 2)
+            document.title = `same ${seen['shop.example.com']}, cross ${seen['plume-tracker.invalid']}`;
+        });
+      </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(page, sizeof(page) - 1));
+  }
+  if (url == "https://shop.example.com/cookie-frame" || url == "https://plume-tracker.invalid/cookie-frame") {
+    static char frame[] = R"HTML(<script>
+      document.cookie = 'probe=1; SameSite=None; Secure; Path=/';
+      parent.postMessage(document.cookie.includes('probe=1') ? 'kept' : 'blocked', '*');
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(frame, sizeof(frame) - 1));
+  }
+  if (url == "https://www.example.com/return") {
+    // Reports whether an earlier visit left its cookie, then keeps one the way a sign-in does.
+    static char visit[] = R"HTML(<title>Checking</title><script>
+      const known = document.cookie.includes('garden=fern');
+      document.cookie = 'garden=fern; Max-Age=86400; SameSite=Lax; Secure; Path=/';
+      document.title = !document.cookie.includes('garden=fern') ? 'Cookie refused' : known ? 'Returned' : 'First visit';
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(visit, sizeof(visit) - 1));
+  }
+  if (url == "https://www.example.com/storage" || url == "https://shop.example.com/storage") {
+    // Names what an earlier visit left behind, then leaves one of each kind.
+    static char storage[] = R"HTML(<title>Checking</title><script>
+      (async () => {
+        const found = [];
+        if (localStorage.getItem('garden')) found.push('local');
+        if (await caches.has('garden')) found.push('cache');
+        if ((await indexedDB.databases()).length) found.push('database');
+        if (document.cookie.includes('garden=')) found.push('cookie');
+        if (document.cookie.includes('orchard=')) found.push('shared');
+        localStorage.setItem('garden', 'fern');
+        await caches.open('garden');
+        await new Promise(done => {
+          const open = indexedDB.open('garden');
+          open.onsuccess = () => { open.result.close(); done(); };
+        });
+        document.cookie = 'garden=fern; Max-Age=86400; SameSite=Lax; Secure; Path=/';
+        document.cookie = 'orchard=pear; Domain=example.com; Max-Age=86400; SameSite=Lax; Secure; Path=/';
+        document.title = 'Found ' + (found.join(' ') || 'nothing');
+      })();
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(storage, sizeof(storage) - 1));
+  }
+  if (url == "https://www.example.com/filters") {
+    // An extension prepares its rules after launch, so the page asks again until a request is stopped.
+    // The second script must load, or an unreachable fixture would look like a working filter.
+    static char filters[] = R"HTML(<title>Checking filters</title><script>
+      const load = address => new Promise(done => {
+        const script = document.createElement('script');
+        script.src = address + '?' + Math.random();
+        script.onload = () => done(true);
+        script.onerror = () => done(false);
+        document.head.append(script);
+      });
+      (async () => {
+        if (!await load('https://plume-fixture.invalid/plain.js')) return document.title = 'Fixture missing';
+        for (let turn = 0; turn < 20; ++turn) {
+          if (!await load('https://blocked.plume-fixture.invalid/plain.js')) return document.title = 'Filtered';
+          await new Promise(done => setTimeout(done, 250));
+        }
+        document.title = 'Unfiltered';
+      })();
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(filters, sizeof(filters) - 1));
+  }
+  // The test extension blocks the second host. Neither name exists on the network.
+  if (url.starts_with("https://plume-fixture.invalid/") ||
+      url.starts_with("https://blocked.plume-fixture.invalid/")) {
+    static char script[] = "void 0;";
+    return new CefStreamResourceHandler("text/javascript", CefStreamReader::CreateForData(script, sizeof(script) - 1));
   }
   if (!url.starts_with("http://127.0.0.1:18081/")) return nullptr;
   static char form[] = R"HTML(<title>Tidal pools</title><script>document.title="Scripts ran"</script>
@@ -1675,6 +3241,7 @@ void PageClient::OnFindResult(CefRefPtr<CefBrowser>, int, int count, const CefRe
 
 void PageClient::CancelQuestions() {
   ++question_;
+  picker_waiting_ = false;
   auto picker = std::move(picker_);
   auto media = std::move(media_);
   auto waiting = std::exchange(waiting_device_, std::nullopt);
@@ -1683,29 +3250,213 @@ void PageClient::CancelQuestions() {
   if (media) media->Cancel();
 }
 
-bool PageClient::SingleMainFrame() const {
-  // CEF's picker API carries no frame identifier. Reject ambiguous requests.
-  return browser_ && visible_ && !closing_ && browser_->GetFrameCount() == 1 &&
-         browser_->GetFocusedFrame() && browser_->GetFocusedFrame()->IsMain();
+bool PageClient::OnSelectClientCertificate(CefRefPtr<CefBrowser>, bool is_proxy, const CefString& host, int port,
+                                           const X509CertificateList& certificates,
+                                           CefRefPtr<CefSelectClientCertificateCallback> callback) {
+  CEF_REQUIRE_UI_THREAD();
+  const std::string server = "https://" + host.ToString() + ":" + std::to_string(port);
+  const auto opening = opening_.empty() ? std::nullopt : Parse(opening_);
+  // A certificate names its owner, so Chromium never picks one or shows its own window.
+  if (is_proxy || certificates.empty() || closing_ || assistant_url || certificates_.size() >= 8) {
+    callback->Select(nullptr);
+    return true;
+  }
+  CertificateRequest request;
+  request.callback = callback;
+  auto names = CefListValue::Create();
+  for (const auto& certificate : certificates) {
+    if (request.certificates.size() == 20) break;
+    const auto bytes = certificate->GetDEREncoded();
+    const auto subject = certificate->GetSubject();
+    if (!bytes || !subject || !bytes->GetSize()) continue;
+    std::vector<unsigned char> der(bytes->GetSize());
+    bytes->GetData(der.data(), der.size(), 0);
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(der.data(), static_cast<CC_LONG>(der.size()), digest);
+    auto entry = CefListValue::Create();
+    entry->SetString(0, Bounded(subject->GetDisplayName(), 512));
+    entry->SetString(1, CefBase64Encode(digest, sizeof(digest)));
+    names->SetList(request.certificates.size(), entry);
+    request.certificates.push_back(certificate);
+  }
+  auto value = CefValue::Create();
+  value->SetList(names);
+  const std::string json = CefWriteJSON(value, JSON_WRITER_DEFAULT);
+  if (request.certificates.empty() || json.empty()) {
+    callback->Select(nullptr);
+    return true;
+  }
+  const int64_t id = ++certificate_count_;
+  certificates_[id] = request;
+  auto message = Message(message::kCertificate);
+  xpc_dictionary_set_int64(message, "id", id);
+  xpc_dictionary_set_string(message, "site", Bounded(server, message::kMaxAddressBytes).c_str());
+  xpc_dictionary_set_bool(message, "main", opening && opening->origin == server);
+  xpc_dictionary_set_data(message, "values", json.data(), json.size());
+  Engine::Shared().Send(message);
+  return true;
+}
+
+void PageClient::CancelSignIn() {
+  for (auto& [id, request] : std::exchange(certificates_, {})) request.callback->Select(nullptr);
+  if (auto sign_in = std::exchange(sign_in_, nullptr)) sign_in->Cancel();
+}
+
+void PageClient::AskSignIn(const std::string& origin, const std::string& host, int port,
+                           CefRefPtr<CefAuthCallback> callback) {
+  // A picture or frame from another server must never open a password question.
+  const auto asking = Parse(origin);
+  const auto opening = opening_.empty() ? std::nullopt : Parse(opening_);
+  const std::string server = "https://" + host + ":" + std::to_string(port);
+  if (closing_ || !visible_ || assistant_url || sign_in_ || !asking || !opening ||
+      asking->origin != opening->origin || server != opening->origin || sign_in_attempts_ >= 5) {
+    callback->Cancel();
+    return;
+  }
+  sign_in_ = callback;
+  auto message = Message(message::kSignIn);
+  xpc_dictionary_set_string(message, "site", Bounded(opening->origin, message::kMaxAddressBytes).c_str());
+  xpc_dictionary_set_bool(message, "retry", sign_in_attempts_++ > 0);
+  Engine::Shared().Send(message);
+}
+
+bool PageClient::OneSite() const {
+  // CEF names no frame for a file request or a drop. With one origin in every frame, or blank ones that inherit it,
+  // nobody else can be meant.
+  if (!browser_ || !visible_ || closing_) return false;
+  const auto top = Parse(browser_->GetMainFrame()->GetURL());
+  std::vector<CefString> frames;
+  browser_->GetFrameIdentifiers(frames);
+  return top && !frames.empty() && std::all_of(frames.begin(), frames.end(), [&](const CefString& id) {
+    const auto frame = browser_->GetFrameByIdentifier(id);
+    if (!frame || !frame->IsValid()) return false;
+    const auto url = frame->GetURL().ToString();
+    const auto address = Parse(url);
+    return url.empty() || url == "about:blank" || (address && address->origin == top->origin);
+  });
 }
 
 bool PageClient::OnFileDialog(CefRefPtr<CefBrowser> browser, FileDialogMode mode, const CefString&,
                                const CefString&, const std::vector<CefString>&, const std::vector<CefString>&,
                                const std::vector<CefString>&, CefRefPtr<CefFileDialogCallback> callback) {
-  auto url = browser->GetMainFrame()->GetURL();
-  if (picker_ || media_ || !SingleMainFrame() || !url.ToString().starts_with("https://") ||
+  const auto url = browser->GetMainFrame()->GetURL();
+  if (picker_ || media_ || !visible_ || closing_ || !url.ToString().starts_with("https://") ||
       (mode != FILE_DIALOG_OPEN && mode != FILE_DIALOG_OPEN_MULTIPLE)) {
     callback->Cancel();
     return true;
   }
   picker_ = callback;
   multiple_ = mode == FILE_DIALOG_OPEN_MULTIPLE;
+  if (OneSite()) {
+    AskForFiles();
+    return true;
+  }
+  picker_waiting_ = true;
+  DecidePicker();
+  if (!picker_waiting_) return true;
+  // A page too busy to say what was clicked gets no files.
+  const CefRefPtr<PageClient> self(this);
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    if (self->picker_waiting_ && self->picker_ == callback) self->CancelQuestions();
+  });
+  return true;
+}
+
+void PageClient::DecidePicker() {
+  if (!picker_waiting_ || !presses_.empty()) return;
+  if (!EmbeddedSitesAreQuiet()) return CancelQuestions();
+  AskForFiles();
+}
+
+void PageClient::AskForFiles() {
+  picker_waiting_ = false;
   auto event = Message("upload");
   xpc_dictionary_set_int64(event, "id", ++question_);
-  xpc_dictionary_set_string(event, "url", Bounded(url, message::kMaxAddressBytes).c_str());
+  xpc_dictionary_set_string(event, "url",
+                            Bounded(browser_->GetMainFrame()->GetURL(), message::kMaxAddressBytes).c_str());
   xpc_dictionary_set_bool(event, "multiple", multiple_);
   Engine::Shared().Send(event);
-  return true;
+}
+
+// CEF doesn't say which frame asks for files. Chromium lets a frame ask only for five seconds after input in it, and
+// input in the page never counts for a website embedded in it. So the page is asking once every such website has been
+// left alone for longer.
+namespace {
+constexpr auto kInputLifetime = std::chrono::seconds(6);
+
+/// How long an approved microphone or camera may take to start.
+constexpr auto kCaptureStart = std::chrono::seconds(5);
+}
+
+bool PageClient::IsOwn(CefRefPtr<CefFrame> frame) const {
+  if (!frame || !frame->IsValid()) return false;
+  if (frame->IsMain()) return true;
+  const auto address = Parse(frame->GetURL());
+  const auto top = Parse(browser_->GetMainFrame()->GetURL());
+  return address && top && address->origin == top->origin;
+}
+
+int PageClient::AskSpot(const CefMouseEvent& event) {
+  auto question = CefProcessMessage::Create(message::kSpot);
+  question->GetArgumentList()->SetInt(0, ++spot_id_);
+  question->GetArgumentList()->SetDouble(1, static_cast<double>(event.x) / std::max(1, width_));
+  question->GetArgumentList()->SetDouble(2, static_cast<double>(event.y) / std::max(1, height_));
+  // How many frames the page should find in its own document, and how many are inside other frames.
+  int direct = 0, nested = 0;
+  std::vector<CefString> frames;
+  browser_->GetFrameIdentifiers(frames);
+  for (const auto& id : frames) {
+    const auto frame = browser_->GetFrameByIdentifier(id);
+    if (!frame || !frame->IsValid() || frame->IsMain()) continue;
+    const auto parent = frame->GetParent();
+    ++(parent && parent->IsMain() ? direct : nested);
+  }
+  question->GetArgumentList()->SetInt(3, direct);
+  question->GetArgumentList()->SetInt(4, nested);
+  browser_->GetMainFrame()->SendProcessMessage(PID_RENDERER, question);
+  return spot_id_;
+}
+
+void PageClient::NotePress(const CefMouseEvent& event) {
+  if (OneSite()) return;
+  // A second button goes to whatever the first one holds.
+  const auto buttons = event.modifiers &
+                       (EVENTFLAG_LEFT_MOUSE_BUTTON | EVENTFLAG_MIDDLE_MOUSE_BUTTON | EVENTFLAG_RIGHT_MOUSE_BUTTON);
+  if (buttons & (buttons - 1)) return NoteEmbeddedInput();
+  if (popup_rect_.Contains(event.x, event.y)) {
+    // The document can't see an open list. It belongs to whoever had input before it opened.
+    if (!IsOwn(browser_->GetFocusedFrame()) || !touched_.empty() || !presses_.empty() ||
+        embedded_input_at_ + kInputLifetime > popup_at_) NoteEmbeddedInput();
+    return;
+  }
+  if (presses_.size() >= 64) return NoteEmbeddedInput();
+  presses_.insert(AskSpot(event));
+}
+
+void PageClient::NoteTyping() {
+  if (!OneSite() && !IsOwn(browser_->GetFocusedFrame())) NoteEmbeddedInput();
+}
+
+void PageClient::NoteEmbeddedInput() {
+  embedded_input_at_ = std::chrono::steady_clock::now();
+  std::vector<CefString> frames;
+  browser_->GetFrameIdentifiers(frames);
+  for (const auto& id : frames) {
+    const auto frame = browser_->GetFrameByIdentifier(id);
+    if (!frame || !frame->IsValid() || IsOwn(frame)) continue;
+    // A website that blocks its own thread handles the input late, so wait for its answer before counting.
+    auto question = CefProcessMessage::Create(message::kTouched);
+    question->GetArgumentList()->SetInt(0, touched_[id.ToString()] = ++spot_id_);
+    frame->SendProcessMessage(PID_RENDERER, question);
+  }
+}
+
+bool PageClient::EmbeddedSitesAreQuiet() {
+  std::erase_if(touched_, [&](const auto& item) {
+    const auto frame = browser_->GetFrameByIdentifier(item.first);
+    return !frame || !frame->IsValid();
+  });
+  return touched_.empty() && embedded_input_at_ + kInputLifetime < std::chrono::steady_clock::now();
 }
 
 void PageClient::Answer(xpc_object_t reply) {
@@ -1722,6 +3473,8 @@ void PageClient::Answer(xpc_object_t reply) {
         return CancelQuestions();
       }
       media_granted_ = true;
+      capture_due_ = std::chrono::steady_clock::now() + kCaptureStart;
+      capture_awaited_ = requested_;
       if (requested_ & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) approved_microphone_ = requested_origin_;
       media->Continue(requested_);
     } else {
@@ -1731,22 +3484,14 @@ void PageClient::Answer(xpc_object_t reply) {
       if (!browser_ || !next->frame->IsValid() || media_) next->callback->Cancel();
       else OnRequestMediaAccessPermission(browser_, next->frame, next->origin, next->mask, next->callback);
     }
-  } else if (picker_) {
+  } else if (picker_ && !picker_waiting_) {
     if (!accepted) return CancelQuestions();
     auto list = xpc_dictionary_get_array(reply, message::kFiles);
-    if (!SingleMainFrame() || !list || !xpc_array_get_count(list) ||
-        xpc_array_get_count(list) > (multiple_ ? 64 : 1)) return CancelQuestions();
-    std::vector<CefString> paths;
-    for (size_t i = 0; i < xpc_array_get_count(list); ++i) {
-      const auto file = StagingObject(xpc_array_get_value(list, i), false);
-      if (!file || !IsSpaceIdentifier(file->parent_path().filename().string())) return CancelQuestions();
-      const auto root = file->parent_path().parent_path().filename().string();
-      const auto prefix = "PlumeUpload-" + identifier_ + "-";
-      if (!root.starts_with(prefix) || !IsSpaceIdentifier(root.substr(prefix.size()))) return CancelQuestions();
-      paths.emplace_back(file->string());
-    }
+    // Chromium hands these only to the frame that asked, and a new document cancels the question.
+    const auto paths = StagedFiles(list, multiple_ ? 64 : 1);
+    if (!paths) return CancelQuestions();
     auto picker = std::move(picker_);
-    picker->Continue(paths);
+    picker->Continue(*paths);
   }
 }
 
@@ -1756,6 +3501,28 @@ void PageClient::EndMicrophone() {
 }
 
 void PageClient::OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool video, bool audio) {
+  ++capture_change_;
+  const bool heard = audio || !(capture_awaited_ & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE);
+  const bool seen = video || !(capture_awaited_ & ~CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE);
+  if (heard && seen) capture_due_ = {};
+  // A site that changes its microphone or camera can stop the old one after Plume approved the new one and before the
+  // new one runs. Reporting an end then would take back the approval, and the new device would close the page.
+  if (!video && !audio && media_granted_ && std::chrono::steady_clock::now() < capture_due_) {
+    return EndCapture(browser, capture_change_);
+  }
+  ReportCapture(browser, video, audio);
+}
+
+/// Reports the end of capture unless something started meanwhile, once the approved device had its time to start.
+void PageClient::EndCapture(CefRefPtr<CefBrowser> browser, uint64_t change) {
+  if (change != capture_change_ || !media_granted_ || closing_) return;
+  const auto rest = std::chrono::ceil<std::chrono::milliseconds>(capture_due_ - std::chrono::steady_clock::now());
+  if (rest.count() <= 0) return ReportCapture(browser, false, false);
+  CefPostDelayedTask(TID_UI, base::BindOnce(&PageClient::EndCapture, CefRefPtr<PageClient>(this), browser, change),
+                     rest.count());
+}
+
+void PageClient::ReportCapture(CefRefPtr<CefBrowser> browser, bool video, bool audio) {
   if (!audio && (microphone_active_ || !video)) {
     EndMicrophone();
   } else if (audio && !microphone_active_ && !closing_ && media_granted_ && allow_peers &&
@@ -1856,7 +3623,18 @@ bool PageClient::OnBeforeUnloadDialog(CefRefPtr<CefBrowser> browser,
                                       const CefString& message_text,
                                       bool is_reload,
                                       CefRefPtr<CefJSDialogCallback> callback) {
-  callback->Continue(true, CefString());  // Leaving a page is the person's choice, as in Plume's WebKit pages.
+  // Chromium asks only after the person used a page that says it holds unsent work.
+  // Its own message text could mislead, so Plume writes the question.
+  if (dialog_ || !visible_ || closing_) {
+    callback->Continue(true, CefString());
+    return true;
+  }
+  dialog_ = callback;
+  xpc_object_t message = Message(message::kDialog);
+  xpc_dictionary_set_string(message, "kind", "leave");
+  xpc_dictionary_set_string(message, "site",
+                            Bounded(browser->GetMainFrame()->GetURL(), message::kMaxAddressBytes).c_str());
+  Engine::Shared().Send(message);
   return true;
 }
 
@@ -1873,6 +3651,7 @@ void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
                                      CefRefPtr<CefMenuModel> model) {
   // Plume shows a native menu instead of Chromium's.
   model->Clear();
+  menu_picture_.reset();
   xpc_object_t message = Message(message::kMenu);
   xpc_dictionary_set_int64(message, "x", params->GetXCoord());
   xpc_dictionary_set_int64(message, "y", params->GetYCoord());
@@ -1881,11 +3660,27 @@ void PageClient::OnBeforeContextMenu(CefRefPtr<CefBrowser> browser,
     xpc_dictionary_set_string(message, "document", Bounded(frame->GetURL(), message::kMaxAddressBytes).c_str());
     if (params->GetMediaType() == CM_MEDIATYPE_IMAGE) {
       xpc_dictionary_set_string(message, "image", Bounded(params->GetSourceUrl(), message::kMaxAddressBytes).c_str());
+      // The address stays here. Pictures inside a page can have very long ones.
+      const auto url = params->GetSourceUrl().ToString();
+      const auto document = frame->GetURL().ToString();
+      if (params->HasImageContents() && url.size() <= message::kMaxPictureBytes && CopiableImage(url, document)) {
+        menu_picture_ = MenuPicture{url, document};
+        xpc_dictionary_set_bool(message, "copies", true);
+      }
     }
   }
   xpc_dictionary_set_string(message, "selection",
                             Bounded(params->GetSelectionText(), message::kMaxTextBytes).c_str());
   xpc_dictionary_set_bool(message, "editable", params->IsEditable());
+  const auto word = Bounded(params->GetMisspelledWord(), 256);
+  if (params->IsEditable() && !word.empty()) {
+    std::vector<CefString> guesses;
+    std::string list;
+    params->GetDictionarySuggestions(guesses);
+    xpc_dictionary_set_string(message, "misspelled", word.c_str());
+    for (size_t i = 0; i < std::min<size_t>(guesses.size(), 5); ++i) list += Bounded(guesses[i], 256) + "\n";
+    xpc_dictionary_set_string(message, "guesses", list.c_str());
+  }
   xpc_dictionary_set_uint64(message, "flags", params->GetEditStateFlags());
   Engine::Shared().Send(message);
 }

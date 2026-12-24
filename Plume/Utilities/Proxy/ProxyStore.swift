@@ -1,5 +1,4 @@
-import Foundation
-import Security
+import AppKit
 
 /// Persists and reads authenticated proxy configuration sets locally.
 protocol ProxyStore: Sendable {
@@ -36,12 +35,26 @@ protocol ProxyCredentialStore: Sendable {
     ///
     /// - Parameter id: Credential account identifier.
     func remove(for id: UUID)
+
+    /// Deletes every stored credential that no server uses.
+    ///
+    /// - Parameter ids: The credential identifiers to keep.
+    func removeAll(except ids: Set<UUID>)
 }
 
 /// Encrypted local storage for proxy rules using Plume's verified AES-256-GCM installation key.
 extension LocalStorage {
     /// The sealed policy preference observed by temporary assistant processes.
     nonisolated static var proxyKey: String { "proxy.policy.v1" }
+    /// The process that turned on the kill switch and couldn’t save it, so assistant processes stop too.
+    nonisolated static var unsavedStopKey: String { "proxy.unsavedStop" }
+
+    /// Whether an open copy of Plume has an armed kill switch that it couldn’t save.
+    nonisolated static var stoppedElsewhere: Bool {
+        let process = UserDefaults.standard.integer(forKey: unsavedStopKey)
+        guard process > 0, let id = pid_t(exactly: process) else { return false }
+        return NSRunningApplication(processIdentifier: id)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
     private static var maxProxyBytes: Int { 262_144 }
 
     /// Separates an absent preference from a corrupt or oversized sealed envelope.
@@ -59,28 +72,49 @@ extension LocalStorage {
 
     /// Reads and authenticates the saved proxy policy using the local Keychain cipher.
     ///
+    /// A receipt in the Keychain tells whether these are the last saved rules. Without one the rules come from an
+    /// earlier version of Plume, and get theirs now.
+    ///
     /// - Returns: Decoded, validated configuration, or `nil` if never written.
-    /// - Throws: Key, decryption, or validation failure (caller must fail closed!).
+    /// - Throws: Key, decryption, or validation failure, or ``LocalStorage/Failure/invalid`` when the rules were
+    ///   deleted or replaced by older ones (caller must fail closed!).
     func proxyConfiguration() throws -> ProxyConfigurationSet? {
-        guard let bytes = try Self.proxyEnvelope(UserDefaults.standard.object(forKey: Self.proxyKey)) else {
-            return nil
-        }
+        let stored = try Self.proxyEnvelope(UserDefaults.standard.object(forKey: Self.proxyKey))
+        let known = try DecisionReceipt.exists(Self.proxyKey)
+        guard try !known || DecisionReceipt.matches(stored ?? Data(), key: Self.proxyKey) else { throw Failure.invalid }
+        guard let bytes = stored else { return nil }
         let plaintext = try cipher().open(bytes, for: Self.proxyKey, limit: Self.maxProxyBytes)
         let decoded = try JSONDecoder().decode(ProxyConfigurationSet.self, from: plaintext)
         guard decoded.isValid else { throw Failure.invalid }
+        // Another process may have saved newer rules while these were being read.
+        if !known, UserDefaults.standard.data(forKey: Self.proxyKey) == bytes {
+            try DecisionReceipt.record(bytes, key: Self.proxyKey)
+        }
         return decoded
     }
 
     /// Seals and persists the complete validated proxy configuration.
     ///
+    /// While the rules are being replaced, the old and the new ones both count as current, so a crash can’t lock
+    /// the person out.
+    ///
     /// - Parameter configuration: Validated configuration to protect.
-    /// - Throws: ``LocalStorage/Failure/invalid`` if invalid or oversized, or cipher failure.
+    /// - Throws: ``LocalStorage/Failure/invalid`` if invalid or oversized, or a cipher or Keychain failure. The
+    ///   earlier rules then stay in place.
     func saveProxyConfiguration(_ configuration: ProxyConfigurationSet) throws {
         guard configuration.isValid else { throw Failure.invalid }
         let data = try JSONEncoder().encode(configuration)
         guard data.count <= Self.maxProxyBytes else { throw Failure.invalid }
         let sealed = try cipher().seal(data, for: Self.proxyKey)
+        let previous = UserDefaults.standard.object(forKey: Self.proxyKey)
+        try DecisionReceipt.record(sealed, key: Self.proxyKey, replacing: previous as? Data ?? Data())
         UserDefaults.standard.set(sealed, forKey: Self.proxyKey)
+        do {
+            try DecisionReceipt.record(sealed, key: Self.proxyKey)
+        } catch {
+            UserDefaults.standard.set(previous, forKey: Self.proxyKey)
+            throw error
+        }
     }
 }
 
@@ -104,66 +138,35 @@ nonisolated struct LocalProxyStore: ProxyStore {
 
 /// Stores proxy credentials in the local macOS Keychain without synchronization.
 nonisolated struct KeychainProxyCredentials: ProxyCredentialStore {
-    /// Keychain operation error.
-    enum Failure: Error {
-        /// Keychain returned a non-success status code.
-        case status(OSStatus)
-    }
-
-    private let service: String
+    private let keychain: Keychain
 
     /// Creates a Keychain credential store scoped to the current bundle.
     ///
     /// - Parameter service: Distinct Keychain service name.
     init(service: String = (Bundle.main.bundleIdentifier ?? "Plume") + ".proxy-credentials") {
-        self.service = service
+        keychain = Keychain(service: service)
     }
 
     func credential(for id: UUID) -> ProxyCredential? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: id.uuidString,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var result: CFTypeRef?
-        let status = unsafe SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data,
+        guard let data = try? keychain.read(id.uuidString),
             let payload = try? JSONDecoder().decode(StoredSecret.self, from: data)
         else { return nil }
         return ProxyCredential(username: payload.username, password: payload.password)
     }
 
     func save(_ credential: ProxyCredential, for id: UUID) throws {
-        let data = try JSONEncoder().encode(
-            StoredSecret(username: credential.username, password: credential.password)
-        )
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: id.uuidString,
-        ]
-        let update: [CFString: Any] = [kSecValueData: data]
-        let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound {
-            var add = query
-            add[kSecValueData] = data
-            add[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            let addStatus = SecItemAdd(add as CFDictionary, nil)
-            guard addStatus == errSecSuccess else { throw Failure.status(addStatus) }
-        } else if status != errSecSuccess {
-            throw Failure.status(status)
-        }
+        try keychain.write(
+            JSONEncoder().encode(StoredSecret(username: credential.username, password: credential.password)),
+            for: id.uuidString)
     }
 
-    func remove(for id: UUID) {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: id.uuidString,
-        ]
-        _ = SecItemDelete(query as CFDictionary)
+    // An item that stays behind goes with the next launch, which keeps only what the rules name.
+    func remove(for id: UUID) { try? keychain.remove(id.uuidString) }
+
+    func removeAll(except ids: Set<UUID>) {
+        for account in (try? keychain.accounts()) ?? [] {
+            if let id = UUID(uuidString: account), !ids.contains(id) { remove(for: id) }
+        }
     }
 
     private struct StoredSecret: Codable {

@@ -98,6 +98,24 @@ struct ExternalLinks: ViewModifier {
         return tabs.visitFromStart(address, authorization: authorization)
     }
 
+    /// Opens links clicked in a local file as ordinary tabs.
+    ///
+    /// Such a click happens in Plume. It never starts a sign-in for another app or follows a rule for incoming links,
+    /// because the file’s author isn’t an app the person used.
+    ///
+    /// - Parameters:
+    ///   - tabs: The window that shows the file.
+    ///   - links: Where a refused link is reported.
+    /// - Returns: The action for the file’s tab, which keeps neither object alive.
+    static func follow(in tabs: TabsModel, _ links: IncomingLinks) -> (URL) -> Void {
+        { [weak tabs, weak links] url in
+            guard let tabs, let address = destination(url), openTab(address, in: tabs, newTab: true) else {
+                links?.rejected = true
+                return
+            }
+        }
+    }
+
     func body(content: Content) -> some View {
         if !tabs.isPrivate, let links {
             content
@@ -111,7 +129,9 @@ struct ExternalLinks: ViewModifier {
                         var authorization: ExternalAppCallback?
                         switch destination {
                         case .file(let file):
-                            if !tabs.openFile(file, proxy: proxyBridge, open: links.receive) { links.rejected = true }
+                            if !tabs.openFile(file, proxy: proxyBridge, open: Self.follow(in: tabs, links)) {
+                                links.rejected = true
+                            }
                             return
                         case .web(let site): address = site
                         case .authorization(let site, let callback):

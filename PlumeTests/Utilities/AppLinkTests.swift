@@ -25,6 +25,17 @@ import Testing
         #expect(AppLink(URL(string: text)) == nil)
     }
 
+    /// A site could offer both an app and a link to it, so only an app that someone put in place may answer.
+    @Test(arguments: [
+        ("/Applications/Example.app", true), ("/Applications/Suite/Example.app", true),
+        ("/System/Applications/Mail.app", true), ("/Users/\(NSUserName())/Applications/Example.app", true),
+        ("/Users/\(NSUserName())/Downloads/Example.app", false), ("/Volumes/Example/Example.app", false),
+        ("/Applications/../Volumes/Example.app", false), ("/private/tmp/Example.app", false),
+    ])
+    func `Only an installed app can open a link`(path: String, accepted: Bool) {
+        #expect(AppHandler.installed(URL(filePath: path, directoryHint: .isDirectory)) == accepted)
+    }
+
     @Test func `An oversized link is excluded`() throws {
         let url = try #require(URL(string: "claude://x?" + String(repeating: "a", count: WebAddress.limit)))
         #expect(AppLink(url) == nil)

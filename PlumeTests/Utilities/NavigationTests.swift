@@ -200,6 +200,31 @@ import WebKit
         #expect(!NavigationPolicy.allows(nil, mainFrame: true, allowsLocal: true))
     }
 
+    /// Every spelling of one IPv6 address is one site, as in both engines.
+    @Test(arguments: [
+        ("[2001:0db8:0:0:0:0:0:1]", "[2001:db8::1]"), ("[2001:DB8::1]:8443", "[2001:db8::1]:8443"),
+        ("[0:0:0:0:0:0:0:1]", "[::1]"), ("[::]", "[::]"), ("[2001:db8:0:0:1:0:0:1]", "[2001:db8::1:0:0:1]"),
+        ("[2001:db8:0:1:1:1:1:1]", "[2001:db8:0:1:1:1:1:1]"), ("[::ffff:192.0.2.1]", "[::ffff:c000:201]"),
+        ("[1:0:0:2:0:0:0:3]", "[1:0:0:2::3]"), ("example.com:8443", "example.com:8443"),
+    ])
+    func `An IPv6 site has one spelling`(typed: String, site: String) throws {
+        let url = try #require(URL(string: "https://" + typed + "/path"))
+        #expect(WebAddress(url)?.authority == site)
+        #expect(WebAddress.current(typed.lowercased()) == site)
+        #expect(WebAddress.current(site) == site)
+    }
+
+    @Test(arguments: [
+        ("idp.example.com", "login.example.com", true), ("example.com", "example.com", true),
+        ("ads.example.net", "login.example.com", false), ("a.co.uk", "b.co.uk", false),
+        ("one.github.io", "two.github.io", false), ("192.0.2.1", "192.0.2.1", true),
+        ("198.51.2.1", "192.0.2.1", false), ("[::1]", "[::2]", false), ("com", "example.com", false),
+    ])
+    func `Only one owner’s hosts speak for each other`(first: String, second: String, same: Bool) {
+        #expect(PasskeyRequest.sameOwner(first, second) == same)
+        #expect(PasskeyRequest.sameOwner(second, first) == same)
+    }
+
     @Test func `Only an HTTPS document with trust and no mixed content can be secure`() throws {
         let url = try #require(URL(string: "https://example.com/"))
         let address = try #require(WebAddress(url))

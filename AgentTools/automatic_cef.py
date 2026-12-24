@@ -6,11 +6,10 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from chromium import BASE, candidate, fetch, versions
+from chromium import BASE, candidate, fetch, track, versions
 import runtime
 
 
@@ -19,8 +18,13 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def sources(version, get):
-    """Require a verified commit on CEF's release branch and resolve its exact Chromium tag."""
+def plausible(size, pinned):
+    """A patch on the same branch barely changes in size. Anything else needs a person."""
+    require(pinned * 3 // 4 <= size <= pinned * 5 // 4, "Unexpected CEF archive size")
+
+
+def sources(version, get, pin):
+    """Require a verified commit after the pinned one on CEF's release branch, and its exact Chromium tag."""
     chrome, _ = versions(version)
     short = version.split("+")[1][1:]
     api = "https://api.github.com/repos/chromiumembedded/cef/"
@@ -32,6 +36,10 @@ def sources(version, get):
     compare = json.loads(get(api + "compare/" + commit + "..." + branch + "?per_page=1"))
     require(compare["status"] in ("identical", "ahead") and compare["merge_base_commit"]["sha"] == commit,
             "CEF revision is not on the release branch")
+    # Version numbers come from the index. Only the source history shows that nothing was taken back.
+    newer = json.loads(get(api + "compare/" + pin["cef_commit"] + "..." + commit + "?per_page=1"))
+    require(newer["status"] == "ahead" and newer["merge_base_commit"]["sha"] == pin["cef_commit"],
+            "CEF revision does not follow the pinned one")
     raw = "https://raw.githubusercontent.com/chromiumembedded/cef/" + commit + "/CHROMIUM_BUILD_COMPATIBILITY.txt"
     tag = "refs/tags/" + ".".join(map(str, chrome))
     require(re.findall(r"^\s*'chromium_checkout':\s*'([^']+)'", get(raw), re.M) == [tag], "CEF tag mismatch")
@@ -61,9 +69,11 @@ def header(original, entry, number):
 def apply(entry, number):
     """Materialize an exact version in this disposable checkout only."""
     data = runtime.manifest()
+    require(set(data) == {"cef_track", "cef"}, "Unexpected engine manifest fields")
+    plausible(entry["bytes"], data["cef"]["bytes"])
     record = dict(name=entry["file"], size=entry["bytes"], type="minimal", sha1=entry["sha1"])
     item = dict(channel="stable", cef_version=entry["version"], files=[record])
-    expected = candidate(dict(macosarm64=dict(versions=[item])), data["cef"])
+    expected = candidate(dict(macosarm64=dict(versions=[item])), data["cef"], track(data))
     require(expected and all(entry[key] == value for key, value in expected.items())
             and set(entry) == set(expected) | {"sha256", "cef_commit", "chromium_commit"}
             and re.fullmatch("[a-f0-9]{64}", entry["sha256"])
@@ -80,9 +90,9 @@ def apply(entry, number):
     runtime.MANIFEST.write_text(json.dumps(data, indent=2) + "\n")
 
 
-def inspect(folder, index, pin):
+def inspect(folder, index, data):
     """Cross-check source metadata and compare the complete vendored subset before signing."""
-    entry = candidate(index, pin)
+    entry = candidate(index, data["cef"], track(data))
     if entry is None:
         return None
 
@@ -91,14 +101,15 @@ def inspect(folder, index, pin):
         fetch(url, path, 8 << 20)
         return path.read_text()
 
-    entry.update(sources(entry["version"], get))
+    plausible(entry["bytes"], data["cef"]["bytes"])
+    entry.update(sources(entry["version"], get, data["cef"]))
     archive = folder / "candidate"
     fetch(entry["url"], archive, entry["bytes"])
     entry["sha256"] = runtime.digest(archive, "sha256")
     runtime.verify(archive, entry)
     name = entry["file"].removesuffix(".tar.xz") + "/include/cef_version.h"
-    with tarfile.open(archive, "r|xz") as bundle:
-        for member in bundle:
+    with runtime.unpack(archive) as bundle:
+        for member in runtime.bounded_members(bundle, expanded=2 << 30):
             if member.name == name:
                 require(member.isfile() and 0 < member.size <= 8192, "Bad version header")
                 raw = bundle.extractfile(member).read().decode("ascii")
@@ -153,7 +164,7 @@ def main():
         folder = Path(tmp)
         index = folder / "index"
         fetch(BASE + "index.json", index, 64 << 20)
-        update = inspect(folder, json.loads(index.read_bytes()), runtime.manifest()["cef"])
+        update = inspect(folder, json.loads(index.read_bytes()), runtime.manifest())
         revision = commit() if update else os.environ["GITHUB_SHA"]
         require(re.fullmatch("[0-9a-f]{64}", revision), "Invalid revision")
         print("revision=" + revision)

@@ -8,9 +8,11 @@
 #include <xpc/xpc.h>
 
 #include <chrono>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +20,11 @@
 #include "FrameRing.h"
 #include "PreviewProof.h"
 #include "include/cef_client.h"
+#include "include/cef_frame_handler.h"
+// cef_helpers.h needs these two before it.
+#include "include/base/cef_callback.h"
+#include "include/wrapper/cef_closure_task.h"
+#include "include/wrapper/cef_helpers.h"
 
 namespace plume {
 
@@ -25,6 +32,7 @@ struct ProxyGuard;
 
 class PageClient : public CefClient,
                    public CefRenderHandler,
+                   public CefAccessibilityHandler,
                    public CefLoadHandler,
                    public CefDisplayHandler,
                    public CefLifeSpanHandler,
@@ -36,7 +44,9 @@ class PageClient : public CefClient,
                    public CefPermissionHandler,
                    public CefJSDialogHandler,
                    public CefContextMenuHandler,
-                   public CefFocusHandler {
+                   public CefFocusHandler,
+                   public CefKeyboardHandler,
+                   public CefFrameHandler {
  public:
   PageClient(std::string identifier,
              int width,
@@ -48,6 +58,12 @@ class PageClient : public CefClient,
   /// Missing policy and one-use HTTP documents disable scripts for the entire browser.
   bool enable_scripts = false;
   bool allow_peers = false;
+  // Whether websites may ask Plume for passkeys. Private pages have none.
+  bool passkeys = false;
+  // Whether websites may ask Plume for the Mac's position. Private pages can't.
+  bool location = false;
+  /// Reads the display's frame rate from a create or resize message.
+  void ReadRate(xpc_object_t message);
   /// Set before Start and immutable across CEF threads. Only this exact assistant document may load.
   std::optional<std::string> assistant_url;
   /// Only an ordinary persistent page may return a temporary picture.
@@ -62,11 +78,30 @@ class PageClient : public CefClient,
   /// Closes the browser. The engine is told through PageClosed once Chromium lets go.
   void Close();
 
+  /// Reports a finished or refused PDF.
+  void Printed(int64_t id, bool ok);
+
   /// Whether Plume has already asked to close this page.
   bool IsClosing() const { return closing_; }
 
+  /// The only extension this page may show, or empty for a website. Set before Start.
+  std::string extension;
+  /// Whether the page chooses its own size, as an extension's popup does.
+  bool fits = false;
+
+  /// Whether the person has just clicked or typed in this extension's own page.
+  bool JustUsed(int browser, const std::string& extension) const;
+
+  /// This page's browser if it is open in one saved profile.
+  CefRefPtr<CefBrowser> BrowserIn(const std::string& space) const;
+
   // CefClient
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser> browser,
+                                CefRefPtr<CefFrame> frame,
+                                CefProcessId source,
+                                CefRefPtr<CefProcessMessage> message) override;
   CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+  CefRefPtr<CefAccessibilityHandler> GetAccessibilityHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -76,6 +111,8 @@ class PageClient : public CefClient,
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+  CefRefPtr<CefFrameHandler> GetFrameHandler() override { return this; }
 
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
@@ -100,9 +137,20 @@ class PageClient : public CefClient,
                           PaintElementType type,
                           const RectList& dirty,
                           const CefAcceleratedPaintInfo& info) override;
+  void OnScrollOffsetChanged(CefRefPtr<CefBrowser> browser, double x, double y) override;
   void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
                                     const CefRange& range,
                                     const RectList& bounds) override;
+
+  // CefFrameHandler
+  void OnFrameDestroyed(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame) override;
+
+  // CefKeyboardHandler
+  bool OnKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event) override;
+
+  // CefAccessibilityHandler
+  void OnAccessibilityTreeChange(CefRefPtr<CefValue> value) override;
+  void OnAccessibilityLocationChange(CefRefPtr<CefValue> value) override;
 
   // CefLoadHandler
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override;
@@ -117,7 +165,11 @@ class PageClient : public CefClient,
   // CefDisplayHandler
   void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& url) override;
   void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override;
+  bool OnAutoResize(CefRefPtr<CefBrowser> browser, const CefSize& size) override;
   void OnLoadingProgressChange(CefRefPtr<CefBrowser> browser, double progress) override;
+  bool StartDragging(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDragData> data, DragOperationsMask allowed, int x,
+                     int y) override;
+  void UpdateDragCursor(CefRefPtr<CefBrowser> browser, DragOperation operation) override;
   bool OnCursorChange(CefRefPtr<CefBrowser> browser,
                       CefCursorHandle cursor,
                       cef_cursor_type_t type,
@@ -165,9 +217,7 @@ class PageClient : public CefClient,
                                                                  bool is_navigation,
                                                                  bool is_download,
                                                                  const CefString& request_initiator,
-                                                                 bool& disable_default_handling) override {
-    return this;
-  }
+                                                                 bool& disable_default_handling) override;
   bool GetAuthCredentials(CefRefPtr<CefBrowser> browser,
                           const CefString& origin_url,
                           bool is_proxy,
@@ -176,6 +226,12 @@ class PageClient : public CefClient,
                           const CefString& realm,
                           const CefString& scheme,
                           CefRefPtr<CefAuthCallback> callback) override;
+  bool OnSelectClientCertificate(CefRefPtr<CefBrowser> browser,
+                                 bool is_proxy,
+                                 const CefString& host,
+                                 int port,
+                                 const X509CertificateList& certificates,
+                                 CefRefPtr<CefSelectClientCertificateCallback> callback) override;
   bool OnCertificateError(CefRefPtr<CefBrowser> browser,
                           cef_errorcode_t error,
                           const CefString& url,
@@ -248,6 +304,11 @@ class PageClient : public CefClient,
                            CefRefPtr<CefContextMenuParams> params,
                            CefRefPtr<CefMenuModel> model) override;
 
+  /// Sends the picture under the newest menu to Plume once Chromium has decoded it.
+  void CopyImage();
+  void CopiedImage(int64_t id, CefRefPtr<CefImage> image);
+  void SendPicture(int64_t id, xpc_object_t png);
+
   // CefFocusHandler
   void OnTakeFocus(CefRefPtr<CefBrowser> browser, bool next) override {}
 
@@ -255,6 +316,7 @@ class PageClient : public CefClient,
   xpc_object_t Message(const char* operation) const;
   void SendSecurity();
   std::optional<std::string> PreviewAddress() const;
+  void ClearSite(xpc_object_t message);
   void RequestPreview(xpc_object_t message);
   void ReplyPreview(int64_t id, int64_t revision, const PreviewProof::Picture& picture);
   void InvalidatePreview();
@@ -267,21 +329,90 @@ class PageClient : public CefClient,
   void Key(xpc_object_t message);
   void Ime(xpc_object_t message);
   void Edit(xpc_object_t message);
+  /// Writes the whole document as a PDF into one private folder.
+  void Print(xpc_object_t message);
+  /// Passes a login request to the renderer of the main HTTPS document.
+  void Login(xpc_object_t message);
+  /// Checks a login message from the renderer and passes it to Plume.
+  void LoginReport(CefRefPtr<CefListValue> list);
+  /// Passes one passkey call to Plume with the address of the document that made it.
+  void PasskeyCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list);
+  /// Returns Plume's answer to the document that is waiting for it.
+  void PasskeyAnswer(xpc_object_t message);
+  /// Tells Plume that a document starts or stops needing the position, with the address of that document.
+  void LocationCall(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> list);
+  /// Passes one checked answer to the document it is for, if that site is still open.
+  void LocationAnswer(xpc_object_t message);
   void Resize(xpc_object_t message);
   void Blocked(const std::string& url, const char* reason);
 
   void CancelQuestions();
-  bool SingleMainFrame() const;
+  /// Tells Plume whether the page takes the dragged item where it is now.
+  void SendDragAllowed(bool allowed);
+  /// Moves something dragged from this page.
+  void MoveDrag(const CefMouseEvent& event);
+  /// Releases the dragged item, then finishes once the page has answered or after a short limit.
+  void DropDrag(const CefMouseEvent& event);
+  /// Ends the drag now, delivering the item only when the page accepts it at `event`.
+  void EndDrag(const CefMouseEvent& event, bool drop, DragOperation outside = DRAG_OPERATION_NONE);
+  /// Adds what another app may receive: a web address, text and the picture's own file.
+  void Export(CefRefPtr<CefDragData> data, xpc_object_t message) const;
+  /// Hands a checked drop to the page at the place where the person let go.
+  void Deliver();
+  /// Takes another app's item away from the page without dropping it.
+  void LeaveDrop();
+  /// Shows files from another app over the page, then delivers Plume's private copies on a drop.
+  void DragFiles(xpc_object_t message);
+  /// Resolves at most `limit` private upload copies made by Plume for this page.
+  std::optional<std::vector<CefString>> StagedFiles(xpc_object_t list, size_t limit) const;
+  /// Ends an unanswered sign-in when its navigation, page or person has gone.
+  void CancelSignIn();
+  /// Asks Plume for a name and password when the page being opened itself requires them.
+  void AskSignIn(const std::string& origin, const std::string& host, int port, CefRefPtr<CefAuthCallback> callback);
+  /// Whether the visible page and all its frames share one verified origin, or are blank.
+  bool OneSite() const;
+  /// Whether `frame` belongs to the page itself rather than to a website embedded in it.
+  bool IsOwn(CefRefPtr<CefFrame> frame) const;
+  /// Asks the main document whether a point belongs to it, and returns the question's number.
+  int AskSpot(const CefMouseEvent& event);
+  /// Notes who receives a click, before the click is sent.
+  void NotePress(const CefMouseEvent& event);
+  /// Notes who receives text or a key press, before it is sent.
+  void NoteTyping();
+  /// Refuses files until every embedded website has handled the input and its permission to ask has run out.
+  void NoteEmbeddedInput();
+  /// Whether no embedded website can be the one asking for files.
+  bool EmbeddedSitesAreQuiet();
+  /// Opens the waiting file question, or refuses it if an embedded website could be asking.
+  void DecidePicker();
+  /// Sends the file question to Plume.
+  void AskForFiles();
   void Answer(xpc_object_t message);
   int64_t question_ = 0;
   uint32_t requested_ = 0;
   bool multiple_ = false;
   bool media_granted_ = false;
+  /// Until when an approved device may still be starting. See OnMediaAccessChange.
+  std::chrono::steady_clock::time_point capture_due_;
+  uint32_t capture_awaited_ = 0;
+  /// Counts capture reports and documents, so a held end never reaches a later one.
+  uint64_t capture_change_ = 0;
+  void EndCapture(CefRefPtr<CefBrowser> browser, uint64_t change);
+  void ReportCapture(CefRefPtr<CefBrowser> browser, bool video, bool audio);
   void EndMicrophone();
   std::string requested_origin_;
   std::string approved_microphone_;
   bool microphone_active_ = false;
   CefRefPtr<CefFileDialogCallback> picker_;
+  // Whether picker_ still waits to learn who was clicked.
+  bool picker_waiting_ = false;
+  // Clicks whose owner isn't known yet, by question number.
+  std::set<int> presses_;
+  // Embedded websites that may still have input to handle, by frame, with the newest question.
+  std::map<std::string, int> touched_;
+  std::chrono::steady_clock::time_point embedded_input_at_{};
+  std::chrono::steady_clock::time_point popup_at_{};
+  int spot_id_ = 0;
   CefRefPtr<CefMediaAccessCallback> media_;
   // Some call sites request independent devices concurrently. Hold at most one distinct request.
   struct WaitingDevice {
@@ -336,6 +467,10 @@ class PageClient : public CefClient,
   int height_;
   double scale_;
   bool visible_;
+  // The tab is selected but nobody can see its window. Drawing stops and everything else continues.
+  bool covered_ = false;
+  // An assistive app is reading the page.
+  bool outline_ = false;
   bool started_ = false;
   // Held on the browser UI thread until the signed app answers or the page closes.
   int64_t lookup_id_ = 0;
@@ -348,10 +483,69 @@ class PageClient : public CefClient,
   FrameRing popup_;
   CefRect popup_rect_;
   CefRefPtr<CefJSDialogCallback> dialog_;
+  // The picture the person right-clicked and its document. Only a menu sets it, and it allows one copy.
+  struct MenuPicture {
+    std::string url;
+    std::string document;
+  };
+  std::optional<MenuPicture> menu_picture_;
+  // The document a running copy belongs to. A newer copy or a hidden page ends the older one.
+  std::string copying_;
+  int64_t copy_id_ = 0;
+  // Something dragged from this page. It enters the page with the next pointer move. Plume hands it to other apps.
+  CefRefPtr<CefDragData> dragged_;
+  DragOperationsMask drag_allowed_ = DRAG_OPERATION_NONE;
+  DragOperation drag_operation_ = DRAG_OPERATION_NONE;
+  bool drag_inside_ = false;
+  // Drag positions the page has not answered yet. A drop waits for them, because the last answer decides it.
+  int drag_waiting_ = 0;
+  std::optional<CefMouseEvent> drop_at_;
+  // The latest pointer position and whether the left button is down, for a drag that starts after a quick flick.
+  CefMouseEvent pointer_;
+  bool held_ = false;
+  int rate_ = 60;
+  // A website may ask to print once by itself. After that it needs a recent click or key press.
+  bool asked_to_print_ = false;
+  bool print_waiting_ = false;
+  // This document already reported that Chromium refused protected playback.
+  bool playback_refused_ = false;
+  /// Remembers and tells Plume whether a password field of this frame has the focus.
+  void SecretFocus(const std::string& frame, bool focused);
+  /// The frame whose password field has the focus.
+  std::string secret_frame_;
+  std::chrono::steady_clock::time_point pressed_at_{};
+  // Shortcuts the page sees first: Plume's number and the key. Used ones never come back, so keep only a few.
+  std::deque<std::pair<int64_t, int>> shortcuts_;
+  // Files from another app are over the page. Their names stay out of the engine until the drop.
+  bool files_inside_ = false;
+  DragOperationsMask inside_allowed_ = DRAG_OPERATION_NONE;
+  // What Chromium holds over the page: stand-ins until the drop.
+  CefRefPtr<CefDragData> inside_;
+  // A drop that waits until the main document says it isn't over an embedded website.
+  struct Drop {
+    CefMouseEvent event;
+    std::string document;
+    int question = 0;
+    std::vector<CefString> files;
+    std::optional<std::string> link, title, text;
+  };
+  std::optional<Drop> drop_;
+  // The HTTPS main navigation still waiting for its response, and its unanswered sign-in.
+  std::string opening_;
+  int sign_in_attempts_ = 0;
+  CefRefPtr<CefAuthCallback> sign_in_;
+  // Servers waiting for a certificate or for none. Chromium continues without one when a callback goes away.
+  struct CertificateRequest {
+    X509CertificateList certificates;
+    CefRefPtr<CefSelectClientCertificateCallback> callback;
+  };
+  std::map<int64_t, CertificateRequest> certificates_;
+  int64_t certificate_count_ = 0;
   // Messages that arrived before Chromium finished creating the browser, replayed in order.
   std::vector<std::pair<std::string, xpc_object_t>> pending_;
 
-  IMPLEMENT_REFCOUNTING(PageClient);
+  // Work on another thread can hold the last reference, and a page must end on the main one.
+  IMPLEMENT_REFCOUNTING_DELETE_ON_UIT(PageClient);
 };
 
 }  // namespace plume

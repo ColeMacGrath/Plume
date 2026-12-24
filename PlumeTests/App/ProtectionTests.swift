@@ -18,6 +18,20 @@ struct ProtectionTests {
         #expect(home.suffix(4) == ["Library", "Containers", identifier, "Data"])
     }
 
+    /// Copies with different identifiers can't open each other's key without a macOS password prompt, which stalls tests.
+    @Test func `Each Debug copy keeps its own Chromium key and profiles`() throws {
+        let identifier = try #require(Bundle.main.bundleIdentifier)
+        let engine = try #require(
+            Bundle(
+                url: Bundle.main.bundleURL.appending(
+                    path: "Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app")))
+        let suffix = try #require(engine.object(forInfoDictionaryKey: "PlumeBuildSuffix") as? String)
+        #expect(suffix.hasSuffix(".debug"))
+        #expect(identifier.hasSuffix(suffix))
+        let key = engine.object(forInfoDictionaryKey: "PlumeKeychainService") as? String
+        #expect(key == "Plume Debug\(suffix) Engine Storage Key")
+    }
+
     @Test func `The sandbox refuses to write outside the container`() throws {
         let outside = URL(filePath: "/Users/Shared/\(UUID().uuidString)")
         let error = #expect(throws: CocoaError.self) { try Data().write(to: outside) }
@@ -106,6 +120,61 @@ struct ProtectionTests {
         #expect(subtype & ~cpu_subtype_t(bitPattern: CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E)
     }
 
+    /// The pictures come from websites, and the engine’s service starts the largest program that websites reach.
+    @Test(arguments: [("PlumeImages", true), ("PlumeEngine", false)])
+    func `Services that handle website data are hardened too`(name: String, sandboxed: Bool) throws {
+        let service = Bundle.main.bundleURL.appending(path: "Contents/XPCServices/\(name).xpc")
+        let rights = try #require(signature(of: service)[kSecCodeInfoEntitlementsDict] as? [String: Any])
+        for key in ["", ".dyld-ro", ".hardened-heap"] {
+            #expect(rights["com.apple.security.hardened-process" + key] as? Bool == true)
+        }
+        for key in ["enhanced-security-version", "platform-restrictions"] {
+            #expect(rights["com.apple.security.hardened-process." + key] as? Int == 2)
+            #expect(rights["com.apple.security.hardened-process." + key + "-string"] as? String == "2")
+        }
+        #expect((rights["com.apple.security.app-sandbox"] as? Bool == true) == sandboxed)
+        #expect(!rights.keys.contains { $0.hasPrefix("com.apple.security.cs.") })
+        #expect(rights["com.apple.security.network.client"] == nil)
+    }
+
+    /// Chromium’s helpers link the sandbox library first, because macOS starts linked libraries in this order.
+    @Test(arguments: ["", " (GPU)", " (Renderer)", " (Alerts)"])
+    func `Chromium’s helpers enter the sandbox before other code runs`(role: String) throws {
+        let frameworks = Bundle.main.bundleURL.appending(
+            path: "Contents/XPCServices/PlumeEngine.xpc/Contents/Helpers/Plume Engine.app/Contents/Frameworks")
+        let name = "Plume Engine Helper\(role)"
+        let helper = try libraries(frameworks.appending(path: "\(name).app/Contents/MacOS/\(name)"))
+        #expect(helper.first == "@executable_path/../../../libPlumeSandbox.dylib")
+        #expect(helper.dropFirst().first?.hasSuffix("/Chromium Embedded Framework") == true)
+        // Whatever this library links runs outside the sandbox.
+        let sandbox = try libraries(frameworks.appending(path: "libPlumeSandbox.dylib"))
+        #expect(sandbox == ["/usr/lib/libSystem.B.dylib"])
+    }
+
+    /// Returns the libraries a program or library links, in the order macOS loads them.
+    private func libraries(_ file: URL) throws -> [String] {
+        let data = try Data(contentsOf: file)
+        func number(_ offset: Int) throws -> Int {
+            try #require(offset >= 0 && offset + 4 <= data.count)
+            return data[offset..<offset + 4].reversed().reduce(0) { $0 << 8 | Int($1) }
+        }
+        try #require(try number(0) == Int(MH_MAGIC_64))
+        let kinds = [UInt32(LC_LOAD_DYLIB), UInt32(LC_LOAD_WEAK_DYLIB), UInt32(LC_REEXPORT_DYLIB)]
+        var names: [String] = []
+        var offset = MemoryLayout<mach_header_64>.size
+        for _ in 0..<(try number(16)) {
+            let size = try number(offset + 4)
+            try #require(size >= 8 && offset + size <= data.count)
+            if kinds.contains(UInt32(try number(offset))) {
+                let start = offset + (try number(offset + 8))
+                try #require(start < offset + size)
+                names.append(String(decoding: data[start..<offset + size].prefix { $0 != 0 }, as: UTF8.self))
+            }
+            offset += size
+        }
+        return names
+    }
+
     /// Returns the value the system holds for an entitlement of this process, or `nil` when the process doesn't have it.
     private func entitlement(_ name: String) throws -> Any? {
         let task = try #require(SecTaskCreateFromSelf(nil))
@@ -118,9 +187,20 @@ struct ProtectionTests {
         try #require(unsafe SecCodeCopySelf([], &code) == errSecSuccess)
         var file: SecStaticCode?
         try #require(unsafe SecCodeCopyStaticCode(#require(code), [], &file) == errSecSuccess)
+        return try information(#require(file))
+    }
+
+    /// Returns what the signature of a bundled service says.
+    private func signature(of bundle: URL) throws -> [CFString: Any] {
+        var file: SecStaticCode?
+        try #require(unsafe SecStaticCodeCreateWithPath(bundle as CFURL, [], &file) == errSecSuccess)
+        return try information(#require(file))
+    }
+
+    private func information(_ file: SecStaticCode) throws -> [CFString: Any] {
         var information: CFDictionary?
         let flags = SecCSFlags(rawValue: kSecCSRequirementInformation)
-        try #require(unsafe SecCodeCopySigningInformation(#require(file), flags, &information) == errSecSuccess)
+        try #require(unsafe SecCodeCopySigningInformation(file, flags, &information) == errSecSuccess)
         return try #require(information as? [CFString: Any])
     }
 }

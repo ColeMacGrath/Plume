@@ -65,20 +65,40 @@ final class WebKitStorage: WebsiteStorage {
     /// Live proxy bridge applying fail-closed `proxyConfigurations` and subresource rules to this store.
     var proxy: WebKitProxyBridge? {
         didSet {
-            proxy?.observeUpdates { [weak self] in
-                self?.reapplyProxy()
-            }
+            proxy?.observeUpdates(
+                pages: { [weak self] in
+                    guard let self else { return 0 }
+                    return chromiumPages.allObjects.count { $0.live }
+                        + views.allObjects.count { ($0.navigationDelegate as? WebKitPage)?.live == true }
+                },
+                { [weak self] in self?.reapplyProxy() })
+            route = proxy.map { ($0.controller.closed, $0.chromiumPolicy.rules) }
             if let data { proxy?.apply(to: data) }
         }
     }
 
+    /// The rules that open connections started under.
+    ///
+    /// Chromium’s version describes the whole route for both engines.
+    private var route: (closed: Bool, rules: ChromiumProxyConfig)?
+
     /// Reapplies updated proxy rules immediately to the active data store and every live view.
+    ///
+    /// Pages that may be using another route end first. Nothing was open while the kill switch was on.
     func reapplyProxy() {
         guard !retired, !removing, !purged, let proxy else { return }
         if let store = data {
             proxy.apply(to: store)
         }
+        let rules = proxy.chromiumPolicy.rules
+        let moved = proxy.controller.closed || route.map { !$0.closed && $0.rules != rules } ?? true
+        route = (proxy.controller.closed, rules)
+        if moved { existingExtensions?.routeChanged() }
         for view in views.allObjects {
+            if moved, let page = view.navigationDelegate as? WebKitPage {
+                page.proxyRulesChanged()
+                continue
+            }
             if proxy.restrictPeers {
                 view.stopLoading()
                 if let page = view.navigationDelegate as? WebKitPage { page.stopProtectedCall() }
@@ -98,9 +118,47 @@ final class WebKitStorage: WebsiteStorage {
                 }
             }
         }
-        for page in chromiumPages.allObjects {
-            page.proxyRulesChanged()
+        updateChromium(proxy)
+    }
+
+    /// Brings the Chromium profile and its pages in line with new rules.
+    ///
+    /// The profile outlives its pages, because extensions keep working in it.
+    private func updateChromium(_ proxy: WebKitProxyBridge) {
+        let engine = ChromiumEngine.shared
+        let previous = chromiumRules?.run == engine.generation ? chromiumRules?.policy : nil
+        let policy = proxy.chromiumPolicy
+        if let previous, previous != policy { prepareChromium(chromiumContext) }
+        for page in chromiumPages.allObjects { page.proxyRulesChanged() }
+        guard engine.running else { return }
+        if proxy.controller.closed {
+            proxy.controller.confirm { await engine.stop() }
+        } else if let previous, previous.rules != policy.rules {
+            proxy.controller.confirm { [chromiumContext] in await engine.replace(policy, in: chromiumContext) }
         }
+    }
+
+    /// The profile that this space or session owns in the Chromium engine.
+    var chromiumContext: ChromiumContext {
+        ChromiumContext(space: identifier?.uuidString ?? chromiumSession ?? "", memory: identifier == nil)
+    }
+
+    /// The rules that this space’s Chromium pages must follow now.
+    var chromiumPolicy: ChromiumPolicy { proxy?.chromiumPolicy ?? .empty }
+
+    /// Sends the current rules before a page in the profile can open anything.
+    ///
+    /// - Parameters:
+    ///   - context: The page’s profile. An isolated visit has its own.
+    ///   - always: Whether the profile may be new, so an earlier message doesn’t count.
+    func prepareChromium(_ context: ChromiumContext, always: Bool = false) {
+        let engine = ChromiumEngine.shared
+        let policy = chromiumPolicy
+        if context == chromiumContext {
+            if !always, let sent = chromiumRules, sent.run == engine.generation, sent.policy == policy { return }
+            chromiumRules = (engine.generation, policy)
+        }
+        engine.send(policy, to: context)
     }
 
     /// The existing controller, without opening website storage on an empty start page.
@@ -110,12 +168,18 @@ final class WebKitStorage: WebsiteStorage {
     var extensions: ExtensionHost? {
         guard let identifier, !retired, !removing, !purged else { return nil }
         if let existingExtensions { return existingExtensions }
-        let store = data ?? WKWebsiteDataStore(forIdentifier: identifier)
-        proxy?.apply(to: store)
-        data = store
+        let store = openStore()
         let host = ExtensionHost(profile: identifier, store: store, approvals: approvalStorage)
         existingExtensions = host
         return host
+    }
+
+    /// Opens this space's data with its proxy rules in place, because even clearing data can start WebKit's network.
+    private func openStore() -> WKWebsiteDataStore {
+        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
+        if data !== store { proxy?.apply(to: store) }
+        data = store
+        return store
     }
 
     /// The icon collection is unavailable during removal.
@@ -133,6 +197,10 @@ final class WebKitStorage: WebsiteStorage {
     let zoom: SiteZoom
     /// Which engine draws this space's pages, by default and per site.
     let engines: EngineChoice
+    /// Logins saved in this space, absent in private windows.
+    let logins: LoginVault?
+    /// Sites that may use a work account or a certificate, absent in private windows.
+    let work: WorkSignIns?
     /// The memory-only Chromium profile shared by a private session's pages.
     let chromiumSession: String?
     /// Page color choices independent of other spaces.
@@ -140,6 +208,7 @@ final class WebKitStorage: WebsiteStorage {
     private let identifier: UUID?
     private let views = NSHashTable<WKWebView>.weakObjects()
     private let chromiumPages = NSHashTable<ChromiumPage>.weakObjects()
+    private var chromiumRules: (run: UUID, policy: ChromiumPolicy)?
     private var removing = false
     private var retired = false
     private var purged = false
@@ -154,11 +223,21 @@ final class WebKitStorage: WebsiteStorage {
         #if DEBUG
             zoom = SiteZoom()
             colors = SiteColors()
+            work = WorkSignIns(space: identifier, defaults: nil)
             engines = EngineChoice(space: identifier, defaults: Self.debugEngineDefaults)
+            logins = LoginVault.shared(identifier) {
+                LoginFile(space: identifier, directory: nil, cipher: nil, keys: Self.debugLoginKeys)
+            }
         #else
             zoom = SiteZoom(space: identifier, defaults: .standard)
             colors = SiteColors(id: identifier, defaults: .standard)
+            work = WorkSignIns(space: identifier, defaults: .standard)
             engines = EngineChoice(space: identifier, defaults: .standard)
+            logins = LoginVault.shared(identifier) {
+                LoginFile(
+                    space: identifier, directory: LoginVault.directory, cipher: ProtectedPreference.cipher,
+                    keys: EnclaveLoginKeys())
+            }
         #endif
         chromiumSession = nil
     }
@@ -167,6 +246,16 @@ final class WebKitStorage: WebsiteStorage {
         /// Debug keeps engine choices for its own spaces, apart from the installed browser's.
         private static var debugEngineDefaults: UserDefaults? {
             CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) ? nil : .standard
+        }
+
+        /// Debug keeps logins in memory.
+        ///
+        /// Tests use a software key, so no system panel opens.
+        private static var debugLoginKeys: any LoginKeys {
+            let testing =
+                CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") })
+                || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            return testing ? FakeLoginKeys() : EnclaveLoginKeys()
         }
     #endif
 
@@ -177,6 +266,14 @@ final class WebKitStorage: WebsiteStorage {
         zoom = SiteZoom()
         colors = SiteColors()
         engines = EngineChoice(space: preview)
+        work = nil
+        #if DEBUG
+            logins = preview.map {
+                LoginVault(file: LoginFile(space: $0, directory: nil, cipher: nil, keys: Self.debugLoginKeys))
+            }
+        #else
+            logins = nil
+        #endif
         chromiumSession = UUID().uuidString
     }
 
@@ -209,8 +306,7 @@ final class WebKitStorage: WebsiteStorage {
 
     func removal(for address: WebAddress) async -> WebsiteRemoval? {
         guard !retired, !removing, !purged, let host = address.url.host()?.lowercased() else { return nil }
-        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
-        data = store
+        let store = openStore()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let records = await store.dataRecords(ofTypes: types)
         guard !Task.isCancelled, !removing, data === store,
@@ -236,6 +332,17 @@ final class WebKitStorage: WebsiteStorage {
         }
     }
 
+    /// Forgets what the person chose for one site, apart from its stored data.
+    ///
+    /// - Parameter site: The verified HTTPS authority.
+    /// - Returns: False when a saved choice is still there.
+    func forgetChoices(for site: String) -> Bool {
+        colors.set(site, adapt: true)
+        if !links.cleans(site) { links.toggle(site) }
+        protection.reset(site)
+        return work?.forget(site) ?? true
+    }
+
     /// Creates a view with this session's store assigned before initialization.
     ///
     /// - Parameters:
@@ -247,9 +354,7 @@ final class WebKitStorage: WebsiteStorage {
         -> WKWebView?
     {
         guard !retired, !removing, !purged else { return nil }
-        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
-        proxy?.apply(to: store)
-        data = store
+        let store = openStore()
         if proxy?.restrictPeers == true,
             !PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied
         {
@@ -277,8 +382,7 @@ final class WebKitStorage: WebsiteStorage {
         icons = SiteIcon()
         links.clear()
         protection.clear()
-        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
-        data = store
+        let store = openStore()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let providersCleared = await host?.eraseProviderData() ?? (identifier == nil)
         await store.removeData(ofTypes: types, modifiedSince: .distantPast)
@@ -304,7 +408,9 @@ final class WebKitStorage: WebsiteStorage {
             existingExtensions = nil
             zoom.clear()
             colors.erase()
+            work?.erase()
             engines.clear()
+            if let logins, await !logins.erase() { throw Failure.incomplete }
             data = nil
             purged = true
         }
@@ -327,13 +433,39 @@ final class WebKitStorage: WebsiteStorage {
 }
 
 /// A document that can defer accessible reading to a native decision.
-protocol ShieldedPage: AnyObject {
+protocol ShieldedPage: NSView {
     /// The native command owner for trackpad gestures.
     var gestureOwner: PageNavigation? { get set }
     /// Whether to exclude the page’s children from assistive navigation.
     var shielded: Bool { get set }
     /// The left edge of the layout viewport inside the document view.
     var leadingInset: CGFloat { get set }
+    /// Whether the document takes the keyboard back once the native decision is gone.
+    var resumesInput: Bool { get set }
+}
+
+extension ShieldedPage {
+    /// Returns the keyboard to the document after a native question or permission sheet.
+    ///
+    /// Keep keyboard focus in a text field or another tab if the user has moved there.
+    func resumeInput() {
+        if shielded { resumesInput = true; return }
+        resumesInput = false
+        guard let host = unsafe window, host.isKeyWindow, !isHiddenOrHasHiddenAncestor,
+            gestureOwner?.canAnswerDevice == true, !(host.firstResponder is NSTextView), host.attachedSheet == nil
+        else { return }
+        host.makeFirstResponder(self)
+    }
+
+    /// Gives the document the keyboard when nothing else in its window has it.
+    ///
+    /// A field, a button or the tab list keeps the keyboard. A covered document refuses it.
+    func takeFreeInput() {
+        guard !shielded, let host = unsafe window, host.firstResponder === host, host.attachedSheet == nil,
+            !isHiddenOrHasHiddenAncestor
+        else { return }
+        host.makeFirstResponder(self)
+    }
 }
 
 /// Reports the web view’s live children again as soon as the native question is gone.
@@ -420,7 +552,21 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
         pageColors?.changed(effectiveAppearance)
     }
 
-    var shielded = false
+    var resumesInput = false
+    var shielded = false {
+        didSet {
+            if shielded, !oldValue {
+                // Typing meant for the question must never reach the page behind it.
+                if let window = unsafe window, let holder = window.firstResponder as? NSView,
+                    holder.isDescendant(of: self)
+                {
+                    window.makeFirstResponder(nil)
+                }
+            } else if !shielded, resumesInput {
+                resumeInput()
+            }
+        }
+    }
 
     // A late page autofocus must not take input back from a native prompt or command bar.
     override var acceptsFirstResponder: Bool { !shielded && super.acceptsFirstResponder }
@@ -430,7 +576,7 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard BrowserKeys.reserved(event.charactersIgnoringModifiers, event.modifierFlags) else {
+        guard BrowserKeys.reserved(event, loading: gestureOwner?.isLoading == true) else {
             return super.performKeyEquivalent(with: event)
         }
         // A dimmed browser command must not fall through to the document.

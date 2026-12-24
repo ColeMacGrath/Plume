@@ -1,6 +1,14 @@
 import Foundation
 import Observation
 
+/// What a server could learn the person's identity from.
+struct WorkRequest: Equatable {
+    /// The names of the matching certificates, or none for the Mac's work account.
+    let certificates: [String]
+    /// Whether the answer can be kept, which a private window never does.
+    let remembers: Bool
+}
+
 /// A native decision associated with a single document.
 struct PageQuestion: Equatable, Identifiable {
     /// The reason for showing the panel.
@@ -19,6 +27,14 @@ struct PageQuestion: Equatable, Identifiable {
         case generatedDownload
         /// A website link that asks to open the named app through its custom URL scheme.
         case appLink(String)
+        /// A server that needs a name and password before it sends the page.
+        case signIn(retry: Bool)
+        /// A native card where macOS can insert a login for the page's own fields.
+        case fill(name: Bool, password: Bool)
+        /// A passkey to create or use.
+        case passkey(PasskeyPrompt)
+        /// The Mac's work account or a certificate that a server asks for.
+        case work(WorkRequest)
     }
 
     /// The unique presentation, even for identical messages.
@@ -30,11 +46,54 @@ struct PageQuestion: Equatable, Identifiable {
     /// Bounded plain text supplied by the site.
     let message: String
 
+    /// Splits a sign-in answer into its two parts.
+    ///
+    /// HTTP joins them with a colon, so a name can't contain one. Both parts are bounded.
+    ///
+    /// - Parameter answer: The answer from the native question.
+    /// - Returns: The name and password, or nil after a refusal.
+    static func login(_ answer: String?) -> (user: String, password: String)? {
+        guard let answer, let split = answer.firstIndex(of: ":"), split != answer.startIndex else { return nil }
+        let user = String(answer[..<split])
+        let password = String(answer[answer.index(after: split)...])
+        guard user.utf8.count <= 256, password.utf8.count <= 256 else { return nil }
+        return (user, password)
+    }
+
+    /// Splits the answer from a login card.
+    ///
+    /// Neither field can hold a line break.
+    ///
+    /// - Parameter answer: The answer from the native question.
+    /// - Returns: The name and password, or nil after a refusal or for text that is too long.
+    static func filled(_ answer: String?) -> (name: String, password: String)? {
+        guard let answer, let split = answer.firstIndex(of: "\n") else { return nil }
+        let name = String(answer[..<split])
+        let password = String(answer[answer.index(after: split)...])
+        guard !(name.isEmpty && password.isEmpty), !password.contains("\n"),
+            name.utf8.count <= LoginFile.longest, password.utf8.count <= LoginFile.longest
+        else { return nil }
+        return (name, password)
+    }
+
+    /// Reads the answer about a work account or a certificate.
+    ///
+    /// - Parameters:
+    ///   - answer: The answer from the native question.
+    ///   - count: How many certificates it listed, or zero for the work account.
+    /// - Returns: The chosen position and whether to keep the choice, or nil after a refusal.
+    static func work(_ answer: String?, of count: Int) -> (index: Int, always: Bool)? {
+        guard let parts = answer?.split(separator: ":"), parts.count == 2, let index = Int(parts[1]),
+            (0..<max(1, count)).contains(index), parts[0] == "once" || parts[0] == "always"
+        else { return nil }
+        return (index, parts[0] == "always")
+    }
+
     /// Limits work even for long combining sequences and removes layout controls.
     ///
     /// - Parameter text: Untrusted website text.
     /// - Returns: At most 512 Unicode scalars on one logical line.
-    static func clean(_ text: String) -> String {
+    nonisolated static func clean(_ text: String) -> String {
         var result = ""
         for scalar in text.unicodeScalars.prefix(512) {
             switch scalar.properties.generalCategory {

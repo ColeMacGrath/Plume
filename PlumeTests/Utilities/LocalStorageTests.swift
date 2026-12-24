@@ -100,6 +100,20 @@ struct LocalStorageTests {
         #expect(profile != source.uuidString)
     }
 
+    @Test func `Only one backup command works at a time`() throws {
+        let root = try directory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = try BackupCommand.claim(in: root)
+        #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
+        try first.close()
+        try BackupCommand.claim(in: root).close()
+        // A link in its place must not make Plume open another file.
+        let lock = root.appending(path: "Plume.backup.lock")
+        try FileManager.default.removeItem(at: lock)
+        try FileManager.default.createSymbolicLink(at: lock, withDestinationURL: root.appending(path: "other"))
+        #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
+    }
+
     private func legacy(_ url: URL, window: UUID, session: TabSession) throws {
         let config = ModelConfiguration("Tabs", url: url, cloudKitDatabase: .none)
         let database = try ModelContainer(for: TabArchive.self, configurations: config)

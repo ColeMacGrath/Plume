@@ -21,8 +21,10 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
     var settings: BrowserAddon?
     /// Identifies an in-memory file tab without storing a path or read grant here.
     var localFile = false
+    /// Identifies a tab that shows a page from inside a Chrome extension.
+    var extensionPage = false
     /// Whether this tab belongs only to its current window and cannot be pinned or restored.
-    var transient: Bool { localFile || settings != nil }
+    var transient: Bool { localFile || extensionPage || settings != nil }
     /// The root tab of a related group for this window session.
     var parent: UUID?
     /// Whether the tab survives an explicit close.
@@ -58,6 +60,18 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
         }
         let name = String(line).trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? nil : name
+    }
+
+    /// Checks an address typed for a pin, without searching or contacting a server.
+    ///
+    /// - Parameter text: The line from the pin editor.
+    /// - Returns: A checked HTTPS address without tracking fields, or nil for anything else, such as a search.
+    static func pinDestination(_ text: String) -> WebAddress? {
+        guard let checked = AddressInput.destination(text, search: { _ in nil }), checked.url.scheme == "https" else {
+            return nil
+        }
+        // A pin keeps only the secure address, never the plain one it may have been typed as.
+        return WebAddress(checked.url)
     }
 
     /// A redrawn icon for this ordinary HTTPS pin, absent for transient destinations.

@@ -16,6 +16,13 @@ SUITES = ("ChromiumTests", "ChromiumTransferTests", "ProtectionTests", "UpdateTe
           "LinkPrivacyTests")
 REQUIRED = (
     "PlumeTests/ChromiumTests/embeddedChromiumRendersPages()",
+    "PlumeTests/ChromiumTests/quitWaitsForEngineExit()",
+    "PlumeTests/ChromiumTests/cookiesSurviveRestart()",
+    "PlumeTests/ChromiumTests/siteCookies()",
+    "PlumeTests/ChromiumTests/addedExtensionWorks()",
+    "PlumeTests/ChromiumTests/userScriptsNeedAgreement()",
+    "PlumeTests/ChromiumTests/extensionsCannotReadFiles()",
+    "PlumeTests/ChromiumTests/extensionsStayInSpaces()",
     "PlumeTests/LinkPrivacyTests/temporarySessionRequiresTheSameLiveSpace()",
     "PlumeTests/LinkPrivacyTests/confirmedLocalSessionSurvivesPortChange()",
     "PlumeTests/LinkPrivacyTests/localResourceRulesMatchOnlyTheApprovedEndpoint()",

@@ -20,17 +20,21 @@ In code these live only in `General Views/Theme.swift`.
 | Part | Dark | Light |
 |---|---|---|
 | Text | white | `#0D2229` |
-| Secondary text | white 76% | `#0D2229` 76% |
-| Pinned, not open | white 62% | `#0D2229` 64% |
-| Active fixed sidebar and start page glass tint | `#11171E` 66% | `#F6F9F9` 64% |
+| Secondary text | white 76% | `#0D2229` 90% |
+| Pinned, not open | white 70% | `#0D2229` 90% |
+| Main action, with a white label | `#056169` | `#056169` |
+| Glass tint of the active fixed sidebar, the start page and anything over a page | `#11171E` 66% | `#F6F9F9` 64% |
 | Sidebar tint when it floats | at least 80% | at least 80% |
 | Selected row | white 15% | `#0D2229` 10% |
 | Thin line | white 20% | `#0D2229` 16% |
 | Command bar | `#0F161C` 84% | `#FAFDFD` 88% |
 
-- **Window:** corner radius 18. **Sidebar:** 248 wide. Floating: 10 from the edges, radius 16.
-- **Rows:** 32 high, radius 8, text 14. Medium weight when open, semibold when selected, regular when not open. Nested rows start 16 further in.
-- **Site icons in rows:** 18, radius 5. **Address field:** 36 high, radius 10. **Space name:** 22 bold.
+- **Window:** corner radius 18. **Sidebar:** 248 wide by default and 208 to 360 by dragging. Icons only: 76. Floating: 10 from the edges, radius 16.
+- **Rows:** 34 high, or 44 with a call and its second line, radius 11, text 14. Medium weight when selected, otherwise regular. Nested rows start 16 further in.
+- **Pin tiles:** 46 high, 7 apart, icons 21. Three, four or five columns follow the width. A pin with a call or in a split view takes a whole line, so its controls and name fit.
+- **Icons only:** 46 × 38 targets, 2 apart. Icons stand bare on the glass. Only the selected and hovered ones have a fill. Color tells an open pin from a closed one. A dot joins it only with Differentiate Without Color.
+- **Close badge:** a 20-point circle over the top left edge of an open tile or icon, after a short rest. It hangs out 6 points from a tile, or 4 and 2 from an icon, always less than the space to the next one. The bell keeps the right corner.
+- **Site icons in rows:** 18, radius 5. **Address card:** 52 high, with the page’s title over its verified site and a 2-point accent outline while it has the keyboard. **Space name:** small, muted and above the pins. It opens a popover with the spaces.
 - **Page color in the sidebar:** the site's bounded theme color over the tint, 22% in dark and 15% in light. Omit it while answering a question, with increased contrast or reduced transparency, and in inactive windows. Use steady colors with Reduce Motion.
 - **Start page:** column 748 wide, name 62 bold, date 16 medium, search bar 56 high with radius 28.
 - **Edge zone for the hidden sidebar:** 18 points wide with a 35 ms pause. The overlay has a stronger 82% tint.
@@ -38,11 +42,12 @@ In code these live only in `General Views/Theme.swift`.
 
 ### Surfaces
 
-Compare the sidebar and start page against the same synthetic backgrounds. Check primary and secondary text, closed pins and the search field separately. Aim for at least 4.5:1 contrast for ordinary text in both appearances. Check the solid search field independently of the surrounding glass.
+Compare the sidebar and start page against the same synthetic backgrounds. Check primary and secondary text, closed pins and the search field separately. Aim for at least 4.5:1 contrast for ordinary text in both appearances. With increased contrast, secondary text uses full ink. Mark a main action with `prominent()`. It uses Plume’s own color, because white on the Mac’s accent color can fall to 3:1. Check the solid search field independently of the surrounding glass.
 
 - **Settings.** Use a stable, labeled Mac toolbar, the shared coast artwork on General, grouped controls and a glass space label where permissions depend on the profile. Keep that label opaque with reduced transparency or increased contrast.
-- **Sidebar header.** Keep the space name and Close tab. Pinning belongs in the row menu and Tabs menu. Keep awake stays in Tabs.
+- **Sidebar header.** Keep the space name. The selected row always shows its close button. Tiles and icons use the close badge. Pinning belongs in the row menu and Tabs menu. Keep awake stays in Tabs.
 - **Sidebar footer.** Show New tab without the shortcut hint. Keep split actions in the Tabs menu, tab menus and group headers. Leave the Downloads button out until the list has an entry. On arrival, show a brief stationary notice at the lower leading corner of the active window, regardless of sidebar visibility.
+- **Icons only.** Back and Forward share the line under the window buttons. The bottom pairs Hide Sidebar with New tab. Downloads joins the space’s initial while it has entries, with the same progress ring. A warning that needs words becomes one symbol that opens the full panel.
 - **Chosen surfaces.** The sidebar uses regular Liquid Glass with muted ink at 70% or above in dark and 90% in light. Let the material show the actual background behind the window.
 - **Start page.** The start controls use the same regular Liquid Glass, tint and square edges as the fixed sidebar. This larger surface is specific to the start page. Keep the website area free of glass while browsing. The title above the shelf sits directly on the same frosted surface as the date. Check its contrast over both dark and bright patterns while moving across the pins. A single plate of Clear Liquid Glass holds the shelf below a solid search field. Narrow windows page the pins in smaller groups.
 - **Accessibility.** Increase Contrast and Reduce Transparency give the start page a solid background. The start page, shelf and sidebar also go solid in inactive windows.
@@ -59,7 +64,7 @@ A standard question has up to 352 points for its content and margins. Website me
 
 ``Theme`` supplies dimensions, colors and typography. The ordinary window starts at 1320 by 816 points when the system has no saved placement. A 760 by 480 minimum leaves room for a 248-point sidebar and the current question. macOS owns the corner shape. In both sidebar modes, ``SidebarWindowButtons`` centers AppKit’s standard window buttons on the same line as Back, Forward and the sidebar toggle. The buttons target the window they belong to. Drag the space beside them to move the window.
 
-``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard`` uses regular Liquid Glass over clear backing like the download notice, with a fine rim and capsule buttons aligned to the leading edge. The verified host is monospaced. Full-screen glass uses the overlay sidebar tint to keep the host readable over moving video. Site information has a single solid area under the permission controls and an exposed native glass rim. Keep labels and messages directly on the card without individual fills. Permission explanations and website messages use medium-weight body text. Short cards fit their contents. A tall card scrolls within the available height, keeping its controls reachable. An inactive window, Reduce Transparency or increased contrast makes the entire card solid. A shielded question opens from a narrow lip into a single rounded surface over 170 ms. The backdrop fades for 100 ms. The buttons stay in their final positions and become available after opening. Dismissal removes the contents immediately and contracts empty glass for 120 ms. The input shield remains for 180 ms after dismissal. VoiceOver, reduced effects, higher contrast and inactive windows skip the movement. The address field and the sidebar notices for missed history and WebKit updates have solid fills for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
+``QuestionHeading`` separates a browser-owned symbol, title and verified host from message text. ``QuestionCard``, ``SaveLogin``, ``ProtectedPlayback``, ``LoginSuggestions``, the tab hover card and the download notice use regular Liquid Glass with the sidebar’s tint, a fine rim and capsule buttons aligned to the leading edge. A site chooses the colors behind them. Without the tint, white text over a white page fell to 2.5:1. With it, text measured at least 7.3:1 over white, black, gray and striped pages in both appearances. Measure those pages again before changing the tint. The verified host is monospaced. Full-screen glass uses the overlay sidebar tint to keep the host readable over moving video. Site information has a single solid area under the permission controls and an exposed native glass rim. Keep labels and messages directly on the card without individual fills. Permission explanations and website messages use medium-weight body text. Short cards fit their contents. A tall card scrolls within the available height, keeping its controls reachable. An inactive window, Reduce Transparency or increased contrast makes the entire card solid. A shielded question opens from a narrow lip into a single rounded surface over 170 ms. The backdrop fades for 100 ms. The buttons stay in their final positions. Refusing works at once, and a button that agrees brightens after `Theme.answerDelay`, half a second, whatever the motion and contrast settings are. Dismissal removes the contents immediately and contracts empty glass for 120 ms. The input shield remains for 180 ms after dismissal. VoiceOver, reduced effects, higher contrast and inactive windows skip the movement. The address field and the sidebar notices for missed history and WebKit updates have solid fills for readable text over any wallpaper. The sidebar uses a solid surface when the window is inactive, Reduce Transparency is on or contrast is increased. Reduced Motion suppresses the animated highlight.
 
 ### The app icon
 
@@ -73,12 +78,14 @@ A standard question has up to 352 points for its content and margins. Website me
 ### Motion
 
 - **Shelf:** icons rest at 62 points with gaps of 14 and grow to 70 by default under the pointer or keyboard focus. The growth falls off as cosine squared over 176 points.
-  The browser follows the local pointer with a short animation on entry and exit. A click selects the icon under the pointer on release. Draw the site image or initial directly over the shared glass plate. The standard plate is 76 points high. Each standard logo fits a 42-point square at rest and up to 56 points on hover. The Settings size and magnification choices adjust targets, plate height and icon paging together. Keep the full target and a separate keyboard focus ring. With Reduce Motion on, icons stay at their configured resting size. The label clears both the icon and the plate by at least 10 points.
+  The browser follows the local pointer with a short animation on entry and exit. A click selects the icon under the pointer on release. Draw the site image or initial directly over the shared glass plate. The standard plate is 76 points high. Each standard logo fits a 42-point square at rest and up to 56 points on hover. The Settings size and magnification choices adjust targets, plate height and icon paging together. Keep the full target and a separate keyboard focus ring. With Reduce Motion on, icons stay at their configured resting size. The label stays centered on the icon, shortening in the middle at either edge. It clears both the icon and the plate by at least 10 points.
 
 - **Genie:** 520 ms. The top edge travels during the first 62% and the bottom edge during the last 70%, both easing. The sides narrow
   toward the icon. The icon fades into the sheet at the start. Going back plays it in reverse. At any moment it can turn around from where it is.
 - **Handoff to a page.** The browser starts the load with the flight. The last sheet fades for 100 ms. If there is no eligible image the sheet uses the pin’s color and icon. Reduce Motion skips the sheet.
-- **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. Reduce Motion applies the final width immediately.
+- **Dragging a pin:** The held icon keeps its hover size and a small shadow under the pointer. The others make room with a 0.24 s spring. Off the glass the gap closes and a Remove capsule appears above the icon.
+- **Cloud:** 500 ms, white in both appearances with a thin gray outline, light from the upper left and a soft shadow. One full cloud grows for the first tenth, parts into four and then into twenty pieces that drift outward and shrink to nothing. The icon is gone before the cloud parts. Reduce Motion fades the pin instead.
+- **Sidebar:** A 0.30 s spring for the left edge and an eased slide of the same duration for the sidebar button and Command-S. Only a pointer reveal waits for the edge pause. The page reflows as the fixed column moves. Hover slides over an unchanged page. A dragged edge follows the pointer, then a 0.24 s spring and one trackpad tap mark the change to another size. Names and icons fade out before the other layout fades in, because they stand in different places. An icon grows by 8% under the pointer. Reduce Motion applies the final size immediately.
 - Motion explains where things come from and go. It can be interrupted, never blocks input, and never runs at rest.
 
 ### Reading decisions
@@ -96,4 +103,4 @@ The requester and embedding site each have their own line. Long requesting domai
 
 ### Tactile feedback
 
-An accepted tab drop gets one system alignment tap. A pinch into the grid can tap once when it first reaches halfway. Spreading out can tap as soon as the highlighted card would open on release. Reversing and crossing again within either gesture stays quiet. Keyboard switching, page changes and programmatic layout changes never request feedback. Hardware and system settings decide whether a tap is felt.
+An accepted tab drop gets one system alignment tap. A dragged pin taps when it takes another place on the shelf and when it crosses the point where letting go removes it. A pinch into the grid can tap once when it first reaches halfway. Spreading out can tap as soon as the highlighted card would open on release. Reversing and crossing again within either gesture stays quiet. Keyboard switching, page changes and programmatic layout changes never request feedback. Hardware and system settings decide whether a tap is felt.

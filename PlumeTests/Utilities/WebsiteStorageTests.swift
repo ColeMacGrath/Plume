@@ -31,6 +31,76 @@ import WebKit
         #expect(view.acceptsFirstResponder == original)
     }
 
+    @Test func `A page takes the keyboard only while nothing else has it`() throws {
+        let web = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
+        let pages: [any ShieldedPage] = [try #require(web as? any ShieldedPage), ChromiumView()]
+        for page in pages {
+            let window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
+                defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let content = try #require(window.contentView)
+            let field = NSTextField(string: "Draft")
+            page.frame = content.bounds
+            content.addSubview(page)
+            content.addSubview(field)
+            window.makeFirstResponder(field)
+            let editor = window.firstResponder
+            page.takeFreeInput()
+            #expect(window.firstResponder === editor)
+            window.makeFirstResponder(nil)
+            page.shielded = true
+            page.takeFreeInput()
+            #expect(window.firstResponder === window)
+            page.shielded = false
+            page.isHidden = true
+            page.takeFreeInput()
+            #expect(window.firstResponder === window)
+            page.isHidden = false
+            page.takeFreeInput()
+            #expect(window.firstResponder === page)
+            // A question that covers the page takes the keyboard away from it.
+            page.shielded = true
+            #expect(window.firstResponder === window)
+        }
+    }
+
+    /// A meeting site can mute with Command-D in WebKit too.
+    ///
+    /// Protected keys never reach the page.
+    @Test func `A page sees ordinary shortcuts before the menus`() async throws {
+        let view = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        window.contentView?.addSubview(view)
+        window.makeFirstResponder(view)
+        view.loadHTMLString(
+            "<script>window.seen = ''; onkeydown = e => { seen += e.key; e.preventDefault() }</script>", baseURL: nil)
+        for _ in 0..<500 where view.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+        func press(_ key: String, _ code: UInt16) throws -> Bool {
+            let event = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            return view.performKeyEquivalent(with: event)
+        }
+        #expect(try press("d", 2))
+        #expect(try press("l", 37))
+        #expect(try press("f", 3))
+        var seen: String?
+        for _ in 0..<200 where seen != "df" {
+            seen = try await view.callAsyncJavaScript("return seen", contentWorld: .page) as? String
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(seen == "df")
+    }
+
     @Test func `Zero cannot select a WebKit profile`() throws {
         let zero = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
         #expect(WebKitStorage(identifier: zero) == nil)
@@ -137,6 +207,28 @@ import WebKit
             try await first.remove()
             try await neighbor.remove()
         }
+    }
+
+    @Test func `Forgetting a site ends every choice made for it and no other`() throws {
+        let storage = WebKitStorage(preview: UUID())
+        let site = "birds.example"
+        let other = "tides.example"
+        let lowered = DocumentProtection(extraTracking: false, fingerprinting: false)
+        for name in [site, other] {
+            storage.links.toggle(name)
+            storage.colors.set(name, adapt: false)
+            storage.protection.set(name, to: lowered)
+            storage.work?.allow(.account, on: name)
+        }
+        #expect(!storage.links.cleans(site) && !storage.colors.adapts(site))
+        #expect(storage.protection.rules(site) == lowered)
+        #expect(storage.forgetChoices(for: site))
+        #expect(storage.links.cleans(site) && storage.colors.adapts(site))
+        #expect(!storage.links.cleans(other) && !storage.colors.adapts(other))
+        #expect(storage.protection.rules(site) == DocumentProtection() && storage.protection.rules(other) == lowered)
+        #expect(storage.work?.knows(site) != true)
+        // Forgetting twice changes nothing.
+        #expect(storage.forgetChoices(for: site) && storage.links.cleans(site))
     }
 
     @Test func `Private cookies stay in memory and disappear with the window`() async throws {

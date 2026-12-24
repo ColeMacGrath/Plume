@@ -99,6 +99,8 @@ struct SearchField: NSViewRepresentable {
             editor.isAutomaticDashSubstitutionEnabled = false
             editor.isContinuousSpellCheckingEnabled = false
             editor.isGrammarCheckingEnabled = false
+            // An address or a search isn’t prose, and in a private window nothing else should read it.
+            editor.writingToolsBehavior = .none
             editor.setAccessibilityElement(false)
             return editor
         }()

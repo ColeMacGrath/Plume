@@ -15,7 +15,9 @@ struct ShelfName: View {
             Text(verbatim: "⌘\(number)").font(.system(size: 14, weight: .medium))
         }
         .foregroundStyle(ink)
-        .fixedSize()
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityHidden(true)
     }
 }

@@ -107,14 +107,108 @@ extension XCUIApplication {
     /// Returns whether an accessibility finding is only about the container SwiftUI puts around everything in a window.
     ///
     /// Every SwiftUI window on the Mac has that group, as large as the window itself and without a name. Plume can't
-    /// name it, and VoiceOver reads what is inside. The audit reports it on every screen, seen with macOS 27.3. Anything
-    /// smaller than the window, or with another problem, still counts. Try without this after each macOS update: when the
-    /// audit passes, the system has given the group a name and this can go.
+    /// name it, and VoiceOver reads what is inside. The audit reports it on every screen, seen with macOS 27.3. A
+    /// popover and its own group have no name either. Anything smaller, or with another problem, still counts. Try
+    /// without this after each macOS update: when the audit passes, the system has named them and this can go.
     ///
     /// - Parameter issue: A finding from `performAccessibilityAudit(for:_:)`.
     /// - Returns: `true` when the finding can be ignored.
     func isSystemContainer(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
         guard issue.auditType == .sufficientElementDescription, let element = issue.element else { return false }
-        return element.elementType == .group && windows.allElementsBoundByIndex.contains { $0.frame == element.frame }
+        // SwiftUI has no way to name the popover itself.
+        if element.elementType == .popover { return true }
+        return element.elementType == .group
+            && (windows.allElementsBoundByIndex + popovers.allElementsBoundByIndex).contains {
+                $0.frame == element.frame
+            }
+    }
+
+    /// Returns whether a contrast finding misreads the start page's date.
+    ///
+    /// The audit judges a few points inside a label's box. On the frosted start page they can all miss the letters, so it
+    /// compares the background with itself. With the same colors in the same place, Tuesdays, Fridays and Saturdays failed
+    /// and the other days passed, seen with macOS 27.3. The label's own pixels decide instead, so a date that is hard to
+    /// read still counts. Try without this after each macOS update.
+    ///
+    /// - Parameter issue: A finding from `performAccessibilityAudit(for:_:)`.
+    /// - Returns: `true` only for a contrast finding on the date when its pixels reach 4.5:1.
+    func isMisreadDate(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType == .contrast, let element = issue.element, element.identifier == "startDate",
+            let contrast = element.screenshot().textContrast
+        else { return false }
+        return contrast >= 4.5
+    }
+
+    /// Returns whether a contrast finding misreads a text whose own pixels are easy to read.
+    ///
+    /// The audit's few points can miss the letters, as on the start page's date. It reported black text on a plain white
+    /// window, seen with macOS 27.3. Use this only in a test where that happened, after looking at its picture. Text
+    /// that is hard to read still counts.
+    ///
+    /// - Parameter issue: A finding from `performAccessibilityAudit(for:_:)`.
+    /// - Returns: `true` only for a contrast finding on a text whose pixels reach 4.5:1.
+    func isMisreadText(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType == .contrast, let element = issue.element,
+            [.staticText, .textView, .textField].contains(element.elementType),
+            let contrast = element.screenshot().textContrast
+        else { return false }
+        return contrast >= 4.5
+    }
+
+    /// Returns whether a contrast or action finding is about an element that a scroll view's edge cuts off.
+    ///
+    /// The audit samples screen pixels and acts on screen points, so content that a scroll view leaves partly
+    /// or wholly out of view reports contrast and action failures that a person can't meet there. Audit such an
+    /// element again after scrolling it into view. Elements outside the scroll view are never excused.
+    ///
+    /// - Parameters:
+    ///   - issue: A finding from `performAccessibilityAudit`.
+    ///   - scroll: The scroll view that owns the content.
+    /// - Returns: True only for contrast and action findings on the scroll view's content outside its visible frame.
+    func isClipped(_ issue: XCUIAccessibilityAuditIssue, in scroll: XCUIElement) -> Bool {
+        guard [.contrast, .action].contains(issue.auditType), let element = issue.element,
+            !scroll.frame.contains(element.frame)
+        else { return false }
+        return scroll.descendants(matching: element.elementType).allElementsBoundByIndex.contains {
+            $0.frame == element.frame
+        }
+    }
+}
+
+extension XCUIScreenshot {
+    /// The contrast between a label's letters and what lies behind them, or `nil` when the picture can't be read.
+    ///
+    /// Letters cover less than half of their box, so the middle brightness is the background. The letters are the
+    /// strongest hundredth of the pixels on the side that differs most.
+    var textContrast: Double? {
+        guard let picture = NSBitmapImageRep(data: pngRepresentation) else { return nil }
+        var levels: [Double] = []
+        for x in 0..<picture.pixelsWide {
+            for y in 0..<picture.pixelsHigh {
+                guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
+                func linear(_ part: CGFloat) -> Double {
+                    let part = Double(part)
+                    return part <= 0.04045 ? part / 12.92 : pow((part + 0.055) / 1.055, 2.4)
+                }
+                levels.append(
+                    0.2126 * linear(color.redComponent) + 0.7152 * linear(color.greenComponent) + 0.0722
+                        * linear(color.blueComponent))
+            }
+        }
+        guard levels.count >= 100 else { return nil }
+        levels.sort()
+        let back = levels[levels.count / 2] + 0.05
+        let edge = levels.count / 100
+        return max(back / (levels[edge] + 0.05), (levels[levels.count - 1 - edge] + 0.05) / back)
+    }
+}
+
+extension XCUIElement {
+    /// Waits for a button that agrees to a question, which stays off during the question’s first half second.
+    ///
+    /// - Parameter timeout: How long to wait for each step, in seconds.
+    /// - Returns: Whether the button exists and works.
+    func waitUntilReady(timeout: Double = 5) -> Bool {
+        waitForExistence(timeout: timeout) && wait(for: \.isEnabled, toEqual: true, timeout: timeout)
     }
 }

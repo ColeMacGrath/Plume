@@ -54,20 +54,124 @@ import WebKit
         for _ in 0..<100 where decisions.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         try #require(decisions == [.grant])
         page.checkCapture(video: false, audio: false)
-        #expect(tabs.call === page)
+        #expect(tabs.calls.first === page)
         page.checkCapture(video: true, audio: true)
         tabs.add()
         model.detach(page)
-        #expect(tabs.call === page)
+        #expect(tabs.calls.first === page)
         ask()
         #expect(decisions == [.grant, .deny])
         page.checkCapture(video: false, audio: true)
-        #expect(tabs.call === page)
+        #expect(tabs.calls.first === page)
         #expect(await engine.prepareForSleep(allowPicture: true) == nil)
-        tabs.call?.endCall()
-        #expect(tabs.call == nil)
+        tabs.calls.first?.endCall()
+        #expect(tabs.calls.isEmpty)
         #expect(page.failure == .callEnded)
         #expect(loaded == false)
+    }
+
+    /// Uses WebKit's own simulated camera and microphone, so no device or system question is involved.
+    @Test func webKitCallsRunTogether() async throws {
+        var engines: [WebKitPage] = []
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { restoration in
+            let engine = WebKitPage(restoration: restoration, simulated: "<body>Birds</body>")
+            engine.status.scripts = ScriptPolicy()
+            engine.offlinePictureFixture = true
+            engines.append(engine)
+            return BrowserModel(engine: engine)
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        // WebKit waits for a visible page before it asks. Showing one at a time leaves the others in the background.
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 240), styleMask: [], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let permissions = SitePanelModel()
+        let site = try #require(AddressInput.destination("picture.example"))
+        func call() async throws -> WKWebView {
+            if tabs.selected?.address != nil { tabs.add() }
+            try #require(tabs.visitFromStart(site))
+            let engine = try #require(engines.last)
+            let page = engine.status
+            var loaded: Bool?
+            let view = try #require(engine.open { loaded = $0 } as? WKWebView)
+            try await settles { loaded == true }
+            // plume-allow: WebKit's simulated devices replace the real camera and microphone in this test
+            view.configuration.preferences.setValue(true, forKey: "mockCaptureDevicesEnabled")
+            window.contentView = view
+            permissions.attach(page)
+            page.location = .web(site, secure: true)
+            page.canAnswer = { true }
+            page.fixtureHardwareAccess = { _ in true }
+            let started = Task { @MainActor in
+                try await view.callAsyncJavaScript(
+                    "window.s = await navigator.mediaDevices.getUserMedia({audio: true, video: true}); return true",
+                    contentWorld: .page) as? Bool
+            }
+            // The site's saved answer covers its later calls.
+            try await settles { permissions.question != nil || page.hasCall }
+            if let question = permissions.question { permissions.answer(question, on: page, allow: true) }
+            #expect(try await started.value == true)
+            permissions.detach(page)
+            return view
+        }
+        func settles(_ line: SourceLocation = #_sourceLocation, _ done: () -> Bool) async throws {
+            let limit = ContinuousClock.now + .seconds(10)
+            while !done(), .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(done(), sourceLocation: line)
+        }
+        func live(_ view: WKWebView) -> Bool {
+            view.microphoneCaptureState == .active && view.cameraCaptureState == .active
+        }
+        let first = try await call()
+        try await settles { live(first) }
+        let second = try await call()
+        try await settles { live(first) && live(second) }
+        #expect(tabs.calls.count == 2)
+
+        // A microphone that was muted before the next call must stay muted.
+        await first.setMicrophoneCaptureState(.muted)
+        try await settles { first.microphoneCaptureState == .muted && tabs.calls.first?.microphonePaused == true }
+        let third = try await call()
+        try await settles { first.cameraCaptureState == .active && live(second) && live(third) }
+        #expect(first.microphoneCaptureState == .muted)
+        tabs.calls.first?.resumeCapture?(.microphone)
+        try await settles { live(first) && live(second) && live(third) }
+
+        // Another approval is under way when the person mutes one. The system never undoes that.
+        let last = try #require(engines.last)
+        let (main, _) = try await DocumentFrames.capture(in: third)
+        permissions.attach(last.status)
+        var decision: WKPermissionDecision?
+        last.webView(
+            third, requestMediaCapturePermissionFor: main.securityOrigin, initiatedByFrame: main,
+            type: .cameraAndMicrophone
+        ) { decision = $0 }
+        try await settles { decision == .grant }
+        await second.setMicrophoneCaptureState(.muted)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(second.microphoneCaptureState == .muted && second.cameraCaptureState == .active)
+        #expect(live(first) && live(third))
+        permissions.detach(last.status)
+        tabs.calls[1].resumeCapture?(.microphone)
+        try await settles { live(second) }
+
+        // The page's own mute button works on the track, so bringing the call back never undoes it.
+        _ = try await first.callAsyncJavaScript(
+            "window.s.getAudioTracks()[0].enabled = false", contentWorld: .page)
+        let fourth = try await call()
+        try await settles { live(first) && live(second) && live(third) && live(fourth) }
+        let silent = try await first.callAsyncJavaScript(
+            "return !window.s.getAudioTracks()[0].enabled", contentWorld: .page)
+        #expect(silent as? Bool == true)
+        for page in tabs.calls.dropFirst(3) { page.endCall() }
+
+        tabs.calls[1].endCall()
+        #expect(tabs.calls.count == 2 && live(first) && live(third))
+        for page in tabs.calls { page.endCall() }
+        #expect(tabs.calls.isEmpty)
     }
 
     @Test func webKitCompletedTracksReleaseTheSidebar() throws {
@@ -91,6 +195,41 @@ import WebKit
         var stops = 0
         page.stopCapture = { stops += 1 }
         page.checkCapture(video: false, audio: true)
+        #expect(stops == 1)
+    }
+
+    /// Changes from the microphone to the camera, which starts only after the microphone stopped.
+    @Test func webKitDeviceChangeKeepsTheCall() async throws {
+        let page = PageNavigation()
+        let site = try #require(AddressInput.destination("calls.example"))
+        page.location = .web(site, secure: true)
+        page.reserveCall = { true }
+        var stops = 0
+        page.stopCapture = { stops += 1 }
+        func request(_ resource: DeviceRequest.Resource) throws -> DeviceRequest {
+            try #require(
+                DeviceRequest(
+                    location: page.location, origin: site.authority, frame: site.authority,
+                    embedded: false, resource: resource))
+        }
+        try #require(page.beginCall(try request(.microphone)))
+        page.checkCapture(video: false, audio: true)
+        try #require(page.beginCall(try request(.camera)))
+        page.checkCapture(video: false, audio: false)
+        #expect(page.hasCall && page.cameraAccess)
+        page.checkCapture(video: true, audio: false)
+        #expect(stops == 0)
+        page.checkCapture(video: false, audio: false)
+        #expect(!page.hasCall && !page.cameraAccess && !page.microphoneAccess)
+
+        // An approved device that never starts doesn't keep the call forever.
+        try #require(page.beginCall(try request(.microphone)))
+        page.checkCapture(video: false, audio: true)
+        try #require(page.beginCall(try request(.camera)))
+        page.checkCapture(video: false, audio: false)
+        for _ in 0..<150 where page.hasCall { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!page.hasCall && !page.cameraAccess)
+        page.checkCapture(video: true, audio: false)
         #expect(stops == 1)
     }
 
@@ -388,6 +527,10 @@ import WebKit
             const touch = href => ({...link(href), relList: {contains: name => name === 'apple-touch-icon'}});
             document.head.children = [touch('https://other.example/icon.png'), touch('/icon.png')];
             if (!(await read(true, '')) || requests !== 6) return false;
+            const sized = (href, size) => ({...link(href), getAttribute: key => key === 'sizes' ? size : href});
+            document.head.children = [sized('/tiny.png', '16x16'), sized('https://other.example/b.png', '112x112'),
+                sized('/huge.png', '999x999'), sized('/icon.png', '128x128')];
+            if (!(await read(true, '/icon.png'))?.hit || requests !== 6) return false;
             location.hostname = 'other.example';
             return !(await read(true, '')) && requests === 6 && optionsOK;
             """, contentWorld: .defaultClient)
@@ -508,7 +651,7 @@ import WebKit
         #expect(!settings.allowsAirPlayForMediaPlayback)
         #expect(settings.mediaTypesRequiringUserActionForPlayback == .all)
         let scripts = settings.userContentController.userScripts
-        try #require(scripts.count == 1)
+        try #require(scripts.count == 2)
         let observer = try #require(scripts.first)
         #expect(observer.injectionTime == .atDocumentStart)
         #expect(!observer.isForMainFrameOnly)
@@ -516,6 +659,12 @@ import WebKit
         #expect(observer.source.contains("Plume.takeClick"))
         #expect(observer.source.contains("!event.isTrusted"))
         #expect(!observer.source.contains("target.value"))
+        // Sign-in fields only matter in the main frame. A page without a profile has no passkeys.
+        let fields = try #require(scripts.last)
+        #expect(fields.injectionTime == .atDocumentStart)
+        #expect(fields.isForMainFrameOnly)
+        #expect(fields.source.contains("Plume.login"))
+        #expect(!scripts.contains { $0.source.contains("PublicKeyCredential") })
         #expect(settings.webExtensionController == nil)
         #expect(!view.isInspectable)
         engine.close()

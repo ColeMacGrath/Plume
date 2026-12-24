@@ -5,6 +5,80 @@
     ///
     /// None of it is in the app for daily use.
     enum UITestOptions {
+        /// Creates and uses a passkey, then checks its signature.
+        ///
+        /// The Debug engine serves the same page in Chromium.
+        static let passkey = """
+            <title>Loading</title>
+            <script>const early = !String(navigator.credentials.create).includes('native code');</script>
+            <meta name="color-scheme" content="light dark"><style>body{font:16px system-ui;margin:40px}button,input{font:inherit;padding:8px;width:220px;display:block;
+            margin-bottom:14px}</style><button id="make">Make</button><button id="use">Use</button>
+            <input autocomplete="username webauthn" placeholder="Name"><script>
+            const random = () => crypto.getRandomValues(new Uint8Array(32));
+            let saved, waiting = new AbortController();
+            async function check(answer, challenge) {
+              const client = JSON.parse(new TextDecoder().decode(answer.response.clientDataJSON));
+              const sent = btoa(String.fromCharCode(...challenge)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+              if (client.challenge !== sent || client.origin !== location.origin || client.type !== 'webauthn.get') return false;
+              const signed = new Uint8Array([...new Uint8Array(answer.response.authenticatorData),
+                ...new Uint8Array(await crypto.subtle.digest('SHA-256', answer.response.clientDataJSON))]);
+              // Web Crypto wants the two numbers side by side, not DER.
+              const der = new Uint8Array(answer.response.signature), parts = [];
+              for (let at = 2; at < der.length; at += 2 + der[at + 1]) {
+                const number = [...der.slice(at + 2, at + 2 + der[at + 1])];
+                while (number.length > 32) number.shift();
+                while (number.length < 32) number.unshift(0);
+                parts.push(...number);
+              }
+              const key = await crypto.subtle.importKey('spki', saved.response.getPublicKey(),
+                {name: 'ECDSA', namedCurve: 'P-256'}, false, ['verify']);
+              return answer instanceof PublicKeyCredential &&
+                crypto.subtle.verify({name: 'ECDSA', hash: 'SHA-256'}, key, new Uint8Array(parts), signed);
+            }
+            async function use(options) {
+              const challenge = random();
+              const answer = await navigator.credentials.get({publicKey: {challenge}, ...options});
+              document.title = await check(answer, challenge) ? (options.mediation ? 'Picked' : 'Verified') : 'Wrong';
+            }
+            const fail = error => { if (error.name !== 'AbortError') document.title = error.name; };
+            document.querySelector('#make').onclick = () => navigator.credentials.create({publicKey: {
+              challenge: random(), rp: {name: 'Field station'}, user: {id: new Uint8Array([1, 2]), name: 'robin', displayName: ''},
+              pubKeyCredParams: [{type: 'public-key', alg: -7}],
+              excludeCredentials: saved ? [{type: 'public-key', id: saved.rawId}] : []
+            }}).then(value => {
+              saved = value; document.title = 'Created';
+              use({mediation: 'conditional', signal: waiting.signal}).catch(fail);
+            }).catch(fail);
+            document.querySelector('#use').onclick = () => { waiting.abort(); use({}).catch(fail); };
+            requestAnimationFrame(() => requestAnimationFrame(async () => {
+              document.title = early && await PublicKeyCredential.isConditionalMediationAvailable() ? 'Ready' : 'Missing';
+            }));
+            </script>
+            """
+        /// A made-up sign-in page with the same fields as the engine's own login fixture.
+        static let login = """
+            <!doctype html><html lang="en"><title>Loading</title><meta name="color-scheme" content="light dark">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+            <style>html{min-height:100%;background:repeating-linear-gradient(115deg,#0e7490 0 70px,#f59e0b 70px 130px,#fbeed3 130px 210px,#7c2d5b 210px 270px)}h1{width:max-content;padding:4px 12px;background:Canvas}body{font:16px system-ui;margin:40px}form{display:grid;gap:14px;width:300px}input,button{font:inherit;padding:8px}
+            </style><h1>Field station</h1><main></main><script>
+            const area = document.querySelector('main');
+            function open() {
+                area.innerHTML = `<form><input name="search" type="search" placeholder="Search"><input name="user"
+                    autocomplete="username" placeholder="Name"><input name="pass" type="password" placeholder="Password">
+                    <button>Sign in</button></form>`;
+                const form = area.firstChild;
+                form.oninput = () => { document.title = `Filled ${form.user.value} ${form.pass.value.length}`; };
+                form.onsubmit = event => {
+                    event.preventDefault();
+                    area.innerHTML = '<button>Sign out</button>';
+                    area.firstChild.onclick = () => { open(); document.title = 'Ready'; };
+                    document.title = 'Signed in';
+                };
+            }
+            requestAnimationFrame(() => requestAnimationFrame(() => { open(); document.title = 'Ready'; }));
+            </script></html>
+            """
+
         /// The offline companion article for two-page presentations.
         static let stars = """
             <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">

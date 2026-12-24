@@ -79,7 +79,7 @@ nonisolated struct CommandMatch: Identifiable, Equatable, Sendable {
         guard let (site, search) = SearchProviders.shared.resolve(text) else { return nil }
         return Self(
             id: "primary", title: text, host: site.authority,
-            source: search ? String(localized: "Search") : String(localized: "Open"),
+            source: search ? String(localized: "Search") : String(localized: "Open address"),
             symbol: search ? "magnifyingglass" : "globe", action: .visit(site))
     }
 }

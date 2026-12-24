@@ -18,18 +18,20 @@ import WebKit
 
     /// Creates a dedicated view only for the enabled provider’s declared options page.
     ///
+    /// Returns nil if the provider’s other pages use a different website data store, which WebKit can’t mix.
+    ///
     /// - Parameters:
     ///   - context: The verified provider in the current ordinary space.
     ///   - controller: The controller that owns that space.
     ///   - requested: A request for the declared options page or an anchor within it.
     init?(context: WKWebExtensionContext, controller: WKWebExtensionController, requested: URL? = nil) {
         guard let url = Self.verifiedURL(requested, context: context, controller: controller),
-            let configuration = context.webViewConfiguration
+            let configuration = context.webViewConfiguration,
+            configuration.websiteDataStore === controller.configuration.defaultWebsiteDataStore
         else { return nil }
         self.context = context
         self.controller = controller
         initialURL = url
-        configuration.websiteDataStore = controller.configuration.defaultWebsiteDataStore
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         view = WKWebView(frame: .zero, configuration: configuration)
         super.init()

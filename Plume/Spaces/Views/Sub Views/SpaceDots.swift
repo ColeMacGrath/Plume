@@ -10,6 +10,8 @@ struct SpaceDots: View {
     let selected: UUID
     /// Requests a switch through the directory, or nil while switching is unavailable.
     let choose: ((UUID) -> Void)?
+    /// The width of each target.
+    var step: CGFloat = 28
     @Environment(\.plumeTheme) private var theme
 
     var body: some View {
@@ -22,7 +24,7 @@ struct SpaceDots: View {
                 Button("Previous space", systemImage: "chevron.backward") { choose?(spaces[start - 1].id) }
                     .labelStyle(.iconOnly)
                     .help("Previous space")
-                    .frame(width: 28, height: Theme.row)
+                    .frame(width: step, height: Theme.row)
             }
             ForEach(spaces[start..<end]) { space in
                 let active = space.id == selected
@@ -32,7 +34,7 @@ struct SpaceDots: View {
                     Image(systemName: active ? "circle.fill" : "circle")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(active ? theme.ink : theme.muted)
-                        .frame(width: 28, height: Theme.row)
+                        .frame(width: step, height: Theme.row)
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel(Text(verbatim: space.name))
@@ -44,7 +46,7 @@ struct SpaceDots: View {
                 Button("Next space", systemImage: "chevron.forward") { choose?(spaces[end].id) }
                     .labelStyle(.iconOnly)
                     .help("Next space")
-                    .frame(width: 28, height: Theme.row)
+                    .frame(width: step, height: Theme.row)
             }
         }
         .buttonStyle(.borderless)

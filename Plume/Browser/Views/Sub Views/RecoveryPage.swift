@@ -23,6 +23,8 @@ struct RecoveryPage: View {
     var connection: ConnectionFailure?
     /// Opens a separate local HTTP warning without retrying or trusting the failed HTTPS connection.
     var reviewHTTP: (() -> Void)?
+    /// Opens Google’s advice in this space, where its rules and the kill switch apply.
+    var openLink: ((WebAddress) -> Void)?
     @Environment(\.plumeTheme) private var theme
     @FocusState private var returning: Bool
 
@@ -48,7 +50,7 @@ struct RecoveryPage: View {
             Text(explanation)
                 .font(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
-            if reason == .suspectedThreat {
+            if reason == .suspectedThreat, openLink != nil {
                 if let advisory = URL(string: "https://developers.google.com/safe-browsing/v4/advisory"),
                     let threats = URL(
                         string: "https://developers.google.com/search/docs/monitor-debug/security/malware")
@@ -71,6 +73,13 @@ struct RecoveryPage: View {
             .buttonBorderShape(.capsule)
         }
         .defaultFocus($returning, back != nil)
+        // The system would hand the address to the default browser, outside this space.
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
+                if let address = WebAddress(url) { openLink?(address) }
+                return .handled
+            })
     }
 
     @ViewBuilder private func actions() -> some View {
@@ -83,9 +92,7 @@ struct RecoveryPage: View {
         if let retry, reason != .certificate {
             Button("Try again", action: retry)
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .tint(theme.accent)
-                .foregroundStyle(theme.surface)
+                .prominent()
         } else if back == nil, let newTab {
             Button("Open new tab", action: newTab)
                 .buttonStyle(.glass)
@@ -126,7 +133,6 @@ extension PageFailure {
         case .certificate: "lock.trianglebadge.exclamationmark"
         case .callEnded: "hand.raised.fill"
         case .terminated: "arrow.clockwise.circle"
-        case .locationEnded: "location.slash"
         case .proxyBlocked: "shield.slash"
         case .suspectedThreat: "exclamationmark.shield"
         case .unavailable: "doc.questionmark"
@@ -141,7 +147,6 @@ extension PageFailure {
         case .certificate: "The connection isn’t secure."
         case .callEnded: "Capture stopped."
         case .terminated: "This page stopped responding."
-        case .locationEnded: "Location access ended."
         case .proxyBlocked: "Blocked by Proxy Kill Switch."
         case .suspectedThreat: "This site may be dangerous."
         case .unavailable: "This page couldn’t open."
@@ -156,7 +161,6 @@ extension PageFailure {
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .callEnded: "Plume closed this page to stop all capture. Reopen it when you’re ready."
         case .terminated: "Your other tabs are still open. Reload this page when you’re ready."
-        case .locationEnded: "Plume closed this page to stop sharing your location. Reopen it when you’re ready."
         case .proxyBlocked: "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
         case .suspectedThreat:
             "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake."

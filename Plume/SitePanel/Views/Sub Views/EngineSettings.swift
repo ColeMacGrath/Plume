@@ -48,7 +48,7 @@ struct EngineSettings: View {
                     Button("Check removal") { Task { await choice.resetProfile() } }.disabled(choice.resetting)
                 }
                 Text(
-                    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Use Page → Engine for This Site to set an exception."
+                    "Changing engines can reload the current tab. Save your work first. Sign-ins stay with each engine. Site rules below, or Page → Engine for This Site, set exceptions."
                 )
                 .font(Theme.body.weight(.medium)).foregroundStyle(theme.ink)
                 .fixedSize(horizontal: false, vertical: true)

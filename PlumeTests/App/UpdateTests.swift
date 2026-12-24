@@ -71,15 +71,188 @@ struct UpdateTests {
             product: "Plume-macOS-arm64-stable-v1", build: 42, bytes: data.count,
             digest: Data(SHA256.hash(data: data)), revision: String(repeating: "a", count: 64))
         try data.write(to: source)
-        #expect(try release.stage(source, at: copy))
+        #expect(try release.stage(FileHandle(forReadingFrom: source), at: copy))
         try Data([0]).write(to: source)
-        #expect(throws: (any Error).self) { try release.stage(source, at: copy) }
+        #expect(throws: (any Error).self) { try release.stage(FileHandle(forReadingFrom: source), at: copy) }
         #expect(try release.matches(copy))
         for invalid in [data.dropLast(), data + Data([0]), Data(repeating: 3, count: data.count)] {
             try FileManager.default.removeItem(at: copy)
             try invalid.write(to: source)
-            #expect(try !release.stage(source, at: copy))
+            #expect(try !release.stage(FileHandle(forReadingFrom: source), at: copy))
         }
+    }
+
+    /// Disposable signing keys that seal any statement.
+    private struct Publisher {
+        let classical = Curve25519.Signing.PrivateKey()
+        let quantum: MLDSA65.PrivateKey
+        var keys: UpdateKeys {
+            UpdateKeys(ed25519: classical.publicKey.rawRepresentation, mlDSA65: quantum.publicKey.rawRepresentation)
+        }
+
+        init() throws { quantum = try MLDSA65.PrivateKey() }
+
+        func seal(_ release: UpdateManifest, next: Publisher? = nil) throws -> Data {
+            let payload = try JSONEncoder().encode(release)
+            let later = try next.map {
+                try UpdateManifest.Envelope.Signatures(
+                    ed25519: $0.classical.signature(for: payload), mlDSA65: $0.quantum.signature(for: payload))
+            }
+            return try JSONEncoder().encode(
+                UpdateManifest.Envelope(
+                    payload: payload, ed25519: classical.signature(for: payload),
+                    mlDSA65: quantum.signature(for: payload), next: later))
+        }
+    }
+
+    private static func release(_ build: Int) -> UpdateManifest {
+        UpdateManifest(
+            product: "Plume-macOS-arm64-stable-v1", build: build, bytes: 7,
+            digest: Data(SHA256.hash(data: Data("offline".utf8))), revision: String(repeating: "a", count: 64),
+            version: "0.1.1")
+    }
+
+    /// Someone on the network could otherwise offer an old, real release forever.
+    @MainActor @Test func `An older feed is refused even without a Chromium decision`() throws {
+        let publisher = try Publisher()
+        let name = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let app = URL.temporaryDirectory
+        func accept(_ release: UpdateManifest) throws {
+            try BrowserUpdates().accept(
+                release, data: publisher.seal(release), keys: publisher.keys, app: app, defaults: defaults)
+        }
+        try accept(Self.release(42))
+        try accept(Self.release(42))
+        #expect(throws: BrowserUpdates.Issue.self) { try accept(Self.release(41)) }
+        var changed = Self.release(42)
+        changed.secureBuild = 1
+        #expect(throws: BrowserUpdates.Issue.self) { try accept(changed) }
+        try accept(Self.release(43))
+        #expect(throws: BrowserUpdates.Issue.self) { try accept(Self.release(42)) }
+    }
+
+    @Test func `Dates, safe builds and macOS versions must make sense`() throws {
+        let publisher = try Publisher()
+        func reads(_ change: (inout UpdateManifest) -> Void) throws -> Bool {
+            var release = Self.release(42)
+            change(&release)
+            return try UpdateManifest.authenticated(publisher.seal(release), keys: publisher.keys) == release
+        }
+        #expect(try reads { _ in })
+        #expect(try reads { ($0.issued, $0.expires) = (1000, 2000) })
+        #expect(try !reads { $0.issued = 1000 })
+        #expect(try !reads { $0.expires = 1000 })
+        #expect(try !reads { ($0.issued, $0.expires) = (2000, 2000) })
+        #expect(try !reads { ($0.issued, $0.expires) = (1, 367 * 86400) })
+        #expect(try reads { $0.secureBuild = 42 })
+        #expect(try !reads { $0.secureBuild = 43 })
+        #expect(try !reads { $0.secureBuild = 0 })
+        #expect(try reads { $0.systems = ["26": "26.7.5", "27": "27.3"] })
+        for wrong in [["27": "26.7.5"], ["27": "27"], ["27": "27.3.1.4"], ["27": "27.x"], ["27": "27.3 "], [:]] {
+            #expect(try !reads { $0.systems = wrong })
+        }
+        #expect(try !reads { $0.nextKeys = UpdateKeys(ed25519: Data(), mlDSA65: Data()) })
+    }
+
+    @Test func `A feed says what is urgent, old or missing on this Mac`() {
+        var release = Self.release(42)
+        #expect(!release.critical(for: 1))
+        #expect(!release.expired(at: .distantFuture))
+        release.secureBuild = 40
+        #expect(release.critical(for: 39))
+        #expect(!release.critical(for: 40))
+        release.expires = 2000
+        #expect(!release.expired(at: Date(timeIntervalSince1970: 1999)))
+        #expect(release.expired(at: Date(timeIntervalSince1970: 2000)))
+        release.systems = ["26": "26.7.5", "27": "27.3"]
+        func missing(_ major: Int, _ minor: Int, _ patch: Int) -> String? {
+            release.missingSystem(
+                OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: patch))
+        }
+        #expect(missing(26, 7, 4) == "26.7.5")
+        #expect(missing(26, 0, 0) == "26.7.5")
+        #expect(missing(26, 7, 5) == nil)
+        #expect(missing(26, 8, 0) == nil)
+        #expect(missing(27, 2, 9) == "27.3")
+        #expect(missing(27, 3, 0) == nil)
+        #expect(missing(27, 3, 1) == nil)
+        #expect(missing(28, 0, 0) == nil)
+    }
+
+    /// Only the current keys together can name the ones that follow, and both kinds of copies read the same feed.
+    @Test func `The publisher can replace its keys`() throws {
+        let current = try Publisher()
+        let next = try Publisher()
+        let stranger = try Publisher()
+        var release = Self.release(42)
+        release.nextKeys = next.keys
+        let feed = try current.seal(release, next: next)
+        #expect(feed.count <= 16384)
+        #expect(UpdateManifest.authenticated(feed, keys: current.keys) == release)
+        #expect(UpdateManifest.authenticated(feed, keys: next.keys) == release)
+        #expect(UpdateManifest.authenticated(feed, keys: stranger.keys) == nil)
+        // One key of each pair is never enough.
+        for mixed in [
+            UpdateKeys(ed25519: current.keys.ed25519, mlDSA65: next.keys.mlDSA65),
+            UpdateKeys(ed25519: next.keys.ed25519, mlDSA65: current.keys.mlDSA65),
+        ] {
+            #expect(UpdateManifest.authenticated(feed, keys: mixed) == nil)
+            #expect(!release.accepts(mixed, from: current.keys))
+        }
+        #expect(release.accepts(next.keys, from: current.keys))
+        #expect(release.accepts(current.keys, from: current.keys))
+        #expect(!release.accepts(stranger.keys, from: current.keys))
+        #expect(!Self.release(42).accepts(next.keys, from: current.keys))
+    }
+
+    /// The installer has no sandbox, and the browser’s folder is not a safe place for it.
+    @Test func `The installer opens only an ordinary file and keeps to it`() throws {
+        let base = URL.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)
+        let folder = base.appending(path: "PlumeUpdate")
+        let files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: base) }
+        let archive = folder.appending(path: "Plume.zip")
+        let outside = base.appending(path: "outside")
+        try Data("offline".utf8).write(to: outside)
+        let updates = try UpdateFolder(folder)
+        #expect(throws: CocoaError.self) { try updates.open("Plume.zip", limit: 100) }
+        try files.createSymbolicLink(at: archive, withDestinationURL: outside)
+        #expect(throws: CocoaError.self) { try updates.open("Plume.zip", limit: 100) }
+        try files.removeItem(at: archive)
+        try files.linkItem(at: outside, to: archive)
+        #expect(throws: CocoaError.self) { try updates.open("Plume.zip", limit: 100) }
+        try files.removeItem(at: archive)
+        // A pipe would keep the installer waiting forever.
+        #expect(unsafe mkfifo(archive.path(percentEncoded: false), 0o600) == 0)
+        #expect(throws: CocoaError.self) { try updates.open("Plume.zip", limit: 100) }
+        try files.removeItem(at: archive)
+        try Data().write(to: archive)
+        #expect(throws: CocoaError.self) { try updates.open("Plume.zip", limit: 100) }
+        try Data("offline".utf8).write(to: archive)
+        #expect(throws: CocoaError.self) { try updates.open("Plume.zip", limit: 6) }
+        let file = try updates.open("Plume.zip", limit: 7)
+        // Another file takes the name after the check.
+        try files.removeItem(at: archive)
+        try Data("changed".utf8).write(to: archive)
+        #expect(try Self.release(42).stage(file, at: base.appending(path: "copy")))
+        updates.remove("Plume.zip", file)
+        #expect(try Data(contentsOf: archive) == Data("changed".utf8))
+        updates.remove("Plume.zip", try updates.open("Plume.zip", limit: 100))
+        #expect(!files.fileExists(atPath: archive.path(percentEncoded: false)))
+        let link = base.appending(path: "link")
+        try files.createSymbolicLink(at: link, withDestinationURL: base)
+        #expect(throws: CocoaError.self) { _ = try UpdateFolder(link.appending(path: "PlumeUpdate")) }
+    }
+
+    @MainActor @Test func `Every space shares one release check`() async throws {
+        let root = WindowSessions(key: nil, store: FakeTabStore())
+        let child = WindowSessions(
+            key: nil, store: FakeTabStore(), secondary: UUID(), proxy: root.proxy, updates: root.updates)
+        #expect(child.updates === root.updates)
+        #expect(!root.updates.ready && !root.updates.critical && root.updates.missingSystem == nil)
     }
 
     @MainActor @Test func trafficRespectsProxyPolicy() {
@@ -104,6 +277,8 @@ struct UpdateTests {
             "https://github.com.example.com/ColeMacGrath/Plume/releases/download/file",
             "https://user@github.com/ColeMacGrath/Plume/releases/download/file",
             "https://release-assets.githubusercontent.com:8443/github-production-release-asset/1",
+            "https://github.com/ColeMacGrath/Plume/releases/download/../../../../other/repo/file",
+            "https://github.com/ColeMacGrath/Plume/releases/download/%2e%2e/%2E./other",
         ] {
             let denied = try #require(URL(string: link))
             #expect(!UpdateTransport.allowed(denied))

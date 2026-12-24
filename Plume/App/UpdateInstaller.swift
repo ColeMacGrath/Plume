@@ -37,8 +37,14 @@
                 // plume-allow: Reject updates that allow unsigned executable memory.
                 rights["com.apple.security.cs.allow-unsigned-executable-memory"] == nil,
                 rights["com.apple.security.cs.allow-dyld-environment-variables"] == nil,
-                let bundle = Bundle(url: app), bundle.bundleIdentifier == identifier,
-                let version = bundle.infoDictionary?["CFBundleVersion"] as? String, let build = Int(version), build > 0
+                rights["com.apple.security.cs.debugger"] == nil,
+                rights["com.apple.security.cs.disable-executable-page-protection"] == nil,
+                let state = fields[kSecCodeInfoFlags as String] as? UInt32,
+                SecCodeSignatureFlags(rawValue: state).contains(.runtime),
+                // The signature covers these values. The file on disk could change after the check.
+                let sealed = fields[kSecCodeInfoPList as String] as? [String: Any],
+                sealed["CFBundleIdentifier"] as? String == identifier,
+                let version = sealed["CFBundleVersion"] as? String, let build = Int(version), build > 0
             else { throw Failure.invalid }
             return build
         }
@@ -89,10 +95,11 @@
             let current = try validate(app, team: team)
             let keys = try UpdateKeys(app: app)
             let cache = home.appending(path: "Library/Containers/\(identifier)/Data/Library/Caches/PlumeUpdate")
-            let feed = cache.appending(path: "latest.json")
-            let source = cache.appending(path: "Plume.zip")
-            guard regular(feed, limit: 16384), regular(source, limit: 536870912),
-                let update = UpdateManifest.verified(try Data(contentsOf: feed), keys: keys, current: current)
+            let downloads = try UpdateFolder(cache)
+            let feed = try downloads.open("latest.json", limit: 16384)
+            let source = try downloads.open("Plume.zip", limit: 536870912)
+            guard let signed = try feed.read(upToCount: 16385),
+                let update = UpdateManifest.verified(signed, keys: keys, current: current)
             else { throw Failure.invalid }
 
             let scratch = parent.appending(path: ".plume-\(UUID().uuidString)")
@@ -106,7 +113,7 @@
             let replacement = scratch.appending(path: "Plume.app")
             let incoming = try UpdateKeys(app: replacement)
             guard try validate(replacement, team: team) == update.build,
-                incoming.ed25519 == keys.ed25519, incoming.mlDSA65 == keys.mlDSA65,
+                update.accepts(incoming, from: keys),
                 let version = update.version,
                 Bundle(url: replacement)?.infoDictionary?["CFBundleShortVersionString"] as? String == version
             else { throw Failure.invalid }
@@ -127,14 +134,8 @@
                 throw Failure.invalid
             }
             try? files.removeItem(at: copy)
-            if regular(source, limit: update.bytes), (try? update.matches(source)) == true {
-                try? files.removeItem(at: source)
-            }
-            if regular(feed, limit: 16384), let bytes = try? Data(contentsOf: feed),
-                UpdateManifest.authenticated(bytes, keys: keys) == update
-            {
-                try? files.removeItem(at: feed)
-            }
+            downloads.remove("Plume.zip", source)
+            downloads.remove("latest.json", feed)
             // If Trash is unavailable, leave the previous app intact in the private staging directory.
             unsafe try files.trashItem(at: replacement, resultingItemURL: nil)
             try files.removeItem(at: scratch)

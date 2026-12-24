@@ -13,8 +13,6 @@
         case terminated
         /// Capture stopped.
         case callEnded
-        /// Location ended.
-        case locationEnded
         /// Blocked by proxy kill switch.
         case proxyBlocked
         /// Certificate rejected.
@@ -57,6 +55,8 @@
         case reply
         /// Leave warning.
         case leave
+        /// A server that asks for a name and password.
+        case signIn
         /// The encrypted alternative for an old link.
         case upgrade
 
@@ -68,7 +68,6 @@
             case .unavailable: "Load failed"
             case .callEnded: "Capture stopped"
             case .terminated: "Page stopped"
-            case .locationEnded: "Location ended"
             case .proxyBlocked: "Proxy kill switch"
             case .certificate: "Certificate rejected"
             case .suspectedThreat: "This site may be dangerous."
@@ -90,6 +89,7 @@
             case .confirm: "Website confirmation"
             case .reply: "Website reply"
             case .leave: "Leave warning"
+            case .signIn: "Sign in"
             case .upgrade: "HTTPS upgrade"
             }
         }

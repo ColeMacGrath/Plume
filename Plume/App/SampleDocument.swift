@@ -23,7 +23,9 @@
                         name: String(localized: "Personal"), pins: [], focusRequest: 0,
                         submit: { _ in
                             restored = true; return true
-                        }, select: { _, _ in }, locate: { _ in })
+                        }, select: { _, _ in }, locate: { _ in },
+                        actions: ShelfActions(move: { _, _ in }, remove: { _, _ in }, edit: { _ in }),
+                        exit: ShelfExit())
                 } else if screen == .upgrade, let offer = page.httpOffer {
                     HTTPWarning(page: page, cancel: { blank = true }, offer: offer)
                 } else if let reason = PageFailure(rawValue: screen.rawValue) {
@@ -109,6 +111,7 @@
                 page.httpExceptions = HTTPExceptions()
                 page.replacePage = { _ in restored = true }
             case .leave: page.panels.ask(site: site, kind: .leave, message: "") { _ in }
+            case .signIn: page.panels.ask(site: site, kind: .signIn(retry: true), message: "") { _ in }
             case .camera, .microphone, .embedded, .location, .denied, .system, .active:
                 request(site: site)
             default: break

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Security
 
 /// A direct HTTP request paired with its precise HTTPS attempt, never inferred from a failed secure URL.
 nonisolated struct HTTPDestination: Sendable, Equatable {
@@ -112,7 +113,9 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
         var pending = [error as NSError]
         for remaining in (0..<8).reversed() {
             guard let cause = pending.popLast() else { return true }
-            guard cause.userInfo[NSURLErrorFailingURLPeerTrustErrorKey] == nil else { return false }
+            guard cause.userInfo[NSURLErrorFailingURLPeerTrustErrorKey] == nil, !Self.distrusts(cause) else {
+                return false
+            }
             switch URLError.Code(rawValue: cause.code) {
             case .serverCertificateHasBadDate, .serverCertificateNotYetValid, .serverCertificateUntrusted,
                 .serverCertificateHasUnknownRoot, .clientCertificateRejected, .clientCertificateRequired,
@@ -125,6 +128,18 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
             for child in children { pending.append(child as NSError) }
         }
         return pending.isEmpty
+    }
+
+    /// Recognizes a certificate problem that the system’s own TLS code reports by number.
+    private static func distrusts(_ cause: NSError) -> Bool {
+        guard cause.domain == NSOSStatusErrorDomain, let code = OSStatus(exactly: cause.code) else { return false }
+        let certificates: [OSStatus] = [
+            errSSLXCertChainInvalid, errSSLBadCert, errSSLUnknownRootCert, errSSLNoRootCert, errSSLCertExpired,
+            errSSLCertNotYetValid, errSSLPeerBadCert, errSSLPeerUnsupportedCert, errSSLPeerCertRevoked,
+            errSSLPeerCertExpired, errSSLPeerCertUnknown, errSSLPeerUnknownCA, errSSLHostNameMismatch,
+        ]
+        // Security’s errors about certificates themselves, such as an expired or revoked one.
+        return certificates.contains(code) || (-67_899 ... -67_585).contains(code)
     }
 
     /// Builds the first request without copying any website-supplied headers.
@@ -227,7 +242,7 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
         busy = true
         defer { busy = false }
         do {
-            let values = try await read()
+            let values = Set(try await read().map(WebAddress.current))
             guard values.count <= 256, values.allSatisfy(HTTPDestination.valid) else {
                 throw LocalStorage.Failure.invalid
             }
@@ -243,6 +258,19 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
     /// - Returns: False while loading, changing or recovering from an error.
     func allows(_ site: String) -> Bool {
         loaded && !busy && !failed && sites.contains(site)
+    }
+
+    /// Forgets every exception for a host, whatever its port.
+    ///
+    /// - Parameter host: The host of the site the person wants forgotten.
+    /// - Returns: False when the list couldn't be read or saved.
+    func forget(host: String) async -> Bool {
+        await prepare()
+        guard loaded, !busy else { return false }
+        for site in sites where URL(string: "https://" + site)?.host()?.lowercased() == host.lowercased() {
+            guard await change(site, allow: false) else { return false }
+        }
+        return true
     }
 
     /// Persists an owner decision before permitting a visit.

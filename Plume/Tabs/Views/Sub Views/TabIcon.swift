@@ -10,6 +10,8 @@ struct TabIcon: View {
     var pinTitle: String? = nil
     /// A thumbnail explicitly chosen by the user.
     var artwork: PinArtwork? = nil
+    /// The side of the tile, in points.
+    var side = Theme.icon
 
     var body: some View {
         let seed = site?.utf8.prefix(48).reduce(0) { ($0 &* 31) &+ Int($1) } ?? 0
@@ -25,10 +27,10 @@ struct TabIcon: View {
                 }
             }
         }
-        .font(Theme.monogram)
+        .font(side == Theme.icon ? Theme.monogram : .system(size: side * 2 / 3, weight: .bold, design: .rounded))
         .foregroundStyle(Theme.tileInk)
-        .frame(width: Theme.icon, height: Theme.icon)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.iconRadius))
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle(cornerRadius: side * Theme.iconRadius / Theme.icon))
         .accessibilityHidden(true)
     }
 }

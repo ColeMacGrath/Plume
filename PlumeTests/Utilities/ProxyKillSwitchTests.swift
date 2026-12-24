@@ -288,6 +288,37 @@ struct ProxyKillSwitchTests {
     }
 
     @Test
+    func `Deleted or older proxy rules lock browsing instead of opening a direct route`() async throws {
+        let key = LocalStorage.proxyKey
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(previous, forKey: key) }
+        let storage = LocalStorage(temporary: true, keys: FakeStorageKeys())
+        var rules = ProxyConfigurationSet()
+        rules.globalRules = [try #require(ProxyRule(rawPattern: "old.example", action: .block))]
+        try await storage.saveProxyConfiguration(rules)
+        let old = try #require(UserDefaults.standard.data(forKey: key))
+        rules.globalRules = [try #require(ProxyRule(rawPattern: "new.example", action: .block))]
+        try await storage.saveProxyConfiguration(rules)
+        let current = try #require(UserDefaults.standard.data(forKey: key))
+        #expect(try await storage.proxyConfiguration() == rules)
+
+        // The old copy is authentic, but no longer the last one.
+        UserDefaults.standard.set(old, forKey: key)
+        await #expect(throws: LocalStorage.Failure.invalid) { try await storage.proxyConfiguration() }
+        UserDefaults.standard.removeObject(forKey: key)
+        await #expect(throws: LocalStorage.Failure.invalid) { try await storage.proxyConfiguration() }
+
+        // Plume quit between the receipt and the file, so either copy may be the one on disk.
+        try DecisionReceipt.record(current, key: key, replacing: old)
+        for copy in [old, current] {
+            UserDefaults.standard.set(copy, forKey: key)
+            #expect(try await storage.proxyConfiguration() != nil)
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+        await #expect(throws: LocalStorage.Failure.invalid) { try await storage.proxyConfiguration() }
+    }
+
+    @Test
     func `GoogleSuggestions obeys proxy kill switch and attaches fail-closed proxy configurations`() throws {
         let server = ProxyEndpoint(name: "Corp Proxy", host: "198.51.100.10", port: 9090)
         var cfg = ProxyConfigurationSet()
@@ -583,7 +614,9 @@ struct ProxyKillSwitchTests {
             engine: ProxyRuleEngine(configuration: .empty, lockedOut: true), spaceID: nil
         )
         #expect(lockoutConfig.blockMode == 2)
-        ChromiumEngine.shared.sendProxy(space: sessionID, isPrivate: true, config: lockoutConfig)
+        ChromiumEngine.shared.send(
+            ChromiumPolicy(rules: lockoutConfig, config: lockoutConfig),
+            to: ChromiumContext(space: sessionID, memory: true))
         ChromiumEngine.shared.send(ChromiumMessage.create, page: pageID) {
             $0["space"] = sessionID
             $0["private"] = true
@@ -600,7 +633,57 @@ struct ProxyKillSwitchTests {
 
         let outcome = await receiver.waitForBlock(timeout: .seconds(10))
         #expect(outcome == "proxy")
+        // The proxy looks up names itself, so Chromium must not ask another resolver while rules apply to an open page.
+        #expect(await ChromiumEngine.shared.confirmSecureDNS(false))
+        #expect(await !ChromiumEngine.shared.confirmSecureDNS(true))
+        ChromiumEngine.shared.useSecureDNS(false)
     }
+
+    @Test(arguments: [
+        (["block\n\n/admin"], "/x/%41DMIN"), (["needsRoute\n\n/api"], "/api"), (["block\npaths.invalid"], "/"),
+        (["allow\n\n/x"], "/"), (["routed\n\n"], "/"), (["block\n\n" + String(repeating: "x", count: 1024)], "/"),
+    ]) @MainActor
+    func `Chromium cancels blocked paths and refuses malformed path rules`(paths: [String], path: String) async throws {
+        guard ChromiumEngine.installed else { return }
+        let (page, space) = (UUID().uuidString, UUID().uuidString)
+        let receiver = FakeChromiumProxyReceiver()
+        try #require(ChromiumEngine.shared.attach(receiver, page: page))
+        defer { ChromiumEngine.shared.detach(page: page) }
+        await ChromiumEngine.shared.waitForRestart(page: page)
+        ChromiumEngine.shared.send(ChromiumMessage.proxy) { message in
+            message["space"] = space
+            message["private"] = true
+            message["mode"] = "pac_script"
+            message["pacUrl"] = Self.closedScript
+            message["pacMandatory"] = true
+            message["webrtcPolicy"] = "disable_non_proxied_udp"
+            message["dohMode"] = "off"
+            message["builtInDns"] = false
+            message["blockMode"] = Int64(0)
+            let list = xpc_array_create_empty()
+            for line in paths { unsafe xpc_array_set_string(list, XPC_ARRAY_APPEND, line) }
+            message["paths"] = XPCArray(list)
+        }
+        ChromiumEngine.shared.send(ChromiumMessage.create, page: page) {
+            $0["space"] = space
+            $0["private"] = true
+            $0["url"] = "about:blank"
+            $0["width"] = Int64(640)
+            $0["height"] = Int64(480)
+            $0["scale"] = 1.0
+            $0["visible"] = true
+        }
+        ChromiumEngine.shared.send(ChromiumMessage.navigate, page: page) {
+            $0["url"] = "https://paths.invalid" + path
+            $0["http"] = false
+        }
+        #expect(await receiver.waitForBlock(timeout: .seconds(10)) == "proxy")
+    }
+
+    /// Sends every request to a closed port, so a rule that fails to block still reaches no network.
+    private static let closedScript =
+        "data:application/x-ns-proxy-autoconfig;base64,"
+        + Data(#"function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:9"; }"#.utf8).base64EncodedString()
 
     @Test @MainActor
     func `Manual kill switch cancels Chromium navigation immediately with proxyBlocked`() async throws {

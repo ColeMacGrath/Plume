@@ -115,6 +115,61 @@ import WebKit
         }
     }
 
+    @Test(arguments: [PageFailure.certificate, .unreachable])
+    func `A saved exception opens a bare private address without asking`(failure: PageFailure) async throws {
+        let review = try #require(AddressInput.destination("10.0.0.1")?.routerReview)
+        for saved in ["10.0.0.1:80", "10.0.0.1:8080", "10.0.0.2:80"] {
+            var visits: [PageRestoration] = []
+            let page = PageNavigation()
+            page.replacePage = { visits.append($0) }
+            page.httpExceptions = HTTPExceptions(read: { [saved] })
+            page.failure = failure
+            await page.openSavedHTTPVisit()
+            #expect(visits.isEmpty)
+            page.offerRouterReview(review, failed: review.secure)
+            page.passive = true
+            await page.openSavedHTTPVisit()
+            #expect(visits.isEmpty)
+            page.passive = false
+            await page.openSavedHTTPVisit()
+            #expect(visits.map(\.httpVisit) == (saved == review.site ? [review] : []))
+        }
+        // Private windows have no list, so they always ask.
+        let page = PageNavigation()
+        page.replacePage = { _ in Issue.record("A private window must ask first") }
+        page.failure = failure
+        page.offerRouterReview(review, failed: review.secure)
+        await page.openSavedHTTPVisit()
+        #expect(page.routerReview == review)
+    }
+
+    /// The real tab must accept the visit and open HTTP, or a saved exception changes nothing.
+    @Test(arguments: [PageFailure.certificate, .unreachable])
+    func `A tab opens a private address that has a saved exception`(failure: PageFailure) async throws {
+        let address = try #require(AddressInput.destination("10.0.0.1"))
+        let review = try #require(address.routerReview)
+        for saved in [review.site, "10.0.0.1:8080"] {
+            var opened: [PageRestoration] = []
+            let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { restoration in
+                opened.append(restoration)
+                let engine = WebKitPage(restoration: restoration, simulated: "<title>Local</title>")
+                engine.status.scripts = ScriptPolicy()
+                engine.status.httpExceptions = HTTPExceptions(read: { [saved] })
+                return BrowserModel(engine: engine, restoration: restoration)
+            }
+            await tabs.restore(UUID(), fresh: true)
+            try #require(tabs.visitFromStart(address))
+            let page = try #require(tabs.current?.navigation)
+            defer { tabs.current?.close() }
+            page.failure = failure
+            page.offerRouterReview(review, failed: review.secure)
+            await page.openSavedHTTPVisit()
+            let next = try #require(tabs.current?.navigation)
+            #expect((next !== page) == (saved == review.site))
+            #expect(opened.last?.httpVisit == (saved == review.site ? review : nil))
+        }
+    }
+
     @Test func localServiceLinksRequireAnIndependentPortDecision() throws {
         let origin = try #require(AddressInput.destination("http://10.20.30.40/")?.upgrade)
         let destination = try #require(URL(string: "http://10.20.30.40:8081/panel"))
@@ -366,8 +421,55 @@ import WebKit
                 NSUnderlyingErrorKey: URLError(.serverCertificateUntrusted) as NSError
             ])
         #expect(!offer.permits(failure([refused, nested as NSError])))
+        // The system's own TLS code reports by number. A certificate problem never leads to HTTP.
+        for code in [errSSLXCertChainInvalid, errSSLUnknownRootCert, errSSLHostNameMismatch, errSecCertificateRevoked] {
+            #expect(!offer.permits(failure([refused, NSError(domain: NSOSStatusErrorDomain, code: Int(code))])))
+        }
+        let mismatch = NSError(domain: NSOSStatusErrorDomain, code: Int(errSSLPeerProtocolVersion))
+        #expect(offer.permits(failure([refused, mismatch])))
         #expect(offer.permits(failure([refused])))
         #expect(!offer.permits(failure(Array(repeating: refused, count: 9))))
+    }
+
+    /// A choice saved with another spelling of the same address keeps working.
+    @Test func `Saved IPv6 exceptions keep working`() async {
+        let list = HTTPExceptions(read: { ["[2001:0db8:0::1]:8080", "birds.example:80"] })
+        await list.prepare()
+        #expect(!list.failed && list.sites == ["[2001:db8::1]:8080", "birds.example:80"])
+        #expect(list.allows("[2001:db8::1]:8080"))
+        let broken = HTTPExceptions(read: { ["[2001:db8::zz]:8080"] })
+        await broken.prepare()
+        #expect(broken.failed && broken.sites.isEmpty)
+    }
+
+    @Test func `Forgetting a host removes its exceptions on every port`() async {
+        var stored: Set = ["birds.example:80", "birds.example:8080", "docs.birds.example:80"]
+        let list = HTTPExceptions(read: { stored }, save: { stored = $0 })
+        #expect(await list.forget(host: "Birds.example"))
+        #expect(list.sites == ["docs.birds.example:80"] && stored == list.sites)
+        let broken = HTTPExceptions(read: { ["invalid"] })
+        #expect(await broken.forget(host: "birds.example") == false)
+        let full = HTTPExceptions(read: { ["birds.example:80"] }, save: { _ in throw LocalStorage.Failure.invalid })
+        #expect(await full.forget(host: "birds.example") == false)
+    }
+
+    /// A tracker on another port is still that tracker, and a longer name is another site.
+    @Test func `Starter rules cover every port`() throws {
+        struct Rule: Decodable {
+            struct Trigger: Decodable {
+                let filter: String
+                enum CodingKeys: String, CodingKey { case filter = "url-filter" }
+            }
+            let trigger: Trigger
+        }
+        let rules = try JSONDecoder().decode([Rule].self, from: Data(StarterRules.source.utf8))
+        let filters = try rules.map { try Regex($0.trigger.filter) }
+        for address in ["https://stats.doubleclick.net/x", "https://doubleclick.net:8443/x"] {
+            #expect(filters.contains { address.firstMatch(of: $0) != nil })
+        }
+        for address in ["https://doubleclick.net.birds.example/x", "https://birds.example/doubleclick.net/"] {
+            #expect(!filters.contains { address.firstMatch(of: $0) != nil })
+        }
     }
 
     @Test func `Exceptions are local, exact, revocable and fail closed`() async {

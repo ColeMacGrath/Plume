@@ -30,6 +30,7 @@ struct CommandPresentation: ViewModifier {
                 )
                 .ignoresSafeArea(.container, edges: .top)
                 .transition(.opacity)
+                .onDisappear { source.tabs.current?.takeInput() }
             }
         }
         .animation(still ? nil : .smooth(duration: Theme.questionFade), value: presenting)
