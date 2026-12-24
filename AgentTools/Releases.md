@@ -28,7 +28,7 @@ The release title records the visible version and build. A separate CEF line in 
 
 ## Test the browser
 
-Run `AgentTools/browser-check` from a personal development checkout. The release job prepares the same signed Debug host with `build-for-testing`. It then deletes the temporary keychain and ends the step holding credentials. A new step uses `test-without-building` before uploading either asset. It requires results for the two-page test as well as the Chromium, download, protection, update, assistant and link privacy suites. The same-space session, confirmed port change and local resource filter tests must each report a pass. A failed, skipped or missing test blocks publication.
+Run `AgentTools/browser-check` from a personal development checkout. The release job prepares the same signed Debug host with `build-for-testing`. It then deletes the temporary keychain, lists the runner's own keychains again and ends the step holding credentials. Chromium keeps the key for its cookies in a listed keychain, so the restart test needs that list. A new step uses `test-without-building` before uploading either asset. It requires results for the two-page test as well as the Chromium, download, protection, update, assistant and link privacy suites. The same-space session, confirmed port change and local resource filter tests must each report a pass. A failed, skipped or missing test blocks publication.
 
 The hosted runner reports a failed suite, a simple method name matched against the checked-in test source and a line number when available. Unrecognized method names fall back to the suite. Keep result bundles, test arguments, paths and assertion messages private. Reproduce failures locally with the same commit and test selection.
 
