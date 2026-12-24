@@ -20,10 +20,10 @@
             try await disk.prepare(suggestion, mime: mime)
         }
 
-        func seal(_ url: URL) async throws -> Bool {
+        func seal(_ url: URL, forgetting: Bool) async throws -> Bool {
             guard allowedSeals > 0 else { throw CocoaError(.fileWriteNoPermission) }
             allowedSeals -= 1
-            return try await disk.seal(url)
+            return try await disk.seal(url, forgetting: forgetting)
         }
 
         func discard(_ url: URL) async throws {

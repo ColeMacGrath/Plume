@@ -569,6 +569,18 @@ import XPC
         ] {
             #expect(ChromiumDragItem.picture(Data(start.utf8), named: "heron.png", title: nil)?.type == type)
         }
+        // Two letters aren't enough for a BMP.
+        #expect(ChromiumDragItem.picture(Data("BM; rm -rf example text".utf8), named: "a", title: nil) == nil)
+        let bitmap = Data([0x42, 0x4D, 70, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, 40, 0, 0, 0])
+        let picture = try #require(ChromiumDragItem.picture(bitmap, named: "a", title: nil))
+        #expect(picture.type == .bmp)
+        // The dropped file is a download, so macOS checks it like one, and never replaces another.
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".bmp")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try picture.save(to: file)
+        #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        #expect(throws: (any Error).self) { try picture.save(to: file) }
+        #expect(try Data(contentsOf: file) == bitmap)
     }
 
     /// The engine writes every page into Plume's private folder, and refuses another document or folder.

@@ -12270,6 +12270,17 @@
           }
         }
       }
+    },
+    "Can run code. Open it only if you trust this website." : {
+      "comment" : "Shown in a saved download’s row for apps, installers and scripts.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puede ejecutar código. Ábrelo solo si confías en este sitio web."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

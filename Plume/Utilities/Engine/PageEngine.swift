@@ -1420,7 +1420,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard !assistant, !status.previewOnly, !status.passive, status.finishAuthentication == nil,
             !action.shouldPerformDownload, !action.isContentRuleListRedirect,
             action.request.httpMethod == nil || action.request.httpMethod == "GET",
-            action.request.httpBody == nil, action.request.httpBodyStream == nil, status.canAnswerDevice
+            action.request.httpBody == nil, action.request.httpBodyStream == nil,
+            // A redirect arrives while the next page loads. The current one can answer again once that stops.
+            provisional ? status.undisturbed && asks(in: view) : status.canAnswerDevice
         else { return }
         let site: String
         var clicked = false
@@ -1444,6 +1446,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             // frame. A script can also activate a link, so the navigation type alone is not enough.
             var fromClick = clicked
             if !fromClick, let edits = self?.edits { fromClick = await edits.takeClick(view, in: frame) }
+            for _ in 0..<100 where clicked && self?.provisional == true {
+                do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+            }
             await self?.askToOpen(view, link: link, site: site, document: document, clicked: fromClick)
         }
     }

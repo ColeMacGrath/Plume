@@ -66,10 +66,34 @@ nonisolated struct AppHandler: Sendable, Equatable {
     /// - Returns: Nil when no app is registered, the handler is Plume or its signature is not from Apple's chain.
     @MainActor static func find(for link: AppLink) async -> AppHandler? {
         guard let bundle = NSWorkspace.shared.urlForApplication(toOpen: link.url) else { return nil }
-        guard let handler = await identify(bundle), !Task.isCancelled,
+        guard let handler = await identify(bundle), !Task.isCancelled, declares(link.scheme, bundle),
             NSWorkspace.shared.urlForApplication(toOpen: link.url) == bundle
         else { return nil }
         return handler
+    }
+
+    /// Whether an app is where macOS and people install apps, and not only reached through a link.
+    ///
+    /// A disk image or the Downloads folder can hold an app that nobody chose to install.
+    ///
+    /// - Parameter bundle: The app’s location.
+    /// - Returns: True inside Applications, the person’s own Applications folder or the system.
+    static func installed(_ bundle: URL) -> Bool {
+        let path = bundle.standardizedFileURL.path
+        let folders = [
+            "/Applications/", "/System/Applications/", "/System/Library/CoreServices/",
+            "/System/Volumes/Preboot/Cryptexes/App/System/Applications/", "/Users/\(NSUserName())/Applications/",
+        ]
+        let real = bundle.resolvingSymlinksInPath().path
+        return folders.contains { path.hasPrefix($0) } && folders.contains { real.hasPrefix($0) }
+    }
+
+    /// Whether an app says itself that it opens links of this kind.
+    private static func declares(_ scheme: String, _ bundle: URL) -> Bool {
+        let types = Bundle(url: bundle)?.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+        return types?.contains { type in
+            (type["CFBundleURLSchemes"] as? [String])?.contains { $0.lowercased() == scheme } == true
+        } == true
     }
 
     /// Opens the exact link with the exact app that the person approved.
@@ -92,7 +116,7 @@ nonisolated struct AppHandler: Sendable, Equatable {
     ///
     /// Validate nested code and sealed resources off the main actor on both sides of consent.
     @concurrent static func identify(_ bundle: URL) async -> AppHandler? {
-        guard !Task.isCancelled, bundle.isFileURL, bundle.pathExtension == "app",
+        guard !Task.isCancelled, bundle.isFileURL, bundle.pathExtension == "app", installed(bundle),
             let info = Bundle(url: bundle), info.bundleIdentifier != Bundle.main.bundleIdentifier
         else { return nil }
         var code: SecStaticCode?

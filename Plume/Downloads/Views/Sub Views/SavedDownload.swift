@@ -28,6 +28,14 @@ struct SavedDownload: View {
                 VStack(alignment: .leading, spacing: Theme.compact) {
                     Text(verbatim: file.name).font(Theme.body.bold()).lineLimit(1).truncationMode(.middle)
                     Text(verbatim: file.site).font(.callout.monospaced()).lineLimit(1).truncationMode(.head)
+                    if file.runsCode {
+                        Label(
+                            "Can run code. Open it only if you trust this website.",
+                            systemImage: "exclamationmark.triangle"
+                        )
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("downloadCaution")
+                    }
                     if let status { Text(status).foregroundStyle(theme.muted) }
                     if missing { Text("File missing or no longer verified.") }
                     if downloadAgainFailed { Text("Couldn’t start another download.") }

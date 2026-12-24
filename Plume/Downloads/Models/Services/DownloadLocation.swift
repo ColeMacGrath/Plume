@@ -277,41 +277,58 @@ import Observation
         guard copy.size == source.size, try DownloadIdentity(staged) == source else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        if try !quarantined(ready) {
-            var mark = URLResourceValues()
-            mark.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
-            var marked = ready
-            try marked.setResourceValues(mark)
-        }
-        guard try quarantined(ready) else { throw CocoaError(.fileWriteUnknown) }
+        try DownloadFiles.quarantine(ready)
         try Task.checkCancellation()
         if let original {
-            guard try DownloadIdentity(target) == original else { throw CocoaError(.fileWriteFileExists) }
-            _ = try manager.replaceItemAt(target, withItemAt: ready, options: .usingNewMetadataOnly)
+            try replace(target, approved: original, with: ready)
         } else {
-            // Both paths are on the destination volume. Never overwrite a name claimed during the copy.
-            let from = ready.path(percentEncoded: false)
-            let to = target.path(percentEncoded: false)
-            guard unsafe renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 else {
-                throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown)
-            }
+            try claim(target, with: ready)
         }
-        guard try DownloadIdentity(target) == copy, try quarantined(target) else {
-            throw CocoaError(.fileWriteUnknown)
+        guard try DownloadIdentity(target) == copy else { throw CocoaError(.fileWriteUnknown) }
+        do { try DownloadFiles.quarantine(target) } catch {
+            // Nothing Plume delivers may stay without its mark.
+            try manager.removeItem(at: target)
+            throw error
         }
         if (try? DownloadIdentity(staged)) == source {
-            try? manager.removeItem(at: staged)
-            let folder = staged.deletingLastPathComponent()
-            if UUID(uuidString: folder.lastPathComponent) != nil {
-                // rmdir refuses a nonempty folder, including files created since delivery.
-                _ = unsafe rmdir(folder.path(percentEncoded: false))
-            }
+            let root = staged.deletingLastPathComponent().deletingLastPathComponent()
+            // The delivered copy is complete, so a leftover in the app’s own storage isn’t a failure.
+            try? DownloadFiles(root: root).remove(staged)
         }
         return target
     }
 
-    private nonisolated static func quarantined(_ url: URL) throws -> Bool {
-        let fresh = URL(filePath: url.path(percentEncoded: false))
-        return try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false
+    /// Moves a finished copy to a name that nothing uses.
+    ///
+    /// Both paths are on the destination volume. A name taken during the copy is never overwritten.
+    private nonisolated static func claim(_ target: URL, with ready: URL) throws {
+        let from = ready.path(percentEncoded: false)
+        let to = target.path(percentEncoded: false)
+        if unsafe renamex_np(from, to, UInt32(RENAME_EXCL)) == 0 { return }
+        if errno == EEXIST { throw CocoaError(.fileWriteFileExists) }
+        guard errno == ENOTSUP || errno == EINVAL else { throw CocoaError(.fileWriteUnknown) }
+        // Volumes such as exFAT lack that move. An empty file takes the free name first, then the copy replaces it.
+        let place = unsafe open(to, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard place >= 0 else { throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown) }
+        close(place)
+        guard unsafe rename(from, to) == 0 else {
+            _ = unsafe unlink(to)
+            throw CocoaError(.fileWriteUnknown)
+        }
+    }
+
+    /// Puts a finished copy where the person agreed to replace one exact file.
+    private nonisolated static func replace(_ target: URL, approved: DownloadIdentity, with ready: URL) throws {
+        guard try DownloadIdentity(target) == approved else { throw CocoaError(.fileWriteFileExists) }
+        let from = ready.path(percentEncoded: false)
+        let to = target.path(percentEncoded: false)
+        guard unsafe renamex_np(from, to, UInt32(RENAME_SWAP)) == 0 else {
+            _ = try FileManager.default.replaceItemAt(target, withItemAt: ready, options: .usingNewMetadataOnly)
+            return
+        }
+        // The two files changed places, so what is here now shows what really was replaced.
+        if (try? DownloadIdentity(ready)) == approved { return }
+        guard unsafe renamex_np(from, to, UInt32(RENAME_SWAP)) == 0 else { throw CocoaError(.fileWriteUnknown) }
+        throw CocoaError(.fileWriteFileExists)
     }
 }

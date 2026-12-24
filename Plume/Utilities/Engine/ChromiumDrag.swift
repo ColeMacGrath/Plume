@@ -10,6 +10,18 @@ nonisolated struct ChromiumDragItem: Sendable {
         let data: Data
         let type: UTType
         let name: String
+
+        /// Writes the picture as a downloaded file, or leaves nothing behind.
+        ///
+        /// - Parameter url: A free name in the folder where the person dropped it.
+        /// - Throws: A file error when the name is taken or the file can’t be marked as downloaded.
+        func save(to url: URL) throws {
+            try data.write(to: url, options: .withoutOverwriting)
+            do { try DownloadFiles.quarantine(url) } catch {
+                try FileManager.default.removeItem(at: url)
+                throw error
+            }
+        }
     }
 
     let link: WebAddress?
@@ -55,8 +67,19 @@ nonisolated struct ChromiumDragItem: Sendable {
         if has("GIF87a") || has("GIF89a") { return .gif }
         if has("RIFF"), has("WEBP", at: 8) { return .webP }
         if has("ftypavif", at: 4) || has("ftypavis", at: 4) { return UTType("public.avif") }
-        if has("BM") { return .bmp }
+        if has("BM"), isBitmap(data.prefix(18)) { return .bmp }
         return nil
+    }
+
+    /// Checks the rest of a BMP’s header, because two letters alone could start any text.
+    private static func isBitmap(_ start: Data) -> Bool {
+        let bytes = Array(start)
+        guard bytes.count == 18 else { return false }
+        func value(at offset: Int) -> UInt32 {
+            bytes[offset..<offset + 4].reversed().reduce(0) { $0 << 8 | UInt32($1) }
+        }
+        // Reserved bytes are zero, and only these sizes of the second header exist.
+        return value(at: 6) == 0 && [12, 40, 52, 56, 64, 108, 124].contains(value(at: 14)) && value(at: 10) >= 26
     }
 
     /// Removes everything that could hide a file, move it to another folder or disguise its type.
@@ -135,7 +158,7 @@ nonisolated private final class ChromiumDragFile: NSFilePromiseProvider {
             completionHandler: @escaping ((any Error)?) -> Void
         ) {
             do {
-                try picture.data.write(to: url, options: .withoutOverwriting)
+                try picture.save(to: url)
                 completionHandler(nil)
             } catch { completionHandler(error) }
         }

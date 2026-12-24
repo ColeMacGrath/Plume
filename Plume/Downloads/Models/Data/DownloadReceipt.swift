@@ -43,6 +43,10 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     let site: String
     /// Whether the original suggestion or content indicated potential active content.
     let caution: Bool
+    /// Whether the content started like a program, absent in receipts of earlier versions.
+    private let program: Bool?
+    /// Whether opening the file can run or install something.
+    var runsCode: Bool { program == true || DownloadFiles.runsCode(name) }
     private let revision: DownloadIdentity?
 
     /// Reconstructs a receipt from a target under the current download root.
@@ -51,7 +55,8 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     ///   - url: The quarantined destination.
     ///   - site: The original server.
     ///   - caution: Whether the file could be active content.
-    init?(url: URL, site: String, caution: Bool) {
+    ///   - program: Whether the content starts like a program.
+    init?(url: URL, site: String, caution: Bool, program: Bool = false) {
         guard let directory = UUID(uuidString: url.deletingLastPathComponent().lastPathComponent) else { return nil }
         id = directory
         name = url.lastPathComponent
@@ -59,6 +64,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
         revision = try? DownloadIdentity(url)
         self.site = site
         self.caution = caution
+        self.program = program
         guard destination == url else { return nil }
     }
 
@@ -69,7 +75,8 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
     ///   - url: The delivered, quarantined file.
     ///   - site: The original server.
     ///   - caution: Whether the file could be active content.
-    init?(id: UUID, delivered url: URL, site: String, caution: Bool) {
+    ///   - program: Whether the content starts like a program.
+    init?(id: UUID, delivered url: URL, site: String, caution: Bool, program: Bool = false) {
         guard let revision = try? DownloadIdentity(url) else { return nil }
         self.revision = revision
         self.id = id
@@ -77,6 +84,7 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
         folder = url.deletingLastPathComponent().path(percentEncoded: false)
         self.site = site
         self.caution = caution
+        self.program = program
         guard destination?.standardizedFileURL == url.standardizedFileURL else { return nil }
     }
 

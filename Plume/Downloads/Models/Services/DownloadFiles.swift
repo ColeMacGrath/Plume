@@ -15,10 +15,12 @@ nonisolated protocol DownloadStorage: Sendable {
 
     /// Verifies the file and its quarantine.
     ///
-    /// - Parameter url: The transfer destination.
+    /// - Parameters:
+    ///   - url: The transfer destination.
+    ///   - forgetting: Whether the file must not say which website it came from.
     /// - Returns: Whether a PDF may open.
     /// - Throws: A verification or disk error.
-    func seal(_ url: URL) async throws -> Bool
+    func seal(_ url: URL, forgetting: Bool) async throws -> Bool
 
     /// Removes a failed file within a single transfer directory.
     ///
@@ -44,11 +46,34 @@ nonisolated struct DownloadFiles: DownloadStorage {
         guard suggestion.utf8.count <= 256, let mime,
             ["application/pdf", "image/jpeg", "image/png", "text/plain"].contains(mime.lowercased())
         else { return true }
-        let dangerous: Set<String> = [
-            "app", "pkg", "command", "sh", "zsh", "bash", "dmg", "js", "scpt", "workflow",
-            "exe", "py", "jar", "bat", "com", "ps1", "tool", "applescript", "html",
-        ]
-        return suggestion.lowercased().split(separator: ".").dropFirst().contains { dangerous.contains(String($0)) }
+        // Cleaning a name can bring a hidden ending back, so the saved name counts as well.
+        return [suggestion, name(suggestion, mime: mime)].contains { text in
+            text.lowercased().split(separator: ".").dropFirst().contains {
+                let part = $0.trimmingCharacters(in: .whitespaces)
+                return programs.contains(part) || documents.contains(part)
+            }
+        }
+    }
+
+    /// Endings of apps, installers, scripts, disk images, settings and shortcuts to other places.
+    private static let programs: Set<String> = [
+        "action", "app", "appex", "applescript", "bash", "bat", "bundle", "cmd", "com", "command", "configprofile",
+        "crx", "csh", "definition", "dmg", "dylib", "exe", "fileloc", "fish", "inetloc", "iso", "jar", "js", "jse",
+        "jxa", "kext", "ksh", "mobileconfig", "mpkg", "msi", "osascript", "osax", "pkg", "pl", "plugin", "prefpane",
+        "provisionprofile", "ps1", "py", "qlgenerator", "rb", "safariextz", "saver", "scpt", "scptd", "service", "sh",
+        "shortcut", "sparsebundle", "sparseimage", "systemextension", "tcsh", "terminal", "tool", "udif", "url", "vbs",
+        "webloc", "workflow", "xip", "xpc", "xpi", "zsh",
+    ]
+
+    /// Endings of documents that can hold scripts but open in a viewer.
+    private static let documents: Set<String> = ["htm", "html", "shtml", "svg", "svgz", "webarchive", "xht", "xhtml"]
+
+    /// Whether opening a file with this name can run or install something.
+    ///
+    /// - Parameter name: The name of a saved file.
+    /// - Returns: False for documents, pictures and archives, which need another step first.
+    static func runsCode(_ name: String) -> Bool {
+        programs.contains((name as NSString).pathExtension.lowercased())
     }
 
     /// The app's download directory, replaced by a temporary directory in tests.
@@ -100,7 +125,7 @@ nonisolated struct DownloadFiles: DownloadStorage {
         while stem.hasSuffix(".") || stem.hasSuffix(" ") { stem.removeLast() }
         // Leave room for a duplicate counter such as " 12" and the extension.
         let budget = 200 - suffix.utf8.count
-        while stem.utf8.count > budget { stem.removeLast() }
+        while stem.utf8.count > budget || stem.hasSuffix(".") || stem.hasSuffix(" ") { stem.removeLast() }
         if stem.isEmpty { stem = "Download" }
         return suffix.isEmpty ? stem : stem + "." + suffix
     }
@@ -140,11 +165,43 @@ nonisolated struct DownloadFiles: DownloadStorage {
         do {
             let handle = try FileHandle(forReadingFrom: url)
             defer { try? handle.close() }
-            let bytes = try handle.read(upToCount: 4) ?? Data()
-            return bytes.starts(with: [35, 33]) || bytes.starts(with: [77, 90])
-                || bytes == Data([127, 69, 76, 70]) || bytes == Data([207, 250, 237, 254])
-                || bytes == Data([202, 254, 186, 190])
+            return program(try handle.read(upToCount: 4) ?? Data())
         } catch { return true }
+    }
+
+    /// Recognizes programs, scripts and installers by their first four bytes.
+    ///
+    /// - Parameter start: The start of a file.
+    /// - Returns: Whether macOS or another system could run it.
+    static func program(_ start: Data) -> Bool {
+        // “#!” starts a script and “MZ” a Windows program.
+        if start.starts(with: Data("#!".utf8)) || start.starts(with: Data("MZ".utf8)) { return true }
+        guard start.count == 4 else { return false }
+        if [Data("\u{7F}ELF".utf8), Data("xar!".utf8), Data("Fasd".utf8)].contains(start) { return true }
+        let value = start.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+        // Mac programs for one or several processors, in either byte order.
+        let mac: [UInt32] = [0xFEED_FACE, 0xFEED_FACF, 0xCAFE_BABE, 0xCAFE_BABF]
+        return mac.contains(value) || mac.contains(value.byteSwapped)
+    }
+
+    /// Marks a file as downloaded, so macOS checks it before anything in it runs.
+    ///
+    /// Keeps a mark that is already there. The sandbox sets one on every file Plume writes.
+    ///
+    /// - Parameter url: A regular file.
+    /// - Throws: A file error when the mark can’t be written and read back.
+    static func quarantine(_ url: URL) throws {
+        func marked() throws -> Bool {
+            // A new URL has no remembered values.
+            let fresh = URL(filePath: url.path(percentEncoded: false))
+            return try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false
+        }
+        if try marked() { return }
+        var target = url
+        var mark = URLResourceValues()
+        mark.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
+        try target.setResourceValues(mark)
+        guard try marked() else { throw CocoaError(.fileWriteUnknown) }
     }
 
     /// Prepares a private directory and leaves the destination absent for WebKit.
@@ -168,50 +225,73 @@ nonisolated struct DownloadFiles: DownloadStorage {
 
     /// Checks a completed regular file, preserving quarantine and verifying it from disk.
     ///
-    /// - Parameter url: The original destination selected by the browser.
+    /// - Parameters:
+    ///   - url: The original destination selected by the browser.
+    ///   - forgetting: Whether to remove the web address that Spotlight and Finder’s information window would show.
     /// - Returns: True only for a quarantined PDF with the expected header.
     /// - Throws: A file error for an unsafe destination or missing quarantine.
-    @concurrent func seal(_ url: URL) async throws -> Bool {
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .quarantinePropertiesKey])
+    @concurrent func seal(_ url: URL, forgetting: Bool = false) async throws -> Bool {
+        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
         guard values.isRegularFile == true, values.isSymbolicLink == false,
             try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
             try url.deletingLastPathComponent().resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false,
             url.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL
         else { throw CocoaError(.fileReadInvalidFileName) }
-        if values.quarantineProperties?.isEmpty != false {
-            var target = url
-            var mark = URLResourceValues()
-            mark.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
-            try target.setResourceValues(mark)
+        try Self.quarantine(url)
+        if forgetting {
+            let name = "com.apple.metadata:kMDItemWhereFroms"
+            guard unsafe removexattr(url.path(percentEncoded: false), name, XATTR_NOFOLLOW) == 0 || errno == ENOATTR
+            else { throw CocoaError(.fileWriteUnknown) }
         }
-        let fresh = URL(filePath: url.path(percentEncoded: false))
-        let result = try fresh.resourceValues(forKeys: [.quarantinePropertiesKey])
-        guard result.quarantineProperties?.isEmpty == false else { throw CocoaError(.fileWriteUnknown) }
-        guard fresh.pathExtension == "pdf" else { return false }
-        let handle = try FileHandle(forReadingFrom: fresh)
+        guard url.pathExtension == "pdf" else { return false }
+        let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         return try handle.read(upToCount: 5) == Data("%PDF-".utf8)
     }
 
-    @concurrent func discard(_ url: URL) async throws {
-        // Read each entry from disk so a cleanup retry sees changes to the destination.
-        let manager = FileManager.default
+    @concurrent func discard(_ url: URL) async throws { try remove(url) }
+
+    /// Removes a regular file and its transfer directory, unless that still holds something else.
+    ///
+    /// - Parameter url: A destination made by ``prepare(_:mime:)``.
+    /// - Throws: A file error for a link, another kind of file or a place outside the root.
+    func remove(_ url: URL) throws {
         let folder = url.deletingLastPathComponent()
         guard url.isFileURL, folder.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL,
-            UUID(uuidString: folder.lastPathComponent) != nil,
-            try manager.attributesOfItem(atPath: root.path(percentEncoded: false))[.type] as? FileAttributeType
-                == .typeDirectory,
-            try manager.attributesOfItem(atPath: folder.path(percentEncoded: false))[.type] as? FileAttributeType
-                == .typeDirectory
+            UUID(uuidString: folder.lastPathComponent) != nil, Self.valid(url.lastPathComponent)
         else { throw CocoaError(.fileWriteInvalidFileName) }
-        let path = url.path(percentEncoded: false)
-        do {
-            let attributes = try manager.attributesOfItem(atPath: path)
-            guard attributes[.type] as? FileAttributeType == .typeRegular else {
-                throw CocoaError(.fileWriteInvalidFileName)
-            }
-            try manager.removeItem(atPath: path)
-        } catch CocoaError.fileNoSuchFile { return } catch CocoaError.fileReadNoSuchFile { return }
+        // Open folders stay the same ones, whatever takes their place meanwhile. A link is refused at each step.
+        let flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+        let base = unsafe open(Self.plain(root), flags)
+        guard base >= 0 else { return try Self.ignoreMissing() }
+        defer { close(base) }
+        let inner = unsafe openat(base, folder.lastPathComponent, flags)
+        guard inner >= 0 else { return try Self.ignoreMissing() }
+        defer { close(inner) }
+        var status = stat()
+        if unsafe fstatat(inner, url.lastPathComponent, &status, AT_SYMLINK_NOFOLLOW) == 0 {
+            guard status.st_mode & S_IFMT == S_IFREG else { throw CocoaError(.fileWriteInvalidFileName) }
+            if unsafe unlinkat(inner, url.lastPathComponent, 0) != 0 { try Self.ignoreMissing() }
+        } else {
+            try Self.ignoreMissing()
+        }
+        // This refuses a folder that still holds something else.
+        _ = unsafe unlinkat(base, folder.lastPathComponent, AT_REMOVEDIR)
+    }
+
+    /// A folder’s path without a slash at its end, which would make macOS follow a link.
+    private static func plain(_ folder: URL) -> String {
+        let path = folder.path(percentEncoded: false)
+        return path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
+    }
+
+    /// Accepts that something is already gone and reports any other failure of the last file call.
+    private static func ignoreMissing() throws {
+        let code = errno
+        guard code == ENOENT else {
+            throw CocoaError(
+                .fileWriteUnknown, userInfo: [NSUnderlyingErrorKey: POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)])
+        }
     }
 
     /// Opens the verified file with the system copy of Preview.

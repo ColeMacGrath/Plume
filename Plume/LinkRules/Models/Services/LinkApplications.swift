@@ -45,35 +45,45 @@ enum LinkApplications {
         #endif
     }
 
-    #if !DEBUG
-        /// Returns the signature identity of a direct Applications bundle, or nil for an untrusted handler.
-        @concurrent static func identify(_ url: URL) async -> LinkBrowser? {
-            let name = url.deletingPathExtension().lastPathComponent
-            guard !Task.isCancelled, url.path() == "/Applications/\(name).app",
-                url.resolvingSymlinksInPath().path() == url.path()
-            else { return nil }
-            let apple = name == "Safari"
-            let rule =
-                apple
-                ? "anchor apple and identifier \"com.apple.Safari\""
-                : "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
-                    + "certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
-            var code: SecStaticCode?
-            var requirement: SecRequirement?
-            var info: CFDictionary?
-            let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
-            // The three out parameters refer to local optional slots only during the Security calls.
-            guard unsafe SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
-                unsafe SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
-                let requirement, SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess,
-                unsafe SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
-                    == errSecSuccess,
-                let fields = info as? [String: Any],
-                let identifier = fields[kSecCodeInfoIdentifier as String] as? String
-            else { return nil }
-            let team = apple ? "Apple" : (fields[kSecCodeInfoTeamIdentifier as String] as? String ?? "")
-            let item = LinkBrowser(name: name, identifier: identifier, team: team)
-            return item.valid ? item : nil
-        }
-    #endif
+    /// Whether a bundle is directly in Applications and isn’t a link to somewhere else.
+    ///
+    /// Safari is the exception. macOS keeps it on a sealed system volume and shows it in Applications.
+    ///
+    /// - Parameter url: A bundle that macOS or a rule names.
+    /// - Returns: False for any other place, including subfolders.
+    nonisolated static func installed(_ url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        let real = url.resolvingSymlinksInPath().path
+        let safari = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"
+        if path == safari || path == "/Applications/Safari.app" { return real == path || real == safari }
+        return path == "/Applications/" + url.lastPathComponent && url.pathExtension == "app" && real == path
+    }
+
+    /// Returns the signature identity of a direct Applications bundle, or nil for an untrusted handler.
+    @concurrent static func identify(_ url: URL) async -> LinkBrowser? {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard !Task.isCancelled, installed(url) else { return nil }
+        let apple = name == "Safari"
+        let rule =
+            apple
+            ? "anchor apple and identifier \"com.apple.Safari\""
+            : "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
+                + "certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+        var code: SecStaticCode?
+        var requirement: SecRequirement?
+        var info: CFDictionary?
+        let flags = SecCSFlags(rawValue: kSecCSCheckAllArchitectures | kSecCSStrictValidate | kSecCSCheckNestedCode)
+        // The three out parameters refer to local optional slots only during the Security calls.
+        guard unsafe SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code,
+            unsafe SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+            let requirement, SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess,
+            unsafe SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info)
+                == errSecSuccess,
+            let fields = info as? [String: Any],
+            let identifier = fields[kSecCodeInfoIdentifier as String] as? String
+        else { return nil }
+        let team = apple ? "Apple" : (fields[kSecCodeInfoTeamIdentifier as String] as? String ?? "")
+        let item = LinkBrowser(name: name, identifier: identifier, team: team)
+        return item.valid ? item : nil
+    }
 }

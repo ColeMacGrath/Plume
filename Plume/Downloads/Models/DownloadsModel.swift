@@ -220,7 +220,8 @@ import Observation
     func receive(_ transfer: any FileTransfer) {
         guard !closing, transfer.initiated, transfer.source.url.scheme?.lowercased() == "https" else { return }
         let item = DownloadItem(
-            transfer, files: files, tick: tick, now: now, open: privateWindow ? nil : open, location: location)
+            transfer, files: files, tick: tick, now: now, open: privateWindow ? nil : open, location: location,
+            forgetting: privateWindow)
         item.repeatDownload = { [weak self] transport in
             guard let self, !closing else { return false }
             return await transport.downloadAgain(into: self)
@@ -327,6 +328,9 @@ import Observation
     private let now: () -> ContinuousClock.Instant
     private let open: ((URL) async throws -> Void)?
     private let location: DownloadLocation?
+    /// Whether the saved file must not say which website it came from.
+    private let forgetting: Bool
+    private var program = false
     // The exact file approved in a save panel for this transfer.
     private var chosen: DownloadLocation.Destination?
     private var requestedPreview = false
@@ -356,12 +360,14 @@ import Observation
     ///   - now: The monotonic sample clock.
     ///   - open: The PDF viewer, absent for private downloads.
     ///   - location: Where the verified file is delivered, or nil to keep it in staging.
+    ///   - forgetting: Whether the saved file must not say which website it came from.
     init(
         _ transfer: any FileTransfer, files: any DownloadStorage, tick: @escaping () async throws -> Void,
         now: @escaping () -> ContinuousClock.Instant, open: ((URL) async throws -> Void)?,
-        location: DownloadLocation? = nil
+        location: DownloadLocation? = nil, forgetting: Bool = false
     ) {
         self.transfer = transfer
+        self.forgetting = forgetting
         self.location = location
         supportsPause = transfer.supportsPause
         self.files = files
@@ -529,10 +535,8 @@ import Observation
         case .finished:
             complete()
         case .failed(let data):
-            writerMayBeActive = false
-            if phase == .paused, pauseData != nil { return }
-            resumeData = data
-            phase = .failed
+            if phase == .paused, pauseData != nil { writerMayBeActive = false; return }
+            fail(resume: data)
         case nil:
             break
         }
@@ -550,9 +554,19 @@ import Observation
         }
         guard phase == .running || phase == .paused else { return }
         stopSampling()
+        fail(resume: data)
+    }
+
+    /// Ends a stopped attempt, and removes its partial file when nothing can continue it.
+    private func fail(resume data: Data?) {
         writerMayBeActive = false
         resumeData = data
         phase = .failed
+        guard data == nil, !ending, let partial = target, partials.contains(partial) else { return }
+        discarding = Task {
+            await discard(partial)
+            discarding = nil
+        }
     }
 
     func finished() {
@@ -573,11 +587,12 @@ import Observation
             return
         }
         phase = .checking
-        checking = Task { [weak self, files] in
+        checking = Task { [weak self, files, forgetting] in
             do {
-                let pdf = try await files.seal(target)
+                let pdf = try await files.seal(target, forgetting: forgetting)
                 guard let self, !Task.isCancelled else { return }
-                if !caution && !pdf { caution = await DownloadFiles.program(target) }
+                if !pdf { program = await DownloadFiles.program(target) }
+                if program { caution = true }
                 progress = 1
                 partials.remove(target)
                 var file = target
@@ -609,9 +624,9 @@ import Observation
     private func record(_ file: URL, staged: URL) async {
         let record =
             if file == staged {
-                DownloadReceipt(url: file, site: site, caution: caution)
+                DownloadReceipt(url: file, site: site, caution: caution, program: program)
             } else if let id = UUID(uuidString: staged.deletingLastPathComponent().lastPathComponent) {
-                DownloadReceipt(id: id, delivered: file, site: site, caution: caution)
+                DownloadReceipt(id: id, delivered: file, site: site, caution: caution, program: program)
             } else {
                 DownloadReceipt?.none
             }

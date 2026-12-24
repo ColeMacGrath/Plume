@@ -39,6 +39,25 @@ import Testing
         #expect(model.match(link) == nil)
     }
 
+    @Test(arguments: [
+        ("/Applications/Example Browser.app", true), ("/Applications/Folder/Example.app", false),
+        ("/tmp/Example.app", false), ("/Applications/../tmp/Example.app", false), ("/Applications/Example", false),
+        ("/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app", true),
+        ("/System/Volumes/Preboot/Cryptexes/App/System/Applications/Other.app", false),
+    ])
+    func `Only apps directly in Applications can receive links`(path: String, accepted: Bool) {
+        #expect(LinkApplications.installed(URL(filePath: path, directoryHint: .isDirectory)) == accepted)
+    }
+
+    /// macOS names Safari by its place on the system volume, and a rule by its place in Applications.
+    @Test func `Safari is recognized by its signature in both places`() async throws {
+        let rule = URL(filePath: "/Applications/Safari.app", directoryHint: .isDirectory)
+        let found = try #require(await LinkApplications.identify(rule))
+        #expect(found == LinkBrowser(name: "Safari", identifier: "com.apple.Safari", team: "Apple"))
+        let system = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"
+        #expect(await LinkApplications.identify(URL(filePath: system, directoryHint: .isDirectory)) == found)
+    }
+
     @Test func `An app path cannot escape the chosen directory`() {
         let app = LinkBrowser(name: "../Other", identifier: "org.example.other", team: "AAAAAAAAAA")
         #expect(!app.valid)

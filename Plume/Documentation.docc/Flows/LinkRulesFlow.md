@@ -22,4 +22,4 @@ Release declares the system browsing activity. When macOS sends a webpage to Plu
 
 ``LinkRulesModel`` holds at most 128 rules. Release seals the local preference with the verified database key. Rules stay outside transferable backups. Optional <doc:SyncFlow> shares ordinary space targets. Routing to other apps stays local. Debug uses a disposable list and never sends a URL to another app.
 
-``LinkApplications`` asks macOS for HTTPS handlers only on demand using a reserved example address. It checks eligible signed apps in Applications off the main actor, shows the signer alongside the choice and rechecks the identity before handoff. The check describes the file at that instant. It cannot guarantee against a concurrent replacement. See <doc:Security>.
+``LinkApplications`` asks macOS for HTTPS handlers only on demand using a reserved example address. It checks eligible signed apps directly in Applications, and Safari on its system volume, off the main actor, shows the signer alongside the choice and rechecks the identity before handoff. The check describes the file at that instant. It cannot guarantee against a concurrent replacement. See <doc:Security>.
