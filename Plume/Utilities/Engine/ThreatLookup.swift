@@ -83,7 +83,7 @@ nonisolated enum ThreatLookup {
             let path = unescape(url.path(percentEncoded: true)), !path.contains("\\")
         else { return [] }
         let host = ProxyEndpoint.cleanHost(raw)
-        guard ProxyEndpoint.isValidHost(host), !ProxyEndpoint.isLocalOrSingleLabel(host),
+        guard ProxyEndpoint.isValidHost(host), !ProxyEndpoint.isLoopbackHost(host), !ProxyEndpoint.isLocalName(host),
             ![".invalid", ".example", ".test", ".local", ".internal", ".onion", ".home.arpa"].contains(
                 where: host.hasSuffix)
         else { return [] }

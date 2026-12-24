@@ -41,7 +41,9 @@ constexpr char kPacDataPrefix[] = "data:application/x-ns-proxy-autoconfig;base64
 constexpr char kQuietFeatures[] =
     "OptimizationHints,OptimizationGuideModelExecution,OptimizationTargetPrediction,ModelQualityLogging,"
     "MediaRouter,SafeBrowsing,NetworkTimeServiceQuerying,AimEnabled,AimServerEligibilityEnabled,"
-    "AimServerRequestOnStartupEnabled,OnDeviceModelBackgroundDownload";
+    "AimServerRequestOnStartupEnabled,OnDeviceModelBackgroundDownload,"
+    // Autofill would send Google the shape of every form, and Translate the languages.
+    "AutofillServerCommunication,Translate,TranslateUI";
 
 std::string LowerASCII(std::string value) {
   for (char& ch : value) {
@@ -60,7 +62,8 @@ bool IsLoopbackHost(std::string host) {
   while (!host.empty() && host.back() == '.') {
     host.pop_back();
   }
-  if (host == "localhost" || host == "::1") {
+  // Chromium writes ::ffff:127.0.0.1 this way.
+  if (host == "localhost" || host == "::1" || (host.starts_with("::ffff:7f") && host.find(':', 9) == 11)) {
     return true;
   }
   if (host.size() > 10 && host.compare(host.size() - 10, 10, ".localhost") == 0) {
@@ -71,6 +74,79 @@ bool IsLoopbackHost(std::string host) {
          (ntohl(address.s_addr) >> 24) == 127;
 }
 
+/// Decodes a path and lowers its case, as Plume does with its rules, so an escaped letter can't hide one.
+std::string PlainPath(const std::string& path) {
+  auto digit = [](char ch) -> int {
+    if (ch >= '0' && ch <= '9') return ch - '0';
+    if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
+    if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
+    return -1;
+  };
+  std::string plain;
+  plain.reserve(path.size());
+  for (size_t index = 0; index < path.size(); ++index) {
+    if (path[index] == '%' && index + 2 < path.size()) {
+      const int high = digit(path[index + 1]), low = digit(path[index + 2]);
+      if (high >= 0 && low >= 0) {
+        plain.push_back(static_cast<char>(high * 16 + low));
+        index += 2;
+        continue;
+      }
+    }
+    plain.push_back(path[index]);
+  }
+  return LowerASCII(std::move(plain));
+}
+
+bool PathForbids(const std::vector<PathRule>& rules, std::string host, const std::string& raw_path) {
+  host = LowerASCII(std::move(host));
+  while (!host.empty() && host.back() == '.') host.pop_back();
+  const std::string dotted = "." + host + ".";
+  const std::string path = PlainPath(raw_path);
+  bool held = false, routed = false;
+  for (const auto& rule : rules) {
+    if (rule.verdict == PathRule::kRouted) {
+      routed = routed || host == rule.host || host.ends_with("." + rule.host);
+      continue;
+    }
+    if (!rule.host.empty() && dotted.find("." + rule.host + ".") == std::string::npos) continue;
+    if (path.find(rule.path) == std::string::npos) continue;
+    if (rule.verdict == PathRule::kBlock) return true;
+    held = true;
+  }
+  return held && !routed;
+}
+
+/// Reads the rules about paths. Nothing comes back when one of them is malformed.
+std::optional<std::vector<PathRule>> ReadPaths(xpc_object_t list) {
+  std::vector<PathRule> rules;
+  if (!list) return rules;
+  if (xpc_get_type(list) != XPC_TYPE_ARRAY || xpc_array_get_count(list) > message::kMaxPathRules) return std::nullopt;
+  const size_t count = xpc_array_get_count(list);
+  rules.reserve(count);
+  for (size_t index = 0; index < count; ++index) {
+    xpc_object_t item = xpc_array_get_value(list, index);
+    if (xpc_get_type(item) != XPC_TYPE_STRING || xpc_string_get_length(item) > message::kMaxPathRuleBytes) {
+      return std::nullopt;
+    }
+    const std::string line(xpc_string_get_string_ptr(item), xpc_string_get_length(item));
+    const size_t first = line.find('\n');
+    const size_t second = first == std::string::npos ? first : line.find('\n', first + 1);
+    if (second == std::string::npos || line.find('\n', second + 1) != std::string::npos) return std::nullopt;
+    const std::string verdict = line.substr(0, first);
+    PathRule rule{PathRule::kBlock, line.substr(first + 1, second - first - 1), line.substr(second + 1)};
+    if (verdict == "needsRoute") {
+      rule.verdict = PathRule::kNeedsRoute;
+    } else if (verdict == "routed" && !rule.host.empty()) {
+      rule.verdict = PathRule::kRouted;
+    } else if (verdict != "block") {
+      return std::nullopt;
+    }
+    rules.push_back(std::move(rule));
+  }
+  return rules;
+}
+
 void ErasureReply(const std::string& request, bool ok) {
   auto event = xpc_dictionary_create_empty();
   xpc_dictionary_set_string(event, message::kOperation, message::kErased);
@@ -78,6 +154,16 @@ void ErasureReply(const std::string& request, bool ok) {
   xpc_dictionary_set_bool(event, "ok", ok);
   Engine::Shared().Send(event);
 }
+
+// Answers a change of rules once the connections made under the old ones are closed.
+class ConnectionsClosed final : public CefCompletionCallback {
+ public:
+  explicit ConnectionsClosed(std::string request) : request_(std::move(request)) {}
+  void OnComplete() override { ErasureReply(request_, true); }
+ private:
+  const std::string request_;
+  IMPLEMENT_REFCOUNTING(ConnectionsClosed);
+};
 
 class CookieDeletion final : public CefDeleteCookiesCallback {
  public:
@@ -288,7 +374,15 @@ bool ShouldCancelForProxy(const CefString& url, const ProxyGuard& guard) {
   if (mode == ProxyGuard::kBlockNonLoopback) {
     return !IsLoopbackHost(CefString(&parts.host).ToString());
   }
-  return false;
+  if (!guard.has_paths.load(std::memory_order_acquire)) {
+    return false;
+  }
+  std::shared_ptr<const std::vector<PathRule>> paths;
+  {
+    std::lock_guard<std::mutex> lock(guard.path_mutex);
+    paths = guard.paths;
+  }
+  return paths && PathForbids(*paths, CefString(&parts.host).ToString(), CefString(&parts.path).ToString());
 }
 
 // MARK: Chromium switches
@@ -615,6 +709,8 @@ void Engine::UpdateProxy(xpc_object_t message) {
   }
   const bool in_memory = xpc_dictionary_get_bool(message, "private");
   const std::string key = (in_memory ? "private:" : "") + *space;
+  auto request = ReadString(message, "request", 36);
+  if (request && !IsSpaceIdentifier(*request)) request.reset();
 
   // Start from fail-closed defaults so any malformed field blocks traffic instead of leaking.
   ProxySettings next;
@@ -627,7 +723,7 @@ void Engine::UpdateProxy(xpc_object_t message) {
   const bool pac_mandatory = xpc_dictionary_get_bool(message, "pacMandatory");
   const bool built_in_dns = xpc_dictionary_get_bool(message, "builtInDns");
 
-  if (mode && (*mode == "direct" || *mode == "pac_script")) {
+  if (mode && (*mode == "system" || *mode == "pac_script")) {
     next.mode = *mode;
   }
   if (next.mode == "pac_script") {
@@ -662,6 +758,11 @@ void Engine::UpdateProxy(xpc_object_t message) {
     next.doh_mode = *doh;
   }
   next.built_in_dns = built_in_dns;
+  if (auto paths = ReadPaths(xpc_dictionary_get_value(message, "paths"))) {
+    next.paths = std::move(*paths);
+  } else {
+    next.block_mode = ProxyGuard::kBlockAll;
+  }
 
   // Optional in-memory credentials for authenticated proxy endpoints (never persisted).
   xpc_object_t creds = xpc_dictionary_get_value(message, "credentials");
@@ -686,17 +787,23 @@ void Engine::UpdateProxy(xpc_object_t message) {
   const auto existing = proxy_settings_.find(key);
   const bool unchanged = existing != proxy_settings_.end() && existing->second == next;
   const bool credentials_changed = existing == proxy_settings_.end() || existing->second.credentials != next.credentials;
-  if (unchanged) {
-    return;
-  }
-  proxy_settings_.erase(key);
-  proxy_settings_.emplace(key, std::move(next));
-
   auto found = contexts_.find(key);
-  if (found != contexts_.end() && found->second.initialized) {
-    ApplyProxy(key, found->second, credentials_changed);
+  const bool live = found != contexts_.end() && found->second.initialized;
+  if (!unchanged) {
+    proxy_settings_.erase(key);
+    proxy_settings_.emplace(key, std::move(next));
+    if (live) {
+      ApplyProxy(key, found->second, credentials_changed);
+    } else {
+      ApplyGlobalDnsPreferences();
+    }
+  }
+  if (!request) return;
+  // Connections that are open but idle would otherwise carry the next requests along the old route.
+  if (live) {
+    found->second.context->CloseAllConnections(new ConnectionsClosed(*request));
   } else {
-    ApplyGlobalDnsPreferences();
+    ErasureReply(*request, true);
   }
 }
 
@@ -710,6 +817,12 @@ void Engine::ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_
     std::lock_guard<std::mutex> lock(entry.guard->auth_mutex);
     entry.guard->credentials.clear();
     entry.guard->credentials = settings.credentials;
+  }
+  if (entry.guard) {
+    std::lock_guard<std::mutex> lock(entry.guard->path_mutex);
+    entry.guard->paths = settings.paths.empty() ? nullptr
+                                                : std::make_shared<const std::vector<PathRule>>(settings.paths);
+    entry.guard->has_paths.store(!settings.paths.empty(), std::memory_order_release);
   }
 
   bool proxy_ok = false;
@@ -731,10 +844,22 @@ void Engine::ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_
     webrtc_val->SetString(settings.webrtc_policy);
     CefString webrtc_error;
     const bool applied = entry.context->SetPreference("webrtc.ip_handling_policy", webrtc_val, webrtc_error);
-    if (settings.mode != "direct" || settings.webrtc_policy != "default") {
+    if (settings.Protects() || settings.webrtc_policy != "default") {
       auto policy = entry.context->GetPreference("webrtc.ip_handling_policy");
       proxy_ok = proxy_ok && applied && policy && policy->IsEqual(webrtc_val) &&
                  settings.webrtc_policy == "disable_non_proxied_udp";
+    }
+
+    // Chromium looks up the names of links before anyone opens them. 2 stops that.
+    CefRefPtr<CefValue> prediction = CefValue::Create();
+    prediction->SetInt(2);
+    CefString prediction_error;
+    if (settings.Protects()) {
+      const bool quiet = entry.context->SetPreference("net.network_prediction_options", prediction, prediction_error);
+      auto effective = entry.context->GetPreference("net.network_prediction_options");
+      proxy_ok = proxy_ok && quiet && effective && effective->IsEqual(prediction);
+    } else {
+      entry.context->SetPreference("net.network_prediction_options", nullptr, prediction_error);
     }
 
     if (clear_auth_cache) {
@@ -743,7 +868,7 @@ void Engine::ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_
   }
 
   const bool dns_ok = ApplyGlobalDnsPreferences();
-  proxy_ok = proxy_ok && (dns_ok || settings.mode == "direct");
+  proxy_ok = proxy_ok && (dns_ok || !settings.Protects());
 
   if (entry.guard) {
     const int effective_block = proxy_ok ? settings.block_mode : ProxyGuard::kBlockAll;
@@ -782,8 +907,7 @@ bool Engine::ApplyGlobalDnsPreferences() {
   auto global = CefPreferenceManager::GetGlobalPreferenceManager();
   const bool protect = std::any_of(proxy_settings_.begin(), proxy_settings_.end(), [](const auto& item) {
     const auto& settings = item.second;
-    return settings.mode != "direct" || settings.block_mode != ProxyGuard::kNormal ||
-           settings.doh_mode == "off" || !settings.built_in_dns;
+    return settings.Protects() || settings.doh_mode == "off" || !settings.built_in_dns;
   });
   auto apply = [&](const char* key, CefRefPtr<CefValue> value) {
     if (!global) return false;
@@ -803,7 +927,7 @@ bool Engine::ApplyGlobalDnsPreferences() {
   if (protect && (!doh_ok || !client_ok)) {
     for (const auto& [key, entry] : contexts_) {
       const auto settings = proxy_settings_.find(key);
-      if (entry.guard && (settings == proxy_settings_.end() || settings->second.mode != "direct")) {
+      if (entry.guard && (settings == proxy_settings_.end() || settings->second.Protects())) {
         entry.guard->block_mode.store(ProxyGuard::kBlockAll, std::memory_order_release);
       }
     }

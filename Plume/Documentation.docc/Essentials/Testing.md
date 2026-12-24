@@ -8,6 +8,8 @@ For engine changes, switch the space default while the selected page is loading.
 
 For a proxy restart, run ProxyKillSwitchTests, TabsTests and the SitePanelUITests proxy cases. The start-page test blocks real WebKit and Chromium preflights using a simulated endpoint and uses local content after manual or automatic retry. For a separate transport check, route a reserved test host through a loopback HTTP CONNECT fixture. Stop the listener, verify the local block, then restart it. Check both a site rule and All Traffic in two fresh views sharing a nonpersistent store. Require a tunnel at the fixture for each load, with failover disabled.
 
+For a change of proxy rules, run ProxyRouteTests, ProxyRuleTests, ProxyChangeTests and ProxyKillSwitchTests. They compare the rule engine with WebKit’s settings, its content rules and Chromium’s script, and check older or deleted rules, waiting changes and path rules in the real engine. Run suites that open Chromium one after another, because they share one engine. The test app can’t accept connections. To see which server macOS picks, or whether a WebSocket survives a change, use a small program outside the sandbox with a proxy on 127.0.0.1 and a reserved host.
+
 A feature is finished when its tests would notice it breaking. Plume has two kinds, both written with **Swift Testing**:
 
 | | Unit tests | UI tests |

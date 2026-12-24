@@ -23,6 +23,8 @@ struct RecoveryPage: View {
     var connection: ConnectionFailure?
     /// Opens a separate local HTTP warning without retrying or trusting the failed HTTPS connection.
     var reviewHTTP: (() -> Void)?
+    /// Opens Google’s advice in this space, where its rules and the kill switch apply.
+    var openLink: ((WebAddress) -> Void)?
     @Environment(\.plumeTheme) private var theme
     @FocusState private var returning: Bool
 
@@ -48,7 +50,7 @@ struct RecoveryPage: View {
             Text(explanation)
                 .font(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
-            if reason == .suspectedThreat {
+            if reason == .suspectedThreat, openLink != nil {
                 if let advisory = URL(string: "https://developers.google.com/safe-browsing/v4/advisory"),
                     let threats = URL(
                         string: "https://developers.google.com/search/docs/monitor-debug/security/malware")
@@ -71,6 +73,13 @@ struct RecoveryPage: View {
             .buttonBorderShape(.capsule)
         }
         .defaultFocus($returning, back != nil)
+        // The system would hand the address to the default browser, outside this space.
+        .environment(
+            \.openURL,
+            OpenURLAction { url in
+                if let address = WebAddress(url) { openLink?(address) }
+                return .handled
+            })
     }
 
     @ViewBuilder private func actions() -> some View {

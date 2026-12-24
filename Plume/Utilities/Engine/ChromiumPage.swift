@@ -11,11 +11,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     let status = PageNavigation()
 
     /// Names this page in engine messages and in its private upload folder.
-    let identifier = UUID().uuidString
+    ///
+    /// A replaced browser gets a new name.
+    private(set) var identifier = UUID().uuidString
     private let storage: WebKitStorage?
     private let proxySpaceID: UUID?
     private let space: String
     private let persistent: Bool
+    private var context: ChromiumContext { ChromiumContext(space: space, memory: !persistent) }
+    /// Whether new rules would have to load this page again.
+    var live: Bool { created }
     private let assistant: Bool
 
     /// Allows status checks while the visible Chromium view is still loading.
@@ -37,7 +42,6 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var unavailable: NSView?
     private var report: ((Bool) -> Void)?
     private var created = false
-    private var startedWithPeers = false
     private var pendingSize: (width: Int64, height: Int64, scale: Double, rate: Int64)?
     private var lastSize: (width: Int64, height: Int64, scale: Double, rate: Int64)?
     private var attached = false
@@ -64,6 +68,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var opened = false
     private var upgrade: HTTPDestination?
     private var secureAttempt: URL?
+    /// The address that was tried again after the engine held it back.
+    private var heldRoute: URL?
     private var pendingAddress: WebAddress?
     private var finding: ((Bool) -> Void)?
     private var printing: (id: Int64, reply: CheckedContinuation<Bool, Never>)?
@@ -106,7 +112,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private var checkedAddress: URL?
     private var attemptedAddress: URL?
     private var addressCheck: Task<Void, Never>?
-    private var lastProxyRevision: UInt64?
+    /// The rules in force when this browser started.
+    private var rules: ChromiumProxyConfig?
     private var skipNextVisit = false
     private var title: String?
 
@@ -298,7 +305,6 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         startFailure = nil
         navigationTask?.cancel()
         navigationTask = nil
-        lastProxyRevision = nil
         finding?(false)
         finding = nil
         forgetLogins()
@@ -398,9 +404,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             }
             pendingSize = nil
             created = true
-            startedWithPeers = !assistant && !plain && mayStartCall
-            // Push fail-closed proxy configuration before creating the Chromium context or starting any load.
-            sendProxyConfig(force: true)
+            // The rules go first, so the profile never opens anything without them.
+            rules = (storage?.chromiumPolicy ?? .empty).rules
+            sendRules(always: true)
             ChromiumEngine.shared.send(ChromiumMessage.create, page: identifier) {
                 $0["space"] = self.space
                 $0["private"] = !self.persistent
@@ -409,7 +415,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                     || self.storage?.engines.blockThirdParty != false
                 $0["url"] = "about:blank"
                 if self.assistant { $0["assistantURL"] = first.absoluteString }
-                $0["allowPeers"] = self.startedWithPeers
+                $0["allowPeers"] = !self.assistant && !plain && self.mayStartCall
                 $0["passkeys"] = !self.assistant && self.storage?.logins != nil
                 $0["location"] = self.persistent && !self.assistant && !plain
                 $0["scriptsEnabled"] = !self.assistant && !plain && self.status.scripts?.ready == true
@@ -444,57 +450,48 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         startNavigation(to: address.url, plain: false)
     }
 
-    /// Reapplies updated proxy rules immediately to this page's Chromium context and status indicator.
+    /// Follows new rules.
+    ///
+    /// A page that may be using another route loads again in a new browser.
+    ///
+    /// Its open connections can’t be moved to the new route, so they end with the old browser.
     func proxyRulesChanged() {
-        guard attached else { return }
-        if created, startedWithPeers, !mayStartCall {
-            // Existing data channels cannot be rerouted safely. Retire their renderer.
-            status.proxyDecision =
-                storage?.proxy?.controller.lockedOut == true
-                ? .blocked(.storageUnavailable) : .blocked(.routeChanged)
+        guard attached, let bridge = storage?.proxy else { return }
+        let controller = bridge.controller
+        if controller.closed {
+            status.proxyDecision = .blocked(controller.engine.lockedOut ? .storageUnavailable : .manualKillSwitch)
             fail(.proxyBlocked)
             return
         }
-        for transfer in Array(transfers.values) { transfer.routingChanged() }
-        transfers.removeAll()
-        sendProxyConfig()
-        guard let controller = storage?.proxy?.controller else { return }
-        if controller.lockedOut || controller.configuration.isActive(for: proxySpaceID) {
-            status.endCall()
-        }
-        if created && (controller.lockedOut || controller.configuration.manualKillSwitch) {
-            navigationTask?.cancel()
-            navigationTask = nil
-            ChromiumEngine.shared.send(ChromiumMessage.stop, page: identifier)
-            if loading {
-                applyProxyBlock(.blocked(controller.lockedOut ? .storageUnavailable : .manualKillSwitch))
+        if created, rules != bridge.chromiumPolicy.rules {
+            guard isolatedVisit == nil, !assistant, lastSize != nil else {
+                status.proxyDecision = .blocked(.routeChanged)
+                fail(.proxyBlocked)
                 return
             }
+            let previous = identifier
+            identifier = UUID().uuidString
+            guard ChromiumEngine.shared.attach(self, page: identifier) else {
+                identifier = previous
+                fail(.terminated)
+                return
+            }
+            for transfer in Array(transfers.values) { transfer.routingChanged() }
+            transfers.removeAll()
+            recreate()
+            ChromiumEngine.shared.detach(page: previous)
         }
         if let activeURL = committed ?? pendingAddress?.url {
             status.proxyDecision = controller.decision(for: activeURL, spaceID: proxySpaceID)
-        } else if controller.lockedOut {
-            status.proxyDecision = .blocked(.storageUnavailable)
-        } else if controller.configuration.manualKillSwitch {
-            status.proxyDecision = .blocked(.manualKillSwitch)
         }
     }
 
-    private func sendProxyConfig(force: Bool = false) {
+    private func sendRules(always: Bool = false) {
         guard attached else { return }
-        if let controller = storage?.proxy?.controller {
-            if !force && lastProxyRevision == controller.revision { return }
-            lastProxyRevision = controller.revision
-            ChromiumEngine.shared.sendProxy(
-                space: space,
-                isPrivate: !persistent,
-                config: controller.chromiumConfig(for: proxySpaceID),
-                credentials: controller.activeEndpointCredentials()
-            )
-        } else if force || lastProxyRevision == nil {
-            lastProxyRevision = 0
-            let direct = ChromiumProxyConfig.build(engine: ProxyRuleEngine(configuration: .empty), spaceID: nil)
-            ChromiumEngine.shared.sendProxy(space: space, isPrivate: !persistent, config: direct)
+        if let storage {
+            storage.prepareChromium(context, always: always)
+        } else if always {
+            ChromiumEngine.shared.send(.empty, to: context)
         }
     }
 
@@ -503,7 +500,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         navigationTask = Task { [weak self] in
             guard let self else { return }
             guard created, await permitsNavigation(to: url) else { return }
-            sendProxyConfig()
+            sendRules()
             updateScripts()
             ChromiumEngine.shared.send(ChromiumMessage.navigate, page: identifier) {
                 $0["url"] = url.absoluteString
@@ -518,7 +515,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         navigationTask?.cancel()
         navigationTask = Task { [weak self] in
             guard let self, created, await permitsNavigation(to: target) else { return }
-            sendProxyConfig()
+            sendRules()
             status.awaitingSiteCommit = true
             ChromiumEngine.shared.send(ChromiumMessage.reload, page: identifier)
         }
@@ -532,6 +529,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         status.proxyDecision = decision
         if case .blocked = decision {
             applyProxyBlock(decision)
+            return false
+        }
+        guard bridge.openRoute(to: url, decision) else {
+            applyProxyBlock(.blocked(.storageUnavailable))
             return false
         }
         return true
@@ -872,10 +873,14 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     func engineRestarting() {
-        guard attached, isolatedVisit == nil, !assistant, let lastSize else {
+        guard attached, isolatedVisit == nil, !assistant, lastSize != nil else {
             engineEnded()
             return
         }
+        recreate()
+    }
+
+    private func recreate() {
         ChromeTabs.shared.closed(status)
         // A page that never opened keeps its pending address, and its creation is already waiting.
         guard created else { return }
@@ -1338,20 +1343,26 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 visit(address)
             }
         case "proxy":
-            let decision: ProxyDecision =
-                if status.proxyDecision.isFailClosed {
-                    status.proxyDecision
-                } else if storage?.proxy?.controller.configuration.manualKillSwitch == true {
-                    .blocked(.manualKillSwitch)
-                } else {
-                    .blocked(.storageUnavailable)
-                }
-            applyProxyBlock(decision)
+            openHeldRoute(message.url())
         case "download":
             status.failed = true
         default:
             status.failed = true
         }
+    }
+
+    // The engine holds back an address when a rule about its path blocks it or needs a proxy for its website.
+    private func openHeldRoute(_ url: URL?) {
+        guard let bridge = storage?.proxy else { return applyProxyBlock(.blocked(.storageUnavailable)) }
+        let decision = url.map { bridge.controller.decision(for: $0, spaceID: proxySpaceID) }
+        if case .proxy = decision, let address = url.flatMap(WebAddress.init), heldRoute != address.url {
+            // Once is enough. A second refusal means that the engine doesn’t agree, so the page stays closed.
+            heldRoute = address.url
+            visit(address)
+            return
+        }
+        if let decision, decision.isFailClosed { return applyProxyBlock(decision) }
+        applyProxyBlock(.blocked(bridge.controller.closed ? .manualKillSwitch : .storageUnavailable))
     }
 
     private func openTab(_ message: ChromiumEvent) {
@@ -2099,7 +2110,6 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         let preservedProxy = reason == .proxyBlocked ? status.proxyDecision : .direct
         navigationTask?.cancel()
         navigationTask = nil
-        lastProxyRevision = nil
         status.decoration.hue = nil
         if attached { ChromiumEngine.shared.detach(page: identifier) }
         attached = false

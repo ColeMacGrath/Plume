@@ -71,6 +71,10 @@ Page → Engine for This Site sets or clears the current site’s own rule and r
 
 Under Privacy → Proxy expand Services while using a proxy. Set defaults for calls, downloads and suggestions, then override or inherit each choice in the current space. A verified route remains necessary even after choosing to allow a feature. Device and website consent stay separate.
 
-Updates and security notices share an app-wide selection of automatic routing, a saved endpoint or pause while protected. Conflicts stop the check. The iCloud choice requires explicit confirmation and does not enable sync. The kill switch overrides both services.
+A space that sends all traffic through a proxy still connects directly to this Mac. Turn on Allow local network names to reach names such as `nas` or `printer.local` directly too. It’s off by default, because another device can answer to such a name on a network you don’t trust.
+
+``ProxyReloadQuestion`` appears when a change would reload open pages. It names how many, and Cancel keeps the old rules. Settings asks the same in a dialog. The kill switch never asks and never waits for another change. It reads Closing connections until both engines have stopped, and says so if it couldn’t be saved for the next launch.
+
+Updates and security notices share an app-wide selection of automatic routing, a saved endpoint or pause while protected. Conflicts stop the check, and so does a path rule that could apply to the download. The iCloud choice requires explicit confirmation and does not enable sync. The kill switch overrides both services.
 
 The Sites section lists HTTP exceptions, location access, local document grants and autoplay choices. Window → Location Access opens Sites. Proxy shortcuts open the Proxy section directly. Select **Browser** in Privacy to manage Safe Browsing, cookies and local storage. Google Safe Browsing applies to both window types. Paste an individual API key into the secure field and choose Use Key. A stored key does not confirm a successful check. Replace or forget the key here. Debug forgets it on quit. In Proxy & Kill Switch, pause Google checks under protection or use a compatible route, globally or per space. See <doc:Security>. Temporary storage and cookie choices apply to newly opened Chromium pages. Confirm a saved profile reset only after checking the named space.

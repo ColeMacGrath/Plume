@@ -327,6 +327,16 @@ enum AddonState: Equatable {
         }
     }
 
+    /// Stops every extension, because its background page keeps the connections that it opened under the old rules.
+    ///
+    /// Each one starts again with the next settled page. One that WebKit can’t stop asks for a restart of Plume.
+    func routeChanged() {
+        generation.removeAll()
+        for addon in loaded.keys where stop(addon) {
+            states[addon] = record(addon) == nil ? .off : .waiting
+        }
+    }
+
     /// Runs the user's action only for a currently healthy context.
     ///
     /// - Parameters:

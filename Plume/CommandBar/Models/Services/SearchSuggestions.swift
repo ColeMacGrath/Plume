@@ -27,7 +27,7 @@ final class RoutedSuggestions: SearchSuggestions {
             proxy.configuration.permits(.suggestions, in: space)
         else { return [] }
         let service = GoogleSuggestions(
-            proxyEngine: proxy.engine, spaceID: space, credentials: proxy.currentCredentials())
+            proxyEngine: proxy.engine, spaceID: space, credentials: proxy.currentCredentials(for: space))
         let task = Task { await service.suggestions(for: phrase) }
         let token = proxy.addObserver { task.cancel() }
         defer { proxy.removeObserver(token) }
@@ -139,8 +139,11 @@ nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessi
                 let decision = proxyEngine.decision(for: checkURL, spaceID: spaceID)
                 if case .blocked = decision { return nil }
                 var promoted: [UUID: Set<String>] = [:]
-                if case .proxy(let endpoint, _) = decision, let host = checkURL.host() {
-                    promoted[endpoint.id] = [ProxyEndpoint.cleanHost(host)]
+                if case .proxy(let endpoint, _) = decision {
+                    let host = ProxyEndpoint.cleanHost(checkURL.host() ?? "")
+                    if proxyEngine.needsPromotion(host: host, path: checkURL.path(), spaceID: spaceID) {
+                        promoted[endpoint.id] = [host]
+                    }
                 }
                 let configs = ProxyNetworkConfig.configurations(
                     engine: proxyEngine,

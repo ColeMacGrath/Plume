@@ -22,6 +22,14 @@ extension ChromiumReceiver {
     func engineRestarting() { engineEnded() }
 }
 
+/// One browsing profile inside the Chromium engine.
+struct ChromiumContext: Equatable {
+    /// The space or the temporary session that owns it.
+    let space: String
+    /// Whether it only exists in memory.
+    let memory: Bool
+}
+
 /// Plume's single connection to its Chromium engine process.
 ///
 /// The engine is an XPC service embedded in Plume. It starts only for Chromium
@@ -42,7 +50,8 @@ final class ChromiumEngine {
     /// The engine's version once it has answered, for Settings and diagnostics.
     private(set) var version: String?
 
-    private var generation = UUID()
+    /// Names this run of the engine process, so nobody mistakes a new one for the one they prepared.
+    private(set) var generation = UUID()
     private var session: XPCSession?
     private var receivers: [String: Weak] = [:]
     private var idle: Task<Void, Never>?
@@ -204,18 +213,25 @@ final class ChromiumEngine {
         guard Self.installed, !retiring, !Task.isCancelled, erasures.count < 16, connect() else { return false }
         idle?.cancel()
         idle = nil
+        defer { scheduleQuit() }
+        return await answer(within: limit) { request in
+            send(operation) {
+                $0["request"] = request
+                fill(&$0)
+            }
+        }
+    }
+
+    private func answer(within limit: Duration, to ask: (String) -> Void) async -> Bool {
         let request = UUID().uuidString
         let timeout = Task { [weak self] in
             do { try await Task.sleep(for: limit) } catch { return }
             self?.erasures.removeValue(forKey: request)?.resume(returning: false)
         }
-        defer { timeout.cancel(); scheduleQuit() }
+        defer { timeout.cancel() }
         return await withCheckedContinuation { continuation in
             erasures[request] = continuation
-            send(operation) {
-                $0["request"] = request
-                fill(&$0)
-            }
+            ask(request)
         }
     }
 
@@ -275,25 +291,20 @@ final class ChromiumEngine {
         do { try session.send(message: message) } catch { end() }
     }
 
-    /// Sends the current fail-closed proxy configuration for a Chromium request context.
+    /// Sends a profile the rules it must follow, which hold back every request until they arrive.
     ///
     /// Does nothing if the engine process is not currently running.
     ///
     /// - Parameters:
-    ///   - space: Chromium profile identifier (ordinary space UUID or ephemeral session UUID).
-    ///   - isPrivate: Whether the context is memory-only (private window or isolated HTTP visit).
-    ///   - config: Validated Chromium proxy and leak-prevention configuration.
-    ///   - credentials: Optional in-memory credentials for configured proxy endpoints.
-    func sendProxy(
-        space: String,
-        isPrivate: Bool,
-        config: ChromiumProxyConfig,
-        credentials: [(host: String, port: UInt16, credential: ProxyCredential)] = []
-    ) {
+    ///   - policy: The rules and the passwords they need.
+    ///   - context: The profile that must follow them.
+    ///   - request: Names the answer that the engine sends once it has closed old connections.
+    func send(_ policy: ChromiumPolicy, to context: ChromiumContext, request: String? = nil) {
         guard session != nil else { return }
+        let config = policy.config
         send(ChromiumMessage.proxy) { message in
-            message["space"] = space
-            message["private"] = isPrivate
+            message["space"] = context.space
+            message["private"] = context.memory
             message["mode"] = config.mode
             if let pac = config.pacDataURL {
                 message["pacUrl"] = pac
@@ -303,9 +314,15 @@ final class ChromiumEngine {
             message["dohMode"] = config.dnsOverHTTPSMode
             message["builtInDns"] = config.builtInDNSClientEnabled
             message["blockMode"] = config.blockMode
-            if !credentials.isEmpty {
+            if let request { message["request"] = request }
+            if !config.paths.isEmpty {
                 let list = xpc_array_create_empty()
-                for item in credentials.prefix(64) {
+                for rule in config.paths { unsafe xpc_array_set_string(list, XPC_ARRAY_APPEND, rule.line) }
+                message["paths"] = XPCArray(list)
+            }
+            if !policy.logins.isEmpty {
+                let list = xpc_array_create_empty()
+                for item in policy.logins.prefix(64) {
                     var entry = XPCDictionary()
                     entry["host"] = item.host
                     entry["port"] = Int64(item.port)
@@ -316,6 +333,32 @@ final class ChromiumEngine {
                 message["credentials"] = XPCArray(list)
             }
         }
+    }
+
+    /// Replaces the rules of a live profile and waits until its old connections are gone.
+    ///
+    /// An engine that doesn’t confirm is stopped, because it may still be using the old route.
+    ///
+    /// - Parameters:
+    ///   - policy: The new rules.
+    ///   - context: The profile that must follow them.
+    func replace(_ policy: ChromiumPolicy, in context: ChromiumContext) async {
+        guard session != nil, !retiring else { return }
+        let run = generation
+        let confirmed = await answer(within: .seconds(5)) { send(policy, to: context, request: $0) }
+        if !confirmed, generation == run { await stop() }
+    }
+
+    /// Ends every page at once, then the engine, so no connection of a page or an extension is left.
+    func stop() async {
+        let open = receivers
+        receivers.removeAll()
+        for (page, receiver) in open {
+            waiting.removeValue(forKey: page)?.resume()
+            send(ChromiumMessage.close, page: page)
+            receiver.value?.engineEnded()
+        }
+        await finish(within: .seconds(25))
     }
 
     /// Requests an exact host cookie removal or a confirmed reset of a saved profile.

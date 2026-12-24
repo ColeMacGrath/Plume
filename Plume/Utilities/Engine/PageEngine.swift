@@ -1639,6 +1639,31 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return status.downloads
     }
 
+    /// Whether this page may hold a connection that new rules would end.
+    var live: Bool { page != nil && report != nil }
+
+    /// Ends the document, because its open connections keep the route that they started with.
+    ///
+    /// Stopping the load or changing the store’s settings leaves a WebSocket connected. Only a new document closes it.
+    func proxyRulesChanged() {
+        guard let page, report != nil, let controller = storage?.proxy?.controller else { return }
+        var address = pendingAddress
+        if case .web(let committed, _) = status.location { address = committed }
+        if controller.closed || isolatedVisit != nil || assistant
+            || status.reopen?(PageRestoration(address: address, engine: chosenEngine)) != true
+        {
+            pendingAddress = address
+            status.proxyDecision = .blocked(
+                !controller.closed
+                    ? .routeChanged : controller.engine.lockedOut ? .storageUnavailable : .manualKillSwitch)
+            fail(page, reason: .proxyBlocked)
+        }
+        page.navigationDelegate = nil
+        page.uiDelegate = nil
+        page.stopLoading()
+        page.loadHTMLString("", baseURL: nil)
+    }
+
     /// Releases active call permissions when a new routing policy cannot carry them.
     func stopProtectedCall() { status.endCall() }
 

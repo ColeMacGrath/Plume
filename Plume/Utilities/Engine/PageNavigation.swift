@@ -802,6 +802,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var httpExceptions: HTTPExceptions?
     /// Replaces the selected document with a one-use, isolated HTTP visit or a fresh secure request.
     @ObservationIgnored var replacePage: ((PageRestoration) -> Void)?
+    /// Replaces this tab’s page after its route changed.
+    ///
+    /// Returns false when no tab can open it again.
+    @ObservationIgnored var reopen: ((PageRestoration) -> Bool)?
     /// Replaces the engine only for a validated address submitted through native browser controls.
     @ObservationIgnored var routeSubmission: ((WebAddress) -> Bool)?
     /// A checked destination safe to retry as a GET.

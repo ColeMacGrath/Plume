@@ -75,7 +75,7 @@ import Observation
             }
         }
         guard let endpoint = selected else { return [] }
-        let credentials = controller.currentCredentials()[endpoint.id]
+        let credentials = controller.currentCredentials(for: space)[endpoint.id]
         guard endpoint.credentialID == nil || credentials != nil,
             let proxy = ProxyNetworkConfig.makeConfiguration(
                 for: endpoint, allowFailover: false, credential: credentials)

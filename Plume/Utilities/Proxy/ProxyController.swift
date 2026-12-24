@@ -40,6 +40,18 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// On-demand reachability status keyed by endpoint identifier (never populated by polling).
     private(set) var probeStates: [UUID: ProxyProbeState] = [:]
 
+    /// Whether an engine still has to confirm the rules that apply now.
+    var settling: Bool { unconfirmed > 0 }
+    /// Open pages that a waiting change would reload, or nil when nothing waits for an answer.
+    private(set) var interruption: Int?
+
+    private var unconfirmed = 0
+    @ObservationIgnored private var answer: CheckedContinuation<Bool, Never>?
+    @ObservationIgnored private var idle: [CheckedContinuation<Void, Never>] = []
+    /// Windows that can show the question.
+    ///
+    /// Without one, a change goes ahead.
+    @ObservationIgnored private var askers = 0
     @ObservationIgnored private var probes: [UUID: Task<ProxyProbeState, Never>] = [:]
 
     #if DEBUG
@@ -51,7 +63,12 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     private let credentials: (any ProxyCredentialStore)?
     @ObservationIgnored private var memoryCredentials: [UUID: ProxyCredential] = [:]
     @ObservationIgnored private var loading: Task<Void, Never>?
-    @ObservationIgnored private var observers: [UUID: () -> Void] = [:]
+    @ObservationIgnored private var observers: [UUID: Observer] = [:]
+
+    private struct Observer {
+        let changed: () -> Void
+        let interrupts: (ProxyConfigurationSet) -> Int
+    }
 
     /// Creates a proxy controller backed by encrypted persistence in Release or memory in Debug/tests.
     ///
@@ -70,6 +87,9 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         self.ready = store == nil
     }
 
+    /// Whether nothing may leave this Mac, because of the kill switch or because the rules can’t be verified.
+    var closed: Bool { engine.lockedOut || configuration.manualKillSwitch }
+
     /// Snapshot of the active rule engine incorporating the current lockout posture.
     var engine: ProxyRuleEngine {
         ProxyRuleEngine(configuration: configuration, lockedOut: lockedOut || !ready)
@@ -84,7 +104,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         }
         busy = true
         let job = Task {
-            defer { busy = false }
+            defer { settle() }
             do {
                 guard let store else {
                     ready = true
@@ -112,17 +132,21 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     /// Registers a live observer (such as a space's `WebKitStorage`) notified whenever effective proxy rules change.
     ///
-    /// - Parameter handler: Main-actor callback invoked on each revision bump.
+    /// - Parameters:
+    ///   - interrupts: Counts the open pages that a proposed policy would reload.
+    ///   - handler: Main-actor callback invoked on each revision bump.
     /// - Returns: Token to pass to ``removeObserver(_:)``.
-    func addObserver(_ handler: @escaping () -> Void) -> UUID {
+    func addObserver(
+        interrupts: @escaping (ProxyConfigurationSet) -> Int = { _ in 0 }, _ handler: @escaping () -> Void
+    ) -> UUID {
         let token = UUID()
-        observers[token] = handler
+        observers[token] = Observer(changed: handler, interrupts: interrupts)
         return token
     }
 
     /// Removes a previously registered policy change observer.
     ///
-    /// - Parameter token: Token returned by ``addObserver(_:)``.
+    /// - Parameter token: Token returned by ``addObserver(interrupts:_:)``.
     func removeObserver(_ token: UUID) {
         observers[token] = nil
     }
@@ -152,16 +176,19 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// - Parameters:
     ///   - spaceID: Owning space identifier, or `nil` for private/isolated sessions.
     ///   - promotedHosts: Dynamically promoted exact hosts per endpoint identifier.
+    ///   - directHosts: Exact hosts that rules let past the space’s default proxy.
     /// - Returns: Ordered fail-closed Apple Network proxy configurations.
     func networkConfigurations(
         for spaceID: UUID?,
-        promotedHosts: [UUID: Set<String>] = [:]
+        promotedHosts: [UUID: Set<String>] = [:],
+        directHosts: Set<String> = []
     ) -> [ProxyConfiguration] {
         ProxyNetworkConfig.configurations(
             engine: engine,
             spaceID: spaceID,
             promotedHosts: promotedHosts,
-            credentials: currentCredentials()
+            directHosts: directHosts,
+            credentials: credentials(for: configuration.endpointIDs(for: spaceID))
         )
     }
 
@@ -169,9 +196,9 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - spaceID: Owning space identifier.
-    ///   - promotedHosts: Exact hosts already protected in `proxyConfigurations`.
+    ///   - promotedHosts: Exact hosts already protected in `proxyConfigurations`, by endpoint.
     /// - Returns: Content blocker JSON, or `nil` if no subresource blocks are needed.
-    func subresourceBlockListJSON(for spaceID: UUID?, promotedHosts: Set<String> = []) -> String? {
+    func subresourceBlockListJSON(for spaceID: UUID?, promotedHosts: [UUID: Set<String>] = [:]) -> String? {
         ProxyNetworkConfig.subresourceBlockListJSON(
             engine: engine,
             spaceID: spaceID,
@@ -181,23 +208,24 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     /// Builds the Chromium/CEF proxy preference bundle for a space.
     ///
-    /// - Parameter spaceID: Owning space identifier.
+    /// - Parameters:
+    ///   - spaceID: Owning space identifier.
+    ///   - promotedHosts: Hosts whose route depends on a path, by endpoint.
     /// - Returns: Fail-closed Chromium/CEF proxy and leak-prevention configuration.
-    func chromiumConfig(for spaceID: UUID?) -> ChromiumProxyConfig {
-        ChromiumProxyConfig.build(engine: engine, spaceID: spaceID)
+    func chromiumConfig(for spaceID: UUID?, promotedHosts: [UUID: Set<String>] = [:]) -> ChromiumProxyConfig {
+        ChromiumProxyConfig.build(engine: engine, spaceID: spaceID, promotedHosts: promotedHosts)
     }
 
     /// Returns active in-memory proxy credentials keyed by endpoint host and port for team-signed engines.
     ///
+    /// - Parameter spaceID: Owning space identifier. Only servers that its traffic can use are included.
     /// - Returns: Validated endpoint host, port, and Keychain credentials.
-    func activeEndpointCredentials() -> [(host: String, port: UInt16, credential: ProxyCredential)] {
-        let map = currentCredentials()
-        var list: [(host: String, port: UInt16, credential: ProxyCredential)] = []
-        for endpoint in configuration.endpoints {
-            guard endpoint.isValid, let cred = map[endpoint.id] else { continue }
-            list.append((host: endpoint.host, port: endpoint.port, credential: cred))
+    func activeEndpointCredentials(for spaceID: UUID?) -> [ProxyLogin] {
+        let map = credentials(for: configuration.endpointIDs(for: spaceID))
+        return configuration.endpoints.compactMap { endpoint in
+            guard endpoint.isValid, let credential = map[endpoint.id] else { return nil }
+            return ProxyLogin(host: endpoint.host, port: endpoint.port, credential: credential)
         }
-        return list
     }
 
     /// Adds a validated proxy server endpoint with optional Keychain credentials.
@@ -222,7 +250,10 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
             }
         }
         next.endpoints.append(entry)
-        return await commit(next)
+        let saved = await commit(next)
+        // A server that wasn’t saved leaves no password behind.
+        if !saved, let id = entry.credentialID { removeCredential(for: id) }
+        return saved
     }
 
     /// Removes a proxy endpoint; any rules still referencing it will fail closed until updated.
@@ -241,6 +272,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
             if let credID = existing.credentialID {
                 removeCredential(for: credID)
             }
+            credentials?.removeAll(except: Set(configuration.endpoints.compactMap(\.credentialID)))
         }
         return saved
     }
@@ -250,7 +282,8 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     /// - Parameters:
     ///   - mode: New routing mode for the space.
     ///   - defaultEndpointID: Optional default proxy server identifier.
-    ///   - bypassLocalhost: Whether loopback and single-label hosts bypass the default proxy.
+    ///   - bypassLocalhost: Whether loopback hosts bypass the default proxy.
+    ///   - allowsLocalNames: Whether local network names bypass the default proxy, or nil to keep the choice.
     ///   - spaceID: Target ordinary space identifier.
     /// - Returns: True if saved cleanly.
     @discardableResult
@@ -258,6 +291,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         mode: SpaceProxyMode,
         defaultEndpointID: UUID?,
         bypassLocalhost: Bool = true,
+        allowsLocalNames: Bool? = nil,
         for spaceID: UUID
     ) async -> Bool {
         var next = configuration
@@ -265,6 +299,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         config.mode = mode
         config.defaultEndpointID = defaultEndpointID
         config.bypassLocalhost = bypassLocalhost
+        if let allowsLocalNames { config.allowsLocalNames = allowsLocalNames ? true : nil }
         next.spaces[spaceID] = config
         return await commit(next)
     }
@@ -439,13 +474,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
             + (everySpace ? configuration.spaces.values.filter { $0.mode != .direct }.flatMap(\.rules) : [])
         for host in hosts {
             // Redirect paths are unknown until the response. A path rule cannot be ignored.
-            for rule in rules where rule.enabled {
-                if case .subpath(let domain, _) = rule.kind,
-                    domain.map({ ProxyRule.hostMatchesDomain(host, domain: $0) }) ?? true
-                {
-                    return nil
-                }
-            }
+            if rules.contains(where: { $0.dependsOnPath(on: host) }) { return nil }
             for space in spaces {
                 switch decision(forAuthority: host, spaceID: space) {
                 case .blocked: return nil
@@ -458,7 +487,7 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         }
         guard let required else { return [] }
         guard let endpoint = configuration.endpoint(id: required) else { return nil }
-        let credential = currentCredentials()[required]
+        let credential = credentials(for: [required])[required]
         guard endpoint.credentialID == nil || credential != nil,
             let route = ProxyNetworkConfig.makeConfiguration(
                 for: endpoint, allowFailover: false, credential: credential)
@@ -495,13 +524,65 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     /// Arms or disarms the manual panic kill switch across all spaces and windows.
     ///
+    /// Arming stops traffic before anything is saved, so neither a full disk nor another change can delay it.
+    ///
     /// - Parameter armed: True to block all non-local traffic immediately.
-    /// - Returns: True if saved cleanly.
+    /// - Returns: True if saved cleanly. After a failure an armed switch stays on until Plume quits.
     @discardableResult
     func setManualKillSwitch(_ armed: Bool) async -> Bool {
-        var next = configuration
-        next.manualKillSwitch = armed
-        return await commit(next)
+        if !ready { await load() }
+        guard armed else {
+            var next = configuration
+            next.manualKillSwitch = false
+            return await commit(next)
+        }
+        guard !lockedOut else { return false }
+        answerInterruption(false)
+        if !configuration.manualKillSwitch {
+            configuration.manualKillSwitch = true
+            notifyChange()
+        }
+        while busy { await withCheckedContinuation { idle.append($0) } }
+        guard configuration.manualKillSwitch else { return true }
+        busy = true
+        defer { settle() }
+        do {
+            try await store?.save(configuration)
+            saveFailed = false
+            return true
+        } catch {
+            saveFailed = true
+            return false
+        }
+    }
+
+    /// Follows an engine until it confirms the current rules.
+    ///
+    /// - Parameter work: Returns once the engine answered or was stopped.
+    func confirm(_ work: @escaping () async -> Void) {
+        unconfirmed += 1
+        Task {
+            await work()
+            unconfirmed -= 1
+        }
+    }
+
+    /// Registers or removes a window that can show the question about open pages.
+    ///
+    /// - Parameter present: Whether the window is on screen.
+    func canAsk(_ present: Bool) {
+        askers += present ? 1 : -1
+        if askers == 0 { answerInterruption(false) }
+    }
+
+    /// Answers a change that waits because it would reload open pages.
+    ///
+    /// - Parameter proceed: Whether to apply the change and reload the pages.
+    func answerInterruption(_ proceed: Bool) {
+        interruption = nil
+        guard let answer else { return }
+        self.answer = nil
+        answer.resume(returning: proceed)
     }
 
     /// Explicitly resets corrupted storage back to an empty configuration at the user’s request.
@@ -513,12 +594,13 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
     func resetAfterLockout() async -> Bool {
         guard lockedOut else { return true }
         busy = true
-        defer { busy = false }
+        defer { settle() }
         do {
             try await store?.save(.empty)
             configuration = .empty
             lockedOut = false
             saveFailed = false
+            credentials?.removeAll(except: [])
             notifyChange()
             return true
         } catch {
@@ -539,12 +621,14 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     /// Runs a single on-demand TCP connect check against the configured proxy server only.
     ///
-    /// Never resolves or contacts any destination website, and never schedules repeating checks.
+    /// Never resolves or contacts any destination website, and never schedules repeating checks. Contacts nothing
+    /// while the kill switch is on or the rules can’t be verified.
     ///
     /// - Parameter endpointID: Endpoint identifier to probe.
     /// - Returns: Resulting reachability state.
     @discardableResult
     func probeEndpoint(_ endpointID: UUID) async -> ProxyProbeState {
+        guard !closed else { return .unreachable }
         guard let endpoint = configuration.endpoint(id: endpointID) else {
             probeStates[endpointID] = .unreachable
             return .unreachable
@@ -628,11 +712,20 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
 
     private func commit(_ proposed: ProxyConfigurationSet) async -> Bool {
         guard ready, !busy, !lockedOut, proposed.isValid else { return false }
+        let armed = configuration.manualKillSwitch
         busy = true
-        defer { busy = false }
+        defer { settle() }
+        let pages = observers.values.reduce(0) { $0 + $1.interrupts(proposed) }
+        if pages > 0, askers > 0 {
+            interruption = pages
+            guard await withCheckedContinuation({ answer = $0 }) else { return false }
+        }
         do {
             try await store?.save(proposed)
+            // Someone may have turned on the kill switch while this change was being saved.
+            let arming = !armed && configuration.manualKillSwitch
             configuration = proposed
+            if arming { configuration.manualKillSwitch = true }
             saveFailed = false
             notifyChange()
             return true
@@ -642,22 +735,34 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
         }
     }
 
+    private func settle() {
+        busy = false
+        let waiting = idle
+        idle.removeAll()
+        for continuation in waiting { continuation.resume() }
+    }
+
     private func notifyChange() {
         revision &+= 1
         for probe in probes.values { probe.cancel() }
         probes.removeAll()
         probeStates.removeAll()
-        for handler in Array(observers.values) { handler() }
+        for observer in Array(observers.values) { observer.changed() }
     }
 
-    /// Resolves the endpoint credentials for one approved transport snapshot.
-    func currentCredentials() -> [UUID: ProxyCredential] {
+    /// Resolves the endpoint credentials that one space’s traffic can use.
+    ///
+    /// - Parameter spaceID: Owning ordinary space identifier, or `nil` for private/isolated sessions.
+    /// - Returns: Usernames and passwords by endpoint identifier.
+    func currentCredentials(for spaceID: UUID?) -> [UUID: ProxyCredential] {
+        credentials(for: configuration.endpointIDs(for: spaceID))
+    }
+
+    private func credentials(for ids: Set<UUID>) -> [UUID: ProxyCredential] {
         var map: [UUID: ProxyCredential] = [:]
-        for endpoint in configuration.endpoints {
-            guard let credID = endpoint.credentialID else { continue }
-            if let value = credentials?.credential(for: credID) ?? memoryCredentials[credID] {
-                map[endpoint.id] = value
-            }
+        for endpoint in configuration.endpoints where ids.contains(endpoint.id) {
+            guard let id = endpoint.credentialID else { continue }
+            map[endpoint.id] = credentials?.credential(for: id) ?? memoryCredentials[id]
         }
         return map
     }

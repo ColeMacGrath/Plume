@@ -342,7 +342,7 @@ struct ProxyRuleTests {
         let engine = ProxyRuleEngine(configuration: cfg)
         let json = try #require(
             ProxyNetworkConfig.subresourceBlockListJSON(
-                engine: engine, spaceID: nil, promotedHosts: ["api.internal.example"]
+                engine: engine, spaceID: nil, promotedHosts: [server.id: ["api.internal.example"]]
             )
         )
         let compiled = try await WKContentRuleListStore.default().compileContentRuleList(
@@ -436,7 +436,7 @@ struct ProxyRuleTests {
         #expect(locked.pacMandatory == true)
 
         let direct = ChromiumProxyConfig.build(engine: ProxyRuleEngine(configuration: .empty), spaceID: nil)
-        #expect(direct.mode == "direct")
+        #expect(direct.mode == "system")
         #expect(direct.pacMandatory == false)
         #expect(direct.blockMode == 0)
     }

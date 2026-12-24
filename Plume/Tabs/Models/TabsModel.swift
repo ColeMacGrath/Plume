@@ -956,6 +956,12 @@ import Observation
             if next.engine == .webKit { ChromiumEngine.shared.releaseIfUnused() }
             current?.navigation.recordInitialVisit = next.httpVisit == nil
         }
+        page.navigation.reopen = { [weak self, weak source = page.navigation] next in
+            guard let self, let source, pages[id]?.navigation === source, !source.previewOnly,
+                source.finishAuthentication == nil, source.externalCallback == nil
+            else { return false }
+            return reopen(id, with: next)
+        }
         page.navigation.openBackgroundTab = { [weak self, weak source = page.navigation] address in
             guard let self, let source, session.selection == id, pages[id]?.navigation === source,
                 source.canAnswerDevice, insertChild(address, from: source) != nil
@@ -1186,6 +1192,31 @@ import Observation
         page.close()
         activate(tab)
         current?.draft = draft
+    }
+
+    /// Replaces a page whose connections must end.
+    ///
+    /// Only a visible tab loads again right away.
+    private func reopen(_ id: UUID, with next: PageRestoration) -> Bool {
+        guard next.address?.url.scheme == "https", let page = pages[id],
+            let index = session.tabs.firstIndex(where: { $0.id == id && !$0.transient })
+        else { return false }
+        let draft = page.draft
+        pages[id] = nil
+        timers.removeValue(forKey: id)?.cancel()
+        page.navigation.onLocation = nil
+        page.close()
+        sleeping[id] = next
+        if session.tabs[index].address == nil { pendingVisits.insert(id) }
+        if let selection = session.selection, id == selection {
+            activate(session.tabs[index])
+        } else if let selection = session.selection, pair?.other(id) == selection {
+            showCompanion(for: selection)
+        } else {
+            session.tabs[index].state = .asleep
+        }
+        if !draft.isEmpty { pageForDisplay(session.tabs[index])?.draft = draft }
+        return true
     }
 
     /// Closes one open tab, leaving the last empty start page for the window to handle.

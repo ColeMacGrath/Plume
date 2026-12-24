@@ -36,6 +36,11 @@ protocol ProxyCredentialStore: Sendable {
     ///
     /// - Parameter id: Credential account identifier.
     func remove(for id: UUID)
+
+    /// Deletes every stored credential that no server uses.
+    ///
+    /// - Parameter ids: The credential identifiers to keep.
+    func removeAll(except ids: Set<UUID>)
 }
 
 /// Encrypted local storage for proxy rules using Plume's verified AES-256-GCM installation key.
@@ -59,28 +64,46 @@ extension LocalStorage {
 
     /// Reads and authenticates the saved proxy policy using the local Keychain cipher.
     ///
+    /// A receipt in the Keychain tells whether these are the last saved rules. Without one the rules come from an
+    /// earlier version of Plume, and get theirs now.
+    ///
     /// - Returns: Decoded, validated configuration, or `nil` if never written.
-    /// - Throws: Key, decryption, or validation failure (caller must fail closed!).
+    /// - Throws: Key, decryption, or validation failure, or ``LocalStorage/Failure/invalid`` when the rules were
+    ///   deleted or replaced by older ones (caller must fail closed!).
     func proxyConfiguration() throws -> ProxyConfigurationSet? {
-        guard let bytes = try Self.proxyEnvelope(UserDefaults.standard.object(forKey: Self.proxyKey)) else {
-            return nil
-        }
+        let stored = try Self.proxyEnvelope(UserDefaults.standard.object(forKey: Self.proxyKey))
+        let known = try DecisionReceipt.exists(Self.proxyKey)
+        guard try !known || DecisionReceipt.matches(stored ?? Data(), key: Self.proxyKey) else { throw Failure.invalid }
+        guard let bytes = stored else { return nil }
         let plaintext = try cipher().open(bytes, for: Self.proxyKey, limit: Self.maxProxyBytes)
         let decoded = try JSONDecoder().decode(ProxyConfigurationSet.self, from: plaintext)
         guard decoded.isValid else { throw Failure.invalid }
+        if !known { try DecisionReceipt.record(bytes, key: Self.proxyKey) }
         return decoded
     }
 
     /// Seals and persists the complete validated proxy configuration.
     ///
+    /// While the rules are being replaced, the old and the new ones both count as current, so a crash can’t lock
+    /// the person out.
+    ///
     /// - Parameter configuration: Validated configuration to protect.
-    /// - Throws: ``LocalStorage/Failure/invalid`` if invalid or oversized, or cipher failure.
+    /// - Throws: ``LocalStorage/Failure/invalid`` if invalid or oversized, or a cipher or Keychain failure. The
+    ///   earlier rules then stay in place.
     func saveProxyConfiguration(_ configuration: ProxyConfigurationSet) throws {
         guard configuration.isValid else { throw Failure.invalid }
         let data = try JSONEncoder().encode(configuration)
         guard data.count <= Self.maxProxyBytes else { throw Failure.invalid }
         let sealed = try cipher().seal(data, for: Self.proxyKey)
+        let previous = UserDefaults.standard.object(forKey: Self.proxyKey)
+        try DecisionReceipt.record(sealed, key: Self.proxyKey, replacing: previous as? Data ?? Data())
         UserDefaults.standard.set(sealed, forKey: Self.proxyKey)
+        do {
+            try DecisionReceipt.record(sealed, key: Self.proxyKey)
+        } catch {
+            UserDefaults.standard.set(previous, forKey: Self.proxyKey)
+            throw error
+        }
     }
 }
 
@@ -164,6 +187,25 @@ nonisolated struct KeychainProxyCredentials: ProxyCredentialStore {
             kSecAttrAccount: id.uuidString,
         ]
         _ = SecItemDelete(query as CFDictionary)
+    }
+
+    func removeAll(except ids: Set<UUID>) {
+        let query: [CFString: Any] = [
+            kSecClass: kSecClassGenericPassword,
+            kSecAttrService: service,
+            kSecReturnAttributes: true,
+            kSecMatchLimit: kSecMatchLimitAll,
+        ]
+        var result: CFTypeRef?
+        guard unsafe SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+            let items = result as? [[String: Any]]
+        else { return }
+        for item in items {
+            guard let account = item[kSecAttrAccount as String] as? String, let id = UUID(uuidString: account),
+                !ids.contains(id)
+            else { continue }
+            remove(for: id)
+        }
     }
 
     private struct StoredSecret: Codable {

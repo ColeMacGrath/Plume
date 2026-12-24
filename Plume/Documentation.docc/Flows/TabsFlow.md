@@ -64,6 +64,8 @@ A new tab has no web page or sleep check. When only closed pins remain, the wind
 
 ``TabsModel`` keeps an open page while another tab is selected. After five minutes away, the model checks whether the page can sleep. Keep awake exempts a tab. Exempt tabs have no timer. A busy page stays live until a new idle period or a change of destination schedules a fresh check. An unsent address draft, playback, camera or microphone capture, possible edits, a failed check or an unfinished load prevent sleep. Even an empty field, embedded frame or shadow component keeps a page awake. Websites with more than 50,000 elements stay live. On macOS 26 websites stay awake because Plume cannot rule out closed components.
 
+A change of proxy rules replaces every open page of its space. The visible tab loads its committed address again and keeps an unsent draft. The others sleep until you select them. See <doc:Security>.
+
 Sleeping releases the web view. Selecting the tab creates a fresh view. Pages with website scripts enabled stay awake because their drafts can exist only in JavaScript memory. Ordinary tabs reload from the checked address without replaying opaque interaction state, so new rules apply before content runs. Sessions with scripts permanently off can reuse interaction state in memory. Before revealing the same destination, Plume asks it to return to the saved scroll position. A change of layout can limit how far it can scroll. A temporary picture covers the load for up to two seconds, disappears when you switch away or the destination changes and accepts no input. The four most recent sleeping tabs with pictures can retain them.
 
 ### Opening and closing links

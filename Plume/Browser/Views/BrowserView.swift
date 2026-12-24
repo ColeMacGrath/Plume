@@ -144,7 +144,7 @@ struct BrowserView<Panel: View>: View {
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
@@ -152,7 +152,7 @@ struct BrowserView<Panel: View>: View {
                         openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         previous: model.navigation.location,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
                 } else if model.phase == .loading {
                     LoadingPage(status: model.navigation)
                 }

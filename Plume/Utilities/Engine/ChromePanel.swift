@@ -31,6 +31,7 @@ import XPC
     @ObservationIgnored private var created = false
     @ObservationIgnored private var committed = false
     @ObservationIgnored private var opening: Task<Void, Never>?
+    @ObservationIgnored private var unfollow: () -> Void = {}
     @ObservationIgnored private var size: (width: Int64, height: Int64, scale: Double, rate: Int64)?
 
     /// Sizes Chrome gives popups, in points.
@@ -62,6 +63,8 @@ import XPC
     func close() {
         opening?.cancel()
         opening = nil
+        unfollow()
+        unfollow = {}
         guard attached else { return }
         attached = false
         created = false
@@ -103,17 +106,14 @@ import XPC
 
     private func create(width: Int64, height: Int64, scale: Double, rate: Int64) {
         // The space’s protection rules come first, so nothing in the page can connect without them.
-        let config =
-            storage?.proxy?.controller.chromiumConfig(for: space)
-            ?? ChromiumProxyConfig.build(engine: ProxyRuleEngine(configuration: .empty), spaceID: nil)
-        ChromiumEngine.shared.sendProxy(
-            space: space.uuidString, isPrivate: false, config: config,
-            credentials: storage?.proxy?.controller.activeEndpointCredentials() ?? [])
+        guard let storage else { return end() }
+        storage.prepareChromium(storage.chromiumContext, always: true)
+        follow(storage)
         created = true
         ChromiumEngine.shared.send(ChromiumMessage.create, page: page) {
             $0["space"] = self.space.uuidString
             $0["private"] = false
-            $0["blockThirdParty"] = self.storage?.engines.blockThirdParty != false
+            $0["blockThirdParty"] = storage.engines.blockThirdParty != false
             $0["url"] = "about:blank"
             $0["extension"] = self.details.id
             $0["fits"] = self.popup
@@ -128,6 +128,18 @@ import XPC
             $0["url"] = "chrome-extension://\(self.details.id)/\(self.path)"
             $0["http"] = false
         }
+    }
+
+    // New rules can’t move the page’s open connections, so it closes with them.
+    private func follow(_ storage: WebKitStorage) {
+        unfollow()
+        guard let controller = storage.proxy?.controller else { return }
+        let rules = storage.chromiumPolicy.rules
+        let token = controller.addObserver { [weak self, weak storage] in
+            guard let self, storage?.chromiumPolicy.rules != rules else { return }
+            end()
+        }
+        unfollow = { [weak controller] in controller?.removeObserver(token) }
     }
 
     func receive(_ operation: String, _ message: ChromiumEvent) {

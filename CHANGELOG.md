@@ -4,6 +4,13 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- The kill switch now acts at once in both engines. It closes open pages, connections and extensions before anything is saved, and Settings shows when everything has stopped.
+- Changing a proxy rule asks before it reloads open pages. The visible page loads again through the new route, and other tabs wait until you choose them.
+- With all traffic going through a proxy, names on your local network such as nas or printer.local now use it too. Turn on Allow Local Network Names in Settings → Privacy → Proxy to reach them directly.
+- Proxy rules now work the same in both engines. A rule for one path sends its whole website through the proxy, and a blocked path stays blocked however it is written.
+- Plume notices when saved proxy rules were deleted or replaced by older ones, and stops browsing until you decide.
+- Chromium pages follow your Mac’s own proxy settings when Plume has no rules.
+- Google’s advice on a dangerous site opens in the same space instead of your default browser.
 - Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
 - Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.
 - The sidebar has a new look. The address card shows the page’s title above its site, and pins are icon tiles, so more fits without scrolling.

@@ -13,8 +13,12 @@ struct SiteProxyControls: View {
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
 
+    // The page’s own address also matches rules that name a path.
     private var decision: ProxyDecision {
-        controller.decision(forAuthority: site, spaceID: spaceID)
+        guard case .web(let address, _) = page.location, address.authority == site else {
+            return controller.decision(forAuthority: site, spaceID: spaceID)
+        }
+        return controller.decision(for: address.url, spaceID: spaceID)
     }
 
     private var endpoints: [ProxyEndpoint] { controller.configuration.endpoints }
@@ -79,7 +83,14 @@ struct SiteProxyControls: View {
                     .accessibilityIdentifier("siteProxyChoice")
                 }
             }
+            if let pages = controller.interruption {
+                ProxyReloadQuestion(pages: pages, answer: controller.answerInterruption)
+                    .transition(.opacity)
+            }
         }
+        .onAppear { controller.canAsk(true) }
+        .onDisappear { controller.canAsk(false) }
+        .animation(still ? nil : .smooth(duration: Theme.fade), value: controller.interruption)
         .animation(still ? nil : .smooth(duration: Theme.fade), value: decision)
     }
 
@@ -118,9 +129,9 @@ struct SiteProxyControls: View {
             let via = "\(endpoint.name) (\(endpoint.displayAddress))"
             switch source {
             case .globalRule(let pattern):
-                return String(localized: "Via \(via) · Global rule \(pattern). Reload after changing.")
+                return String(localized: "Via \(via) · Global rule \(pattern).")
             case .spaceRule(let pattern):
-                return String(localized: "Via \(via) · Space rule \(pattern). Reload after changing.")
+                return String(localized: "Via \(via) · Space rule \(pattern).")
             case .spaceAllTraffic:
                 return String(localized: "Via \(via) · Space all-traffic proxy.")
             }
@@ -148,7 +159,9 @@ struct SiteProxyControls: View {
 
     private var existingSiteRule: ProxyRule? {
         guard let spaceID, let parsed = ProxyPatternParser.parseSingle(siteHost) else { return nil }
-        return controller.configuration.spaceConfig(for: spaceID).rules.first { $0.pattern == parsed.pattern }
+        return controller.configuration.spaceConfig(for: spaceID).rules.first {
+            $0.enabled && $0.pattern == parsed.pattern
+        }
     }
 
     private var siteHost: String {

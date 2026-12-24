@@ -23,7 +23,9 @@ import Observation
     @ObservationIgnored private var routeObserver: UUID?
 
     /// Whether an enabled sync must wait for the user's routing choice.
-    var pausedForProxy: Bool { routing?.allowsCloud == false }
+    ///
+    /// Rules that were there and are gone count as a no.
+    var pausedForProxy: Bool { !(routing?.allowsCloud ?? (routeObserver == nil)) }
 
     /// Cancels in-flight work on a policy change and resumes when consent and routing agree.
     ///

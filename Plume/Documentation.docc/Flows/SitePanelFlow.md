@@ -81,7 +81,7 @@ Plume asks WebKit to limit cross-site fingerprinting by default. An unavailable 
 
 ### Connection and site details
 
-``SiteProxyControls`` inside the address lock popover shows the live proxy decision for the committed site (direct, local intercept, proxied with kill switch armed, or blocked) and lets an ordinary space apply a one-click per-site proxy override or open Proxy settings. See <doc:SettingsFlow> and <doc:Security>.
+``SiteProxyControls`` inside the address lock popover shows the live proxy decision for the committed site (direct, local intercept, proxied with kill switch armed, or blocked) and lets an ordinary space apply a one-click per-site proxy override or open Proxy settings. It judges the page’s full address, so a rule for a path shows too. ``ProxyReloadQuestion`` asks here before a choice reloads open pages. See <doc:SettingsFlow> and <doc:Security>.
 
 In an ordinary space, expand HTTP exceptions on a secure page to remove a remembered host and port. Clearing the whole space also removes these exceptions. See <doc:Security>.
 

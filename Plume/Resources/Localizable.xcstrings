@@ -3477,17 +3477,6 @@
         }
       }
     },
-    "Bypass localhost and single-label hosts" : {
-      "comment" : "Toggle to let local hosts bypass the space default proxy.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Omitir localhost y hosts locales simples"
-          }
-        }
-      }
-    },
     "Calls and screen sharing" : {
       "localizations" : {
         "es" : {
@@ -11368,23 +11357,6 @@
         }
       }
     },
-    "Via %@ · Global rule %@. Reload after changing." : {
-      "comment" : "Site panel detail for a global proxy rule match.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Via %1$@ · Global rule %2$@. Reload after changing."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Por %@ · Regla global %@. Recarga tras cambiar."
-          }
-        }
-      }
-    },
     "Via %@ · Space all-traffic proxy." : {
       "comment" : "Site panel detail for a space all-traffic proxy match.",
       "localizations" : {
@@ -11392,23 +11364,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Por %@ · Proxy de todo el tráfico del espacio."
-          }
-        }
-      }
-    },
-    "Via %@ · Space rule %@. Reload after changing." : {
-      "comment" : "Site panel detail for a space-scoped proxy rule match.",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Via %1$@ · Space rule %2$@. Reload after changing."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Por %@ · Regla del espacio %@. Recarga tras cambiar."
           }
         }
       }
@@ -11875,6 +11830,209 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld reglas anteriores aún no aparecen. Cada una aparecerá aquí la próxima vez que abras su sitio."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Connect directly to this Mac (localhost)" : {
+      "comment" : "Toggle that lets localhost bypass the space default proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conectar directamente con este Mac (localhost)"
+          }
+        }
+      }
+    },
+    "Allow local network names" : {
+      "comment" : "Toggle that lets names such as nas bypass the space default proxy.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permitir nombres de la red local"
+          }
+        }
+      }
+    },
+    "Names such as nas, router and printer.local connect directly. On a network you don’t trust, someone can answer to such a name." : {
+      "comment" : "Explains the local network names toggle.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombres como nas, router o printer.local se conectan directamente. En una red que no sea de confianza, alguien puede responder a ese nombre."
+          }
+        }
+      }
+    },
+    "A path that uses a proxy sends its whole website through that proxy. A blocked path blocks only that path." : {
+      "comment" : "Below the proxy rules when one names a path.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una ruta que usa un proxy envía todo su sitio web por ese proxy. Una ruta bloqueada bloquea solo esa ruta."
+          }
+        }
+      }
+    },
+    "Closing connections…" : {
+      "comment" : "Banner title while engines stop after the kill switch is turned on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerrando conexiones…"
+          }
+        }
+      }
+    },
+    "The kill switch is on, but Plume couldn’t save it. Free up disk space and turn it on again before you quit." : {
+      "comment" : "Shown when the kill switch works but its state could not be stored.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El interruptor de corte está activado, pero Plume no pudo guardarlo. Libera espacio en el disco y vuelve a activarlo antes de salir."
+          }
+        }
+      }
+    },
+    "Reload open pages?" : {
+      "comment" : "Title of the question before a proxy rule change.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Recargar las páginas abiertas?"
+          }
+        }
+      }
+    },
+    "Apply and Reload" : {
+      "comment" : "Button that applies a proxy rule change and reloads pages.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar y recargar"
+          }
+        }
+      }
+    },
+    "Their connections still use the old route. Text you haven’t sent is lost, and calls end." : {
+      "comment" : "Why a proxy rule change reloads pages.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sus conexiones siguen usando la ruta anterior. Se pierde el texto que no hayas enviado y las llamadas terminan."
+          }
+        }
+      }
+    },
+    "Via %@ · Global rule %@." : {
+      "comment" : "Site panel detail for a global proxy rule match.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %1$@ · Regla global %2$@."
+          }
+        }
+      }
+    },
+    "Via %@ · Space rule %@." : {
+      "comment" : "Site panel detail for a space-scoped proxy rule match.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por %1$@ · Regla del espacio %2$@."
+          }
+        }
+      }
+    },
+    "This change reloads %lld open pages." : {
+      "comment" : "Asks before a proxy rule change reloads pages.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open page."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open pages."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld página abierta."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld páginas abiertas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "This change reloads %lld open pages, because their connections still use the old route. Text you haven’t sent is lost, and calls end." : {
+      "comment" : "Asks before a proxy rule change reloads pages.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open page, because its connections still use the old route. Text you haven’t sent is lost, and calls end."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "This change reloads %lld open pages, because their connections still use the old route. Text you haven’t sent is lost, and calls end."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld página abierta, porque sus conexiones siguen usando la ruta anterior. Se pierde el texto que no hayas enviado y las llamadas terminan."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Este cambio recarga %lld páginas abiertas, porque sus conexiones siguen usando la ruta anterior. Se pierde el texto que no hayas enviado y las llamadas terminan."
                 }
               }
             }

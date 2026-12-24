@@ -26,6 +26,8 @@ final class WebKitProxyBridge {
     var htmlPermissions: HTMLPermissions?
 
     private var promotedHosts: [UUID: Set<String>] = [:]
+    private var directHosts: Set<String> = []
+    private var chromium: (revision: UInt64, policy: ChromiumPolicy)?
     private let configuredStores = NSHashTable<WKWebsiteDataStore>.weakObjects()
     private var configuredRevision: UInt64?
     private var compiledRules: [String: WKContentRuleList] = [:]
@@ -78,23 +80,82 @@ final class WebKitProxyBridge {
         guard controller.configuration.permits(.downloads, in: spaceID) else { return false }
         switch controller.decision(for: url, spaceID: spaceID) {
         case .blocked: return false
-        case .proxy(let endpoint, let source):
-            return !requiresPromotion(source)
-                || promotedHosts[endpoint.id]?.contains(ProxyEndpoint.cleanHost(url.host() ?? "")) == true
+        case .proxy(let endpoint, _):
+            let (host, path) = Self.target(url)
+            return !controller.engine.needsPromotion(host: host, path: path, spaceID: spaceID)
+                || promotedHosts[endpoint.id]?.contains(host) == true
         case .direct, .localIntercept: return true
         }
     }
 
     /// Starts forwarding live policy changes to a storage owner (such as ``WebKitStorage``).
     ///
-    /// - Parameter handler: Main-actor callback invoked whenever effective proxy rules change.
-    func observeUpdates(_ handler: @escaping () -> Void) {
+    /// - Parameters:
+    ///   - pages: Counts the open Chromium pages that new rules would reload.
+    ///   - handler: Main-actor callback invoked whenever effective proxy rules change.
+    func observeUpdates(pages: @escaping () -> Int = { 0 }, _ handler: @escaping () -> Void) {
         onUpdate = handler
         if let token = observerToken { controller.removeObserver(token) }
-        observerToken = controller.addObserver { [weak self] in
-            self?.promotedHosts.removeAll()
+        observerToken = controller.addObserver(
+            interrupts: { [weak self] proposed in
+                let open = pages()
+                guard let self, open > 0 else { return 0 }
+                let next = ChromiumProxyConfig.build(
+                    engine: ProxyRuleEngine(configuration: proposed), spaceID: spaceID)
+                return next == chromiumPolicy.rules ? 0 : open
+            }
+        ) { [weak self] in
+            self?.forgetHosts()
             self?.onUpdate?()
         }
+    }
+
+    /// The rules and passwords that this space’s Chromium profile needs now.
+    var chromiumPolicy: ChromiumPolicy {
+        if let chromium, chromium.revision == revision { return chromium.policy }
+        let base = controller.chromiumConfig(for: spaceID)
+        let policy = ChromiumPolicy(
+            rules: base,
+            config: promotedHosts.isEmpty
+                ? base : controller.chromiumConfig(for: spaceID, promotedHosts: promotedHosts),
+            logins: controller.activeEndpointCredentials(for: spaceID))
+        chromium = (revision, policy)
+        return policy
+    }
+
+    private func forgetHosts() {
+        promotedHosts.removeAll()
+        directHosts.removeAll()
+        chromium = nil
+    }
+
+    private static func target(_ url: URL) -> (host: String, path: String) {
+        (ProxyEndpoint.cleanHost(url.host() ?? ""), url.path().isEmpty ? "/" : url.path().lowercased())
+    }
+
+    /// Names a host in the engines’ settings when its rule isn’t a domain that they can match by themselves.
+    ///
+    /// - Parameters:
+    ///   - url: The address about to open.
+    ///   - decision: The current decision for it.
+    /// - Returns: False when a required proxy can’t be set, so the address must not open.
+    func openRoute(to url: URL, _ decision: ProxyDecision) -> Bool {
+        let (host, path) = Self.target(url)
+        guard controller.engine.needsPromotion(host: host, path: path, spaceID: spaceID) else { return true }
+        let full = directHosts.count + promotedHosts.values.reduce(0, { $0 + $1.count }) >= 256
+        switch decision {
+        case .proxy(let endpoint, _):
+            if promotedHosts[endpoint.id]?.contains(host) == true { return true }
+            guard !host.isEmpty, !full else { return false }
+            promotedHosts[endpoint.id, default: []].insert(host)
+        case .direct:
+            // Without room the host simply keeps using the space’s proxy.
+            guard !host.isEmpty, !full, directHosts.insert(host).inserted else { return true }
+        case .blocked, .localIntercept: return true
+        }
+        configuredStores.removeAllObjects()
+        chromium = nil
+        return true
     }
 
     /// Synchronously applies the current fail-closed `[Network.ProxyConfiguration]` to a `WKWebsiteDataStore`.
@@ -105,10 +166,11 @@ final class WebKitProxyBridge {
         if configuredRevision != revision {
             configuredRevision = revision
             configuredStores.removeAllObjects()
-            promotedHosts.removeAll()
+            forgetHosts()
         }
         guard !configuredStores.contains(store) else { return }
-        store.proxyConfigurations = controller.networkConfigurations(for: spaceID, promotedHosts: promotedHosts)
+        store.proxyConfigurations = controller.networkConfigurations(
+            for: spaceID, promotedHosts: promotedHosts, directHosts: directHosts)
         configuredStores.add(store)
     }
 
@@ -166,34 +228,14 @@ final class WebKitProxyBridge {
             _ = await syncSubresourceRules(on: view)
             return .block(decision)
         }
-        if case .proxy(let endpoint, let source) = decision {
-            if requiresPromotion(source), let rawHost = url.host() {
-                let host = ProxyEndpoint.cleanHost(rawHost)
-                guard !host.isEmpty,
-                    promotedHosts[endpoint.id]?.contains(host) == true
-                        || promotedHosts.values.reduce(0, { $0 + $1.count }) < 256
-                else { return .block(.blocked(.storageUnavailable)) }
-                if promotedHosts[endpoint.id, default: []].insert(host).inserted {
-                    configuredStores.removeAllObjects()
-                    apply(to: store)
-                }
-            }
-        }
+        guard openRoute(to: url, decision) else { return .block(.blocked(.storageUnavailable)) }
+        apply(to: store)
         let rulesInstalled = await syncSubresourceRules(on: view)
         guard rulesInstalled, revision == version, !Task.isCancelled else {
             // Fail closed: if required subresource kill-switch rules could not compile, never allow the load.
             return .block(.blocked(.storageUnavailable))
         }
         return .allow(decision)
-    }
-
-    private func requiresPromotion(_ source: ProxyDecision.MatchSource) -> Bool {
-        switch source {
-        case .spaceAllTraffic: return false
-        case .globalRule(let pattern), .spaceRule(let pattern):
-            if case .domain = ProxyPatternParser.parseSingle(pattern)?.kind { return false }
-            return true
-        }
     }
 
     /// Compiles and installs (or removes) the subresource kill-switch `WKContentRuleList` on a `WKWebView`.
@@ -203,9 +245,8 @@ final class WebKitProxyBridge {
     @discardableResult
     func syncSubresourceRules(on view: WKWebView) async -> Bool {
         let version = revision
-        let promoted = Set(promotedHosts.values.flatMap { $0 })
         let key = ObjectIdentifier(view)
-        guard let json = controller.subresourceBlockListJSON(for: spaceID, promotedHosts: promoted) else {
+        guard let json = controller.subresourceBlockListJSON(for: spaceID, promotedHosts: promotedHosts) else {
             if let existing = activeRuleLists.removeValue(forKey: key) {
                 view.configuration.userContentController.remove(existing)
             }

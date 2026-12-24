@@ -36,7 +36,8 @@ inline constexpr char kIme[] = "ime";              // kind, text, from, to, sele
 inline constexpr char kEdit[] = "edit";            // command, word (respell, learn)
 inline constexpr char kZoom[] = "zoom";            // level
 inline constexpr char kScripts[] = "scripts";      // site, value
-inline constexpr char kProxy[] = "proxy";          // space, private, mode, pacUrl, pacMandatory, webrtcPolicy, dohMode, builtInDns, blockMode, credentials
+inline constexpr char kProxy[] = "proxy";          // space, private, mode, pacUrl, pacMandatory, webrtcPolicy, dohMode, builtInDns, blockMode, credentials,
+                                                  // paths (verdict, host and path on three lines), optional request
 inline constexpr char kDialogReply[] = "dialogReply";  // accept, text
 // Plume asks for a PDF: id, url, width, height, directory. The engine answers with id and value, or passes on a
 // website's own request to print, without either.
@@ -120,6 +121,8 @@ inline constexpr size_t kMaxIdentifierBytes = 64;
 inline constexpr size_t kMaxPacBytes = 262144;
 inline constexpr size_t kMaxCredentialBytes = 256;
 inline constexpr size_t kMaxCredentials = 64;
+inline constexpr size_t kMaxPathRules = 4096;
+inline constexpr size_t kMaxPathRuleBytes = 1024;
 inline constexpr size_t kMaxDragBytes = 524288;  // The picture that follows a dragged item.
 inline constexpr size_t kMaxPictureBytes = 128 << 20;  // A copied picture as PNG.
 inline constexpr int kMaxPictureSide = 8192;  // Chromium makes larger ones smaller.

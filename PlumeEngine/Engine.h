@@ -52,6 +52,25 @@ struct ProxySecret {
   }
 };
 
+/// One rule about a path. Chromium never tells a proxy script the path, so the engine checks these itself.
+struct PathRule {
+  enum Verdict {
+    /// Cancel the request.
+    kBlock,
+    /// Cancel it unless a routed rule covers its host, because the script can't choose its proxy yet.
+    kNeedsRoute,
+    /// The script already knows where this host and its subdomains go.
+    kRouted,
+  };
+  Verdict verdict = kBlock;
+  /// The website, or empty for all of them.
+  std::string host;
+  /// Text that the path contains, or empty for all of them.
+  std::string path;
+
+  bool operator==(const PathRule&) const = default;
+};
+
 /// IO-thread-safe proxy kill-switch state shared between a request context and its pages.
 struct ProxyGuard {
   /// The saved profile, or empty for a memory-only one. Set before the guard is shared and never changed.
@@ -78,6 +97,11 @@ struct ProxyGuard {
   std::mutex auth_mutex;
   /// Lowercase "host:port" -> (username, password). Kept strictly in RAM and wiped on update or quit.
   std::map<std::string, ProxySecret> credentials;
+  /// Whether there are path rules, so a request without them never waits for the lock.
+  std::atomic<bool> has_paths{false};
+  /// Protects the list below. The list itself never changes, a new one replaces it.
+  mutable std::mutex path_mutex;
+  std::shared_ptr<const std::vector<PathRule>> paths;
 };
 
 /// Provides the same cookie gate for page requests and context workers.
@@ -99,6 +123,10 @@ struct ProxySettings {
   bool built_in_dns = false;
   int block_mode = ProxyGuard::kBlockAll;
   std::map<std::string, ProxySecret> credentials;
+  std::vector<PathRule> paths;
+
+  /// Whether Chromium may do more than follow the Mac's own settings.
+  bool Protects() const { return mode == "pac_script" || block_mode != ProxyGuard::kNormal; }
 
   bool operator==(const ProxySettings& other) const = default;
 };
