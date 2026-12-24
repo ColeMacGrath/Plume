@@ -193,6 +193,8 @@ final class WebKitStorage: WebsiteStorage {
     let engines: EngineChoice
     /// Logins saved in this space, absent in private windows.
     let logins: LoginVault?
+    /// Sites that may use a work account or a certificate, absent in private windows.
+    let work: WorkSignIns?
     /// The memory-only Chromium profile shared by a private session's pages.
     let chromiumSession: String?
     /// Page color choices independent of other spaces.
@@ -215,6 +217,7 @@ final class WebKitStorage: WebsiteStorage {
         #if DEBUG
             zoom = SiteZoom()
             colors = SiteColors()
+            work = WorkSignIns(space: identifier, defaults: nil)
             engines = EngineChoice(space: identifier, defaults: Self.debugEngineDefaults)
             logins = LoginVault.shared(identifier) {
                 LoginFile(space: identifier, directory: nil, cipher: nil, keys: Self.debugLoginKeys)
@@ -222,6 +225,7 @@ final class WebKitStorage: WebsiteStorage {
         #else
             zoom = SiteZoom(space: identifier, defaults: .standard)
             colors = SiteColors(id: identifier, defaults: .standard)
+            work = WorkSignIns(space: identifier, defaults: .standard)
             engines = EngineChoice(space: identifier, defaults: .standard)
             logins = LoginVault.shared(identifier) {
                 LoginFile(
@@ -256,6 +260,7 @@ final class WebKitStorage: WebsiteStorage {
         zoom = SiteZoom()
         colors = SiteColors()
         engines = EngineChoice(space: preview)
+        work = nil
         #if DEBUG
             logins = preview.map {
                 LoginVault(file: LoginFile(space: $0, directory: nil, cipher: nil, keys: Self.debugLoginKeys))
@@ -390,6 +395,7 @@ final class WebKitStorage: WebsiteStorage {
             existingExtensions = nil
             zoom.clear()
             colors.erase()
+            work?.erase()
             engines.clear()
             if let logins, await !logins.erase() { throw Failure.incomplete }
             data = nil

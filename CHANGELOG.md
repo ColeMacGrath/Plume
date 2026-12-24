@@ -18,6 +18,11 @@ What changed for the person using Plume, newest first.
 - The review of a Chrome extension lists every site it reaches. An update that would reach further always waits for your agreement.
 - Chrome extensions keep a separate button, badge and menu in each space, and ask for more access only after you click in them.
 - Downloads and updates of Chrome extensions follow the proxy rules of all your spaces.
+- Plume asks before a site signs you in with your Mac’s work account or a certificate. Agree once or always for that site, and change your mind in Settings → Privacy.
+- Saved logins fill only the fields you were shown, and never a field that a page hides from you.
+- Your encryption key and proxy passwords move to the part of the keychain that only Plume can open.
+- Never for This Site always holds. If Plume can’t remember one more site, it tells you instead of dropping your choice.
+- Deleting a space or all logins now says that its passwords and passkeys go too.
 - Google’s advice on a dangerous site opens in the same space instead of your default browser.
 - Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
 - Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.

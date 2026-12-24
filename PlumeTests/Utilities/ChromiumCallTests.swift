@@ -537,6 +537,31 @@ import XPC
         try await page.wait(for: "Filled 10")
     }
 
+    /// Chromium fills the fields it offered, and nothing for another site.
+    @Test func fillsPickedLogin() async throws {
+        let storage = WebKitStorage(preview: UUID())
+        let page = try Fixture("login", storage: storage)
+        defer { page.close() }
+        page.engine.status.canAnswer = { true }
+        try await page.wait(for: "Ready")
+        let vault = try #require(storage.logins)
+        #expect(await vault.save("marsh wren", name: "robin", site: "plume-call.invalid"))
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/login"))
+        page.engine.status.location = .web(address, secure: true)
+        let login = page.engine.status.login
+        for y in stride(from: 150.0, through: 270, by: 15) where login.field == nil {
+            try page.mouse("down", y: y)
+            try page.mouse("up", y: y)
+            for _ in 0..<10 where login.field == nil { try await Task.sleep(for: .milliseconds(40)) }
+        }
+        try #require(login.field?.secret == true)
+        let fill = try #require(login.fill)
+        #expect(await fill("robin", "marsh wren", "https://birds.example") == false)
+        #expect(page.title == "Ready")
+        login.use(try #require(login.matches.first))
+        try await page.wait(for: "Filled robin 10")
+    }
+
     /// Both engines must run the same login, passkey and location rules.
     @Test(arguments: ["login-rules", "passkey-rules", "location-rules"])
     func scriptsMatchWebKit(path: String) async throws {

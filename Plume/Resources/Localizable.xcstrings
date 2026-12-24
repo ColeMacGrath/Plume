@@ -1896,17 +1896,6 @@
         }
       }
     },
-    "This can’t be undone." : {
-      "comment" : "Confirmation message.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta acción no se puede deshacer."
-          }
-        }
-      }
-    },
     "Hide" : {
       "comment" : "Hide a shown password.",
       "localizations" : {
@@ -12146,6 +12135,138 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chrome Web Store ya no la ofrece. Lo que guardó sigue aquí y puedes volver a activarla en Ajustes → Extensiones."
+          }
+        }
+      }
+    },
+    "Use your work account?" : {
+      "comment" : "Title of the question before a site uses the Mac's Kerberos or Windows account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar tu cuenta del trabajo?"
+          }
+        }
+      }
+    },
+    "Use your certificate?" : {
+      "comment" : "Title of the question before a site uses a certificate from the keychain",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Usar tu certificado?"
+          }
+        }
+      }
+    },
+    "Certificate" : {
+      "comment" : "Label of the menu that picks one of several certificates",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificado"
+          }
+        }
+      }
+    },
+    "This site will learn who you are from the account your Mac uses at work." : {
+      "comment" : "Explains the work account question",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio sabrá quién eres por la cuenta que tu Mac usa en el trabajo."
+          }
+        }
+      }
+    },
+    "This site will learn who you are from the name in your certificate." : {
+      "comment" : "Explains the certificate question",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio sabrá quién eres por el nombre de tu certificado."
+          }
+        }
+      }
+    },
+    "Work sign-in" : {
+      "comment" : "Settings section listing sites that use a work account or certificate",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio de sesión del trabajo"
+          }
+        }
+      }
+    },
+    "Plume asks before a site uses your Mac’s work account or a certificate. These sites no longer ask." : {
+      "comment" : "Explains the list of work sites in Settings",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume pregunta antes de que un sitio use la cuenta del trabajo de tu Mac o un certificado. Estos sitios ya no preguntan."
+          }
+        }
+      }
+    },
+    "No sites in this space." : {
+      "comment" : "Empty list of work sites in Settings",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay sitios en este espacio."
+          }
+        }
+      }
+    },
+    "Work account" : {
+      "comment" : "Shown beside a site that uses the Mac's work account",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cuenta del trabajo"
+          }
+        }
+      }
+    },
+    "Its saved passwords and passkeys are deleted too. Without another way to sign in, you can lose access to those accounts." : {
+      "comment" : "Warning before deleting a space",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También se eliminan sus contraseñas y llaves de acceso guardadas. Sin otra forma de iniciar sesión, puedes perder el acceso a esas cuentas."
+          }
+        }
+      }
+    },
+    "This deletes every password and passkey in this space and can’t be undone. Without another way to sign in, you can lose access to those accounts." : {
+      "comment" : "Warning before removing all logins of a space",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se eliminan todas las contraseñas y llaves de acceso de este espacio y no se puede deshacer. Sin otra forma de iniciar sesión, puedes perder el acceso a esas cuentas."
+          }
+        }
+      }
+    },
+    "Plume couldn’t remember that choice. Allow a site you no longer need in Settings → Privacy, then try again." : {
+      "comment" : "Shown when the list of sites that never offer to save is full",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo recordar esa decisión. Permite un sitio que ya no necesites en Ajustes → Privacidad e inténtalo de nuevo."
           }
         }
       }

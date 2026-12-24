@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import Security
 import Synchronization
 
 /// Keeps a digest of the last approved ciphertext outside preferences and backup files.
@@ -10,14 +9,7 @@ nonisolated enum DecisionReceipt {
     #if DEBUG
         private static let memory = Mutex<[String: Data]>([:])
     #else
-        private static func query(_ key: String) -> [String: Any] {
-            [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "Plume") + ".decisions",
-                kSecAttrAccount as String: key,
-                kSecAttrSynchronizable as String: false,
-            ]
-        }
+        private static let keychain = Keychain(service: (Bundle.main.bundleIdentifier ?? "Plume") + ".decisions")
     #endif
 
     /// Compares the last recorded decision with an already authenticated local value.
@@ -40,15 +32,7 @@ nonisolated enum DecisionReceipt {
         #if DEBUG
             return memory.withLock { $0[key] }
         #else
-            var attributes = query(key)
-            attributes[kSecReturnData as String] = true
-            var result: CFTypeRef?
-            let status = unsafe SecItemCopyMatching(attributes as CFDictionary, &result)
-            if status == errSecItemNotFound { return nil }
-            guard status == errSecSuccess, let digest = result as? Data else {
-                throw LocalStorage.Failure.keyUnavailable
-            }
-            return digest
+            return try keychain.read(key)
         #endif
     }
 
@@ -68,14 +52,7 @@ nonisolated enum DecisionReceipt {
         #if DEBUG
             memory.withLock { $0[key] = digest }
         #else
-            var attributes = query(key)
-            let update = [kSecValueData as String: digest]
-            var status = SecItemUpdate(attributes as CFDictionary, update as CFDictionary)
-            if status == errSecItemNotFound {
-                attributes[kSecValueData as String] = digest
-                status = SecItemAdd(attributes as CFDictionary, nil)
-            }
-            guard status == errSecSuccess else { throw LocalStorage.Failure.keyUnavailable }
+            try keychain.write(digest, for: key)
         #endif
     }
 }

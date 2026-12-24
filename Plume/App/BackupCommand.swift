@@ -5,6 +5,11 @@ import SwiftUI
 @main enum PlumeLaunch {
     /// Opens the ordinary browser, a dedicated assistant window or one offline backup command.
     static func main() async {
+        #if !DEBUG
+            // Another program could start Plume with `-setting value`, which macOS puts above the saved settings.
+            // Removing the domain changes nothing, but an empty one replaces it.
+            UserDefaults.standard.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
+        #endif
         AssistantAccess.disconnect()
         let arguments = CommandLine.arguments.dropFirst()
         #if DEBUG

@@ -1,6 +1,14 @@
 import Foundation
 import Observation
 
+/// What a server could learn the person's identity from.
+struct WorkRequest: Equatable {
+    /// The names of the matching certificates, or none for the Mac's work account.
+    let certificates: [String]
+    /// Whether the answer can be kept, which a private window never does.
+    let remembers: Bool
+}
+
 /// A native decision associated with a single document.
 struct PageQuestion: Equatable, Identifiable {
     /// The reason for showing the panel.
@@ -25,6 +33,8 @@ struct PageQuestion: Equatable, Identifiable {
         case fill(name: Bool, password: Bool)
         /// A passkey to create or use.
         case passkey(PasskeyPrompt)
+        /// The Mac's work account or a certificate that a server asks for.
+        case work(WorkRequest)
     }
 
     /// The unique presentation, even for identical messages.
@@ -66,11 +76,24 @@ struct PageQuestion: Equatable, Identifiable {
         return (name, password)
     }
 
+    /// Reads the answer about a work account or a certificate.
+    ///
+    /// - Parameters:
+    ///   - answer: The answer from the native question.
+    ///   - count: How many certificates it listed, or zero for the work account.
+    /// - Returns: The chosen position and whether to keep the choice, or nil after a refusal.
+    static func work(_ answer: String?, of count: Int) -> (index: Int, always: Bool)? {
+        guard let parts = answer?.split(separator: ":"), parts.count == 2, let index = Int(parts[1]),
+            (0..<max(1, count)).contains(index), parts[0] == "once" || parts[0] == "always"
+        else { return nil }
+        return (index, parts[0] == "always")
+    }
+
     /// Limits work even for long combining sequences and removes layout controls.
     ///
     /// - Parameter text: Untrusted website text.
     /// - Returns: At most 512 Unicode scalars on one logical line.
-    static func clean(_ text: String) -> String {
+    nonisolated static func clean(_ text: String) -> String {
         var result = ""
         for scalar in text.unicodeScalars.prefix(512) {
             switch scalar.properties.generalCategory {

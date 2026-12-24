@@ -13,6 +13,13 @@ nonisolated protocol LoginKeys: Sendable {
     /// - Throws: An error when this Mac can't protect a key.
     func create() throws -> (handle: Data, publicKey: Data)
 
+    /// Reads the public half from the private one, without asking the person.
+    ///
+    /// - Parameter handle: The private half from ``create()``.
+    /// - Returns: The public half that belongs to it.
+    /// - Throws: An error when another Mac made the key.
+    func publicKey(of handle: Data) throws -> Data
+
     /// Recovers the secret for one password.
     ///
     /// - Parameters:
@@ -41,6 +48,10 @@ nonisolated struct EnclaveLoginKeys: LoginKeys {
         else { throw LocalStorage.Failure.keyUnavailable }
         let key = try SecureEnclave.MLKEM768.PrivateKey(accessControl: access)
         return (key.dataRepresentation, key.publicKey.rawRepresentation)
+    }
+
+    func publicKey(of handle: Data) throws -> Data {
+        try SecureEnclave.MLKEM768.PrivateKey(dataRepresentation: handle).publicKey.rawRepresentation
     }
 
     func verify(_ reason: String) async -> Bool {
@@ -75,6 +86,10 @@ nonisolated struct EnclaveLoginKeys: LoginKeys {
         func create() throws -> (handle: Data, publicKey: Data) {
             let key = try MLKEM768.PrivateKey()
             return (key.integrityCheckedRepresentation, key.publicKey.rawRepresentation)
+        }
+
+        func publicKey(of handle: Data) throws -> Data {
+            try MLKEM768.PrivateKey(integrityCheckedRepresentation: handle).publicKey.rawRepresentation
         }
 
         func open(_ encapsulated: Data, handle: Data, reason: String) async throws -> SymmetricKey {

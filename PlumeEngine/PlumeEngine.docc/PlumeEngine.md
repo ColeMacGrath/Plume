@@ -60,7 +60,11 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 ### Logins
 
-`login` carries a `kind`. The engine sends `found` with the place of a focused sign-in field, `gone`, `typed` with the submitted `name`, `password` and `origin`, and `answer` with the `id` of a request and a `value`. Plume sends `find`, `collect`, `asks` and `fill`, the last with a name, a password and the only origin that may receive them. `PageClient` passes these on only for the visible HTTPS main frame and never keeps or logs them. The renderer helper runs the fixed rules in `LoginScript.h`, an exception to its rule against running script in a page. Each text is limited to 1,024 bytes and a longer one is dropped, since a cut password would be saved wrong.
+`login` carries a `kind`. The engine sends `found` with the place of a focused sign-in field, `gone`, `typed` with the submitted `name`, `password` and `origin`, and `answer` with the `id` of a request and a `value`. Plume sends `find`, `collect`, `asks` and `fill`, the last with a name, a password and the only origin that may receive them. `PageClient` passes these on only for the visible HTTPS main frame, sends `fill` only while the open document has that origin, and never keeps or logs them. The renderer helper runs the fixed rules in `LoginScript.h`, an exception to its rule against running script in a page. Each text is limited to 1,024 bytes and a longer one is dropped, since a cut password would be saved wrong.
+
+### Certificates
+
+`certificate` carries an `id`, the `site` that asks, `main` when it is the server being opened, and `values`, a JSON list of names and SHA-256 digests in Base64. Plume answers with the `id` and a `position`, or without one to continue with none. `PageClient` never lets Chromium choose or show its own window. It lists at most 20 certificates, holds eight requests, and refuses them when the page hides or closes. Chromium remembers either answer for that server until the engine quits.
 
 ### Passkeys
 

@@ -47,15 +47,35 @@ class PrintFunction : public CefV8Handler {
 
 using plume::message::kLogin;
 
+// The rules of the document that asked last. They remember which fields Plume offered to fill, so another document
+// or a second offer starts again.
+struct LoginRules {
+  CefRefPtr<CefV8Context> context;
+  CefRefPtr<CefV8Value> rules;
+};
+LoginRules& Rules() {
+  // Never destroyed, because Chromium ends this process without waiting for it.
+  static auto* rules = new LoginRules;
+  return *rules;
+}
+
 // Runs one of Plume's fixed login rules. The result is only valid inside `use`.
 void RunLogin(CefRefPtr<CefFrame> frame, const char* rule, const CefV8ValueList& arguments,
               const std::function<void(CefRefPtr<CefV8Value>)>& use) {
   if (!frame || !frame->IsValid() || !frame->IsMain() || frame->GetURL().ToString().rfind("https://", 0) != 0) return;
   const auto context = frame->GetV8Context();
   if (!context || !context->Enter()) return;
-  CefRefPtr<CefV8Value> rules, result;
-  CefRefPtr<CefV8Exception> error;
-  if (context->Eval(plume::kLoginScript, "plume:login", 1, rules, error) && rules && rules->IsObject()) {
+  CefRefPtr<CefV8Value> result;
+  auto& kept = Rules();
+  if (!kept.context || !kept.context->IsSame(context)) {
+    CefRefPtr<CefV8Value> rules;
+    CefRefPtr<CefV8Exception> error;
+    kept = {};
+    if (context->Eval(plume::kLoginScript, "plume:login", 1, rules, error) && rules && rules->IsObject()) {
+      kept = {context, rules};
+    }
+  }
+  if (const auto rules = kept.rules) {
     const auto function = rules->GetValue(rule);
     if (function && function->IsFunction()) result = function->ExecuteFunction(rules, arguments);
   }
@@ -369,6 +389,7 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
   }
 
   void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
+    if (Rules().context && Rules().context->IsSame(context)) Rules() = {};
     calls_->Release(context);
     places_->Release(context);
     playback_->Release(context);

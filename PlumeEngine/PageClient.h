@@ -214,6 +214,12 @@ class PageClient : public CefClient,
                           const CefString& realm,
                           const CefString& scheme,
                           CefRefPtr<CefAuthCallback> callback) override;
+  bool OnSelectClientCertificate(CefRefPtr<CefBrowser> browser,
+                                 bool is_proxy,
+                                 const CefString& host,
+                                 int port,
+                                 const X509CertificateList& certificates,
+                                 CefRefPtr<CefSelectClientCertificateCallback> callback) override;
   bool OnCertificateError(CefRefPtr<CefBrowser> browser,
                           cef_errorcode_t error,
                           const CefString& url,
@@ -502,6 +508,13 @@ class PageClient : public CefClient,
   std::string opening_;
   int sign_in_attempts_ = 0;
   CefRefPtr<CefAuthCallback> sign_in_;
+  // Servers waiting for a certificate or for none. Chromium continues without one when a callback goes away.
+  struct CertificateRequest {
+    X509CertificateList certificates;
+    CefRefPtr<CefSelectClientCertificateCallback> callback;
+  };
+  std::map<int64_t, CertificateRequest> certificates_;
+  int64_t certificate_count_ = 0;
   // Messages that arrived before Chromium finished creating the browser, replayed in order.
   std::vector<std::pair<std::string, xpc_object_t>> pending_;
 

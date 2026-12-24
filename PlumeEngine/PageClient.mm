@@ -1,5 +1,7 @@
 #include "PageClient.h"
 
+#import <CommonCrypto/CommonDigest.h>
+
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
@@ -579,6 +581,14 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
       dialog_->Continue(xpc_dictionary_get_bool(message, "accept"), text.value_or(std::string()));
       dialog_ = nullptr;
     }
+  } else if (operation == message::kCertificate) {
+    if (auto found = certificates_.extract(xpc_dictionary_get_int64(message, "id"))) {
+      const auto& request = found.mapped();
+      const auto position = xpc_dictionary_get_value(message, "position");
+      const int64_t index = position && xpc_get_type(position) == XPC_TYPE_INT64 ? xpc_int64_get_value(position) : -1;
+      const bool chosen = index >= 0 && index < static_cast<int64_t>(request.certificates.size());
+      request.callback->Select(chosen ? request.certificates[index] : nullptr);
+    }
   } else if (operation == message::kSignIn) {
     if (auto sign_in = std::exchange(sign_in_, nullptr)) {
       ProxySecret answer;
@@ -993,6 +1003,9 @@ void PageClient::Login(xpc_object_t message) {
       if (!text) return;
       list->SetString(index++, *text);
     }
+    // A password never enters the process of another site, even if the page moved on since the person decided.
+    const auto wanted = Parse(list->GetString(4)), open = Parse(frame->GetURL());
+    if (!wanted || !open || wanted->scheme != "https" || wanted->origin != open->origin) return;
   }
   frame->SendProcessMessage(PID_RENDERER, request);
 }
@@ -2952,7 +2965,55 @@ void PageClient::CancelQuestions() {
   if (media) media->Cancel();
 }
 
+bool PageClient::OnSelectClientCertificate(CefRefPtr<CefBrowser>, bool is_proxy, const CefString& host, int port,
+                                           const X509CertificateList& certificates,
+                                           CefRefPtr<CefSelectClientCertificateCallback> callback) {
+  CEF_REQUIRE_UI_THREAD();
+  const std::string server = "https://" + host.ToString() + ":" + std::to_string(port);
+  const auto opening = opening_.empty() ? std::nullopt : Parse(opening_);
+  // A certificate names its owner, so Chromium never picks one or shows its own window.
+  if (is_proxy || certificates.empty() || closing_ || assistant_url || certificates_.size() >= 8) {
+    callback->Select(nullptr);
+    return true;
+  }
+  CertificateRequest request;
+  request.callback = callback;
+  auto names = CefListValue::Create();
+  for (const auto& certificate : certificates) {
+    if (request.certificates.size() == 20) break;
+    const auto bytes = certificate->GetDEREncoded();
+    const auto subject = certificate->GetSubject();
+    if (!bytes || !subject || !bytes->GetSize()) continue;
+    std::vector<unsigned char> der(bytes->GetSize());
+    bytes->GetData(der.data(), der.size(), 0);
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(der.data(), static_cast<CC_LONG>(der.size()), digest);
+    auto entry = CefListValue::Create();
+    entry->SetString(0, Bounded(subject->GetDisplayName(), 512));
+    entry->SetString(1, CefBase64Encode(digest, sizeof(digest)));
+    names->SetList(request.certificates.size(), entry);
+    request.certificates.push_back(certificate);
+  }
+  auto value = CefValue::Create();
+  value->SetList(names);
+  const std::string json = CefWriteJSON(value, JSON_WRITER_DEFAULT);
+  if (request.certificates.empty() || json.empty()) {
+    callback->Select(nullptr);
+    return true;
+  }
+  const int64_t id = ++certificate_count_;
+  certificates_[id] = request;
+  auto message = Message(message::kCertificate);
+  xpc_dictionary_set_int64(message, "id", id);
+  xpc_dictionary_set_string(message, "site", Bounded(server, message::kMaxAddressBytes).c_str());
+  xpc_dictionary_set_bool(message, "main", opening && opening->origin == server);
+  xpc_dictionary_set_data(message, "values", json.data(), json.size());
+  Engine::Shared().Send(message);
+  return true;
+}
+
 void PageClient::CancelSignIn() {
+  for (auto& [id, request] : std::exchange(certificates_, {})) request.callback->Select(nullptr);
   if (auto sign_in = std::exchange(sign_in_, nullptr)) sign_in->Cancel();
 }
 

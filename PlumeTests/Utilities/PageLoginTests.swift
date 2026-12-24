@@ -47,6 +47,36 @@ import WebKit
         Sample(testDescription: "card code", html: "<input type=password autocomplete=cc-csc autofocus>", found: nil),
         Sample(testDescription: "hidden", html: "<input type=password style='opacity:0' autofocus>", found: nil),
         Sample(
+            testDescription: "faint parent",
+            html: "<form style='opacity:.1'><input><input type=password autofocus></form>", found: nil),
+        Sample(
+            testDescription: "invisible password beside a name",
+            html: "<form><input autofocus><div style='opacity:.05'><input type=password></div></form>", found: nil),
+        Sample(
+            testDescription: "clipped away",
+            html: "<input type=password style='clip-path:inset(50%)' autofocus>", found: nil),
+        Sample(
+            testDescription: "clipped parent",
+            html: "<form><input autofocus><div style='clip-path:inset(100%)'><input type=password></div></form>",
+            found: nil),
+        Sample(
+            testDescription: "faded by a filter",
+            html: "<form style='filter:opacity(0.02)'><input type=password autofocus></form>", found: nil),
+        Sample(
+            testDescription: "outside the page",
+            html: "<input type=password style='position:absolute;left:-900px' autofocus>", found: nil),
+        Sample(
+            testDescription: "under a picture",
+            html: "<input type=password autofocus><div style='position:fixed;inset:0;background:teal'></div>",
+            found: nil),
+        Sample(
+            testDescription: "label on top",
+            html: "<label style='position:relative'><input type=password autofocus>"
+                + "<span style='position:absolute;inset:0'>Password</span></label>", found: [false, true]),
+        Sample(
+            testDescription: "further down the page",
+            html: "<form><input autofocus><p style='height:900px'><input type=password></form>", found: [true, true]),
+        Sample(
             testDescription: "tiny", html: "<input type=password style='width:2px;padding:0' autofocus>", found: nil),
     ]
 
@@ -104,14 +134,51 @@ import WebKit
         let view = try await load("<form><input><input type=password autofocus></form>")
         func fill(_ origin: String) async throws -> Bool? {
             try await view.callAsyncJavaScript(
-                "return \(LoginFields.rules).fill('robin', 'marsh wren', origin)", arguments: ["origin": origin],
+                "return rules.fill('robin', 'marsh wren', origin)", arguments: ["origin": origin],
                 in: nil, contentWorld: .defaultClient) as? Bool
         }
+        try await keepRules(in: view)
+        // Nothing was offered yet.
+        #expect(try await fill("https://birds.example") == false)
+        try await find(in: view)
         let values = "[...document.querySelectorAll('input')].map(field => field.value).join('|')"
         #expect(try await fill("https://stars.example") == false)
         #expect(try await view.evaluateJavaScript(values) as? String == "|")
         #expect(try await fill("https://birds.example") == true)
         #expect(try await view.evaluateJavaScript(values) as? String == "robin|marsh wren")
+    }
+
+    private func keepRules(in view: WKWebView) async throws {
+        let rules = LoginFields.rules.replacing("navigator.userActivation.isActive", with: "true")
+        _ = try await view.callAsyncJavaScript(
+            "globalThis.rules = \(rules)", arguments: [:], in: nil, contentWorld: .defaultClient)
+    }
+
+    private func find(in view: WKWebView) async throws {
+        let found = try await view.callAsyncJavaScript(
+            "return rules.find()", arguments: [:], in: nil, contentWorld: .defaultClient)
+        try #require(found is [NSNumber])
+    }
+
+    /// While the person confirms with Touch ID, the page can put another field in place of the one they saw.
+    @Test(
+        arguments: [
+            "secret.replaceWith(secret.cloneNode())", "secret.style.opacity = 0", "secret.type = 'text'",
+            "form.append(secret.cloneNode())",
+        ])
+    func refusesChangedFields(change: String) async throws {
+        let view = try await load("<form><input autofocus><input type=password></form>")
+        try await keepRules(in: view)
+        try await find(in: view)
+        _ = try await view.evaluateJavaScript(
+            "(() => { const form = document.forms[0], secret = form.elements[1]; \(change); return true; })()")
+        let filled = try await view.callAsyncJavaScript(
+            "return rules.fill('robin', 'marsh wren', location.origin)", arguments: [:], in: nil,
+            contentWorld: .defaultClient)
+        #expect(filled as? Bool == false)
+        let values = try await view.evaluateJavaScript(
+            "[...document.querySelectorAll('input')].map(field => field.value).join('')")
+        #expect(values as? String == "")
     }
 
     // MARK: Decisions
@@ -229,5 +296,23 @@ import WebKit
         login.never(second)
         try await wait { !vault.mayOffer("birds.example") }
         #expect(login.draft == nil && vault.logins.count == 1)
+    }
+
+    /// Plume asks again when it couldn't remember the choice, instead of dropping it in silence.
+    @Test func keepsOfferWhenRefusalFails() async throws {
+        let page = try Page()
+        let login = page.status.login
+        let vault = try #require(page.storage.logins)
+        await vault.prepare()
+        for index in 0..<LoginFile.refusals { #expect(await vault.offer(false, on: "site\(index).example")) }
+        login.submitted(name: "robin", password: "marsh wren", origin: "https://birds.example")
+        try await Task.sleep(for: .milliseconds(100))
+        login.finished()
+        try await wait { login.draft != nil }
+        login.never(try #require(login.draft))
+        try await wait { login.unsaved }
+        #expect(login.draft?.site == "birds.example" && vault.never.count == LoginFile.refusals)
+        login.forget()
+        #expect(login.draft == nil && !login.unsaved)
     }
 }

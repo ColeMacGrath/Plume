@@ -1,5 +1,4 @@
 import AppKit
-import Security
 
 /// Persists and reads authenticated proxy configuration sets locally.
 protocol ProxyStore: Sendable {
@@ -139,84 +138,34 @@ nonisolated struct LocalProxyStore: ProxyStore {
 
 /// Stores proxy credentials in the local macOS Keychain without synchronization.
 nonisolated struct KeychainProxyCredentials: ProxyCredentialStore {
-    /// Keychain operation error.
-    enum Failure: Error {
-        /// Keychain returned a non-success status code.
-        case status(OSStatus)
-    }
-
-    private let service: String
+    private let keychain: Keychain
 
     /// Creates a Keychain credential store scoped to the current bundle.
     ///
     /// - Parameter service: Distinct Keychain service name.
     init(service: String = (Bundle.main.bundleIdentifier ?? "Plume") + ".proxy-credentials") {
-        self.service = service
+        keychain = Keychain(service: service)
     }
 
     func credential(for id: UUID) -> ProxyCredential? {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: id.uuidString,
-            kSecReturnData: true,
-            kSecMatchLimit: kSecMatchLimitOne,
-        ]
-        var result: CFTypeRef?
-        let status = unsafe SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data,
+        guard let data = try? keychain.read(id.uuidString),
             let payload = try? JSONDecoder().decode(StoredSecret.self, from: data)
         else { return nil }
         return ProxyCredential(username: payload.username, password: payload.password)
     }
 
     func save(_ credential: ProxyCredential, for id: UUID) throws {
-        let data = try JSONEncoder().encode(
-            StoredSecret(username: credential.username, password: credential.password)
-        )
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: id.uuidString,
-        ]
-        let update: [CFString: Any] = [kSecValueData: data]
-        let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
-        if status == errSecItemNotFound {
-            var add = query
-            add[kSecValueData] = data
-            add[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-            let addStatus = SecItemAdd(add as CFDictionary, nil)
-            guard addStatus == errSecSuccess else { throw Failure.status(addStatus) }
-        } else if status != errSecSuccess {
-            throw Failure.status(status)
-        }
+        try keychain.write(
+            JSONEncoder().encode(StoredSecret(username: credential.username, password: credential.password)),
+            for: id.uuidString)
     }
 
-    func remove(for id: UUID) {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: id.uuidString,
-        ]
-        _ = SecItemDelete(query as CFDictionary)
-    }
+    // An item that stays behind goes with the next launch, which keeps only what the rules name.
+    func remove(for id: UUID) { try? keychain.remove(id.uuidString) }
 
     func removeAll(except ids: Set<UUID>) {
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecReturnAttributes: true,
-            kSecMatchLimit: kSecMatchLimitAll,
-        ]
-        var result: CFTypeRef?
-        guard unsafe SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-            let items = result as? [[String: Any]]
-        else { return }
-        for item in items {
-            guard let account = item[kSecAttrAccount as String] as? String, let id = UUID(uuidString: account),
-                !ids.contains(id)
-            else { continue }
-            remove(for: id)
+        for account in (try? keychain.accounts()) ?? [] {
+            if let id = UUID(uuidString: account), !ids.contains(id) { remove(for: id) }
         }
     }
 

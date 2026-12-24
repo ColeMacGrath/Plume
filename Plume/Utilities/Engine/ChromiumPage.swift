@@ -806,6 +806,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.dialog: dialog(message)
         case ChromiumMessage.dialogReply: status.panels.cancel()
         case ChromiumMessage.signIn: signIn(message)
+        case ChromiumMessage.certificate: certificate(message)
         case ChromiumMessage.drag: view?.drag(message)
         case ChromiumMessage.menu: menu(message)
         case ChromiumMessage.copyImage: copied(message.picture)
@@ -1799,6 +1800,47 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["user"] = login.user
                 $0["password"] = login.password
             }
+        }
+    }
+
+    /// Answers a server that asks for a certificate.
+    ///
+    /// Chromium keeps the answer for that server until the engine quits, a refusal too.
+    private func certificate(_ message: ChromiumEvent) {
+        guard let id = message.integer("id", in: 1...Int64.max) else { return }
+        let answer: (Int?) -> Void = { [identifier] index in
+            ChromiumEngine.shared.send(ChromiumMessage.certificate, page: identifier) {
+                $0["id"] = id
+                if let index { $0["position"] = Int64(index) }
+            }
+        }
+        guard let url = message.url("site"), url.scheme == "https", let address = WebAddress(url), !assistant,
+            isolatedVisit == nil, let data = message.values,
+            let listed = try? JSONDecoder().decode([[String]].self, from: data), (1...20).contains(listed.count),
+            listed.allSatisfy({ $0.count == 2 && $0[1].utf8.count == 44 })
+        else { return answer(nil) }
+        let offers = listed.map {
+            WorkProof.certificate(name: PageQuestion.clean($0[0]), digest: Data(base64Encoded: $0[1]) ?? Data())
+        }
+        let server = DeviceRequest.authority(address), saved = storage?.work
+        let main = message.flag("main") == true
+        if main || status.secureSite.map({ saved?.knows($0) == true }) == true,
+            let known = offers.firstIndex(where: { saved?.trusts($0, on: server) == true })
+        {
+            return answer(known)
+        }
+        guard main, status.failure == nil, inKeyWindow else { return answer(nil) }
+        signingIn = true
+        status.panels.ask(
+            site: server,
+            kind: .work(WorkRequest(certificates: offers.compactMap(\.name), remembers: saved != nil)), message: "",
+            // Chromium would keep a refusal that only came from the pause between two questions.
+            clicked: true
+        ) { [weak self] reply in
+            self?.signingIn = false
+            guard let choice = PageQuestion.work(reply, of: offers.count) else { return answer(nil) }
+            if choice.always { saved?.allow(offers[choice.index], on: server) }
+            answer(choice.index)
         }
     }
 

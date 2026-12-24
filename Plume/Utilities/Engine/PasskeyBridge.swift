@@ -119,16 +119,16 @@ final class PasskeyBridge: NSObject, WKScriptMessageHandlerWithReply {
         let page = """
             (() => {
                 const target = document, send = Function.prototype.call.bind(EventTarget.prototype.dispatchEvent);
-                const Make = CustomEvent, waiting = new Map();
+                const Make = CustomEvent, {parse, stringify} = JSON, waiting = new Map();
                 let count = 0;
                 target.addEventListener('\(channel)Answer', event => {
-                    const [id, text] = JSON.parse(event.detail);
+                    const [id, text] = parse(event.detail);
                     waiting.get(id)?.(text);
                     waiting.delete(id);
                 });
                 \(Self.source)(text => new Promise(resolve => {
                     waiting.set(++count, resolve);
-                    send(target, new Make('\(channel)Ask', {detail: JSON.stringify([count, text])}));
+                    send(target, new Make('\(channel)Ask', {detail: stringify([count, text])}));
                 }));
             })();
             """

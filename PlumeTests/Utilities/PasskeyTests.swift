@@ -151,6 +151,7 @@ import WebKit
             ("www.birds.example", "birds.example", nil), ("Birds.example", "login.birds.example", nil),
             ("", "birds.example", nil), ("0.0.1", "127.0.0.1", nil), (nil, "127.0.0.1", nil), (nil, "[::1]", nil),
             ("birds.example; Path=/x", "login.birds.example", nil),
+            ("localhost", "birds.localhost", nil), ("localhost", "localhost", "localhost"),
         ] as [(String?, String, String?)])
     func ownsOnlyItsDomain(claimed: String?, page: String, owner: String?) throws {
         let site = claimed.map { #","site":"\#($0)""# } ?? ""
@@ -163,8 +164,65 @@ import WebKit
             "", "{}", #"{"id":1,"kind":"get"}"#, #"{"id":1,"kind":"get","challenge":""}"#,
             #"{"id":1,"kind":"steal","challenge":"BwgJ"}"#, #"{"id":1,"kind":"get","challenge":"%%%"}"#,
             #"{"id":1,"kind":"create","challenge":"BwgJ","user":""}"#,
+            // Creating has to ask, so it can't wait quietly behind a field.
+            #"{"id":1,"kind":"create","challenge":"BwgJ","user":"AQI","name":"robin","algorithms":[-7],"conditional":true}"#,
+            #"{"id":1,"kind":"get","challenge":"BwgJ","credentials":["#
+                + Array(repeating: #""AQ""#, count: 257).joined(separator: ",") + "]}",
             #"{"id":1,"kind":"get","challenge":"BwgJ","name":""# + String(repeating: "a", count: 70000) + #""}"#,
         ] { #expect(PasskeyRequest.read(text) == nil) }
+    }
+
+    /// A page chooses its request numbers, and can use one twice.
+    @Test func answersRepeatedNumbers() async throws {
+        let page = PageNavigation()
+        let storage = WebKitStorage(preview: UUID())
+        let address = try #require(AddressInput.destination("birds.example"))
+        page.privacyStore = storage
+        page.location = .web(address, secure: true)
+        page.canAnswer = { true }
+        let text = #"{"id":1,"kind":"get","challenge":"BwgJ","conditional":true}"#
+        let calls = (0..<3).map { _ in
+            Task { await page.passkeys.answer(text, origin: "https://birds.example", clicked: true) }
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        // The page repeats its number while Touch ID is open for the first request.
+        let vault = try #require(storage.logins)
+        let passkey = SavedPasskey(
+            id: Data([9]), site: "birds.example", user: Data([1]), name: "robin", algorithm: .classic)
+        #expect(await vault.save(passkey, key: try PasskeyKey(.classic)))
+        #expect(page.passkeys.suggestions == [passkey])
+        let picked = Task { await page.passkeys.use(passkey) }
+        let repeated = Task { await page.passkeys.answer(text, origin: "https://birds.example", clicked: true) }
+        await picked.value
+        try await Task.sleep(for: .milliseconds(100))
+        page.replacedDocument()
+        #expect(await repeated.value == PasskeyAnswer.refused(.notAllowed))
+        for call in calls {
+            let answer = await call.value
+            #expect(answer == PasskeyAnswer.refused(.notAllowed))
+        }
+    }
+
+    @Test func showsPlainNames() throws {
+        let name = "robin\u{202E}\n" + String(repeating: "a", count: 600)
+        let data = try JSONSerialization.data(withJSONObject: [
+            "id": 1, "kind": "create", "challenge": "BwgJ", "user": "AQI", "name": name, "algorithms": [-7],
+        ])
+        let request = try #require(PasskeyRequest.read(String(decoding: data, as: UTF8.self)))
+        #expect(request.name?.count == 256 && request.name?.hasPrefix("robin  aaa") == true)
+    }
+
+    /// A page that replaces the browser's own functions can't break or read a request.
+    @Test func survivesReplacedFunctions() async throws {
+        let page = try await Page()
+        defer { page.close() }
+        _ = try await page.view.callAsyncJavaScript(
+            "JSON.parse = JSON.stringify = () => { throw new Error('page'); }; return true;", arguments: [:], in: nil,
+            contentWorld: .page)
+        let refused = try await page.run(
+            "await navigator.credentials.get({publicKey: {challenge}}); return {};"
+        ) { _ in nil }
+        #expect(refused["error"] as? String == "NotAllowedError")
     }
 
     /// A sealed passkey survives reopening, and one from another space or after a refusal doesn't open.

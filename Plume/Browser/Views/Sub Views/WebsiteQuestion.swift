@@ -29,6 +29,8 @@ struct WebsiteQuestion: View {
     var body: some View {
         if case .passkey(let prompt) = item.kind {
             PasskeyQuestion(item: item, prompt: prompt, panels: panels)
+        } else if case .work(let request) = item.kind {
+            WorkQuestion(item: item, request: request, panels: panels)
         } else {
             question
         }

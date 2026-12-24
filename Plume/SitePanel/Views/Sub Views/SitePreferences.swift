@@ -18,6 +18,8 @@ struct SitePreferences: View {
     var engines: EngineChoice? = nil
     /// The active space’s saved logins.
     var logins: LoginVault? = nil
+    /// The active space’s choices about work sign-in.
+    var work: WorkSignIns? = nil
     /// The active space’s page colors.
     var colors: SiteColors? = nil
     /// Applies an explicit selection to this space and its foreground page.
@@ -65,6 +67,9 @@ struct SitePreferences: View {
                         }
                         if let logins {
                             GroupBox { SavedLogins(vault: logins).padding(Theme.inset) }
+                        }
+                        if let work {
+                            GroupBox { WorkSites(saved: work).padding(Theme.inset) }
                         }
                     case .sites:
                         sites

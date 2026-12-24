@@ -49,6 +49,8 @@ actor LoginFile {
 
     /// The most logins one space keeps.
     static let limit = 2000
+    /// The most sites one space keeps out of the offers to save.
+    static let refusals = 10_000
     /// The longest name or password, in bytes.
     static let longest = 1024
     private static let largest = 16 * 1024 * 1024
@@ -74,6 +76,8 @@ actor LoginFile {
     }
 
     private var purpose: String { "logins.v1." + space.uuidString }
+    /// Names the receipt of the space's key pair.
+    private var receipt: String { "logins.key." + space.uuidString }
 
     private func label(_ entry: UUID, _ site: String, _ name: String) -> Data {
         // Lengths keep one field from running into the next.
@@ -90,7 +94,7 @@ actor LoginFile {
             Data(contentsOf: location, options: .mappedIfSafe), for: purpose, limit: Self.largest)
         let found = try PropertyListDecoder().decode(Document.self, from: clear)
         guard found.entries.count <= Self.limit, found.passkeys.count <= Self.limit,
-            found.never.count <= Self.limit
+            found.never.count <= Self.refusals
         else {
             throw LocalStorage.Failure.invalid
         }
@@ -133,7 +137,7 @@ actor LoginFile {
     ///   - name: The name on the site.
     ///   - site: The exact HTTPS authority.
     /// - Returns: The new contents.
-    /// - Throws: An error for unusable text, a full file or missing protection. Nothing changes then.
+    /// - Throws: An error for unusable text, a full file, a changed key or missing protection. Nothing changes then.
     func save(_ password: String, name: String, site: String) throws -> Contents {
         guard !password.isEmpty, password.utf8.count <= Self.longest, name.utf8.count <= Self.longest,
             !site.isEmpty, site.utf8.count <= 300
@@ -145,19 +149,40 @@ actor LoginFile {
         let (encapsulated, sealed) = try seal(Data(password.utf8), label: label(id, site, name), in: &changed)
         let entry = Entry(id: id, site: site, name: name, encapsulated: encapsulated, password: sealed)
         if let old { changed.entries[old] = entry } else { changed.entries.append(entry) }
-        changed.never.removeAll { $0 == site }
+        // An offer never appears on a refused site, so saving there must not end a refusal by itself.
         try store(changed)
         return describe(changed)
     }
 
-    /// Seals one secret, creating the space's key pair the first time.
-    private func seal(_ clear: Data, label: Data, in document: inout Document) throws -> (Data, Data) {
-        if document.publicKey == nil {
+    /// Returns the public half to seal with, creating the space's key pair the first time.
+    ///
+    /// Whoever can write this file could name a pair of their own and read everything saved from then on. The public
+    /// half therefore comes from the private one, and the private one must be the last that Plume created.
+    private func publicKey(in document: inout Document) throws -> Data {
+        guard let handle = document.handle else {
+            guard document.entries.isEmpty, document.passkeys.isEmpty else { throw LocalStorage.Failure.invalid }
             let pair = try keys.create()
             document.handle = pair.handle
             document.publicKey = pair.publicKey
+            if location != nil { try DecisionReceipt.record(pair.handle, key: receipt) }
+            return pair.publicKey
         }
-        guard let raw = document.publicKey else { throw LocalStorage.Failure.keyUnavailable }
+        if location != nil {
+            if try DecisionReceipt.exists(receipt) {
+                guard try DecisionReceipt.matches(handle, key: receipt) else { throw LocalStorage.Failure.invalid }
+            } else {
+                // A pair from before Plume kept receipts gets its own now.
+                try DecisionReceipt.record(handle, key: receipt)
+            }
+        }
+        let raw = try keys.publicKey(of: handle)
+        guard raw == document.publicKey else { throw LocalStorage.Failure.invalid }
+        return raw
+    }
+
+    /// Seals one secret for the space's key pair.
+    private func seal(_ clear: Data, label: Data, in document: inout Document) throws -> (Data, Data) {
+        let raw = try publicKey(in: &document)
         let fresh = try MLKEM768.PublicKey(rawRepresentation: raw).encapsulate()
         let box = try AES.GCM.seal(
             clear, using: Self.key(fresh.sharedSecret, fresh.encapsulated), authenticating: label)
@@ -275,12 +300,17 @@ actor LoginFile {
     ///   - offers: The choice.
     ///   - site: One site, or nil for the whole space.
     /// - Returns: The new contents.
-    /// - Throws: An error when the file can't be read or written.
+    /// - Throws: An error when the file can't be read or written, or has no room for another site.
     func offer(_ offers: Bool, on site: String?) throws -> Contents {
         var changed = try load()
         if let site {
             changed.never.removeAll { $0 == site }
-            if !offers, changed.never.count < Self.limit, site.utf8.count <= 300 { changed.never.append(site) }
+            if !offers {
+                guard changed.never.count < Self.refusals, site.utf8.count <= 300 else {
+                    throw LocalStorage.Failure.invalid
+                }
+                changed.never.append(site)
+            }
         } else {
             changed.offers = offers
         }

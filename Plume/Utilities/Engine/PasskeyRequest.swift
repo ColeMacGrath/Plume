@@ -63,11 +63,18 @@ nonisolated struct PasskeyRequest: Decodable, Equatable, Sendable {
         challenge =
             kind == .cancel ? Data() : try bytes(values.decode(String.self, forKey: .challenge), 1...4096)
         user = try values.decodeIfPresent(String.self, forKey: .user).map { try bytes($0, 1...64) }
-        name = try values.decodeIfPresent(String.self, forKey: .name)
+        // The name is only shown and saved. Marks that hide or reorder text have no place in a question.
+        name = try values.decodeIfPresent(String.self, forKey: .name).map {
+            String(PageQuestion.clean($0).trimmingCharacters(in: .whitespaces).prefix(256))
+        }
         algorithms = try values.decodeIfPresent([Int].self, forKey: .algorithms)
-        credentials = try values.decodeIfPresent([String].self, forKey: .credentials)?.prefix(256)
-            .map { try bytes($0, 1...1023) }
+        // Leaving some out would hide an account, or create a second passkey for one that has it.
+        let listed = try values.decodeIfPresent([String].self, forKey: .credentials)
+        guard listed?.count ?? 0 <= 256 else { throw Refusal.notAllowed }
+        credentials = try listed?.map { try bytes($0, 1...1023) }
         conditional = try values.decodeIfPresent(Bool.self, forKey: .conditional) ?? false
+        // Creating always needs its own question.
+        guard !conditional || kind == .get else { throw Refusal.notAllowed }
     }
 
     /// Reads a page's message.
@@ -88,7 +95,7 @@ nonisolated struct PasskeyRequest: Decodable, Equatable, Sendable {
             !host.allSatisfy({ $0.isNumber || $0 == "." }), !host.contains(":")
         else { return nil }
         guard let site, site != host else { return host }
-        guard site == site.lowercased(), site.utf8.count <= 253, host.hasSuffix("." + site),
+        guard site == site.lowercased(), site.contains("."), site.utf8.count <= 253, host.hasSuffix("." + site),
             Self.registrable(site, host)
         else { return nil }
         return site
@@ -98,7 +105,12 @@ nonisolated struct PasskeyRequest: Decodable, Equatable, Sendable {
     ///
     /// Apple keeps the list of shared suffixes current and offers no other public way to read it. The store lives only
     /// in memory during this call.
-    private static func registrable(_ site: String, _ host: String) -> Bool {
+    ///
+    /// - Parameters:
+    ///   - site: The parent domain.
+    ///   - host: A name below it.
+    /// - Returns: False for a suffix that unrelated sites share, such as `co.uk`.
+    static func registrable(_ site: String, _ host: String) -> Bool {
         guard let store = URLSessionConfiguration.ephemeral.httpCookieStorage,
             let page = URL(string: "https://\(host)/"), let sibling = URL(string: "https://plume-check.\(site)/")
         else { return false }

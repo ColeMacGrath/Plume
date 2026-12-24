@@ -76,6 +76,9 @@ inline constexpr char kOpenTab[] = "openTab";      // url, background
 inline constexpr char kDrag[] = "drag";            // kind, x, y, count, files; reply: kind, value, image
 // A password-protected site needs a name and password. Plume answers with the same name.
 inline constexpr char kSignIn[] = "signIn";        // site, retry; reply: accept, user, password
+// A server asks for a certificate. The engine sends id, site, main and values, a JSON list of names and digests. Plume
+// answers with id and the position of one, or without a position to continue with none.
+inline constexpr char kCertificate[] = "certificate";
 // A login field in the main document. Plume sends find, collect, asks and fill. The engine sends found, gone, typed
 // and answer. A password travels only after the person submits it or picks it, and is never kept or logged.
 inline constexpr char kLogin[] = "login";  // kind, id, name, password, origin; reply: kind, x, y, width, height, named, secret, value

@@ -54,8 +54,29 @@ final class LoginFields: NSObject, WKScriptMessageHandler {
                 token === 'new-password' || token === 'one-time-code' || token.startsWith('cc-'));
             const shown = field => {
                 const box = field.getBoundingClientRect();
-                return !field.disabled && !field.readOnly && box.width >= 40 && box.height >= 12 &&
-                    field.checkVisibility({opacityProperty: true, visibilityProperty: true});
+                const wide = Math.max(innerWidth, document.documentElement.scrollWidth);
+                if (field.disabled || field.readOnly || box.width < 40 || box.height < 12 ||
+                    box.right + scrollX <= 0 || box.bottom + scrollY <= 0 || box.x + scrollX >= wide ||
+                    !field.checkVisibility({opacityProperty: true, visibilityProperty: true})) return false;
+                // A page can also hide a field from the eye and leave it in place.
+                let solid = 1;
+                for (let node = field; node; node = node.assignedSlot || node.parentElement || node.getRootNode().host) {
+                    const style = getComputedStyle(node);
+                    solid *= style.opacity;
+                    if (solid < 0.3 || (style.clipPath !== 'none' && node === field) ||
+                        /opacity\\((0*\\.[0-2]\\d*|0+)\\)/.test(style.filter)) return false;
+                }
+                return true;
+            };
+            // Whether something else covers the whole field. Its own label may lie on top.
+            const reachable = field => {
+                const box = field.getBoundingClientRect(), y = box.y + box.height / 2;
+                // Scrolling can still bring it on screen, where the person sees it.
+                if (y < 0 || y > innerHeight || box.right < 0 || box.x > innerWidth) return true;
+                return [box.x + 8, box.x + box.width / 2, box.right - 8].some(x => {
+                    const top = field.getRootNode().elementFromPoint(x, y);
+                    return top === field || top?.closest?.('label')?.control === field;
+                });
             };
             const login = () => {
                 let field = document.activeElement;
@@ -95,11 +116,14 @@ final class LoginFields: NSObject, WKScriptMessageHandler {
                     {bubbles: true, composed: true, inputType: 'insertReplacementText'}));
                 field.dispatchEvent(new Event('change', {bubbles: true}));
             };
-            let filling = false;
+            let filling = false, offered = null;
             return {
                 find() {
-                    const found = !filling && navigator.userActivation.isActive ? login() : null;
-                    if (!found) return null;
+                    // The focus also returns after Touch ID, which must not change what was offered.
+                    if (filling || !navigator.userActivation.isActive) return null;
+                    const found = login();
+                    offered = found && [found.name, found.secret].every(node => !node || reachable(node)) ? found : null;
+                    if (!offered) return null;
                     const box = found.field.getBoundingClientRect(), lens = window.visualViewport;
                     return [(box.x - lens.offsetLeft) * lens.scale, (box.y - lens.offsetTop) * lens.scale,
                         box.width * lens.scale, box.height * lens.scale, !!found.name, !!found.secret];
@@ -128,9 +152,9 @@ final class LoginFields: NSObject, WKScriptMessageHandler {
                     return [name ? name.value : '', secret.value, location.origin];
                 },
                 fill(name, secret, origin) {
-                    // The page may have moved to another site since the person decided.
+                    // The page may have moved to another site since the person decided, or swapped the fields.
                     const found = location.origin === origin ? login() : null;
-                    if (!found) return false;
+                    if (!found || !offered || found.name !== offered.name || found.secret !== offered.secret) return false;
                     // Moving between the fields must not offer the login again.
                     filling = true;
                     if (found.name && name) write(found.name, name);

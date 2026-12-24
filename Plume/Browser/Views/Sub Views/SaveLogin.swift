@@ -22,7 +22,9 @@ struct SaveLogin: View {
                 Text(
                     login.failed
                         ? "Plume couldn’t save this login. Nothing was stored."
-                        : "It stays on this Mac. Filling it asks for Touch ID or your Mac’s password."
+                        : login.unsaved
+                            ? "Plume couldn’t remember that choice. Allow a site you no longer need in Settings → Privacy, then try again."
+                            : "It stays on this Mac. Filling it asks for Touch ID or your Mac’s password."
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Theme.space) {

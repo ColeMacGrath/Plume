@@ -16,6 +16,8 @@ enum PasskeyPrompt: Equatable {
 /// Creates and uses passkeys for one page after a native decision and Touch ID.
 @Observable final class PagePasskeys {
     private struct Waiting {
+        /// Plume's own number, because the page chooses the one in the request and can repeat it.
+        let token = UUID()
         let request: PasskeyRequest
         let owner: String
         let origin: String
@@ -159,7 +161,7 @@ enum PasskeyPrompt: Equatable {
         defer { if active?.token == token { active = nil } }
         let answer = try? await sign(
             passkey, waiting.request, origin: waiting.origin, document: waiting.document, token)
-        guard let answer, self.waiting?.request.id == waiting.request.id else { return }
+        guard let answer, self.waiting?.token == waiting.token else { return }
         self.waiting = nil
         waiting.reply.resume(returning: answer)
     }

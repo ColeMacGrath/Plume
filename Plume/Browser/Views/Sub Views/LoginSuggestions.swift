@@ -11,6 +11,9 @@ struct LoginSuggestions: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.accessibilityReduceMotion) private var still
 
+    /// The field whose suggestions have been on screen long enough to be read.
+    @State private var settled: LoginField?
+
     private static let radius: CGFloat = 12
 
     var body: some View {
@@ -26,7 +29,13 @@ struct LoginSuggestions: View {
                     .frame(width: width, height: height)
                     .offset(
                         x: min(max(field.bounds.minX, 0), max(0, space.size.width - width)),
-                        y: flipped ? above : below)
+                        // A field outside the page can't pull the list over the browser's own controls.
+                        y: min(max(flipped ? above : below, 0), max(0, space.size.height - height)))
+            }
+            // A website could put the field where the person is about to click.
+            .task(id: field) {
+                do { try await Task.sleep(for: Theme.shieldDelay) } catch { return }
+                settled = field
             }
             .transition(OpacityTransition().combined(with: ScaleTransition(still ? 1 : 0.97, anchor: .top)))
             .onAppear {
@@ -35,6 +44,10 @@ struct LoginSuggestions: View {
                 ).post()
             }
         }
+    }
+
+    private func choose(_ action: () -> Void) {
+        if settled == login.field { action() }
     }
 
     private var list: some View {
@@ -46,20 +59,20 @@ struct LoginSuggestions: View {
                     title: item.name.isEmpty ? Text("Passkey") : Text(verbatim: item.name),
                     detail: Text("Passkey for \(item.site)"), symbol: "person.badge.key.fill",
                     selected: login.row == index
-                ) { login.use(item) }
+                ) { choose { login.use(item) } }
             }
             ForEach(Array(login.matches.enumerated()), id: \.element.id) { index, item in
                 LoginRow(
                     title: item.name.isEmpty ? Text("Saved password") : Text(verbatim: item.name),
                     detail: Text(verbatim: item.site), symbol: "person.crop.circle",
                     selected: login.row == login.passkeys.count + index
-                ) { login.use(item) }
+                ) { choose { login.use(item) } }
             }
             LoginRow(
                 title: login.matches.isEmpty ? Text("Passwords…") : Text("Other Passwords…"),
                 detail: Text(verbatim: site), symbol: "key.fill",
                 selected: login.row == login.passkeys.count + login.matches.count
-            ) { login.choose() }
+            ) { choose { login.choose() } }
         }
         .padding(Theme.compact)
         .foregroundStyle(theme.ink)

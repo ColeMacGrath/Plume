@@ -86,6 +86,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
     private var upgrade: HTTPDestination?
+    /// The last answer about a work account or a certificate.
+    ///
+    /// Agreeing once lasts while the tab stays on that server.
+    private var workAnswer: (server: String, visit: WKNavigation?, answer: Task<WorkProof?, Never>)?
     private var routerReview: HTTPDestination?
     private weak var secureAttempt: WKNavigation? {
         didSet { if secureAttempt == nil { routerReview = nil } }
@@ -1754,7 +1758,89 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             secureAttempt = nil
         }
         if let credential = await signIn(webView, challenge) { return (.useCredential, credential) }
-        return (.performDefaultHandling, nil)
+        let space = challenge.protectionSpace
+        switch space.authenticationMethod {
+        case NSURLAuthenticationMethodClientCertificate:
+            // Without a credential the connection continues, and the server learns nothing.
+            return (.useCredential, await certificate(webView, space))
+        case NSURLAuthenticationMethodNegotiate, NSURLAuthenticationMethodNTLM:
+            guard !space.isProxy() else { return (.performDefaultHandling, nil) }
+            // Windows sign-in needs a saved name and password. Without them there is nothing to ask about.
+            guard challenge.previousFailureCount == 0,
+                space.authenticationMethod == NSURLAuthenticationMethodNegotiate
+                    || challenge.proposedCredential != nil,
+                await agreed(webView, space, offers: [.account]) != nil
+            else { return (.rejectProtectionSpace, nil) }
+            return (.performDefaultHandling, nil)
+        default: return (.performDefaultHandling, nil)
+        }
+    }
+
+    private func certificate(_ view: WKWebView, _ space: URLProtectionSpace) async -> URLCredential? {
+        guard !space.isProxy(), opening(view, space) != nil || storage?.work?.choices.isEmpty == false else {
+            return nil
+        }
+        let found = await WorkCertificate.matching(space.distinguishedNames ?? [])
+        guard let proof = await agreed(view, space, offers: found.map(\.proof)) else { return nil }
+        return found.first { $0.proof.same(proof) }?.credential
+    }
+
+    /// Finds the answer about something this Mac could show a server, asking the first time.
+    ///
+    /// Only the server being opened can cause a question. A picture or frame uses a saved choice, and only inside a
+    /// page the person also marked as safe, so another website can't make the Mac sign in somewhere.
+    private func agreed(_ view: WKWebView, _ space: URLProtectionSpace, offers: [WorkProof]) async -> WorkProof? {
+        guard !offers.isEmpty, view === page, space.protocol == NSURLProtectionSpaceHTTPS, !assistant,
+            !status.previewOnly, !status.passive
+        else { return nil }
+        let main = opening(view, space)
+        let server = space.host.lowercased() + (space.port == 443 ? "" : ":\(space.port)")
+        let saved = storage?.work
+        if main != nil || status.secureSite.map({ saved?.knows($0) == true }) == true,
+            let known = offers.first(where: { saved?.trusts($0, on: server) == true })
+        {
+            return known
+        }
+        if let last = workAnswer, last.server == server {
+            // Several connections can open at once. They share one question.
+            let answer = await last.answer.value
+            if let answer { return offers.first { $0.same(answer) } }
+            if last.visit === active { return nil }
+        }
+        guard let main, asks(in: view), view === page, provisional, let visit = active else { return nil }
+        let document = documentID
+        let answer = Task { [weak self] () -> WorkProof? in
+            guard let self else { return nil }
+            let names = offers.compactMap(\.name)
+            let reply: String? = await withCheckedContinuation { continuation in
+                self.status.panels.ask(
+                    site: DeviceRequest.authority(main),
+                    kind: .work(WorkRequest(certificates: names, remembers: saved != nil)), message: ""
+                ) { continuation.resume(returning: $0) }
+            }
+            guard provisional, active === visit, documentID == document,
+                let choice = PageQuestion.work(reply, of: names.count)
+            else { return nil }
+            if choice.always { saved?.allow(offers[choice.index], on: server) }
+            return offers[choice.index]
+        }
+        workAnswer = (server, visit, answer)
+        return await answer.value
+    }
+
+    /// Whether the person can see a question about this page now.
+    private func asks(in view: WKWebView) -> Bool {
+        NSApplication.shared.keyWindow?.contentView.map(view.isDescendant(of:)) == true
+    }
+
+    /// The address being opened, when it belongs to the server that asks.
+    private func opening(_ view: WKWebView, _ space: URLProtectionSpace) -> WebAddress? {
+        guard provisional, active != nil, status.finishAuthentication == nil, !assistant, !status.previewOnly,
+            !status.passive, let url = view.url, url.scheme?.lowercased() == "https",
+            url.host()?.lowercased() == space.host.lowercased(), (url.port ?? 443) == space.port,
+            let address = WebAddress(url)
+        else { return nil }
+        return address
     }
 
     /// Asks for the name and password of the exact HTTPS server being opened.
@@ -1768,11 +1854,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard methods.contains(space.authenticationMethod), !space.isProxy(),
             space.protocol == NSURLProtectionSpaceHTTPS,
             failures > 0 || challenge.proposedCredential?.hasPassword != true, failures < 5,
-            provisional, let navigation = active, status.finishAuthentication == nil, !assistant,
-            !status.previewOnly, !status.passive, let url = view.url, url.scheme?.lowercased() == "https",
-            url.host()?.lowercased() == space.host.lowercased(), (url.port ?? 443) == space.port,
-            let address = WebAddress(url), let content = NSApplication.shared.keyWindow?.contentView,
-            view.isDescendant(of: content)
+            let navigation = active, let address = opening(view, space), asks(in: view)
         else { return nil }
         let document = documentID
         let answer: String? = await withCheckedContinuation { continuation in
@@ -1859,6 +1941,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
         upgrade = nil
         secureAttempt = nil
+        if let server = workAnswer?.server, webView.url.flatMap(WebAddress.init).map(DeviceRequest.authority) != server
+        {
+            workAnswer = nil
+        }
         edits?.committed()
         printButton?.committed()
         status.decoration.clear()

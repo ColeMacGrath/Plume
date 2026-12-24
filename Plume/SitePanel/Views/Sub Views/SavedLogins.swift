@@ -81,7 +81,9 @@ struct SavedLogins: View {
         .confirmationDialog("Remove all logins saved in this space?", isPresented: $erasing) {
             Button("Remove All Logins", role: .destructive) { Task { await vault.erase() } }
         } message: {
-            Text("This can’t be undone.")
+            Text(
+                "This deletes every password and passkey in this space and can’t be undone. Without another way to sign in, you can lose access to those accounts."
+            )
         }
         .confirmationDialog("Remove this passkey?", isPresented: confirmingPasskey, presenting: removing) { item in
             Button("Remove Passkey", role: .destructive) { Task { await vault.remove(item) } }

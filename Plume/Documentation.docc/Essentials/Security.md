@@ -139,7 +139,7 @@ Plume encrypts ordinary profile names, colors, script blocks, saved location gra
 
 History deletion and WebKit record removal are separate decisions. The second requires the displayed group to match the host at a domain boundary. Neither option removes backups. Bookmark folders are encrypted alongside their entries. Explicit bookmarks preserve the URL you choose.
 
-The local Mac Keychain protects the random key under a separate random account name. This build has no provisioned access group for the data protection Keychain. The app uses the default macOS SecItem implementation without synchronization and holds the verified key in the storage actor for its lifetime. Losing the item can make existing data and backups inaccessible. Removing records does not update previously exported files. Restore accepts only bounded local files into empty storage and assigns fresh profile identifiers. No cookies or device grants are included. See <doc:LibraryFlow>.
+The local Mac Keychain protects the random key under a separate random account name. ``Keychain`` uses the data protection Keychain in a signed release, where only Plume’s signature opens the items and only while the Mac is unlocked. It never synchronizes them. A build without a provisioning profile uses the login keychain. The storage actor holds the verified key for its lifetime. Losing the item can make existing data and backups inaccessible. Removing records does not update previously exported files. Restore accepts only bounded local files into empty storage and assigns fresh profile identifiers. No cookies or device grants are included. See <doc:LibraryFlow>.
 
 Only ordinary tabs can save destinations, including paths, queries and fragments. These can be sensitive. The local SwiftData store has cloud sync disabled. The scene holds a window identifier. Defaults also hold the initial Release website profile identifier. A minus sign marks an identifier awaiting deletion so a failed write can be retried at launch. Closing a tab removes its entry unless pinned. Removing an entry is a logical deletion and does not guarantee secure erasure of database pages.
 
@@ -287,13 +287,27 @@ For Chromium pages running in the team-signed `PlumeEngine` XPC process, ``Chrom
 
 A login is offered only on the active page with trust evidence, after the person focuses a field of an existing login. Search fields, card numbers, one-time codes, new accounts, password changes, hidden fields and embedded frames get nothing. ``LoginField`` limits the position a page reports, because the page could forge it. The worst a forged field can do is show the list in a wrong place.
 
-- The site is the exact HTTPS authority. Only a leading `www.` counts as the same site. A subdomain or another port never matches.
-- Each password opens after Touch ID or the Mac’s password. Plume checks the tab, document and site again afterwards, and the page script compares its own origin before writing. A page that moved on gets nothing.
+- The site is the exact HTTPS authority. Only a leading `www.` counts as the same site, and not under a shared suffix such as `github.io`, where it can be another person. A subdomain or another port never matches.
+- A field that the person can’t see gets nothing: one that is transparent, clipped, outside the page or under something else. The list ignores clicks for its first moments, so a page can’t slide it under the pointer.
+- Each password opens after Touch ID or the Mac’s password. Plume checks the tab, document and site again afterwards, and the page script compares its own origin before writing. In Chromium `PageClient` also compares the open document’s origin before the password enters the page’s process. Plume fills only the same fields it offered, so a page that moved on or swapped them gets nothing.
 - ``LoginFields`` runs in an isolated WebKit world. In Chromium the renderer helper runs the same fixed rules from `LoginScript.h` in the page’s context. That and the location and passkey functions below are the only scripts Plume runs there as source text. A page could change what it returns, which reveals only text that page already has. Names and passwords travel as arguments and never become source text.
 - A typed login is read once, when the person presses Return or clicks after typing. It must come from the verified origin. Plume offers to save it only after the password field is gone, keeps it in memory for at most two minutes, and drops it after a refusal, a decision or closing the page.
-- ``LoginFile`` seals each password with a fresh ML-KEM-768 secret, HKDF-SHA256 and AES-256-GCM, bound to the space, record, site and name. The private key stays in the Secure Enclave with user presence. A second AES-256-GCM layer under the installation’s key hides names and sites.
-- Private windows have no vault. Backups and <doc:SyncFlow> leave logins out. Removing a space deletes them.
+- ``LoginFile`` seals each password with a fresh ML-KEM-768 secret, HKDF-SHA256 and AES-256-GCM, bound to the space, record, site and name. The private key stays in the Secure Enclave with user presence. The public half always comes from that private key, and ``DecisionReceipt`` remembers which pair Plume created, so a changed file can’t make Plume seal a password for someone else. A second AES-256-GCM layer under the installation’s key hides names and sites.
+- Private windows have no vault. Backups and <doc:SyncFlow> leave logins out. Removing a space deletes them, and the question before it says so.
+- A space remembers up to 10,000 sites where it never offers to save. When it can’t remember one more, the offer comes back and says why.
 - An unreadable file is never replaced. Settings offers to remove it. An older copy of a valid file would still open on the same Mac, with its older passwords.
+
+### Work sign-in
+
+A Kerberos account or a certificate tells a server who the person is, without typing. ``WorkQuestion`` asks before the first use and names the site and the certificate. The choice covers one exact HTTPS server in one space.
+
+- Only the server being opened in the visible tab can cause the question. A picture or frame uses a saved choice, and only inside a page that also has one, so another website can’t make the Mac sign in somewhere.
+- Just Once lasts while the tab stays on that server. Always for This Site is sealed for the space, bound to the certificate’s digest and checked with ``DecisionReceipt``, so a removed choice can’t return with an older file. Private windows always ask and keep nothing.
+- A refusal continues without the account or certificate. The server learns nothing from it. No question appears when no valid certificate matches.
+- Windows sign-in is offered only when macOS already has a name and password for the server. Otherwise the server’s next method applies.
+- WebKit handles some Kerberos answers inside macOS before Plume can see them. A server that offers only Kerberos did not reach Plume in tests without a ticket. Don’t promise a question in that case.
+- Chromium keeps an answer for a server, a refusal too, until its engine quits. It never uses the Mac’s Kerberos account. Open such a site with WebKit.
+- Requests over HTTP and from assistants are always refused. Signing in on the web with Google, Microsoft or Okta uses none of this.
 
 ### Location
 
@@ -315,7 +329,8 @@ Plume creates and uses passkeys itself. ``PasskeyBridge`` replaces a page’s `n
 - A passkey belongs to the page’s host or to a parent domain. macOS’s own cookie rules reject shared suffixes such as `co.uk` and `github.io`. Anything else gets a security error.
 - Creating or using one takes a native decision that names the site, then Touch ID or the Mac’s password. Plume checks the tab, document and site again before it signs. The signature covers the origin, so another site can’t use it.
 - The page can’t tell a refusal from a missing passkey. It learns that an account already has one only after the person sees that.
-- A silent request for the list under a sign-in field shows nothing by itself and ends with the document.
+- A silent request for the list under a sign-in field shows nothing by itself and ends with the document. Plume numbers each request itself, because a page can repeat its own numbers. Creating a passkey can never be silent.
+- A request that lists more than 256 passkeys is refused, not shortened. Account names are shown without marks that hide or reorder text.
 - ``PasskeyKey`` uses ML-DSA-65 when the site accepts it and P-256 otherwise. The site makes that choice, so most passkeys today aren’t quantum-resistant. Settings names the ones that are.
 - ``LoginFile`` seals each private key as it seals a password, bound to the space, site, account and signature kind. Signing needs the key in memory for a moment, unlike a key made inside the Secure Enclave. In return the format allows a later move to another Mac.
 - Plume sends no attestation and an empty model identifier, so sites can’t recognize the Mac through it.
@@ -337,7 +352,8 @@ The isolated observer sends only the six-byte literal unread through a random do
 | Local backup | AES-256-GCM requires the original local key. Reject plaintext imports. Exclude private sessions and device grants. |
 | Saved logins | ML-KEM-768 in the Secure Enclave and AES-256-GCM seal each password. AES-256-GCM under the installation’s key protects the whole file, bound to its space. No fallback exists for a Mac without this protection. There is no older format to migrate. Moving to a new Mac loses them, because the key can’t leave the enclave. |
 | Passkeys | Each private key has the same ML-KEM-768 and AES-256-GCM seal as a saved password. Signatures use ML-DSA-65 where the site accepts it, otherwise P-256, which is not quantum-resistant. No older format, fallback for a Mac without the enclave, or move to another Mac exists. |
-| Key storage | macOS manages the Keychain, device storage and platform cryptography. The database stores a random account reference. No Plume key exchange is involved. |
+| Work sign-in choices | AES-256-GCM seals the list for its space and a receipt rejects an older one. Private keys stay in the keychain or on their card, and macOS signs with them. |
+| Key storage | macOS manages the Keychain, device storage and platform cryptography. A signed release moves the database key, receipts and proxy passwords once from the login keychain to the data protection Keychain. It copies and reads back every item before the new copy counts, and deletes the earlier one at the next launch. An interrupted move starts again from the earlier copy. A locked Keychain is an error, never an empty one. The database stores a random account reference. No Plume key exchange is involved. |
 | Sites, extensions, transfers and suggestions | WebKit and URLSession handle TLS. The server also determines what can be negotiated. The browser does not attest to a post-quantum exchange on a given connection. |
 | Extension approvals | AES-256-GCM protects mandatory permissions and sites under the local key. Each record is bound to its provider and space. An old plaintext record cannot authorize activation. The preference key reveals the provider and profile. Check the receipt before reusing rights. |
 | Local settings | Encrypt site zoom, color and engine indexes under separate purposes. Engine rules keep site names so Settings can list them. Each list is sealed under its own space-bound purpose, limited to 256 validated authorities and rejected whole if any entry is malformed. Earlier digest-only rules migrate one at a time when their exact site opens. Seal local HTML bookmarks and selected rights for each space. Code signatures authenticate executables separately. |

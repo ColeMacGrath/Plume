@@ -75,26 +75,35 @@ import Observation
         _ = await change { try await $0.contents() }
     }
 
-    /// Treats `www.example.com` and `example.com` as one site.
+    /// Names the same site with or without `www.`, when both surely belong to one owner.
     ///
-    /// Every other host stays separate.
-    private static func key(_ site: String) -> Substring {
-        site.hasPrefix("www.") ? site.dropFirst(4) : site[...]
+    /// Every other host stays separate. Under a shared suffix such as `github.io`, `www` can be another person.
+    private static func counterpart(_ site: String) -> String? {
+        let bare = site.hasPrefix("www.") ? String(site.dropFirst(4)) : site
+        guard let host = URL(string: "https://" + bare)?.host()?.lowercased(), host.contains("."),
+            !host.hasPrefix("www."), !host.contains(":"), !host.allSatisfy({ $0.isNumber || $0 == "." }),
+            PasskeyRequest.registrable(host, "www." + host)
+        else { return nil }
+        return site == bare ? "www." + bare : bare
     }
+
+    private static func names(_ site: String) -> Set<String> { Set([site, counterpart(site)].compactMap { $0 }) }
 
     /// The logins saved on a site.
     ///
     /// - Parameter site: The verified HTTPS authority of the visible page.
     /// - Returns: The matches. Subdomains and other ports never match.
     func matches(_ site: String) -> [SavedLogin] {
-        logins.filter { Self.key($0.site) == Self.key(site) }
+        guard !logins.isEmpty else { return [] }
+        let names = Self.names(site)
+        return logins.filter { names.contains($0.site) }
     }
 
     /// Whether Plume may offer to save a login on a site.
     ///
     /// - Parameter site: The verified HTTPS authority.
     /// - Returns: False when the person turned offers off, or when the file can't be read.
-    func mayOffer(_ site: String) -> Bool { ready && offers && !never.contains(site) }
+    func mayOffer(_ site: String) -> Bool { ready && offers && never.isDisjoint(with: Self.names(site)) }
 
     /// Seals a login.
     ///
@@ -168,8 +177,9 @@ import Observation
     /// - Parameters:
     ///   - offers: The choice.
     ///   - site: One site, or nil for the whole space.
-    func offer(_ offers: Bool, on site: String? = nil) async {
-        _ = await change { try await $0.offer(offers, on: site) }
+    /// - Returns: False when the choice couldn't be saved.
+    @discardableResult func offer(_ offers: Bool, on site: String? = nil) async -> Bool {
+        await change { try await $0.offer(offers, on: site) }
     }
 
     /// Deletes every login with its space, or an unreadable file at the person's request.

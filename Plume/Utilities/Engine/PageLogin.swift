@@ -31,6 +31,8 @@ struct LoginDraft: Equatable, Identifiable {
     private(set) var draft: LoginDraft?
     /// Whether the last attempt to save failed.
     private(set) var failed = false
+    /// Whether Plume couldn't remember to stop offering on this site.
+    private(set) var unsaved = false
 
     /// The most saved logins one field lists.
     static let rows = 5
@@ -183,11 +185,7 @@ struct LoginDraft: Equatable, Identifiable {
         if name.isEmpty, let lastName, lastName.site == site, lastName.typed.duration(to: .now) < .seconds(300) {
             name = lastName.name
         }
-        expiry?.cancel()
-        expiry = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(120)) } catch { return }
-            self?.forget()
-        }
+        expire()
         Task { [weak self] in
             await vault.prepare()
             guard let self, vault.mayOffer(site) else { return }
@@ -197,6 +195,15 @@ struct LoginDraft: Equatable, Identifiable {
                 known: vault.matches(site).contains { $0.name == name })
             // Sign-ins without a new page: look a few times, then leave it to the next page.
             check(after: [2, 3, 6])
+        }
+    }
+
+    /// Limits how long a typed password stays in memory.
+    private func expire() {
+        expiry?.cancel()
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(120)) } catch { return }
+            self?.forget()
         }
     }
 
@@ -212,6 +219,7 @@ struct LoginDraft: Equatable, Identifiable {
                 else { continue }
                 self.waiting = nil
                 failed = false
+                unsaved = false
                 draft = waiting
                 return
             }
@@ -240,11 +248,18 @@ struct LoginDraft: Equatable, Identifiable {
 
     /// Stops offering to save on this site and drops the login.
     ///
-    /// - Parameter item: The offer the person saw.
+    /// - Parameter item: The offer the person saw, which comes back if the choice couldn't be saved.
     func never(_ item: LoginDraft) {
         guard draft == item, let vault else { return }
         forget()
-        Task { await vault.offer(false, on: item.site) }
+        Task { [weak self] in
+            guard await !vault.offer(false, on: item.site), let self, draft == nil, waiting == nil,
+                page?.secureSite == item.site
+            else { return }
+            unsaved = true
+            draft = item
+            expire()
+        }
     }
 
     /// Drops the typed login without saving it.
@@ -256,6 +271,7 @@ struct LoginDraft: Equatable, Identifiable {
         waiting = nil
         draft = nil
         failed = false
+        unsaved = false
     }
 
     /// Drops everything when the page closes.

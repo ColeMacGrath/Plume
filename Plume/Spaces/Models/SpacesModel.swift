@@ -48,6 +48,9 @@ import Observation
     /// The space's saved logins, absent for storage without a profile.
     var logins: LoginVault? { (storage as? WebKitStorage)?.logins }
 
+    /// The space's choices about work sign-in, absent for storage without a profile.
+    var work: WorkSignIns? { (storage as? WebKitStorage)?.work }
+
     /// The space's page colors, absent for storage without websites.
     var colors: SiteColors? { (storage as? WebKitStorage)?.colors }
 
