@@ -215,7 +215,7 @@ For uploads, ``WebKitPage`` matches the requesting view, top frame, HTTPS author
 
 ### Questions a page can time
 
-A page chooses when a question appears. Every control that agrees therefore waits half a second after the question becomes readable in an active window, and refusing never waits. A control marked as agreeing stays off if its view forgets to start the wait. Return never accepts a passkey. Preferences hold action identifiers only. Temporary windows omit closed-tab history.
+A page chooses when a question appears. Every control that agrees therefore waits half a second after the question becomes readable in an active window, and refusing never waits. A control marked as agreeing stays off if its view forgets to start the wait. Return never accepts a passkey, in a question or in the list under a sign-in field. Preferences hold action identifiers only. Temporary windows omit closed-tab history.
 
 ### Private sessions
 

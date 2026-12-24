@@ -392,6 +392,13 @@ class PageClient : public CefClient,
   uint32_t requested_ = 0;
   bool multiple_ = false;
   bool media_granted_ = false;
+  /// Until when an approved device may still be starting. See OnMediaAccessChange.
+  std::chrono::steady_clock::time_point capture_due_;
+  uint32_t capture_awaited_ = 0;
+  /// Counts capture reports and documents, so a held end never reaches a later one.
+  uint64_t capture_change_ = 0;
+  void EndCapture(CefRefPtr<CefBrowser> browser, uint64_t change);
+  void ReportCapture(CefRefPtr<CefBrowser> browser, bool video, bool audio);
   void EndMicrophone();
   std::string requested_origin_;
   std::string approved_microphone_;

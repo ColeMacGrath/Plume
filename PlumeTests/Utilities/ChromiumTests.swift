@@ -1166,6 +1166,76 @@ import XPC
         withExtendedLifetime(policy) {}
     }
 
+    /// Uses the real engine with simulated devices in a saved profile, where the bundled status script runs.
+    ///
+    /// A site that stops a test stream keeps its answer for that device, and one that changes devices keeps its page.
+    @Test func changingDevicesKeepsThePage() async throws {
+        guard Bundle.main.bundleIdentifier?.hasSuffix(".offlineaudit.debug") == true else { return }
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/devices"))
+        let space = UUID()
+        let storage = WebKitStorage()
+        storage.engines.temporary = false
+        let engine = ChromiumPage(
+            storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
+        let policy = ScriptPolicy.preview(available: true, failure: nil)
+        engine.status.scripts = policy
+        engine.status.fixtureHardwareAccess = { _ in true }
+        engine.status.reserveCall = { true }
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = engine.open { _ in }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        for _ in 0..<300 where engine.status.decoration.title != "Ready" && engine.status.failure == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        engine.status.location = .web(address, secure: true)
+        engine.status.canAnswer = { true }
+        let model = SitePanelModel()
+        model.attach(engine.status)
+        let surface = try #require(view as? ChromiumView)
+        surface.send(ChromiumMessage.focus) { $0["value"] = true }
+        for kind in ["down", "up"] {
+            surface.send(ChromiumMessage.mouse) {
+                $0["kind"] = kind
+                $0["x"] = 40.0
+                $0["y"] = 40.0
+                $0["button"] = Int64(0)
+                $0["clicks"] = Int64(1)
+                $0["modifiers"] = Int64(0)
+            }
+        }
+        var asked: [DeviceRequest.Resource] = []
+        func finished() -> Bool {
+            let title = engine.status.decoration.title ?? ""
+            return title.hasPrefix("Devices") || title.hasPrefix("Stopped") || engine.status.failure != nil
+        }
+        for _ in 0..<900 where !finished() {
+            if let prompt = model.question {
+                asked.append(prompt.request.resource)
+                model.answer(prompt, on: engine.status, allow: true)
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let title = engine.status.decoration.title
+        let failure = engine.status.failure
+        for _ in 0..<150 where engine.status.showsDeviceAccess { try await Task.sleep(for: .milliseconds(40)) }
+        let ended = !engine.status.showsDeviceAccess
+        model.detach(engine.status)
+        engine.close()
+        window.contentView = nil
+        let erased = await discard([space])
+        #expect(failure == nil)
+        // First nothing is allowed. A stopped camera test leaves its own answer only. Then both are allowed.
+        #expect(title == "Devices prompt prompt prompt granted live granted granted")
+        #expect(asked == [.camera, .microphone])
+        #expect(ended && erased)
+        withExtendedLifetime(policy) {}
+    }
+
     /// Input reaches frames and pages that have no address yet.
     ///
     /// It once ended the whole engine.

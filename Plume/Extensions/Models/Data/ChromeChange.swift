@@ -19,8 +19,10 @@ enum ChromeChange {
         }
     }
 
-    /// Whether the button warns in red, because the change deletes something.
-    var destructive: Bool { self == .remove }
+    /// Whether the button warns in red, because the change deletes something or gives scripts wide access.
+    ///
+    /// macOS never lets Return agree to a red button, and Escape still cancels.
+    var destructive: Bool { self == .remove || self == .allowScripts }
 
     /// The question.
     ///

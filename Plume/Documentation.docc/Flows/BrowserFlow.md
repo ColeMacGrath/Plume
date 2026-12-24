@@ -91,7 +91,7 @@ Right-click a Chromium page for a native menu. An ordinary spot offers Back, For
 
 ### Save and fill logins
 
-Click the name or password field of a sign-in page. ``LoginSuggestions`` lists the logins saved for that exact site in this space. Pick one with the pointer, or with the arrow keys and Return. Touch ID or the Mac’s password opens it. Escape or typing hides the list. Fields that don’t belong to an existing login show nothing.
+Click the name or password field of a sign-in page. ``LoginSuggestions`` lists the logins saved for that exact site in this space. Pick one with the pointer, or with the arrow keys and Return once the list has been there for half a second. A passkey needs a click. Touch ID or the Mac’s password opens it. Escape or typing hides the list. Fields that don’t belong to an existing login show nothing.
 
 After a sign-in works, ``SaveLogin`` offers to save it, or to update a password that changed. The page stays usable meanwhile. Never for This Site stops the offers there. If Plume can’t remember that, the offer comes back and says so. ``SavedLogins`` in Settings → Privacy searches, shows and removes logins, and turns the offers off.
 

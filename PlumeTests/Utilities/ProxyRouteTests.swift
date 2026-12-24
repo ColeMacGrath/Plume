@@ -232,10 +232,11 @@ struct ProxyRouteTests {
         let json = try #require(
             ProxyNetworkConfig.subresourceBlockListJSON(
                 engine: engine, spaceID: nil, promotedHosts: [first.id: ["api.internal.example"]]))
+        let inside = "x.internal.example"
         let blocked = try await blockedImages(
             [
-                "http://x.internal.example/a", "http://user:pw@x.internal.example/a",
-                "http://api.internal.example:80@x.internal.example/a", "http://192.0.2.64/a", "http://192.0.2.127/a",
+                "http://\(inside)/a", "http://user:pw@\(inside)/a",
+                "http://api.internal.example:80@\(inside)/a", "http://192.0.2.64/a", "http://192.0.2.127/a",
                 "http://[::ffff:192.0.2.100]/a", "http://[2001:db8:12::1]/a", "http://[2001:db8:12:4::9]/a",
                 "http://sub.blocked.example/a", "http://portal.example/admin/a", "http://portal.example/%61dmin/a",
             ],
@@ -256,7 +257,7 @@ struct ProxyRouteTests {
                 engine: ProxyRuleEngine(configuration: rules), spaceID: nil))
         let wrong = try await blockedImages(
             [
-                "http://site.example/a", "http://localhost:80@site.example/a", "http://127.0.0.1:80@site.example/a",
+                "http://site.example/a", "http://localhost:80@example.com/a", "http://127.0.0.1:80@example.com/a",
                 "http://localhost.example/a", "http://nas/a",
             ],
             allowed: ["http://localhost:8080/a", "http://127.0.0.1:8080/a", "http://127.1.2.3/a", "http://[::1]/a"],

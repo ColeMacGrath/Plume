@@ -11,9 +11,6 @@ struct LoginSuggestions: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.accessibilityReduceMotion) private var still
 
-    /// The field whose suggestions have been on screen long enough to be read.
-    @State private var settled: LoginField?
-
     private static let radius: CGFloat = 12
 
     var body: some View {
@@ -32,11 +29,6 @@ struct LoginSuggestions: View {
                         // A field outside the page can't pull the list over the browser's own controls.
                         y: min(max(flipped ? above : below, 0), max(0, space.size.height - height)))
             }
-            // A website could put the field where the person is about to click.
-            .task(id: field) {
-                do { try await Task.sleep(for: Theme.shieldDelay) } catch { return }
-                settled = field
-            }
             .transition(OpacityTransition().combined(with: ScaleTransition(still ? 1 : 0.97, anchor: .top)))
             .onAppear {
                 AccessibilityNotification.Announcement(
@@ -47,7 +39,7 @@ struct LoginSuggestions: View {
     }
 
     private func choose(_ action: () -> Void) {
-        if settled == login.field { action() }
+        if login.answerable { action() }
     }
 
     private var list: some View {

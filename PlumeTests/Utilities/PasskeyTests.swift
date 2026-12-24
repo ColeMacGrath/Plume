@@ -191,6 +191,12 @@ import WebKit
             id: Data([9]), site: "birds.example", user: Data([1]), name: "robin", algorithm: .classic)
         #expect(await vault.save(passkey, key: try PasskeyKey(.classic)))
         #expect(page.passkeys.suggestions == [passkey])
+        // Return never accepts a passkey, even after the arrow keys chose it. The list stays for a click.
+        page.login.offer(LoginField(x: 10, y: 10, width: 200, height: 24, named: true, secret: false))
+        page.login.move(1)
+        try await Task.sleep(for: Theme.answerDelay)
+        #expect(page.login.passkeys == [passkey] && page.login.confirm() && page.login.field != nil)
+        page.login.hide()
         let picked = Task { await page.passkeys.use(passkey) }
         let repeated = Task { await page.passkeys.answer(text, origin: "https://birds.example", clicked: true) }
         await picked.value

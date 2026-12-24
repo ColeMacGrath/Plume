@@ -484,6 +484,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Releases the calling WebKit document, including any system-managed presentation.
     @ObservationIgnored var endCallDocument: (() -> Void)?
     @ObservationIgnored private var sawWebKitCapture = false
+    /// Devices approved during a call that WebKit hasn't started yet.
+    @ObservationIgnored private var starting: Set<DeviceRequest.Resource> = []
+    @ObservationIgnored private var ending: Task<Void, Never>?
 
     /// Whether the main document can keep approved capture across tab switches.
     private(set) var hasCall = false
@@ -551,12 +554,17 @@ nonisolated enum PageLocation: Equatable, Sendable {
             if !request.embedded { locationSite = request.site }
             return
         }
-        granted.formUnion(request.capabilities.map(\.resource))
+        let resources = request.capabilities.map(\.resource)
+        granted.formUnion(resources)
+        if sawWebKitCapture { starting = Set(resources) }
     }
 
     private func clearMedia() {
         granted.removeAll()
         sawWebKitCapture = false
+        starting = []
+        ending?.cancel()
+        ending = nil
         hasCall = false
         microphonePaused = false
         cameraPaused = false
@@ -569,7 +577,10 @@ nonisolated enum PageLocation: Equatable, Sendable {
         stopCapture?()
     }
 
-    /// Stops streams that arrive after a revocation or page change.
+    /// Stops streams that arrive after a revocation or page change, and ends the call with its last device.
+    ///
+    /// A site that changes devices can stop the old one just before the approved one starts. The call then waits for it,
+    /// for five seconds at most.
     ///
     /// - Parameters:
     ///   - video: Whether WebKit reports video capture, including muted video.
@@ -579,7 +590,20 @@ nonisolated enum PageLocation: Equatable, Sendable {
             stopCapture?()
         } else if hasCall {
             // Other KVO changes can arrive while macOS still has a pending permission prompt.
-            if video || audio { sawWebKitCapture = true } else if sawWebKitCapture { clearMedia() }
+            if video { starting.remove(.camera) }
+            if audio { starting.remove(.microphone) }
+            if video || audio {
+                sawWebKitCapture = true
+                ending?.cancel()
+                ending = nil
+            } else if sawWebKitCapture, starting.isEmpty {
+                clearMedia()
+            } else if sawWebKitCapture, ending == nil {
+                ending = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    self?.clearMedia()
+                }
+            }
         }
     }
 

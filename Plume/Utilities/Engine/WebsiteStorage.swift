@@ -554,7 +554,18 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
 
     var resumesInput = false
     var shielded = false {
-        didSet { if !shielded, resumesInput { resumeInput() } }
+        didSet {
+            if shielded, !oldValue {
+                // Typing meant for the question must never reach the page behind it.
+                if let window = unsafe window, let holder = window.firstResponder as? NSView,
+                    holder.isDescendant(of: self)
+                {
+                    window.makeFirstResponder(nil)
+                }
+            } else if !shielded, resumesInput {
+                resumeInput()
+            }
+        }
     }
 
     // A late page autofocus must not take input back from a native prompt or command bar.

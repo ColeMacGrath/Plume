@@ -47,7 +47,7 @@ struct AddressInputTests {
         "https://example.com\\other", "exa\nmple.com", "https://safe.example/\u{202E}evil",
         "exam\u{2066}ple.com", "https://example..com", "bad host://example.com",
         "~/Documents/plan.pdf", "~robin", "./notes/plan", "../plan", "Users/robin/plan", "server/share/plan",
-        "robin@birds.example hunter2", "login robin@birds.example", "plan\u{202E}gpj", "bird\u{200F}s nest",
+        "robin@example.com hunter2", "login robin@example.com", "plan\u{202E}gpj", "bird\u{200F}s nest",
     ])
     func `Unusable or misleading input never becomes a search`(input: String) {
         #expect(AddressInput.destination(input) == nil)

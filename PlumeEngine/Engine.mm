@@ -361,8 +361,9 @@ std::optional<std::filesystem::path> StagingObject(xpc_object_t object, bool dir
 
 bool IsStarterTracker(CefRefPtr<CefRequest> request) {
   if (request->GetResourceType() == RT_MAIN_FRAME) return false;
+  const CefString url = request->GetURL();
   CefURLParts parts;
-  if (!CefParseURL(request->GetURL(), parts)) return true;
+  if (url.empty() || !CefParseURL(url, parts)) return true;
   auto host = LowerASCII(CefString(&parts.host).ToString());
   if (host.ends_with(".")) host.pop_back();
   for (const std::string_view domain : {"doubleclick.net", "google-analytics.com", "googlesyndication.com",
@@ -667,7 +668,8 @@ void Engine::Create(const std::string& page, xpc_object_t message) {
   if (xpc_dictionary_get_value(message, "assistantURL")) {
     const auto target = ReadString(message, "assistantURL", message::kMaxAddressBytes);
     CefURLParts parts;
-    if (!is_private || client->enable_scripts || !target || !CefParseURL(*target, parts) ||
+    if (!is_private || client->enable_scripts || !target || target->empty() ||
+        !CefParseURL(*target, parts) ||
         CefString(&parts.scheme) != "https" || !CefString(&parts.username).empty() ||
         !CefString(&parts.password).empty()) return;
     client->assistant_url = CefString(&parts.spec).ToString();

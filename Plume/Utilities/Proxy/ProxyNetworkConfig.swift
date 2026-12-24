@@ -303,7 +303,7 @@ nonisolated enum ProxyNetworkConfig {
 
     /// Ends an exact host.
     ///
-    /// Without it, `localhost:1@site.example` would pass for this Mac.
+    /// Without it, `localhost:1@example.com` would pass for this Mac.
     private static let end = "(:[0-9]+)?/"
 
     /// Converts a rule kind into WebKit-compatible `url-filter` regular expressions.

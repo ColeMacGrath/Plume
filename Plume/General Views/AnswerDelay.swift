@@ -5,6 +5,8 @@ extension EnvironmentValues {
     ///
     /// It starts as false, so a question that forgets to start the wait can’t be agreed to at all.
     @Entry var acceptsAnswers = false
+    /// Whether the surrounding question is visible, so a field in it can take the keyboard.
+    @Entry var showsQuestion = true
 }
 
 extension View {
@@ -35,6 +37,7 @@ private struct AnswerDelay: ViewModifier {
         let readable = shown && active
         content
             .environment(\.acceptsAnswers, readable && ready)
+            .environment(\.showsQuestion, shown)
             .task(id: readable) {
                 ready = false
                 guard readable else { return }

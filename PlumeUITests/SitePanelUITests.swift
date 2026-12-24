@@ -690,6 +690,9 @@ import XCUIAutomation
         try #require(question.waitForExistence(timeout: 6))
         #expect(app.staticTexts["calls.example"].exists)
         #expect(app.staticTexts["Embedded in birds.example"].exists)
+        // The pointer can rest where the last case left it, and a help tag would cover the text.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.9)).hover()
+        #expect(app.helpTags.firstMatch.waitForNonExistence(timeout: 4))
         let permissionPicture = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(permissionPicture))
         Attachment.record(permissionPicture.image, named: "Permission, \(appearance)")

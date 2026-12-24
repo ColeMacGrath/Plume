@@ -139,6 +139,22 @@ extension XCUIApplication {
         return contrast >= 4.5
     }
 
+    /// Returns whether a contrast finding misreads a text whose own pixels are easy to read.
+    ///
+    /// The audit's few points can miss the letters, as on the start page's date. It reported black text on a plain white
+    /// window, seen with macOS 27.3. Use this only in a test where that happened, after looking at its picture. Text
+    /// that is hard to read still counts.
+    ///
+    /// - Parameter issue: A finding from `performAccessibilityAudit(for:_:)`.
+    /// - Returns: `true` only for a contrast finding on a text whose pixels reach 4.5:1.
+    func isMisreadText(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType == .contrast, let element = issue.element,
+            [.staticText, .textView, .textField].contains(element.elementType),
+            let contrast = element.screenshot().textContrast
+        else { return false }
+        return contrast >= 4.5
+    }
+
     /// Returns whether a contrast or action finding is about an element that a scroll view's edge cuts off.
     ///
     /// The audit samples screen pixels and acts on screen points, so content that a scroll view leaves partly

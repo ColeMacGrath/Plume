@@ -60,7 +60,7 @@ import XCUIAutomation
         for _ in 0..<8 { scroll.scroll(byDeltaX: 0, deltaY: -120) }
         #expect(scroll.frame.contains(keys.frame))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chrome list, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: scroll) }
     }
 
     /// Neither the switch alone nor a stray Return may allow scripts that no store has checked.

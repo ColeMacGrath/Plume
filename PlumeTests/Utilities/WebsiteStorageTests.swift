@@ -60,6 +60,9 @@ import WebKit
             page.isHidden = false
             page.takeFreeInput()
             #expect(window.firstResponder === page)
+            // A question that covers the page takes the keyboard away from it.
+            page.shielded = true
+            #expect(window.firstResponder === window)
         }
     }
 

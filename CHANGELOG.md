@@ -6,6 +6,7 @@ What changed for the person using Plume, newest first.
 
 - Clicking or typing in a Chromium page no longer closes every Chromium tab when the page has just added an empty frame, as meeting sites do.
 - Google Meet and similar sites keep the microphone and camera after you allow them, instead of asking again on every click.
+- Changing the microphone or camera during a WebKit call no longer stops the call.
 - The kill switch now acts at once in both engines. It closes open pages, connections and extensions before anything is saved, and Settings shows when everything has stopped.
 - Changing a proxy rule asks before it reloads open pages. The visible page loads again through the new route, and other tabs wait until you choose them.
 - With all traffic going through a proxy, names on your local network such as nas or printer.local now use it too. Turn on Allow Local Network Names in Settings → Privacy → Proxy to reach them directly.

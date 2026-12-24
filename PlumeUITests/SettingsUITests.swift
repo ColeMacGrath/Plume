@@ -42,7 +42,7 @@ import XCUIAutomation
                 ).firstMatch.waitForExistence(timeout: 3))
         }
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "MCP Setup \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadText($0) }
         app.typeKey(.escape, modifierFlags: [])
         try #require(copy.waitForNonExistence(timeout: 3))
         access.click()

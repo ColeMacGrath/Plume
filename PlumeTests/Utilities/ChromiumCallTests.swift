@@ -40,7 +40,8 @@ import XPC
             for _ in 0..<300 where title?.hasPrefix(prefix) != true && engine.status.failure == nil {
                 try await Task.sleep(for: .milliseconds(40))
             }
-            try #require(title?.hasPrefix(prefix) == true, "The page reported \(title ?? "nothing")")
+            let failure = engine.status.failure.map { "\($0)" } ?? "no failure"
+            try #require(title?.hasPrefix(prefix) == true, "The page reported \(title ?? "nothing") and \(failure)")
         }
 
         /// Gives the page the trusted click Chromium requires.

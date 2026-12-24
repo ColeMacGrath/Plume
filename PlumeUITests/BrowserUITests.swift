@@ -19,7 +19,7 @@ import XCUIAutomation
         let restore = try app.sizeDocumentForAudit(narrow: appearance == .dark)
         defer { restore() }
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Assistant \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadText($0) }
         if appearance == .light {
             allow.click()
             try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))

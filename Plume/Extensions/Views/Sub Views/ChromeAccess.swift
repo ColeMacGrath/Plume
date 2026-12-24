@@ -21,6 +21,8 @@ struct ChromeAccess: View {
                             .padding(.leading, Theme.margin)
                     }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Sites")
             }
             let sensitive = details.permissions.sorted().compactMap { name in
                 Self.description(name).map { (name: name, text: $0) }

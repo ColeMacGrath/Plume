@@ -78,12 +78,7 @@ struct ChromeExtensionCard: View {
             presenting: pending
         ) { change in
             Button(change.action, role: change.destructive ? .destructive : nil) { apply(change) }
-            if change == .allowScripts {
-                // Without a red button the system would let Return agree, so Return cancels.
-                Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            } else {
-                Button("Cancel", role: .cancel) {}
-            }
+            Button("Cancel", role: .cancel) {}
         } message: { change in
             Text(change.explanation)
         }

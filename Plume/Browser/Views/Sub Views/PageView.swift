@@ -38,18 +38,26 @@ struct PageView: NSViewRepresentable {
     func updateNSView(_ host: NSView, context: Context) {
         guard let host = host as? PageHost else { return }
         // Full screen lends the document to another window. It must still know that a question covers it.
-        host.document?.shielded = shielded
-        host.document?.leadingInset = inset
+        let document = host.document
+        document?.shielded = shielded
+        document?.leadingInset = inset
         host.concealed =
             covered || model.navigation.failure != nil || model.phase == .failed
-            || (shielded && host.document == nil)
+            || (shielded && document == nil)
         host.open = !shielded && !host.concealed && !host.subviews.isEmpty
     }
 
     /// Carries a document and offers it the keyboard each time it appears or is uncovered.
     private final class PageHost: NSView {
-        /// The live document, even while another window shows it.
-        weak var document: (any ShieldedPage)?
+        /// The live document, even while another window shows it, until another presentation takes it.
+        weak var document: (any ShieldedPage)? {
+            get {
+                if let other = unsafe lent?.superview as? PageHost, other !== self { return nil }
+                return lent
+            }
+            set { lent = newValue }
+        }
+        private weak var lent: (any ShieldedPage)?
         /// Whether whatever stands here must not be seen.
         var concealed = false {
             didSet { subviews.first?.isHidden = concealed }

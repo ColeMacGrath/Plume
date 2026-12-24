@@ -1788,6 +1788,7 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   if (!std::exchange(presses_, {}).empty()) embedded_input_at_ = std::chrono::steady_clock::now();
   // Chromium reports the new address next. Script address changes never reach this callback.
   Engine::Shared().Send(Message("document"));
+  ++capture_change_;
   if (!media_granted_) return;
   media_granted_ = false;
   Engine::Shared().Send(Message("callDocumentEnded"));
@@ -2221,7 +2222,9 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       </script>)HTML";
       return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(unavailable, sizeof(unavailable) - 1));
     }
-    static char audio[] = R"HTML(<title>Ready</title><script>
+    // Chromium drops input until a page has drawn once, so it says that it is ready only then.
+    static char audio[] = R"HTML(<title>Loading</title><script>
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
       document.onclick = async () => {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({audio:true,video:false});
@@ -2268,6 +2271,39 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       });
     </script><iframe srcdoc="Inside"></iframe>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(place, sizeof(place) - 1));
+  }
+  if (url == "https://plume-call.invalid/devices") {
+    // Reads each device's status after its test stream stopped, then changes devices as meeting sites do. The first
+    // microphone of a session takes about 120 ms to start, so the camera stops halfway. Each later round stops the
+    // old device at a different moment.
+    static char devices[] = R"HTML(<title>Loading</title><script>
+      const media = navigator.mediaDevices, wait = time => new Promise(done => setTimeout(done, time));
+      const state = async name => (await navigator.permissions.query({name})).state;
+      const stop = stream => stream.getTracks().forEach(track => track.stop());
+      document.onclick = async () => {
+        document.onclick = null;
+        try {
+          const before = [await state('microphone'), await state('camera')];
+          stop(await media.getUserMedia({video: true}));
+          await wait(300);
+          const between = [await state('microphone'), await state('camera')];
+          let current = await media.getUserMedia({video: true});
+          const kind = current.getVideoTracks()[0]?.readyState;
+          for (let round = 1; round <= 40; round++) {
+            const next = media.getUserMedia(round % 2 ? {audio: true} : {video: true}), old = current;
+            setTimeout(() => stop(old), round === 1 ? 60 : round * 2);
+            current = await next;
+            await wait(round * 2 + 10);
+            if (current.getTracks()[0].readyState !== 'live') throw new Error('Ended in round ' + round);
+          }
+          const after = [await state('microphone'), await state('camera')];
+          stop(current);
+          document.title = ['Devices', ...before, ...between, kind, ...after].join(' ');
+        } catch (error) { document.title = `Stopped ${error.name} ${error.message}`; }
+      };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Ready'; }));
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(devices, sizeof(devices) - 1));
   }
   if (url == "https://plume-call.invalid/outside") {
     const std::string page = "<title>Outside " + std::to_string(ExtensionRequestsOutsideSpaces()) + "</title>";
@@ -2323,7 +2359,8 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
         const all = document.querySelectorAll('iframe');
         if (all.length > 8) all[0].remove();
       }, 5);
-      show();
+      // Chromium drops input until a page has drawn once, so tell the test only then.
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(show)));
     </script></body>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(frames, sizeof(frames) - 1));
   }
@@ -3346,6 +3383,9 @@ void PageClient::AskForFiles() {
 // left alone for longer.
 namespace {
 constexpr auto kInputLifetime = std::chrono::seconds(6);
+
+/// How long an approved microphone or camera may take to start.
+constexpr auto kCaptureStart = std::chrono::seconds(5);
 }
 
 bool PageClient::IsOwn(CefRefPtr<CefFrame> frame) const {
@@ -3433,6 +3473,8 @@ void PageClient::Answer(xpc_object_t reply) {
         return CancelQuestions();
       }
       media_granted_ = true;
+      capture_due_ = std::chrono::steady_clock::now() + kCaptureStart;
+      capture_awaited_ = requested_;
       if (requested_ & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) approved_microphone_ = requested_origin_;
       media->Continue(requested_);
     } else {
@@ -3459,6 +3501,28 @@ void PageClient::EndMicrophone() {
 }
 
 void PageClient::OnMediaAccessChange(CefRefPtr<CefBrowser> browser, bool video, bool audio) {
+  ++capture_change_;
+  const bool heard = audio || !(capture_awaited_ & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE);
+  const bool seen = video || !(capture_awaited_ & ~CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE);
+  if (heard && seen) capture_due_ = {};
+  // A site that changes its microphone or camera can stop the old one after Plume approved the new one and before the
+  // new one runs. Reporting an end then would take back the approval, and the new device would close the page.
+  if (!video && !audio && media_granted_ && std::chrono::steady_clock::now() < capture_due_) {
+    return EndCapture(browser, capture_change_);
+  }
+  ReportCapture(browser, video, audio);
+}
+
+/// Reports the end of capture unless something started meanwhile, once the approved device had its time to start.
+void PageClient::EndCapture(CefRefPtr<CefBrowser> browser, uint64_t change) {
+  if (change != capture_change_ || !media_granted_ || closing_) return;
+  const auto rest = std::chrono::ceil<std::chrono::milliseconds>(capture_due_ - std::chrono::steady_clock::now());
+  if (rest.count() <= 0) return ReportCapture(browser, false, false);
+  CefPostDelayedTask(TID_UI, base::BindOnce(&PageClient::EndCapture, CefRefPtr<PageClient>(this), browser, change),
+                     rest.count());
+}
+
+void PageClient::ReportCapture(CefRefPtr<CefBrowser> browser, bool video, bool audio) {
   if (!audio && (microphone_active_ || !video)) {
     EndMicrophone();
   } else if (audio && !microphone_active_ && !closing_ && media_granted_ && allow_peers &&

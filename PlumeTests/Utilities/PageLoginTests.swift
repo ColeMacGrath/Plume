@@ -220,6 +220,9 @@ import WebKit
         #expect(login.matches.map(\.name) == ["robin"])
         #expect(!login.confirm())
         login.move(1)
+        // Return pressed for the page, just as the list appears, chooses nothing.
+        #expect(login.confirm() && login.field != nil)
+        try await Task.sleep(for: Theme.answerDelay)
         #expect(login.confirm() && login.field == nil)
         try await wait { !page.filled.isEmpty }
         #expect(page.filled == ["robin", "marsh wren", "https://birds.example"])

@@ -43,6 +43,7 @@ struct LoginDraft: Equatable, Identifiable {
     @ObservationIgnored private var checking: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
     @ObservationIgnored private var opening = false
+    @ObservationIgnored private var shown = ContinuousClock.now
     /// Writes a name and a password into the focused login, only while the document has the given origin.
     @ObservationIgnored var fill: ((_ name: String, _ password: String, _ origin: String) async -> Bool)?
     /// Reports whether the page still shows a password field, or nil when it can't tell.
@@ -69,6 +70,7 @@ struct LoginDraft: Equatable, Identifiable {
         matches = Array((vault?.matches(site) ?? []).prefix(Self.rows))
         passkeys = found.named ? Array(page.passkeys.suggestions.prefix(Self.rows)) : []
         field = found
+        shown = .now
         guard let vault, !vault.ready else { return }
         Task { [weak self, weak vault] in
             await vault?.prepare()
@@ -86,6 +88,11 @@ struct LoginDraft: Equatable, Identifiable {
         row = nil
     }
 
+    /// Whether the list has been there long enough to be read.
+    ///
+    /// A website could focus the field just as the person clicks or types.
+    var answerable: Bool { field != nil && shown.duration(to: .now) >= Theme.answerDelay }
+
     /// Moves between suggestions with the arrow keys.
     ///
     /// - Parameter step: One for Down Arrow, minus one for Up Arrow.
@@ -95,15 +102,14 @@ struct LoginDraft: Equatable, Identifiable {
         row = next < 0 ? nil : min(next, passkeys.count + matches.count)
     }
 
-    /// Uses the row chosen with the arrow keys.
+    /// Uses the row chosen with the arrow keys, except a passkey, which needs a click.
     ///
     /// - Returns: False when no row is chosen, so Return still belongs to the page.
     func confirm() -> Bool {
         guard field != nil, let row else { return false }
+        guard answerable, !passkeys.indices.contains(row) else { return true }
         let index = row - passkeys.count
-        if passkeys.indices.contains(row) {
-            use(passkeys[row])
-        } else if matches.indices.contains(index) {
+        if matches.indices.contains(index) {
             use(matches[index])
         } else {
             choose()

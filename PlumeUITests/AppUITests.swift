@@ -66,7 +66,7 @@ struct AppUITests {
         #expect(panel.descendants(matching: .any)["about-outdated"].exists)
         #expect(panel.buttons["Open Software Update…"].exists)
         Attachment.record(panel.screenshot().image, named: "Notices")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadText($0) }
         app.typeKey("w", modifierFlags: .command)
         app.typeKey("n", modifierFlags: .command)
         let sign = app.buttons["updateSign"]

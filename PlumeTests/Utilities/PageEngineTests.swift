@@ -198,6 +198,41 @@ import WebKit
         #expect(stops == 1)
     }
 
+    /// Changes from the microphone to the camera, which starts only after the microphone stopped.
+    @Test func webKitDeviceChangeKeepsTheCall() async throws {
+        let page = PageNavigation()
+        let site = try #require(AddressInput.destination("calls.example"))
+        page.location = .web(site, secure: true)
+        page.reserveCall = { true }
+        var stops = 0
+        page.stopCapture = { stops += 1 }
+        func request(_ resource: DeviceRequest.Resource) throws -> DeviceRequest {
+            try #require(
+                DeviceRequest(
+                    location: page.location, origin: site.authority, frame: site.authority,
+                    embedded: false, resource: resource))
+        }
+        try #require(page.beginCall(try request(.microphone)))
+        page.checkCapture(video: false, audio: true)
+        try #require(page.beginCall(try request(.camera)))
+        page.checkCapture(video: false, audio: false)
+        #expect(page.hasCall && page.cameraAccess)
+        page.checkCapture(video: true, audio: false)
+        #expect(stops == 0)
+        page.checkCapture(video: false, audio: false)
+        #expect(!page.hasCall && !page.cameraAccess && !page.microphoneAccess)
+
+        // An approved device that never starts doesn't keep the call forever.
+        try #require(page.beginCall(try request(.microphone)))
+        page.checkCapture(video: false, audio: true)
+        try #require(page.beginCall(try request(.camera)))
+        page.checkCapture(video: false, audio: false)
+        for _ in 0..<150 where page.hasCall { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!page.hasCall && !page.cameraAccess)
+        page.checkCapture(video: true, audio: false)
+        #expect(stops == 1)
+    }
+
     @Test func `Credential advances are trusted, single use and never erase a draft`() async throws {
         let list = WKUserContentController()
         let observer = PageEdits()
