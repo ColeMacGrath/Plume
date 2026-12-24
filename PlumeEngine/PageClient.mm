@@ -40,9 +40,12 @@ namespace plume {
 
 namespace {
 
-// Certificate problems Chromium treats as errors, without the two it treats as minor.
-constexpr uint32_t kCertificateErrors = 0xFFFF & ~(CERT_STATUS_NO_REVOCATION_MECHANISM |
-                                                  CERT_STATUS_UNABLE_TO_CHECK_REVOCATION);
+// Whether Chromium counts a certificate problem as an error. It uses bits on both sides of its harmless ones, and the
+// two about revocation are minor.
+bool CertificateError(cef_cert_status_t status) {
+  constexpr uint32_t kMinor = CERT_STATUS_NO_REVOCATION_MECHANISM | CERT_STATUS_UNABLE_TO_CHECK_REVOCATION;
+  return CefIsCertStatusError(static_cast<cef_cert_status_t>(status & ~kMinor));
+}
 
 constexpr int kErrorAborted = -3;
 
@@ -50,7 +53,7 @@ bool SecureEntry(CefRefPtr<CefNavigationEntry> entry) {
   bool secure = false;
   if (CefRefPtr<CefSSLStatus> status = entry->GetSSLStatus()) {
     const uint32_t mixed = SSL_CONTENT_DISPLAYED_INSECURE_CONTENT | SSL_CONTENT_RAN_INSECURE_CONTENT;
-    secure = status->IsSecureConnection() && (status->GetCertStatus() & kCertificateErrors) == 0 &&
+    secure = status->IsSecureConnection() && !CertificateError(status->GetCertStatus()) &&
              (status->GetContentStatus() & mixed) == 0;
   }
   return secure;

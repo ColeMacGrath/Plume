@@ -1163,7 +1163,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             permittedResponse = visit
             return .allow
         }
-        if main == true, let url = action.request.url, status.finishAuthentication?(url) == true {
+        if main == true, let url = action.request.url, status.finishAuthentication != nil,
+            speaksForPage(action.sourceFrame), status.finishAuthentication?(url) == true
+        {
             return .cancel
         }
         if main == true, status.finishAuthentication == nil, let callback = status.externalCallback,
@@ -1479,6 +1481,17 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         guard let url, let address = WebAddress(url), let store = storage else { return DocumentProtection() }
         let protected = status.previewOnly || status.finishAuthentication != nil || status.externalCallback != nil
         return store.protection.document(address, isolated: protected)
+    }
+
+    /// Whether a frame may end a sign-in for the page around it.
+    ///
+    /// An advertisement or widget from someone else must not hand the waiting app an answer of its own.
+    private func speaksForPage(_ frame: WKFrameInfo) -> Bool {
+        if frame.isMainFrame { return true }
+        guard frame.securityOrigin.`protocol` == "https", case .web(let address, _) = status.location,
+            let host = address.url.host()?.lowercased()
+        else { return false }
+        return PasskeyRequest.sameOwner(frame.securityOrigin.host.lowercased(), host)
     }
 
     private func routerScripts(_ visit: HTTPDestination, at url: URL?) -> Bool {

@@ -1,6 +1,7 @@
 import AuthenticationServices
 import Foundation
 import Testing
+import WebKit
 @testable import Plume
 
 /// Checks outside link handling without registering a scheme or using a real account.
@@ -207,6 +208,54 @@ import Testing
         tabs.select(first.id)
         #expect(tabs.closeForShortcut())
         #expect(!tabs.canReopen && !tabs.session.tabs.contains(where: { $0.id == first.id }))
+    }
+
+    /// A link in a downloaded file must not act for another app, even if it looks like that app’s sign-in.
+    @Test func `A link in a local file opens as an ordinary tab`() async throws {
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let links = IncomingLinks()
+        let url = try #require(
+            URL(
+                string: "https://login.example/authorize?response_type=code&client_id=app&state=abcdefgh12345678"
+                    + "&redirect_uri=sample-app%3A%2F%2Fdone&code_challenge=abc&code_challenge_method=S256"))
+        let count = tabs.session.tabs.count
+        let follow = ExternalLinks.follow(in: tabs, links)
+        follow(url)
+        #expect(links.pending.isEmpty && !links.rejected)
+        #expect(tabs.session.tabs.count == count + 1)
+        #expect(tabs.current?.navigation.externalCallback == nil)
+        follow(try #require(URL(string: "file:///tmp/other.html")))
+        #expect(links.rejected && links.pending.isEmpty && tabs.session.tabs.count == count + 1)
+    }
+
+    /// A document that shows itself inside a frame would otherwise repeat.
+    @Test func `A local file never opens inside itself`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(
+            path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "page.html")
+        try Data(
+            """
+            <title>ready</title><iframe src="page.html"></iframe><script>
+            if (parent !== window) parent.postMessage('inside', '*');
+            addEventListener('message', event => { document.title = event.data; });
+            setTimeout(() => { if (document.title === 'ready') document.title = 'alone'; }, 800);
+            </script>
+            """.utf8
+        ).write(to: url)
+        let page = LocalHTMLPage(file: try #require(LocalHTML(url))) { _ in }
+        defer { page.close() }
+        page.display()
+        page.reviewing = true
+        await page.approve(HTMLRights(scripts: true), remember: false, project: false)
+        for _ in 0..<200 {
+            if let title = (page.content as? WKWebView)?.title, title != "ready", !title.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect((page.content as? WKWebView)?.title == "alone")
     }
 
     @Test func localHTMLScope() async throws {

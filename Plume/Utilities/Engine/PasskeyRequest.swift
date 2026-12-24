@@ -121,6 +121,31 @@ nonisolated struct PasskeyRequest: Decodable, Equatable, Sendable {
         return store.cookies(for: sibling)?.isEmpty == false
     }
 
+    /// Finds the domain that a host's owner registered.
+    ///
+    /// - Parameter host: A lowercase ASCII name, not a numeric address.
+    /// - Returns: The shortest parent domain with one owner, or the host itself when it has none.
+    static func domain(of host: String) -> String {
+        let labels = host.split(separator: ".")
+        // No shared suffix comes near this many labels, so a long made-up name can’t make the search expensive.
+        for count in 2..<max(3, min(labels.count, 9)) where count < labels.count {
+            let site = labels.suffix(count).joined(separator: ".")
+            if registrable(site, host) { return site }
+        }
+        return host
+    }
+
+    /// Whether two hosts surely belong to the same owner.
+    ///
+    /// - Parameters:
+    ///   - first: A lowercase host.
+    ///   - second: Another lowercase host.
+    /// - Returns: False for different numeric addresses and for sites that only share a suffix such as `co.uk`.
+    static func sameOwner(_ first: String, _ second: String) -> Bool {
+        func isName(_ host: String) -> Bool { !host.contains(":") && host.contains(where: \.isLetter) }
+        return first == second || isName(first) && isName(second) && domain(of: first) == domain(of: second)
+    }
+
     /// The strongest signature kind the site accepts.
     ///
     /// An empty list means the web's defaults, which include P-256.

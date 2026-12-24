@@ -29,7 +29,7 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
             name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
                 && !name.unicodeScalars.contains(where: { $0.properties.isBidiControl }),
             (0..<1000).contains(position), blockedScripts.count <= 10000,
-            httpSites.count <= 256, httpSites.allSatisfy(HTTPDestination.valid),
+            httpSites.count <= 256, httpSites.allSatisfy({ HTTPDestination.valid(WebAddress.current($0)) }),
             autoplaySites.count <= 256,
             autoplaySites.allSatisfy({ site in
                 guard let url = URL(string: "https://" + site, encodingInvalidCharacters: false),

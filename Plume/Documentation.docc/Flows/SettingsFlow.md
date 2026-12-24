@@ -51,7 +51,7 @@ Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default 
 
 ### Local HTML
 
-Each HTML or HTM file opens as an isolated document. Use File permissions in the sidebar to allow JavaScript, internet access or related files separately. The project picker accepts a folder containing this file. Allow Once is temporary. Remember File applies to one document. Remember Project also covers future HTML files and subfolders. Granting both internet and folder access can expose private files. Review or revoke a remembered grant in Privacy. Private windows cannot remember it. Command-R reloads the file and Command-W closes its tab. The viewer accepts regular files up to 32 MiB. Downloads, device requests, uploads and automatic top-level web navigation stay unavailable. A direct HTTPS link needs internet permission and a script-free page.
+Each HTML or HTM file opens as an isolated document. Use File permissions in the sidebar to allow JavaScript, internet access or related files separately. The project picker accepts a folder containing this file. Allow Once is temporary. Remember File applies to one document. Remember Project also covers future HTML files and subfolders. Granting both internet and folder access can expose private files. Review or revoke a remembered grant in Privacy. Private windows cannot remember it. Command-R reloads the file and Command-W closes its tab. The viewer accepts regular files up to 32 MiB. Downloads, device requests, uploads and automatic top-level web navigation stay unavailable. A direct HTTPS link needs internet permission and a script-free page. It opens as an ordinary tab.
 
 ### Autoplay
 
@@ -59,7 +59,7 @@ Use the address lock to allow playback on a trusted site. Settings → Privacy l
 
 ### Chromium security list
 
-Settings → Privacy → Browser → Keep the list up to date is on by default and applies to every space. Plume then asks Google for Chromium’s list of refused certificates at most every six hours, while you use Chromium. The card says when Plume last checked, or that it is waiting because the proxy rules or the kill switch leave no route that every space allows. See <doc:Security> for what is contacted and its limits.
+Settings → Privacy → Browser → Keep the list up to date is on by default and applies to every space. Plume then asks Google for Chromium’s list of refused certificates at most every six hours, while you use Chromium. After a failed check it tries again in ten minutes. The card says when Plume last checked, or that it is waiting because the proxy rules or the kill switch leave no route that every space allows. See <doc:Security> for what is contacted and its limits.
 
 ### Browser engine
 

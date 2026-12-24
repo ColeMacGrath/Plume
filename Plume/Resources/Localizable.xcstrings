@@ -166,17 +166,6 @@
         }
       }
     },
-    "Lets Chromium refuse websites whose certificates were withdrawn. While you use Chromium, Plume asks Google for a new list at most every six hours. Google sees your IP address, or your proxy’s, but not the websites you visit. This applies to every space." : {
-      "comment" : "Chromium security list in Privacy settings.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite que Chromium rechace los sitios web cuyos certificados se retiraron. Mientras usas Chromium, Plume pide a Google una lista nueva cada seis horas como máximo. Google ve tu dirección IP, o la de tu proxy, pero no los sitios que visitas. Se aplica a todos los espacios."
-          }
-        }
-      }
-    },
     "Plume checks the next time you use Chromium." : {
       "comment" : "Chromium security list in Privacy settings.",
       "localizations" : {
@@ -12267,6 +12256,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plume no pudo recordar esa decisión. Permite un sitio que ya no necesites en Ajustes → Privacidad e inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "Lets Chromium refuse websites whose certificates were withdrawn. While you use Chromium, Plume asks Google for a new list at most every six hours, or ten minutes after a failed try. Google sees your IP address, or your proxy’s, but not the websites you visit. This applies to every space." : {
+      "comment" : "Chromium security list in Privacy settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Permite que Chromium rechace los sitios web cuyos certificados se retiraron. Mientras usas Chromium, Plume pide a Google una lista nueva cada seis horas como máximo, o diez minutos después de un intento fallido. Google ve tu dirección IP, o la de tu proxy, pero no los sitios que visitas. Se aplica a todos los espacios."
           }
         }
       }

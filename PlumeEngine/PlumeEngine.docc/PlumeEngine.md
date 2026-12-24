@@ -56,7 +56,7 @@ Chromium lends each frame only during `OnAcceleratedPaint`. `FrameRing` keeps th
 
 ### Security list
 
-`securityList` carries the certificates that Chromium must refuse, as `list`. Plume verifies its signatures, then sends it after `hello` and after an update. The engine writes `SecurityList` beside the profiles and calls `CefLoadCRLSetsFile`, which reads the file later at the lowest priority and reports nothing. Replace the file instead of changing it, because a read can still be waiting. Chromium ignores a list with an older sequence number and can’t drop one while it runs. Keep `disable-component-update`, since Chromium registers all of its components without it.
+`securityList` carries the certificates that Chromium must refuse, as `list`, with a `request` identifier. Plume verifies its signatures, then sends it after `hello` and after an update. The engine writes `SecurityList` beside the profiles and calls `CefLoadCRLSetsFile`, which reads the file later at the lowest priority and reports nothing. The engine then runs the same steps itself, after Chromium’s, and answers with `erased`, the same `request` and `ok`. Chromium holds work of that priority back until its first page has loaded, so the engine sets `StartupDelayVisibleTabTimeout` to zero. Measure the time to the answer again after a CEF update. Replace the file instead of changing it, because a read can still be waiting. Chromium ignores a list with an older sequence number and can’t drop one while it runs. Keep `disable-component-update`, since Chromium registers all of its components without it.
 
 ### Printing
 

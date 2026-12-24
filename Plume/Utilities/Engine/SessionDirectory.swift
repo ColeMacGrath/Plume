@@ -31,6 +31,18 @@ nonisolated final class SessionDirectory: Sendable {
         lease = handle
     }
 
+    /// Whether a file is directly inside this directory, and not a link to another place.
+    ///
+    /// - Parameter file: An address another app reported.
+    /// - Returns: False for anything outside, in a folder below or behind a link.
+    func holds(_ file: URL) -> Bool {
+        guard file.isFileURL, file.lastPathComponent != ".plume-session",
+            (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
+        else { return false }
+        return file.resolvingSymlinksInPath().deletingLastPathComponent().pathComponents
+            == url.resolvingSymlinksInPath().pathComponents
+    }
+
     private static func acquire(_ root: URL, create: Bool) -> FileHandle? {
         let marker = root.appending(path: ".plume-session").path(percentEncoded: false)
         let flags = O_RDWR | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC | O_EXLOCK

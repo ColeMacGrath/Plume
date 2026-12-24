@@ -14,7 +14,7 @@ struct SecurityListSettings: View {
             Toggle("Keep the list up to date", isOn: Binding(get: { lists.enabled }, set: { lists.enabled = $0 }))
                 .accessibilityIdentifier("updateSecurityLists")
             Text(
-                "Lets Chromium refuse websites whose certificates were withdrawn. While you use Chromium, Plume asks Google for a new list at most every six hours. Google sees your IP address, or your proxy’s, but not the websites you visit. This applies to every space."
+                "Lets Chromium refuse websites whose certificates were withdrawn. While you use Chromium, Plume asks Google for a new list at most every six hours, or ten minutes after a failed try. Google sees your IP address, or your proxy’s, but not the websites you visit. This applies to every space."
             )
             .foregroundStyle(theme.muted)
             .fixedSize(horizontal: false, vertical: true)

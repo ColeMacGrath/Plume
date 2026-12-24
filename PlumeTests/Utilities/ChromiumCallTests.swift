@@ -13,9 +13,13 @@ import XPC
     private final class Fixture {
         let engine: ChromiumPage
         let window: NSWindow
-        private let policy = ScriptPolicy.preview(available: true, failure: nil)
+        private let policy: ScriptPolicy
 
-        init(_ path: String, storage: WebKitStorage = WebKitStorage()) throws {
+        init(
+            _ path: String, storage: WebKitStorage = WebKitStorage(),
+            scripts: ScriptPolicy = .preview(available: true, failure: nil)
+        ) throws {
+            policy = scripts
             let address = try #require(AddressInput.destination("https://plume-call.invalid/" + path))
             engine = ChromiumPage(
                 storage: storage, space: nil, restoration: PageRestoration(address: address, engine: .chromium))
@@ -72,6 +76,69 @@ import XPC
         let priority = try #require(page.title.flatMap { Int($0.dropFirst("Priority ".count)) })
         // macOS runs background work at 4. Ordinary apps start at 31.
         #expect(priority >= 31)
+    }
+
+    /// A new engine has the certificate list well before the wait for it ends, so the first website is checked.
+    @Test func theCertificateListComesFirst() async throws {
+        let lists = SecurityListTests()
+        let list = try lists.read(lists.package("11009"))
+        await ChromiumEngine.shared.finish()
+        let page = try Fixture("priority")
+        defer { page.close() }
+        let clock = ContinuousClock()
+        let answer = Task {
+            await ChromiumEngine.shared.use(list)
+            return clock.now
+        }
+        for _ in 0..<2000 where ChromiumEngine.shared.version == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let ready = clock.now
+        let used = await answer.value
+        #expect(ready.duration(to: used) < ChromiumEngine.listLimit)
+        try await page.wait(for: "Priority")
+    }
+
+    /// A page that never opened says nothing about the one on screen, whatever its own check found.
+    @Test func aCheckNeverMarksAnotherPage() async throws {
+        let page = try Fixture("priority")
+        defer { page.close() }
+        try await page.wait(for: "Priority")
+        page.engine.status.threatChecked = true
+        page.engine.status.threatFailure = .quota
+        var event = XPCDictionary()
+        event["id"] = Int64(900)
+        event["url"] = "https://plume-call.invalid/other"
+        page.engine.receive("lookup", ChromiumEvent(ChromiumSnapshot(event)))
+        #expect(page.engine.status.checkingThreat)
+        for _ in 0..<200 where page.engine.status.checkingThreat { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!page.engine.status.checkingThreat)
+        #expect(page.engine.status.threatChecked)
+        #expect(page.engine.status.threatFailure == .quota)
+    }
+
+    /// A site without scripts has none in any profile that is open.
+    ///
+    /// A space can have a saved and a temporary one at the same time.
+    @Test func blockedScriptsReachEveryProfile() async throws {
+        let rules = ScriptPolicy()
+        await rules.prepare()
+        let first = try Fixture("priority", scripts: rules)
+        defer { first.close() }
+        let second = try Fixture("priority", scripts: rules)
+        defer { second.close() }
+        try await first.wait(for: "Priority")
+        try await second.wait(for: "Priority")
+        #expect(first.engine.context != second.engine.context)
+        rules.set("plume-call.invalid", allow: false)
+        await rules.flush()
+        // Only the engine’s own rule counts here. The new documents have the same address, and their script would run.
+        for page in [first, second] { ChromiumEngine.shared.send(ChromiumMessage.reload, page: page.engine.identifier) }
+        for page in [first, second] {
+            for _ in 0..<150 where page.title != "Measuring" { try await Task.sleep(for: .milliseconds(20)) }
+        }
+        // The script waits 2.5 seconds before it writes the title.
+        try await Task.sleep(for: .milliseconds(3500))
+        #expect(first.title == "Measuring")
+        #expect(second.title == "Measuring")
     }
 
     /// The engine's own events must renew the document for a visit, whatever order Chromium reports them in.

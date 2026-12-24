@@ -142,17 +142,22 @@ nonisolated struct ChromiumSnapshot: Sendable {
     /// - Parameter message: The message as XPC delivered it.
     init(_ message: XPCDictionary) {
         var values: [String: Value] = [:]
+        // Large values are copied only for the message that needs them.
+        let operation: String? = message[ChromiumMessage.operation]
+        let longest = operation == ChromiumMessage.passkey ? PasskeyRequest.largest : ChromiumMessage.text
         message.forEach { (key: String, object: xpc_object_t) in
             guard values.count < 32, key.utf8.count <= 32 else { return }
             if key == "change" {
-                guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
+                guard operation == ChromiumMessage.outline, unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
                 let count = xpc_data_get_length(object)
                 guard (1...OutlineChange.limit).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object),
                     let change = OutlineChange.read(unsafe Data(bytes: bytes, count: count))
                 else { return }
                 values[key] = .outline(change)
             } else if key == "png" || key == "pixels" || key == "picture" {
-                guard unsafe xpc_get_type(object) == XPC_TYPE_DATA else { return }
+                guard key != "picture" || operation == ChromiumMessage.drag || operation == ChromiumMessage.copyImage,
+                    unsafe xpc_get_type(object) == XPC_TYPE_DATA
+                else { return }
                 let count = xpc_data_get_length(object)
                 let limit = key == "picture" ? ChromiumMessage.pictureBytes : 524_288
                 guard (1...limit).contains(count), let bytes = unsafe xpc_data_get_bytes_ptr(object) else { return }
@@ -169,7 +174,7 @@ nonisolated struct ChromiumSnapshot: Sendable {
                     values[key] = .surface(IOSurfaceCreateMachPort(surface))
                 }
             } else if let text: String = message[key] {
-                guard text.utf8.count <= ChromiumMessage.text else { return }
+                guard text.utf8.count <= (key == "text" ? longest : ChromiumMessage.text) else { return }
                 values[key] = .string(text)
             } else if let flag: Bool = message[key] {
                 values[key] = .flag(flag)

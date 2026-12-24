@@ -152,9 +152,11 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
         if let named { return named }
         var loaded: [String: EngineKind] = [:]
         if let decoded: [String: EngineKind] = ProtectedPreference.read(rulesKey, in: defaults),
-            decoded.count <= Self.limit, decoded.keys.allSatisfy(Self.isSite)
+            decoded.count <= Self.limit
         {
-            loaded = decoded
+            let current = Dictionary(
+                decoded.map { (WebAddress.current($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+            if current.keys.allSatisfy(Self.isSite) { loaded = current }
         }
         named = loaded
         return loaded

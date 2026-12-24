@@ -421,8 +421,25 @@ import WebKit
                 NSUnderlyingErrorKey: URLError(.serverCertificateUntrusted) as NSError
             ])
         #expect(!offer.permits(failure([refused, nested as NSError])))
+        // The system's own TLS code reports by number. A certificate problem never leads to HTTP.
+        for code in [errSSLXCertChainInvalid, errSSLUnknownRootCert, errSSLHostNameMismatch, errSecCertificateRevoked] {
+            #expect(!offer.permits(failure([refused, NSError(domain: NSOSStatusErrorDomain, code: Int(code))])))
+        }
+        let mismatch = NSError(domain: NSOSStatusErrorDomain, code: Int(errSSLPeerProtocolVersion))
+        #expect(offer.permits(failure([refused, mismatch])))
         #expect(offer.permits(failure([refused])))
         #expect(!offer.permits(failure(Array(repeating: refused, count: 9))))
+    }
+
+    /// A choice saved with another spelling of the same address keeps working.
+    @Test func `Saved IPv6 exceptions keep working`() async {
+        let list = HTTPExceptions(read: { ["[2001:0db8:0::1]:8080", "birds.example:80"] })
+        await list.prepare()
+        #expect(!list.failed && list.sites == ["[2001:db8::1]:8080", "birds.example:80"])
+        #expect(list.allows("[2001:db8::1]:8080"))
+        let broken = HTTPExceptions(read: { ["[2001:db8::zz]:8080"] })
+        await broken.prepare()
+        #expect(broken.failed && broken.sites.isEmpty)
     }
 
     @Test func `Exceptions are local, exact, revocable and fail closed`() async {

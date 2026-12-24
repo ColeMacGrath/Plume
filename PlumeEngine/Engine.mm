@@ -12,6 +12,8 @@
 #include <algorithm>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <sstream>
 #include <string>
 
@@ -21,8 +23,11 @@
 #include "include/cef_file_util.h"
 #include "include/cef_parser.h"
 #include "include/cef_preference.h"
+#include "include/cef_task.h"
 #include "include/cef_values.h"
 #include "include/cef_version.h"
+#include "include/base/cef_bind.h"
+#include "include/base/cef_callback.h"
 
 namespace plume {
 
@@ -163,6 +168,22 @@ void ErasureReply(const std::string& request, bool ok) {
   xpc_dictionary_set_string(event, "request", request.c_str());
   xpc_dictionary_set_bool(event, "ok", ok);
   Engine::Shared().Send(event);
+}
+
+// Answers once Chromium has had its turn to read and apply a list.
+// Chromium reads the file at normal priority, hands it to the UI thread and takes it apart at the lowest priority.
+void AfterSecurityList(const std::string& path, const std::string& request, int rounds) {
+  if (CefCurrentlyOn(TID_FILE_USER_VISIBLE)) {
+    std::ifstream file(path, std::ios::binary);
+    const std::string list{std::istreambuf_iterator<char>(file), {}};
+    CefPostTask(TID_UI, base::BindOnce(&AfterSecurityList, path, request, rounds));
+  } else if (!CefCurrentlyOn(TID_UI)) {
+    CefPostTask(TID_UI, base::BindOnce(&AfterSecurityList, path, request, rounds - 1));
+  } else if (rounds > 0) {
+    CefPostTask(TID_FILE_BACKGROUND, base::BindOnce(&AfterSecurityList, path, request, rounds));
+  } else {
+    ErasureReply(request, true);
+  }
 }
 
 // Answers a change of rules once the connections made under the old ones are closed.
@@ -426,6 +447,12 @@ void EngineApp::OnBeforeCommandLineProcessing(const CefString& process_type,
     if (!feature.empty() && feature != "KillOnInvalidNavigationHeaders") disabled += "," + feature;
   }
   command_line->AppendSwitchWithValue("disable-features", disabled);
+  // Chromium puts off its least urgent work until the first page has loaded, and reading the certificate list is part
+  // of it. This lets that work start as soon as Chromium is ready, so the first page needn't wait long for the list.
+  std::string enabled = command_line->GetSwitchValue("enable-features").ToString();
+  command_line->AppendSwitchWithValue(
+      "enable-features", enabled + (enabled.empty() ? "" : ",") +
+                             "ImprovedStartupBestEffortDelay:StartupDelayVisibleTabTimeout/0s");
   // Embedded media controls ask through OnShowPermissionPrompt without a frame.
   // Let sites detect that limitation and use getUserMedia with verified native consent. The same goes for the
   // embedded location button and navigator.geolocation.
@@ -600,7 +627,8 @@ void Engine::Receive(xpc_object_t message) {
     return;
   }
   if (*operation == message::kSecurityList) {
-    UseSecurityList(message);
+    auto request = ReadString(message, "request", 36);
+    if (request && IsSpaceIdentifier(*request)) UseSecurityList(*request, message);
     return;
   }
   if (*operation == message::kExtensionReply) {
@@ -994,21 +1022,24 @@ bool Engine::RemoveSpace(xpc_object_t message) {
 
 // MARK: Store extensions
 
-void Engine::UseSecurityList(xpc_object_t message) {
+void Engine::UseSecurityList(const std::string& request, xpc_object_t message) {
   const auto list = ReadBytes(message, "list", message::kMaxSecurityListBytes);
-  if (!list) return;
+  if (!list) return ErasureReply(request, false);
   // Chromium reads the file later, so a newer list replaces the file instead of changing its bytes.
   const auto path = std::filesystem::path(profiles_) / "SecurityList";
   const auto partial = std::filesystem::path(profiles_) / "SecurityList.partial";
   unlink(partial.c_str());
   const int file = open(partial.c_str(), O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_WRONLY, 0600);
-  if (file < 0) return;
+  if (file < 0) return ErasureReply(request, false);
   const bool written = write(file, list->data(), list->size()) == static_cast<ssize_t>(list->size());
   close(file);
   if (written && rename(partial.c_str(), path.c_str()) == 0) {
     CefLoadCRLSetsFile(path.string());
+    // CEF doesn't say when Chromium has read the list. The same steps, started later, end after it.
+    CefPostTask(TID_FILE_USER_VISIBLE, base::BindOnce(&AfterSecurityList, path.string(), request, 2));
   } else {
     unlink(partial.c_str());
+    ErasureReply(request, false);
   }
 }
 

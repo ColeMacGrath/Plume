@@ -12,7 +12,8 @@ struct SecurityListTests {
     private let owner = ChromePackageTests.Signer.curve()
     private let store = ChromePackageTests.Signer.curve()
 
-    private func package(
+    /// Builds a signed list with an invented owner and store.
+    func package(
         _ version: String, kind: String = "CRLSet", signers: [ChromePackageTests.Signer]? = nil, length: Int? = nil
     ) throws -> Data {
         let header = Data(#"{"Version":0,"ContentType":"\#(kind)","Sequence":7,"NumParents":0}"#.utf8)
@@ -25,7 +26,8 @@ struct SecurityListTests {
         return try packages.package(owner, signers ?? [owner, store], content: archive)
     }
 
-    private func read(_ data: Data) throws -> SecurityList {
+    /// Checks a package against those invented signers.
+    func read(_ data: Data) throws -> SecurityList {
         try SecurityList(data, id: packages.id(owner), publisher: packages.hash(store))
     }
 
@@ -158,14 +160,14 @@ struct SecurityListTests {
         #expect(OfflineLists.hosts.count == 4)
         #expect(setup.used.values == ["11009"])
         // An engine that starts later gets the saved list, unless its file changed.
-        setup.lists.engineStarted()
-        try await until { setup.used.values.count == 2 }
+        await setup.lists.engineStarted()
+        #expect(setup.used.values.count == 2)
         let file = setup.folder.appending(path: "SecurityList.crx3")
         var changed = try Data(contentsOf: file)
         changed[changed.endIndex - 1] ^= 1
         try changed.write(to: file)
-        setup.lists.engineStarted()
-        try await until { setup.lists.checked == nil }
+        await setup.lists.engineStarted()
+        #expect(setup.lists.checked == nil)
         #expect(setup.used.values.count == 2)
     }
 
@@ -201,6 +203,44 @@ struct SecurityListTests {
         #expect(!OfflineLists.hosts.contains { $0.hasSuffix("example.com") })
     }
 
+    /// Only an answer about this component, with nothing wrong at either level, counts as a check.
+    @Test(arguments: [
+        (#"<app appid="ID" status="ok"><updatecheck status="ok" version="1"/></app>"#, true),
+        (#"<app appid="ID"><updatecheck status="noupdate"/></app>"#, true),
+        (#"<app status='ok' appid='ID'><updatecheck status='noupdate'/></app>"#, true),
+        (#"<app appid="ID" status="error-internal"><updatecheck status="ok" version="1"/></app>"#, false),
+        (#"<app appid="ID" status="ok"><updatecheck status="error-internal"/></app>"#, false),
+        (#"<app appid="ID" status="ok"><updatecheck version="1"/></app>"#, false),
+        (#"<app appid="ID" status="ok"/><app appid="other"><updatecheck status="ok"/></app>"#, false),
+        (#"<app appid="other"><updatecheck status="noupdate"/></app>"#, false),
+        (#"<app name="appid=ID"><updatecheck status="noupdate"/></app>"#, false),
+        ("", false),
+    ])
+    func onlyARealAnswerCounts(answer: String, counts: Bool) {
+        let id = SecurityList.id
+        let data = Data(answer.replacing("ID", with: id).utf8)
+        #expect(SecurityLists.confirms(data, id: id) == counts)
+    }
+
+    /// An error that still names a version is tried again after ten minutes, not six hours.
+    @Test func aRefusedCheckIsTriedAgainSoon() async throws {
+        let setup = try setup()
+        defer { try? FileManager.default.removeItem(at: setup.folder) }
+        let bad = String(decoding: answer("11009"), as: UTF8.self)
+            .replacing(#"status="ok""#, with: #"status="error-hash""#)
+        OfflineLists.serve(answer: Data(bad.utf8), package: try package("11009"))
+        let start = Date.now
+        setup.lists.update(proxy: ProxyController(), now: start)
+        await setup.lists.job?.value
+        #expect(setup.lists.checked == nil && setup.used.values.isEmpty)
+        setup.lists.update(proxy: ProxyController(), now: start + 300)
+        #expect(setup.lists.job == nil)
+        OfflineLists.serve(answer: answer("11009"), package: try package("11009"))
+        setup.lists.update(proxy: ProxyController(), now: start + 700)
+        await setup.lists.job?.value
+        #expect(setup.used.values == ["11009"])
+    }
+
     @Test func nothingIsContactedWhenOffOrBlocked() async throws {
         let setup = try setup()
         defer { try? FileManager.default.removeItem(at: setup.folder) }
@@ -220,7 +260,7 @@ struct SecurityListTests {
         setup.lists.enabled = false
         #expect(!FileManager.default.fileExists(atPath: setup.folder.appending(path: "SecurityList.crx3").path))
         setup.lists.update(proxy: ProxyController(), now: .now + 7 * 3600)
-        setup.lists.engineStarted()
+        await setup.lists.engineStarted()
         #expect(setup.lists.job == nil)
         #expect(OfflineLists.hosts.count == count)
         #expect(!SecurityLists(defaults: setup.defaults, folder: setup.folder).enabled)

@@ -167,6 +167,10 @@ nonisolated struct PageOutline: Sendable {
     ///
     /// A longer page stays readable up to this point.
     static let limit = 60_000
+    /// The most documents kept for one page.
+    private static let documents = 256
+    /// The longest name of a document.
+    private static let name = 128
 
     private var trees: [String: Tree] = [:]
     private var count = 0
@@ -195,9 +199,9 @@ nonisolated struct PageOutline: Sendable {
     ///
     /// - Parameter change: What the engine sent.
     mutating func apply(_ change: OutlineChange) {
-        guard !change.tree.isEmpty, change.tree.utf8.count <= 128 else { return }
+        guard !change.tree.isEmpty, change.tree.utf8.count <= Self.name else { return }
         if change.top == true, change.tree != main, trees[change.tree]?.host == nil { open(change.tree) }
-        guard trees[change.tree] != nil || trees.count < 256 else { return }
+        guard trees[change.tree] != nil || trees.count < Self.documents else { return }
         // Taking it out avoids copying a whole document for every small change.
         var tree = trees.removeValue(forKey: change.tree) ?? Tree()
         if let clear = change.clear, let node = tree.nodes[clear] {
@@ -235,12 +239,22 @@ nonisolated struct PageOutline: Sendable {
             tree.parents[child] = nil
             tree.loose.insert(child)
         }
-        for child in node.children where child != node.id && child != tree.root {
-            // The newest parent wins, so a part never has two.
+        var node = node
+        // A part listed twice would be read twice, with everything inside it, at every level.
+        var seen: Set<Int> = []
+        node.children = node.children.prefix(Self.limit).filter { seen.insert($0).inserted }
+        // The newest parent wins, so a part never has two. A long page can name more parts than Plume keeps.
+        for child in node.children
+        where child != node.id && child != tree.root
+            && (tree.parents[child] != nil || tree.parents.count < Self.limit * 2)
+        {
             tree.parents[child] = node.id
         }
         tree.nodes[node.id] = node
-        if let frame = node.frame, frame != name, frame != main {
+        // This document is out of the list while it changes, so it counts too.
+        if let frame = node.frame, frame != name, frame != main, !frame.isEmpty, frame.utf8.count <= Self.name,
+            trees[frame] != nil || trees.count + 1 < Self.documents
+        {
             trees[frame, default: Tree()].host = Place(tree: name, id: node.id)
         }
     }
@@ -273,9 +287,9 @@ nonisolated struct PageOutline: Sendable {
     private mutating func remove(_ id: Int, from tree: inout Tree) {
         var pending = [id]
         while let next = pending.popLast() {
+            tree.parents[next] = nil
             guard let node = tree.nodes.removeValue(forKey: next) else { continue }
             count -= 1
-            tree.parents[next] = nil
             if tree.root == next { tree.root = nil }
             pending += node.children.filter { tree.parents[$0] == next }
             // The same change can put the frame back, so its document goes only at the end.

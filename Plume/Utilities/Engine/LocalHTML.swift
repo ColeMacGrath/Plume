@@ -196,6 +196,12 @@ struct LocalHTML: Identifiable {
             if rights.network {
                 guard let proxy, !proxy.controller.engine.lockedOut else { failed = true; return }
                 proxy.apply(to: store)
+                guard let trackers = await StarterRules.shared.rules() else {
+                    if !Task.isCancelled { failed = true }
+                    return
+                }
+                guard !Task.isCancelled, !closed else { return }
+                configuration.userContentController.add(trackers)
             } else {
                 store.proxyConfigurations = [ProxyNetworkConfig.closedSinkConfiguration()]
                 // WebKit's content rule grammar does not support regular expression alternation.
@@ -275,9 +281,12 @@ struct LocalHTML: Identifiable {
             let url = action.request.url, !action.shouldPerformDownload
         else { return .cancel }
         if let frame = action.targetFrame {
-            if url.isFileURL, url.standardizedFileURL == file.url.standardizedFileURL { return .allow }
-            if !frame.isMainFrame && ((rights.network && url.scheme == "https") || url.absoluteString == "about:blank")
+            if frame.isMainFrame {
+                if url.isFileURL, url.standardizedFileURL == file.url.standardizedFileURL { return .allow }
+            } else if url.absoluteString == "about:blank"
+                || (rights.network && url.scheme == "https" && WebAddress(url) != nil)
             {
+                // The document inside itself would repeat without end.
                 return .allow
             }
         }

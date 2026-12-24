@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 import WebKit
+import XPC
 @testable import Plume
 
 /// Uses isolated scripts on simulated content to exercise WebKit's actual dialog callbacks.
@@ -9,6 +10,53 @@ import WebKit
 /// Staggers WebKit launches while other suites run under the sanitizers.
 @Suite(.serialized)
 @MainActor struct WebsiteMessageTests {
+    /// Large values are kept only for the message that needs them.
+    @Test func `Chromium messages have limits of their own`() throws {
+        func event(_ operation: String, text: Int = 0, picture: Int = 0) -> ChromiumEvent {
+            var message = XPCDictionary()
+            message[ChromiumMessage.operation] = operation
+            message["text"] = String(repeating: "a", count: text)
+            if picture > 0 {
+                message.withUnsafeUnderlyingDictionary {
+                    unsafe xpc_dictionary_set_data($0, "picture", [UInt8](repeating: 1, count: picture), picture)
+                }
+            }
+            return ChromiumEvent(ChromiumSnapshot(message))
+        }
+        let largest = PasskeyRequest.largest
+        // A passkey question with many saved passkeys is longer than any other text.
+        #expect(event(ChromiumMessage.passkey, text: largest).string("text", limit: largest)?.utf8.count == largest)
+        #expect(event(ChromiumMessage.passkey, text: largest + 1).string("text", limit: .max) == nil)
+        #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text).string("text", limit: .max) != nil)
+        #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text + 1).string("text", limit: .max) == nil)
+        #expect(event(ChromiumMessage.copyImage, picture: 64).picture?.count == 64)
+        #expect(event(ChromiumMessage.drag, picture: 64).picture?.count == 64)
+        #expect(event(ChromiumMessage.menu, picture: 64).picture == nil)
+    }
+
+    /// Another app names the files it promised, so only its own new files may be read.
+    @Test func `Promised files count only inside their folder`() throws {
+        let folder = try SessionDirectory(upload: UUID().uuidString)
+        let outside = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try Data("other".utf8).write(to: outside)
+        defer { try? FileManager.default.removeItem(at: outside) }
+        let file = folder.url.appending(path: "notes.txt")
+        try Data("mine".utf8).write(to: file)
+        let link = folder.url.appending(path: "link.txt")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        let inner = folder.url.appending(path: "inner", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: inner, withIntermediateDirectories: false)
+        try Data("deep".utf8).write(to: inner.appending(path: "deep.txt"))
+        #expect(folder.holds(file))
+        #expect(!folder.holds(link))
+        #expect(!folder.holds(outside))
+        #expect(!folder.holds(inner))
+        #expect(!folder.holds(inner.appending(path: "deep.txt")))
+        #expect(!folder.holds(folder.url.appending(path: "../" + outside.lastPathComponent)))
+        #expect(!folder.holds(folder.url.appending(path: ".plume-session")))
+        #expect(!folder.holds(folder.url.appending(path: "missing.txt")))
+    }
+
     @Test(arguments: [
         "<p>Article</p>", "<input type=password>", "<textarea></textarea>",
         "<div contenteditable></div>", "<iframe></iframe>", "<input autocomplete=cc-number>",

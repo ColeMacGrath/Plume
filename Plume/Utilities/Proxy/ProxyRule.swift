@@ -188,8 +188,35 @@ nonisolated struct IPRange: Codable, Hashable, Sendable {
         return (high, low & lowMask)
     }
 
-    private static func formatIPv4(_ ip: UInt32) -> String {
+    /// Writes an IPv4 address in dotted decimal form.
+    ///
+    /// - Parameter ip: The address.
+    /// - Returns: Four numbers separated by dots.
+    static func formatIPv4(_ ip: UInt32) -> String {
         "\((ip >> 24) & 0xFF).\((ip >> 16) & 0xFF).\((ip >> 8) & 0xFF).\(ip & 0xFF)"
+    }
+
+    /// Writes an IPv6 address the way web browsers do in a page’s origin.
+    ///
+    /// The first longest run of zeros becomes `::` and digits are lowercase. An IPv4 tail stays hexadecimal.
+    ///
+    /// - Parameters:
+    ///   - high: Upper half of the address.
+    ///   - low: Lower half of the address.
+    /// - Returns: The one accepted spelling, without brackets.
+    static func canonicalIPv6(high: UInt64, low: UInt64) -> String {
+        let groups = [high, low].flatMap { half in [48, 32, 16, 0].map { UInt16(truncatingIfNeeded: half >> $0) } }
+        var longest = 0..<0
+        var start = 0
+        for index in 0...groups.count where index == groups.count || groups[index] != 0 {
+            if index - start > longest.count { longest = start..<index }
+            start = index + 1
+        }
+        func text(_ part: ArraySlice<UInt16>) -> String {
+            part.map { String($0, radix: 16) }.joined(separator: ":")
+        }
+        guard longest.count > 1 else { return text(groups[...]) }
+        return text(groups[..<longest.lowerBound]) + "::" + text(groups[longest.upperBound...])
     }
 
     private static func formatIPv6(high: UInt64, low: UInt64) -> String {

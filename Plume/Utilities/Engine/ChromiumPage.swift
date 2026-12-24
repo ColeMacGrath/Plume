@@ -18,7 +18,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private let proxySpaceID: UUID?
     private let space: String
     private let persistent: Bool
-    private var context: ChromiumContext { ChromiumContext(space: space, memory: !persistent) }
+    /// The browsing profile this page belongs to.
+    var context: ChromiumContext { ChromiumContext(space: space, memory: !persistent) }
     /// Whether new rules would have to load this page again.
     var live: Bool { created }
     private let assistant: Bool
@@ -115,6 +116,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     /// The rules in force when this browser started.
     private var rules: ChromiumProxyConfig?
     private var skipNextVisit = false
+    /// Counts drops, so an abandoned one can’t end the next.
+    private var drops = 0
     private var title: String?
 
     /// Creates an unopened Chromium page.
@@ -430,6 +433,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 status.scripts?.chromiumPages.add(self)
                 updateScripts()
             }
+            // The browser gets ready meanwhile. Its first website must not open without the certificate list.
+            await ChromiumEngine.shared.waitForSecurityList()
+            guard !Task.isCancelled, attached, created, await permitsNavigation(to: first) else { return }
             ChromiumEngine.shared.send(ChromiumMessage.navigate, page: identifier) {
                 $0["url"] = first.absoluteString
                 $0["http"] = plain
@@ -500,6 +506,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         navigationTask?.cancel()
         navigationTask = Task { [weak self] in
             guard let self else { return }
+            await ChromiumEngine.shared.waitForSecurityList()
             guard created, await permitsNavigation(to: url) else { return }
             sendRules()
             updateScripts()
@@ -566,9 +573,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         secureAttempt = address.url
     }
 
+    /// Whether the engine has this page and it follows the space’s script rules.
+    var receivesScripts: Bool { created && attached && isolatedVisit == nil }
+
     /// Sends a complete, bounded policy before loading and after each change.
     func updateScripts() {
-        guard created, attached, isolatedVisit == nil, let rules = status.scripts, rules.ready else { return }
+        guard receivesScripts, let rules = status.scripts, rules.ready else { return }
         let sites = rules.restricted
         let array = xpc_array_create_empty()
         if sites.count <= 10_000 {
@@ -1125,6 +1135,15 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard let id = message.integer("id", in: 1...Int64.max), let url = message.url(),
             url.scheme == "https", WebAddress(url) != nil, attached, created
         else { fail(.unavailable); return }
+        // A one-time HTTP visit ends at its own site, as in WebKit. Another page belongs in the space, with its checks.
+        if isolatedVisit != nil {
+            ChromiumEngine.shared.send("lookupReply", page: identifier) {
+                $0["id"] = id
+                $0["allow"] = false
+            }
+            if !hasDisplayedPage { fail(.unavailable) }
+            return
+        }
         cancelAddressCheck()
         lookup?.cancel()
         attemptedAddress = url
@@ -1135,12 +1154,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         lookup = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             var match: Bool?
-            if let bridge, !assistant, isolatedVisit == nil {
+            if let bridge, !assistant {
                 match = await SafeBrowsing.shared.threat(url, bridge: bridge, cache: threatCache)
             }
             guard attached, created, !Task.isCancelled else { return }
             status.checkingThreat = false
-            status.threatFailure = threatCache.failure
             if revision != bridge?.revision {
                 status.proxyDecision = .blocked(.routeChanged)
                 fail(.proxyBlocked)
@@ -1150,8 +1168,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 fail(.suspectedThreat)
                 return
             }
+            // The page on screen keeps its own result until this one replaces it.
             if match == false { checkedAddress = url }
-            status.threatChecked = match == false
             ChromiumEngine.shared.send("lookupReply", page: identifier) {
                 $0["id"] = id
                 $0["allow"] = true
@@ -1177,7 +1195,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         committed = url
         status.threatChecked = Self.sameDestination(checkedAddress, url)
         let unchecked = !status.threatChecked && !Self.sameDestination(attemptedAddress, url)
-        if unchecked { status.threatFailure = .pending }
+        if !status.threatChecked { status.threatFailure = unchecked ? .pending : threatCache.failure }
         upgrade = nil
         secureAttempt = nil
         if replaced { replaceDocument() }
@@ -1347,7 +1365,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case "insecure":
             // A plain HTTP link: try it over HTTPS first, as WebKit pages do.
             if let url = message.url(), let address = WebAddress.submitted(url, typed: false),
-                status.failure == nil
+                status.failure == nil, isolatedVisit == nil
             {
                 visit(address)
             }
@@ -1532,15 +1550,19 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         Task { [weak self] in
             defer { limit.cancel() }
             var found: [URL] = []
+            var complete = false
             for await file in files {
-                guard let file else { break }
+                // The other app chooses the names, so a file elsewhere could be one it can’t read itself.
+                guard let file, folder.holds(file), found.count < 64 else { break }
                 found.append(file)
-                if found.count == promises.count { break }
+                // A receiver knows how many files it promised only after it was asked for them.
+                complete = found.count == promises.reduce(0) { $0 + max(1, $1.fileNames.count) }
+                if complete { break }
             }
             // The private copies are opened before this folder goes away.
             defer { withExtendedLifetime(folder) {} }
             guard let self, status.searchIdentity == document else { return }
-            guard found.count == promises.count else { return cancelDrop() }
+            guard complete else { return cancelDrop() }
             receiveFiles(found, at: place)
         }
     }
@@ -1548,10 +1570,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     /// Delivers files dropped on the page as private copies.
     private func receiveFiles(_ files: [URL], at place: CGPoint) {
         guard canReceiveFiles, let site = status.secureSite, let url = committed, attached else { return cancelDrop() }
+        drops &+= 1
         stage(files, site: site, url: url, while: { [weak self] in self?.canReceiveFiles == true }) {
-            [weak self] selection in
+            [weak self, drop = drops] selection in
             guard let self else { return }
-            guard let selection else { return cancelDrop() }
+            // A newer drop took over, so telling the page that nothing arrives would end that one.
+            guard let selection else { return drop == drops ? cancelDrop() : () }
             ChromiumEngine.shared.send(ChromiumMessage.drag, page: identifier) {
                 $0["kind"] = "drop"
                 $0["url"] = url.absoluteString
@@ -1724,7 +1748,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if message.string("kind", limit: 16) == "leave" { return warnBeforeLeaving(message) }
         guard let kindName = message.string("kind", limit: 16),
             let text = message.string("message", limit: ChromiumMessage.text),
-            let origin = message.url("site"), let source = WebAddress(origin),
+            let origin = message.url("site"), origin.scheme == "https", !assistant, let source = WebAddress(origin),
             let site = status.secureSite, DeviceRequest.authority(source) == site, status.canAnswerDevice,
             !status.previewOnly
         else { return decline() }
@@ -1763,6 +1787,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard let url = message.url("site"), url == committed, let address = WebAddress(url),
             status.failure == nil, inKeyWindow
         else { return reply(true) }
+        // Another open question would answer this one with “Stay” and hold the person on the page.
+        if status.panels.question != nil { status.panels.cancel() }
         dialogOpen = true
         status.panels.ask(site: address.authority, kind: .leave, message: "") { [weak self] answer in
             reply(answer != nil)

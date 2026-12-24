@@ -80,6 +80,42 @@ struct PageOutlineTests {
         #expect(outline.box(of: place(4)) != nil)
     }
 
+    /// A part named many times is read once, so a small page can’t become an endless one.
+    @Test func repeatedPartsAreReadOnce() throws {
+        var outline = PageOutline()
+        // Each level names the next one twice. Reading both every time would double the work at every level.
+        let nodes = (1..<40).map {
+            #"{"i":\#($0),"r":"group","b":[0,0,1,1],"c":[\#($0 + 1),\#($0 + 1)]}"#
+        }
+        outline.apply(
+            try change(#"{"tree":"main","top":true,"root":1,"end":true,"nodes":[\#(nodes.joined(separator: ","))]}"#))
+        var count = 0
+        outline.walk(from: try #require(outline.root)) { _, _ in
+            count += 1
+            return true
+        }
+        #expect(count == 39)
+        #expect(outline.children(of: place(1)) == [place(2)])
+    }
+
+    /// Frames count toward the limit on documents, and so do their names.
+    @Test func framesAreLimited() throws {
+        var outline = PageOutline()
+        let long = String(repeating: "x", count: 129)
+        let frames = [long] + (0..<400).map { "frame\($0)" }
+        let nodes = frames.enumerated().map { #"{"i":\#($0 + 2),"r":"iframe","b":[0,0,1,1],"f":"\#($1)"}"# }
+        outline.apply(
+            try change(#"{"tree":"main","top":true,"root":2,"end":false,"nodes":[\#(nodes.joined(separator: ","))]}"#))
+        for frame in frames {
+            outline.apply(
+                try change(
+                    #"{"tree":"\#(frame)","root":1,"end":false,"nodes":[{"i":1,"r":"group","b":[0,0,1,1]}]}"#))
+        }
+        let shown = frames.indices.filter { !outline.children(of: place($0 + 2)).isEmpty }
+        #expect(shown.count == 255)
+        #expect(!shown.contains(0))
+    }
+
     /// Removed parts are forgotten, and a new page replaces the old one.
     @Test func removedPartsGoAway() throws {
         var outline = try page()

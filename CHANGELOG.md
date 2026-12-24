@@ -29,6 +29,10 @@ What changed for the person using Plume, newest first.
 - Every question from a website waits half a second before you can agree, so a click or key press meant for the page can’t answer it. Refusing works at once, and Return never accepts a passkey.
 - A question also covers a page that was in full screen, and the page can’t change the pointer or keep a button held while you decide.
 - When a Chromium tab opens another website, the picture of the previous one no longer stays under the new name.
+- The first website in Chromium also gets checked against Google’s list of withdrawn certificates, and a failed update of that list is tried again after ten minutes.
+- Safe Browsing recognizes more ways of writing an address, and opening many tabs at once no longer skips a check.
+- Blocking JavaScript for a site now acts at once in every open Chromium page of the space.
+- A link in a local HTML file always opens as an ordinary tab, and its pages get the same tracker protection.
 - With two calls open, muting one while the other starts keeps it muted.
 - Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
 - Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.

@@ -27,6 +27,19 @@ import Observation
     @ObservationIgnored private var requests: [UUID: Task<Result<ThreatLookup.Answer, ThreatLookup.Failure>, Never>] =
         [:]
     private var loaded = false
+    /// The most lookups under way at once for the whole app.
+    static let limit = 16
+    /// Sends one lookup.
+    typealias Fetch =
+        @Sendable (Set<Data>, [ProxyConfiguration]) async -> Result<
+            ThreatLookup.Answer, ThreatLookup.Failure
+        >
+    private let fetch: Fetch
+
+    /// Creates the service.
+    ///
+    /// - Parameter fetch: Sends a lookup. Tests supply an offline one.
+    init(fetch: @escaping Fetch = { await ThreatLookup.fetch($0, via: $1) }) { self.fetch = fetch }
 
     private func invalidate() {
         revision &+= 1
@@ -102,9 +115,10 @@ import Observation
         let version = revision
         await prepare()
         guard connected else { cache.failure = .missingKey; return nil }
-        guard enabled, revision == version, !Task.isCancelled,
-            controller.revision == policy, requests.count < 16
-        else { return nil }
+        func current() -> Bool {
+            enabled && revision == version && !Task.isCancelled && controller.revision == policy
+        }
+        guard current() else { return nil }
         let hashes = ThreatLookup.hashes(url)
         guard !hashes.isEmpty else { cache.failure = .unsupported; return nil }
         if cache.generation != version || cache.policy != policy {
@@ -125,22 +139,27 @@ import Observation
         guard let service = ThreatLookup.destination(prefixes),
             let route = Self.route(page: url, service: service, controller: controller, space: bridge.spaceID)
         else { cache.failure = .withheld; return nil }
+        // Many pages can open at once. A later one waits its turn, because skipping its check would let it through.
+        while requests.count >= Self.limit, let running = requests.values.first {
+            _ = await running.value
+            guard current() else { return nil }
+        }
         let ticket = UUID()
-        let query = Task { [prefixes] in await ThreatLookup.fetch(prefixes, via: route) }
+        let query = Task { [weak self, prefixes, fetch] in
+            let result = await fetch(prefixes, route)
+            // Gone before anyone waiting for it continues, so its place is free.
+            self?.requests.removeValue(forKey: ticket)
+            return result
+        }
         requests[ticket] = query
         let observer = controller.addObserver { query.cancel() }
-        defer {
-            controller.removeObserver(observer)
-            requests.removeValue(forKey: ticket)
-        }
+        defer { controller.removeObserver(observer) }
         let result = await withTaskCancellationHandler {
             await query.value
         } onCancel: {
             query.cancel()
         }
-        guard !query.isCancelled, !Task.isCancelled, policy == controller.revision,
-            version == revision, enabled
-        else { return nil }
+        guard !query.isCancelled, current() else { return nil }
         let answer: ThreatLookup.Answer
         switch result {
         case .success(let reply): answer = reply
