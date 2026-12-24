@@ -92,7 +92,7 @@ For something from another app, `enter` carries a count of files, `link` or `pla
 
 ### File questions
 
-`OnFileDialog` names no frame. If every frame shares the page’s origin, the question goes to Plume at once. Otherwise `DecidePicker` waits for the open `spot` questions, then refuses while `EmbeddedSitesAreQuiet` is false. Call `NotePress` or `NoteTyping` before sending any new kind of input to Chromium, or an embedded website could ask for files unnoticed. `touched` makes a frame answer after the input queued before it. Clear neither record when a navigation starts, since the old document can still ask.
+`OnFileDialog` names no frame. If every frame shares the page’s origin, the question goes to Plume at once. Otherwise `DecidePicker` waits for the open `spot` questions, then refuses while `EmbeddedSitesAreQuiet` is false. A new frame has no address until its first commit, and CEF’s wrapper ends the engine when asked to parse an empty one. Read addresses through `Parse`, which checks first. Call `NotePress` or `NoteTyping` before sending any new kind of input to Chromium, or an embedded website could ask for files unnoticed. `touched` makes a frame answer after the input queued before it. Clear neither record when a navigation starts, since the old document can still ask.
 
 ### Device requests and contextual downloads
 
@@ -102,7 +102,7 @@ Disable Blink’s `UserMediaElement` and `CameraAndMicrophoneElements` at startu
 
 Dismiss secondary device prompts without saving a denial. For an approved microphone, mirror confirmed live capture only in an eligible memory-only request context at the exact HTTPS origin. Track each document separately and restore the prior setting when the last owner stops. A shared permission status never authorizes a new stream.
 
-For persistent spaces, Plume’s own pinned extension contains an isolated preview check and a separate HTTPS main-frame microphone status adapter. Only the native handler can authorize capture. A live microphone can update the page’s permission status without saving browser permissions or opening another stream. Keep the bundle digest in sync with reviewed content.
+For persistent spaces, Plume’s own pinned extension contains an isolated preview check and a separate HTTPS main-frame status adapter for the microphone and camera. Only the native handler can authorize capture. An approved microphone or camera request updates that document’s status for that device without saving browser permissions or opening another stream. The status outlives the track, so a site that stops a test stream doesn’t ask again on every click. Keep the bundle digest in sync with reviewed content.
 
 The native context menu sends a checked HTTPS target and source document. Recheck both, the visible main frame, TLS evidence and the proxy guard before starting the GET. The ordinary download handler owns delivery.
 

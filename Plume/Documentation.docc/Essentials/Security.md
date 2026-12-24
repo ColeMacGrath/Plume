@@ -433,7 +433,7 @@ The rule matcher does no DNS lookups. A connection to a named proxy can still in
 
 When protection applies, withhold call access. WebKit checks the private peer control and refuses a new protected view if it cannot apply it. Chromium combines a UDP policy check with a renderer restriction and device denial. Existing direct Chromium pages can close when protection changes. These controls still require offline checks of subframes, workers, existing sessions, DNS, media and data channels. Reopen a fresh direct page after leaving a protected route.
 
-### Chromium microphone status
+### Chromium microphone and camera status
 
 Plume handles media consent through the verified main-frame capture callback. Chromium’s embedded media controls ask through a separate permission callback that omits the requesting frame. Keep those controls unavailable so sites can detect the limitation and use `getUserMedia`. Dismiss secondary device prompts without creating a site denial. Other permission types stay blocked.
 
@@ -441,7 +441,7 @@ An explicit site reset clears the repeat limit for each saved camera or micropho
 
 Temporary spaces do not load the extension. After explicit microphone approval and confirmed audio capture, mirror microphone use for the exact secure top origin in that memory-only request context. Require an empty cache path, a non-global context, the normal Ask default and current TLS evidence. A prior site block can be replaced during capture. Other documents at the same origin in the same space can observe that status, but each capture request still needs the native checks. Restore the prior setting when the last matching document stops, navigates, closes or its renderer exits. Never write this change to a persistent profile or extend it to the camera or screen.
 
-In regular persistent spaces, the digest-checked extension keeps preview code in its isolated world. A separate compatibility script runs in the main world of top-level HTTPS documents. It observes successful microphone requests and microphone permission queries, without making either request itself. When the native query reports a prompt and the document has a live input track, the returned status reflects that access. A native denial still wins. The script keeps bounded weak references and clears them on page hide. It never consumes audio, reads device names, changes stored permissions or sends messages to Plume. Treat any result in the page world as untrusted. Only the native permission handler, current document, proxy policy and macOS decide access.
+In regular persistent spaces, the digest-checked extension keeps preview code in its isolated world. A separate compatibility script runs in the main world of top-level HTTPS documents. It observes microphone and camera requests and permission queries, without making either request itself. Once Plume has approved a device, the returned status reports access to that device until the document ends or a request for it alone is refused, even after the track stops. Each device has its own answer, and moving the camera is never reported as allowed. The status can stay behind after a reset, but the next request asks again. A native denial still wins. The script keeps bounded weak references and clears them on page hide. It never consumes audio, reads device names, changes stored permissions or sends messages to Plume. Treat any result in the page world as untrusted. Only the native permission handler, current document, proxy policy and macOS decide access.
 
 ### Chromium security list
 

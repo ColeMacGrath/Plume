@@ -79,9 +79,13 @@ struct Address {
   std::string host;
 };
 
+/// Splits an address, or returns nothing when it is empty or malformed.
+///
+/// A document or frame has no address until its first commit. CEF’s wrapper ends the whole engine when asked to
+/// parse an empty one, even in Release, so check here before every call.
 std::optional<Address> Parse(const CefString& url) {
   CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
+  if (url.empty() || !CefParseURL(url, parts)) {
     return std::nullopt;
   }
   Address address;
@@ -102,8 +106,9 @@ bool DownloadAddress(const CefString& url, const std::string& document) {
   const auto text = url.ToString();
   if (text.size() > message::kMaxAddressBytes) return false;
   const bool blob = text.starts_with("blob:");
+  const CefString address = blob ? CefString(text.substr(5)) : url;
   CefURLParts parts;
-  if (!CefParseURL(blob ? CefString(text.substr(5)) : url, parts) ||
+  if (address.empty() || !CefParseURL(address, parts) ||
       CefString(&parts.scheme) != "https" || !CefString(&parts.username).empty() ||
       !CefString(&parts.password).empty()) return false;
   if (!blob) return true;
@@ -2302,6 +2307,25 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Untouched'; }));
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(draft, sizeof(draft) - 1));
+  }
+  if (url == "https://plume-call.invalid/blank-frames") {
+    // Keeps adding frames, which have no address until their first commit, while the page counts its input.
+    static char frames[] = R"HTML(<title>Loading</title>
+    <style>iframe { position: fixed; left: 400px; top: 300px; width: 50px; height: 50px }</style><body><script>
+      let presses = 0, keys = 0;
+      const show = () => { document.title = `Presses ${presses}, keys ${keys}`; };
+      document.addEventListener('mousedown', () => { presses += 1; show(); });
+      document.addEventListener('keydown', () => { keys += 1; show(); });
+      setInterval(() => {
+        const frame = document.createElement('iframe');
+        frame.srcdoc = '<p>Added</p>';
+        document.body.append(frame);
+        const all = document.querySelectorAll('iframe');
+        if (all.length > 8) all[0].remove();
+      }, 5);
+      show();
+    </script></body>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(frames, sizeof(frames) - 1));
   }
   if (url == "https://plume-call.invalid/reading") {
     // What an assistive app should find, with one button far below the visible page and one inside a frame.

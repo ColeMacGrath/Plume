@@ -14,6 +14,13 @@ import automatic_cef as auto
 from automatic_cef import runtime
 
 
+class PreviewBundle(unittest.TestCase):
+    def test_engine_pins_the_reviewed_scripts(self):
+        # The engine loads no script at all when this digest is out of date, without any message.
+        folder = Path(__file__).resolve().parent.parent / "PlumeEngine"
+        self.assertIn(f'"{runtime.tree(folder / "Preview.bundle")}"', (folder / "main.mm").read_text())
+
+
 class AutomaticEngine(unittest.TestCase):
     def setUp(self):
         self.team = "A" * 10

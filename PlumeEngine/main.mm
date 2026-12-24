@@ -71,11 +71,11 @@ bool IsMatchingRuntime(NSBundle* bundle) {
 /// The folders Chromium loads: Plume's own page checks, then the store extensions the person added.
 std::string ExtensionList(NSBundle* bundle, const std::filesystem::path& profiles) {
   std::string list;
-  // Pin both the isolated preview check and the main-document microphone status adapter.
+  // Pin both the isolated preview check and the main-document microphone and camera status adapter.
   // A damaged bundle disables both. The engine still enforces every device decision.
   NSURL* preview = [bundle URLForResource:@"Preview" withExtension:@"bundle"];
   if (preview && ![preview.path containsString:@","] &&
-      plume::TreeDigest(preview, nil) == "b381e3d00e7ceae79ffe49fa7db029cfcb0649cc6feec5961fdd2f0fbcc8d13f") {
+      plume::TreeDigest(preview, nil) == "ca20b557ba27c9b6085d2bfd1ce5f6c410764231cd636d524a08f62b08b14b28") {
     list = preview.path.fileSystemRepresentation;
   }
   plume::ExtensionFiles extensions(profiles);

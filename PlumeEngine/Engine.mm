@@ -218,8 +218,11 @@ class FirstPartyCookies final : public CefCookieAccessFilter {
   static bool Permitted(CefRefPtr<CefRequest> request) {
     if (!request) return false;
     if (request->GetResourceType() == RT_MAIN_FRAME) return true;
+    // An opaque or missing first party is empty, and CEF’s wrapper ends the engine when asked to parse that.
+    const CefString first = request->GetFirstPartyForCookies(), url = request->GetURL();
+    if (first.empty() || url.empty()) return false;
     CefURLParts top, target;
-    return CefParseURL(request->GetFirstPartyForCookies(), top) && CefParseURL(request->GetURL(), target) &&
+    return CefParseURL(first, top) && CefParseURL(url, target) &&
            !CefString(&top.host).empty() && CefString(&top.host) == CefString(&target.host) &&
            CefString(&top.scheme) == CefString(&target.scheme);
   }
@@ -372,7 +375,7 @@ bool IsStarterTracker(CefRefPtr<CefRequest> request) {
 
 bool ShouldCancelForProxy(const CefString& url, const ProxyGuard& guard) {
   CefURLParts parts;
-  if (!CefParseURL(url, parts)) {
+  if (url.empty() || !CefParseURL(url, parts)) {
     return true;
   }
   const std::string scheme = LowerASCII(CefString(&parts.scheme).ToString());

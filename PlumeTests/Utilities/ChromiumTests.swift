@@ -1166,6 +1166,74 @@ import XPC
         withExtendedLifetime(policy) {}
     }
 
+    /// Input reaches frames and pages that have no address yet.
+    ///
+    /// It once ended the whole engine.
+    @Test func inputSurvivesFramesWithoutAddress() async throws {
+        let address = try #require(AddressInput.destination("https://plume-call.invalid/blank-frames"))
+        let initial = PageRestoration(address: address, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: initial)
+        let policy = ScriptPolicy.preview(available: true, failure: nil)
+        engine.status.scripts = policy
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        let view = engine.open { _ in }
+        defer { engine.close(); window.contentView = nil }
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        let surface = try #require(view as? ChromiumView)
+        func press() {
+            for kind in ["down", "up"] {
+                surface.send(ChromiumMessage.mouse) {
+                    $0["kind"] = kind
+                    $0["x"] = 40.0
+                    $0["y"] = 40.0
+                    $0["button"] = Int64(0)
+                    $0["clicks"] = Int64(1)
+                    $0["modifiers"] = Int64(0)
+                }
+            }
+        }
+        func type() {
+            for kind in ["rawdown", "up"] {
+                surface.send(ChromiumMessage.key) {
+                    $0["kind"] = kind
+                    $0["code"] = Int64(0)
+                    $0["character"] = UInt64(97)
+                    $0["unmodified"] = UInt64(97)
+                    $0["modifiers"] = Int64(0)
+                }
+            }
+        }
+        // The page can't count these. They reach the engine before its first document, as in the original crash.
+        for _ in 0..<50 where engine.status.decoration.title?.hasPrefix("Presses") != true {
+            type()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        for _ in 0..<300
+        where engine.status.decoration.title?.hasPrefix("Presses") != true && engine.status.failure == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        try #require(engine.status.failure == nil)
+        try #require(engine.status.decoration.title?.hasPrefix("Presses") == true)
+        surface.send(ChromiumMessage.focus) { $0["value"] = true }
+        for _ in 0..<60 {
+            press()
+            type()
+            try await Task.sleep(for: .milliseconds(15))
+        }
+        for _ in 0..<100
+        where engine.status.decoration.title?.hasPrefix("Presses 60,") != true && engine.status.failure == nil {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        #expect(engine.status.failure == nil)
+        #expect(engine.status.decoration.title?.hasPrefix("Presses 60,") == true)
+        withExtendedLifetime(policy) {}
+    }
+
     @Test func offlineMediaOffer() async throws {
         let address = try #require(AddressInput.destination("https://plume-call.invalid/offer"))
         let initial = PageRestoration(address: address, engine: .chromium)
