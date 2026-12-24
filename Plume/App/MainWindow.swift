@@ -824,7 +824,7 @@ struct MainWindow: View {
                         sessions.space.chromeSpace != nil
                     {
                         ChromeButtons(store: .shared, page: page, indicators: icons, narrow: narrow) {
-                            _ = page.openExtension?($0)
+                            _ = page.openExtension?($0, true)
                         } manage: {
                             preferences?.pane = .extensions
                             openSettings()

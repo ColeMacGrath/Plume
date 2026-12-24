@@ -90,7 +90,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// Updates selection as this page returns to the foreground.
     @ObservationIgnored var extensionFocus: ((Bool) -> Void)?
     /// Opens a Chrome extension’s popup beside this page, or tells the extension about the click when it has none.
-    @ObservationIgnored var openExtension: ((ChromeExtension) -> Bool)?
+    @ObservationIgnored var openExtension: ((ChromeExtension, _ clicked: Bool) -> Bool)?
 
     /// Matches system callbacks only inside the dedicated sign-in window.
     @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?

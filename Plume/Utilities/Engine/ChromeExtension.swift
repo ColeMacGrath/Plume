@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// What a Chrome extension says about itself, read from its `manifest.json`.
@@ -37,6 +38,8 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     var optionalSites: [String] = []
     /// Commands that can have keys.
     var commands: [Command] = []
+    /// Access its developer asked for and Plume never gives.
+    var withheld: [String] = []
 
     /// One command that the developer declared.
     struct Command: Codable, Equatable, Identifiable, Sendable {
@@ -66,9 +69,21 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     /// - Parameter earlier: The version the person agreed to.
     /// - Returns: True when the person must agree again.
     func wantsMore(than earlier: ChromeExtension) -> Bool {
-        let every = earlier.sites.contains { ["<all_urls>", "*://*/*"].contains($0) }
-        return !Set(permissions).subtracting(Self.harmless).isSubset(of: earlier.permissions)
-            || (!every && !Set(sites).isSubset(of: earlier.sites))
+        guard Set(permissions).subtracting(Self.harmless).isSubset(of: earlier.permissions) else { return true }
+        let new = Set(sites).subtracting(earlier.sites)
+        // Pictures of a page need this exact pattern. Comparing very long lists would take longer than asking.
+        guard !new.contains("<all_urls>"), new.count * earlier.sites.count <= 20_000 else { return true }
+        return new.contains { site in !earlier.sites.contains { Self.pattern(site, isWithin: $0) } }
+    }
+
+    /// Whether a pattern covers more websites than anyone could list, such as all of them or everything in `.com`.
+    ///
+    /// - Parameter pattern: A Chrome match pattern.
+    /// - Returns: False for a pattern that names one site and its subdomains.
+    static func isEverywhere(_ pattern: String) -> Bool {
+        if pattern == "<all_urls>" { return true }
+        guard let host = pattern.firstMatch(of: /^[a-z*]+:\/\/([^\/:]*)/.ignoresCase())?.1 else { return false }
+        return host == "*" || (host.hasPrefix("*.") && !host.dropFirst(2).contains("."))
     }
 
     /// Adds the access the person agreed to after installation.
@@ -83,6 +98,7 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         copy.optionalPermissions = optionalPermissions
         copy.optionalSites = optionalSites
         copy.commands = commands
+        copy.withheld = withheld
         return copy
     }
 
@@ -152,13 +168,21 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     static let limit = 4 << 20
     /// Permissions that would let an extension undo protection the person chose in Plume.
     static let reserved: Set<String> = ["contentSettings", "debugger", "proxy"]
-    /// Optional access that Chrome gives without a question, because it reaches nothing private.
+    /// Permissions that reach other apps on this Mac or other extensions.
+    ///
+    /// Plume takes them out, says so, and the extension works without them.
+    static let outside: Set<String> = ["management", "nativeMessaging"]
+    /// Access that Chrome gives without a question, because it reaches nothing private.
     static let harmless: Set<String> = [
-        "activeTab", "alarms", "contextMenus", "favicon", "fontSettings", "idle", "offscreen", "power", "scripting",
+        "alarms", "contextMenus", "favicon", "fontSettings", "idle", "offscreen", "power", "scripting",
         "sidePanel", "storage", "system.cpu", "system.display", "system.memory", "unlimitedStorage",
     ]
     /// The script that supplies the browser functions Chromium leaves to its own windows.
     static let support = "plume-support.js"
+    /// The prepared manifest.
+    ///
+    /// The engine writes the one Chromium reads from this file and the person’s choices, at every start.
+    static let record = "plume-manifest.json"
     /// The address that script uses to reach the engine.
     ///
     /// The name can’t exist on the network.
@@ -193,11 +217,14 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         let required = strings(manifest["permissions"])
         guard reserved.isDisjoint(with: required) else { throw Failure.conflict }
         let offered = strings(manifest["optional_permissions"]).filter {
-            $0 != "privacy" && $0 != "nativeMessaging" && !reserved.contains($0) && !required.contains($0)
+            $0 != "privacy" && !reserved.contains($0) && !required.contains($0)
         }
-        let kept = required.filter { $0 != "privacy" } + offered.filter(harmless.contains)
+        let withheld = Set(required + offered).intersection(outside)
+        let kept = required.filter { $0 != "privacy" && !outside.contains($0) } + offered.filter(harmless.contains)
         // MV3 names optional sites separately. A site among the named permissions would never be reviewed.
-        let optional = offered.filter { !harmless.contains($0) && !$0.contains("://") && $0 != "<all_urls>" }
+        let optional = offered.filter {
+            !harmless.contains($0) && !outside.contains($0) && !$0.contains("://") && $0 != "<all_urls>"
+        }
         let scripting = kept.contains(userScripts) || optional.contains(userScripts)
         manifest["permissions"] = kept.filter { $0 != userScripts }
         manifest["optional_permissions"] = optional.filter { $0 != userScripts }
@@ -206,15 +233,11 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         let sites = try patterns(manifest["optional_host_permissions"]).filter { !local($0) }
         manifest["host_permissions"] = hosts
         manifest["optional_host_permissions"] = sites
-        // The engine builds the final manifest from these lists and the person’s choices. Whatever a developer wrote
-        // under this name is replaced. Without a choice, Chromium never hears of the scripts permission.
+        // Whatever a developer wrote under this name is replaced. The engine adds the scripts permission only when the
+        // person allowed it. The support script answers for access that the extension expects and Plume keeps.
         manifest["plume"] = [
-            "permissions": kept.filter { $0 != userScripts },
-            "optional_permissions": optional.filter { $0 != userScripts },
-            "host_permissions": hosts,
-            "optional_host_permissions": sites, "userScripts": scripting,
-            // The support script then answers that these settings belong to the browser.
-            "privacy": required.contains("privacy"),
+            "userScripts": scripting, "privacy": required.contains("privacy"),
+            "native": withheld.contains("nativeMessaging"),
         ]
 
         let words = translation(folder, locale: text(manifest["default_locale"], 32))
@@ -224,19 +247,23 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         let icons = (manifest["icons"] as? [String: Any] ?? [:]).compactMap { size, path in
             Int(size).flatMap { size in Self.path(path, in: folder).map { (size, $0) } }
         }
-        let scripts = try (manifest["content_scripts"] as? [[String: Any]] ?? []).flatMap {
-            try patterns($0["matches"])
+        let content = try (manifest["content_scripts"] as? [[String: Any]] ?? []).compactMap { entry in
+            let matches = try patterns(entry["matches"]).filter { !local($0) }
+            return matches.isEmpty ? nil : entry.merging(["matches": matches]) { $1 }
         }
+        if manifest["content_scripts"] != nil { manifest["content_scripts"] = content }
+        let scripts = content.flatMap { $0["matches"] as? [String] ?? [] }
         var result = ChromeExtension(
             id: id, name: name, version: version,
             summary: localized(manifest["description"], words, 512) ?? "",
             permissions: Array(Set(kept.filter { !$0.contains("://") } + (scripting ? [userScripts] : []))).sorted(),
-            sites: Array(Set(hosts + scripts.filter { !local($0) })).sorted(),
+            sites: Array(Set(hosts + scripts)).sorted(),
             popup: path(action?["default_popup"], in: folder),
             options: path(settings?["page"], in: folder) ?? path(manifest["options_page"], in: folder),
             icon: icons.max { $0.0 < $1.0 }?.1)
         result.optionalPermissions = optional.filter { $0 != userScripts }.sorted()
         result.optionalSites = Array(Set(sites)).sorted()
+        result.withheld = withheld.sorted()
         result.commands = (manifest["commands"] as? [String: Any] ?? [:]).sorted { $0.key < $1.key }.prefix(32)
             .compactMap { id, value in
                 guard let id = text(id, 128) else { return nil }
@@ -247,8 +274,10 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
                 return Command(id: id, title: title ?? (id == Command.button ? "" : id), keys: text(keys as Any?, 64))
             }
 
-        let taken = folder.appending(path: support).path(percentEncoded: false)
-        guard !FileManager.default.fileExists(atPath: taken) else { throw Failure.manifest }
+        for name in [support, record] {
+            let taken = folder.appending(path: name).path(percentEncoded: false)
+            guard !FileManager.default.fileExists(atPath: taken) else { throw Failure.manifest }
+        }
         manifest["key"] = key.base64EncodedString()
         // Plume updates the extension itself, from the same store.
         manifest["update_url"] = nil
@@ -261,12 +290,50 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         var policy = manifest["content_security_policy"] as? [String: Any] ?? [:]
         policy["extension_pages"] = connecting(policy["extension_pages"] as? String)
         manifest["content_security_policy"] = policy
+        // Developers may write numbers such as NaN, which JSON can’t hold and writing would stop the app.
+        guard JSONSerialization.isValidJSONObject(manifest) else { throw Failure.manifest }
         try script.write(to: folder.appending(path: support), options: .withoutOverwriting)
         try addSupport(toPagesIn: folder)
         let changed = try JSONSerialization.data(
             withJSONObject: manifest, options: [.sortedKeys, .withoutEscapingSlashes])
-        try changed.write(to: file, options: .atomic)
+        try changed.write(to: folder.appending(path: record), options: .withoutOverwriting)
+        try FileManager.default.removeItem(at: file)
         return result
+    }
+
+    /// Names the exact files that ``prepare(_:id:key:script:chromium:)`` left, so the engine can tell them from others.
+    ///
+    /// The engine computes the same value before every start. It leaves out the manifest it writes itself and the
+    /// folder where Chromium keeps its own rule indexes.
+    ///
+    /// - Parameter folder: The prepared files.
+    /// - Returns: A SHA-256 over every path and the SHA-256 of its file.
+    /// - Throws: ``Failure/manifest`` for a link, or a file system error.
+    static func digest(of folder: URL) throws -> String {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey]
+        let root = folder.standardizedFileURL.path(percentEncoded: false)
+        let base = root.hasSuffix("/") ? root : root + "/"
+        var lines: [[UInt8]] = []
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys))
+        while let file = files?.nextObject() as? URL {
+            let values = try file.resourceValues(forKeys: keys)
+            let top = files?.level == 1
+            if values.isDirectory == true {
+                if top, file.lastPathComponent == "_metadata" { files?.skipDescendants() }
+                continue
+            }
+            if top, file.lastPathComponent == "manifest.json" { continue }
+            let path = file.standardizedFileURL.path(percentEncoded: false)
+            guard values.isRegularFile == true, path.hasPrefix(base) else { throw Failure.manifest }
+            let content = hex(SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe)))
+            lines.append(Array((path.dropFirst(base.count) + "\0" + content + "\n").utf8))
+        }
+        lines.sort { $0.lexicographicallyPrecedes($1) }
+        return hex(SHA256.hash(data: Data(lines.joined())))
+    }
+
+    private static func hex(_ digest: SHA256.Digest) -> String {
+        digest.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
     }
 
     /// Limits what an extension’s pages and worker connect to, without this Mac’s files.
@@ -278,8 +345,14 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     /// - Parameter policy: The developer’s policy for extension pages, or nil for Chromium’s usual one.
     /// - Returns: The same policy with an explicit list of connections that never includes files.
     static func connecting(_ policy: String?) -> String {
-        // Naming a policy replaces Chromium’s own, so its rule is repeated here.
-        var rules = (policy ?? "script-src 'self'").split(separator: ";").map { rule in
+        // Naming a policy replaces Chromium’s own, so its rule is repeated here. A comma starts another policy, and a
+        // page must satisfy all of them.
+        let policies = (policy ?? "").split(separator: ",").filter { !$0.allSatisfy(\.isWhitespace) }
+        return (policies.isEmpty ? ["script-src 'self'"] : policies).map(limited).joined(separator: ", ")
+    }
+
+    private static func limited(_ policy: Substring) -> String {
+        var rules = policy.split(separator: ";").map { rule in
             let words = rule.split(whereSeparator: \.isWhitespace).map(String.init)
             let name = words.first?.lowercased() ?? ""
             // From a folder, code may also come from a server on this Mac. The store never allows that.
@@ -335,22 +408,27 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
     /// - Returns: The changed page, or nil for wide encodings that this can’t edit safely.
     static func supported(_ page: Data) -> Data? {
         guard !page.starts(with: [0xff, 0xfe]), !page.starts(with: [0xfe, 0xff]) else { return nil }
-        // Latin-1 maps every byte to one character, so other encodings survive the round trip.
-        guard let text = String(data: page, encoding: .isoLatin1) else { return nil }
-        let tag = "<script src=\"/\(support)\"></script>"
-        // Comments can hold markup that isn’t part of the page.
-        let shown = text.replacing(/<!--[\s\S]*?-->/) { String(repeating: " ", count: $0.output.count) }
+        // Comments can hold markup that isn’t part of the page. Each byte is read once, even in a hostile file.
+        var markup = page.startIndex == 0 ? page : Data(page)
+        var start = 0
+        while let open = markup.range(of: Data("<!--".utf8), in: start..<markup.count) {
+            let rest = open.upperBound..<markup.count
+            start = markup.range(of: Data("-->".utf8), in: rest)?.upperBound ?? markup.count
+            markup.resetBytes(in: open.lowerBound..<start)
+        }
+        // Latin-1 maps every byte to one scalar, so a place in the text is also one in the file.
+        guard let shown = String(data: markup, encoding: .isoLatin1) else { return nil }
         let place =
             shown.firstRange(of: /<head(\s[^>]*)?>/.ignoresCase())
             ?? shown.firstRange(of: /<html(\s[^>]*)?>/.ignoresCase())
             ?? shown.firstRange(of: /<!doctype[^>]*>/.ignoresCase())
-        let offset = place.map { shown.distance(from: shown.startIndex, to: $0.upperBound) } ?? 0
-        let position = text.index(text.startIndex, offsetBy: offset)
-        return (text[..<position] + tag + text[position...]).data(using: .isoLatin1)
+        let scalars = shown.unicodeScalars
+        let offset = place.map { scalars.distance(from: scalars.startIndex, to: $0.upperBound) } ?? 0
+        return page.prefix(offset) + Data("<script src=\"/\(support)\"></script>".utf8) + page.dropFirst(offset)
     }
 
     private static func object(at file: URL) throws -> [String: Any] {
-        guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= limit else {
+        guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= limit else {
             throw Failure.manifest
         }
         var data = try Data(contentsOf: file)
@@ -383,8 +461,13 @@ nonisolated struct ChromeExtension: Codable, Equatable, Identifiable, Sendable {
         return text(result, limit)
     }
 
-    // One line of ordinary text, since a developer could otherwise hide or reorder what Plume shows.
-    private static func text(_ value: Any?, _ limit: Int) -> String? {
+    /// Makes one line of ordinary text, since a developer could otherwise hide or reorder what Plume shows.
+    ///
+    /// - Parameters:
+    ///   - value: Untrusted text.
+    ///   - limit: The most characters to keep.
+    /// - Returns: The text without controls or invisible marks, or nil when nothing is left.
+    static func text(_ value: Any?, _ limit: Int) -> String? {
         guard let value = value as? String else { return nil }
         let shown = value.unicodeScalars.map { scalar -> Character in
             switch scalar.properties.generalCategory {
@@ -446,6 +529,7 @@ nonisolated extension ChromeExtension {
         optionalPermissions = try values.decodeIfPresent([String].self, forKey: .optionalPermissions) ?? []
         optionalSites = try values.decodeIfPresent([String].self, forKey: .optionalSites) ?? []
         commands = try values.decodeIfPresent([Command].self, forKey: .commands) ?? []
+        withheld = try values.decodeIfPresent([String].self, forKey: .withheld) ?? []
     }
 }
 

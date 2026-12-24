@@ -95,6 +95,21 @@ struct ChromeArchiveTests {
         }
     }
 
+    /// Chromium reads its own rule indexes from this folder, on a disk that ignores case.
+    @Test(arguments: ["_Metadata/generated.json", "_METADATA/a/b.json"])
+    func leavesOutChromiumsFolder(name: String) throws {
+        let archive = try ChromeArchive(Self.zip([Item(name: name, body: Data("1".utf8)), Item(name: "a.js")]))
+        #expect(archive.entries.map(\.path) == ["a.js"])
+    }
+
+    /// Another reader could unpack the name beside the file instead of the listed one.
+    @Test func refusesTwoNamesForOneFile() throws {
+        var data = try Self.zip([Item(name: "worker.js", body: Data("fern".utf8))])
+        let first = try #require(data.firstRange(of: Data("worker.js".utf8)))
+        data.replaceSubrange(first, with: Data("wicked.js".utf8))
+        #expect(throws: ChromeArchive.Failure.malformed) { try ChromeArchive(data) }
+    }
+
     @Test func refusesDamage() throws {
         let data = try Self.zip([Item(name: "worker.js", body: Data("fern".utf8))])
         for broken in [Data(), Data([0x50]), data.dropLast(), data + Data([0]), data.dropFirst(4)] {

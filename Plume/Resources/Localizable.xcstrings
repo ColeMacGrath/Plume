@@ -890,17 +890,6 @@
         }
       }
     },
-    "And %lld more" : {
-      "comment" : "More sites than the list shows.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Y %lld más"
-          }
-        }
-      }
-    },
     "article" : {
       "localizations" : {
         "es" : {
@@ -1478,17 +1467,6 @@
         }
       }
     },
-    "See and manage your other extensions" : {
-      "comment" : "Access of a Chrome extension.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ver y gestionar tus otras extensiones"
-          }
-        }
-      }
-    },
     "See the addresses of your Chromium tabs" : {
       "comment" : "Access of a Chrome extension.",
       "localizations" : {
@@ -1529,17 +1507,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Firmada por Chrome Web Store · %@"
-          }
-        }
-      }
-    },
-    "Talk to other apps, which Plume doesn’t allow" : {
-      "comment" : "Access of a Chrome extension.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comunicarse con otras apps, algo que Plume no permite"
           }
         }
       }
@@ -11576,17 +11543,6 @@
         }
       }
     },
-    "Your proxy settings don’t allow this download." : {
-      "comment" : "Chrome Web Store installation.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tus ajustes de proxy no permiten esta descarga."
-          }
-        }
-      }
-    },
     "You’re offline." : {
       "comment" : "Explanation on a browser recovery page.",
       "localizations" : {
@@ -12058,6 +12014,138 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sin coincidencias en esta página."
+          }
+        }
+      }
+    },
+    "Read the page you’re on when you choose it" : {
+      "comment" : "What a Chrome extension can do",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leer la página en la que estás cuando la eliges"
+          }
+        }
+      }
+    },
+    "Plume keeps it from managing your other extensions" : {
+      "comment" : "Access a Chrome extension asked for and never gets",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no le permite gestionar tus otras extensiones"
+          }
+        }
+      }
+    },
+    "Plume keeps it from reaching other apps on this Mac" : {
+      "comment" : "Access a Chrome extension asked for and never gets",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no le permite comunicarse con otras apps de este Mac"
+          }
+        }
+      }
+    },
+    "An extension works in every space, but your proxy rules block the Chrome Web Store or don’t agree on one proxy for it. Change them in Settings → Privacy → Proxy." : {
+      "comment" : "Why a Chrome extension can’t be downloaded",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una extensión funciona en todos los espacios, pero tus reglas de proxy bloquean Chrome Web Store o no coinciden en un solo proxy para ella. Cámbialas en Ajustes → Privacidad → Proxy."
+          }
+        }
+      }
+    },
+    "The store offered an older version than the one you have. Nothing changed." : {
+      "comment" : "Why a Chrome extension wasn’t added",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tienda ofreció una versión anterior a la que tienes. No ha cambiado nada."
+          }
+        }
+      }
+    },
+    "Off. The Chrome Web Store says it can harm you." : {
+      "comment" : "Status of a Chrome extension",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada. Chrome Web Store dice que puede perjudicarte."
+          }
+        }
+      }
+    },
+    "Off. The Chrome Web Store no longer offers it." : {
+      "comment" : "Status of a Chrome extension",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivada. Chrome Web Store ya no la ofrece."
+          }
+        }
+      }
+    },
+    "Version %@, without updates. The Chrome Web Store no longer offers it." : {
+      "comment" : "Status of a Chrome extension. The placeholder is its version.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versión %@, sin actualizaciones. Chrome Web Store ya no la ofrece."
+          }
+        }
+      }
+    },
+    "Updates are waiting. Your proxy rules block the Chrome Web Store or don’t agree on one proxy for it." : {
+      "comment" : "Why Chrome extensions don’t update",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las actualizaciones están en espera. Tus reglas de proxy bloquean Chrome Web Store o no coinciden en un solo proxy para ella."
+          }
+        }
+      }
+    },
+    "Plume turned off %@" : {
+      "comment" : "Alert title. The placeholder lists the names of Chrome extensions.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume ha desactivado %@"
+          }
+        }
+      }
+    },
+    "The Chrome Web Store says it can harm you. What it saved stays until you remove it in Settings → Extensions." : {
+      "comment" : "Alert about an extension that the store calls harmful",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome Web Store dice que puede perjudicarte. Lo que guardó se conserva hasta que la elimines en Ajustes → Extensiones."
+          }
+        }
+      }
+    },
+    "The Chrome Web Store no longer offers it. What it saved is still here, and you can turn it on again in Settings → Extensions." : {
+      "comment" : "Alert about an extension that left the store",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chrome Web Store ya no la ofrece. Lo que guardó sigue aquí y puedes volver a activarla en Ajustes → Extensiones."
           }
         }
       }

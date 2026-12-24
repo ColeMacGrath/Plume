@@ -47,7 +47,7 @@ nonisolated enum ChromiumMessage {
     /// Copies a prepared extension for the next start.
     static let installExtension = "installExtension"
     static let removeExtension = "removeExtension"
-    /// Saves the person’s switches and extra access for one extension.
+    /// Tells open profiles the person’s switches and extra access for one extension.
     static let chooseExtension = "chooseExtension"
     static let extensionReply = "extensionReply"
     static let extensionEvent = "extensionEvent"
@@ -106,6 +106,8 @@ nonisolated enum ChromiumMessage {
     static let maximumPages = 256
     static let surfaceSlots = 3
     static let extensionBytes = 1 << 20
+    /// The longest list of verified extensions with their choices.
+    static let approvalBytes = 8 << 20
     /// The largest copied picture, as PNG.
     static let pictureBytes = 128 << 20
 

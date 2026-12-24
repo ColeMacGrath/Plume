@@ -85,6 +85,9 @@ class PageClient : public CefClient,
   /// Whether the page chooses its own size, as an extension's popup does.
   bool fits = false;
 
+  /// Whether the person has just clicked or typed in this extension's own page.
+  bool JustUsed(int browser, const std::string& extension) const;
+
   /// This page's browser if it is open in one saved profile.
   CefRefPtr<CefBrowser> BrowserIn(const std::string& space) const;
 

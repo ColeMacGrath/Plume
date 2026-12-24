@@ -18,7 +18,7 @@ inline constexpr char kOperation[] = "op";
 inline constexpr char kPage[] = "page";
 
 // Plume → engine.
-inline constexpr char kHello[] = "hello";          // reply: version, ready
+inline constexpr char kHello[] = "hello";          // extensions (JSON). reply: version, values
 inline constexpr char kCreate[] = "create";        // space, private, url, size, scale, visible, scriptsEnabled, allowPeers, passkeys, location, blockThirdParty
 inline constexpr char kClose[] = "close";
 inline constexpr char kNavigate[] = "navigate";    // url, http (one exact origin allowed over HTTP)
@@ -53,7 +53,7 @@ inline constexpr char kQuit[] = "quit";
 // Store extensions. Both changes apply when the engine starts again, and reply with erased.
 inline constexpr char kInstallExtension[] = "installExtension";  // request, extension, directory
 inline constexpr char kRemoveExtension[] = "removeExtension";    // request, extension
-inline constexpr char kChooseExtension[] = "chooseExtension";    // request, extension, choice (JSON)
+inline constexpr char kChooseExtension[] = "chooseExtension";    // request, extension, choice (JSON), for open profiles
 inline constexpr char kExtensionReply[] = "extensionReply";      // id, body (JSON)
 inline constexpr char kExtensionEvent[] = "extensionEvent";      // space, extension, body (JSON)
 
@@ -131,6 +131,7 @@ inline constexpr int kMaxViewPoints = 16384;
 inline constexpr double kMaxScale = 4.0;
 inline constexpr int kMaxRate = 120;  // Frames each second.
 inline constexpr size_t kMaxPages = 256;
+inline constexpr size_t kMaxApprovalBytes = 8 << 20;          // Every verified extension with its choice.
 inline constexpr size_t kMaxExtensionBytes = 1 << 20;        // One request or event.
 inline constexpr size_t kMaxExtensionReplyBytes = 32 << 20;  // Large enough for a picture of a page.
 inline constexpr size_t kMaxExtensionCalls = 256;

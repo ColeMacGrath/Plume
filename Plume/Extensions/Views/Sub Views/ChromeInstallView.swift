@@ -54,7 +54,7 @@ struct ChromeInstallView: View {
         }
         if !item.details.summary.isEmpty { Text(verbatim: item.details.summary) }
         Text("It can:").font(.subheadline.weight(.semibold))
-        ChromeAccess(details: item.details)
+        ChromeAccessList(details: item.details)
         Text(
             "It works in Chromium tabs in every space, never in private windows or WebKit tabs. Open Chromium pages reload now, so finish any forms first."
         )
@@ -68,12 +68,14 @@ struct ChromeInstallView: View {
     static func explanation(_ issue: ChromeStore.Issue) -> LocalizedStringKey {
         switch issue {
         case .network: "The Chrome Web Store didn’t answer. Check your connection and try again."
-        case .policy: "Your proxy settings don’t allow this download."
+        case .policy:
+            "An extension works in every space, but your proxy rules block the Chrome Web Store or don’t agree on one proxy for it. Change them in Settings → Privacy → Proxy."
         case .signature: "This file isn’t signed by the Chrome Web Store for this extension. Nothing was installed."
         case .damaged: "Plume couldn’t read this extension."
         case .retired: "It was made for an older extension system that Chrome no longer runs either."
         case .newer: "It needs a newer version of Chromium. Update Plume and try again."
         case .conflict: "It wants to control connections or site settings, which Plume keeps under your control."
+        case .older: "The store offered an older version than the one you have. Nothing changed."
         case .storage: "Chromium couldn’t save this extension. Try again."
         }
     }

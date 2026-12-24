@@ -125,6 +125,12 @@ protocol ChromeWindow: AnyObject {
         let number: Int
     }
 
+    /// One extension in one space, because each space runs its own copy.
+    private struct Copy: Hashable {
+        let id: String
+        let space: String
+    }
+
     private struct Grant: Equatable {
         let tab: Int
         let url: URL?
@@ -149,19 +155,21 @@ protocol ChromeWindow: AnyObject {
     @ObservationIgnored private var pictures: [ContinuousClock.Instant] = []
     @ObservationIgnored private var tabs: [Int: Entry] = [:]
     @ObservationIgnored private var windows: [UUID: Owner] = [:]
+    // The window in use, and the one used last, which Chrome calls the current one.
     @ObservationIgnored private var focused: UUID?
+    @ObservationIgnored private var latest: UUID?
     @ObservationIgnored private var shown: [UUID: Int] = [:]
-    @ObservationIgnored private var grants: [String: Grant] = [:]
+    @ObservationIgnored private var grants: [Copy: Grant] = [:]
     @ObservationIgnored private var interests: [String: Set<String>] = [:]
     @ObservationIgnored private var pageInterests: [String: Set<String>] = [:]
-    private var buttons: [String: Button] = [:]
-    private var tabButtons: [String: [Int: Button]] = [:]
+    private var buttons: [Copy: Button] = [:]
+    private var tabButtons: [Copy: [Int: Button]] = [:]
     @ObservationIgnored private var opened: [String: [ContinuousClock.Instant]] = [:]
     @ObservationIgnored private var nextWindow = 1
     @ObservationIgnored private var started: ContinuousClock.Instant?
     @ObservationIgnored private var welcomed: Set<String> = []
-    /// The menu items of each extension, in the order they were added.
-    @ObservationIgnored private(set) var menus: [String: [Menu]] = [:]
+    // In the order they were added.
+    @ObservationIgnored private var menus: [Copy: [Menu]] = [:]
 
     // MARK: What Plume reports
 
@@ -184,6 +192,7 @@ protocol ChromeWindow: AnyObject {
         windows[id] = nil
         shown[id] = nil
         if focused == id { focused = nil }
+        if latest == id { latest = nil }
     }
 
     /// Adds a page once Chromium has created its browser.
@@ -222,7 +231,7 @@ protocol ChromeWindow: AnyObject {
         entry.loading = loading
         if old.0?.absoluteString != url?.absoluteString {
             // Access given by a click covers one document only.
-            for (id, grant) in grants where grant.tab == entry.id && !sameSite(grant.url, url) { grants[id] = nil }
+            for (copy, grant) in grants where grant.tab == entry.id && !sameSite(grant.url, url) { grants[copy] = nil }
             forgetButtons(on: entry.id)
         }
         send("tabs.onUpdated", in: entry.space) { client in
@@ -249,8 +258,13 @@ protocol ChromeWindow: AnyObject {
             shown[entry.window] = entry.id
             send("tabs.onActivated", in: entry.space) { _ in [["tabId": entry.id, "windowId": number]] }
         }
-        if focused, self.focused != entry.window {
-            self.focused = entry.window
+        guard focused else {
+            if self.focused == entry.window { self.focused = nil }
+            return
+        }
+        self.focused = entry.window
+        if latest != entry.window {
+            latest = entry.window
             send("windows.onFocusChanged", in: entry.space) { _ in [number] }
         }
     }
@@ -262,7 +276,7 @@ protocol ChromeWindow: AnyObject {
         guard let entry = entry(page) else { return }
         tabs[entry.id] = nil
         if shown[entry.window] == entry.id { shown[entry.window] = nil }
-        for (id, grant) in grants where grant.tab == entry.id { grants[id] = nil }
+        for (copy, grant) in grants where grant.tab == entry.id { grants[copy] = nil }
         forgetButtons(on: entry.id)
         let closing = !tabs.values.contains { $0.window == entry.window }
         send("tabs.onRemoved", in: entry.space) { _ in
@@ -294,12 +308,9 @@ protocol ChromeWindow: AnyObject {
     ///
     /// - Parameter extension: Its identifier.
     func remove(_ extension: String) {
-        grants[`extension`] = nil
+        silence(`extension`)
         interests[`extension`] = nil
         pageInterests[`extension`] = nil
-        buttons[`extension`] = nil
-        tabButtons[`extension`] = nil
-        menus[`extension`] = nil
         opened[`extension`] = nil
     }
 
@@ -307,10 +318,10 @@ protocol ChromeWindow: AnyObject {
     ///
     /// - Parameter extension: Its identifier.
     func silence(_ extension: String) {
-        grants[`extension`] = nil
-        buttons[`extension`] = nil
-        tabButtons[`extension`] = nil
-        menus[`extension`] = nil
+        for copy in grants.keys where copy.id == `extension` { grants[copy] = nil }
+        for copy in buttons.keys where copy.id == `extension` { buttons[copy] = nil }
+        for copy in tabButtons.keys where copy.id == `extension` { tabButtons[copy] = nil }
+        for copy in menus.keys where copy.id == `extension` { menus[copy] = nil }
     }
 
     // MARK: What the person does
@@ -319,12 +330,14 @@ protocol ChromeWindow: AnyObject {
     ///
     /// - Parameters:
     ///   - client: The extension.
-    ///   - page: The visible page, or nil for the shared state.
+    ///   - page: The visible page, whose space has its own copy of the extension.
     /// - Returns: Its badge, title and popup.
-    func button(_ client: ChromeExtension, on page: PageNavigation?) -> Button {
-        var button = buttons[client.id] ?? Button()
-        if let id = page.flatMap(entry)?.id, let own = tabButtons[client.id]?[id] { button = own }
-        button.icon = button.icon ?? buttons[client.id]?.icon
+    func button(_ client: ChromeExtension, on page: PageNavigation) -> Button {
+        let entry = entry(page)
+        let copy = entry.map { Copy(id: client.id, space: $0.space) }
+        let shared = copy.flatMap { buttons[$0] } ?? Button()
+        var button = copy.flatMap { copy in entry.flatMap { tabButtons[copy]?[$0.id] } } ?? shared
+        button.icon = button.icon ?? shared.icon
         button.popup = button.popup ?? client.popup
         button.title = button.title ?? client.name
         return button
@@ -337,7 +350,7 @@ protocol ChromeWindow: AnyObject {
     ///   - page: The visible page.
     func grant(_ client: ChromeExtension, on page: PageNavigation) {
         guard client.permissions.contains("activeTab"), let entry = entry(page) else { return }
-        grants[client.id] = Grant(tab: entry.id, url: entry.url)
+        grants[Copy(id: client.id, space: entry.space)] = Grant(tab: entry.id, url: entry.url)
     }
 
     /// Reports a click on a button without a popup.
@@ -373,8 +386,8 @@ protocol ChromeWindow: AnyObject {
     ///   - contexts: What was clicked, in Chrome’s words, such as `link` or `selection`.
     /// - Returns: Visible items for this page. Separators and parents are included.
     func items(_ client: ChromeExtension, on page: PageNavigation, contexts: Set<String>) -> [Menu] {
-        guard let url = entry(page)?.url else { return [] }
-        return (menus[client.id] ?? []).filter { item in
+        guard let entry = entry(page), let url = entry.url else { return [] }
+        return (menus[Copy(id: client.id, space: entry.space)] ?? []).filter { item in
             item.visible && (item.contexts.contains("all") || !item.contexts.isDisjoint(with: contexts))
                 && (item.documents.isEmpty || item.documents.contains { ChromeExtension.pattern($0, covers: url) })
         }
@@ -388,9 +401,9 @@ protocol ChromeWindow: AnyObject {
     ///   - page: The page with the menu.
     ///   - details: What was clicked, such as `linkUrl` and `selectionText`.
     func choose(_ item: Menu, of client: ChromeExtension, on page: PageNavigation, details: [String: Any]) {
-        guard let entry = entry(page), let index = menus[client.id]?.firstIndex(where: { $0.id == item.id }) else {
-            return
-        }
+        guard let entry = entry(page) else { return }
+        let copy = Copy(id: client.id, space: entry.space)
+        guard var items = menus[copy], let index = items.firstIndex(where: { $0.id == item.id }) else { return }
         grant(client, on: page)
         guard let tab = describe(entry, for: client) else { return }
         var details = details
@@ -402,12 +415,12 @@ protocol ChromeWindow: AnyObject {
             details["wasChecked"] = item.checked
             let checked = item.kind == "radio" || !item.checked
             if item.kind == "radio" {
-                for other in menus[client.id]?.indices ?? 0..<0
-                where menus[client.id]?[other].kind == "radio" && menus[client.id]?[other].parent == item.parent {
-                    menus[client.id]?[other].checked = false
+                for other in items.indices where items[other].kind == "radio" && items[other].parent == item.parent {
+                    items[other].checked = false
                 }
             }
-            menus[client.id]?[index].checked = checked
+            items[index].checked = checked
+            menus[copy] = items
             details["checked"] = checked
         }
         send("contextMenus.onClicked", [details, tab], to: client.id, in: entry.space)
@@ -422,7 +435,7 @@ protocol ChromeWindow: AnyObject {
     ///   - values: Its arguments as a JSON array, still untrusted.
     ///   - extension: The caller, named by Chromium.
     ///   - space: The caller’s profile, named by the engine.
-    ///   - page: Whether one of the extension’s visible pages asked, as the engine reports it.
+    ///   - page: Whether the person has just used the extension’s own page that asked, as the engine reports it.
     /// - Returns: A JSON object with either `value` or `error`.
     func answer(
         _ method: String, _ values: Data, from extension: String, in space: String, page: Bool = false
@@ -476,9 +489,10 @@ protocol ChromeWindow: AnyObject {
                 throw Refusal(message: "No current window.")
             }
         case "action.openPopup":
-            // An extension may open only its own popup, and only over the window in use.
-            guard let front = front(space), front.id == focused, button(client, on: nil).popup?.isEmpty == false,
-                front.window.visiblePage?.openExtension?(client) == true
+            // An extension may open only its own popup, and only over the window in use. Nobody clicked, so it learns
+            // nothing about the page.
+            guard let front = front(space), front.id == focused, let page = front.window.visiblePage,
+                entry(page)?.space == space, page.openExtension?(client, false) == true
             else {
                 throw Refusal(message: "Could not find an active browser window.")
             }
@@ -487,10 +501,10 @@ protocol ChromeWindow: AnyObject {
             return client.commands.map {
                 ["name": $0.id, "description": $0.title, "shortcut": keys[$0.id]?.title ?? ""]
             }
-        case let name where name.hasPrefix("action."): change(String(name.dropFirst(7)), first, client.id)
+        case let name where name.hasPrefix("action."): change(String(name.dropFirst(7)), first, client.id, space)
         case let name where name.hasPrefix("contextMenus."):
             guard client.permissions.contains("contextMenus") else { throw Refusal(message: "Missing permission.") }
-            arrange(String(name.dropFirst(13)), values, client.id)
+            arrange(String(name.dropFirst(13)), values, client.id, space)
         default: throw Refusal(message: "\(method) isn’t available in Plume.")
         }
         return nil
@@ -498,7 +512,8 @@ protocol ChromeWindow: AnyObject {
 
     /// Asks the person for optional access that the developer declared.
     ///
-    /// A script can’t give itself anything here. Only a visible page of the extension may ask, one question at a time.
+    /// A script can’t give itself anything here. Only a page of the extension that the person has just used may ask, one
+    /// question at a time.
     /// Three refusals end its questions until Plume opens again. Scripts that no store reviewed are never offered,
     /// because that switch exists only in Settings.
     private func request(_ value: Any?, _ client: ChromeExtension, _ space: String, page: Bool) async throws -> Bool {
@@ -517,7 +532,7 @@ protocol ChromeWindow: AnyObject {
         }
         if more.isEmpty, sites.isEmpty { return true }
         let undeclared = Set(more).subtracting(client.optionalPermissions)
-        guard undeclared.isSubset(of: ["nativeMessaging", "privacy"]),
+        guard undeclared.isSubset(of: ChromeExtension.outside.union(["privacy"])),
             sites.allSatisfy({ site in
                 client.optionalSites.contains { ChromeExtension.pattern(site, isWithin: $0) }
             })
@@ -525,7 +540,7 @@ protocol ChromeWindow: AnyObject {
         // Plume leaves out what it never allows. The answer is the same as a person’s refusal.
         guard undeclared.isEmpty else { return false }
         guard page else { throw Refusal(message: "This function must be called during a user gesture") }
-        guard !deciding, let decide, let front = front(space), front.id == focused else { return false }
+        guard !deciding, let decide, front(space) != nil else { return false }
         let now = ContinuousClock.now
         if let earlier = refusals[client.id],
             earlier.count >= 3 || earlier.last.duration(to: now) < .seconds(2)
@@ -545,7 +560,7 @@ protocol ChromeWindow: AnyObject {
         guard let front = front(space), let page = front.window.visiblePage, let entry = entry(page),
             entry.space == space
         else { throw Refusal(message: "No active web contents to capture") }
-        let granted = grants[client.id].map { $0.tab == entry.id } ?? false
+        let granted = grants[Copy(id: client.id, space: space)].map { $0.tab == entry.id } ?? false
         // As in Chrome, reading one site isn’t enough, because the page can show others in frames.
         guard granted || client.sites.contains("<all_urls>") else {
             throw Refusal(message: "Either the '<all_urls>' or 'activeTab' permission is required.")
@@ -585,9 +600,15 @@ protocol ChromeWindow: AnyObject {
         let now = ContinuousClock.now
         let recent = (opened[client.id] ?? []).filter { $0.duration(to: now) < .seconds(60) }
         guard recent.count < 20 else { throw Refusal(message: "This extension opened too many tabs.") }
-        guard let front = front(space), let number = windows[front.id]?.number else {
-            throw Refusal(message: "No current window.")
+        // A window the script names must belong to the same space.
+        let named = values.dropFirst(2).first as? Int
+        let place = named.map { number in
+            tabs.values.first { $0.space == space && windows[$0.window]?.number == number }?.window
         }
+        guard let id = place ?? front(space)?.id, let owner = windows[id], let window = owner.window else {
+            throw Refusal(message: named.map { "No window with id: \($0)." } ?? "No current window.")
+        }
+        let number = owner.number
         let selecting = values.dropFirst().first as? Bool ?? true
         let text = values.first as? String
         guard (text?.utf8.count ?? 0) <= ChromiumMessage.address else { throw Refusal(message: "Invalid url.") }
@@ -600,14 +621,14 @@ protocol ChromeWindow: AnyObject {
         if let started, started.duration(to: now) < .seconds(15), welcomed.remove(client.id) == nil { return result }
         let done: Bool
         if let text, let path = Self.page(text, base: base) {
-            done = front.window.openPage(path, of: client)
+            done = window.openPage(path, of: client)
         } else if let text {
             guard let address = URL(string: text).flatMap({ WebAddress.submitted($0, clean: false) }) else {
                 throw Refusal(message: "Plume doesn’t open this address: \(text.prefix(200))")
             }
-            done = front.window.openTab(address, selecting: selecting)
+            done = window.openTab(address, selecting: selecting)
         } else {
-            done = front.window.openTab(nil, selecting: selecting)
+            done = window.openTab(nil, selecting: selecting)
         }
         guard done else { throw Refusal(message: "Plume couldn’t open a tab.") }
         opened[client.id] = recent + [now]
@@ -643,14 +664,15 @@ protocol ChromeWindow: AnyObject {
         }
     }
 
-    private func change(_ name: String, _ value: Any?, _ id: String) {
+    private func change(_ name: String, _ value: Any?, _ id: String, _ space: String) {
+        let copy = Copy(id: id, space: space)
         let details = value as? [String: Any] ?? [:]
         // Turning a button on or off names the tab directly.
         let tab = details["tabId"] as? Int ?? value as? Int
-        var button = tab.flatMap { tabButtons[id]?[$0] } ?? buttons[id] ?? Button()
+        var button = tab.flatMap { tabButtons[copy]?[$0] } ?? buttons[copy] ?? Button()
         switch name {
-        case "setBadgeText": button.badge = String((details["text"] as? String ?? "").prefix(8))
-        case "setTitle": button.title = (details["title"] as? String).map { String($0.prefix(256)) }
+        case "setBadgeText": button.badge = ChromeExtension.text(details["text"], 8) ?? ""
+        case "setTitle": button.title = ChromeExtension.text(details["title"], 256)
         case "setPopup":
             let text = details["popup"] as? String ?? ""
             button.popup = text.isEmpty ? "" : Self.page(text, base: "chrome-extension://\(id)/") ?? ""
@@ -664,10 +686,10 @@ protocol ChromeWindow: AnyObject {
         default: return
         }
         if let tab {
-            guard tabs[tab] != nil else { return }
-            tabButtons[id, default: [:]][tab] = button
+            guard tabs[tab]?.space == space else { return }
+            tabButtons[copy, default: [:]][tab] = button
         } else {
-            buttons[id] = button
+            buttons[copy] = button
         }
     }
 
@@ -684,34 +706,43 @@ protocol ChromeWindow: AnyObject {
         }
     }
 
-    private func arrange(_ name: String, _ values: [Any], _ id: String) {
-        func key(_ value: Any?) -> String? { (value as? String) ?? (value as? Int).map(String.init) }
-        var items = menus[id] ?? []
+    private func arrange(_ name: String, _ values: [Any], _ id: String, _ space: String) {
+        let copy = Copy(id: id, space: space)
+        func key(_ value: Any?) -> String? {
+            ((value as? String) ?? (value as? Int).map(String.init)).flatMap { $0.utf8.count <= 512 ? $0 : nil }
+        }
+        // Every pattern is compared each time a menu opens.
+        func patterns(_ value: Any?) -> [String] {
+            (value as? [String] ?? []).prefix(256).filter { $0.utf8.count <= 512 }
+        }
+        var items = menus[copy] ?? []
         switch name {
         case "create":
             guard let details = values.first as? [String: Any], let item = key(details["id"]), items.count < 256,
                 !items.contains(where: { $0.id == item })
             else { return }
-            let title = String((details["title"] as? String ?? "").prefix(256))
+            let title = ChromeExtension.text(details["title"], 256) ?? ""
             items.append(
                 Menu(
                     id: item, parent: key(details["parentId"]), title: title,
                     kind: details["type"] as? String ?? "normal",
-                    contexts: Set(details["contexts"] as? [String] ?? ["page"]),
+                    contexts: Set((details["contexts"] as? [String] ?? ["page"]).prefix(32)),
                     checked: details["checked"] as? Bool ?? false, enabled: details["enabled"] as? Bool ?? true,
                     visible: details["visible"] as? Bool ?? true,
-                    documents: details["documentUrlPatterns"] as? [String] ?? [], number: details["id"] is Int))
+                    documents: patterns(details["documentUrlPatterns"]), number: details["id"] is Int))
         case "update":
             guard let index = items.firstIndex(where: { $0.id == key(values.first) }),
                 let details = values.dropFirst().first as? [String: Any]
             else { return }
-            if let title = details["title"] as? String { items[index].title = String(title.prefix(256)) }
+            if details["title"] is String { items[index].title = ChromeExtension.text(details["title"], 256) ?? "" }
             if let kind = details["type"] as? String { items[index].kind = kind }
-            if let contexts = details["contexts"] as? [String] { items[index].contexts = Set(contexts) }
+            if let contexts = details["contexts"] as? [String] { items[index].contexts = Set(contexts.prefix(32)) }
             if let checked = details["checked"] as? Bool { items[index].checked = checked }
             if let enabled = details["enabled"] as? Bool { items[index].enabled = enabled }
             if let visible = details["visible"] as? Bool { items[index].visible = visible }
-            if let documents = details["documentUrlPatterns"] as? [String] { items[index].documents = documents }
+            if details["documentUrlPatterns"] != nil {
+                items[index].documents = patterns(details["documentUrlPatterns"])
+            }
             if let parent = key(details["parentId"]) { items[index].parent = parent }
         case "remove":
             guard let item = key(values.first) else { return }
@@ -719,7 +750,7 @@ protocol ChromeWindow: AnyObject {
         case "removeAll": items = []
         default: return
         }
-        menus[id] = items
+        menus[copy] = items
     }
 
     private func listen(_ values: [Any], _ id: String) {
@@ -745,7 +776,7 @@ protocol ChromeWindow: AnyObject {
 
     // Writes only what changes, because every write draws the buttons again.
     private func forgetButtons(on tab: Int) {
-        for (id, own) in tabButtons where own[tab] != nil { tabButtons[id]?[tab] = nil }
+        for (copy, own) in tabButtons where own[tab] != nil { tabButtons[copy]?[tab] = nil }
     }
 
     private func entry(_ page: PageNavigation) -> Entry? { tabs.values.first { $0.page === page } }
@@ -759,7 +790,7 @@ protocol ChromeWindow: AnyObject {
 
     private func front(_ space: String) -> (window: any ChromeWindow, id: UUID)? {
         let own = Set(tabs.values.filter { $0.space == space }.map(\.window))
-        let id = focused.flatMap { own.contains($0) ? $0 : nil } ?? own.min { $0.uuidString < $1.uuidString }
+        let id = latest.flatMap { own.contains($0) ? $0 : nil } ?? own.min { $0.uuidString < $1.uuidString }
         return id.flatMap { id in windows[id]?.window.map { ($0, id) } }
     }
 
@@ -774,7 +805,7 @@ protocol ChromeWindow: AnyObject {
             "frozen": false, "autoDiscardable": true, "groupId": -1, "mutedInfo": ["muted": false],
             "status": entry.loading ? "loading" : "complete",
         ]
-        let granted = grants[client.id].map { $0.tab == entry.id } ?? false
+        let granted = grants[Copy(id: client.id, space: entry.space)].map { $0.tab == entry.id } ?? false
         if let url = entry.url, granted || client.permissions.contains("tabs") || client.reaches(url) {
             tab["url"] = url.absoluteString
             tab["title"] = entry.title

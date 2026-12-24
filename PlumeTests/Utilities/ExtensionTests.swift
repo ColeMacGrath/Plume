@@ -39,6 +39,25 @@ import WebKit
         #expect(Self.sample("uBlock Origin Lite", blocker.applicationID, "ABCDE12345").record != "blocker")
     }
 
+    /// Another developer’s app with the same identifier must never open what the first one saved.
+    @Test func `Each developer’s extension keeps its own data`() {
+        let copy = Self.sample("uBlock Origin Lite", blocker.applicationID, "ABCDE12345")
+        #expect(copy.pluginID == blocker.pluginID)
+        // Allowed before names had developers, so everything it saved stays with it, even after a new review.
+        var names: [String: String] = [:]
+        #expect(blocker.storageName(known: true, in: &names) == blocker.pluginID)
+        #expect(blocker.storageName(known: false, in: &names) == blocker.pluginID)
+        #expect(copy.storageName(known: false, in: &names) == copy.id)
+        #expect(copy.storageName(known: true, in: &names) == copy.id)
+        // Both were allowed before, and only one can own the old name.
+        names = [:]
+        #expect(copy.storageName(known: true, in: &names) == copy.pluginID)
+        #expect(blocker.storageName(known: true, in: &names) == blocker.id)
+        // A damaged record opens nothing else.
+        names = [video.id: blocker.id]
+        #expect(video.storageName(known: false, in: &names) == video.id)
+    }
+
     @Test func `Discovery skips apps that are unsigned, linked, malformed or not Safari extensions`() async throws {
         let root = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString, directoryHint: .isDirectory)

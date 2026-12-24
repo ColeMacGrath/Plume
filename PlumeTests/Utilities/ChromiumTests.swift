@@ -510,6 +510,19 @@ import XPC
         func openPage(_ path: String, of extension: ChromeExtension) -> Bool { false }
     }
 
+    /// Names one extension to the engine as Plume’s own list would, until the test ends.
+    ///
+    /// - Returns: Restores the app’s list.
+    private func approve(_ details: ChromeExtension, _ folder: URL, _ choice: ChromeChoice = ChromeChoice()) throws -> (
+    ) -> Void {
+        let engine = ChromiumEngine.shared
+        let earlier = engine.approvals
+        let approval = ChromeApproval(
+            id: details.id, digests: [try ChromeExtension.digest(of: folder)], choice: choice)
+        engine.approvals = { [approval] }
+        return { engine.approvals = earlier }
+    }
+
     /// Writes a small extension that uses what most store extensions need, and prepares it as Plume would.
     private func fixtureExtension(in folder: URL) throws -> ChromeExtension {
         let files = [
@@ -517,6 +530,7 @@ import XPC
             {"manifest_version": 3, "name": "Garden", "version": "1",
              "permissions": ["activeTab", "declarativeNetRequest", "scripting", "tabs"],
              "host_permissions": ["https://www.example.com/*"],
+             "optional_host_permissions": ["https://more.example.com/*"],
              "background": {"service_worker": "worker.js"}, "action": {}, "options_page": "page.html",
              "declarative_net_request": {"rule_resources": [{"id": "plain", "enabled": true, "path": "rules.json"}]}}
             """,
@@ -544,7 +558,10 @@ import XPC
             """,
             "page.html": "<!doctype html><body style='margin:0;height:90px'><script src=page.js></script>",
             "page.js": """
-            chrome.tabs.query({active: true, currentWindow: true}, ([tab]) => {
+            const ask = () => chrome.permissions.request({origins: ['https://more.example.com/*']}).catch(() => false);
+            addEventListener('pointerdown', ask);
+            chrome.tabs.query({active: true, currentWindow: true}, async ([tab]) => {
+              await ask();
               document.body.style.width = tab?.url === 'https://www.example.com/filters' ? '240px' : '120px';
             });
             """,
@@ -584,6 +601,8 @@ import XPC
             tabs.remove(details.id)
         }
         let space = UUID()
+        let restore = try approve(details, folder)
+        defer { restore() }
         try #require(await ChromiumEngine.shared.install(details.id, folder: folder))
         await ChromiumEngine.shared.finish(within: .seconds(10))
 
@@ -618,7 +637,26 @@ import XPC
         panel.view.frame = NSRect(x: 0, y: 0, width: 25, height: 25)
         host.addSubview(panel.view)
         panel.view.layoutSubtreeIfNeeded()
+        var asked = 0
+        let decide = tabs.decide
+        tabs.decide = { _ in
+            asked += 1
+            return false
+        }
+        defer { tabs.decide = decide }
         #expect(try await wait { size == CGSize(width: 240, height: 90) }, "Popup size was \(size)")
+        // The page asked once by itself while it opened. Only a click in it may bring up a question.
+        #expect(asked == 0)
+        for kind in ["down", "up"] {
+            panel.view.send(ChromiumMessage.mouse) {
+                $0["kind"] = kind
+                $0["x"] = 10.0
+                $0["y"] = 10.0
+                $0["button"] = Int64(0)
+                $0["clicks"] = Int64(1)
+            }
+        }
+        #expect(try await wait { asked == 1 })
         panel.view.removeFromSuperview()
         panel.close()
 
@@ -694,16 +732,19 @@ import XPC
         let find = ChromeTabs.shared.find
         ChromeTabs.shared.find = { $0 == id ? details : nil }
         defer { ChromeTabs.shared.find = find }
-        try #require(await engine.install(id, folder: folder))
         var choice = ChromeChoice()
+        let restore = try approve(details, folder)
+        defer { restore() }
+        try #require(await engine.install(id, folder: folder))
 
         let refused = try await visit(details, in: space)
-        #expect(refused.facts == "Worked: ")
+        #expect(refused.facts == "Worked:")
         #expect(refused.title != "Scripted")
 
         choice.userScripts = true
         choice.origins = ["https://www.example.com/*"]
-        try #require(await engine.choose(id, choice))
+        _ = try approve(details, folder, choice)
+        await engine.choose(id, choice)
         let allowed = try await visit(details, in: space)
         #expect(allowed.facts == "Worked: scripts has site")
         #expect(allowed.title == "Scripted")
@@ -714,7 +755,8 @@ import XPC
         // Everything stays saved in Chromium’s profile. Only the person’s choice changes.
         choice.userScripts = false
         choice.permissions = ["downloads", "userScripts", "debugger"]
-        try #require(await engine.choose(id, choice))
+        _ = try approve(details, folder, choice)
+        await engine.choose(id, choice)
         let stopped = try await visit(details, in: space)
         #expect(stopped.facts == "Worked: site downloads")
         #expect(stopped.title != "Scripted")
@@ -722,18 +764,22 @@ import XPC
         // Chromium remembers optional access, so taking it back has to reach further than its own list.
         choice.permissions = []
         choice.origins = []
-        try #require(await engine.choose(id, choice))
-        #expect(try await visit(details, in: space).facts == "Worked: ")
+        _ = try approve(details, folder, choice)
+        await engine.choose(id, choice)
+        #expect(try await visit(details, in: space).facts == "Worked:")
 
+        // The engine loads nothing that the list calls off.
         choice.enabled = false
         choice.userScripts = true
-        try #require(await engine.choose(id, choice))
+        _ = try approve(details, folder, choice)
+        await engine.choose(id, choice)
         #expect(try await visit(details, in: space, waits: false).facts == "Bramble")
 
         // Adding it again after removal starts from nothing.
         #expect(await engine.uninstall(id))
+        _ = try approve(details, folder)
         try #require(await engine.install(id, folder: folder))
-        #expect(try await visit(details, in: space).facts == "Worked: ")
+        #expect(try await visit(details, in: space).facts == "Worked:")
         #expect(await engine.uninstall(id))
         #expect(await discard([space]))
     }
@@ -808,10 +854,49 @@ import XPC
         let find = ChromeTabs.shared.find
         ChromeTabs.shared.find = { $0 == id ? details : nil }
         defer { ChromeTabs.shared.find = find }
+        let restore = try approve(details, folder)
+        defer { restore() }
         try #require(await ChromiumEngine.shared.install(id, folder: folder))
         let facts = try await visit(details, in: space).facts
-        #expect(facts == "Worked: ", "The extension reported \(facts ?? "nothing")")
+        #expect(facts == "Worked:", "The extension reported \(facts ?? "nothing")")
         #expect(await ChromiumEngine.shared.uninstall(id))
+        #expect(await discard([space]))
+    }
+
+    /// Another program can write to the engine’s folders, so only files that Plume names may run.
+    @Test func onlyVerifiedExtensionsLoad() async throws {
+        let workspace = FileManager.default.temporaryDirectory.appending(path: "PlumeExtension-" + UUID().uuidString)
+        let folder = workspace.appending(path: "Files", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let details = try fixtureExtension(in: folder)
+        let engine = ChromiumEngine.shared
+        let earlier = engine.approvals
+        let store = ChromeStore.shared.missing
+        defer { engine.approvals = earlier }
+        let digest = try ChromeExtension.digest(of: folder)
+        let space = UUID()
+        let answers: Set = ["Filtered", "Unfiltered", "Fixture missing"]
+        try #require(await engine.install(details.id, folder: folder))
+        // Unknown, changed and switched off, although the files are in place and complete.
+        for approvals: [ChromeApproval] in [
+            [], [ChromeApproval(id: details.id, digests: [String(repeating: "0", count: 64)], choice: ChromeChoice())],
+            [ChromeApproval(id: details.id, digests: ["damaged"], choice: ChromeChoice())],
+            [ChromeApproval(id: details.id, digests: [digest], choice: ChromeChoice(enabled: false))],
+        ] {
+            engine.approvals = { approvals }
+            await engine.finish(within: .seconds(10))
+            #expect(try await answer("filters", space: space, among: answers) == "Unfiltered")
+        }
+        // One from before Plume kept digests is accepted, and so is the exact one.
+        for digests in [[], [digest]] {
+            engine.approvals = { [ChromeApproval(id: details.id, digests: digests, choice: ChromeChoice())] }
+            await engine.finish(within: .seconds(10))
+            #expect(try await answer("filters", space: space, among: answers) == "Filtered")
+        }
+        #expect(ChromeStore.shared.missing == store)
+        #expect(await engine.uninstall(details.id))
         #expect(await discard([space]))
     }
 
@@ -845,6 +930,8 @@ import XPC
         let find = ChromeTabs.shared.find
         ChromeTabs.shared.find = { $0 == id ? details : nil }
         defer { ChromeTabs.shared.find = find }
+        let restore = try approve(details, folder)
+        defer { restore() }
         try #require(await ChromiumEngine.shared.install(id, folder: folder))
         #expect(try await visit(details, in: space).facts == "Worked")
 

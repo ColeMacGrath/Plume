@@ -8,6 +8,8 @@
 
 #ifdef __cplusplus
 
+#import <Foundation/Foundation.h>
+
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -46,12 +48,32 @@ struct ExtensionChoice {
 /// Reads a choice from JSON. Returns nothing unless every value has the expected form.
 std::optional<ExtensionChoice> ParseChoice(const std::string& json);
 
+/// An extension that Plume verified and the person left on, as Plume's signed connection names it.
+struct ApprovedExtension {
+  std::string id;
+  /// The files Plume prepared: the ones in use and, while an update waits, the next ones.
+  ///
+  /// Empty only for an extension from before Plume kept this. Its files are accepted once and then named in the reply.
+  std::vector<std::string> digests;
+  ExtensionChoice choice;
+};
+
+/// Reads Plume's list from JSON. Leaves out every entry that doesn't have the expected form.
+std::vector<ApprovedExtension> ParseApprovals(const std::string& json);
+
 /// An extension Chromium loads in this run, with the choice its files were prepared for.
 struct ActiveExtension {
   std::string id;
   std::string folder;
+  std::string digest;
   ExtensionChoice choice;
 };
+
+/// The digest of every file's path and SHA-256, sorted. Empty on any surprise, such as a link.
+///
+/// Skips the `_metadata` folder, where Chromium keeps its own rule indexes, and one file named by `skipped`.
+/// PlumeEngine/runtime.py and ChromeExtension.swift compute the same value.
+std::string TreeDigest(NSURL* folder, NSString* skipped);
 
 /// The folders of installed store extensions for one profile family.
 ///
@@ -60,12 +82,9 @@ class ExtensionFiles {
  public:
   explicit ExtensionFiles(const std::filesystem::path& profiles);
 
-  /// Saves the person's choice for the next start. Returns false when it isn't safely on disk.
-  bool Choose(const std::string& id, const ExtensionChoice& choice);
-
   /// Copies a prepared folder that replaces this extension at the next start.
   ///
-  /// `source` must be a folder of ordinary files owned by this user whose manifest key gives `id`.
+  /// `source` must be a folder of ordinary files owned by this user whose prepared manifest gives `id`.
   bool Stage(const std::string& id, const std::string& source);
 
   /// Asks the next start to delete this extension and what it saved in every profile.
@@ -74,17 +93,16 @@ class ExtensionFiles {
   /// Applies waiting changes. Call it before Chromium starts, while holding the profile lock.
   void Apply();
 
-  /// The extensions to load, each checked again. Call it after `Apply`.
+  /// The approved extensions whose files are exactly the ones Plume prepared. Call it after `Apply`.
   ///
-  /// Writes each manifest for the saved choice first, so Chromium never learns about refused access.
-  /// An extension whose choice can't be read or applied stays off.
-  std::vector<ActiveExtension> Installed() const;
+  /// Writes each manifest for the person's choice first, so Chromium never learns about refused access.
+  /// Another program can also write to these folders, so whatever else is in them stays off.
+  std::vector<ActiveExtension> Installed(const std::vector<ApprovedExtension>& approved) const;
 
  private:
   const std::filesystem::path profiles_;
   const std::filesystem::path installed_;
   const std::filesystem::path waiting_;
-  const std::filesystem::path choices_;
 };
 
 /// The folder of the profile that Chromium opens for itself.
@@ -123,8 +141,8 @@ class ExtensionCall final : public CefResourceHandler {
   /// The function's name and its JSON arguments, set before Plume hears about the call.
   std::string method;
   std::string values;
-  /// Whether one of the extension's own pages asked, as Chromium reports it. A worker has no page.
-  bool page = false;
+  /// The browser that asked, as Chromium reports it. A worker has none.
+  int browser = 0;
 
  private:
   std::mutex mutex_;

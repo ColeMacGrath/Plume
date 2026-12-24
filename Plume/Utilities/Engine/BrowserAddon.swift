@@ -32,6 +32,22 @@ nonisolated struct BrowserAddon: Hashable, Identifiable, Sendable {
         }
     }
 
+    /// Chooses the name under which WebKit keeps this extension’s data in one space.
+    ///
+    /// Two developers can use the same identifier, so the name includes the developer. An extension from before Plume
+    /// did that keeps its first name, and with it everything it saved. Nobody else can take that name.
+    ///
+    /// - Parameters:
+    ///   - known: Whether the person had allowed it in this space before.
+    ///   - names: The names already in use, by ``id``. The result is added.
+    /// - Returns: The lasting name.
+    func storageName(known: Bool, in names: inout [String: String]) -> String {
+        if let name = names[id], name == id || name == pluginID { return name }
+        let name = known && !names.values.contains(pluginID) ? pluginID : id
+        names[id] = name
+        return name
+    }
+
     /// Describes one extension after checking that its identifiers are safe to use in a code requirement.
     ///
     /// The result is nil for a malformed identifier, an unrelated extension or an unusable name.
@@ -80,10 +96,14 @@ nonisolated struct BrowserAddon: Hashable, Identifiable, Sendable {
                     let developer = claimedDeveloper(plugin),
                     let addon = BrowserAddon(
                         application: application, plugin: plugin, applicationID: applicationID, pluginID: pluginID,
-                        developer: developer),
-                    !found.contains(where: { $0.id == addon.id })
+                        developer: developer)
                 else { continue }
-                found.append(addon)
+                guard let twin = found.firstIndex(where: { $0.id == addon.id }) else {
+                    found.append(addon)
+                    continue
+                }
+                // Anyone can claim an identity, so a copy never hides the app that really has it.
+                if await found[twin].signature() == nil, await addon.signature() != nil { found[twin] = addon }
             }
         }
         return found.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

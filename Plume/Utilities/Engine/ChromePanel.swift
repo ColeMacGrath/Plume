@@ -288,6 +288,9 @@ final class ChromePopup: NSObject, NSPopoverDelegate {
     /// The only popup, because Chrome also closes one before opening another.
     static let shared = ChromePopup()
 
+    /// Whether a popup is on screen.
+    var isOpen: Bool { popover != nil }
+
     private var popover: NSPopover?
     private var panel: ChromePanel?
     private var closedAt: (id: String, time: ContinuousClock.Instant)?
@@ -297,10 +300,13 @@ final class ChromePopup: NSObject, NSPopoverDelegate {
     /// - Parameters:
     ///   - panel: A new page made for a popup.
     ///   - source: The visible page, which gives the popup its place.
+    ///   - keyboard: Whether it takes the keyboard, which only a click may give away.
     ///   - open: Opens a website the popup links to.
     /// - Returns: False when the page isn’t on screen.
     @discardableResult
-    func show(_ panel: ChromePanel, from source: NSView, open: @escaping (WebAddress) -> Void) -> Bool {
+    func show(
+        _ panel: ChromePanel, from source: NSView, keyboard: Bool, open: @escaping (WebAddress) -> Void
+    ) -> Bool {
         let again = closedAt.map { $0.id == panel.details.id && $0.time.duration(to: .now) < .milliseconds(300) }
         close()
         // The click that reopens the menu has just closed this popup.
@@ -334,7 +340,7 @@ final class ChromePopup: NSObject, NSPopoverDelegate {
             close()
             return false
         }
-        panel.view.host?.makeFirstResponder(panel.view)
+        if keyboard { panel.view.host?.makeFirstResponder(panel.view) }
         return true
     }
 

@@ -12,6 +12,12 @@ What changed for the person using Plume, newest first.
 - Chromium pages follow your Mac’s own proxy settings when Plume has no rules.
 - A local assistant now receives only the lines you can see in its window, and never words that a page hides from you.
 - Pausing a local assistant also forgets the cookies and other website data of its session.
+- Chrome extensions run only if their files are exactly the ones Plume checked. A changed file keeps an extension from starting.
+- Chrome extensions no longer reach other apps on your Mac or your other extensions. They can still be added, and the review says what they don’t get.
+- Plume turns off a Chrome extension that the store took down or calls harmful, keeps what it saved and tells you.
+- The review of a Chrome extension lists every site it reaches. An update that would reach further always waits for your agreement.
+- Chrome extensions keep a separate button, badge and menu in each space, and ask for more access only after you click in them.
+- Downloads and updates of Chrome extensions follow the proxy rules of all your spaces.
 - Google’s advice on a dangerous site opens in the same space instead of your default browser.
 - Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
 - Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.

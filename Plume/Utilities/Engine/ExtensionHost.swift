@@ -134,6 +134,7 @@ enum AddonState: Equatable {
     }
 
     private var prefix: String { "addons.\(profile.uuidString)." }
+    private var names: String { "addon-names.\(profile.uuidString)" }
     private func key(_ addon: BrowserAddon) -> String { prefix + addon.record }
 
     // Includes approvals for extensions that are no longer installed.
@@ -209,6 +210,10 @@ enum AddonState: Equatable {
             else { throw Failure.identity }
             try Task.checkCancellation()
             guard token == generation[addon] else { return }
+            // The signature has just proved the developer. A review below may remove the earlier approval.
+            var names = UserDefaults.standard.dictionary(forKey: names) as? [String: String] ?? [:]
+            let name = addon.storageName(known: record(addon) != nil, in: &names)
+            UserDefaults.standard.set(names, forKey: self.names)
             let plugin = try await WKWebExtension(appExtensionBundle: bundle)
             guard plugin.errors.isEmpty else { throw Failure.identity }
             let rights = ExtensionRights(
@@ -245,7 +250,7 @@ enum AddonState: Equatable {
             guard await addon.signature() == signature else { throw Failure.identity }
             guard token == generation[addon], !Task.isCancelled else { return }
             let context = WKWebExtensionContext(for: plugin)
-            context.uniqueIdentifier = addon.pluginID
+            context.uniqueIdentifier = name
             context.baseURL = origin
             context.hasAccessToPrivateData = false
             for right in plugin.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: right) }
@@ -312,6 +317,7 @@ enum AddonState: Equatable {
         let fetched = records.allSatisfy { $0.errors.isEmpty }
         await controller.removeData(ofTypes: types, from: records)
         let remaining = await controller.dataRecords(ofTypes: types)
+        UserDefaults.standard.removeObject(forKey: names)
         return fetched && records.allSatisfy { $0.errors.isEmpty }
             && remaining.allSatisfy { $0.errors.isEmpty && $0.totalSizeInBytes == 0 }
     }

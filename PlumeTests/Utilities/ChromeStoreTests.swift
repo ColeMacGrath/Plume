@@ -52,6 +52,31 @@ struct ChromeStoreTests {
         #expect(ChromeStore.newer(Data(), than: current).isEmpty)
     }
 
+    /// The words of the real store for an extension it doesn’t know, a harmful one and an ordinary one.
+    @Test func `Only the store’s own words withdraw an extension`() {
+        func answer(_ app: String, _ check: String) -> Data {
+            let first = #"<app appid="\#(other)" status="ok"><updatecheck status="ok" version="1"/></app>"#
+            return Data("<gupdate>\(first)\(app)\(check)</gupdate>".utf8)
+        }
+        let known = #"<app appid="\#(id)" cohort="1::" status="ok">"#
+        let gone = #"<app appid="\#(id)" status="error-unknownApplication"/>"#
+        #expect(
+            ChromeStore.standing(answer(gone, ""), of: [id, other])
+                == [id: .removed, other: nil])
+        let harmful = ChromeStore.Withdrawal.harmful
+        for (check, said) in [
+            (#"<updatecheck _esbAllowlist="false" _malware="true" status="noupdate"/></app>"#, harmful),
+            (#"<updatecheck _policy_violation="true" status="noupdate"/></app>"#, .removed),
+            (#"<updatecheck status="noupdate"/></app>"#, nil),
+            (#"<updatecheck _malware="false" status="ok" version="2"/></app>"#, nil),
+        ] {
+            #expect(ChromeStore.standing(answer(known, check), of: [id]) == [id: said])
+        }
+        #expect(ChromeStore.standing(answer(known, "</app>"), of: [id]).isEmpty)
+        #expect(ChromeStore.standing(answer("", ""), of: [id]).isEmpty)
+        #expect(ChromeStore.standing(Data(), of: [id]).isEmpty)
+    }
+
     @Test(arguments: [
         ("<all_urls>", "https://a.example/x", true), ("*://*/*", "https://a.example/x", true),
         ("https://*.example.com/*", "https://www.example.com/", true),

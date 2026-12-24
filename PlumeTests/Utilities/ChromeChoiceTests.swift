@@ -86,7 +86,8 @@ struct ChromeChoiceTests {
         try Data(manifest.utf8).write(to: file)
         let result = try ChromeExtension.prepare(folder, id: id, key: Data([1]), script: Data(), chromium: 156)
         #expect(result.wantsUserScripts)
-        let changed = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        let prepared = folder.appending(path: ChromeExtension.record)
+        let changed = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: prepared)) as? [String: Any])
         let record = try #require(changed["plume"] as? [String: Any])
         for lists in [changed, record] {
             for key in ["permissions", "optional_permissions", "host_permissions"] {
@@ -224,5 +225,65 @@ struct ChromeChoiceTests {
             #expect(try #require(ChromeShortcut(text)).isTaken(in: menu), "\(text)")
         }
         #expect(try !#require(ChromeShortcut("Ctrl+Shift+Y")).isTaken(in: menu))
+    }
+
+    private func store() throws -> (store: ChromeStore, file: URL) {
+        let folder = URL.temporaryDirectory.appending(path: "Store-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "Installed.json")
+        var items = [ChromeStore.Item(details: details(["tabs"]))]
+        items[0].digest = "one"
+        var second = ChromeStore.Item(
+            details: ChromeExtension(
+                id: String(repeating: "ponmlkji", count: 4), name: "Moss", version: "1", summary: "", permissions: [],
+                sites: [], popup: nil, options: nil, icon: nil))
+        second.choice.enabled = false
+        items.append(second)
+        try JSONEncoder().encode(items).write(to: file)
+        return (ChromeStore(folder: folder, tabs: ChromeTabs()), file)
+    }
+
+    @Test func `Chromium hears only of extensions that are on, with their exact files`() throws {
+        let (store, file) = try store()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        #expect(store.approvals == [ChromeApproval(id: id, digests: ["one"], choice: ChromeChoice())])
+        store.engineStarted(running: [:], scripting: [])
+        #expect(store.missing == [id])
+        store.engineStarted(running: [id: "one"], scripting: [])
+        #expect(store.missing.isEmpty)
+    }
+
+    @Test func `An extension the store withdraws turns off once and keeps its place`() async throws {
+        let (store, file) = try store()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        await store.withdraw([id: nil])
+        #expect(store.withdrawn.isEmpty && store.approvals.count == 1)
+        await store.withdraw([id: .removed])
+        #expect(store.withdrawn.map(\.id) == [id])
+        #expect(store.approvals.isEmpty && store.items.count == 2)
+        store.acknowledgeWithdrawal()
+        // The person may keep one that was only taken down, and Plume doesn’t turn it off again each day.
+        try await store.setEnabled(id, true)
+        await store.withdraw([id: .removed])
+        #expect(store.withdrawn.isEmpty && store.approvals.count == 1)
+        await store.withdraw([id: .harmful])
+        #expect(store.withdrawn.count == 1 && store.approvals.isEmpty)
+        await store.withdraw([id: .removed])
+        await store.withdraw([:])
+        await #expect(throws: ChromeStore.Refusal.unavailable) { try await store.setEnabled(id, true) }
+        let saved = ChromeStore(folder: file.deletingLastPathComponent(), tabs: ChromeTabs())
+        #expect(saved.items.first { $0.id == id }?.withdrawal == .harmful)
+    }
+
+    @Test func `A change that can’t be saved doesn’t happen`() async throws {
+        let (store, file) = try store()
+        let folder = file.deletingLastPathComponent()
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path())
+            try? FileManager.default.removeItem(at: folder)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path())
+        await #expect(throws: ChromeStore.Refusal.storage) { try await store.setEnabled(id, false) }
+        #expect(store.items.first { $0.id == id }?.choice.enabled == true)
     }
 }

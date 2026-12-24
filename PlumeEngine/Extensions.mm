@@ -24,6 +24,47 @@ namespace {
 constexpr size_t kMaxFiles = 20000;
 constexpr off_t kMaxBytes = 600LL << 20;
 constexpr size_t kMaxEvents = 64;
+constexpr size_t kMaxExtensions = 256;
+/// What Chromium reads. The engine writes it before every start.
+constexpr char kManifest[] = "manifest.json";
+/// What Plume.app prepared. Chromium's copy always comes from this one, which the digest covers.
+constexpr char kRecord[] = "plume-manifest.json";
+
+std::string Hex(const unsigned char* bytes, size_t count) {
+  static const char digits[] = "0123456789abcdef";
+  std::string text;
+  text.reserve(count * 2);
+  for (size_t index = 0; index < count; ++index) {
+    text.push_back(digits[bytes[index] >> 4]);
+    text.push_back(digits[bytes[index] & 0xF]);
+  }
+  return text;
+}
+
+/// The SHA-256 of a file, or empty when it can't be read.
+std::string FileDigest(NSURL* url) {
+  NSFileHandle* handle = [NSFileHandle fileHandleForReadingFromURL:url error:nil];
+  if (!handle) {
+    return std::string();
+  }
+  CC_SHA256_CTX context;
+  CC_SHA256_Init(&context);
+  while (true) {
+    @autoreleasepool {
+      NSData* block = [handle readDataUpToLength:1 << 20 error:nil];
+      if (!block) {
+        return std::string();
+      }
+      if (block.length == 0) {
+        break;
+      }
+      CC_SHA256_Update(&context, block.bytes, static_cast<CC_LONG>(block.length));
+    }
+  }
+  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256_Final(digest, &context);
+  return Hex(digest, sizeof digest);
+}
 
 /// Chromium's identifier for a public key, or for the path of a folder.
 std::string Identifier(const void* bytes, size_t size) {
@@ -37,9 +78,9 @@ std::string Identifier(const void* bytes, size_t size) {
   return id;
 }
 
-/// The identifier Chromium derives from a manifest's public key, or empty.
+/// The identifier Chromium derives from a prepared manifest's public key, or empty.
 std::string IdentifierFromManifest(const std::filesystem::path& folder) {
-  NSURL* file = [NSURL fileURLWithFileSystemRepresentation:(folder / "manifest.json").c_str()
+  NSURL* file = [NSURL fileURLWithFileSystemRepresentation:(folder / kRecord).c_str()
                                                isDirectory:NO
                                              relativeToURL:nil];
   NSData* data = [NSData dataWithContentsOfURL:file];
@@ -91,53 +132,48 @@ NSURL* FileAt(const std::filesystem::path& path) {
   return [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:NO relativeToURL:nil];
 }
 
-/// Reads a saved choice. Nothing saved means installed and nothing more. Anything damaged returns nothing.
-std::optional<ExtensionChoice> ReadChoice(const std::filesystem::path& file) {
-  struct stat info{};
-  if (lstat(file.c_str(), &info) != 0) {
-    if (errno == ENOENT) return ExtensionChoice{};
-    return std::nullopt;
-  }
-  if (!S_ISREG(info.st_mode) || info.st_uid != geteuid() || info.st_nlink != 1 || (info.st_mode & 0077) != 0 ||
-      info.st_size > (1 << 20)) {
-    return std::nullopt;
-  }
-  NSData* data = [NSData dataWithContentsOfURL:FileAt(file)];
-  if (!data) return std::nullopt;
-  return ParseChoice(std::string(static_cast<const char*>(data.bytes), data.length));
+/// Access that Plume never gives, whatever the files say.
+///
+/// Plume.app already takes it out. An extension from an earlier Plume may still name it.
+bool IsWithheld(NSString* permission) {
+  static NSSet<NSString*>* const names = [NSSet setWithObjects:@"contentSettings", @"debugger", @"management",
+                                          @"nativeMessaging", @"privacy", @"proxy", @"userScripts", nil];
+  return [names containsObject:permission];
 }
 
-/// Writes the manifest that Chromium reads, from the lists Plume.app kept under `plume`.
+/// Writes the manifest that Chromium reads, from the one Plume.app prepared.
 ///
-/// The manifest leaves Plume.app without the `userScripts` permission. Only this function adds it, and only
-/// for a saved choice, so a missed step anywhere leaves scripts off. `choice` keeps only what was applied.
+/// That one never names the `userScripts` permission. Only this function adds it, and only for the person's choice,
+/// so a missed step anywhere leaves scripts off. `choice` keeps only what was applied.
 bool Arrange(const std::filesystem::path& folder, ExtensionChoice& choice) {
-  NSURL* file = FileAt(folder / "manifest.json");
-  NSData* data = [NSData dataWithContentsOfURL:file];
+  NSData* data = [NSData dataWithContentsOfURL:FileAt(folder / kRecord)];
   NSMutableDictionary* manifest =
       data ? [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingMutableContainers error:nil] : nil;
   if (![manifest isKindOfClass:[NSMutableDictionary class]]) return false;
-  NSDictionary* before = [NSDictionary dictionaryWithDictionary:manifest];
+  // Files from an earlier Plume keep the developer's lists here. Those from before that get nothing extra.
   NSDictionary* kept = [manifest[@"plume"] isKindOfClass:[NSDictionary class]] ? manifest[@"plume"] : @{};
-  // Files from an earlier Plume lack these lists. Nothing extra is given until they are prepared again.
-  if (!kept[@"permissions"]) choice = ExtensionChoice{choice.enabled, false, {}, {}};
+  if (kept.count == 0) choice = ExtensionChoice{choice.enabled, false, {}, {}};
   choice.user_scripts = choice.user_scripts && (__bridge CFTypeRef)kept[@"userScripts"] == kCFBooleanTrue;
   const auto original = [&](NSString* key) { return [Texts(kept[key] ?: manifest[key]) mutableCopy]; };
 
   NSMutableArray<NSString*>* permissions = original(@"permissions");
   NSMutableArray<NSString*>* optional = original(@"optional_permissions");
   NSMutableArray<NSString*>* hosts = original(@"host_permissions");
-  [permissions removeObject:@"userScripts"];
+  // Only what the developer declared as optional.
   for (NSString* name in Texts(choice.permissions)) {
-    // Only what the developer declared as optional, and never what Plume keeps for itself.
-    if (![optional containsObject:name] || [permissions containsObject:name] || [name isEqual:@"userScripts"]) continue;
-    [permissions addObject:name];
+    if ([optional containsObject:name] && ![permissions containsObject:name]) [permissions addObject:name];
   }
-  if ([Texts(kept[@"optional_host_permissions"]) count] > 0) {
+  if ([original(@"optional_host_permissions") count] > 0) {
     for (NSString* pattern in Texts(choice.origins)) {
       if (![hosts containsObject:pattern]) [hosts addObject:pattern];
     }
   }
+  [permissions filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString* name, NSDictionary*) {
+                 return !IsWithheld(name);
+               }]];
+  [hosts filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString* pattern, NSDictionary*) {
+           return ![pattern.lowercaseString hasPrefix:@"file:"];
+         }]];
   if (choice.user_scripts) [permissions addObject:@"userScripts"];
   const auto put = [&](NSString* key, NSArray* values) {
     if (values.count > 0) manifest[key] = values; else [manifest removeObjectForKey:key];
@@ -148,9 +184,10 @@ bool Arrange(const std::filesystem::path& folder, ExtensionChoice& choice) {
   put(@"optional_permissions", @[]);
   put(@"optional_host_permissions", @[]);
   put(@"host_permissions", hosts);
-  if ([manifest isEqualToDictionary:before]) return true;
   NSData* changed = [NSJSONSerialization dataWithJSONObject:manifest options:NSJSONWritingSortedKeys error:nil];
-  return changed && [changed writeToURL:file options:NSDataWritingAtomic error:nil];
+  NSURL* file = FileAt(folder / kManifest);
+  return changed && ([changed isEqualToData:[NSData dataWithContentsOfURL:file]] ||
+                     [changed writeToURL:file options:NSDataWritingAtomic error:nil]);
 }
 
 bool MakeFolder(const std::filesystem::path& folder) {
@@ -168,7 +205,7 @@ class BridgeRequests final : public CefResourceRequestHandler {
   }
   CefRefPtr<CefResourceHandler> GetResourceHandler(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame>,
                                                    CefRefPtr<CefRequest>) override {
-    if (handler_) handler_->page = browser != nullptr;
+    if (handler_) handler_->browser = browser ? browser->GetIdentifier() : 0;
     return handler_;
   }
   void OnProtocolExecution(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefRequest>,
@@ -199,10 +236,70 @@ bool IsExtensionIdentifier(const std::string& value) {
 
 // MARK: Files
 
-std::optional<ExtensionChoice> ParseChoice(const std::string& json) {
-  if (json.empty() || json.size() > (1 << 20)) return std::nullopt;
-  NSData* data = [NSData dataWithBytes:json.data() length:json.size()];
-  NSDictionary* saved = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+std::string TreeDigest(NSURL* folder, NSString* skipped) {
+  NSFileManager* files = NSFileManager.defaultManager;
+  if (![folder.URLByResolvingSymlinksInPath.path isEqualToString:folder.URLByStandardizingPath.path]) return {};
+  __block bool failed = false;
+  NSArray<NSURLResourceKey>* keys = @[ NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey, NSURLIsDirectoryKey ];
+  NSDirectoryEnumerator<NSURL*>* walker = [files enumeratorAtURL:folder
+                                      includingPropertiesForKeys:keys
+                                                         options:0
+                                                    errorHandler:^BOOL(NSURL*, NSError*) {
+                                                      failed = true;
+                                                      return NO;
+                                                    }];
+  if (!walker) return {};
+  const std::string root = folder.URLByStandardizingPath.path.UTF8String;
+  std::vector<std::string> lines;
+  for (NSURL* item in walker) {
+    NSDictionary<NSURLResourceKey, id>* values = [item resourceValuesForKeys:keys error:nil];
+    if ([values[NSURLIsSymbolicLinkKey] boolValue]) {
+      return std::string();
+    }
+    if ([values[NSURLIsDirectoryKey] boolValue]) {
+      if (walker.level == 1 && [item.lastPathComponent isEqualToString:@"_metadata"]) {
+        [walker skipDescendants];
+      }
+      continue;
+    }
+    if (skipped && walker.level == 1 && [item.lastPathComponent isEqualToString:skipped]) continue;
+    struct stat info{};
+    if (![values[NSURLIsRegularFileKey] boolValue] || lstat(item.fileSystemRepresentation, &info) != 0 ||
+        !S_ISREG(info.st_mode) || info.st_nlink != 1 || info.st_size > kMaxBytes || lines.size() >= 32768) {
+      return std::string();
+    }
+    const std::string path = item.URLByStandardizingPath.path.UTF8String;
+    if (path.compare(0, root.size() + 1, root + "/") != 0) {
+      return std::string();
+    }
+    const std::string digest = FileDigest(item);
+    if (digest.empty()) {
+      return std::string();
+    }
+    lines.push_back(path.substr(root.size() + 1) + std::string(1, '\0') + digest + "\n");
+  }
+  if (failed || lines.empty()) return {};
+  std::sort(lines.begin(), lines.end());
+  CC_SHA256_CTX context;
+  CC_SHA256_Init(&context);
+  for (const std::string& line : lines) {
+    CC_SHA256_Update(&context, line.data(), static_cast<CC_LONG>(line.size()));
+  }
+  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+  CC_SHA256_Final(digest, &context);
+  return Hex(digest, sizeof digest);
+}
+
+namespace {
+
+id ReadJson(const std::string& json) {
+  if (json.empty()) return nil;
+  return [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json.data() length:json.size()]
+                                         options:0
+                                           error:nil];
+}
+
+std::optional<ExtensionChoice> ReadChoice(NSDictionary* saved) {
   if (![saved isKindOfClass:[NSDictionary class]]) return std::nullopt;
   // Only true and false count. A number or text is damage, and damage never allows anything.
   const auto flag = [&](NSString* key) -> std::optional<bool> {
@@ -225,32 +322,39 @@ std::optional<ExtensionChoice> ParseChoice(const std::string& json) {
   return choice;
 }
 
-ExtensionFiles::ExtensionFiles(const std::filesystem::path& profiles)
-    : profiles_(profiles), installed_(profiles / ".store"), waiting_(profiles / ".store-waiting"),
-      choices_(profiles / ".store-choices") {}
-
-bool ExtensionFiles::Choose(const std::string& id, const ExtensionChoice& choice) {
-  if (!IsExtensionIdentifier(id) || !MakeFolder(choices_)) return false;
-  NSDictionary* saved = @{
-    @"enabled" : @(choice.enabled),
-    @"userScripts" : @(choice.user_scripts),
-    @"permissions" : Texts(choice.permissions),
-    @"origins" : Texts(choice.origins),
-  };
-  NSData* data = [NSJSONSerialization dataWithJSONObject:saved options:NSJSONWritingSortedKeys error:nil];
-  if (!data || data.length > (1 << 20)) return false;
-  // Written beside the old choice and moved over it, so a crash leaves one of the two and never half of one.
-  const auto partial = choices_ / ("partial-" + id);
-  unlink(partial.c_str());
-  const int file = open(partial.c_str(), O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_WRONLY, 0600);
-  if (file < 0) return false;
-  const bool written = write(file, data.bytes, data.length) == static_cast<ssize_t>(data.length) &&
-                       fcntl(file, F_FULLFSYNC) == 0;
-  close(file);
-  if (written && rename(partial.c_str(), (choices_ / (id + ".json")).c_str()) == 0) return true;
-  unlink(partial.c_str());
-  return false;
+bool IsDigest(const std::string& value) {
+  return value.size() == 64 && value.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
+
+}  // namespace
+
+std::optional<ExtensionChoice> ParseChoice(const std::string& json) { return ReadChoice(ReadJson(json)); }
+
+std::vector<ApprovedExtension> ParseApprovals(const std::string& json) {
+  std::vector<ApprovedExtension> approved;
+  NSArray* list = ReadJson(json);
+  if (![list isKindOfClass:[NSArray class]] || list.count > kMaxExtensions) return approved;
+  std::set<std::string> seen;
+  for (NSDictionary* item in list) {
+    if (![item isKindOfClass:[NSDictionary class]] || ![item[@"id"] isKindOfClass:[NSString class]] ||
+        ![item[@"digests"] isKindOfClass:[NSArray class]]) continue;
+    const std::string id = static_cast<NSString*>(item[@"id"]).UTF8String ?: "";
+    auto choice = ReadChoice(item[@"choice"]);
+    if (!IsExtensionIdentifier(id) || !choice || !choice->enabled || !seen.insert(id).second) continue;
+    std::vector<std::string> digests;
+    for (NSString* digest in Texts(item[@"digests"])) digests.push_back(digest.UTF8String);
+    // A damaged digest must not read as an extension without one.
+    if (digests.size() != static_cast<NSArray*>(item[@"digests"]).count ||
+        !std::all_of(digests.begin(), digests.end(), IsDigest)) continue;
+    approved.push_back({id, std::move(digests), std::move(*choice)});
+  }
+  std::sort(approved.begin(), approved.end(),
+            [](const auto& first, const auto& second) { return first.id < second.id; });
+  return approved;
+}
+
+ExtensionFiles::ExtensionFiles(const std::filesystem::path& profiles)
+    : profiles_(profiles), installed_(profiles / ".store"), waiting_(profiles / ".store-waiting") {}
 
 bool ExtensionFiles::Stage(const std::string& id, const std::string& source) {
   if (!IsExtensionIdentifier(id) || !MakeFolder(waiting_)) return false;
@@ -273,9 +377,6 @@ bool ExtensionFiles::Stage(const std::string& id, const std::string& source) {
 bool ExtensionFiles::Discard(const std::string& id) {
   if (!IsExtensionIdentifier(id) || !MakeFolder(waiting_)) return false;
   std::error_code error;
-  // Forgotten now, not at the next start, so adding the extension again meanwhile can't bring it back.
-  std::filesystem::remove(choices_ / (id + ".json"), error);
-  if (error) return false;
   std::filesystem::remove_all(waiting_ / id, error);
   const int marker = open((waiting_ / ("discard-" + id)).c_str(), O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_WRONLY, 0600);
   if (marker < 0) return false;
@@ -297,9 +398,6 @@ void ExtensionFiles::Apply() {
       const auto id = name.substr(8);
       std::filesystem::remove_all(installed_ / id, error);
       bool cleared = !error;
-      // Adding it again starts without anything the person allowed before.
-      std::filesystem::remove(choices_ / (id + ".json"), error);
-      cleared = cleared && !error;
       // What the extension saved goes with it, in every space. Earlier versions also ran it in the base profile.
       for (std::filesystem::directory_iterator profile(profiles_, error);
            !error && profile != std::filesystem::directory_iterator{}; profile.increment(error)) {
@@ -327,20 +425,29 @@ void ExtensionFiles::Apply() {
   }
 }
 
-std::vector<ActiveExtension> ExtensionFiles::Installed() const {
+std::vector<ActiveExtension> ExtensionFiles::Installed(const std::vector<ApprovedExtension>& approved) const {
   std::vector<ActiveExtension> active;
-  std::error_code error;
-  for (std::filesystem::directory_iterator item(installed_, error);
-       !error && item != std::filesystem::directory_iterator{}; item.increment(error)) {
-    const auto id = item->path().filename().string();
+  for (const auto& item : approved) {
+    const auto folder = installed_ / item.id;
     // The switch that lists folders separates them with commas.
-    if (!IsExtensionIdentifier(id) || item->path().string().find(',') != std::string::npos) continue;
-    if (!IsPlainTree(item->path()) || IdentifierFromManifest(item->path()) != id) continue;
-    auto choice = ReadChoice(choices_ / (id + ".json"));
-    if (!choice || !choice->enabled || !Arrange(item->path(), *choice)) continue;
-    active.push_back({id, item->path().string(), std::move(*choice)});
+    if (folder.string().find(',') != std::string::npos || !IsPlainTree(folder)) continue;
+    std::error_code error;
+    if (item.digests.empty() && !std::filesystem::exists(folder / kRecord, error)) {
+      // Prepared by an earlier Plume, whose manifest already holds the developer's lists.
+      std::filesystem::copy_file(folder / kManifest, folder / kRecord, error);
+      if (error) continue;
+    }
+    const auto digest = TreeDigest([NSURL fileURLWithFileSystemRepresentation:folder.c_str()
+                                                                  isDirectory:YES
+                                                                relativeToURL:nil],
+                                   @(kManifest));
+    if (digest.empty() || IdentifierFromManifest(folder) != item.id) continue;
+    if (!item.digests.empty() && std::find(item.digests.begin(), item.digests.end(), digest) == item.digests.end()) {
+      continue;
+    }
+    auto choice = item.choice;
+    if (Arrange(folder, choice)) active.push_back({item.id, folder.string(), digest, std::move(choice)});
   }
-  std::sort(active.begin(), active.end(), [](const auto& first, const auto& second) { return first.id < second.id; });
   return active;
 }
 
@@ -376,7 +483,18 @@ void ApplyAccess(CefRefPtr<CefPreferenceManager> preferences, const std::vector<
   constexpr char settings[] = "extensions.settings";
   constexpr char scripts[] = "user_scripts_enabled";
   constexpr char files[] = "newAllowFileAccess";
-  if (!preferences || !preferences->CanSetPreference(settings)) return;
+  if (!preferences) return;
+  // No extension may start an app on this Mac, even if its manifest got past Plume.
+  auto everyone = CefListValue::Create();
+  everyone->SetString(0, "*");
+  auto blocked = CefValue::Create();
+  blocked->SetList(everyone);
+  auto never = CefValue::Create();
+  never->SetBool(false);
+  CefString refusal;
+  (void)preferences->SetPreference("native_messaging.blocklist", blocked, refusal);
+  (void)preferences->SetPreference("native_messaging.user_level_hosts", never, refusal);
+  if (!preferences->CanSetPreference(settings)) return;
   auto current = preferences->GetPreference(settings);
   auto known = current && current->GetType() == VTYPE_DICTIONARY ? current->GetDictionary()->Copy(false)
                                                                  : CefDictionaryValue::Create();

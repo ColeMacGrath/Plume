@@ -24,14 +24,7 @@ struct ChromeAccessRequest: View {
                 Text("“\(request.client.name)” wants more access").font(.headline)
             }
             Text("It could also:").font(.subheadline.weight(.semibold))
-            if asked.sites.count > 8 {
-                ScrollView {
-                    ChromeAccess(details: asked, complete: true).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .frame(height: Theme.commandHeight / 2)
-            } else {
-                ChromeAccess(details: asked, complete: true)
-            }
+            ChromeAccessList(details: asked, complete: true)
             Text("Open Chromium pages reload if you allow it. You can take this back in Settings → Extensions.")
                 .font(.callout).foregroundStyle(theme.muted)
             HStack {

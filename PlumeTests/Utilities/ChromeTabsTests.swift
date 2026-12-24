@@ -110,4 +110,70 @@ struct ChromeTabsTests {
         tabs.find = { _ in nil }
         #expect(try await ask("tabs")["error"] != nil)
     }
+
+    @Test func `Each space keeps its own buttons and menus`() async throws {
+        let details = try start(["tabs", "contextMenus"])
+        let other = PageNavigation()
+        let window = Window()
+        window.pages = [other]
+        window.visiblePage = other
+        let identity = UUID()
+        tabs.register(window, id: identity)
+        tabs.opened(other, id: 8, window: identity, space: "work") { _ in }
+        tabs.changed(other, url: URL(string: "https://b.example/"), title: "Moss", loading: false)
+        _ = try await ask("action.setBadgeText", [["text": "9"]], space: "work")
+        _ = try await ask("contextMenus.create", [["id": "a", "title": "Secret"]], space: "work")
+        #expect(tabs.button(details, on: other).badge == "9")
+        #expect(tabs.button(details, on: page).badge.isEmpty)
+        #expect(tabs.items(details, on: other, contexts: ["page"]).count == 1)
+        #expect(tabs.items(details, on: page, contexts: ["page"]).isEmpty)
+        // One space can’t name a tab of another one either.
+        _ = try await ask("action.setBadgeText", [["text": "7", "tabId": 7]], space: "work")
+        #expect(tabs.button(details, on: page).badge.isEmpty)
+    }
+
+    @Test func `Names can’t hide or reorder what a menu shows`() async throws {
+        let details = try start(["contextMenus"])
+        _ = try await ask("contextMenus.create", [["id": "a", "title": "Fern\u{202e}ssom"]])
+        _ = try await ask("action.setTitle", [["title": "Fern\u{202e}ssom"]])
+        #expect(tabs.items(details, on: page, contexts: ["page"]).first?.title == "Fern ssom")
+        #expect(tabs.button(details, on: page).title == "Fern ssom")
+    }
+
+    /// The page’s own popup was cleared, and only the shared one is left, which once counted as a click.
+    @Test func `A popup that a script opens is no click`() async throws {
+        let details = try start(["activeTab"])
+        tabs.select(page, focused: true)
+        var clicks: [Bool] = []
+        page.openExtension = { _, clicked in
+            clicks.append(clicked)
+            return true
+        }
+        _ = try await ask("action.setPopup", [["popup": "popup.html"]])
+        _ = try await ask("action.setPopup", [["popup": "", "tabId": 7]])
+        _ = try await ask("action.openPopup")
+        #expect(clicks == [false])
+        #expect(try await seen().first?["url"] == nil)
+        #expect(tabs.button(details, on: page).popup?.isEmpty == true)
+        // Another window or app is in use now.
+        tabs.select(page, focused: false)
+        #expect(try await ask("action.openPopup")["error"] != nil)
+        #expect(clicks == [false])
+    }
+
+    @Test func `A script opens tabs only in windows of its own space`() async throws {
+        _ = try start([])
+        let other = Window()
+        let page = PageNavigation()
+        other.pages = [page]
+        let identity = UUID()
+        tabs.register(other, id: identity)
+        tabs.opened(page, id: 9, window: identity, space: "work") { _ in }
+        #expect(try await ask("tabs.create", ["https://a.example/", true, 2])["error"] != nil)
+        #expect(try await ask("tabs.create", ["https://a.example/", true, 7])["error"] != nil)
+        #expect(window.visited.isEmpty && other.visited.isEmpty)
+        #expect(try await ask("tabs.create", ["https://a.example/", true, 1])["error"] == nil)
+        #expect(try await ask("tabs.create", ["https://a.example/", true, NSNull()])["error"] == nil)
+        #expect(window.visited.count == 2)
+    }
 }

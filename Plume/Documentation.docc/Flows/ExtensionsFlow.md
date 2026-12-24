@@ -17,9 +17,9 @@ After allowing access, choose Settings beside Turn off, or open the provider’s
 
 ### Trust and lifetime
 
-Discovery reads property lists and the team claimed by each signature. It runs no extension code and grants nothing. Linked bundles, oversized property lists and identifiers with characters that could alter a signature rule are skipped. A name is only the app’s file name, so the review shows the identifier and team too.
+Discovery reads property lists and the team claimed by each signature. It runs no extension code and grants nothing. When two apps claim the same identity, the one whose signature is valid is listed. Linked bundles, oversized property lists and identifiers with characters that could alter a signature rule are skipped. A name is only the app’s file name, so the review shows the identifier and team too.
 
-``BrowserAddon`` checks the app and plug-in signatures, sealed resources, identity and developer off the main actor. The app must come from the Mac App Store or carry a Developer ID signature, and the approval is bound to its team and extension identifier. ``ExtensionHost`` compares the signed plug-in identity before and after parsing and again when a browser window becomes active. A failure or a reported context error stops the provider. If the system cannot unload it, quit Plume. The stable controller and storage identifiers belong to one space. An extension’s background page, popup and settings share that space’s website data and proxy route. A change of route stops every extension of the space, and the next settled page starts it again. WebKit on macOS 26 stops the app if these pages use different stores, so settings stay closed when they don’t match. A fresh random extension address is independent of those identifiers.
+``BrowserAddon`` checks the app and plug-in signatures, sealed resources, identity and developer off the main actor. The app must come from the Mac App Store or carry a Developer ID signature, and the approval is bound to its team and extension identifier. ``ExtensionHost`` compares the signed plug-in identity before and after parsing and again when a browser window becomes active. A failure or a reported context error stops the provider. If the system cannot unload it, quit Plume. The stable controller and storage identifiers belong to one space. The storage name also includes the developer’s team, so another app with a copied identifier starts empty. An extension from before Plume did that keeps its first name and its data. An extension’s background page, popup and settings share that space’s website data and proxy route. A change of route stops every extension of the space, and the next settled page starts it again. WebKit on macOS 26 stops the app if these pages use different stores, so settings stay closed when they don’t match. A fresh random extension address is independent of those identifiers.
 
 ### Page access
 
@@ -35,9 +35,9 @@ An installed provider app supplies the update. Check the signed provider, plug-i
 
 Open an extension’s page in the Chrome Web Store and choose Add to Plume in the sidebar. The store’s own button works only in Chrome. Plume downloads the package, checks its signatures and shows what the extension can do. Add Extension agrees to that access, restarts Chromium and reopens its pages. Settings → Extensions → Open Chrome Web Store leads to the store.
 
-The puzzle piece beside Forward lists the extensions of a Chromium tab, with each one’s icon and badge. Choosing one opens its popup beside the page. Without a popup, the extension hears about the click. Its items also appear in the page’s menu. The first extension you keep in the sidebar gets its own button beside the puzzle piece. The sidebar has no room for more, and a site’s permission icon takes that place while it shows. Every extension stays in the puzzle menu. They show the icon and badge that the extension chose for the page.
+The puzzle piece beside Forward lists the extensions of a Chromium tab, with each one’s icon and badge. Choosing one opens its popup beside the page. Without a popup, the extension hears about the click. Its items also appear in the page’s menu. The first extension you keep in the sidebar gets its own button beside the puzzle piece. The sidebar has no room for more, and a site’s permission icon takes that place while it shows. Every extension stays in the puzzle menu. They show the icon and badge that the extension chose for the page. Each space keeps its own button, badge and menu items.
 
-Settings → Extensions shows each extension’s access and opens its settings in a tab. It turns an extension off without deleting anything, and removes it with everything it saved. A command can have keys that work while a Chromium page is in front. The developer’s suggestion counts unless Plume, a menu or another extension already uses those keys. ``ChromeShortcut`` keeps the browser’s own keys out of reach.
+Settings → Extensions shows each extension’s access and opens its settings in a tab. It turns an extension off without deleting anything, and removes it with everything it saved. If the store takes an extension down or calls it harmful, Plume turns it off, keeps what it saved and tells you once. You can turn on again one that was only taken down. A command can have keys that work while a Chromium page is in front. The developer’s suggestion counts unless Plume, a menu or another extension already uses those keys. ``ChromeShortcut`` keeps the browser’s own keys out of reach.
 
 An extension works in every ordinary space, with separate data in each. It never runs in private windows, temporary Chromium pages or WebKit tabs.
 
@@ -45,9 +45,20 @@ An extension works in every ordinary space, with separate data in each. It never
 
 Chromium runs the extension’s scripts, worker, storage, request rules and messages itself. Plume supplies the parts that Chrome’s own windows supply: tabs, windows, zoom, pictures of the visible page, the toolbar button, its popup, menu items, keys and the settings page. ``ChromeTabs`` answers those requests and delivers their events. An event starts a sleeping worker, so nothing keeps it running.
 
-These functions of Chrome aren’t available: tab groups, the side panel, bookmarks and history of the browser, recording of tabs, native apps, and control of proxies, site settings or debugging. An extension that requires one of the last three can’t be added. An extension that prepares its page scripts at launch can miss the page that starts Chromium. Reload that page once.
+These functions of Chrome aren’t available: tab groups, the side panel, bookmarks and history of the browser, recording of tabs, moving tabs, private windows, other apps on this Mac, managing other extensions, and control of proxies, site settings or debugging. An extension that requires one of the last three can’t be added. One that wants to reach other apps or extensions is added without that access, and its review says so. A password manager that needs its Mac app may then work only in part. A function that isn’t available answers with an error, so an extension never believes that something happened. An extension that prepares its page scripts at launch can miss the page that starts Chromium. Reload that page once.
 
-An extension may ask for optional access while it runs, such as one more site. Plume shows that question over the front window, only for access the developer declared and only from a visible page of the extension. Allowing it restarts Chromium. Take Back Extra Access removes it again. Chromium’s profile remembers optional access and restores it while the manifest offers it, so the engine leaves optional lists out of the manifest that Chromium reads. `getManifest()` therefore doesn’t show them.
+An extension may ask for optional access while it runs, such as one more site. Plume shows that question over the front window, only for access the developer declared and only within five seconds of your click or key in a page of that extension. An extension’s frame inside a website can’t ask. Allowing it restarts Chromium. Take Back Extra Access removes it again. Chromium’s profile remembers optional access and restores it while the manifest offers it, so the engine leaves optional lists out of the manifest that Chromium reads. `getManifest()` therefore doesn’t show them.
+
+### Only verified files run
+
+Chromium runs whatever files its engine names, and another program could change the engine’s folder. So Plume keeps its own list of the extensions you added, with a digest of the exact files it verified and your choice for each one.
+
+- Plume sends this list each time the engine starts, before Chromium does. An extension that isn’t on the list, is turned off, or has a single changed, added or missing file isn’t loaded. Its card says that Chromium didn’t load it.
+- ``ChromeExtension/prepare(_:id:key:script:chromium:)`` saves the finished manifest as `plume-manifest.json`. The engine writes Chromium’s own `manifest.json` from it at every start and leaves out what Plume never gives. Chromium keeps its rule indexes in `_metadata`. These two are the only parts outside ``ChromeExtension/digest(of:)``.
+- An update is on the list before its files are in place, so a crash between the two leaves either version able to run.
+- An extension from before Plume kept digests is accepted once with the files it has, and checked from then on.
+
+The check protects against files that changed while Chromium wasn’t running. A program that already runs with your account can still change a file in the moment after the check, as it can with any browser’s files.
 
 ### Chromium’s own profile
 
@@ -73,13 +84,15 @@ Script managers such as Tampermonkey run scripts that you add and no store has c
 Several independent steps keep it off. Each one fails closed.
 
 - ``ChromeExtension`` takes the `userScripts` permission out of the manifest before the engine receives the files, wherever the developer wrote it. Chromium doesn’t offer the function to an extension without that permission.
-- The engine keeps the person’s choice in its own file and writes the manifest before every start. A missing choice allows nothing. A damaged one also keeps the extension off.
+- Plume’s list carries the person’s choice to every start, and the engine writes the manifest from it. A missing or damaged list loads no extension.
 - The engine sets Chromium’s own Allow User Scripts preference to the same choice in every profile, which clears an older agreement.
 - Only Plume’s signed connection to its engine carries the choice. ``ChromeTabs`` has no request that changes it, and an extension that asks for the permission is refused without a question.
-- At every start the engine reports what it really loaded. Plume corrects a difference and restarts Chromium, so a switch that shows off is off.
+- At every start the engine reports what it really loaded, and Settings shows it.
 
 Turning it off restarts Chromium at once, which also stops scripts in pages that are already open.
 
 ### Updates
 
-Plume asks the store for newer versions at most once a day, while a Chromium tab is open. A new version waits for the next start of Chromium, so pages never reload by themselves. A version that wants more access stays out until you add it again from its store page.
+Plume asks the store for newer versions at most once a day, while a Chromium tab is open. A new version waits for the next start of Chromium, so pages never reload by themselves. A version that wants more access stays out until you add it again from its store page. More access means a new permission with private reach, reading the page when you choose the extension, or a site that the old patterns don’t cover. An older version than the installed one is refused.
+
+An extension works in every space, so downloads and checks follow the proxy rules of all of them. If one space blocks the store, or two spaces need different proxies, updates wait and Settings → Extensions says why.

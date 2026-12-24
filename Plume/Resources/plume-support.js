@@ -142,7 +142,8 @@
   provide('tabs', 'query', query);
   provide('tabs', 'get', find);
   provide('tabs', 'getCurrent', () => ask('tabs.getCurrent', worker ? null : location.href));
-  provide('tabs', 'create', (properties = {}) => ask('tabs.create', properties.url ?? null, properties.active !== false));
+  provide('tabs', 'create', (properties = {}) => ask('tabs.create', properties.url ?? null,
+    properties.active !== false, properties.windowId === -2 ? null : properties.windowId ?? null));
   provide('tabs', 'update', async (id, properties) => {
     if (typeof id === 'object' && id !== null) [id, properties] = [undefined, id];
     const tab = await chosen(id);
@@ -155,7 +156,8 @@
     if (tab) await ask('tabs.update', tab.id, {active: true});
     return frame(tab?.windowId, true);
   });
-  provide('tabs', 'move', async ids => Array.isArray(ids) ? Promise.all(ids.map(find)) : find(ids));
+  // A clear refusal, because an extension that believes a tab moved goes on with the wrong one.
+  provide('tabs', 'move', async () => { throw new Error('Tabs cannot be edited right now. Plume keeps their order.'); });
   provide('tabs', 'duplicate', async id => ask('tabs.create', (await find(id)).url ?? null, true));
   for (const name of ['reload', 'goBack', 'goForward']) {
     provide('tabs', name, async id => ask('tabs.' + name, await chosen(typeof id === 'object' ? undefined : id)));
@@ -191,6 +193,9 @@
     return frame(id);
   });
   provide('windows', 'create', async (properties = {}) => {
+    // An ordinary tab would save what the person expects to stay private.
+    if (properties?.incognito) throw new Error('Plume does not open private windows for extensions.');
+    if (properties?.tabId !== undefined) throw new Error('Tabs cannot be edited right now. Plume keeps their order.');
     const opened = [];
     for (const url of list(properties.url ?? null)) {
       opened.push(await ask('tabs.create', url, properties.focused !== false));
@@ -257,8 +262,27 @@
   mirror('action', 'setIcon', async ([details]) =>
     [{tabId: details?.tabId, png: await paint(details).catch(() => undefined)}]);
 
+  const kept = main.runtime.getManifest?.().plume;
+  // Apps on this Mac stay out of reach. Extensions that can also work alone expect Chrome's own refusal.
+  if (kept?.native) {
+    const refusal = new Error('Access to the specified native messaging host is forbidden.');
+    provide('runtime', 'sendNativeMessage', async () => { throw refusal; });
+    replace('runtime', 'connectNative', name => {
+      const list = () => {
+        const all = new Set();
+        return {all, event: {addListener: one => all.add(one), removeListener: one => all.delete(one),
+          hasListener: one => all.has(one), hasListeners: () => all.size > 0}};
+      };
+      const closed = list();
+      const port = {name: String(name), disconnect() {}, onMessage: list().event, onDisconnect: closed.event,
+        postMessage() { throw new Error('Attempting to use a disconnected port object'); }};
+      setTimeout(() => answer(() => { for (const one of closed.all) one(port); }, undefined, refusal));
+      return port;
+    });
+  }
+
   // Protection settings belong to the person, in Plume's own Settings. Chrome answers the same way under a policy.
-  if (main.runtime.getManifest?.().plume?.privacy) {
+  if (kept?.privacy) {
     const setting = () => ({
       get: (details, done) => {
         const value = {value: false, levelOfControl: 'not_controllable'};

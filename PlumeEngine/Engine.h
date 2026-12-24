@@ -175,6 +175,17 @@ class Engine {
   /// Starts listening for Plume. Returns false when the listener can't be created.
   bool Listen(const std::string& service, const std::string& client, const std::string& profiles);
 
+  /// Waits, before Chromium starts, until Plume has named the extensions it verified.
+  ///
+  /// Everything else Plume sends is kept for `Open`. Returns false when Plume never says hello or leaves.
+  bool WaitForPlume();
+
+  /// The extensions Plume named while the engine waited.
+  std::vector<ApprovedExtension> Approved() const { return ParseApprovals(approvals_); }
+
+  /// Handles what Plume sent so far and everything from now on. Call it once Chromium runs.
+  void Open();
+
   /// Sends a message to Plume if it is still connected.
   void Send(xpc_object_t message);
 
@@ -255,6 +266,12 @@ class Engine {
   std::vector<ActiveExtension> extensions_;
   std::map<int64_t, CefRefPtr<ExtensionCall>> calls_;
   int64_t last_call_ = 0;
+  // Until Chromium runs, messages wait here and an early goodbye is only noted.
+  std::vector<xpc_object_t> early_;
+  std::string approvals_;
+  bool greeted_ = false;
+  bool open_ = false;
+  bool left_ = false;
   bool quitting_ = false;
   // Pages close only after this, so the message loop can't end before the cookie save finishes.
   bool closing_ = false;

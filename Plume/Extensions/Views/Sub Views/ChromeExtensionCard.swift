@@ -45,6 +45,7 @@ struct ChromeExtensionCard: View {
                     }
                     .accessibilityLabel(Text("“\(item.details.name)” on"))
                     .toggleStyle(.switch)
+                    .disabled(item.withdrawal == .harmful)
                     .accessibilityIdentifier("chromeExtensionOn")
                 }
                 if let problem { Text(problem).foregroundStyle(theme.muted) }
@@ -92,9 +93,15 @@ struct ChromeExtensionCard: View {
     }
 
     private var status: LocalizedStringKey {
-        if !item.choice.enabled { return "Off" }
+        if item.withdrawal == .harmful { return "Off. The Chrome Web Store says it can harm you." }
+        if !item.choice.enabled {
+            return item.withdrawal == nil ? "Off" : "Off. The Chrome Web Store no longer offers it."
+        }
         if store.missing.contains(item.id) {
             return "Chromium couldn’t load this extension. Add it again from the store."
+        }
+        if item.withdrawal != nil {
+            return "Version \(item.details.version), without updates. The Chrome Web Store no longer offers it."
         }
         return item.next == nil ? "Version \(item.details.version)" : "Updates when Chromium next starts"
     }

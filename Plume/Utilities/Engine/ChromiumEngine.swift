@@ -52,6 +52,8 @@ final class ChromiumEngine {
 
     /// Names this run of the engine process, so nobody mistakes a new one for the one they prepared.
     private(set) var generation = UUID()
+    /// Names the extensions that Chromium may load, asked at every start of the engine.
+    var approvals: () -> [ChromeApproval] = { ChromeStore.shared.approvals }
     private var session: XPCSession?
     private var receivers: [String: Weak] = [:]
     private var idle: Task<Void, Never>?
@@ -175,15 +177,18 @@ final class ChromiumEngine {
         await ask(ChromiumMessage.removeExtension, within: .seconds(15)) { $0["extension"] = id }
     }
 
-    /// Saves what an extension may do from the engine’s next start.
+    /// Tells open profiles what an extension may do from the engine’s next start.
+    ///
+    /// Does nothing while the engine isn’t running, because ``approvals`` brings the same choice to every start.
     ///
     /// - Parameters:
     ///   - id: The store identifier.
     ///   - choice: The person’s decisions.
-    /// - Returns: Whether the engine has the choice safely on disk.
-    func choose(_ id: String, _ choice: ChromeChoice) async -> Bool {
-        guard let order = choice.order, order.count <= ChromiumMessage.extensionBytes else { return false }
-        return await ask(ChromiumMessage.chooseExtension, within: .seconds(15)) {
+    func choose(_ id: String, _ choice: ChromeChoice) async {
+        guard running, let order = try? JSONEncoder().encode(choice.order),
+            order.count <= ChromiumMessage.extensionBytes
+        else { return }
+        _ = await ask(ChromiumMessage.chooseExtension, within: .seconds(15)) {
             $0["extension"] = id
             Self.set(order, for: "choice", in: &$0)
         }
@@ -410,7 +415,13 @@ final class ChromiumEngine {
             return false
         }
         boundTransition()
-        send(ChromiumMessage.hello)
+        // Chromium starts only after this message. Without a list it loads no extension.
+        let approved = (try? JSONEncoder().encode(approvals())) ?? Data()
+        send(ChromiumMessage.hello) {
+            if (1...ChromiumMessage.approvalBytes).contains(approved.count) {
+                Self.set(approved, for: "extensions", in: &$0)
+            }
+        }
         guard session != nil else { return false }
         return true
     }
@@ -426,7 +437,10 @@ final class ChromiumEngine {
             deadline?.cancel()
             deadline = nil
             version = message.string("version", limit: 128)
-            struct Loaded: Decodable { let extensions, userScripts: Set<String> }
+            struct Loaded: Decodable {
+                let extensions: [String: String]
+                let userScripts: Set<String>
+            }
             let loaded = message.values.flatMap { try? JSONDecoder().decode(Loaded.self, from: $0) }
             ChromeStore.shared.engineStarted(running: loaded?.extensions, scripting: loaded?.userScripts ?? [])
             SecurityLists.shared.engineStarted()

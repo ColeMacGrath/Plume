@@ -5,7 +5,6 @@
 // Seatbelt sandbox. Only Plume, signed by the same team with its exact identifier, can connect.
 
 #import <Cocoa/Cocoa.h>
-#import <CommonCrypto/CommonDigest.h>
 
 #include <algorithm>
 #include <sys/stat.h>
@@ -47,97 +46,6 @@
 
 namespace {
 
-std::string Hex(const unsigned char* bytes, size_t count) {
-  static const char digits[] = "0123456789abcdef";
-  std::string text;
-  text.reserve(count * 2);
-  for (size_t index = 0; index < count; ++index) {
-    text.push_back(digits[bytes[index] >> 4]);
-    text.push_back(digits[bytes[index] & 0xF]);
-  }
-  return text;
-}
-
-/// The SHA-256 of a file, or empty when it can't be read.
-std::string FileDigest(NSURL* url) {
-  NSFileHandle* handle = [NSFileHandle fileHandleForReadingFromURL:url error:nil];
-  if (!handle) {
-    return std::string();
-  }
-  CC_SHA256_CTX context;
-  CC_SHA256_Init(&context);
-  while (true) {
-    @autoreleasepool {
-      NSData* block = [handle readDataUpToLength:1 << 20 error:nil];
-      if (!block) {
-        return std::string();
-      }
-      if (block.length == 0) {
-        break;
-      }
-      CC_SHA256_Update(&context, block.bytes, static_cast<CC_LONG>(block.length));
-    }
-  }
-  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-  CC_SHA256_Final(digest, &context);
-  return Hex(digest, sizeof digest);
-}
-
-/// The same tree digest as PlumeEngine/runtime.py: every file's path and SHA-256, sorted,
-/// skipping the _metadata folder where Chromium keeps its own rule indexes. Empty on any surprise.
-std::string TreeDigest(NSURL* folder) {
-  NSFileManager* files = NSFileManager.defaultManager;
-  if (![folder.URLByResolvingSymlinksInPath.path isEqualToString:folder.URLByStandardizingPath.path]) return {};
-  __block bool failed = false;
-  NSArray<NSURLResourceKey>* keys = @[ NSURLIsRegularFileKey, NSURLIsSymbolicLinkKey, NSURLIsDirectoryKey ];
-  NSDirectoryEnumerator<NSURL*>* walker = [files enumeratorAtURL:folder
-                                      includingPropertiesForKeys:keys
-                                                         options:0
-                                                    errorHandler:^BOOL(NSURL*, NSError*) {
-                                                      failed = true;
-                                                      return NO;
-                                                    }];
-  if (!walker) return {};
-  const std::string root = folder.URLByStandardizingPath.path.UTF8String;
-  std::vector<std::string> lines;
-  for (NSURL* item in walker) {
-    NSDictionary<NSURLResourceKey, id>* values = [item resourceValuesForKeys:keys error:nil];
-    if ([values[NSURLIsSymbolicLinkKey] boolValue]) {
-      return std::string();
-    }
-    if ([values[NSURLIsDirectoryKey] boolValue]) {
-      if (walker.level == 1 && [item.lastPathComponent isEqualToString:@"_metadata"]) {
-        [walker skipDescendants];
-      }
-      continue;
-    }
-    struct stat info{};
-    if (![values[NSURLIsRegularFileKey] boolValue] || lstat(item.fileSystemRepresentation, &info) != 0 ||
-        !S_ISREG(info.st_mode) || info.st_nlink != 1 || info.st_size > (64LL << 20) || lines.size() >= 32768) {
-      return std::string();
-    }
-    const std::string path = item.URLByStandardizingPath.path.UTF8String;
-    if (path.compare(0, root.size() + 1, root + "/") != 0) {
-      return std::string();
-    }
-    const std::string digest = FileDigest(item);
-    if (digest.empty()) {
-      return std::string();
-    }
-    lines.push_back(path.substr(root.size() + 1) + std::string(1, '\0') + digest + "\n");
-  }
-  if (failed || lines.empty()) return {};
-  std::sort(lines.begin(), lines.end());
-  CC_SHA256_CTX context;
-  CC_SHA256_Init(&context);
-  for (const std::string& line : lines) {
-    CC_SHA256_Update(&context, line.data(), static_cast<CC_LONG>(line.size()));
-  }
-  unsigned char digest[CC_SHA256_DIGEST_LENGTH];
-  CC_SHA256_Final(digest, &context);
-  return Hex(digest, sizeof digest);
-}
-
 /// Keeps one engine per profile family, so nothing else changes the profiles or the extension folders.
 struct ProfileLock {
   int lock = -1;
@@ -167,13 +75,13 @@ std::string ExtensionList(NSBundle* bundle, const std::filesystem::path& profile
   // A damaged bundle disables both. The engine still enforces every device decision.
   NSURL* preview = [bundle URLForResource:@"Preview" withExtension:@"bundle"];
   if (preview && ![preview.path containsString:@","] &&
-      TreeDigest(preview) == "b381e3d00e7ceae79ffe49fa7db029cfcb0649cc6feec5961fdd2f0fbcc8d13f") {
+      plume::TreeDigest(preview, nil) == "b381e3d00e7ceae79ffe49fa7db029cfcb0649cc6feec5961fdd2f0fbcc8d13f") {
     list = preview.path.fileSystemRepresentation;
   }
   plume::ExtensionFiles extensions(profiles);
   extensions.Apply();
   if (!plume::CloseBaseProfile(profiles)) return {};
-  auto active = extensions.Installed();
+  auto active = extensions.Installed(plume::Engine::Shared().Approved());
   for (const auto& item : active) list += (list.empty() ? "" : ",") + item.folder;
   plume::Engine::Shared().UseExtensions(std::move(active));
   return list;
@@ -255,8 +163,9 @@ int main(int argc, char* argv[]) {
     ProfileLock lock;
     if (!lock.Open(profiles)) return 1;
     RemovePendingProfiles(profiles);
-    // Earlier versions kept a bundled extension here.
+    // Earlier versions kept a bundled extension and the person's choices here.
     std::filesystem::remove_all(profiles / ".plume-extensions", error);
+    std::filesystem::remove_all(profiles / ".store-choices", error);
     if (!IsMatchingRuntime(bundle)) return 1;
 
     CefMainArgs main_args(argc, argv);
@@ -280,18 +189,24 @@ int main(int argc, char* argv[]) {
       CefString(&settings.keychain_account_name) = keychain.UTF8String;
     }
 
+    // Chromium loads extensions while it starts, so Plume names the ones it verified first.
+    if (!plume::Engine::Shared().Listen(service.UTF8String, client.UTF8String, profiles.string()) ||
+        !plume::Engine::Shared().WaitForPlume()) {
+      cef_unload_library();
+      return 1;
+    }
     CefRefPtr<plume::EngineApp> app(new plume::EngineApp(ExtensionList(bundle, profiles)));
     if (!CefInitialize(main_args, settings, app.get(), nullptr)) {
       cef_unload_library();
       return 1;
     }
-    if (!plume::Engine::Shared().GuardBaseProfile(profiles.string()) ||
-        !plume::Engine::Shared().Listen(service.UTF8String, client.UTF8String, profiles.string())) {
+    if (!plume::Engine::Shared().GuardBaseProfile(profiles.string())) {
       plume::Engine::Shared().ReleaseContexts();
       CefShutdown();
       cef_unload_library();
       return 1;
     }
+    plume::Engine::Shared().Open();
     CefRunMessageLoop();
     plume::Engine::Shared().ReleaseContexts();
     CefShutdown();

@@ -75,6 +75,7 @@ nonisolated struct ChromeArchive: Sendable {
                 [0, 0o100_000, 0o040_000].contains(mode & 0o170_000),
                 let name = String(validating: data[(cursor + 46)..<(cursor + 46 + length)], as: UTF8.self)
             else { throw Failure.malformed }
+            let record = cursor
             cursor = next
 
             let folder = name.hasSuffix("/")
@@ -95,13 +96,18 @@ nonisolated struct ChromeArchive: Sendable {
                 folders.insert(String(parent))
             }
 
-            guard try Self.number(data, local, 4) == 0x0403_4b50 else { throw Failure.malformed }
-            let start = local + 30 + (try Self.number(data, local + 26, 2)) + (try Self.number(data, local + 28, 2))
+            // Each file carries a second record. Another reader could use that one, so both must agree.
+            let title = local + 30..<local + 30 + length
+            guard try Self.number(data, local, 4) == 0x0403_4b50, try Self.number(data, local + 8, 2) == method,
+                try Self.number(data, local + 26, 2) == length, title.upperBound <= end,
+                data[title].elementsEqual(data[(record + 46)..<(record + 46 + length)])
+            else { throw Failure.malformed }
+            let start = title.upperBound + (try Self.number(data, local + 28, 2))
             guard start + packed <= end, method == 8 || packed == size else { throw Failure.malformed }
             total += size
             guard total <= Self.maximumBytes else { throw Failure.tooLarge }
             // Chromium writes its own rule indexes here and doesn’t need the store’s copy.
-            if parts.first == "_metadata" { continue }
+            if parts.first?.lowercased() == "_metadata" { continue }
             found.append(Entry(path: path, size: size, content: start..<(start + packed), compressed: method == 8))
         }
         guard cursor == end, names.isDisjoint(with: folders) else { throw Failure.malformed }

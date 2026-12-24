@@ -20,17 +20,41 @@ nonisolated struct ChromeChoice: Codable, Equatable, Sendable {
     /// An empty text means no keys.
     var shortcuts: [String: String] = [:]
 
-    private struct Order: Encodable {
+    /// The part the engine enforces.
+    struct Order: Encodable, Equatable, Sendable {
         let enabled: Bool
         let userScripts: Bool
         let permissions: [String]
         let origins: [String]
     }
 
-    /// The part the engine enforces, as JSON.
-    var order: Data? {
-        try? JSONEncoder().encode(
-            Order(enabled: enabled, userScripts: userScripts, permissions: permissions, origins: origins))
+    /// What the engine must follow, without keys or the pin.
+    var order: Order {
+        Order(enabled: enabled, userScripts: userScripts, permissions: permissions, origins: origins)
+    }
+}
+
+/// An extension that Chromium may load, as Plume names it to the engine before each start.
+nonisolated struct ChromeApproval: Encodable, Equatable, Sendable {
+    /// The store identifier.
+    let id: String
+    /// The files Plume prepared, from ``ChromeExtension/digest(of:)``.
+    ///
+    /// Two while an update waits. None for an extension from before Plume kept this, which the engine accepts once.
+    let digests: [String]
+    /// The person’s choice.
+    let choice: ChromeChoice.Order
+
+    /// Describes one installed extension.
+    ///
+    /// - Parameters:
+    ///   - id: The store identifier.
+    ///   - digests: The files it may have.
+    ///   - choice: The person’s decisions.
+    init(id: String, digests: [String], choice: ChromeChoice) {
+        self.id = id
+        self.digests = digests
+        self.choice = choice.order
     }
 }
 

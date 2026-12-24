@@ -91,6 +91,12 @@ struct ExtensionsView: View {
         }
         .padding(.top, Theme.space)
         Text("In every space, never in private windows.").foregroundStyle(theme.muted)
+        if chrome.paused, !chrome.items.isEmpty {
+            Text(
+                "Updates are waiting. Your proxy rules block the Chrome Web Store or don’t agree on one proxy for it."
+            )
+            .foregroundStyle(theme.muted)
+        }
         ForEach(chrome.items) { item in
             ChromeExtensionCard(item: item, store: chrome, openSettings: openChromeSettings)
                 .transition(.opacity)

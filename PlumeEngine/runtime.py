@@ -112,7 +112,7 @@ def bounded_members(entries, *, expanded):
 def tree(directory):
     """SHA-256 over every file's relative path and SHA-256, sorted, skipping Chromium's _metadata cache.
 
-    Matches main.mm, which checks the same digest before the engine loads Preview.bundle.
+    Matches TreeDigest in Extensions.mm. main.mm checks the same digest before the engine loads Preview.bundle.
     """
     if directory.is_symlink() or not directory.is_dir():
         fail("missing or linked extension directory")

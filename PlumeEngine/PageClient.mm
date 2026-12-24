@@ -1775,6 +1775,11 @@ bool PageClient::OnAutoResize(CefRefPtr<CefBrowser>, const CefSize& size) {
   return true;
 }
 
+bool PageClient::JustUsed(int browser, const std::string& asking) const {
+  return !closing_ && !asking.empty() && extension == asking && browser_ && browser_->GetIdentifier() == browser &&
+         std::chrono::steady_clock::now() - pressed_at_ < std::chrono::seconds(5);
+}
+
 CefRefPtr<CefBrowser> PageClient::BrowserIn(const std::string& space) const {
   return !closing_ && proxy_guard_ && !space.empty() && proxy_guard_->space == space ? browser_ : nullptr;
 }

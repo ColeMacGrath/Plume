@@ -45,6 +45,16 @@ constexpr char kQuietFeatures[] =
     // Autofill would send Google the shape of every form, and Translate the languages.
     "AutofillServerCommunication,Translate,TranslateUI";
 
+/// How long a new engine waits for Plume, whose message started it.
+constexpr double kHelloSeconds = 10;
+
+std::optional<std::string> ReadBytes(xpc_object_t message, const char* key, size_t limit) {
+  size_t size = 0;
+  const void* bytes = xpc_dictionary_get_data(message, key, &size);
+  if (!bytes || size == 0 || size > limit) return std::nullopt;
+  return std::string(static_cast<const char*>(bytes), size);
+}
+
 std::string LowerASCII(std::string value) {
   for (char& ch : value) {
     if (ch >= 'A' && ch <= 'Z') {
@@ -489,6 +499,23 @@ bool Engine::Listen(const std::string& service, const std::string& client, const
   return xpc_listener_activate(listener_, &error);
 }
 
+bool Engine::WaitForPlume() {
+  const auto deadline = CFAbsoluteTimeGetCurrent() + kHelloSeconds;
+  while (!greeted_ && !left_ && CFAbsoluteTimeGetCurrent() < deadline) {
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
+  }
+  return greeted_ && !left_;
+}
+
+void Engine::Open() {
+  // Inside the message loop, which an early request to quit couldn't end otherwise.
+  dispatch_async(dispatch_get_main_queue(), ^{
+    open_ = true;
+    for (xpc_object_t message : std::exchange(early_, {})) Receive(message);
+    if (left_) Quit();
+  });
+}
+
 void Engine::Send(xpc_object_t message) {
   if (session_ && !quitting_) {
     // A failed send means Plume is gone. The session's cancel handler ends the engine.
@@ -504,6 +531,14 @@ void Engine::Receive(xpc_object_t message) {
   if (!operation) {
     return;
   }
+  if (!open_) {
+    if (*operation == message::kHello && !greeted_) {
+      greeted_ = true;
+      approvals_ = ReadBytes(message, "extensions", message::kMaxApprovalBytes).value_or("");
+    }
+    early_.push_back(message);
+    return;
+  }
   if (*operation == message::kHello) {
     xpc_object_t reply = xpc_dictionary_create_empty();
     xpc_dictionary_set_string(reply, message::kOperation, message::kHello);
@@ -511,10 +546,10 @@ void Engine::Receive(xpc_object_t message) {
     // What really runs, so Plume never shows a switch that Chromium doesn't follow.
     std::string running, scripting;
     for (const auto& item : extensions_) {
-      running += (running.empty() ? "\"" : ",\"") + item.id + "\"";
+      running += (running.empty() ? "\"" : ",\"") + item.id + "\":\"" + item.digest + "\"";
       if (item.choice.user_scripts) scripting += (scripting.empty() ? "\"" : ",\"") + item.id + "\"";
     }
-    const std::string values = "{\"extensions\":[" + running + "],\"userScripts\":[" + scripting + "]}";
+    const std::string values = "{\"extensions\":{" + running + "},\"userScripts\":[" + scripting + "]}";
     xpc_dictionary_set_data(reply, "values", values.data(), values.size());
     Send(reply);
     return;
@@ -959,17 +994,6 @@ bool Engine::RemoveSpace(xpc_object_t message) {
 
 // MARK: Store extensions
 
-namespace {
-
-std::optional<std::string> ReadBytes(xpc_object_t message, const char* key, size_t limit) {
-  size_t size = 0;
-  const void* bytes = xpc_dictionary_get_data(message, key, &size);
-  if (!bytes || size == 0 || size > limit) return std::nullopt;
-  return std::string(static_cast<const char*>(bytes), size);
-}
-
-}  // namespace
-
 void Engine::UseSecurityList(xpc_object_t message) {
   const auto list = ReadBytes(message, "list", message::kMaxSecurityListBytes);
   if (!list) return;
@@ -1004,11 +1028,10 @@ bool Engine::ChooseExtension(xpc_object_t message) {
   const auto body = ReadBytes(message, "choice", message::kMaxExtensionBytes);
   const auto choice = body ? ParseChoice(*body) : std::nullopt;
   if (!extension || !IsExtensionIdentifier(*extension) || !choice) return false;
-  if (!ExtensionFiles(profiles_).Choose(*extension, *choice)) return false;
-  // Open profiles save this for the next start. The files Chromium runs now don't change.
+  // Open profiles save this for the next start, when Plume names the choice again. Running files don't change.
   auto next = extensions_;
   std::erase_if(next, [&](const auto& item) { return item.id == *extension; });
-  if (choice->enabled) next.push_back({*extension, {}, *choice});
+  if (choice->enabled) next.push_back({*extension, {}, {}, *choice});
   for (const auto& [key, entry] : contexts_) {
     if (entry.initialized && !key.starts_with("private:")) ApplyAccess(entry.context, next);
   }
@@ -1028,7 +1051,11 @@ void Engine::Ask(CefRefPtr<ExtensionCall> call) {
   xpc_dictionary_set_string(message, "space", call->space.c_str());
   xpc_dictionary_set_string(message, "extension", call->extension.c_str());
   xpc_dictionary_set_string(message, "method", call->method.c_str());
-  xpc_dictionary_set_bool(message, "page", call->page);
+  // A question to the person needs their own click or key first. An extension's frame inside a website doesn't count.
+  const bool used = std::any_of(pages_.begin(), pages_.end(), [&](const auto& item) {
+    return item.second->JustUsed(call->browser, call->extension);
+  });
+  xpc_dictionary_set_bool(message, "page", used);
   const std::string& values = call->values.empty() ? "[]" : call->values;
   xpc_dictionary_set_data(message, "values", values.data(), values.size());
   Send(message);
@@ -1129,6 +1156,10 @@ void Engine::ReleaseContexts() {
 }
 
 void Engine::Quit() {
+  if (!open_) {
+    left_ = true;
+    return;
+  }
   if (quitting_) {
     return;
   }

@@ -920,7 +920,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         status.extensionFocus = { [weak self] focused in
             if let self { ChromeTabs.shared.select(status, focused: focused) }
         }
-        status.openExtension = { [weak self] client in self?.openPopup(of: client) ?? false }
+        status.openExtension = { [weak self] client, clicked in self?.openPopup(of: client, clicked: clicked) ?? false }
     }
 
     // An extension’s own keys, only for the page that the person is looking at.
@@ -934,26 +934,28 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             }
             // A held key counts once, and a menu that gained these keys since then wins.
             guard !event.isARepeat, !keys.isTaken(in: NSApplication.shared.mainMenu) else { return event.isARepeat }
-            if command == ChromeExtension.Command.button { return openPopup(of: item.current) }
+            if command == ChromeExtension.Command.button { return openPopup(of: item.current, clicked: true) }
             ChromeTabs.shared.press(command, of: item.current, on: status)
             return true
         }
         return false
     }
 
-    private func openPopup(of client: ChromeExtension) -> Bool {
+    // Only the person’s own click shares the page with the extension.
+    private func openPopup(of client: ChromeExtension, clicked: Bool) -> Bool {
         guard let view, view.host != nil, let storage, let owner = UUID(uuidString: space), created,
             status.peek == nil
         else { return false }
         let button = ChromeTabs.shared.button(client, on: status)
         guard button.enabled else { return false }
         guard let path = button.popup, !path.isEmpty else {
-            ChromeTabs.shared.click(client, on: status)
-            return true
+            if clicked { ChromeTabs.shared.click(client, on: status) }
+            return clicked
         }
-        ChromeTabs.shared.grant(client, on: status)
+        guard clicked || !ChromePopup.shared.isOpen else { return false }
+        if clicked { ChromeTabs.shared.grant(client, on: status) }
         let panel = ChromePanel(client, path: path, space: owner, storage: storage, popup: true)
-        return ChromePopup.shared.show(panel, from: view) { [weak self] address in
+        return ChromePopup.shared.show(panel, from: view, keyboard: clicked) { [weak self] address in
             _ = self?.status.openClickedTab?(address)
         }
     }
@@ -963,6 +965,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard persistent, status.extensionWindow != nil, item.document == nil || item.document == committed else {
             return
         }
+        // The menu of an embedded website names no document. Either way a choice counts only for this page.
+        let document = committed
         var contexts: Set<String> = []
         var details: [String: Any] = ["editable": item.editable]
         if let link = item.link {
@@ -989,7 +993,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                     let selection = PageQuestion.clean(String(item.selection.prefix(48)))
                     let title = entry.title.replacing("%s", with: selection)
                     let action = ChromiumMenuAction(title) { [weak self] in
-                        guard let self, created, item.document == nil || item.document == committed else { return }
+                        guard let self, created, committed == document else { return }
                         ChromeTabs.shared.choose(entry, of: client, on: status, details: details)
                     }
                     action.item.state = entry.checked ? .on : .off

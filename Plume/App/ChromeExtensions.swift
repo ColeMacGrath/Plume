@@ -13,6 +13,7 @@ struct ChromeExtensions: ViewModifier {
 
     @State private var presented = false
     @State private var question: ChromeTabs.Request?
+    @State private var withdrawn: [ChromeStore.Item] = []
 
     func body(content: Content) -> some View {
         let store = ChromeStore.shared
@@ -29,12 +30,37 @@ struct ChromeExtensions: ViewModifier {
             .sheet(isPresented: $presented) { ChromeInstallView(store: store) }
             // Closing the extension’s popup gives this window the keyboard first, so both can bring up the question.
             .onChange(of: store.question) { ask(store) }
-            .onChange(of: active) { ask(store) }
+            .onChange(of: active) {
+                ask(store)
+                tell(store)
+            }
+            .onChange(of: store.withdrawn) { tell(store) }
+            .alert(
+                "Plume turned off \(withdrawn.map { "“\($0.details.name)”" }.formatted())",
+                isPresented: Binding(get: { !withdrawn.isEmpty }, set: { if !$0 { withdrawn = [] } })
+            ) {
+                Button("OK", role: .cancel) { store.acknowledgeWithdrawal() }
+            } message: {
+                if withdrawn.contains(where: { $0.withdrawal == .harmful }) {
+                    Text(
+                        "The Chrome Web Store says it can harm you. What it saved stays until you remove it in Settings → Extensions."
+                    )
+                } else {
+                    Text(
+                        "The Chrome Web Store no longer offers it. What it saved is still here, and you can turn it on again in Settings → Extensions."
+                    )
+                }
+            }
             .sheet(item: $question) { request in
                 ChromeAccessRequest(request: request, icon: store.items.first { $0.id == request.id }?.icon) { agreed in
                     store.answer(request, agreed)
                 }
             }
+    }
+
+    // Only the window in use says it, once.
+    private func tell(_ store: ChromeStore) {
+        withdrawn = active ? store.withdrawn : []
     }
 
     private func ask(_ store: ChromeStore) {
