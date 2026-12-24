@@ -12,6 +12,8 @@ struct SidebarRail<Transfers: View>: View {
     let remembered: Bool
     /// Whether the full sidebar has a message that an icon can’t carry.
     let attention: Bool
+    /// The release check, for the sign that an update is ready.
+    let updates: BrowserUpdates
     /// Returns to the shelf at the beginning of page history.
     let back: (() -> Void)?
     /// The ordinary spaces in display order.
@@ -35,6 +37,7 @@ struct SidebarRail<Transfers: View>: View {
     /// The download summary for this space, empty without transfers.
     @ViewBuilder let transfers: () -> Transfers
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var symbol: String {
         if browser?.openingAddress != nil { return "globe" }
@@ -78,6 +81,9 @@ struct SidebarRail<Transfers: View>: View {
                         .help("Show message")
                         .accessibilityIdentifier("railMessage")
                 }
+                if updates.ready {
+                    UpdateSign(critical: updates.critical).transition(.opacity)
+                }
                 HStack(spacing: 0) {
                     Button("Hide Sidebar", systemImage: "sidebar.left", action: hide).help("Hide Sidebar")
                     Button("New tab", systemImage: "plus", action: newTab)
@@ -101,6 +107,7 @@ struct SidebarRail<Transfers: View>: View {
                 .frame(height: Theme.row)
             }
             .padding(.vertical, Theme.gap)
+            .animation(reduceMotion ? nil : .smooth(duration: Theme.slide), value: updates.ready)
         }
         .labelStyle(.iconOnly)
         .buttonStyle(QuietButtonStyle())
@@ -115,7 +122,8 @@ struct SidebarRail<Transfers: View>: View {
     #Preview {
         SidebarRail(
             tabs: TabsModel.preview(), browser: FakePage.website(), isPrivate: false, remembered: false,
-            attention: false, back: nil, spaces: [], selectedSpace: UUID(), spaceName: "Personal", chooseSpace: nil,
+            attention: false, updates: BrowserUpdates(), back: nil, spaces: [], selectedSpace: UUID(),
+            spaceName: "Personal", chooseSpace: nil,
             manageSpaces: {}, hide: {}, edit: {}, peek: {}, newTab: {}
         ) { EmptyView() }
         .frame(width: Theme.rail)

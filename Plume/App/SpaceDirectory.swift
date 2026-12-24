@@ -214,12 +214,14 @@ import Observation
         if id == initial { return root }
         if let existing = cached[id] { return existing }
         #if DEBUG
-            let child = WindowSessions(key: nil, store: FakeTabStore(), secondary: id, proxy: root.proxy)
+            let child = WindowSessions(
+                key: nil, store: FakeTabStore(), secondary: id, proxy: root.proxy, updates: root.updates)
         #else
             guard let storage = WebKitStorage(identifier: id) else { return nil }
             let child = WindowSessions(
                 key: "spaceWindows." + id.uuidString, store: root.store,
-                initial: SpacesModel(storage: storage, identifier: id), secondary: id, proxy: root.proxy)
+                initial: SpacesModel(storage: storage, identifier: id), secondary: id, proxy: root.proxy,
+                updates: root.updates)
         #endif
         if let preferences = root.preferences { child.configurePreferences(preferences) }
         child.pinUpdate = { [weak root] in root?.pinUpdate?() }

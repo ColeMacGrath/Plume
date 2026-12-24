@@ -33,6 +33,9 @@ What changed for the person using Plume, newest first.
 - Safe Browsing recognizes more ways of writing an address, and opening many tabs at once no longer skips a check.
 - Blocking JavaScript for a site now acts at once in every open Chromium page of the space.
 - A link in a local HTML file always opens as an ordinary tab, and its pages get the same tracker protection.
+- The sidebar shows when an update is ready, in every space. Updates that fix a serious security problem say so and also arrive over a personal hotspot.
+- About says when this Mac lacks a macOS security release, and when update information is too old to trust.
+- A Chromium security warning now appears in every space, not only the first one.
 - A download that can run or install something says so in its row.
 - Downloads can be saved to drives in formats such as exFAT.
 - A transfer that fails for good no longer leaves a partial file behind, and a private download keeps no web address.

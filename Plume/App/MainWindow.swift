@@ -768,7 +768,8 @@ struct MainWindow: View {
         let page = browser?.navigation
         return SidebarRail(
             tabs: tabs, browser: browser?.phase == .failed ? nil : browser, isPrivate: isPrivate,
-            remembered: page.map(isRemembered) == true, attention: needsAttention(page), back: back,
+            remembered: page.map(isRemembered) == true, attention: needsAttention(page), updates: sessions.updates,
+            back: back,
             spaces: directory?.listings ?? [], selectedSpace: currentProfile, spaceName: spaceName,
             chooseSpace: directory?.busy == false && !blocked ? { requestedSpace = $0 } : nil,
             manageSpaces: manageSpaces, hide: toggleSidebar,
@@ -940,6 +941,14 @@ struct MainWindow: View {
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                     .padding(Theme.inset)
             }
+            if sessions.updates.ready {
+                UpdateSign(critical: sessions.updates.critical)
+                    .buttonStyle(.plain)
+                    .padding(Theme.inset)
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
+                    .padding(Theme.inset)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             if updated {
                 Label(
                     "WebKit was updated. Quit and reopen Plume when you’re ready.",
@@ -950,6 +959,7 @@ struct MainWindow: View {
                 .padding(Theme.inset)
             }
         }
+        .animation(still ? nil : .smooth(duration: Theme.slide), value: sessions.updates.ready)
     }
 
     private func fullSidebar(

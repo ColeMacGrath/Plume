@@ -7,7 +7,10 @@ import Observation
 nonisolated enum UpdateTransport {
     /// Accepts GitHub's release redirect and its asset CDN only.
     static func allowed(_ url: URL) -> Bool {
-        guard BoundedDownload.plain(url), url.fragment == nil else { return false }
+        guard BoundedDownload.plain(url), url.fragment == nil,
+            // Nothing may climb out of the folders below, also when it is written as an escape.
+            !url.path(percentEncoded: false).split(separator: "/").contains("..")
+        else { return false }
         switch url.host() {
         case "github.com": return url.path().hasPrefix("/ColeMacGrath/Plume/releases/download/")
         case "release-assets.githubusercontent.com": return url.path().hasPrefix("/github-production-release-asset/")
@@ -17,17 +20,19 @@ nonisolated enum UpdateTransport {
 
     /// Downloads one fixed release asset without storing credentials, cookies or shared caches.
     ///
+    /// `expensive` allows a personal hotspot or mobile network. Low Data Mode always waits.
+    ///
     /// - Throws: A transport or file error, including unexpected redirects, response status or size.
     static func fetch(
-        _ suffix: String, to destination: URL, limit: Int, route: [ProxyConfiguration],
+        _ suffix: String, to destination: URL, limit: Int, route: [ProxyConfiguration], expensive: Bool,
         progress: @Sendable (Int) async -> Void = { _ in }
     ) async throws {
         guard let url = URL(string: "https://github.com/ColeMacGrath/Plume/releases/" + suffix) else {
             throw URLError(.badURL)
         }
-        try await download(
-            url, to: destination, limit: limit, configuration: BoundedDownload.configuration(route),
-            progress: progress)
+        let configuration = BoundedDownload.configuration(route)
+        configuration.allowsExpensiveNetworkAccess = expensive
+        try await download(url, to: destination, limit: limit, configuration: configuration, progress: progress)
     }
 
     /// Streams the latest whole percentage with bounded buffering.
@@ -94,8 +99,25 @@ nonisolated enum UpdateTransport {
     private(set) var chromiumWarning = false
     /// Last successful verification of the release channel, independent of installation.
     private(set) var checked: Date?
+    /// The newest verified feed, which also sets what a later one may say.
+    private(set) var latest: UpdateManifest?
+    private static let feedKey = "update.signedFeed"
     private static let advisoryKey = "update.signedChromiumAdvisory"
     private static let dateKey = "update.lastVerified"
+
+    private static let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String).flatMap { Int($0) }
+
+    /// Whether a verified release waits for the next quit.
+    var ready: Bool {
+        if case .ready = status { return true }
+        return false
+    }
+    /// Whether this copy has a serious security problem that a later release corrects.
+    var critical: Bool { Self.build.flatMap { latest?.critical(for: $0) } == true }
+    /// The macOS security release this Mac lacks, which also carries WebKit’s fixes.
+    var missingSystem: String? { latest?.missingSystem(ProcessInfo.processInfo.operatingSystemVersion) }
+    /// Whether the newest feed is too old to show that nothing newer exists.
+    var outdated: Bool { latest?.expired(at: .now) == true }
 
     private struct Versions: Decodable {
         struct CEF: Decodable { let version: String }
@@ -117,23 +139,33 @@ nonisolated enum UpdateTransport {
     private func restoreWarning(_ app: URL) {
         let defaults = UserDefaults.standard
         if let date = defaults.object(forKey: Self.dateKey) as? Date, date <= .now { checked = date }
-        if let data = defaults.data(forKey: Self.advisoryKey), let keys = try? UpdateKeys(app: app),
-            let signed = UpdateManifest.authenticated(data, keys: keys)
-        {
-            chromiumWarning = Self.decision(signed, app: app) == true
+        guard let keys = try? UpdateKeys(app: app) else { return }
+        func stored(_ key: String) -> UpdateManifest? {
+            defaults.data(forKey: key).flatMap { UpdateManifest.authenticated($0, keys: keys) }
         }
+        latest = stored(Self.feedKey)
+        if let signed = stored(Self.advisoryKey) { chromiumWarning = Self.decision(signed, app: app) == true }
     }
 
-    private func accept(_ update: UpdateManifest, data: Data, keys: UpdateKeys, app: URL) throws {
+    /// Stores a verified feed, unless it is older than one seen before.
+    ///
+    /// - Parameters:
+    ///   - update: The verified contents.
+    ///   - data: The exact signed bytes, verified again on every launch.
+    ///   - keys: The keys of the running app.
+    ///   - app: The running app, which names its Chromium version.
+    ///   - defaults: Where the feed is kept. Tests supply their own.
+    /// - Throws: ``Issue/verification`` for a replayed or altered feed, or a cancellation.
+    func accept(
+        _ update: UpdateManifest, data: Data, keys: UpdateKeys, app: URL, defaults: UserDefaults = .standard
+    ) throws {
         try Task.checkCancellation()
-        let defaults = UserDefaults.standard
-        if let prior = defaults.data(forKey: Self.advisoryKey),
-            let old = UpdateManifest.authenticated(prior, keys: keys)
-        {
-            guard update.build >= old.build,
-                update.build != old.build || update == old
-            else { throw Issue.verification }
+        for key in [Self.feedKey, Self.advisoryKey] {
+            let old = defaults.data(forKey: key).flatMap { UpdateManifest.authenticated($0, keys: keys) }
+            guard update.follows(old) else { throw Issue.verification }
         }
+        defaults.set(data, forKey: Self.feedKey)
+        latest = update
         if let affected = Self.decision(update, app: app) {
             defaults.set(data, forKey: Self.advisoryKey)
             chromiumWarning = affected
@@ -160,8 +192,14 @@ nonisolated enum UpdateTransport {
         #if DEBUG
             let ready = CommandLine.arguments.contains("-uitest-update-ready")
             if ready || CommandLine.arguments.contains("-uitest-update-progress") {
-                let sample = UpdateManifest(
+                var sample = UpdateManifest(
                     product: "offline", build: 1234, bytes: 100, digest: Data(), revision: "", version: "0.1.1000")
+                if CommandLine.arguments.contains("-uitest-update-notices") {
+                    let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+                    sample.systems = [String(major): "\(major).99"]
+                    sample.expires = 1
+                }
+                latest = sample
                 unfinished = ready ? sample.build : nil
                 status = ready ? .ready(sample) : .downloading(sample, 63)
                 return
@@ -233,7 +271,9 @@ nonisolated enum UpdateTransport {
         let archive = folder.appending(path: "Plume.zip")
         let incoming = folder.appending(path: UUID().uuidString)
         defer { try? files.removeItem(at: incoming) }
-        try await UpdateTransport.fetch("latest/download/latest.json", to: incoming, limit: 16384, route: route)
+        // This small file is worth any connection, because it says whether an update can’t wait for a better one.
+        try await UpdateTransport.fetch(
+            "latest/download/latest.json", to: incoming, limit: 16384, route: route, expensive: true)
         let data = try Data(contentsOf: incoming)
         guard let update = UpdateManifest.authenticated(data, keys: keys), update.build >= current else {
             throw Issue.verification
@@ -251,12 +291,14 @@ nonisolated enum UpdateTransport {
                 try data.write(to: feed, options: .atomic)
                 return .ready(update)
             }
-            try files.removeItem(at: archive)
         }
+        // This also finds a link that leads nowhere, which would stop every later download.
+        if (try? files.attributesOfItem(atPath: archive.path)) != nil { try files.removeItem(at: archive) }
         try Task.checkCancellation()
         await show(.downloading(update, 0))
         try await UpdateTransport.fetch(
-            "download/build-\(update.build)/Plume.zip", to: archive, limit: update.bytes, route: route
+            "download/build-\(update.build)/Plume.zip", to: archive, limit: update.bytes, route: route,
+            expensive: update.critical(for: current)
         ) { percent in
             await self.show(.downloading(update, percent))
         }

@@ -12281,6 +12281,61 @@
           }
         }
       }
+    },
+    "This update information is old. A newer Plume may exist." : {
+      "comment" : "Shown in About when the signed update feed has passed its date.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta información de actualización es antigua. Puede haber un Plume más reciente."
+          }
+        }
+      }
+    },
+    "macOS %@ has security fixes this Mac doesn’t have yet, including those for WebKit." : {
+      "comment" : "Shown in About. The placeholder is a version such as 27.3.1.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS %@ tiene correcciones de seguridad que este Mac aún no tiene, incluidas las de WebKit."
+          }
+        }
+      }
+    },
+    "Open Software Update…" : {
+      "comment" : "Button in About that opens System Settings.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir Actualización de software…"
+          }
+        }
+      }
+    },
+    "Update ready" : {
+      "comment" : "Sidebar button. A new version of Plume installs after quitting.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización lista"
+          }
+        }
+      }
+    },
+    "Security update ready" : {
+      "comment" : "Sidebar button. The new version of Plume fixes a serious security problem.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualización de seguridad lista"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

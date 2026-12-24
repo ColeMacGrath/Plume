@@ -54,6 +54,29 @@ struct AppUITests {
         #expect(app.wait(for: .notRunning, timeout: 8))
     }
 
+    /// The sidebar’s sign leads to About, which also says what this Mac lacks.
+    @Test(arguments: Appearance.allCases)
+    func updateNotices(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-update-ready", "YES", "-uitest-update-notices", "YES"]
+        app.launch()
+        defer { if app.state != .notRunning { app.terminate() } }
+        let panel = try openAbout(app)
+        #expect(panel.descendants(matching: .any)["about-system"].waitForExistence(timeout: 4))
+        #expect(panel.descendants(matching: .any)["about-outdated"].exists)
+        #expect(panel.buttons["Open Software Update…"].exists)
+        Attachment.record(panel.screenshot().image, named: "Notices")
+        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        app.typeKey("w", modifierFlags: .command)
+        app.typeKey("n", modifierFlags: .command)
+        let sign = app.buttons["updateSign"]
+        try #require(sign.waitForExistence(timeout: 8))
+        #expect(sign.label == "Update ready")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Sidebar")
+        sign.click()
+        #expect(app.buttons["Quit to Update"].waitForExistence(timeout: 4))
+    }
+
     private func openAbout(_ app: XCUIApplication) throws -> XCUIElement {
         try #require(app.windows.firstMatch.waitForExistence(timeout: 8))
         // Audit only About. The browser underneath would be obscured by the window under test.

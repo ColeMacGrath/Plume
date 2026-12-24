@@ -20,9 +20,11 @@ Runs with the system Python and its standard library only. Downloads use /usr/bi
 with the system trust store.
 """
 
+import contextlib
 import hashlib
 import unicodedata
 import json
+import lzma
 import os
 import re
 import shutil
@@ -91,6 +93,27 @@ def safe_member(name):
     return (bool(path.parts) and not path.is_absolute() and ".." not in path.parts and "\\" not in name
             and name.rstrip("/") == path.as_posix() and len(name.encode()) <= 1024
             and all(ord(c) >= 32 and ord(c) != 127 for c in name))
+
+
+class Bounded:
+    """Reads unpacked bytes up to a total. An archive's own headers can claim or hide any size."""
+
+    def __init__(self, stream, limit):
+        self.stream, self.left = stream, limit
+
+    def read(self, size=-1):
+        block = self.stream.read(self.left + 1 if size < 0 else min(size, self.left + 1))
+        self.left -= len(block)
+        if self.left < 0:
+            fail("archive exceeds expanded size limit")
+        return block
+
+
+@contextlib.contextmanager
+def unpack(archive, limit=2 << 30):
+    """Open an XZ tar in one pass, counting every unpacked byte. Read each member before asking for the next."""
+    with lzma.open(archive) as stream, tarfile.open(fileobj=Bounded(stream, limit), mode="r|") as bundle:
+        yield bundle
 
 
 def bounded_members(entries, *, expanded):
@@ -213,7 +236,7 @@ def verify_sources(archive, cef):
     root = REPOSITORY / "CEF"
     remaining = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
     prefix = cef["file"].removesuffix(".tar.xz") + "/"
-    with tarfile.open(archive, "r:xz") as bundle:
+    with unpack(archive) as bundle:
         for member in bounded_members(bundle, expanded=2 << 30):
             name = member.name.removeprefix(prefix)
             if not member.name.startswith(prefix) or name not in remaining:
@@ -270,7 +293,7 @@ def install(identity, release, *, fresh=False):
         staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=RUNTIME))
         try:
             prefix = cef["file"].removesuffix(".tar.xz") + "/Release/" + FRAMEWORK
-            with tarfile.open(archive, "r:xz") as bundle:
+            with unpack(archive) as bundle:
                 for member in bounded_members(bundle, expanded=2 << 30):
                     if not (member.name == prefix or member.name.startswith(prefix + "/")):
                         continue

@@ -20,8 +20,8 @@ final class WindowSessions: NSObject {
     /// Shared proxy rules, per-space routing, and hard kill switch across all windows.
     let proxy: ProxyController
 
-    /// Release update owner for the ordinary registry.
-    let updates = BrowserUpdates()
+    /// The one release check of this process, shared by the windows of every space.
+    let updates: BrowserUpdates
     /// The tab storage namespace for this particular registry.
     private(set) lazy var windowStore: any TabStore = {
         if let secondary, let database = store as? LocalStorage {
@@ -116,6 +116,7 @@ final class WindowSessions: NSObject {
         ) {
             self.permissions = permissions
             self.key = key
+            updates = BrowserUpdates()
             store = FakeTabStore()
             space = SpacesModel(storage: WebKitStorage())
             proxy = ProxyController()
@@ -166,11 +167,13 @@ final class WindowSessions: NSObject {
     ///   - initial: The website profile registered with this database.
     ///   - secondary: The namespace for additional spaces, absent in the initial registry.
     ///   - proxy: Shared proxy controller reused by secondary spaces.
+    ///   - updates: The first registry’s release check, reused by secondary spaces.
     init(
         key: String?, store: any TabStore, initial: SpacesModel? = nil, secondary: UUID? = nil,
-        proxy: ProxyController? = nil
+        proxy: ProxyController? = nil, updates: BrowserUpdates? = nil
     ) {
         self.secondary = secondary
+        self.updates = updates ?? BrowserUpdates()
         #if DEBUG
             if let proxy {
                 self.proxy = proxy

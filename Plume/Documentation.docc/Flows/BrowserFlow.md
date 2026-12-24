@@ -237,6 +237,9 @@ Choose Page → Open in Chromium or Open in WebKit, or press Option-Command-E. S
 
 ### Check for updates
 
-Choose **Plume → About Plume** to see the running version and build. A release in Applications checks automatically. ``UpdatePanel`` shows the signed build, download percentage and verification. Close About to keep browsing. Choose **Quit to Update** when ready or quit normally later. Closing the last window alone does not install an update. Give the background installer a few seconds before reopening.
+Choose **Plume → About Plume** to see the running version and build. A release in Applications checks automatically. ``UpdatePanel`` shows the signed build, download percentage and verification. Close About to keep browsing. When the update is ready, the sidebar shows **Update ready** in every space, or its symbol with icons only. It opens About and never quits by itself. Choose **Quit to Update** when ready or quit normally later. Closing the last window alone does not install an update. Give the background installer a few seconds before reopening.
 
-If a previous installation did not finish, check that Plume.app is in Applications and that you can replace it. A quick relaunch can interrupt replacement. Local builds, custom proxy policies and unavailable networks show explanations in About. See <doc:Security> for verification and replay protection.
+If a previous installation did not finish, check that Plume.app is in Applications and that you can replace it. A quick relaunch can interrupt replacement.
+
+About also says when this Mac lacks a macOS security release that the publisher knows of. WebKit’s own fixes arrive that way. A button opens Software Update.
+ Local builds, custom proxy policies and unavailable networks show explanations in About. See <doc:Security> for verification and replay protection.
