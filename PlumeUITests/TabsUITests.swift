@@ -526,7 +526,7 @@ import XCUIAutomation
         let send = app.buttons["Sign in"]
         #expect(!send.isEnabled)
         app.typeText("reader")
-        #expect(send.isEnabled)
+        #expect(send.waitUntilReady())
         app.typeKey(.tab, modifierFlags: [])
         app.typeText("offline")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Sign in, \(appearance)")

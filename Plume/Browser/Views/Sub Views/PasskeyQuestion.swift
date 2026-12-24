@@ -9,6 +9,7 @@ struct PasskeyQuestion: View {
     /// The receiver of the answer.
     let panels: PagePanels
     @Environment(\.plumeTheme) private var theme
+    @FocusState private var refusing: Bool
 
     private var title: LocalizedStringResource {
         switch prompt {
@@ -47,6 +48,7 @@ struct PasskeyQuestion: View {
                                 detail: Text(verbatim: passkey.site), symbol: "person.badge.key.fill",
                                 selected: false
                             ) { panels.finish(item, value: passkey.id.base64URL) }
+                            .agrees()
                         }
                     }
                 }
@@ -54,13 +56,12 @@ struct PasskeyQuestion: View {
                     switch prompt {
                     case .create:
                         cancel
-                        Button("Create Passkey") { panels.finish(item, value: "") }
-                            .keyboardShortcut(.defaultAction)
+                        // Return never agrees to a passkey. It could have been meant for the page.
+                        Button("Create Passkey") { panels.finish(item, value: "") }.agrees()
                     case .choose(let passkeys):
                         cancel
                         if passkeys.count == 1, let only = passkeys.first {
-                            Button("Sign in") { panels.finish(item, value: only.id.base64URL) }
-                                .keyboardShortcut(.defaultAction)
+                            Button("Sign in") { panels.finish(item, value: only.id.base64URL) }.agrees()
                         }
                     case .exists, .missing:
                         Button("OK") { panels.finish(item, value: "") }
@@ -69,6 +70,7 @@ struct PasskeyQuestion: View {
                 }
                 .buttonStyle(.glass)
             }
+            .defaultFocus($refusing, true)
         }
         .privacySensitive()
     }
@@ -76,6 +78,7 @@ struct PasskeyQuestion: View {
     private var cancel: some View {
         Button("Cancel") { panels.finish(item, value: nil) }
             .keyboardShortcut(.cancelAction)
+            .focused($refusing)
     }
 }
 

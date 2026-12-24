@@ -6,6 +6,10 @@ struct ChromeInstallView: View {
     let store: ChromeStore
     @Environment(\.plumeTheme) private var theme
 
+    private var asking: Bool {
+        if case .review = store.phase { true } else { false }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space) {
             switch store.phase {
@@ -26,7 +30,7 @@ struct ChromeInstallView: View {
                 switch store.phase {
                 case .review:
                     Button("Cancel", role: .cancel) { store.cancel() }.keyboardShortcut(.cancelAction)
-                    Button("Add Extension") { store.add() }.buttonStyle(.glassProminent)
+                    Button("Add Extension") { store.add() }.buttonStyle(.glassProminent).agrees()
                 case .adding:
                     ProgressView().controlSize(.small).accessibilityLabel("Adding extension…")
                 case .failed:
@@ -39,6 +43,8 @@ struct ChromeInstallView: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding(Theme.outer)
         .frame(width: Theme.commandHeight)
+        // The download can end under the pointer, so the wait starts with the question and not with the sheet.
+        .delaysAnswers(shown: asking)
         .interactiveDismissDisabled()
         .accessibilityIdentifier("chromeInstall")
     }

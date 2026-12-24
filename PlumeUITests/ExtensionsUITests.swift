@@ -29,7 +29,7 @@ import XCUIAutomation
         app.launch()
         defer { app.terminate() }
         let add = app.buttons["Add Extension"].firstMatch
-        try #require(add.waitForExistence(timeout: 8))
+        try #require(add.waitUntilReady(timeout: 8))
         #expect(app.staticTexts["Add “Moss Notes”?"].exists)
         #expect(app.staticTexts["https://garden.example/*"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chrome install, \(appearance)")
@@ -95,7 +95,7 @@ import XCUIAutomation
         app.launch()
         defer { app.terminate() }
         let allow = app.buttons["Allow and Reload"].firstMatch
-        try #require(allow.waitForExistence(timeout: 8))
+        try #require(allow.waitUntilReady(timeout: 8))
         #expect(app.staticTexts["https://garden.example/*"].exists)
         #expect(app.staticTexts["Show notifications"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chrome access, \(appearance)")

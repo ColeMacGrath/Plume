@@ -97,7 +97,9 @@ struct AppUITests {
         #expect(scripts.value as? Int == 0)
         #expect(app.checkBoxes["Allow internet access"].value as? Int == 0)
         scripts.click()
-        app.buttons["Allow Once"].click()
+        let once = app.buttons["Allow Once"]
+        try #require(once.waitUntilReady())
+        once.click()
         try #require(scripts.waitForNonExistence(timeout: 5))
         try #require(button.waitForExistence(timeout: 5))
         button.click()

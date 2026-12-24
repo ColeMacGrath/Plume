@@ -53,9 +53,11 @@ struct ProtectedPlayback: View {
         Button("Not Now") { browser.navigation.playback.decline(site) }
         Button("Just Once") { reopen(remember: false) }
             .disabled(waiting)
+            .agrees()
             .accessibilityIdentifier("playbackOnce")
         Button("Always for This Site") { reopen(remember: true) }
             .disabled(waiting || !browser.canRememberEngine)
+            .agrees()
             .accessibilityIdentifier("playbackAlways")
     }
 

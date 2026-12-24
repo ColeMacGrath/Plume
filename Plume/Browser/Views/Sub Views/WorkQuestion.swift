@@ -9,6 +9,7 @@ struct WorkQuestion: View {
     /// The receiver of the answer.
     let panels: PagePanels
     @State private var choice = 0
+    @FocusState private var refusing: Bool
 
     var body: some View {
         QuestionCard(width: Theme.message) {
@@ -36,15 +37,19 @@ struct WorkQuestion: View {
                 HStack(spacing: Theme.space) {
                     Button("Cancel") { panels.finish(item, value: nil) }
                         .keyboardShortcut(.cancelAction)
+                        .focused($refusing)
                     Button("Just Once") { panels.finish(item, value: "once:\(choice)") }
+                        .agrees()
                         .accessibilityIdentifier("workOnce")
                     if request.remembers {
                         Button("Always for This Site") { panels.finish(item, value: "always:\(choice)") }
+                            .agrees()
                             .accessibilityIdentifier("workAlways")
                     }
                 }
                 .buttonStyle(.glass)
             }
+            .defaultFocus($refusing, true)
         }
         .privacySensitive()
     }

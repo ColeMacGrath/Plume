@@ -56,6 +56,7 @@ import XPC
         view.setAccessibilityLabel(details.name)
         view.setAccessibilityIdentifier("chromeExtensionPage")
         view.send = { [weak self] operation, fill in self?.pass(operation, fill) }
+        view.takesKeys = { [weak self] in self?.created == true }
         view.onMenu = { [weak self] menu in self?.show(menu) }
     }
 
@@ -155,6 +156,8 @@ import XPC
             if let type = message.integer("type", in: 0...100) {
                 view.setCursor(ChromiumView.cursor(message) ?? ChromiumView.cursor(type))
             }
+        case ChromiumMessage.unusedKey:
+            if let id = message.integer("id", in: 1...Int64.max) { view.unused(id) }
         case ChromiumMessage.drag: view.drag(message)
         case ChromiumMessage.outline:
             if let change = message.outline { view.reader.receive(change) }

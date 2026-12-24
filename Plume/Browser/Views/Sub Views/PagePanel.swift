@@ -26,6 +26,7 @@ struct PagePanel: View {
                             .keyboardShortcut(.cancelAction)
                             .focused($dismissing)
                         Button("Review…") { panels.review(held) }
+                            .agrees()
                             .accessibilityIdentifier("reviewApp")
                     }
                 }
@@ -52,8 +53,9 @@ struct PagePanel: View {
                             Button("Open tab") {
                                 if let destination = panels.take(item, on: page) { open(destination) }
                             }
+                            .agrees()
                         } else {
-                            Button("Allow pop-ups in this tab") { panels.permit(item.site) }
+                            Button("Allow pop-ups in this tab") { panels.permit(item.site) }.agrees()
                         }
                     }
                 }
@@ -61,6 +63,7 @@ struct PagePanel: View {
                 .buttonStyle(.glass)
                 .controlSize(.regular)
             }
+            .id(item.id)
         }
     }
 }

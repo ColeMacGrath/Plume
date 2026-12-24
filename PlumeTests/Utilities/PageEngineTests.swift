@@ -117,10 +117,10 @@ import WebKit
             permissions.detach(page)
             return view
         }
-        func settles(_ done: () -> Bool) async throws {
+        func settles(_ line: SourceLocation = #_sourceLocation, _ done: () -> Bool) async throws {
             let limit = ContinuousClock.now + .seconds(10)
             while !done(), .now < limit { try await Task.sleep(for: .milliseconds(10)) }
-            try #require(done())
+            try #require(done(), sourceLocation: line)
         }
         func live(_ view: WKWebView) -> Bool {
             view.microphoneCaptureState == .active && view.cameraCaptureState == .active
@@ -139,6 +139,34 @@ import WebKit
         #expect(first.microphoneCaptureState == .muted)
         tabs.calls.first?.resumeCapture?(.microphone)
         try await settles { live(first) && live(second) && live(third) }
+
+        // Another approval is under way when the person mutes one. The system never undoes that.
+        let last = try #require(engines.last)
+        let (main, _) = try await DocumentFrames.capture(in: third)
+        permissions.attach(last.status)
+        var decision: WKPermissionDecision?
+        last.webView(
+            third, requestMediaCapturePermissionFor: main.securityOrigin, initiatedByFrame: main,
+            type: .cameraAndMicrophone
+        ) { decision = $0 }
+        try await settles { decision == .grant }
+        await second.setMicrophoneCaptureState(.muted)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(second.microphoneCaptureState == .muted && second.cameraCaptureState == .active)
+        #expect(live(first) && live(third))
+        permissions.detach(last.status)
+        tabs.calls[1].resumeCapture?(.microphone)
+        try await settles { live(second) }
+
+        // The page's own mute button works on the track, so bringing the call back never undoes it.
+        _ = try await first.callAsyncJavaScript(
+            "window.s.getAudioTracks()[0].enabled = false", contentWorld: .page)
+        let fourth = try await call()
+        try await settles { live(first) && live(second) && live(third) && live(fourth) }
+        let silent = try await first.callAsyncJavaScript(
+            "return !window.s.getAudioTracks()[0].enabled", contentWorld: .page)
+        #expect(silent as? Bool == true)
+        for page in tabs.calls.dropFirst(3) { page.endCall() }
 
         tabs.calls[1].endCall()
         #expect(tabs.calls.count == 2 && live(first) && live(third))

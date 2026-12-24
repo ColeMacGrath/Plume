@@ -162,7 +162,7 @@ import Testing
         #expect(Shortcut.allCases.allSatisfy { !preferences[$0] })
     }
 
-    @Test(arguments: ["T", "s", "q", "w", "n", "l", ",", "1", "2", "3", "4", "5", "6", "7", "8", "9"])
+    @Test(arguments: ["T", "s", "q", "w", "n", "l", ",", "r", ".", "h", "m"] + (1...9).map(String.init))
     func `Protected keys belong to the Mac even with website focus`(key: String) {
         #expect(BrowserKeys.reserved(key, [.command, .capsLock]))
         #expect(!BrowserKeys.reserved(key, []))
@@ -170,5 +170,34 @@ import Testing
         #expect(BrowserKeys.reserved("W", [.command, .shift]))
         #expect(BrowserKeys.reserved("k", [.command, .option]))
         #expect(BrowserKeys.reserved("k", [.command, .control]))
+    }
+
+    /// Google Meet mutes with Command-D, and editors have their own Find, zoom and print.
+    @Test func `Pages may use the keys that aren’t about the browser`() {
+        for key in ["d", "f", "p", "=", "-", "0", "g", "c", "v"] { #expect(!BrowserKeys.reserved(key, .command)) }
+        #expect(BrowserKeys.reserved("j", [.option, .command]))
+        #expect(BrowserKeys.reserved("\u{F702}", [.option, .command, .function, .numericPad]))
+        #expect(BrowserKeys.reserved("\u{F703}", [.option, .command, .function, .numericPad]))
+        #expect(!BrowserKeys.reserved("\u{F702}", .command))
+    }
+
+    /// A Russian keyboard types ⌘Д where the menu shows ⌘L. The page must not get it.
+    @Test func `Protected keys work on every keyboard layout`() throws {
+        func press(_ typed: String, code: UInt16, _ flags: NSEvent.ModifierFlags = .command) throws -> NSEvent {
+            try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                    characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: code))
+        }
+        #expect(BrowserKeys.reserved(try press("l", code: 37), loading: false))
+        #expect(!BrowserKeys.reserved(try press("d", code: 2), loading: false))
+        #expect(!BrowserKeys.reserved(try press("l", code: 37, []), loading: false))
+        // Stop is only Plume’s while something loads.
+        #expect(BrowserKeys.reserved(try press(".", code: 47), loading: true))
+        #expect(!BrowserKeys.reserved(try press(".", code: 47), loading: false))
+        // The event keeps the Cyrillic letter, and the layout gives the Latin one for Command.
+        let russian = try press("д", code: 37)
+        try #require(russian.characters(byApplyingModifiers: .command)?.lowercased() == "l")
+        #expect(BrowserKeys.reserved(russian, loading: false))
     }
 }

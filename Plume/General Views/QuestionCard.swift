@@ -33,8 +33,9 @@ struct QuestionCard<Content: View>: View {
         }
         .frame(maxWidth: width)
         .clipShape(shape)
+        // Escape refuses even while the card opens. Buttons that agree wait in every appearance.
+        .delaysAnswers(shown: visible)
         .opacity(visible ? 1 : 0)
-        .disabled(!visible)
         .allowsHitTesting(visible)
         .accessibilityHidden(true, isEnabled: !visible)
         .background {

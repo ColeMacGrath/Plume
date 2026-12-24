@@ -31,7 +31,7 @@ inline constexpr char kVisible[] = "visible";      // value
 inline constexpr char kCovered[] = "covered";      // value
 inline constexpr char kFocus[] = "focus";          // value
 inline constexpr char kMouse[] = "mouse";          // kind, x, y, button, clicks, modifiers, dx, dy
-inline constexpr char kKey[] = "key";              // kind, code, character, unmodified, modifiers
+inline constexpr char kKey[] = "key";              // kind, code, character, unmodified, modifiers, id (shortcuts)
 inline constexpr char kIme[] = "ime";              // kind, text, from, to, selectionFrom, selectionTo
 inline constexpr char kEdit[] = "edit";            // command, word (respell, learn)
 inline constexpr char kZoom[] = "zoom";            // level
@@ -70,6 +70,7 @@ inline constexpr char kSecurity[] = "security";    // url, secure
 inline constexpr char kFailure[] = "failure";      // code, url
 inline constexpr char kBlocked[] = "blocked";      // url, reason
 inline constexpr char kCursor[] = "cursor";        // type
+inline constexpr char kUnusedKey[] = "unusedKey";  // id of a key message the page did nothing with
 inline constexpr char kOpenTab[] = "openTab";      // url, background
 // Something is dragged over the page. Plume sends enter, over, exit and drop for files from other apps.
 // The engine sends start, allowed and end, for its own drags as well.

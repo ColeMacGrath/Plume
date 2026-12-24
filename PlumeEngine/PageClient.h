@@ -8,6 +8,7 @@
 #include <xpc/xpc.h>
 
 #include <chrono>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -42,7 +43,8 @@ class PageClient : public CefClient,
                    public CefPermissionHandler,
                    public CefJSDialogHandler,
                    public CefContextMenuHandler,
-                   public CefFocusHandler {
+                   public CefFocusHandler,
+                   public CefKeyboardHandler {
  public:
   PageClient(std::string identifier,
              int width,
@@ -107,6 +109,7 @@ class PageClient : public CefClient,
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
 
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
@@ -135,6 +138,9 @@ class PageClient : public CefClient,
   void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
                                     const CefRange& range,
                                     const RectList& bounds) override;
+
+  // CefKeyboardHandler
+  bool OnKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event) override;
 
   // CefAccessibilityHandler
   void OnAccessibilityTreeChange(CefRefPtr<CefValue> value) override;
@@ -490,6 +496,8 @@ class PageClient : public CefClient,
   // This document already reported that Chromium refused protected playback.
   bool playback_refused_ = false;
   std::chrono::steady_clock::time_point pressed_at_{};
+  // Shortcuts the page sees first: Plume's number and the key. Used ones never come back, so keep only a few.
+  std::deque<std::pair<int64_t, int>> shortcuts_;
   // Files from another app are over the page. Their names stay out of the engine until the drop.
   bool files_inside_ = false;
   DragOperationsMask inside_allowed_ = DRAG_OPERATION_NONE;

@@ -28,11 +28,12 @@ struct SaveLogin: View {
                 )
                 .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: Theme.space) {
-                    if !item.known { Button("Never for This Site") { login.never(item) } }
+                    if !item.known { Button("Never for This Site") { login.never(item) }.agrees() }
                     Spacer(minLength: 0)
                     Button("Not Now") { login.forget() }
                     Button(login.failed ? "Try Again" : item.known ? "Update" : "Save") { login.save(item) }
                         .buttonStyle(.glassProminent)
+                        .agrees()
                         .accessibilityIdentifier("saveLogin")
                 }
                 .buttonStyle(.glass)

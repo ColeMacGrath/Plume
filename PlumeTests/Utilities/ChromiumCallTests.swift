@@ -228,6 +228,68 @@ import XPC
         #expect(page.window.contentView?.subviews.first is ChromiumView)
     }
 
+    /// The page sees a shortcut first.
+    ///
+    /// The browser gets only the ones it leaves alone, and each just once.
+    @Test func shortcutsReachThePageFirst() async throws {
+        let page = try Fixture("keys")
+        defer { page.close() }
+        try await page.wait(for: "Keys")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        var returned: [String] = []
+        view.onUnusedShortcut = { returned.append($0.charactersIgnoringModifiers ?? "") }
+        page.window.makeFirstResponder(view)
+        func press(_ key: String, _ code: UInt16) throws {
+            let event = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                    windowNumber: page.window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            #expect(view.performKeyEquivalent(with: event))
+        }
+        try press("d", 2)
+        try press("f", 3)
+        try press("d", 2)
+        try press("p", 35)
+        for _ in 0..<100 where returned.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        try await page.wait(for: "Seen dfdp")
+        #expect(returned == ["f", "p"])
+        view.shielded = true
+        view.shielded = false
+        view.unused(2)
+        #expect(returned == ["f", "p"])
+    }
+
+    /// Another site's address never stays above the picture of the previous one.
+    @Test func newSiteClearsOldPicture() async throws {
+        let page = try Fixture("keys")
+        defer { page.close() }
+        try await page.wait(for: "Keys")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        func color() -> [UInt8]? {
+            guard let surface = view.shownSurface, IOSurfaceLock(surface, .readOnly, nil) == 0 else { return nil }
+            defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+            let base = unsafe IOSurfaceGetBaseAddress(surface).assumingMemoryBound(to: UInt8.self)
+            let start = IOSurfaceGetBytesPerRow(surface) * (IOSurfaceGetHeight(surface) / 2) + 400
+            return unsafe [base[start + 2], base[start + 1], base[start]]
+        }
+        for _ in 0..<100 where color() != [255, 0, 0] { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(color() == [255, 0, 0])
+        page.engine.perform(.visit(try #require(AddressInput.destination("https://www.example.com/stalled"))))
+        func host() -> String? {
+            if case .web(let address, _) = page.engine.status.location { address.url.host() } else { nil }
+        }
+        for _ in 0..<500 where host() != "www.example.com" { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(host() == "www.example.com")
+        // An extension can't copy the old site under the new address, not even for a moment.
+        #expect(view.picture() == nil)
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(view.shownSurface == nil && view.picture() == nil)
+        for _ in 0..<300 where color() != [0, 0, 255] { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(color() == [0, 0, 255])
+        #expect(view.picture() != nil)
+    }
+
     /// Pages see the Mac's first language, not a fixed English one, and run at the display's pace.
     @Test func languageAndPace() async throws {
         let page = try Fixture("pace")

@@ -93,7 +93,7 @@ struct AssistantConfirmation: ViewModifier {
                     }
                 }
                 .task {
-                    do { try await Task.sleep(for: Theme.shieldDelay) } catch { return }
+                    do { try await Task.sleep(for: Theme.answerDelay) } catch { return }
                     ready = true
                     do {
                         try await Task.sleep(for: .seconds(max(0, decision.item.deadline.timeIntervalSinceNow)))

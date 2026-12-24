@@ -1108,7 +1108,8 @@ struct MainWindow: View {
         let browser = tabs.current as? BrowserModel
         let page = browser?.navigation
         let prompt = isPrivate ? nil : page.flatMap { sessions.permissions.prompt(for: $0) }
-        let asking = prompt != nil || page?.panels.question != nil || page?.panels.popup != nil
+        let asking =
+            prompt != nil || page?.panels.question != nil || page?.panels.popup != nil || page?.panels.heldApp != nil
         let video = page?.video.presenting == true
         let floating = page?.video.floatingSite
         let size = floating == nil ? Theme.minimum : FloatingVideoModel.size

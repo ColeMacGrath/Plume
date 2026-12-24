@@ -63,6 +63,41 @@ import WebKit
         }
     }
 
+    /// A meeting site can mute with Command-D in WebKit too.
+    ///
+    /// Protected keys never reach the page.
+    @Test func `A page sees ordinary shortcuts before the menus`() async throws {
+        let view = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        view.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+        window.contentView?.addSubview(view)
+        window.makeFirstResponder(view)
+        view.loadHTMLString(
+            "<script>window.seen = ''; onkeydown = e => { seen += e.key; e.preventDefault() }</script>", baseURL: nil)
+        for _ in 0..<500 where view.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+        func press(_ key: String, _ code: UInt16) throws -> Bool {
+            let event = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, characters: key,
+                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            return view.performKeyEquivalent(with: event)
+        }
+        #expect(try press("d", 2))
+        #expect(try press("l", 37))
+        #expect(try press("f", 3))
+        var seen: String?
+        for _ in 0..<200 where seen != "df" {
+            seen = try await view.callAsyncJavaScript("return seen", contentWorld: .page) as? String
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(seen == "df")
+    }
+
     @Test func `Zero cannot select a WebKit profile`() throws {
         let zero = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
         #expect(WebKitStorage(identifier: zero) == nil)

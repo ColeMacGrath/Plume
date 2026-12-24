@@ -68,6 +68,7 @@ struct HTTPWarning: View {
             }
             .font(Theme.body)
         }
+        .delaysAnswers()
         .confirmHTTPException($pending) { site in
             guard site == offer.site, valid, let list = page.httpExceptions else { return }
             saving = true
@@ -91,10 +92,12 @@ struct HTTPWarning: View {
         }
         .keyboardShortcut(.cancelAction)
         Button("Visit once", role: .destructive) { visit() }
+            .agrees()
             .accessibilityIdentifier("visitHTTPOnce")
         if let list = page.httpExceptions, !list.allows(offer.site) {
             Button("Add HTTP Exception…") { pending = offer.site }
                 .disabled(list.busy)
+                .agrees()
                 .accessibilityIdentifier("allowHTTPInSpace")
         }
     }

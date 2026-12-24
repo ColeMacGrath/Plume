@@ -111,6 +111,43 @@ import Testing
         #expect(state.fixed)
     }
 
+    /// Full screen lends the document to another window.
+    ///
+    /// A question asked meanwhile must still cover it.
+    @Test func `A question covers a page that is away in full screen`() async throws {
+        let address = try #require(AddressInput.destination("shore.example"))
+        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: UITestOptions.shore)
+        let model = BrowserModel(engine: engine)
+        let window = NSWindow()
+        let host = NSHostingView(rootView: BrowserView(model: model, openChild: { _ in }) { EmptyView() })
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            model.close()
+        }
+        window.setContentSize(Theme.window)
+        host.layoutSubtreeIfNeeded()
+        func settles(_ done: () -> Bool) async throws {
+            let limit = ContinuousClock.now + .seconds(10)
+            while !done(), .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(done())
+        }
+        try await settles { model.phase == .ready }
+        let document = model.open()
+        let page = try #require(document as? any ShieldedPage)
+        let home = try #require(unsafe document.superview)
+        let away = NSView(frame: home.bounds)
+        away.addSubview(document)
+        model.navigation.panels.ask(site: "shore.example", kind: .leave, message: "") { _ in }
+        try await settles { page.shielded }
+        home.addSubview(document)
+        #expect(page.shielded && !document.acceptsFirstResponder)
+        let question = try #require(model.navigation.panels.question)
+        model.navigation.panels.finish(question, value: nil)
+        try await settles { !page.shielded }
+        #expect(!document.isHidden)
+    }
+
     @Test func `Resizing keeps the document mounted and questions intercept page clicks`() async throws {
         let address = try #require(AddressInput.destination("shore.example"))
         let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: UITestOptions.shore)

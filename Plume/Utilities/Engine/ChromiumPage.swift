@@ -194,6 +194,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         }
         page.send = { [weak self] operation, fill in self?.fromView(operation, fill) }
         page.onFirstFrame = { [weak self] in self?.firstFrame() }
+        page.takesKeys = { [weak self] in self?.created == true && self?.status.failure == nil }
         page.onMenu = { [weak self] menu in self?.showMenu(menu) }
         page.canReceiveFiles = { [weak self] in
             guard let self else { return false }
@@ -793,6 +794,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             if let type = message.integer("type", in: 0...100) {
                 view?.setCursor(ChromiumView.cursor(message) ?? ChromiumView.cursor(type))
             }
+        case ChromiumMessage.unusedKey:
+            if let id = message.integer("id", in: 1...Int64.max) { view?.unused(id) }
         case ChromiumMessage.composition:
             let bound = Double(ChromiumMessage.viewPoints)
             if let x = message.number("x", in: -bound...bound),
@@ -1170,6 +1173,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         // and any open device question unless another document or site takes over.
         let replaced = replacing || committed.flatMap(WebAddress.init)?.authority != WebAddress(url)?.authority
         cancelAddressCheck()
+        if let committed, WebAddress(committed)?.authority != WebAddress(url)?.authority { view?.leaveSite() }
         committed = url
         status.threatChecked = Self.sameDestination(checkedAddress, url)
         let unchecked = !status.threatChecked && !Self.sameDestination(attemptedAddress, url)
@@ -1992,7 +1996,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     }
 
     private func showMenu(_ item: ChromiumMenu) {
-        guard let view, let window = view.host else { return }
+        guard let view, let window = view.host, !view.shielded, !view.isHiddenOrHasHiddenAncestor else { return }
         let menu = makeMenu(item, in: view)
         defer {
             for entry in menu.items { entry.representedObject = nil }

@@ -19,9 +19,9 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         didSet {
             guard shielded != oldValue else { return }
             setAccessibilityElement(!shielded)
-            if shielded, let window = host, window.firstResponder === self {
-                window.makeFirstResponder(nil)
-            } else if !shielded && resumesInput {
+            if shielded {
+                releaseInput()
+            } else if resumesInput {
                 resumeInput()
             }
         }
@@ -57,6 +57,10 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     private var scrollRemainder = CGPoint.zero
     private var tracking: NSTrackingArea?
     private var cursor = NSCursor.arrow
+    /// The buttons the page believes are held.
+    private var pressed: Set<Int64> = []
+    /// Whether the page was told that the pointer left it.
+    private var left = false
     /// The picture of an item dragged inside the page, clipped by the page's own edges.
     private let dragged = CALayer()
     private var dragSpot = CGPoint.zero
@@ -192,16 +196,100 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         present(1, x: 0, y: 0)
     }
 
+    /// Whether the page can answer a key press now, so shortcuts may go to it first.
+    var takesKeys: (() -> Bool)?
+    /// Receives a shortcut the page didn’t use.
+    ///
+    /// Without it, the app handles the key press again.
+    var onUnusedShortcut: ((NSEvent) -> Void)?
+    /// Shortcuts the page is looking at, oldest first.
+    private var offered: [(id: Int64, event: NSEvent, deadline: ContinuousClock.Instant)] = []
+    private var lastOffer: Int64 = 0
+    /// The shortcut on its way to the page, until its key message carries it.
+    private var offering: Int64?
+    /// Whether the app is handling a shortcut the page returned.
+    private var returning = false
+
+    /// Shows the page a shortcut before the browser’s own menus, as Safari does.
+    ///
+    /// A meeting site can mute with Command-D. If the page does nothing with the keys, they come back to
+    /// ``unused(_:)``.
+    private func offer(_ event: NSEvent) {
+        lastOffer += 1
+        if offered.count == 8 { offered.removeFirst() }
+        offered.append((lastOffer, event, .now + .seconds(2)))
+        offering = lastOffer
+        keyDown(with: event)
+        // An input method or a login list can take the key before the page. Then the browser has it at once.
+        if let id = offering {
+            offering = nil
+            unused(id)
+        }
+    }
+
+    /// Runs the browser’s command for a shortcut the page didn’t use.
+    ///
+    /// The person must still be on this page, because the command would otherwise act somewhere else.
+    ///
+    /// - Parameter id: The number sent with the key press. Any other number does nothing.
+    func unused(_ id: Int64) {
+        guard let index = offered.firstIndex(where: { $0.id == id }) else { return }
+        let (_, event, deadline) = offered[index]
+        // The page answers in order, so it used every earlier one.
+        offered.removeSubrange(...index)
+        guard .now < deadline, !shielded, !isHiddenOrHasHiddenAncestor, let host, host.firstResponder === self else {
+            return
+        }
+        if let onUnusedShortcut { return onUnusedShortcut(event) }
+        guard host.isKeyWindow, event.window === host, !zoom(event) else { return }
+        returning = true
+        defer { returning = false }
+        NSApplication.shared.sendEvent(event)
+    }
+
+    /// Changes the page’s zoom when the keys ask for it.
+    private func zoom(_ event: NSEvent) -> Bool {
+        guard let direction = Self.zoomCommand(event.charactersIgnoringModifiers, event.modifierFlags),
+            let host, event.window === host, host.isKeyWindow, acceptsZoom, let change = gestureOwner?.changeZoom
+        else { return false }
+        change(direction)
+        return true
+    }
+
     /// Runs a command of an extension for these keys.
     ///
     /// Returns false to leave them to the page and the menus.
     var onExtensionKeys: ((NSEvent) -> Bool)?
 
+    /// Whether the picture on screen may still belong to the website that was here before.
+    private var awaitsSite = false
+    private var clearing: Task<Void, Never>?
+
+    /// Stops showing the previous website once the address names another one.
+    ///
+    /// A new site usually draws within a few frames, so its first picture replaces the old one without a blank flash.
+    /// A site that draws nothing doesn’t keep another site’s picture under its own name.
+    func leaveSite() {
+        awaitsSite = true
+        clearing?.cancel()
+        clearing = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard let self, awaitsSite else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            page.contents = nil
+            popup.contents = nil
+            popup.isHidden = true
+            CATransaction.commit()
+        }
+    }
+
     /// Copies what the page shows now, without Plume’s own controls around it.
     ///
-    /// - Returns: Nil before the first frame, and while Plume covers the page.
+    /// - Returns: Nil before the first frame of the current website, and while Plume covers the page.
     func picture() -> CGImage? {
-        guard !shielded, let contents = page.contents as CFTypeRef?, CFGetTypeID(contents) == IOSurfaceGetTypeID(),
+        guard !shielded, !awaitsSite, let contents = page.contents as CFTypeRef?,
+            CFGetTypeID(contents) == IOSurfaceGetTypeID(),
             let surface = surfaces.compactMap(\.self).first(where: { $0 === contents }),
             IOSurfaceLock(surface, .readOnly, nil) == 0
         else { return nil }
@@ -220,18 +308,19 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard !shielded, !returning else { return super.performKeyEquivalent(with: event) }
         if let host, event.window === host, host.isKeyWindow, onExtensionKeys?(event) == true { return true }
-        if let direction = Self.zoomCommand(event.charactersIgnoringModifiers, event.modifierFlags),
-            let host, event.window === host, host.isKeyWindow, acceptsZoom, let change = gestureOwner?.changeZoom
-        {
-            change(direction)
+        if BrowserKeys.reserved(event, loading: gestureOwner?.isLoading == true) {
+            _ = NSApplication.shared.mainMenu?.performKeyEquivalent(with: event)
             return true
         }
-        guard BrowserKeys.reserved(event.charactersIgnoringModifiers, event.modifierFlags) else {
-            return super.performKeyEquivalent(with: event)
+        if event.type == .keyDown, event.modifierFlags.contains(.command), host?.firstResponder === self,
+            !isHiddenOrHasHiddenAncestor, takesKeys?() == true
+        {
+            offer(event)
+            return true
         }
-        _ = NSApplication.shared.mainMenu?.performKeyEquivalent(with: event)
-        return true
+        return zoom(event) || super.performKeyEquivalent(with: event)
     }
     override var wantsUpdateLayer: Bool { true }
 
@@ -367,6 +456,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
             page.frame = CGRect(origin: .zero, size: size)
         }
         CATransaction.commit()
+        if !popupFrame { awaitsSite = false }
         if !popupFrame, let first = onFirstFrame {
             onFirstFrame = nil
             first()
@@ -398,6 +488,11 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         sentScale = 0
         sentVisible = nil
         sentCovered = false
+        awaitsSite = false
+        clearing?.cancel()
+        clearing = nil
+        pressed = []
+        offered = []
     }
 
     /// Changes the pointer the page asked for.
@@ -405,6 +500,8 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     /// - Parameter pointer: The native pointer for the element under the mouse.
     func setCursor(_ pointer: NSCursor) {
         cursor = pointer
+        // A question or one of Plume’s cards owns the pointer. A page’s picture could fake it somewhere else.
+        guard !shielded, !left else { return }
         host?.invalidateCursorRects(for: self)
         if let window = host, window.isKeyWindow, let point = window.mouseLocationOutsideOfEventStream as NSPoint?,
             bounds.contains(convert(point, from: nil))
@@ -593,6 +690,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     // MARK: Focus
 
     override func becomeFirstResponder() -> Bool {
+        guard !shielded else { return false }
         send(ChromiumMessage.focus) { $0["value"] = true }
         return true
     }
@@ -619,12 +717,59 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: cursor)
+        addCursorRect(bounds, cursor: shielded || left ? .arrow : cursor)
+    }
+
+    /// Ends everything the person was doing in the page when a native question covers it.
+    private func releaseInput() {
+        for button in pressed {
+            send(ChromiumMessage.mouse) {
+                $0["kind"] = "up"
+                $0["x"] = -1.0
+                $0["y"] = -1.0
+                $0["button"] = button
+                $0["clicks"] = Int64(1)
+                $0["modifiers"] = UInt64(0)
+            }
+        }
+        pressed = []
+        offered = []
+        leavePage()
+        if let window = host, window.firstResponder === self { window.makeFirstResponder(nil) }
+    }
+
+    /// Tells the page that the pointer is gone and shows the Mac’s own arrow.
+    private func leavePage() {
+        guard !left else { return }
+        left = true
+        send(ChromiumMessage.mouse) {
+            $0["kind"] = "leave"
+            $0["x"] = -1.0
+            $0["y"] = -1.0
+            $0["modifiers"] = UInt64(0)
+        }
+        host?.invalidateCursorRects(for: self)
+        if let host, host.isKeyWindow, bounds.contains(convert(host.mouseLocationOutsideOfEventStream, from: nil)) {
+            NSCursor.arrow.set()
+        }
+    }
+
+    /// Whether one of Plume’s cards lies between the pointer and the page.
+    ///
+    /// Tracking areas report the pointer even under other views. Most of the time there is no card and nothing to test.
+    private func isUnderCard(_ event: NSEvent) -> Bool {
+        guard let owner = gestureOwner,
+            owner.login.field != nil || owner.login.draft != nil || owner.playback.site != nil,
+            let content = host?.contentView, let frame = unsafe content.superview,
+            let top = content.hitTest(frame.convert(event.locationInWindow, from: nil))
+        else { return false }
+        return top !== self
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
+        guard !shielded else { return }
         host?.makeFirstResponder(self)
         gestureOwner?.login.hide()
         onLogin?("collect")
@@ -632,10 +777,12 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard !shielded else { return }
         click(event, button: 0, up: true)
         onLogin?("find")
     }
     override func rightMouseDown(with event: NSEvent) {
+        guard !shielded else { return }
         host?.makeFirstResponder(self)
         click(event, button: 2, up: false)
     }
@@ -657,6 +804,8 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     }
 
     private func click(_ event: NSEvent, button: Int64, up: Bool) {
+        guard !shielded else { return }
+        if up { pressed.remove(button) } else { pressed.insert(button) }
         let location = point(event)
         let flags = Self.modifiers(event) | Self.buttons()
         send(ChromiumMessage.mouse) {
@@ -872,8 +1021,17 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     }
 
     private func move(_ event: NSEvent, leaving: Bool) {
+        guard !shielded else { return }
         let location = point(event)
-        if dragOrigin != nil { followDrag(location) }
+        if dragOrigin != nil {
+            followDrag(location)
+        } else if pressed.isEmpty, isUnderCard(event) {
+            return leavePage()
+        }
+        if left {
+            left = false
+            setCursor(cursor)
+        }
         let flags = Self.modifiers(event) | Self.buttons()
         send(ChromiumMessage.mouse) {
             $0["kind"] = leaving ? "leave" : "move"
@@ -953,11 +1111,12 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
 
     override func keyDown(with event: NSEvent) {
         guard !shielded else { return }
+        guard !returning else { return }
         // Option alone never reaches the key equivalents above.
         if event.modifierFlags.contains(.option), !event.isARepeat, onExtensionKeys?(event) == true { return }
         if event.keyCode == 53, let onEscape { return onEscape() }
         if picksLogin(event) { return }
-        onTyping?()
+        if offering == nil { onTyping?() }
         let wasComposing = !marked.isEmpty
         handlingKey = true
         inserted = nil
@@ -980,6 +1139,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     }
 
     override func keyUp(with event: NSEvent) {
+        guard !shielded else { return }
         key(event, kind: "up")
     }
 
@@ -993,7 +1153,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
             case 57: .capsLock
             default: nil
             }
-        guard let flag else { return }
+        guard let flag, !shielded else { return }
         key(event, kind: event.modifierFlags.contains(flag) ? "rawdown" : "up", modifierKey: true)
     }
 
@@ -1002,7 +1162,10 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         let flags = Self.modifiers(event)
         let typed = modifierKey ? 0 : character ?? event.characters?.utf16.first ?? 0
         let plain = modifierKey ? 0 : event.charactersIgnoringModifiers?.utf16.first ?? 0
+        let shortcut = kind == "down" ? offering : nil
+        if shortcut != nil { offering = nil }
         send(ChromiumMessage.key) {
+            if let shortcut { $0["id"] = shortcut }
             $0["kind"] = kind
             $0["code"] = code
             $0["character"] = UInt64(typed)
@@ -1036,6 +1199,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     }
 
     private func edit(_ command: String) {
+        guard !shielded else { return }
         send(ChromiumMessage.edit) { $0["command"] = command }
     }
 
@@ -1046,8 +1210,9 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
     // MARK: NSTextInputClient
 
     func insertText(_ string: Any, replacementRange: NSRange) {
+        guard !shielded else { return }
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
-        onTyping?()
+        if offering == nil { onTyping?() }
         let wasComposing = !marked.isEmpty
         marked = ""
         if handlingKey {
@@ -1063,7 +1228,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
 
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
         let text = (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
-        guard text.utf8.count <= ChromiumMessage.text else { return }
+        guard !shielded, text.utf8.count <= ChromiumMessage.text else { return }
         marked = text
         if text.isEmpty {
             send(ChromiumMessage.ime) { $0["kind"] = "cancel" }

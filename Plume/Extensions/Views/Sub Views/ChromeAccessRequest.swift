@@ -8,7 +8,6 @@ struct ChromeAccessRequest: View {
     let icon: Data?
     /// Receives the person’s decision once.
     let decide: (Bool) -> Void
-    @State private var ready = false
     @Environment(\.plumeTheme) private var theme
 
     private var asked: ChromeExtension {
@@ -31,7 +30,7 @@ struct ChromeAccessRequest: View {
                 Spacer()
                 Button("Don’t Allow", role: .cancel) { decide(false) }.keyboardShortcut(.cancelAction)
                 // No default key, and a short pause, so typing or a double-click meant for a page can’t agree.
-                Button("Allow and Reload") { decide(true) }.disabled(!ready)
+                Button("Allow and Reload") { decide(true) }.agrees()
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -39,9 +38,6 @@ struct ChromeAccessRequest: View {
         .frame(width: Theme.commandHeight)
         .interactiveDismissDisabled()
         .accessibilityIdentifier("chromeAccessRequest")
-        .task {
-            try? await Task.sleep(for: .seconds(0.6))
-            ready = true
-        }
+        .delaysAnswers()
     }
 }

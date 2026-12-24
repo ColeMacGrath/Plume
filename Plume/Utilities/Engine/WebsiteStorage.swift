@@ -552,7 +552,7 @@ private final class DocumentSurface: WKWebView, ShieldedPage {
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard BrowserKeys.reserved(event.charactersIgnoringModifiers, event.modifierFlags) else {
+        guard BrowserKeys.reserved(event, loading: gestureOwner?.isLoading == true) else {
             return super.performKeyEquivalent(with: event)
         }
         // A dimmed browser command must not fall through to the document.

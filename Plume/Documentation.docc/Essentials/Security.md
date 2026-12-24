@@ -199,7 +199,11 @@ For uploads, ``WebKitPage`` matches the requesting view, top frame, HTTPS author
 
 ### Menus and shortcuts · 4.5
 
-``BrowserKeys`` sends protected shortcuts to the main menu before the website. Both sidebar bindings and the PDF shortcut stay reserved even when a page has focus. A disabled command stays consumed. Preferences hold action identifiers only. Temporary windows omit closed-tab history.
+``BrowserKeys`` sends protected shortcuts to the main menu before the website: tabs, windows, the address, Back, Forward, Reload, Stop while a page loads, site information, private windows, Settings, hiding and minimizing. They work on every keyboard layout, because the check also uses the Latin letter macOS gives for Command. Both sidebar bindings and the PDF shortcut stay reserved even when a page has focus. A disabled command stays consumed. Other Command shortcuts go to the page first, by choice, so websites can use their own. The cost is that a page can keep Find, zoom, print or Bookmark from working while it has the keyboard. The menus always work.
+
+### Questions a page can time
+
+A page chooses when a question appears. Every control that agrees therefore waits half a second after the question becomes readable in an active window, and refusing never waits. A control marked as agreeing stays off if its view forgets to start the wait. Return never accepts a passkey. Preferences hold action identifiers only. Temporary windows omit closed-tab history.
 
 ### Private sessions
 

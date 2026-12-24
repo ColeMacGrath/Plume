@@ -24,6 +24,12 @@ What changed for the person using Plume, newest first.
 - Never for This Site always holds. If Plume can’t remember one more site, it tells you instead of dropping your choice.
 - Deleting a space or all logins now says that its passwords and passkeys go too.
 - Google’s advice on a dangerous site opens in the same space instead of your default browser.
+- Websites get their own shortcuts first, so Command-D can mute a meeting and an editor can use its own Find, zoom and print. If a page doesn’t use the keys, Plume does what it always did.
+- Shortcuts for tabs, windows, the address, Back, Forward and Reload always belong to Plume, on every keyboard layout.
+- Every question from a website waits half a second before you can agree, so a click or key press meant for the page can’t answer it. Refusing works at once, and Return never accepts a passkey.
+- A question also covers a page that was in full screen, and the page can’t change the pointer or keep a button held while you decide.
+- When a Chromium tab opens another website, the picture of the previous one no longer stays under the new name.
+- With two calls open, muting one while the other starts keeps it muted.
 - Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
 - Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.
 - The sidebar has a new look. The address card shows the page’s title above its site, and pins are icon tiles, so more fits without scrolling.

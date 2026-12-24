@@ -38,6 +38,10 @@ Chromium asks for HTTP credentials without naming a frame. Accept only a basic o
 
 `OnBeforeUnloadDialog` sends the `leave` question for a visible page and continues at once otherwise. A pointer image travels as raw pixels of at most 256 by 256. Plume refuses one that is incomplete or larger than 128 points and shows the arrow.
 
+### Shortcuts
+
+A `key` message with an `id` is a shortcut that the page sees before Plume’s menus. `PageClient` keeps the last eight numbers. If Chromium reports in `OnKeyEvent` that the page did nothing with the keys, the engine sends `unusedKey` with the same `id`, and Plume runs its own command. Silence means that the page used them.
+
 ### Language and pace
 
 Pages see the Mac’s first language and its base, such as `es-MX,es`, in requests and scripts. The rest of the language list would make the Mac easier to recognize. The engine reads it once at launch.

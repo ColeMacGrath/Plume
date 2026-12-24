@@ -72,7 +72,7 @@ struct DeviceQuestion: View {
         .task(id: active ? prompt.id : nil) {
             ready = nil
             guard active else { return }
-            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            do { try await Task.sleep(for: Theme.answerDelay) } catch { return }
             guard model.prompt(for: page) == prompt, !Task.isCancelled else { return }
             ready = prompt.id
         }

@@ -115,6 +115,7 @@ struct WebsiteQuestion: View {
                             .focused($refusing)
                         Button("Leave page", role: .destructive) { panels.finish(item, value: "") }
                             .keyboardShortcut("l", modifiers: [.command, .shift])
+                            .agrees()
                     } else if retrying != nil {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
@@ -122,23 +123,26 @@ struct WebsiteQuestion: View {
                         Button("Sign in") { panels.finish(item, value: "\(name):\(password)") }
                             .keyboardShortcut(.defaultAction)
                             .disabled(name.isEmpty || name.contains(":"))
+                            .agrees()
                     } else if filling != nil {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
                         Button("Fill") { panels.finish(item, value: name + "\n" + password) }
                             .keyboardShortcut(.defaultAction)
                             .disabled(name.isEmpty && password.isEmpty)
+                            .agrees()
                     } else if item.kind == .externalApp || item.kind == .generatedDownload || opensApp {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
                             .focused($refusing)
                         if item.kind == .generatedDownload {
-                            Button("Save") { panels.finish(item, value: "") }
+                            Button("Save") { panels.finish(item, value: "") }.agrees()
                         } else if opensApp {
                             Button("Open") { panels.finish(item, value: "") }
+                                .agrees()
                                 .accessibilityIdentifier("openApp")
                         } else {
-                            Button("Open app") { panels.finish(item, value: "") }
+                            Button("Open app") { panels.finish(item, value: "") }.agrees()
                         }
                     } else {
                         if item.kind != .alert {
@@ -146,8 +150,10 @@ struct WebsiteQuestion: View {
                                 .keyboardShortcut(.cancelAction)
                                 .focused($refusing)
                         }
-                        Button("OK") { panels.finish(item, value: response) }
+                        // Closing a plain message agrees to nothing, so it doesn’t wait.
+                        let close = Button("OK") { panels.finish(item, value: response) }
                             .keyboardShortcut("o", modifiers: [.command, .shift])
+                        if item.kind == .alert { close } else { close.agrees() }
                     }
                 }
             }

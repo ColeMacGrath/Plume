@@ -186,3 +186,13 @@ extension XCUIScreenshot {
         return max(back / (levels[edge] + 0.05), (levels[levels.count - 1 - edge] + 0.05) / back)
     }
 }
+
+extension XCUIElement {
+    /// Waits for a button that agrees to a question, which stays off during the question’s first half second.
+    ///
+    /// - Parameter timeout: How long to wait for each step, in seconds.
+    /// - Returns: Whether the button exists and works.
+    func waitUntilReady(timeout: Double = 5) -> Bool {
+        waitForExistence(timeout: timeout) && wait(for: \.isEnabled, toEqual: true, timeout: timeout)
+    }
+}

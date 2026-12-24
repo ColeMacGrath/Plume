@@ -1373,6 +1373,7 @@ void PageClient::Key(xpc_object_t message) {
     pressed_at_ = std::chrono::steady_clock::now();
     event.type = KEYEVENT_RAWKEYDOWN;
   } else if (*kind == "down") {
+    pressed_at_ = std::chrono::steady_clock::now();
     event.type = KEYEVENT_KEYDOWN;
   } else if (*kind == "up") {
     event.type = KEYEVENT_KEYUP;
@@ -1389,8 +1390,25 @@ void PageClient::Key(xpc_object_t message) {
   event.modifiers = ReadModifiers(message);
   event.character = static_cast<char16_t>(xpc_dictionary_get_uint64(message, "character") & 0xFFFF);
   event.unmodified_character = static_cast<char16_t>(xpc_dictionary_get_uint64(message, "unmodified") & 0xFFFF);
+  if (const int64_t id = xpc_dictionary_get_int64(message, "id"); id > 0 && *kind == "down") {
+    if (shortcuts_.size() == 8) shortcuts_.pop_front();
+    shortcuts_.emplace_back(id, code);
+  }
   NoteTyping();
   browser_->GetHost()->SendKeyEvent(event);
+}
+
+bool PageClient::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& event, CefEventHandle) {
+  if (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN) return false;
+  auto found = std::find_if(shortcuts_.begin(), shortcuts_.end(),
+                            [&](const auto& item) { return item.second == event.native_key_code; });
+  if (found == shortcuts_.end()) return false;
+  xpc_object_t message = Message(message::kUnusedKey);
+  xpc_dictionary_set_int64(message, "id", found->first);
+  // Chromium answers in order, so the page used every earlier one.
+  shortcuts_.erase(shortcuts_.begin(), found + 1);
+  Engine::Shared().Send(message);
+  return true;
 }
 
 void PageClient::Ime(xpc_object_t message) {
@@ -2158,6 +2176,28 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Readable'; }));
     </script></html>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(reading, sizeof(reading) - 1));
+  }
+  if (url == "https://plume-call.invalid/keys") {
+    // Uses one shortcut, as a meeting site does to mute, and leaves the others to the browser.
+    static char keys[] = R"HTML(<title>Loading</title><style>body { background: #f00 }</style><script>
+      let seen = '';
+      onkeydown = event => {
+        if (!event.metaKey || event.key === 'Meta') return;
+        if (event.key === 'd') event.preventDefault();
+        seen += event.key;
+        document.title = 'Seen ' + seen;
+      };
+      requestAnimationFrame(() => requestAnimationFrame(() => { document.title = 'Keys'; }));
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(keys, sizeof(keys) - 1));
+  }
+  if (url == "https://www.example.com/stalled") {
+    // Another site that commits and then can't draw for a while.
+    static char stalled[] = R"HTML(<title>Stalled</title><script>
+      const end = performance.now() + 3000;
+      while (performance.now() < end) {}
+    </script><style>body { background: #00f }</style>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(stalled, sizeof(stalled) - 1));
   }
   if (url == "https://plume-call.invalid/squares") {
     // Changes one square per frame, so a surface that misses any change keeps a white square.

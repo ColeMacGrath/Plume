@@ -199,7 +199,7 @@ import XCUIAutomation
         try await waitForTitle("Unsent draft")
         app.typeKey("r", modifierFlags: .command)
         let leave = app.buttons["Leave page"]
-        try #require(leave.waitForExistence(timeout: 5))
+        try #require(leave.waitUntilReady(timeout: 5))
         leave.click()
         try await waitForTitle("Untouched")
     }
@@ -342,7 +342,9 @@ import XCUIAutomation
             try #require(app.secureTextFields["Password"].waitForExistence(timeout: 5))
             app.typeText("robin\tmarsh wren")
             Attachment.record(app.windows.firstMatch.screenshot().image, named: "Login card \(chromium)")
-            app.buttons["Fill"].click()
+            let fill = app.buttons["Fill"]
+            try #require(fill.waitUntilReady())
+            fill.click()
         } else {
             app.typeText("robin\tmarsh wren")
         }
@@ -351,7 +353,7 @@ import XCUIAutomation
         app.typeText("\r")
         try await waitForTitle("Signed in")
         let save = app.buttons["saveLogin"].firstMatch
-        try #require(save.waitForExistence(timeout: 8))
+        try #require(save.waitUntilReady(timeout: 8))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Save login \(appearance) \(chromium)")
         // The page's stripes are there to show the glass, so measured contrast says nothing about real sites.
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
@@ -401,7 +403,7 @@ import XCUIAutomation
         let make = corner.withOffset(CGVector(dx: 120, dy: 58))
         make.click()
         let create = app.buttons["Create Passkey"].firstMatch
-        try #require(create.waitForExistence(timeout: 5))
+        try #require(create.waitUntilReady(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Passkey \(appearance) \(chromium)")
         // The audit misreads text over live glass. Measure contrast on the attached screenshots instead.
         try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
@@ -413,13 +415,19 @@ import XCUIAutomation
         try #require(row.waitForExistence(timeout: 5))
         app.typeKey(.downArrow, modifierFlags: [])
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Passkey row \(appearance) \(chromium)")
+        // Return never accepts a passkey, because it could have been meant for the page.
         app.typeKey(.return, modifierFlags: [])
+        #expect(!row.waitForNonExistence(timeout: 1))
+        try #require(row.waitUntilReady())
+        row.click()
         try await waitForTitle("Picked")
 
         corner.withOffset(CGVector(dx: 120, dy: 112)).click()
         try #require(row.waitForExistence(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Passkey choice \(appearance) \(chromium)")
-        app.typeKey(.return, modifierFlags: [])
+        let use = app.buttons["Sign in"].firstMatch
+        try #require(use.waitUntilReady())
+        use.click()
         try await waitForTitle("Verified")
 
         // A site can't tell a refusal from anything else.
@@ -452,7 +460,7 @@ import XCUIAutomation
         let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
         try #require(page.waitForExistence(timeout: 15))
         let card = app.buttons["playbackOnce"].firstMatch
-        try #require(card.waitForExistence(timeout: 15))
+        try #require(card.waitUntilReady(timeout: 15))
         // A heading isn't among the static texts, so look at everything on the card.
         let title = NSPredicate(format: "label == 'Try this page in WebKit?'")
         let texts = app.groups["Protected playback"].firstMatch.descendants(matching: .any)
@@ -484,7 +492,7 @@ import XCUIAutomation
         app.launch()
         defer { app.terminate() }
         let once = app.buttons["playbackOnce"].firstMatch
-        try #require(once.waitForExistence(timeout: 15))
+        try #require(once.waitUntilReady(timeout: 15))
         let restoreSize = try app.sizeDocumentForAudit(narrow: true)
         defer { restoreSize() }
         let window = app.windows.firstMatch.frame
@@ -769,12 +777,12 @@ import XCUIAutomation
         field.typeText("//172.20.2.3")
         app.typeKey(.return, modifierFlags: [])
         let visit = app.buttons["visitHTTPOnce"]
-        try #require(visit.waitForExistence(timeout: 4))
+        try #require(visit.waitUntilReady(timeout: 4))
         visit.click()
         let link = app.webViews.firstMatch.links["Open service"]
         try #require(link.waitForExistence(timeout: 8))
         link.click()
-        try #require(visit.waitForExistence(timeout: 5))
+        try #require(visit.waitUntilReady(timeout: 5))
         let destination = app.staticTexts["httpDestination"].firstMatch
         #expect(destination.label == "172.20.2.3:9001" || destination.value as? String == "172.20.2.3:9001")
         visit.click()
@@ -799,13 +807,13 @@ import XCUIAutomation
         try #require(review.waitForExistence(timeout: 6))
         #expect(!visit.exists)
         review.click()
-        try #require(visit.waitForExistence(timeout: 4))
+        try #require(visit.waitUntilReady(timeout: 4))
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
         app.typeKey(.escape, modifierFlags: [])
         try #require(review.waitForExistence(timeout: 4))
         #expect(!visit.exists)
         review.click()
-        try #require(visit.waitForExistence(timeout: 4))
+        try #require(visit.waitUntilReady(timeout: 4))
         visit.click()
         let loaded = app.staticTexts["Saved page"]
         try #require(loaded.waitForExistence(timeout: 5))
@@ -815,7 +823,7 @@ import XCUIAutomation
         try #require(review.waitForExistence(timeout: 6))
         review.click()
         let remember = app.buttons["allowHTTPInSpace"]
-        try #require(remember.waitForExistence(timeout: 4))
+        try #require(remember.waitUntilReady(timeout: 4))
         remember.click()
         let add = app.buttons["Add Exception"].firstMatch
         try #require(add.waitForExistence(timeout: 4))
@@ -846,7 +854,7 @@ import XCUIAutomation
             app.typeKey(.return, modifierFlags: [])
         }
         try submit()
-        try #require(once.waitForExistence(timeout: 5))
+        try #require(once.waitUntilReady(timeout: 5))
         #expect(remember.isHittable)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Router \(appearance)")
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
@@ -854,7 +862,7 @@ import XCUIAutomation
         try #require(loaded.waitForExistence(timeout: 5))
         app.typeKey("h", modifierFlags: [.control, .command])
         try submit()
-        try #require(remember.waitForExistence(timeout: 5))
+        try #require(remember.waitUntilReady(timeout: 5))
         remember.click()
         let add = app.buttons["Add Exception"].firstMatch
         try #require(add.waitForExistence(timeout: 4))
@@ -1184,7 +1192,7 @@ import XCUIAutomation
         app.launchArguments += ["-uitest-panels", "-uitest-external-callback"]
         app.launch()
         let open = app.buttons["Open app"]
-        try #require(open.waitForExistence(timeout: 10))
+        try #require(open.waitUntilReady(timeout: 10))
         #expect(app.staticTexts["Return to app?"].exists)
         #expect(app.staticTexts["Example (com.example.sample)"].exists)
         #expect(app.buttons["Cancel"].isHittable)
@@ -1201,7 +1209,7 @@ import XCUIAutomation
         app.launchArguments += ["-uitest-panels", "-uitest-app-link"]
         app.launch()
         let open = app.buttons["openApp"]
-        try #require(open.waitForExistence(timeout: 10))
+        try #require(open.waitUntilReady(timeout: 10))
         #expect(app.staticTexts["Open “Notes Example”?"].exists)
         #expect(app.staticTexts["com.example.notes · EXAMPLE123"].exists)
         #expect(app.buttons["Cancel"].isHittable)

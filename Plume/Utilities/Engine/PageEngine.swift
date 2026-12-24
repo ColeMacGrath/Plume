@@ -62,6 +62,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// Every open WebKit page in the app, because WebKit's capture rules cross windows and spaces.
     private static let live = NSHashTable<WebKitPage>.weakObjects()
     private var interrupted: (devices: Set<DeviceRequest.Resource>, limit: ContinuousClock.Instant)?
+    /// Whether this page was just allowed to capture and hasn't started yet.
+    private var joining = false
+    private var returning: Task<Void, Never>?
     private var observations: [NSKeyValueObservation] = []
     private var active: WKNavigation?
     private var pendingScripts = false
@@ -2480,6 +2483,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     /// Notes which calls are live before WebKit lets this page capture, because WebKit then mutes all the others.
     private func keepOtherCalls() {
+        joining = true
         let limit = ContinuousClock.now + .seconds(2)
         for other in Self.live.allObjects where other !== self && other.status.hasCall {
             guard let view = other.page else { continue }
@@ -2490,21 +2494,49 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         }
     }
 
+    /// Stops watching the other calls soon after this one is live, because WebKit has muted them by then.
+    ///
+    /// A mute that comes later was made by the person or the site.
+    private func finishJoining() {
+        guard joining else { return }
+        joining = false
+        let limit = ContinuousClock.now + .milliseconds(300)
+        for other in Self.live.allObjects where other !== self {
+            if let interrupted = other.interrupted, interrupted.limit > limit { other.interrupted?.limit = limit }
+        }
+    }
+
     /// Brings back only what was live, and only once.
     ///
-    /// A device the site or the person had already muted stays muted.
+    /// WebKit mutes every live device of a page within a millisecond. One that goes quiet while the other stays live was
+    /// muted on purpose, so it stays muted. So does a device the site or the person had muted before.
     private func continueInterruptedCall(_ view: WKWebView) {
         guard let interrupted else { return }
         guard status.hasCall, interrupted.limit > .now else {
             self.interrupted = nil
             return
         }
-        if view.microphoneCaptureState == .muted, self.interrupted?.devices.remove(.microphone) != nil {
-            resume(.microphone, in: view)
+        guard returning == nil, !quiet(interrupted.devices, in: view).isEmpty else { return }
+        returning = Task { [weak self, weak view] in
+            // WebKit reports the microphone and the camera one after the other.
+            do { try await Task.sleep(for: .milliseconds(10)) } catch { return }
+            guard let self else { return }
+            returning = nil
+            guard let view, view === page, status.hasCall, let noted = self.interrupted?.devices else { return }
+            let muted = quiet(noted, in: view)
+            if muted == noted {
+                self.interrupted = nil
+                for device in muted { resume(device, in: view) }
+            } else {
+                self.interrupted?.devices.subtract(muted)
+            }
         }
-        if view.cameraCaptureState == .muted, self.interrupted?.devices.remove(.camera) != nil {
-            resume(.camera, in: view)
-        }
+    }
+
+    private func quiet(
+        _ devices: Set<DeviceRequest.Resource>, in view: WKWebView
+    ) -> Set<DeviceRequest.Resource> {
+        devices.filter { ($0 == .microphone ? view.microphoneCaptureState : view.cameraCaptureState) == .muted }
     }
 
     private func resume(_ resource: DeviceRequest.Resource, in view: WKWebView) {
@@ -2520,6 +2552,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         continueInterruptedCall(view)
         status.camera = view.cameraCaptureState == .active
         status.microphone = view.microphoneCaptureState == .active
+        if status.camera || status.microphone { finishJoining() }
         status.checkCapture(video: view.cameraCaptureState != .none, audio: view.microphoneCaptureState != .none)
         let microphonePaused = status.hasCall && view.microphoneCaptureState == .muted
         if status.microphonePaused != microphonePaused { status.microphonePaused = microphonePaused }

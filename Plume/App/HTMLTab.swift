@@ -58,15 +58,19 @@ struct HTMLTab: View {
                     Button("Allow Once") {
                         Task { await page.approve(rights, remember: false, project: false) }
                     }
+                    .agrees()
                     if let permissions = page.permissions {
                         Button(project ? "Remember Project" : "Remember File") {
                             Task { await page.approve(rights, remember: true, project: project) }
-                        }.disabled(permissions.saving)
+                        }
+                        .disabled(permissions.saving)
+                        .agrees()
                     }
                 }
             }
             .padding(Theme.outer)
             .frame(width: Theme.commandHeight)
+            .delaysAnswers()
             .onAppear {
                 rights = page.rights; project = false
             }

@@ -53,6 +53,57 @@ import XPC
         #expect(view.presentation.isIdentity)
     }
 
+    /// While a native question covers the page, nothing the person does may reach it or change the pointer.
+    @Test func coveredPageGetsNoInput() throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: .borderless, backing: .buffered,
+            defer: false)
+        let view = ChromiumView()
+        view.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+        window.contentView?.addSubview(view)
+        window.makeFirstResponder(view)
+        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: CGPoint(x: 50, y: 50), modifierFlags: [], timestamp: 0,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        func key(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(
+                NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+        }
+        var sent: [String] = []
+        view.send = { operation, fill in
+            var message = XPCDictionary()
+            fill(&message)
+            sent.append([operation, message["kind"] ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
+        }
+        view.mouseDown(with: try mouse(.leftMouseDown))
+        sent = []
+        view.shielded = true
+        // A held button is let go outside the page, so nothing stays pressed.
+        #expect(sent == ["mouse up", "mouse leave", "focus"])
+        #expect(!view.becomeFirstResponder())
+        sent = []
+        view.mouseMoved(with: try mouse(.mouseMoved))
+        view.mouseDown(with: try mouse(.leftMouseDown))
+        view.mouseUp(with: try mouse(.leftMouseUp))
+        view.rightMouseDown(with: try mouse(.rightMouseDown))
+        view.keyDown(with: try key(.keyDown))
+        view.keyUp(with: try key(.keyUp))
+        view.paste(nil)
+        view.insertText("a", replacementRange: NSRange(location: NSNotFound, length: 0))
+        view.setMarkedText(
+            "a", selectedRange: NSRange(location: 0, length: 1),
+            replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(sent.isEmpty)
+        view.shielded = false
+        view.mouseMoved(with: try mouse(.mouseMoved))
+        #expect(sent == ["mouse move"])
+    }
+
     /// Clicks reach the content beneath the pointer even when the page is offset by a sidebar.
     @Test func magnifiedClick() throws {
         let window = NSWindow(

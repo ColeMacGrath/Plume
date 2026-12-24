@@ -211,8 +211,10 @@ struct Theme {
     static let page = Color(nsColor: .textBackgroundColor)
     /// Window background when there is no document.
     static let canvas = Color(nsColor: .windowBackgroundColor)
-    /// Area behind a decision while a page is being protected.
+    /// Time the page stays covered after a question closes, so the closing click can’t reach it.
     static let shieldDelay = Duration.milliseconds(180)
+    /// Time a question must be readable before a button can agree to it.
+    static let answerDelay = Duration.milliseconds(500)
     /// The current appearance.
     let dark: Bool
     /// Whether faint foreground colors should be replaced by full-strength ink.

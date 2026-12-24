@@ -64,6 +64,8 @@ nonisolated enum ChromiumMessage {
     static let failure = "failure"
     static let blocked = "blocked"
     static let cursor = "cursor"
+    /// The page didn’t use a shortcut that Plume showed it first.
+    static let unusedKey = "unusedKey"
     static let openTab = "openTab"
     static let dialog = "dialog"
     /// Something is dragged over the page: files from another app, or the page's own item.
