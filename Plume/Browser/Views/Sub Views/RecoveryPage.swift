@@ -92,9 +92,7 @@ struct RecoveryPage: View {
         if let retry, reason != .certificate {
             Button("Try again", action: retry)
                 .keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent)
-                .tint(theme.accent)
-                .foregroundStyle(theme.surface)
+                .prominent()
         } else if back == nil, let newTab {
             Button("Open new tab", action: newTab)
                 .buttonStyle(.glass)

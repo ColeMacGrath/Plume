@@ -14,7 +14,7 @@ Start with [AGENTS.md](AGENTS.md) and the [maintenance commands](AgentTools/READ
 
 Press Command-S to show or hide the sidebar. Choose Control-Command-S in Shortcuts if you prefer. Press Command-comma for Settings. General, Spaces, Extensions, Links, Privacy and Shortcuts share one window.
 
-Press Command-T to search or switch tabs. In ordinary browsing, Google suggestions can send multiword searches while you type. Use Settings → General or the switch in the command bar to turn them off. Press Return with no text to open the start page. Press Down from search and use Left, Right and Return to open a pin. Command-1 through Command-8 switch open tabs in sidebar order, skipping closed pins. Command-9 selects the last open tab. Control-Command-9 focuses the tab list.
+Press Command-T to search or switch tabs. In ordinary windows with Google selected, phrases of two or more words go to Google for suggestions while you type, before you press Return. Turn that off in Settings → General or with the switch in the command bar. Private windows, the start page and the address field never send text as you type. Press Return with no text to open the start page. Press Down from search and use Left, Right and Return to open a pin. Command-1 through Command-8 switch open tabs in sidebar order, skipping closed pins. Command-9 selects the last open tab. Control-Command-9 focuses the tab list.
 
 Release starts on the start page with closed pins. Opening a pin uses its original destination. Sites can remember you across launches in Release. Debug uses separate data. Chromium can write ordinary profiles to disk. Press Command-L to enter a web address or search Google. Plume tries HTTPS first. For eligible failures, it offers a warning before an isolated HTTP visit. Ordinary spaces can remember an exception for the exact site and port. Remove these in Settings → Privacy. Ordinary websites can run JavaScript. Press Option-Command-J for site controls, Shift-Command-J to change the setting, then Command-R to reload.
 
@@ -89,6 +89,10 @@ Configured Developer ID releases check GitHub on launch, on activation and when 
 ## How it works
 
 Select the Plume scheme in Xcode and choose **Product → Build Documentation**. The [Plume catalog](Plume/Documentation.docc/Plume.md) covers the browser, security boundaries and performance budgets. The [engine catalog](PlumeEngine/PlumeEngine.docc/PlumeEngine.md) describes the Chromium service.
+
+## Security
+
+Report a weakness privately, as [SECURITY.md](SECURITY.md) explains. [Security](Plume/Documentation.docc/Essentials/Security.md) describes the design and its known limits.
 
 ## License
 

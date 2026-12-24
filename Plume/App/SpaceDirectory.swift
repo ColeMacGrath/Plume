@@ -74,20 +74,34 @@ import Observation
     /// - Parameter details: The extension selected in the central Settings window.
     /// - Returns: False without a usable ordinary window or a settings page.
     func openChromeSettings(_ details: ChromeExtension) -> Bool {
-        guard let path = details.options, !busy, let tabs = settingsTabs, let window = settingsWindow,
-            window.isVisible, window.attachedSheet == nil, tabs.openPage(path, of: details)
-        else { return false }
-        window.makeKeyAndOrderFront(nil)
+        guard let path = details.options, let target = settingsTarget, target.tabs.openPage(path, of: details) else {
+            return false
+        }
+        target.window.makeKeyAndOrderFront(nil)
         return true
     }
 
     /// Opens the Chrome Web Store in a new tab of the last ordinary window.
     func openChromeStore() {
-        guard !busy, let tabs = settingsTabs, let window = settingsWindow, window.isVisible,
-            window.attachedSheet == nil, let address = URL(string: "https://chromewebstore.google.com/"),
-            tabs.openTab(WebAddress(address), selecting: true)
+        guard let target = settingsTarget, let address = URL(string: "https://chromewebstore.google.com/"),
+            target.tabs.openTab(WebAddress(address), selecting: true)
         else { return }
-        window.makeKeyAndOrderFront(nil)
+        target.window.makeKeyAndOrderFront(nil)
+    }
+
+    /// The ordinary window that Settings may open a tab in now.
+    ///
+    /// Nil while it shows another space than the focused one, or something that waits for an answer.
+    private var settingsTarget: (tabs: TabsModel, window: NSWindow, sessions: WindowSessions)? {
+        guard !busy, let tabs = settingsTabs, let window = settingsWindow, let sessions = settingsSessions,
+            focused === sessions, tabs.ready, !tabs.isPrivate, window.isVisible, window.attachedSheet == nil,
+            !sessions.permissions.showingQuitWarning
+        else { return nil }
+        guard let page = tabs.current?.navigation else { return (tabs, window, sessions) }
+        guard page.peek == nil, !page.video.presenting, !page.showingAlerts, !page.showingScripts,
+            page.panels.question == nil, page.panels.popup == nil, sessions.permissions.prompt(for: page) == nil
+        else { return nil }
+        return (tabs, window, sessions)
     }
 
     /// Opens a provider’s isolated settings while the originating window still owns it.
@@ -103,19 +117,14 @@ import Observation
         _ addon: BrowserAddon, host: ExtensionHost, from source: UUID? = nil, requested: URL? = nil,
         validSource: () -> Bool = { true }
     ) async -> ExtensionOptions? {
-        guard let tabs = settingsTabs, let window = settingsWindow, let sessions = settingsSessions else { return nil }
+        guard let (tabs, window, sessions) = settingsTarget else { return nil }
         let selection = tabs.session.selection
         func available() -> Bool {
-            guard !Task.isCancelled, !busy, settingsWindow === window, settingsTabs === tabs,
-                source == nil || (tabs.extensionWindow == source && tabs.session.selection == selection), validSource(),
-                settingsSessions === sessions, focused === sessions, sessions.space.extensions === host,
-                host.hasOptions(addon), tabs.ready, !tabs.isPrivate, window.isVisible,
-                window.attachedSheet == nil, !sessions.permissions.showingQuitWarning
+            guard !Task.isCancelled, let target = settingsTarget, target.window === window, target.tabs === tabs,
+                target.sessions === sessions
             else { return false }
-            guard let page = tabs.current?.navigation else { return true }
-            return page.peek == nil && !page.video.presenting && !page.showingAlerts && !page.showingScripts
-                && page.panels.question == nil && page.panels.popup == nil
-                && sessions.permissions.prompt(for: page) == nil
+            return (source == nil || (tabs.extensionWindow == source && tabs.session.selection == selection))
+                && validSource() && sessions.space.extensions === host && host.hasOptions(addon)
         }
         guard available() else { return nil }
         let existing = tabs.settings(addon)
@@ -335,6 +344,15 @@ import Observation
             if let removed {
                 await root?.proxy.removeSpace(removed)
                 UserDefaults.standard.removeObject(forKey: "html.access." + removed.uuidString)
+                if let links = root?.linkRules { await links.forget(space: removed) }
+                LoginVault.forget(removed)
+                // Receipts hold no choice of their own, so one that stays is only clutter.
+                do { try DecisionReceipt.forget(space: removed) } catch { failed = true }
+                if settingsSessions === cached[removed] {
+                    settingsWindow = nil
+                    settingsTabs = nil
+                    settingsSessions = nil
+                }
                 cached[removed] = nil
                 #if !DEBUG
                     UserDefaults.standard.removeObject(forKey: "spaceWindows." + removed.uuidString)

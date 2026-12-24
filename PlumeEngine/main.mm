@@ -131,7 +131,7 @@ std::string PreferredLanguage() {
 
 }  // namespace
 
-int main(int argc, char* argv[]) {
+int main(int, char* argv[]) {
   @autoreleasepool {
     [EngineApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
@@ -168,7 +168,8 @@ int main(int argc, char* argv[]) {
     std::filesystem::remove_all(profiles / ".store-choices", error);
     if (!IsMatchingRuntime(bundle)) return 1;
 
-    CefMainArgs main_args(argc, argv);
+    // Plume's service passes nothing. Whatever another program adds must not become a Chromium switch.
+    CefMainArgs main_args(1, argv);
     CefSettings settings;
     settings.no_sandbox = false;
     settings.windowless_rendering_enabled = true;

@@ -107,7 +107,7 @@ struct MainWindow: View {
             [
                 space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts,
                 history = sessions.history, library = LibraryAccess.ordinary(sessions),
-                httpExceptions = sessions.httpExceptions
+                httpExceptions = sessions.httpExceptions, weak sessions
             ] restoration in
             #if DEBUG
                 if failOnce {
@@ -151,9 +151,10 @@ struct MainWindow: View {
                 }
             }
             if let library, let history {
-                model.navigation.forgetVisits = { [weak history] authority in
+                model.navigation.forgetVisits = { [weak history, weak sessions] authority in
                     await history?.flush()
                     try await library.store.eraseHistory(in: library.space, authority: authority, since: .distantPast)
+                    sessions?.forgetClosedTabs()
                 }
             }
             if model.navigation.scripts == nil { model.navigation.scripts = scripts }
@@ -205,7 +206,10 @@ struct MainWindow: View {
         outgoing?.revoke()
         outgoing?.revokeLocation()
         previous[currentProfile] = (sessions, tabs)
-        let target = previous.removeValue(forKey: id)?.1 ?? Self.makeTabs(next)
+        // A deleted space can come back through sync with the same identifier. Its old tabs must not.
+        previous = previous.filter { item in directory.listings.contains { $0.id == item.key } }
+        let kept = previous.removeValue(forKey: id)
+        let target = kept.flatMap { $0.0 === next ? $0.1 : nil } ?? Self.makeTabs(next)
         currentProfile = id
         sessions = next
         tabs = target
@@ -589,6 +593,7 @@ struct MainWindow: View {
         let browser = LibraryBrowser(
             store: source.store, space: source.space, recorder: sessions.history,
             current: site, collection: collection, lookup: sessions.space.removal)
+        browser.visitsDeleted = { [weak sessions] in sessions?.forgetClosedTabs() }
         browser.restoreTab = { [weak tabs, $library] entry in
             guard let tabs, let site = entry.destination, let id = tabs.restoreArchived(site) else { return false }
             $library.wrappedValue = nil
@@ -821,7 +826,7 @@ struct MainWindow: View {
                     } else if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {
                         extensionActions(host)
                             .disabled(blocked || browser.phase != .ready)
-                    } else if page.engine == .chromium, page.extensionWindow != nil,
+                    } else if !isPrivate, page.engine == .chromium, page.extensionWindow != nil,
                         sessions.space.chromeSpace != nil
                     {
                         ChromeButtons(store: .shared, page: page, indicators: icons, narrow: narrow) {

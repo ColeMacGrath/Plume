@@ -501,14 +501,19 @@ import XPC
         await ChromiumEngine.shared.finish(within: .seconds(10))
         var erased = true
         for space in spaces {
-            erased = await ChromiumEngine.shared.erase(space: space.uuidString, memory: false, host: nil) && erased
+            erased = await ChromiumEngine.shared.erase(space: space.uuidString) && erased
         }
         return erased
     }
 
     /// Loads an offline page in one Chromium profile and returns the first title that is one of its answers.
-    private func answer(_ path: String, space: UUID?, among answers: Set<String>) async throws -> String? {
-        let address = try #require(AddressInput.destination("https://www.example.com/" + path))
+    ///
+    /// The closure runs while that page is still open.
+    private func answer(
+        _ path: String, at host: String = "www.example.com", space: UUID?, among answers: Set<String>,
+        then: (ChromiumPage) async throws -> Void = { _ in }
+    ) async throws -> String? {
+        let address = try #require(AddressInput.destination("https://" + host + "/" + path))
         let storage = WebKitStorage()
         // Storage without an identifier keeps Chromium in memory unless told otherwise.
         storage.engines.temporary = space == nil
@@ -528,10 +533,58 @@ import XPC
         host.addSubview(view)
         view.layoutSubtreeIfNeeded()
         for _ in 0..<400 where page.status.failure == nil {
-            if let title = page.status.decoration.title, answers.contains(title) { return title }
+            if let title = page.status.decoration.title, answers.contains(title) {
+                try await then(page)
+                return title
+            }
             try await Task.sleep(for: .milliseconds(40))
         }
         return nil
+    }
+
+    /// Clearing one website reaches everything it stored, and stops at its own space and address.
+    @Test func clearsOneSite() async throws {
+        let space = UUID()
+        let neighbor = UUID()
+        let none = "Found nothing"
+        let all = "Found local cache database cookie shared"
+        let first = try await answer("storage", space: space, among: [none, all])
+        let other = try await answer("storage", space: neighbor, among: [none, all])
+        let shop = "shop.example.com"
+        let sibling = try await answer("storage", at: shop, space: space, among: ["Found shared"])
+        var refused = true
+        var cleared = false
+        let full = try await answer("storage", space: space, among: [none, all]) { page in
+            let address = try #require(AddressInput.destination("https://www.example.com/storage"))
+            let elsewhere = try #require(AddressInput.destination("https://shop.example.com/"))
+            // An in-memory page has no certificate of its own.
+            page.status.location = .web(address, secure: true)
+            let clear = try #require(page.status.clearChromiumSite)
+            refused = await !clear(elsewhere)
+            cleared = await clear(address)
+        }
+        let siblingAfter = try await answer(
+            "storage", at: shop, space: space, among: [none, all, "Found local cache database cookie"])
+        // The visit above shared a new cookie with the whole domain.
+        let after = try await answer("storage", space: space, among: [none, all, "Found shared"])
+        let untouched = try await answer("storage", space: neighbor, among: [none, all])
+        let erased = await discard([space, neighbor])
+        #expect(first == none && other == none && full == all)
+        #expect(refused && cleared)
+        // The cookie both subdomains share is gone, and the sibling keeps what is its own.
+        #expect(sibling == "Found shared" && siblingAfter == "Found local cache database cookie")
+        #expect(after == "Found shared")
+        #expect(untouched == all)
+        #expect(erased)
+    }
+
+    /// Chromium reports the setting it really uses, so the switch can’t promise more than the engine does.
+    @Test func encryptedLookupsFollowTheChoice() async throws {
+        _ = try await answer("return", space: nil, among: ["First visit", "Returned", "Cookie refused"])
+        try #require(ChromiumEngine.shared.running)
+        #expect(await ChromiumEngine.shared.confirmSecureDNS(false))
+        #expect(await ChromiumEngine.shared.confirmSecureDNS(true))
+        #expect(await ChromiumEngine.shared.confirmSecureDNS(false))
     }
 
     /// A sign-in must outlive the engine process, which exits every time Plume quits.

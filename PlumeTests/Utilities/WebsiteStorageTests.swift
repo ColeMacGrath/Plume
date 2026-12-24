@@ -206,6 +206,28 @@ import WebKit
         }
     }
 
+    @Test func `Forgetting a site ends every choice made for it and no other`() throws {
+        let storage = WebKitStorage(preview: UUID())
+        let site = "birds.example"
+        let other = "tides.example"
+        let lowered = DocumentProtection(extraTracking: false, fingerprinting: false)
+        for name in [site, other] {
+            storage.links.toggle(name)
+            storage.colors.set(name, adapt: false)
+            storage.protection.set(name, to: lowered)
+            storage.work?.allow(.account, on: name)
+        }
+        #expect(!storage.links.cleans(site) && !storage.colors.adapts(site))
+        #expect(storage.protection.rules(site) == lowered)
+        #expect(storage.forgetChoices(for: site))
+        #expect(storage.links.cleans(site) && storage.colors.adapts(site))
+        #expect(!storage.links.cleans(other) && !storage.colors.adapts(other))
+        #expect(storage.protection.rules(site) == DocumentProtection() && storage.protection.rules(other) == lowered)
+        #expect(storage.work?.knows(site) != true)
+        // Forgetting twice changes nothing.
+        #expect(storage.forgetChoices(for: site) && storage.links.cleans(site))
+    }
+
     @Test func `Private cookies stay in memory and disappear with the window`() async throws {
         let window = SpacesModel(storage: WebKitStorage())
         weak var released: WKWebsiteDataStore?

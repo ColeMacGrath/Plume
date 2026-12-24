@@ -49,6 +49,16 @@ import Testing
         #expect(defaults.data(forKey: key) == nil && WorkSignIns(space: space, defaults: defaults).choices.isEmpty)
     }
 
+    @Test func `Forgetting a site leaves the other servers and their ports`() throws {
+        let saved = WorkSignIns(space: UUID(), defaults: nil)
+        for site in ["intranet.example", "intranet.example:8443", "wiki.example"] {
+            saved.allow(.account, on: site)
+            saved.allow(robin, on: site)
+        }
+        #expect(saved.forget("intranet.example") && saved.forget("unknown.example"))
+        #expect(Set(saved.choices.map(\.site)) == ["intranet.example:8443", "wiki.example"])
+    }
+
     @Test func `The list has a limit and says when it is full`() {
         let saved = WorkSignIns(space: UUID(), defaults: nil)
         for index in 0...WorkSignIns.limit { saved.allow(.account, on: "site\(index).example") }

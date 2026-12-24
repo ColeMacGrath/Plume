@@ -4,13 +4,15 @@ Share saved destinations between personal Macs using the same iCloud account.
 
 ## Overview
 
-Open Settings → General and enable Sync with iCloud on each Mac. It starts off. Sync now asks for an immediate comparison. The date updates only after a successful comparison and local save. Turning the switch off stops future transfers on that Mac and leaves the existing copies in place.
+Open Settings → General and enable Sync with iCloud on each Mac. It starts off. Sync now asks for an immediate comparison. The date updates only after a successful comparison and local save. Only Plume can turn the switch on. If its saved position was changed by something else, sync stays off until you choose again. Turning the switch off stops future transfers on that Mac and leaves the existing copies in place.
 
 ### Moving from a test build
 
 The signature selects the database. Each database has a separate switch, success date and encrypted comparison copy. On the first Mac, turn on sync in Settings → General or choose Sync now if it is already on. Wait for Last synced before doing the same on another Mac.
 
 An older copy without a database label still verifies the account. Plume ignores its revision and starts a fresh comparison using the local saved items. Existing items in the destination merge with local items. A first sync can create a missing private collection. Once this database has synced, Plume checks its own revision and pauses if that copy disappears. Keep your local data and check the original iCloud account if that happens.
+
+Plume also remembers in the Keychain which copy it compared last. If Plume’s preferences were deleted, sync pauses instead of taking the collection for a new one. Turn sync off and on again to start over. Items on both sides merge, and nothing is removed. An older copy put back in their place also pauses sync, and stays refused.
 
 ### What travels
 

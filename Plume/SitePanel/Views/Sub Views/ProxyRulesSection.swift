@@ -165,9 +165,7 @@ struct ProxyRulesSection: View {
                     .accessibilityLabel("Rule action")
                     Spacer()
                     Button("Add rules") { addRules() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.surface)
+                        .prominent()
                         .disabled(
                             controller.busy || controller.lockedOut
                                 || patternInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

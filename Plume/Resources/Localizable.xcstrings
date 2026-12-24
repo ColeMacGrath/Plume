@@ -3928,16 +3928,6 @@
         }
       }
     },
-    "Chromium removed host cookies. Other data may remain. Reset saved Chromium data in Privacy." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chromium eliminó las cookies del servidor. Pueden quedar otros datos. Restablece los datos guardados de Chromium en Privacidad."
-          }
-        }
-      }
-    },
     "Claude Code (Code tab + CLI)" : {
       "comment" : "Local MCP assistant controls and setup.",
       "localizations" : {
@@ -3967,16 +3957,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limpiar enlaces de seguimiento"
-          }
-        }
-      }
-    },
-    "Clear Chromium cookies…" : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Borrar cookies de Chromium…"
           }
         }
       }
@@ -5454,7 +5434,15 @@
       }
     },
     "Fingerprint protection is unavailable on this Mac." : {
-
+      "comment" : "Warning in the site panel.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La protección contra identificación no está disponible en esta Mac."
+          }
+        }
+      }
     },
     "Finish calls, edits and downloads before reopening this page." : {
       "localizations" : {
@@ -5914,7 +5902,15 @@
       }
     },
     "JavaScript" : {
-
+      "comment" : "Name of the web language. Not translated.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JavaScript"
+          }
+        }
+      }
     },
     "JavaScript for this session" : {
       "comment" : "Local assistant controls and review.",
@@ -6518,17 +6514,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Coincidencia en el fragmento."
-          }
-        }
-      }
-    },
-    "Matching archived tabs are deleted too." : {
-      "comment" : "Search and restore saved sleeping tabs.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "También se eliminan las pestañas archivadas que coincidan."
           }
         }
       }
@@ -8174,7 +8159,15 @@
       }
     },
     "Proxy rule patterns" : {
-
+      "comment" : "VoiceOver name of the field for rule patterns.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Patrones de las reglas de proxy"
+          }
+        }
+      }
     },
     "Proxy rules failed verification. Traffic fails closed." : {
       "comment" : "Site panel detail during storage lockout.",
@@ -8188,10 +8181,26 @@
       }
     },
     "Proxy server address" : {
-
+      "comment" : "VoiceOver name of the server address field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dirección del servidor proxy"
+          }
+        }
+      }
     },
     "Proxy server name" : {
-
+      "comment" : "VoiceOver name of the server name field.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nombre del servidor proxy"
+          }
+        }
+      }
     },
     "Proxy servers" : {
       "comment" : "Heading for configured proxy servers list.",
@@ -8483,16 +8492,6 @@
         }
       }
     },
-    "Remove Chromium host cookies? Shared domain cookies and other storage may remain." : {
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Eliminar las cookies del servidor en Chromium? Podrían quedar cookies de dominio compartidas y otros datos."
-          }
-        }
-      }
-    },
     "Remove exceptions in Site information on any secure page in this space." : {
       "extractionState" : "stale",
       "localizations" : {
@@ -8566,17 +8565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Borrar las cookies y el almacenamiento de WebKit de este grupo de sitios? Se conservan los ajustes de las extensiones."
-          }
-        }
-      }
-    },
-    "Remove WebKit group data, visits to this site, device permissions and zoom? Chromium storage stays." : {
-      "comment" : "Site panel or secure connection error.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Borrar los datos del grupo de WebKit, las visitas a este sitio, los permisos y el zoom? Se conservan los datos de Chromium."
           }
         }
       }
@@ -10346,17 +10334,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se pudieron restaurar o guardar las pestañas. Los cambios de esta ventana podrían perderse al salir."
-          }
-        }
-      }
-    },
-    "Tabs, files, bookmarks and security restrictions stay." : {
-      "comment" : "Site panel or secure connection error.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se conservan las pestañas, los archivos, los favoritos y las restricciones de seguridad."
           }
         }
       }
@@ -12333,6 +12310,138 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Actualización de seguridad lista"
+          }
+        }
+      }
+    },
+    "Remove this site’s data in both engines, its visits, permissions and other choices?" : {
+      "comment" : "Question for Forget Site on a Chromium page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar los datos de este sitio en ambos motores, sus visitas, permisos y otras opciones?"
+          }
+        }
+      }
+    },
+    "Remove this site’s WebKit data, visits, permissions and other choices? Chromium data stays." : {
+      "comment" : "Question for Forget Site on a WebKit page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar los datos de WebKit de este sitio, sus visitas, permisos y otras opciones? Los datos de Chromium se conservan."
+          }
+        }
+      }
+    },
+    "Tabs, files, bookmarks, saved logins and blocked scripts stay." : {
+      "comment" : "What Forget Site keeps.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las pestañas, los archivos, los marcadores, los inicios de sesión guardados y los scripts bloqueados se conservan."
+          }
+        }
+      }
+    },
+    "Chromium cleared this site. Cached files stay until you reset saved Chromium data in Privacy." : {
+      "comment" : "Result of clearing one website in Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chromium borró los datos de este sitio. Los archivos en caché se conservan hasta que restablezcas los datos guardados de Chromium en Privacidad."
+          }
+        }
+      }
+    },
+    "Clear Chromium site data…" : {
+      "comment" : "Button that asks before clearing one website in Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borrar datos del sitio en Chromium…"
+          }
+        }
+      }
+    },
+    "Matching archived tabs are deleted too. Closed tabs can’t be reopened." : {
+      "comment" : "Note before deleting history.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "También se eliminan las pestañas archivadas que coincidan. Las pestañas cerradas no se podrán volver a abrir."
+          }
+        }
+      }
+    },
+    "Open address" : {
+      "comment" : "Label of the command bar row that opens a typed address. An action, not a state.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir"
+          }
+        }
+      }
+    },
+    "Secure DNS" : {
+      "comment" : "Heading in Settings → Privacy → Browser.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DNS seguro"
+          }
+        }
+      }
+    },
+    "Use secure DNS in Chromium" : {
+      "comment" : "Switch in Settings → Privacy → Browser.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar DNS seguro en Chromium"
+          }
+        }
+      }
+    },
+    "Encrypts the names Chromium looks up when your Mac’s DNS provider supports it. Otherwise Chromium uses ordinary DNS. WebKit always follows your Mac’s settings. This applies to every space." : {
+      "comment" : "Explains the secure DNS switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cifra los nombres que Chromium consulta si el proveedor de DNS de tu Mac lo permite. Si no, Chromium usa el DNS normal. WebKit siempre sigue los ajustes de tu Mac. Se aplica a todos los espacios."
+          }
+        }
+      }
+    },
+    "Clear this website’s cookies and storage in Chromium? Sites that share its sign-in are signed out too." : {
+      "comment" : "Question before clearing one website in Chromium.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Borrar las cookies y el almacenamiento de este sitio en Chromium? También se cerrará la sesión en los sitios que la comparten."
+          }
+        }
+      }
+    },
+    "You can’t change this while proxy rules or the kill switch are on. While a page follows them, Chromium uses no secure DNS." : {
+      "comment" : "Shown under the secure DNS switch.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No puedes cambiar esto mientras haya reglas de proxy o el interruptor de corte esté armado. Mientras una página las siga, Chromium no usa DNS seguro."
           }
         }
       }

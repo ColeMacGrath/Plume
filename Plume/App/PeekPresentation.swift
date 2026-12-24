@@ -34,7 +34,7 @@ struct PeekPresentation: ViewModifier {
                                 .accessibilityHidden(true)
                             PeekView(model: model, dismiss: { finish(model, from: source) }) { address in
                                 Button("Open in tab") { finish(model, from: source, keep: address) }
-                                    .buttonStyle(.glassProminent)
+                                    .prominent()
                                     .disabled(tabs.session.tabs.count >= 1000)
                                     .accessibilityIdentifier("keepPeek")
                             }

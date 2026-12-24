@@ -196,15 +196,6 @@ class ConnectionsClosed final : public CefCompletionCallback {
   IMPLEMENT_REFCOUNTING(ConnectionsClosed);
 };
 
-class CookieDeletion final : public CefDeleteCookiesCallback {
- public:
-  explicit CookieDeletion(std::string request) : request_(std::move(request)) {}
-  void OnComplete(int count) override { ErasureReply(request_, count >= 0); }
- private:
-  const std::string request_;
-  IMPLEMENT_REFCOUNTING(CookieDeletion);
-};
-
 // Reports one profile's finished cookie write during quit.
 class CookieSave final : public CefCompletionCallback {
  public:
@@ -215,13 +206,6 @@ class CookieSave final : public CefCompletionCallback {
 
 // The longest quit waits for cookie writes before closing pages anyway.
 constexpr int64_t kCookieSaveSeconds = 3;
-
-void EraseHost(CefRefPtr<CefRequestContext> context, const std::string& host, const std::string& request) {
-  const auto manager = context->GetCookieManager(nullptr);
-  if (!manager || !manager->DeleteCookies("https://" + host + "/", "", new CookieDeletion(request))) {
-    ErasureReply(request, false);
-  }
-}
 
 // Used only until Chromium's own site-based blocking is verified: cookies for the page's exact host.
 class FirstPartyCookies final : public CefCookieAccessFilter {
@@ -591,26 +575,6 @@ void Engine::Receive(xpc_object_t message) {
     if (request && IsSpaceIdentifier(*request)) ErasureReply(*request, removed);
     return;
   }
-  if (*operation == message::kEraseCookies) {
-    auto request = ReadString(message, "request", 36);
-    auto space = ReadString(message, "space", 36);
-    auto host = ReadString(message, "host", 253);
-    if (!request || !IsSpaceIdentifier(*request)) return;
-    if (!space || !IsSpaceIdentifier(*space) || !host || host->empty() ||
-        host->find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") != std::string::npos) {
-      return ErasureReply(*request, false);
-    }
-    const bool memory = xpc_dictionary_get_bool(message, "private");
-    if (memory && !contexts_.contains("private:" + *space)) return ErasureReply(*request, false);
-    auto& entry = Context(*space, memory);
-    if (!entry.initialized) {
-      if (entry.pending_cookies.size() >= 16) return ErasureReply(*request, false);
-      entry.pending_cookies.emplace_back(*host, *request);
-    } else {
-      EraseHost(entry.context, *host, *request);
-    }
-    return;
-  }
   if (*operation == message::kProxy) {
     UpdateProxy(message);
     return;
@@ -624,6 +588,17 @@ void Engine::Receive(xpc_object_t message) {
   if (*operation == message::kChooseExtension) {
     auto request = ReadString(message, "request", 36);
     if (request && IsSpaceIdentifier(*request)) ErasureReply(*request, ChooseExtension(message));
+    return;
+  }
+  if (*operation == message::kSecureDns) {
+    secure_dns_ = xpc_dictionary_get_bool(message, "value");
+    ApplyGlobalDnsPreferences();
+    auto request = ReadString(message, "request", 36);
+    if (!request || !IsSpaceIdentifier(*request)) return;
+    auto global = CefPreferenceManager::GetGlobalPreferenceManager();
+    auto mode = global ? global->GetPreference("dns_over_https.mode") : nullptr;
+    const std::string wanted = secure_dns_ ? "automatic" : "off";
+    ErasureReply(*request, mode && mode->GetType() == VTYPE_STRING && mode->GetString().ToString() == wanted);
     return;
   }
   if (*operation == message::kSecurityList) {
@@ -733,7 +708,7 @@ Engine::ContextEntry& Engine::Context(const std::string& space, bool in_memory) 
   if (!in_memory) guard->space = space;
   CefRefPtr<ProxyContextHandler> handler(new ProxyContextHandler(key, guard));
   CefRefPtr<CefRequestContext> context = CefRequestContext::CreateContext(settings, handler);
-  auto [it, _] = contexts_.emplace(key, ContextEntry{context, std::move(guard), false, {}, {}, {}, {}});
+  auto [it, _] = contexts_.emplace(key, ContextEntry{context, std::move(guard), false, {}, {}, {}});
   return it->second;
 }
 
@@ -750,8 +725,6 @@ void Engine::ContextInitialized(const std::string& key, CefRefPtr<CefRequestCont
   ApplyCookiePolicy(entry);
   if (!key.starts_with("private:")) ApplyAccess(context, extensions_);
 
-  for (const auto& [host, request] : entry.pending_cookies) EraseHost(context, host, request);
-  entry.pending_cookies.clear();
   auto waiting = std::move(entry.waiting);
   entry.waiting.clear();
   for (auto& pending : waiting) {
@@ -982,7 +955,7 @@ bool Engine::ApplyGlobalDnsPreferences() {
     return effective && effective->IsEqual(value);
   };
   auto doh = CefValue::Create();
-  doh->SetString(protect ? "off" : "automatic");
+  doh->SetString(protect || !secure_dns_ ? "off" : "automatic");
   auto client = CefValue::Create();
   client->SetBool(!protect);
   const bool doh_ok = apply("dns_over_https.mode", doh);

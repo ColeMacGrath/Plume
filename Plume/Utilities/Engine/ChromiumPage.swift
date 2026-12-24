@@ -212,11 +212,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         status.privacyStore = storage
         status.retryThreatCheck = { [weak self] in self?.retryCheck() }
         status.resumeThreatCheck = { [weak self] in self?.retryCheck(automatic: true) }
-        status.removeChromiumCookies = { [weak self] address in
-            guard let self, attached, created, committed == address.url, status.secureSite != nil,
-                let host = address.url.host()
-            else { return false }
-            return await ChromiumEngine.shared.erase(space: space, memory: !persistent, host: host)
+        status.clearChromiumSite = { [weak self] address in
+            guard let self, attached, created, committed == address.url, status.secureSite != nil else { return false }
+            return await ChromiumEngine.shared.clear(address.url, on: identifier)
         }
         status.proxyController = storage?.proxy?.controller
         status.proxySpaceID = proxySpaceID
@@ -774,6 +772,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         case ChromiumMessage.passkey: passkey(message)
         case ChromiumMessage.location: location(message)
         case ChromiumMessage.playback: status.playback.refuse()
+        case ChromiumMessage.secret: view?.typesSecret = message.flag("value") == true
         case "callDocumentEnded":
             // CEF has already committed a replacement. Revoking would close the new page.
             status.chromiumCapture(video: false, audio: false)
@@ -1392,10 +1391,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         applyProxyBlock(.blocked(bridge.controller.closed ? .manualKillSwitch : .storageUnavailable))
     }
 
+    private var openings: [ContinuousClock.Instant] = []
+
     private func openTab(_ message: ChromiumEvent) {
         guard let url = message.url(), status.canAnswerDevice, status.secureSite != nil,
             let link = WebAddress(url).flatMap({ $0.url.scheme == "https" ? $0 : WebAddress.submitted(url) })
         else { return }
+        // Nobody opens this many by hand. A broken page or engine must not fill the window with tabs.
+        openings.removeAll { $0 < .now - .seconds(2) }
+        guard openings.count < 10 else { return }
+        openings.append(.now)
         let target = storage?.links.cleans(status.secureSite ?? "") == false ? link : LinkPrivacy.clean(link)
         if message.flag("background") == true {
             _ = status.openBackgroundTab?(target)
@@ -1997,6 +2002,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func forgetLogins() {
         hasFields = false
         typedLogin = false
+        view?.typesSecret = false
         let waiting = loginAnswers.values
         loginAnswers = [:]
         for reply in waiting { reply.resume(returning: nil) }
@@ -2025,7 +2031,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard let view, let window = view.host, !view.shielded, !view.isHiddenOrHasHiddenAncestor else { return }
         let menu = makeMenu(item, in: view)
         defer {
-            for entry in menu.items { entry.representedObject = nil }
+            ChromiumMenuAction.release(menu)
         }
         guard !menu.items.isEmpty else { return }
         // The engine answers after the click's own event has passed. AppKit needs one to place a context menu.
@@ -2045,7 +2051,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
     private func copied(_ picture: Data?) {
         guard let copy = copying else { return }
         copying = nil
-        guard let picture, attached, committed == copy.document, .now < copy.deadline else { return NSSound.beep() }
+        guard let picture, picture.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), attached,
+            committed == copy.document, .now < copy.deadline
+        else { return NSSound.beep() }
         pasteboard.clearContents()
         pasteboard.setData(picture, forType: .png)
     }
@@ -2077,9 +2085,11 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             if persistent { add(String(localized: "Learn Spelling")) { [weak view] in view?.respell("learn", word) } }
             separate()
         }
+        // A menu can stay open while the page moves on. Its choices belong to the document that was clicked.
+        let origin = status.searchIdentity
         if let link = item.link, status.secureSite != nil {
             let open = ChromiumMenuAction(String(localized: "Open Link in New Tab")) { [weak self] in
-                guard let self else { return }
+                guard let self, status.searchIdentity == origin else { return }
                 let target = storage?.links.cleans(status.secureSite ?? "") == false ? link : LinkPrivacy.clean(link)
                 _ = status.openBackgroundTab?(target)
             }
@@ -2124,7 +2134,10 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         if !phrase.isEmpty {
             separate()
             let short = phrase.count > 24 ? phrase.prefix(24) + "…" : phrase[...]
-            if phrase.count <= 100, !phrase.contains(where: \.isNewline) {
+            // The Mac may ask Apple about the words, outside Plume’s proxy and after a private window is gone.
+            if persistent, storage?.proxy?.controller.configuration.isActive(for: proxySpaceID) != true,
+                phrase.count <= 100, !phrase.contains(where: \.isNewline)
+            {
                 add(String(localized: "Look Up “\(short)”")) { [weak view] in
                     guard let view else { return }
                     view.showDefinition(
@@ -2136,7 +2149,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 let address = provider.search(phrase.split(whereSeparator: \.isWhitespace).joined(separator: " "))
             {
                 add(String(localized: "Search with \(provider.name)")) { [weak self] in
-                    guard let self, status.openClickedTab?(address) != true else { return }
+                    guard let self, status.searchIdentity == origin, status.openClickedTab?(address) != true
+                    else { return }
                     _ = status.openBackgroundTab?(address)
                 }
             }

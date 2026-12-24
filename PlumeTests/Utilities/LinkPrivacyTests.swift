@@ -442,6 +442,36 @@ import WebKit
         #expect(broken.failed && broken.sites.isEmpty)
     }
 
+    @Test func `Forgetting a host removes its exceptions on every port`() async {
+        var stored: Set = ["birds.example:80", "birds.example:8080", "docs.birds.example:80"]
+        let list = HTTPExceptions(read: { stored }, save: { stored = $0 })
+        #expect(await list.forget(host: "Birds.example"))
+        #expect(list.sites == ["docs.birds.example:80"] && stored == list.sites)
+        let broken = HTTPExceptions(read: { ["invalid"] })
+        #expect(await broken.forget(host: "birds.example") == false)
+        let full = HTTPExceptions(read: { ["birds.example:80"] }, save: { _ in throw LocalStorage.Failure.invalid })
+        #expect(await full.forget(host: "birds.example") == false)
+    }
+
+    /// A tracker on another port is still that tracker, and a longer name is another site.
+    @Test func `Starter rules cover every port`() throws {
+        struct Rule: Decodable {
+            struct Trigger: Decodable {
+                let filter: String
+                enum CodingKeys: String, CodingKey { case filter = "url-filter" }
+            }
+            let trigger: Trigger
+        }
+        let rules = try JSONDecoder().decode([Rule].self, from: Data(StarterRules.source.utf8))
+        let filters = try rules.map { try Regex($0.trigger.filter) }
+        for address in ["https://stats.doubleclick.net/x", "https://doubleclick.net:8443/x"] {
+            #expect(filters.contains { address.firstMatch(of: $0) != nil })
+        }
+        for address in ["https://doubleclick.net.birds.example/x", "https://birds.example/doubleclick.net/"] {
+            #expect(!filters.contains { address.firstMatch(of: $0) != nil })
+        }
+    }
+
     @Test func `Exceptions are local, exact, revocable and fail closed`() async {
         let list = HTTPExceptions()
         let other = HTTPExceptions()

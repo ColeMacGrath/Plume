@@ -92,6 +92,8 @@ nonisolated final class PageElement: NSAccessibilityElement, NSAccessibilityElem
             case "checkBox", "switch", "radioButton", "toggleButton", "menuItemCheckBox", "menuItemRadio":
                 return node.states.contains("mixed") ? 2 : node.states.contains("checked") ? 1 : 0
             case "tab": return node.states.contains("selected")
+            // VoiceOver learns how long a password is, as in the Mac’s own fields, and nothing else.
+            case _ where node.states.contains("protected"): return String(repeating: "•", count: node.value.count)
             default: return node.value.isEmpty && !PageRole.isField(node) ? nil : node.value
             }
         }

@@ -125,7 +125,7 @@ struct SpacesView: View {
                     } label: {
                         if editing == nil { Text("Add space") } else { Text("Save changes") }
                     }
-                    .buttonStyle(.glassProminent)
+                    .prominent()
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }

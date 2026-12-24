@@ -42,4 +42,14 @@ final class ChromiumMenuAction: NSObject {
     }
 
     @objc private func run() { action() }
+
+    /// Ends every action of a closed menu, with the words and links it kept.
+    ///
+    /// - Parameter menu: A menu whose items, or those of its submenus, hold their own actions.
+    static func release(_ menu: NSMenu) {
+        for item in menu.items {
+            item.representedObject = nil
+            if let submenu = item.submenu { release(submenu) }
+        }
+    }
 }

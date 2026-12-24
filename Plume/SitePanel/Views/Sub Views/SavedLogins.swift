@@ -5,6 +5,7 @@ struct SavedLogins: View {
     /// The space's logins.
     let vault: LoginVault
     @Environment(\.plumeTheme) private var theme
+    @Environment(\.appearsActive) private var active
     @State private var filter = ""
     @State private var shown: (id: UUID, password: String)?
     @State private var erasing = false
@@ -78,6 +79,12 @@ struct SavedLogins: View {
         .privacySensitive()
         .task { await vault.prepare() }
         .onDisappear { shown = nil }
+        .onChange(of: active) { if !active { shown = nil } }
+        .task(id: shown?.id) {
+            guard shown != nil else { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            shown = nil
+        }
         .confirmationDialog("Remove all logins saved in this space?", isPresented: $erasing) {
             Button("Remove All Logins", role: .destructive) { Task { await vault.erase() } }
         } message: {

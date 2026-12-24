@@ -130,6 +130,13 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
         guard let url = URL(string: text), let site = authority(url) else { return nil }
         let host = url.host(percentEncoded: true) ?? ""
         guard host.contains(".") || host.contains(":") || host.lowercased() == "localhost" else { return nil }
+        // A rule covers every subdomain. A suffix such as co.uk would cover sites that have nothing in common.
+        // The system makes an exception for some names below a suffix, such as www, so ask about one nobody uses.
+        if let name = URL(string: "https://" + site)?.host(), name.contains("."), !name.contains(":"),
+            name.contains(where: \.isLetter), !PasskeyRequest.registrable(name, "plume-rule." + name)
+        {
+            return nil
+        }
         return site
     }
 
@@ -335,7 +342,7 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
         let key = "chromium.reset." + space.uuidString
         resetPending = true
         defaults?.set(true, forKey: key)
-        if await ChromiumEngine.shared.erase(space: space.uuidString, memory: false, host: nil) {
+        if await ChromiumEngine.shared.erase(space: space.uuidString) {
             resetPending = false
             defaults?.removeObject(forKey: key)
         } else {

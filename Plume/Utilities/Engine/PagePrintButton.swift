@@ -14,8 +14,8 @@ final class PagePrintButton: NSObject, WKScriptMessageHandler {
 
     /// Installs the function and its listener in main frames only.
     ///
-    /// A website may ask once by itself, as tickets and receipts do. After that it needs a trusted click or key press
-    /// in the last five seconds. A new page counts as hidden until its window is on screen, so one request from a hidden
+    /// A website may ask once by itself, as tickets and receipts do. After that each request needs its own trusted
+    /// click or key press in the last five seconds. A new page counts as hidden until its window is on screen, so one request from a hidden
     /// page waits until the person can see the page.
     ///
     /// - Parameter controller: The fresh content controller for a single view.
@@ -41,6 +41,8 @@ final class PagePrintButton: NSObject, WKScriptMessageHandler {
                 };
                 document.addEventListener('\(event)', () => {
                     if (asked && performance.now() - pressed > 5000) return;
+                    // One press opens one panel.
+                    if (asked) pressed = -Infinity;
                     asked = true;
                     send();
                 });

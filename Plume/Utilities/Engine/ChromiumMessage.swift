@@ -37,7 +37,8 @@ nonisolated enum ChromiumMessage {
     static let print = "print"
     static let find = "find"
     static let removeSpace = "removeSpace"
-    static let eraseCookies = "eraseCookies"
+    /// Empties the storage of the open page’s own origin.
+    static let clearSite = "clearSite"
     static let erased = "erased"
     /// One destination directory descriptor for a browser-created transfer.
     static let directory = "directory"
@@ -51,6 +52,8 @@ nonisolated enum ChromiumMessage {
     static let chooseExtension = "chooseExtension"
     static let extensionReply = "extensionReply"
     static let extensionEvent = "extensionEvent"
+    /// Whether Chromium may encrypt its own address lookups.
+    static let secureDNS = "secureDNS"
     /// Certificates that Chromium must refuse, from a package Plume verified.
     static let securityList = "securityList"
 
@@ -84,6 +87,8 @@ nonisolated enum ChromiumMessage {
     static let outline = "outline"
     /// Chromium refused the page's request for protected playback, with no details.
     static let playback = "playback"
+    /// A password field in any frame got or lost the page’s focus.
+    static let secret = "secret"
     static let menu = "menu"
     static let copyImage = "copyImage"
     static let findResult = "findResult"

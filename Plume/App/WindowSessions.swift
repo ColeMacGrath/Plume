@@ -365,6 +365,11 @@ final class WindowSessions: NSObject {
         return id
     }
 
+    /// Forgets the closed tabs of every window in this space after history was deleted.
+    func forgetClosedTabs() {
+        for tabs in live.values { tabs.forgetClosed() }
+    }
+
     /// Retains closed pins after a successful write when a window closes.
     ///
     /// - Parameter tabs: The departing window.
@@ -538,7 +543,7 @@ final class WindowSessions: NSObject {
         await downloads.clear()
         #if !DEBUG
             guard let secondary, let database = store as? LocalStorage else { throw LocalStorage.Failure.invalid }
-            try await LocalLocationStore(space: secondary, storage: database).save([:])
+            try await LocalLocationStore(space: secondary, storage: database).erase()
         #endif
         try await space.remove()
         return retiringWindows ?? []

@@ -703,6 +703,45 @@ import XPC
         try await page.wait(for: "Filled robin 10")
     }
 
+    /// Only a password field keeps other apps from reading the keyboard, and only while it has the focus.
+    @Test func passwordFieldsAreAnnounced() async throws {
+        let page = try Fixture("login")
+        defer { page.close() }
+        try await page.wait(for: "Ready")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        view.send(ChromiumMessage.focus) { $0["value"] = true }
+        // The page puts the focus in its password field by itself.
+        for _ in 0..<50 where !view.typesSecret { try await Task.sleep(for: .milliseconds(40)) }
+        #expect(view.typesSecret)
+        try page.mouse("down", y: 150)
+        try page.mouse("up", y: 150)
+        for _ in 0..<50 where view.typesSecret { try await Task.sleep(for: .milliseconds(40)) }
+        #expect(!view.typesSecret)
+        for y in stride(from: 165.0, through: 270, by: 15) where !view.typesSecret {
+            try page.mouse("down", y: y)
+            try page.mouse("up", y: y)
+            for _ in 0..<10 where !view.typesSecret { try await Task.sleep(for: .milliseconds(40)) }
+        }
+        #expect(view.typesSecret)
+        page.engine.perform(.reload)
+        for _ in 0..<50 where view.typesSecret { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(!view.typesSecret)
+    }
+
+    /// A sign-in frame that leaves the page takes its password field along.
+    @Test func removedFramesEndSecureTyping() async throws {
+        let page = try Fixture("embedded-login")
+        defer { page.close() }
+        try await page.wait(for: "Ready")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        view.send(ChromiumMessage.focus) { $0["value"] = true }
+        for _ in 0..<40 where !view.typesSecret { try await Task.sleep(for: .milliseconds(40)) }
+        #expect(view.typesSecret)
+        try await page.wait(for: "Signed in")
+        for _ in 0..<25 where view.typesSecret { try await Task.sleep(for: .milliseconds(40)) }
+        #expect(!view.typesSecret)
+    }
+
     /// Both engines must run the same login, passkey and location rules.
     @Test(arguments: ["login-rules", "passkey-rules", "location-rules"])
     func scriptsMatchWebKit(path: String) async throws {
@@ -777,7 +816,14 @@ import XPC
         #expect(plain.items.map(\.isEnabled) == [false, false, true])
         let text = page.engine.makeMenu(
             ChromiumMenu(point: .zero, link: nil, selection: "night heron", editable: false), in: view)
-        #expect(text.items.map(\.title) == ["Look Up “night heron”", "", "Copy"])
+        // The Mac may ask Apple about the words, which a private page must not cause.
+        #expect(text.items.map(\.title) == ["Copy"])
+        let ordinary = ChromiumPage(
+            storage: WebKitStorage(preview: UUID()), space: UUID(),
+            restoration: PageRestoration(address: nil, engine: .chromium))
+        let saved = ordinary.makeMenu(
+            ChromiumMenu(point: .zero, link: nil, selection: "night heron", editable: false), in: view)
+        #expect(saved.items.map(\.title) == ["Look Up “night heron”", "", "Copy"])
         let field = page.engine.makeMenu(
             ChromiumMenu(point: .zero, link: nil, selection: "", editable: true), in: view)
         #expect(field.items.map(\.title) == ["Cut", "Copy", "Paste", "Paste and Match Style", "", "Select All"])
@@ -788,6 +834,59 @@ import XPC
         // A private page must not teach the Mac's shared dictionary a word.
         #expect(word.items.prefix(3).map(\.title) == ["receive", "", "Cut"])
         #expect(!field.items[0].isEnabled && !field.items[1].isEnabled && field.items[2].isEnabled)
+    }
+
+    /// A closed menu keeps none of the words and links that its items, or those of a submenu, held.
+    @Test func closedMenuForgetsItsActions() {
+        weak var kept: NSObject?
+        let menu = NSMenu()
+        let inner = NSMenu()
+        autoreleasepool {
+            let words = NSObject()
+            kept = words
+            for owner in [menu, inner] {
+                let item = NSMenuItem(title: "Fixture", action: nil, keyEquivalent: "")
+                item.representedObject = words
+                owner.addItem(item)
+            }
+            menu.items[0].submenu = inner
+        }
+        #expect(kept != nil)
+        autoreleasepool { ChromiumMenuAction.release(menu) }
+        #expect(kept == nil && menu.items.count == 1 && inner.items.count == 1)
+    }
+
+    /// A private copy that something replaced after the person chose the file never reaches the website.
+    @Test func replacedUploadIsRefused() async throws {
+        let folder = URL.temporaryDirectory.appending(path: "Upload " + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = ["marsh.txt", "tide.txt"].map { folder.appending(path: $0) }
+        for file in files { try Data("words".utf8).write(to: file) }
+        let page = UUID().uuidString
+        let copies = try await ChromiumUpload.prepare(
+            try #require(ChromiumUpload.capture(files)), page: page, budget: 1024)
+        var good = XPCDictionary()
+        copies.attach(to: &good)
+        #expect(good["accept", as: Bool.self] == nil)
+        #expect((good[ChromiumMessage.files] as XPCArray?)?.count == 2)
+
+        let root = try #require(
+            try FileManager.default.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)
+                .first { $0.lastPathComponent.contains(page) })
+        let all = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        let copy = try #require(all.compactMap { $0 as? URL }.first { $0.lastPathComponent == "tide.txt" })
+        try FileManager.default.removeItem(at: copy)
+        try FileManager.default.createSymbolicLink(at: copy, withDestinationURL: files[0])
+        var linked = XPCDictionary()
+        copies.attach(to: &linked)
+        #expect(linked["accept", as: Bool.self] == false)
+        #expect((linked[ChromiumMessage.files] as XPCArray?) == nil)
+        try FileManager.default.removeItem(at: copy)
+        try Data("other".utf8).write(to: copy)
+        var other = XPCDictionary()
+        copies.attach(to: &other)
+        #expect(other["accept", as: Bool.self] == false)
     }
 
     /// Copy Image puts the picture under the pointer on the clipboard at its own size, once for each menu.

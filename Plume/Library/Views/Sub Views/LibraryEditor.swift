@@ -55,7 +55,7 @@ struct LibraryEditor: View {
                     Text("All sites in this space since")
                     Text(date.formatted(date: .long, time: .standard)).bold()
                 }
-                Text("Matching archived tabs are deleted too.").font(.callout)
+                Text("Matching archived tabs are deleted too. Closed tabs can’t be reopened.").font(.callout)
                 Text("This can’t be undone. Bookmarks and separate backups stay intact.").font(.callout)
             }
             if failed {

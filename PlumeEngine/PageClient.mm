@@ -25,6 +25,7 @@
 #include "PasskeyScript.h"
 #include "include/base/cef_bind.h"
 #include "include/base/cef_callback.h"
+#include "include/cef_cookie.h"
 #include "include/cef_parser.h"
 #include "include/cef_preference.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -75,6 +76,7 @@ std::string Bounded(const CefString& value, size_t limit) {
 struct Address {
   std::string scheme;
   std::string origin;  // scheme://host:port, lowercase as Chromium normalizes it.
+  std::string host;
 };
 
 std::optional<Address> Parse(const CefString& url) {
@@ -90,6 +92,7 @@ std::optional<Address> Parse(const CefString& url) {
     port = address.scheme == "http" ? "80" : address.scheme == "https" ? "443" : "";
   }
   address.origin = address.scheme + "://" + host + ":" + port;
+  address.host = host;
   return address;
 }
 
@@ -199,6 +202,103 @@ PreviewProof::Picture PreviewPNG(CefRefPtr<CefDictionaryValue> result) {
   if (!width || !height || width > 360 || height > 360) return {};
   return picture;
 }
+
+namespace {
+
+// Deletes every cookie that one host can read, including those its parent domain shares with other subdomains.
+// Chromium's own clearing by origin leaves the shared ones, and those often hold the sign-in.
+class SiteCookies final : public CefCookieVisitor {
+ public:
+  SiteCookies(std::string host, CefRefPtr<CefCompletionCallback> done)
+      : host_(std::move(host)), done_(std::move(done)) {}
+  // Chromium releases the visitor after the last cookie, or at once when there are none.
+  ~SiteCookies() override { done_->OnComplete(); }
+
+  bool Visit(const CefCookie& cookie, int, int, bool& remove) override {
+    std::string domain = CefString(&cookie.domain).ToString();
+    if (domain.starts_with('.')) domain.erase(0, 1);
+    remove = !domain.empty() && (host_ == domain || host_.ends_with("." + domain));
+    return true;
+  }
+
+ private:
+  const std::string host_;
+  const CefRefPtr<CefCompletionCallback> done_;
+  IMPLEMENT_REFCOUNTING(SiteCookies);
+};
+
+class Completion final : public CefCompletionCallback {
+ public:
+  explicit Completion(dispatch_block_t done) : done_(done) {}
+  void OnComplete() override { dispatch_async(dispatch_get_main_queue(), done_); }
+
+ private:
+  const dispatch_block_t done_;
+  IMPLEMENT_REFCOUNTING(Completion);
+};
+
+// Empties one origin's storage in the profile of an open page, and tells Plume whether Chromium confirmed it.
+class SiteErasure final : public CefDevToolsMessageObserver {
+ public:
+  SiteErasure(CefRefPtr<CefBrowser> browser, std::string request)
+      : browser_(std::move(browser)), request_(std::move(request)) {}
+
+  void Start(const std::string& origin, std::string site) {
+    site_ = std::move(site);
+    registration_ = browser_->GetHost()->AddDevToolsMessageObserver(this);
+    CefRefPtr<SiteErasure> self(this);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      self->Finish(false);
+    });
+    auto params = CefDictionaryValue::Create();
+    params->SetString("origin", origin);
+    params->SetString("storageTypes", "all");
+    if (registration_) {
+      message_id_ = browser_->GetHost()->ExecuteDevToolsMethod(0, "Storage.clearDataForOrigin", params);
+    }
+    if (!message_id_) Finish(false);
+  }
+
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int id, bool success, const void*, size_t) override {
+    if (id != message_id_) return;
+    if (success) EraseCookies(); else Finish(false);
+  }
+  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override { Finish(false); }
+
+ private:
+  void EraseCookies() {
+    const auto manager = browser_ ? browser_->GetHost()->GetRequestContext()->GetCookieManager(nullptr) : nullptr;
+    if (!manager) return Finish(false);
+    CefRefPtr<SiteErasure> self(this);
+    CefRefPtr<CefCompletionCallback> saved(new Completion(^{ self->Finish(true); }));
+    // The store works in order, so the deletions are done once it has written everything.
+    CefRefPtr<CefCompletionCallback> visited(new Completion(^{
+      if (!manager->FlushStore(saved)) self->Finish(false);
+    }));
+    if (!manager->VisitAllCookies(new SiteCookies(site_, visited))) Finish(false);
+  }
+
+  void Finish(bool ok) {
+    if (!browser_) return;
+    CefRefPtr<SiteErasure> self(this);
+    browser_ = nullptr;
+    registration_ = nullptr;
+    auto reply = xpc_dictionary_create_empty();
+    xpc_dictionary_set_string(reply, message::kOperation, message::kErased);
+    xpc_dictionary_set_string(reply, "request", request_.c_str());
+    xpc_dictionary_set_bool(reply, "ok", ok);
+    Engine::Shared().Send(reply);
+  }
+
+  CefRefPtr<CefBrowser> browser_;
+  CefRefPtr<CefRegistration> registration_;
+  const std::string request_;
+  std::string site_;
+  int message_id_ = 0;
+  IMPLEMENT_REFCOUNTING(SiteErasure);
+};
+
+}  // namespace
 
 PreviewProof::PreviewProof(CefRefPtr<CefBrowser> browser, double scale, Completion complete)
     : browser_(std::move(browser)), complete_(std::move(complete)), scale_(scale) {}
@@ -518,6 +618,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     else if (operation == message::kForward) browser_->GoForward();
     else if (operation == message::kReload) browser_->Reload();
     else browser_->StopLoad();
+  } else if (operation == message::kClearSite) {
+    ClearSite(message);
   } else if (operation == message::kResize) {
     Resize(message);
   } else if (operation == message::kVisible) {
@@ -628,6 +730,24 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     previous = std::move(sites);
     proxy_guard_->block_scripts = false;
   }
+}
+
+void PageClient::ClearSite(xpc_object_t message) {
+  const auto request = ReadString(message, "request", 36);
+  const auto url = ReadString(message, "url", message::kMaxAddressBytes);
+  if (!request || !IsSpaceIdentifier(*request)) return;
+  const auto frame = browser_->GetMainFrame();
+  const auto address = url ? Parse(*url) : std::nullopt;
+  // Only the website the person is looking at. Plume named the page it showed when they agreed.
+  if (!address || address->scheme != "https" || !frame || !frame->IsValid() || frame->GetURL().ToString() != *url) {
+    auto reply = xpc_dictionary_create_empty();
+    xpc_dictionary_set_string(reply, message::kOperation, message::kErased);
+    xpc_dictionary_set_string(reply, "request", request->c_str());
+    xpc_dictionary_set_bool(reply, "ok", false);
+    return Engine::Shared().Send(reply);
+  }
+  CefRefPtr<SiteErasure> erasure(new SiteErasure(browser_, *request));
+  erasure->Start(address->origin, address->host);
 }
 
 std::optional<std::string> PageClient::PreviewAddress() const {
@@ -962,6 +1082,10 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
       touched_.erase(waiting);
       embedded_input_at_ = std::chrono::steady_clock::now();
     }
+    return true;
+  }
+  if (message->GetName() == message::kSecret) {
+    if (frame) SecretFocus(frame->GetIdentifier().ToString(), message->GetArgumentList()->GetBool(0));
     return true;
   }
   if (message->GetName() == message::kPlayback) {
@@ -1401,6 +1525,20 @@ void PageClient::Key(xpc_object_t message) {
   browser_->GetHost()->SendKeyEvent(event);
 }
 
+void PageClient::SecretFocus(const std::string& frame, bool focused) {
+  // Frames can live in different processes, so the old one's farewell may come after the new one's greeting.
+  if (closing_ || (!focused && secret_frame_ != frame)) return;
+  secret_frame_ = focused ? frame : std::string();
+  auto event = Message(message::kSecret);
+  xpc_dictionary_set_bool(event, "value", focused);
+  Engine::Shared().Send(event);
+}
+
+void PageClient::OnFrameDestroyed(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame) {
+  // The process of a removed frame ends without saying that its field lost the focus.
+  if (!secret_frame_.empty()) SecretFocus(frame->GetIdentifier().ToString(), false);
+}
+
 bool PageClient::OnKeyEvent(CefRefPtr<CefBrowser>, const CefKeyEvent& event, CefEventHandle) {
   if (event.type != KEYEVENT_RAWKEYDOWN && event.type != KEYEVENT_KEYDOWN) return false;
   auto found = std::find_if(shortcuts_.begin(), shortcuts_.end(),
@@ -1627,6 +1765,7 @@ void PageClient::OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, T
   if (!frame->IsMain()) return;
   preview_committed_ = false;
   asked_to_print_ = print_waiting_ = playback_refused_ = false;
+  secret_frame_.clear();
   InvalidatePreview();
   download_navigation_.reset();
   download_approval_.reset();
@@ -2180,6 +2319,25 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     </script></html>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(reading, sizeof(reading) - 1));
   }
+  if (url == "https://plume-call.invalid/embedded-login") {
+    // A sign-in frame that takes the keyboard and later leaves, as many websites do after signing in.
+    static char embedded[] = R"HTML(<title>Loading</title><body></body><script>
+      const frame = document.createElement('iframe');
+      frame.src = 'https://plume-tracker.invalid/login-frame';
+      onmessage = () => {
+        document.title = 'Ready';
+        setTimeout(() => { frame.remove(); document.title = 'Signed in'; }, 2000);
+      };
+      document.body.append(frame);
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(embedded, sizeof(embedded) - 1));
+  }
+  if (url == "https://plume-tracker.invalid/login-frame") {
+    static char field[] = R"HTML(<input type="password"><script>
+      onload = () => { document.querySelector('input').focus(); parent.postMessage('ready', '*'); };
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(field, sizeof(field) - 1));
+  }
   if (url == "https://plume-call.invalid/keys") {
     // Uses one shortcut, as a meeting site does to mute, and leaves the others to the browser.
     static char keys[] = R"HTML(<title>Loading</title><style>body { background: #f00 }</style><script>
@@ -2572,6 +2730,29 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       document.title = !document.cookie.includes('garden=fern') ? 'Cookie refused' : known ? 'Returned' : 'First visit';
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(visit, sizeof(visit) - 1));
+  }
+  if (url == "https://www.example.com/storage" || url == "https://shop.example.com/storage") {
+    // Names what an earlier visit left behind, then leaves one of each kind.
+    static char storage[] = R"HTML(<title>Checking</title><script>
+      (async () => {
+        const found = [];
+        if (localStorage.getItem('garden')) found.push('local');
+        if (await caches.has('garden')) found.push('cache');
+        if ((await indexedDB.databases()).length) found.push('database');
+        if (document.cookie.includes('garden=')) found.push('cookie');
+        if (document.cookie.includes('orchard=')) found.push('shared');
+        localStorage.setItem('garden', 'fern');
+        await caches.open('garden');
+        await new Promise(done => {
+          const open = indexedDB.open('garden');
+          open.onsuccess = () => { open.result.close(); done(); };
+        });
+        document.cookie = 'garden=fern; Max-Age=86400; SameSite=Lax; Secure; Path=/';
+        document.cookie = 'orchard=pear; Domain=example.com; Max-Age=86400; SameSite=Lax; Secure; Path=/';
+        document.title = 'Found ' + (found.join(' ') || 'nothing');
+      })();
+    </script>)HTML";
+    return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(storage, sizeof(storage) - 1));
   }
   if (url == "https://www.example.com/filters") {
     // An extension prepares its rules after launch, so the page asks again until a request is stopped.

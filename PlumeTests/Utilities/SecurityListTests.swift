@@ -117,6 +117,7 @@ struct SecurityListTests {
         let used: Mutex<[String]>.Box
         let defaults: UserDefaults
         let folder: URL
+        let source: SecurityLists.Source
     }
 
     private func setup(connects: Bool = true, offline: Bool = true) throws -> Setup {
@@ -126,7 +127,8 @@ struct SecurityListTests {
         let used = Mutex<[String]>.Box()
         OfflineLists.reset()
         let source = SecurityLists.Source(
-            id: packages.id(owner), publisher: packages.hash(store), chromium: "156.0.1.2", connects: connects,
+            id: packages.id(owner), publisher: packages.hash(store), oldest: "11009", scope: name,
+            chromium: "156.0.1.2", connects: connects,
             configuration: { route in
                 let configuration = BoundedDownload.configuration(route)
                 if offline { configuration.protocolClasses = [OfflineLists.self] }
@@ -135,7 +137,7 @@ struct SecurityListTests {
             use: { list in used.add(list.version) })
         return Setup(
             lists: SecurityLists(defaults: defaults, folder: folder, source: source), used: used, defaults: defaults,
-            folder: folder)
+            folder: folder, source: source)
     }
 
     private func answer(_ version: String) -> Data {
@@ -203,6 +205,20 @@ struct SecurityListTests {
         #expect(!OfflineLists.hosts.contains { $0.hasSuffix("example.com") })
     }
 
+    /// A new installation has no list to compare with, so Plume’s own floor refuses an old signed one.
+    @Test func listsOlderThanPlumeAreRefused() async throws {
+        let setup = try setup()
+        defer { try? FileManager.default.removeItem(at: setup.folder) }
+        OfflineLists.serve(answer: answer("11008"), package: try package("11008"))
+        setup.lists.update(proxy: ProxyController(), now: .now)
+        await setup.lists.job?.value
+        #expect(setup.used.values.isEmpty && setup.lists.checked == nil)
+        try FileManager.default.createDirectory(at: setup.folder, withIntermediateDirectories: true)
+        try package("11008").write(to: setup.folder.appending(path: "SecurityList.crx3"))
+        await setup.lists.engineStarted()
+        #expect(setup.used.values.isEmpty)
+    }
+
     /// Only an answer about this component, with nothing wrong at either level, counts as a check.
     @Test(arguments: [
         (#"<app appid="ID" status="ok"><updatecheck status="ok" version="1"/></app>"#, true),
@@ -263,7 +279,7 @@ struct SecurityListTests {
         await setup.lists.engineStarted()
         #expect(setup.lists.job == nil)
         #expect(OfflineLists.hosts.count == count)
-        #expect(!SecurityLists(defaults: setup.defaults, folder: setup.folder).enabled)
+        #expect(!SecurityLists(defaults: setup.defaults, folder: setup.folder, source: setup.source).enabled)
         // This development copy never starts by itself.
         let quiet = try self.setup(connects: false)
         quiet.lists.update(proxy: ProxyController())

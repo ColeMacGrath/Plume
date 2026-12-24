@@ -18,7 +18,7 @@ import Network
     var enabled: Bool {
         didSet {
             guard enabled != oldValue else { return }
-            defaults.set(enabled, forKey: Self.enabledKey)
+            choice.write(enabled)
             next = .distantPast
             guard !enabled else { return }
             job?.cancel()
@@ -35,9 +35,9 @@ import Network
     private let defaults: UserDefaults
     private let folder: URL
     private let source: Source
+    private let choice: SealedSwitch
     private var file: URL { folder.appending(path: "SecurityList.crx3") }
 
-    private static let enabledKey = "chromium.securityLists"
     private static let checkedKey = "chromium.securityLists.checked"
     /// The shortest time between two successful checks.
     ///
@@ -50,6 +50,12 @@ import Network
         var id = SecurityList.id
         /// SHA-256 of the key that must sign every package.
         var publisher = ChromePackage.store
+        /// The list that was current when this version of Plume was made.
+        ///
+        /// An older one is a replay.
+        var oldest = "11012"
+        /// Sets one test’s receipt apart from the others.
+        var scope = ""
         /// The version named in requests, or nil when this copy has no engine.
         var chromium = ChromeStore.chromium
         /// Whether this copy may use the network at all.
@@ -74,7 +80,8 @@ import Network
         self.defaults = defaults
         self.folder = folder
         self.source = source
-        enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        choice = SealedSwitch(key: "chromium.securityLists", safe: true, defaults: defaults, scope: source.scope)
+        enabled = choice.read()
         checked = defaults.object(forKey: Self.checkedKey) as? Date
     }
 
@@ -167,7 +174,11 @@ import Network
         guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= SecurityList.limit else {
             throw ChromePackage.Failure.malformed
         }
-        return try SecurityList(Data(contentsOf: file), id: source.id, publisher: source.publisher)
+        let list = try SecurityList(Data(contentsOf: file), id: source.id, publisher: source.publisher)
+        guard list.version == source.oldest || list.isNewer(than: source.oldest) else {
+            throw ChromePackage.Failure.mismatch
+        }
+        return list
     }
 
     @concurrent private nonisolated static func save(_ package: Data, to file: URL) async throws {
@@ -187,7 +198,9 @@ import Network
         guard ChromeStore.newer(answer, than: [(source.id, current)]) == [source.id] else { return Answer() }
         let package = try await download(checking: false, limit: SecurityList.limit, route: route, source: source)
         let list = try SecurityList(package, id: source.id, publisher: source.publisher)
-        guard list.isNewer(than: version) else { throw ChromePackage.Failure.mismatch }
+        guard list.isNewer(than: version), list.version == source.oldest || list.isNewer(than: source.oldest) else {
+            throw ChromePackage.Failure.mismatch
+        }
         return Answer(package: package, list: list)
     }
 

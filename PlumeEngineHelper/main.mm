@@ -397,7 +397,18 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
 
   void OnFocusedNodeChanged(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                             CefRefPtr<CefDOMNode> node) override {
-    if (!browser || !frame || !frame->IsMain()) return;
+    if (!browser || !frame) return;
+    const bool secret = node && node->IsFormControlElement() &&
+                        node->GetFormControlElementType() == DOM_FORM_CONTROL_TYPE_INPUT_PASSWORD;
+    const auto place = frame->GetIdentifier().ToString();
+    // A frame keeps its name when its document changes, so every new password field is reported.
+    if (secret) secrets_.insert(place);
+    if (secret || secrets_.erase(place) > 0) {
+      auto message = CefProcessMessage::Create(plume::message::kSecret);
+      message->GetArgumentList()->SetBool(0, secret);
+      frame->SendProcessMessage(PID_BROWSER, message);
+    }
+    if (!frame->IsMain()) return;
     const bool input = node && node->IsElement() && node->IsEditable() && node->GetElementTagName() == "INPUT";
     if (input) {
       fields_.insert(browser->GetIdentifier());
@@ -535,6 +546,7 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
   std::set<int> direct_;
   // Browsers whose focus is in a text field of the main document.
   std::set<int> fields_;
+  std::set<std::string> secrets_;
   // Browsers whose websites may ask Plume for passkeys.
   std::set<int> passkeys_;
   // Browsers whose websites may ask Plume for the Mac's position.

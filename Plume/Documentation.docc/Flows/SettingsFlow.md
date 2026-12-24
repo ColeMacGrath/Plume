@@ -7,7 +7,7 @@ Manage Plume in one native Mac Settings window.
 Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
 
 - **General** has the default browser, optional <doc:SyncFlow>, suggestions, search providers and shortcuts, Start Page shelf sizing and magnification, when to archive sleeping tabs and, last, download location and optional PDF opening. Suggestions and changing the default browser are available in Release. VoiceOver presents the search engine choices as radio buttons that share the selection shown in the pop-up menu. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
-- **Spaces** manages names, colors, ordering and removal. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
+- **Spaces** manages names, colors, ordering and removal. Removing a space also deletes its saved logins and passkeys, and the question says so. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
 - **Privacy** manages proxy servers, per-space routing modes, global and space kill-switch rules, and the manual panic kill switch via ``ProxyPreferences``, alongside HTTP exceptions, autoplay grants, and location lookup. Window → Proxy & Kill Switch and Window → Location Access open this pane. Test shows TCP latency to the proxy. A listening port can still reject a CONNECT tunnel or credentials. The active blocked tab checks again after short delays of 1, 3, 10 and 30 seconds. Returning to the tab or testing the proxy in Settings can restart recovery later. A site’s lock keeps per-page controls attached to the verified document. See <doc:SitePanelFlow>.
@@ -39,7 +39,7 @@ Command-S toggles the sidebar. To use Control-Command-S instead, choose it under
 
 Tabs → Switch to tab uses Command-1 through Command-8 for the first eight open tabs and Command-9 for the last. Control-Command-9 focuses the list by default. Choose Option-Command-9 in Shortcuts for the alternate binding.
 
-File includes a customizable Close tab command alongside Close. Command-W closes the selected page. Use it again on the last empty start page to close the window. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Show Start Page (Control-Command-H), and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` reserves the main menu's window, address, new tab, sidebar, PDF, settings, close and quit shortcuts before WebKit processes equivalents.
+File includes a customizable Close tab command alongside Close. Command-W closes the selected page. Use it again on the last empty start page to close the window. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Show Start Page (Control-Command-H), and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` keeps the shortcuts for tabs, windows, the address, Back, Forward, Reload, site information, the sidebar, the PDF, Settings, hiding, minimizing and quitting for the main menu. Command-Period belongs to Stop only while a page loads. Websites get other shortcuts first, such as Command-D, Command-F, zoom and Print, and Plume uses them if the page doesn’t.
 
 ### Undo
 
@@ -61,9 +61,17 @@ Use the address lock to allow playback on a trusted site. Settings → Privacy l
 
 Settings → Privacy → Browser → Keep the list up to date is on by default and applies to every space. Plume then asks Google for Chromium’s list of refused certificates at most every six hours, while you use Chromium. After a failed check it tries again in ten minutes. The card says when Plume last checked, or that it is waiting because the proxy rules or the kill switch leave no route that every space allows. See <doc:Security> for what is contacted and its limits.
 
+### Secure DNS
+
+Settings → Privacy → Browser → Use secure DNS in Chromium starts off and applies to every space. ``SecureDNSSettings`` explains it and turns it off while proxy rules or the kill switch are on. ``SecureDNS`` tells a running engine at once. See <doc:Security>.
+
+### Work sign-in
+
+Settings → Privacy → Sites lists the servers that may use the Mac’s work account or a certificate in this space. Remove one to be asked again.
+
 ### Browser engine
 
-Settings → Privacy → Browser engine chooses the default for new pages in this space. Site rules below it list the exceptions. Type a site such as `example.com`, or paste its address, choose an engine and press Return or Add Rule. A rule covers the site and its subdomains, and the most specific rule wins, so `docs.example.com` can stay in WebKit while the rest of `example.com` opens in Chromium. A rule with a port other than 443, or for an IP address, covers only that exact authority. Change a rule’s engine in its row or remove it. Each space keeps up to 256 rules. Rules apply to newly opened pages and typed addresses. Links followed inside a page stay in its engine.
+Settings → Privacy → Browser engine chooses the default for new pages in this space. Site rules below it list the exceptions. Type a site such as `example.com`, or paste its address, choose an engine and press Return or Add Rule. A rule covers the site and its subdomains, and the most specific rule wins, so `docs.example.com` can stay in WebKit while the rest of `example.com` opens in Chromium. A rule with a port other than 443, or for an IP address, covers only that exact authority. Change a rule’s engine in its row or remove it. A rule can’t name a suffix that unrelated sites share, such as `co.uk` or `github.io`. Each space keeps up to 256 rules. Rules apply to newly opened pages and typed addresses. Links followed inside a page stay in its engine.
 
 Page → Engine for This Site sets or clears the current site’s own rule and reopens the page when its engine changes. When a parent domain has a rule, the clearing option is named after that domain instead of Same as Space. Rules from earlier versions were stored only as digests. They keep working and appear in the list the next time their site opens. Remove Earlier Rules discards the ones that haven’t appeared yet.
 

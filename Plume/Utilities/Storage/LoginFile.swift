@@ -112,10 +112,29 @@ actor LoginFile {
             let folder = location.deletingLastPathComponent()
             try FileManager.default.createDirectory(
                 at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try sealed.write(to: location, options: .atomic)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: location.path)
+            try Self.replace(location, with: sealed)
         }
         document = changed
+    }
+
+    /// Puts a complete new file in place that was never readable by another account.
+    private static func replace(_ file: URL, with data: Data) throws {
+        let staging = file.deletingLastPathComponent().appending(path: UUID().uuidString)
+        let fd = unsafe Darwin.open(
+            staging.path(percentEncoded: false), O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            try handle.synchronize()
+            try handle.close()
+            guard unsafe rename(staging.path(percentEncoded: false), file.path(percentEncoded: false)) == 0 else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+        } catch {
+            _ = unsafe unlink(staging.path(percentEncoded: false))
+            throw error
+        }
     }
 
     private func describe(_ document: Document) -> Contents {

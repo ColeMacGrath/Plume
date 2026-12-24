@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import IOSurface
 import QuartzCore
 import UniformTypeIdentifiers
@@ -656,8 +657,15 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
         center.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            center.removeObserver(self, name: name, object: nil)
+        }
         cover(false)
+        guardKeyboard()
         guard let window = host else { return }
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            center.addObserver(self, selector: #selector(guardKeyboard), name: name, object: window)
+        }
         center.addObserver(
             self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification,
             object: window)
@@ -689,14 +697,39 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
 
     // MARK: Focus
 
+    /// Whether the person is typing into a password field of the page.
+    var typesSecret = false {
+        didSet { if typesSecret != oldValue { guardKeyboard() } }
+    }
+    private var hasKeyboard = false
+    private var securesKeyboard = false
+
+    /// Keeps other programs from reading the keyboard while a password is typed, as the Mac’s own fields do.
+    ///
+    /// macOS counts these calls, so each start gets exactly one end.
+    @objc private func guardKeyboard() {
+        let needed = typesSecret && hasKeyboard && host?.isKeyWindow == true
+        guard needed != securesKeyboard else { return }
+        securesKeyboard = needed
+        _ = needed ? EnableSecureEventInput() : DisableSecureEventInput()
+    }
+
+    isolated deinit {
+        if securesKeyboard { _ = DisableSecureEventInput() }
+    }
+
     override func becomeFirstResponder() -> Bool {
         guard !shielded else { return false }
         send(ChromiumMessage.focus) { $0["value"] = true }
+        hasKeyboard = true
+        guardKeyboard()
         return true
     }
 
     override func resignFirstResponder() -> Bool {
         send(ChromiumMessage.focus) { $0["value"] = false }
+        hasKeyboard = false
+        guardKeyboard()
         if !marked.isEmpty {
             marked = ""
             send(ChromiumMessage.ime) { $0["kind"] = "finish" }

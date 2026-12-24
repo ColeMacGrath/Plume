@@ -120,6 +120,23 @@ struct ProtectionTests {
         #expect(subtype & ~cpu_subtype_t(bitPattern: CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E)
     }
 
+    /// The pictures come from websites, and the engine’s service starts the largest program that websites reach.
+    @Test(arguments: [("PlumeImages", true), ("PlumeEngine", false)])
+    func `Services that handle website data are hardened too`(name: String, sandboxed: Bool) throws {
+        let service = Bundle.main.bundleURL.appending(path: "Contents/XPCServices/\(name).xpc")
+        let rights = try #require(signature(of: service)[kSecCodeInfoEntitlementsDict] as? [String: Any])
+        for key in ["", ".dyld-ro", ".hardened-heap"] {
+            #expect(rights["com.apple.security.hardened-process" + key] as? Bool == true)
+        }
+        for key in ["enhanced-security-version", "platform-restrictions"] {
+            #expect(rights["com.apple.security.hardened-process." + key] as? Int == 2)
+            #expect(rights["com.apple.security.hardened-process." + key + "-string"] as? String == "2")
+        }
+        #expect((rights["com.apple.security.app-sandbox"] as? Bool == true) == sandboxed)
+        #expect(!rights.keys.contains { $0.hasPrefix("com.apple.security.cs.") })
+        #expect(rights["com.apple.security.network.client"] == nil)
+    }
+
     /// Chromium’s helpers link the sandbox library first, because macOS starts linked libraries in this order.
     @Test(arguments: ["", " (GPU)", " (Renderer)", " (Alerts)"])
     func `Chromium’s helpers enter the sandbox before other code runs`(role: String) throws {
@@ -170,9 +187,20 @@ struct ProtectionTests {
         try #require(unsafe SecCodeCopySelf([], &code) == errSecSuccess)
         var file: SecStaticCode?
         try #require(unsafe SecCodeCopyStaticCode(#require(code), [], &file) == errSecSuccess)
+        return try information(#require(file))
+    }
+
+    /// Returns what the signature of a bundled service says.
+    private func signature(of bundle: URL) throws -> [CFString: Any] {
+        var file: SecStaticCode?
+        try #require(unsafe SecStaticCodeCreateWithPath(bundle as CFURL, [], &file) == errSecSuccess)
+        return try information(#require(file))
+    }
+
+    private func information(_ file: SecStaticCode) throws -> [CFString: Any] {
         var information: CFDictionary?
         let flags = SecCSFlags(rawValue: kSecCSRequirementInformation)
-        try #require(unsafe SecCodeCopySigningInformation(#require(file), flags, &information) == errSecSuccess)
+        try #require(unsafe SecCodeCopySigningInformation(file, flags, &information) == errSecSuccess)
         return try #require(information as? [CFString: Any])
     }
 }

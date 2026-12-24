@@ -227,7 +227,6 @@ class Engine {
     std::shared_ptr<ProxyGuard> guard;
     bool initialized = false;
     std::vector<PendingPage> waiting;
-    std::vector<std::pair<std::string, std::string>> pending_cookies;
     std::map<std::string, MicrophoneUse> microphones;
     CefRefPtr<WorkerEvents> events;
   };
@@ -239,6 +238,8 @@ class Engine {
   void ApplyProxy(const std::string& key, ContextEntry& entry, bool clear_auth_cache);
   void ApplyCookiePolicy(ContextEntry& entry);
   bool ApplyGlobalDnsPreferences();
+  // The person's choice. Proxy rules in any open profile still turn encrypted lookups off.
+  bool secure_dns_ = false;
   bool RemoveSpace(xpc_object_t message);
   /// Makes Chromium refuse the certificates in a list that Plume verified. Answers once it’s in use.
   void UseSecurityList(const std::string& request, xpc_object_t message);

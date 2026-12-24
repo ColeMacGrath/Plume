@@ -80,6 +80,10 @@ import Testing
         }
     }
 
+    @Test func `The label of a main action is readable on its fill`() {
+        #expect(1.05 / (luminance(Theme.action) + 0.05) >= 6)
+    }
+
     @Test(arguments: [true, false])
     func `Sidebar glass uses the surface color and keeps the fallback opaque`(dark: Bool) {
         let environment = EnvironmentValues()

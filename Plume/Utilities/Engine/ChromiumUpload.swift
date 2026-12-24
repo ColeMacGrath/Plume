@@ -5,13 +5,20 @@ import XPC
 ///
 /// CEF receives descriptors for private copies and never receives source paths.
 nonisolated final class ChromiumUpload: Sendable {
+    /// One private copy, and what it was when Plume finished writing it.
+    private struct Copy: Sendable {
+        let path: String
+        let device: dev_t
+        let file: ino_t
+    }
+
     private let root: SessionDirectory
-    private let files: [FileHandle]
+    private let files: [Copy]
 
     /// Counts against the document's total upload budget until it closes.
     let byteCount: Int64
 
-    private init(root: SessionDirectory, files: [FileHandle], byteCount: Int64) {
+    private init(root: SessionDirectory, files: [Copy], byteCount: Int64) {
         self.byteCount = byteCount
         self.root = root
         self.files = files
@@ -53,7 +60,7 @@ nonisolated final class ChromiumUpload: Sendable {
     {
         let root = try SessionDirectory(upload: page)
         let manager = FileManager.default
-        var outputs: [FileHandle] = []
+        var outputs: [Copy] = []
         defer { withExtendedLifetime(root) {} }
         var remaining = budget
         for (name, input) in inputs {
@@ -79,24 +86,33 @@ nonisolated final class ChromiumUpload: Sendable {
                 try output.write(contentsOf: block)
                 bytes -= Int64(block.count)
             }
+            var copy = stat()
+            guard unsafe fstat(fd, &copy) == 0 else { throw CocoaError(.fileWriteUnknown) }
             try output.close()
             var final = stat()
             guard unsafe fstat(input.fileDescriptor, &final) == 0, final.st_size == initial.st_size,
                 final.st_mtimespec.tv_sec == initial.st_mtimespec.tv_sec,
                 final.st_mtimespec.tv_nsec == initial.st_mtimespec.tv_nsec
             else { throw CocoaError(.fileReadCorruptFile) }
-            outputs.append(try FileHandle(forReadingFrom: file))
+            outputs.append(Copy(path: path, device: copy.st_dev, file: copy.st_ino))
         }
         return ChromiumUpload(root: root, files: outputs, byteCount: budget - remaining)
     }
 
     /// Exports only the snapshots to this operation's authenticated XPC reply.
     ///
+    /// The files open only for this call, so a page with many uploads can’t use up the app’s open files.
+    ///
     /// - Parameter message: The approved file picker reply for this page.
     func attach(to message: inout XPCDictionary) {
         let list = xpc_array_create_empty()
         for file in files {
-            guard let reference = xpc_fd_create(file.fileDescriptor) else {
+            let fd = unsafe open(file.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+            defer { if fd >= 0 { close(fd) } }
+            var info = stat()
+            guard fd >= 0, unsafe fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                info.st_dev == file.device, info.st_ino == file.file, let reference = xpc_fd_create(fd)
+            else {
                 message["accept"] = false
                 return
             }

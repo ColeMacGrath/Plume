@@ -20,9 +20,11 @@ nonisolated enum AddressInput {
         let explicit = lower.hasPrefix("https://") || lower.hasPrefix("http://")
         let authority = text.prefix { !"/?#".contains($0) }
         let words = authority.contains(where: \.isWhitespace)
+        // A single name that ends in a slash is a device on the local network, not a phrase.
+        let named = !words && !authority.isEmpty && text.dropFirst(authority.count) == "/"
         let looksLikeHost =
             authority.unicodeScalars.contains { ".。．｡".unicodeScalars.contains($0) } || authority.hasPrefix("[")
-            || authority.lowercased() == "localhost" || lower.hasPrefix("localhost:")
+            || authority.lowercased() == "localhost" || lower.hasPrefix("localhost:") || named
 
         if explicit || (looksLikeHost && !words) {
             guard var parts = URLComponents(string: explicit ? text : "https://" + text),
@@ -35,8 +37,10 @@ nonisolated enum AddressInput {
                 WebAddress.submitted($0, typed: true, explicitHTTP: explicit && original.scheme?.lowercased() == "http")
             }
         }
-        // Don't send a malformed address, app link or possible credential to search.
-        guard !text.contains("//"), !authority.contains("@"),
+        // Don't send a malformed address, app link, file path or possible credential to search.
+        let path =
+            text.hasPrefix("~") || (!text.contains(where: \.isWhitespace) && text.count(where: { $0 == "/" }) > 1)
+        guard !text.contains("//"), !text.contains("@"), !path,
             !text.prefix(while: { !$0.isWhitespace }).contains(":")
         else { return nil }
         return search(text)

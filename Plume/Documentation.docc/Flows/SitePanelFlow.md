@@ -87,7 +87,7 @@ In an ordinary space, expand HTTP exceptions on a secure page to remove a rememb
 
 Open the lock in the address bar or press Option-Command-J. While a verified page is loading, the panel opens with connection details expanded. The native popover stays attached to the address, including when the sidebar appears temporarily. The native glass rim and arrow surround a single solid area for the site and controls. This keeps changing page colors away from permission labels. Reduce Transparency or increased contrast restores a solid surface. Click outside or press Escape to dismiss. Plume checks the Mac’s current camera and microphone restrictions when the ordinary popover opens without asking for new access. The site is the committed HTTPS authority. Expand Encrypted connection to inspect the leaf certificate subject and expiration when macOS provides an evaluated chain. A certificate subject is supplied by the certificate and cannot rename the site. The control never initiates a new trust evaluation. Open the lock as soon as the committed page has verified transport, even if it is still loading resources. The site name and available connection details can be inspected while loading. The settings, permission changes, data removal and zoom controls become available once loading ends. A new provisional navigation closes the popover and requires fresh evidence before reopening.
 
-Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, device choices, zoom, the temporary cleaning exception and ordinary history for that authority. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files and security restrictions stay. A failure may leave a partially cleared site.
+Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, visits, device and location choices, zoom, page color, link cleaning, autoplay, lowered tracking protection, HTTP exceptions and the saved work sign-in for that site. On a Chromium page it also clears the site’s cookies and storage there. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files, saved logins and blocked JavaScript stay. A failure may leave a partially cleared site.
 
 ### Page colors
 
@@ -123,10 +123,10 @@ Switching tabs keeps capture available. The tab’s row shows which devices the 
 
 Following a link that replaces the document ends its streams and opens the destination normally, even on the same site. The new page needs its own permission request. Changing a fragment or history state inside the same secure document can keep the session active.
 
-The native upload picker accepts regular files only on an unambiguous ordinary page. In Chromium, a file request doesn’t say which frame made it. Every frame must therefore share the page’s verified origin or be blank. A page with another site’s frame can’t open the picker.
+The native upload picker accepts regular files only on an unambiguous ordinary page. In Chromium, a file request doesn’t say which frame made it. If every frame shares the page’s verified origin or is blank, the picker opens at once. With another website embedded, it opens only when nobody has clicked or typed in that website for six seconds. See <doc:Security>.
 
 ## Consent and clearing
 
 Device approval has a short delay to avoid accepting a prompt with the click that opened it. Denial remains available. Keep location choices for one use, 24 hours or until revoked. A missing or mismatched local receipt requires fresh permission. Use the native stop control to end capture.
 
-Removing cookies for a Chromium host can leave storage, cache and other origins behind. The separate full reset in Privacy → Browser affects saved Chromium data for that space. Keep pending status until the engine confirms deletion. See <doc:SpacesFlow>.
+Clear Chromium site data removes the storage of the open page’s exact origin and every cookie that page can read. Related sites that share a sign-in are signed out. Other subdomains keep their own storage, and cached files stay. The separate full reset in Privacy → Browser affects saved Chromium data for that space. Keep pending status until the engine confirms deletion. See <doc:SpacesFlow>.

@@ -34,7 +34,7 @@ Use Control-Command-M to create, rename, reorder or select a space. Choose one o
 
 Close the space’s tabs and release every view before calling ``SpacesModel/remove()``. A live view blocks deletion. Once clearing starts, even a previously created engine cannot reopen the store. Plume clears all website data types, releases the store and asks WebKit to remove its identifier. WebKit can briefly keep the store in use. Plume retries three times, then reports failure so the caller can retry. Keep the space marked for removal until deletion succeeds.
 
-The directory retains the initial profile and refuses to delete a visible space or one with unfinished downloads. After WebKit removal, a single local save deletes the registered tabs, library blocks and space metadata. Already downloaded files remain. A failed removal may be partial. Retry before quitting. Disk blocks may still be recoverable.
+The directory retains the initial profile and refuses to delete a visible space or one with unfinished downloads. After WebKit removal, a single local save deletes the registered tabs, library blocks and space metadata. Plume then removes the space’s logins, passkeys, saved permissions, work sign-in choices, link rules that point to it and their receipts in the Keychain. Already downloaded files remain. A failed removal may be partial. Retry before quitting. Disk blocks may still be recoverable.
 
 ### Metadata bounds
 

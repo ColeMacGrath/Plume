@@ -172,6 +172,9 @@ nonisolated struct ProxyConfigurationSet: Codable, Equatable, Sendable {
         return result
     }
 
+    /// Whether any space, or private windows, need a proxy or the kill switch now.
+    var isActive: Bool { isActive(for: nil) || spaces.keys.contains { isActive(for: $0) } }
+
     /// Whether any proxy rule, space-wide proxy, local intercept, or manual kill switch is active for a space.
     ///
     /// - Parameter spaceID: Ordinary space identifier, or `nil` for private/isolated sessions.

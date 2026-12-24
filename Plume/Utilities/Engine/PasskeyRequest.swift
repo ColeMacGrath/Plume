@@ -101,6 +101,9 @@ nonisolated struct PasskeyRequest: Decodable, Equatable, Sendable {
         return site
     }
 
+    /// Suffixes with unrelated owners that Apple’s list doesn’t have.
+    private static let shared: Set<String> = ["local", "glitch.me"]
+
     /// Asks the system's cookie rules whether a parent domain belongs to one owner.
     ///
     /// Apple keeps the list of shared suffixes current and offers no other public way to read it. The store lives only
@@ -111,7 +114,7 @@ nonisolated struct PasskeyRequest: Decodable, Equatable, Sendable {
     ///   - host: A name below it.
     /// - Returns: False for a suffix that unrelated sites share, such as `co.uk`.
     static func registrable(_ site: String, _ host: String) -> Bool {
-        guard let store = URLSessionConfiguration.ephemeral.httpCookieStorage,
+        guard !shared.contains(site), let store = URLSessionConfiguration.ephemeral.httpCookieStorage,
             let page = URL(string: "https://\(host)/"), let sibling = URL(string: "https://plume-check.\(site)/")
         else { return false }
         let cookies = HTTPCookie.cookies(

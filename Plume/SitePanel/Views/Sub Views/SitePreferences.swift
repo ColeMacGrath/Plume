@@ -60,6 +60,7 @@ struct SitePreferences: View {
                             if engines.available {
                                 GroupBox { EngineRules(choice: engines).padding(Theme.inset) }
                                 GroupBox { SecurityListSettings(proxy: proxy).padding(Theme.inset) }
+                                GroupBox { SecureDNSSettings(proxy: proxy).padding(Theme.inset) }
                             }
                         }
                         if #available(macOS 27.3, *), let colors, colors.supported {

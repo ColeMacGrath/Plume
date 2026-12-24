@@ -20,6 +20,7 @@
 #include "FrameRing.h"
 #include "PreviewProof.h"
 #include "include/cef_client.h"
+#include "include/cef_frame_handler.h"
 // cef_helpers.h needs these two before it.
 #include "include/base/cef_callback.h"
 #include "include/wrapper/cef_closure_task.h"
@@ -44,7 +45,8 @@ class PageClient : public CefClient,
                    public CefJSDialogHandler,
                    public CefContextMenuHandler,
                    public CefFocusHandler,
-                   public CefKeyboardHandler {
+                   public CefKeyboardHandler,
+                   public CefFrameHandler {
  public:
   PageClient(std::string identifier,
              int width,
@@ -110,6 +112,7 @@ class PageClient : public CefClient,
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
   CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+  CefRefPtr<CefFrameHandler> GetFrameHandler() override { return this; }
 
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
@@ -138,6 +141,9 @@ class PageClient : public CefClient,
   void OnImeCompositionRangeChanged(CefRefPtr<CefBrowser> browser,
                                     const CefRange& range,
                                     const RectList& bounds) override;
+
+  // CefFrameHandler
+  void OnFrameDestroyed(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame) override;
 
   // CefKeyboardHandler
   bool OnKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle os_event) override;
@@ -310,6 +316,7 @@ class PageClient : public CefClient,
   xpc_object_t Message(const char* operation) const;
   void SendSecurity();
   std::optional<std::string> PreviewAddress() const;
+  void ClearSite(xpc_object_t message);
   void RequestPreview(xpc_object_t message);
   void ReplyPreview(int64_t id, int64_t revision, const PreviewProof::Picture& picture);
   void InvalidatePreview();
@@ -495,6 +502,10 @@ class PageClient : public CefClient,
   bool print_waiting_ = false;
   // This document already reported that Chromium refused protected playback.
   bool playback_refused_ = false;
+  /// Remembers and tells Plume whether a password field of this frame has the focus.
+  void SecretFocus(const std::string& frame, bool focused);
+  /// The frame whose password field has the focus.
+  std::string secret_frame_;
   std::chrono::steady_clock::time_point pressed_at_{};
   // Shortcuts the page sees first: Plume's number and the key. Used ones never come back, so keep only a few.
   std::deque<std::pair<int64_t, int>> shortcuts_;

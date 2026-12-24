@@ -512,6 +512,8 @@ import Observation
         if data == nil {
             target = nil
             progress = nil
+            // The server may offer something else this time, so an earlier answer doesn’t cover it.
+            chosen = nil
         }
         resumeData = nil
         writerMayBeActive = true

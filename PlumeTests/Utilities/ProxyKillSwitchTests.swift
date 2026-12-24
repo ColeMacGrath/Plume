@@ -633,6 +633,10 @@ struct ProxyKillSwitchTests {
 
         let outcome = await receiver.waitForBlock(timeout: .seconds(10))
         #expect(outcome == "proxy")
+        // The proxy looks up names itself, so Chromium must not ask another resolver while rules apply to an open page.
+        #expect(await ChromiumEngine.shared.confirmSecureDNS(false))
+        #expect(await !ChromiumEngine.shared.confirmSecureDNS(true))
+        ChromiumEngine.shared.useSecureDNS(false)
     }
 
     @Test(arguments: [

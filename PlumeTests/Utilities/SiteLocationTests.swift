@@ -512,7 +512,7 @@ import WebKit
         engine.close()
         window.contentView = nil
         await ChromiumEngine.shared.finish(within: .seconds(10))
-        #expect(await ChromiumEngine.shared.erase(space: space.uuidString, memory: false, host: nil))
+        #expect(await ChromiumEngine.shared.erase(space: space.uuidString))
         withExtendedLifetime(policy) {}
     }
 }

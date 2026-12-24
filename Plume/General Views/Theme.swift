@@ -259,6 +259,8 @@ struct Theme {
             ? Color(.sRGB, red: 0.44, green: 0.86, blue: 0.84)
             : Color(.sRGB, red: 0.02, green: 0.36, blue: 0.38)
     }
+    /// The fill of a main action, dark enough for a white label in both appearances.
+    static let action = Color(.sRGB, red: 0.02, green: 0.38, blue: 0.41)
     /// The hang-up symbol, readable on plain and selected rows.
     var hangUp: Color {
         dark

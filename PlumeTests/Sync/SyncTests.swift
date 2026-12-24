@@ -278,7 +278,7 @@ import Testing
         prefs.set(true, forKey: "sync.enabled")
         prefs.set(Date(), forKey: "sync.last")
         var runs = 0
-        let app = SyncModel(defaults: prefs, environment: .production) {
+        let app = SyncModel(defaults: prefs, environment: .production, scope: suite) {
             runs += 1
             prefs.set(Data([2]), forKey: SyncEnvironment.production.checkpointKey)
         }
@@ -286,11 +286,62 @@ import Testing
         app.enable(true)
         while app.running { await Task.yield() }
         #expect(runs == 1 && app.last != nil && app.enabled)
-        let dev = SyncModel(defaults: prefs, environment: .development) {}
-        let same = SyncModel(defaults: prefs, environment: .production) {}
+        let dev = SyncModel(defaults: prefs, environment: .development, scope: suite) {}
+        let same = SyncModel(defaults: prefs, environment: .production, scope: suite) {}
         #expect(!dev.enabled && dev.last == nil)
         #expect(same.enabled && same.last != nil)
         #expect(prefs.data(forKey: SyncEnvironment.legacyKey) == Data([1]))
+    }
+
+    /// Nothing outside Plume can turn sync on, or make it start over by deleting what it remembers.
+    @Test func consentAndHistoryNeedPlume() async throws {
+        let suite = "sync-fixture-" + UUID().uuidString
+        let prefs = try #require(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let environment = SyncEnvironment.production
+        let model = SyncModel(defaults: prefs, environment: environment, scope: suite) {}
+        model.enable(true)
+        while model.running { await Task.yield() }
+        let on = try #require(prefs.data(forKey: "protected." + environment.consentKey))
+        model.enable(false)
+        prefs.set(on, forKey: "protected." + environment.consentKey)
+        #expect(!SyncModel(defaults: prefs, environment: environment, scope: suite) {}.enabled)
+        prefs.removeObject(forKey: "protected." + environment.consentKey)
+        prefs.set(true, forKey: environment.consentKey)
+        #expect(!SyncModel(defaults: prefs, environment: environment, scope: suite) {}.enabled)
+    }
+
+    /// Uses the development environment’s own names in this test host’s preferences.
+    @Test func deletedHistoryIsNotAFirstSync() async throws {
+        let environment = SyncEnvironment.development
+        let defaults = UserDefaults.standard
+        let key = environment.checkpointKey
+        func reset() throws {
+            defaults.removeObject(forKey: key)
+            defaults.removeObject(forKey: environment.dateKey)
+            try DecisionReceipt.remove(key)
+        }
+        try reset()
+        defer { #expect(throws: Never.self) { try reset() } }
+        let store = LocalStorage(temporary: true, initialSpace: UUID())
+        #expect(try await store.syncHistory(for: environment).previous == nil)
+        let first = try await SyncCheckpoint.exchange(local: sample, previous: nil, service: Replica())
+        try await store.acknowledge(first, in: environment)
+        let older = try #require(defaults.data(forKey: key))
+        #expect(try await store.syncHistory(for: environment).previous?.revision == first.revision)
+        try await store.acknowledge(first, in: environment)
+        defaults.set(older, forKey: key)
+        await #expect(throws: SyncIssue.invalid) { try await store.syncHistory(for: environment) }
+        defaults.removeObject(forKey: key)
+        await #expect(throws: SyncIssue.invalid) { try await store.syncHistory(for: environment) }
+        // Only the person turning sync on again may begin from nothing.
+        let model = SyncModel(defaults: defaults, environment: environment, scope: UUID().uuidString) {}
+        model.enable(true)
+        while model.running { await Task.yield() }
+        model.enable(false)
+        defaults.removeObject(forKey: environment.dateKey)
+        #expect(try await store.syncHistory(for: environment).previous == nil)
+        ProtectedPreference.clear(environment.consentKey, in: defaults)
     }
 
     @Test func retryLegacyProduction() async throws {
@@ -305,7 +356,7 @@ import Testing
         cloud.payload = nil
         let history = SyncHistory(current: nil, legacy: old)
         #expect(history.previous == nil && history.account == old.account)
-        let model = SyncModel(defaults: prefs) {
+        let model = SyncModel(defaults: prefs, scope: suite) {
             _ = try await SyncCheckpoint.exchange(
                 local: original, previous: history.previous, service: cloud, boundAccount: history.account)
         }

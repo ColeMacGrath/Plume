@@ -44,7 +44,7 @@ inline constexpr char kDialogReply[] = "dialogReply";  // accept, text
 inline constexpr char kPrint[] = "print";
 inline constexpr char kFind[] = "find";            // text, forward, next
 inline constexpr char kRemoveSpace[] = "removeSpace";  // space, optional request
-inline constexpr char kEraseCookies[] = "eraseCookies";  // request, space, private, host
+inline constexpr char kClearSite[] = "clearSite";  // request, url of the page that is open. Its origin loses its storage and cookies
 inline constexpr char kErased[] = "erased";  // request, ok
 // A path-only CEF operation receives a descriptor for a scoped app-owned staging object.
 inline constexpr char kDirectory[] = "directory";  // destination: directory FD, id, single name
@@ -57,6 +57,7 @@ inline constexpr char kChooseExtension[] = "chooseExtension";    // request, ext
 inline constexpr char kExtensionReply[] = "extensionReply";      // id, body (JSON)
 inline constexpr char kExtensionEvent[] = "extensionEvent";      // space, extension, body (JSON)
 
+inline constexpr char kSecureDns[] = "secureDNS";  // value, optional request answered with whether lookups follow it
 inline constexpr char kSecurityList[] = "securityList";          // request, list, the certificates to refuse
 inline constexpr size_t kMaxSecurityListBytes = 4 << 20;
 
@@ -97,6 +98,7 @@ inline constexpr char kTouched[] = "touched";
 // or x and y when the page scrolled.
 inline constexpr char kOutline[] = "outline";
 // Chromium refused a page's request for protected playback. It carries nothing about the page or the request.
+inline constexpr char kSecret[] = "secret";            // value: whether a password field has the page's focus
 inline constexpr char kPlayback[] = "playback";
 inline constexpr char kDialog[] = "dialog";        // kind, message, text, site
 inline constexpr char kMenu[] = "menu";            // x, y, link, selection, editable, flags, misspelled, guesses (one per line), copies

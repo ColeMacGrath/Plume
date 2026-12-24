@@ -32,7 +32,7 @@ struct SaveLogin: View {
                     Spacer(minLength: 0)
                     Button("Not Now") { login.forget() }
                     Button(login.failed ? "Try Again" : item.known ? "Update" : "Save") { login.save(item) }
-                        .buttonStyle(.glassProminent)
+                        .prominent()
                         .agrees()
                         .accessibilityIdentifier("saveLogin")
                 }

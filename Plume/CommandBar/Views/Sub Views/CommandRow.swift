@@ -21,7 +21,7 @@ struct CommandRow: View {
                 Spacer(minLength: 0)
                 if !item.host.isEmpty {
                     Text(verbatim: item.host).font(Theme.host)
-                        .lineLimit(1).truncationMode(.middle)
+                        .lineLimit(1).truncationMode(.head)
                         .frame(maxWidth: Theme.commandHost, alignment: .trailing)
                         .layoutPriority(1)
                 }

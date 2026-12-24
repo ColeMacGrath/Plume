@@ -701,8 +701,8 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var resumeThreatCheck: (() -> Void)?
     /// Retry without resubmitting the page or interrupting a call.
     @ObservationIgnored var retryThreatCheck: (() -> Void)?
-    /// Erases only cookies in the Chromium context that actually rendered this tab.
-    @ObservationIgnored var removeChromiumCookies: ((WebAddress) async -> Bool)?
+    /// Empties what the shown website stored in the Chromium profile that rendered this tab.
+    @ObservationIgnored var clearChromiumSite: ((WebAddress) async -> Bool)?
     /// The owning space's engine rules, absent outside ordinary and private browsing.
     var engines: EngineChoice? { privacyStore?.engines }
 

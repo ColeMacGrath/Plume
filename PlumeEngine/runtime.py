@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 """Install, check or remove Plume's Chromium runtime.
 
-The runtime is the prebuilt CEF framework. Plume ships no browser extensions.
+The runtime is the prebuilt CEF framework. The download contains no browser extensions. Plume’s own small one, in
+PlumeEngine/Preview.bundle, comes with the source.
 The download is pinned in PlumeEngine/Runtime.json by size and SHA-256 (and SHA-1 where the
 publisher lists one). Nothing is unpacked before every hash matches. The framework and its libraries
 are signed with the engine's team for library validation. Installed files are read-only.

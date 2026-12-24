@@ -43,6 +43,11 @@ import Observation
         return vault
     }
 
+    /// Lets go of a deleted space’s vault, so nothing can write its file again.
+    ///
+    /// - Parameter space: The space that is gone.
+    static func forget(_ space: UUID) { open[space] = nil }
+
     /// The folder for sealed logins inside the app's container.
     static var directory: URL { URL.applicationSupportDirectory.appending(path: "Logins", directoryHint: .isDirectory) }
 

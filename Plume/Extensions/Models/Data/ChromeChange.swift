@@ -19,13 +19,8 @@ enum ChromeChange {
         }
     }
 
-    /// Whether the button warns in red.
-    var destructive: Bool {
-        switch self {
-        case .allowScripts, .remove: true
-        case .enable, .disable, .stopScripts, .takeBack: false
-        }
-    }
+    /// Whether the button warns in red, because the change deletes something.
+    var destructive: Bool { self == .remove }
 
     /// The question.
     ///

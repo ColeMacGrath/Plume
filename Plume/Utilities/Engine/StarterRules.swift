@@ -8,10 +8,10 @@ final class StarterRules {
     /// Third-party tracking hosts blocked during startup and after an extension failure.
     static let source = #"""
         [
-          {"trigger":{"url-filter":"^https?://([^/]+\\.)?doubleclick\\.net/","load-type":["third-party"]},"action":{"type":"block"}},
-          {"trigger":{"url-filter":"^https?://([^/]+\\.)?google-analytics\\.com/","load-type":["third-party"]},"action":{"type":"block"}},
-          {"trigger":{"url-filter":"^https?://([^/]+\\.)?googlesyndication\\.com/","load-type":["third-party"]},"action":{"type":"block"}},
-          {"trigger":{"url-filter":"^https?://connect\\.facebook\\.net/","load-type":["third-party"]},"action":{"type":"block"}}
+          {"trigger":{"url-filter":"^https?://([^/]+\\.)?doubleclick\\.net[:/]","load-type":["third-party"]},"action":{"type":"block"}},
+          {"trigger":{"url-filter":"^https?://([^/]+\\.)?google-analytics\\.com[:/]","load-type":["third-party"]},"action":{"type":"block"}},
+          {"trigger":{"url-filter":"^https?://([^/]+\\.)?googlesyndication\\.com[:/]","load-type":["third-party"]},"action":{"type":"block"}},
+          {"trigger":{"url-filter":"^https?://connect\\.facebook\\.net[:/]","load-type":["third-party"]},"action":{"type":"block"}}
         ]
         """#
 
@@ -64,7 +64,7 @@ final class StarterRules {
     init(
         compile: @escaping () async throws -> WKContentRuleList? = {
             try await WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: "plume.starter.1", encodedContentRuleList: StarterRules.source)
+                forIdentifier: "plume.starter.2", encodedContentRuleList: StarterRules.source)
         }
     ) {
         self.compile = compile

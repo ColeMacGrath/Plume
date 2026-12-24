@@ -1309,6 +1309,14 @@ import Observation
         refreshHistory()
     }
 
+    /// Forgets the closed tabs that Undo Close Tab could bring back.
+    ///
+    /// Call it when history is deleted, because a closed tab still knows its address.
+    func forgetClosed() {
+        closures.removeAllActions()
+        refreshHistory()
+    }
+
     private func refreshHistory() {
         canReopen = closures.canUndo
         canReclose = closures.canRedo

@@ -21,9 +21,7 @@ struct ProxyReloadQuestion: View {
                     .focused($cancelling)
                     .accessibilityIdentifier("cancelProxyChange")
                 Button("Apply and Reload") { answer(true) }
-                    .buttonStyle(.borderedProminent)
-                    .tint(theme.accent)
-                    .foregroundStyle(theme.surface)
+                    .prominent()
                     .accessibilityIdentifier("applyProxyChange")
             }
         }

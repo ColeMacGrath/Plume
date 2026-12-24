@@ -260,6 +260,19 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
         loaded && !busy && !failed && sites.contains(site)
     }
 
+    /// Forgets every exception for a host, whatever its port.
+    ///
+    /// - Parameter host: The host of the site the person wants forgotten.
+    /// - Returns: False when the list couldn't be read or saved.
+    func forget(host: String) async -> Bool {
+        await prepare()
+        guard loaded, !busy else { return false }
+        for site in sites where URL(string: "https://" + site)?.host()?.lowercased() == host.lowercased() {
+            guard await change(site, allow: false) else { return false }
+        }
+        return true
+    }
+
     /// Persists an owner decision before permitting a visit.
     ///
     /// - Parameters:

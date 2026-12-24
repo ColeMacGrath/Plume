@@ -27,6 +27,9 @@ import Observation
     /// The owning window's restore action, unavailable in previews without a window.
     var restoreTab: ((LibraryEntry) -> Bool)?
 
+    /// Tells the owning space that visits were deleted, so nothing else keeps their addresses.
+    var visitsDeleted: () -> Void = {}
+
     /// The selected group in this space.
     var collection: LibraryCollection { didSet { restart() } }
     /// Literal local filter.
@@ -144,10 +147,12 @@ import Observation
                 try await store.deleteArchived(entry, space: space)
             } else {
                 try await store.deleteVisit(entry, space: space)
+                visitsDeleted()
             }
         case .erase(let site, let date):
             await recorder?.flush()
             try await store.eraseHistory(in: space, authority: site?.authority, since: date)
+            visitsDeleted()
             incomplete = false
             if let site, let group, let host = site.url.host()?.lowercased(),
                 WebsiteRemoval.matches(host: host, domain: group.domain)

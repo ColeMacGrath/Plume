@@ -30,7 +30,7 @@ struct ChromeInstallView: View {
                 switch store.phase {
                 case .review:
                     Button("Cancel", role: .cancel) { store.cancel() }.keyboardShortcut(.cancelAction)
-                    Button("Add Extension") { store.add() }.buttonStyle(.glassProminent).agrees()
+                    Button("Add Extension") { store.add() }.prominent().agrees()
                 case .adding:
                     ProgressView().controlSize(.small).accessibilityLabel("Adding extension…")
                 case .failed:

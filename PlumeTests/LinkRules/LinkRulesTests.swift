@@ -39,6 +39,18 @@ import Testing
         #expect(model.match(link) == nil)
     }
 
+    @Test func `A deleted space takes only its own rules with it`() async throws {
+        let model = LinkRulesModel(storage: nil)
+        let gone = UUID()
+        let kept = LinkRule(id: "tides.example", target: .space(UUID()))
+        await model.load()
+        await model.replace([LinkRule(id: "birds.example", target: .space(gone)), kept])
+        await model.forget(space: gone)
+        #expect(model.rows == [kept])
+        await model.forget(space: gone)
+        #expect(model.rows == [kept])
+    }
+
     @Test(arguments: [
         ("/Applications/Example Browser.app", true), ("/Applications/Folder/Example.app", false),
         ("/tmp/Example.app", false), ("/Applications/../tmp/Example.app", false), ("/Applications/Example", false),

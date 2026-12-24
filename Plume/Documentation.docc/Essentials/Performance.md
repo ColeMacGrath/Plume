@@ -99,11 +99,11 @@ Populate a disposable encrypted library with 100,000 synthetic visits. Query rar
 
 ### Hardened browsing
 
-Measure a saved JavaScript-heavy document with normal and hardened process settings. Include time to content, CPU, process memory and changes of origin. Hardened mode disables just-in-time compilation. Measurements for Plume are pending.
+Measure a saved JavaScript-heavy document with normal and hardened process settings. Include time to content, CPU, process memory and changes of origin. Hardened mode disables just-in-time compilation. No budget is set yet, because the result depends mostly on the page. It is off unless a person chooses it for a site.
 
 ### Local page search
 
-Debounce typing for 160 milliseconds and limit each search to four concurrent evaluations on loaded pages. Each scan stops after 8,192 visited nodes or 262,144 UTF-16 units. Cancellation stops new work and discards late results. Already dispatched WebKit calls can finish. The recent switcher builds at most five cards and never captures a new picture.
+Debounce typing for 160 milliseconds and limit each search to four concurrent evaluations on loaded pages. Each scan stops after 8,192 visited nodes or 262,144 UTF-16 units. Cancellation stops new work and discards late results. Already dispatched WebKit calls can finish. The recent switcher builds at most five cards. Each may ask for one temporary picture under the same limits as All Tabs.
 
 ### Tab alerts
 
@@ -144,6 +144,27 @@ WebKit’s color adaptation is off by default because of its cost. On an M1 Max 
 
 ### Comparison with Brave and Safari
 
+Measured on 2026-12-23 on an M1 Max with macOS 27.3.1, on power, in Dark Mode with page color adaptation off. Every browser had a page area of 1,070 × 815 points and an empty profile, and the order changed between rounds. Plume was a Debug build with optimization on. Brave was 159.1.101.67 with its default protections. Safari 27.3.1 ran in the isolated window of `safaridriver`, which may add processes of its own.
+
+| Measure | Plume, WebKit | Safari | Plume, Chromium | Brave |
+|---|---|---|---|---|
+| Speedometer 3.1, average of 4 | 41.5 | 41.1 | 36.5 | 41.2 |
+| JetStream 3, average of 2 | 332.1 | 331.0 | 298.7 | 308.9 |
+| MotionMark 1.3.1, average of 2 | 8,385 | 7,758 | 5,892 | 6,950 |
+| Memory during Speedometer, average of 4 | 491 MB | 671 MB | 1,033 MB | 1,143 MB |
+| Memory, Wikipedia page, median of 3 | 188 MB | 450 MB | 418 MB | 276 MB |
+| Memory, news front page, median of 3 | 269 MB | 540 MB | 479 MB | 405 MB |
+| Memory, GitHub page, median of 3 | 276 MB | 520 MB | 423 MB | 391 MB |
+| Processor power, one small moving mark, median of 3 | 11 mW | 25 mW | 46 mW | 18 mW |
+| Processor power, 640 × 360 moving picture, median of 3 | 13 mW | 24 mW | 76 mW | 17 mW |
+| Processor power, continuous scrolling, median of 3 | 13 mW | 17 mW | 63 mW | 11 mW |
+
+Chromium in Plume is slower than Brave in all three tests and needs more memory and power for a page. Battery life hasn’t been measured.
+
+#### Earlier figures
+
+These came from 2026-12-21 and 2026-12-22. Brave’s Speedometer and MotionMark scores here were too low: the same version scored 41.3 on 2026-12-23 at the same page size. Use the table above to compare browsers, and this one only for the effect of changes to Chromium in Plume.
+
 Measured on 2026-12-21 on an M1 Max with macOS 27.3, on power, in Dark Mode with page color adaptation off. Both used empty profiles. Plume was a Debug build with optimization on, and Brave was the installed 159.1.101.67 with its default protections. Page areas differed: 1,066 × 812 points in Plume and 1,320 × 763 in Brave.
 
 | Measure | Plume, WebKit | Plume, Chromium | Brave |
@@ -160,13 +181,5 @@ Measured on 2026-12-21 on an M1 Max with macOS 27.3, on power, in Dark Mode with
 | Memory, GitHub page, median of 3 | Not measured | 415 MB | 395 MB |
 
 Brave reported an uncertainty of about 30% for its MotionMark scores. The page memory figures are after Chromium’s processes began sharing the framework’s memory, which lowered the three pages from 490, 507 and 512 MB.
-
-The maintainer ran the same three tests in Safari and reported one score each on 2026-12-22. The number of runs, window size and extensions weren’t recorded, so small differences prove nothing. Safari’s memory, power and page loads haven’t been measured.
-
-| Test | Safari | Plume, WebKit, average | Plume, Chromium, average | Brave, average |
-|---|---|---|---|---|
-| Speedometer 3.1 | 40.6 | 40.6 | 35.5 | 33.6 |
-| JetStream 3 | 330.49 | 329.8 | 297.1 | 312.0 |
-| MotionMark 1.3.1 | 7,523.84 | 7,163 | 5,720 | 4,020 |
 
 The later Chromium figures are after `FrameRing` began copying only what changed. That alone left scrolling at 78 mW, because it changes most of the frame. On 2026-12-22 `FrameRing` also began keeping Metal’s view of its own three surfaces instead of making one for every frame. In two more 12-second readings each, continuous scrolling went from 83 and 84 mW to 64 and 60 mW, and the moving picture from 83 and 80 mW to 77 and 78 mW. Both stayed at 60 frames per second. Each power figure is one 12-second reading at 60 frames per second, summed over each app’s own processes. It leaves out the GPU and the system’s window server. Chromium in Plume still needs more power than Brave while a page moves, because each frame passes through an extra copy.

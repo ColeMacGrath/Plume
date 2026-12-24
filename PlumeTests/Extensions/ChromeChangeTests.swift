@@ -10,7 +10,7 @@ struct ChromeChangeTests {
     /// Giving more power or deleting data needs an answer even when no page would reload.
     @Test func riskyChangesAlwaysAsk() {
         #expect(all.filter(\.alwaysAsks) == [.allowScripts, .remove])
-        #expect(all.filter(\.destructive) == [.allowScripts, .remove])
+        #expect(all.filter(\.destructive) == [.remove])
     }
 
     /// A question that reads like another one could win an agreement meant for something else.

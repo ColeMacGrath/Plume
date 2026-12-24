@@ -49,7 +49,9 @@ enum PagePrinting {
         var info = stat()
         guard unsafe fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1,
             info.st_uid == geteuid(), (5...536_870_912).contains(info.st_size),
-            let data = try? handle.readToEnd(), data.starts(with: Data("%PDF-".utf8))
+            // The file may still grow or shrink, so exactly the size that was checked counts.
+            let data = try? handle.read(upToCount: Int(info.st_size) + 1), data.count == Int(info.st_size),
+            data.starts(with: Data("%PDF-".utf8))
         else { return nil }
         guard let file else { return data }
         guard file.isFileURL, file.pathExtension.lowercased() == "pdf", !Task.isCancelled,

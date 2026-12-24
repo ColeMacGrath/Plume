@@ -11,9 +11,9 @@ import Observation
     /// Mirrors the ordinary choice in private windows.
     ///
     /// The first connection still requires a user-supplied key.
-    var enabled = UserDefaults.standard.object(forKey: "chromium.safeBrowsing") as? Bool ?? true {
+    var enabled = SafeBrowsing.saved.read() {
         didSet {
-            UserDefaults.standard.set(enabled, forKey: "chromium.safeBrowsing")
+            Self.saved.write(enabled)
             invalidate()
         }
     }
@@ -23,6 +23,7 @@ import Observation
     private(set) var saving = false
     /// A storage error never falls back to an unprotected file.
     private(set) var failed = false
+    private static let saved = SealedSwitch(key: "chromium.safeBrowsing", safe: true, defaults: .standard)
     private var revision = 0
     @ObservationIgnored private var requests: [UUID: Task<Result<ThreatLookup.Answer, ThreatLookup.Failure>, Never>] =
         [:]

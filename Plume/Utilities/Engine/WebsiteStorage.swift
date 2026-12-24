@@ -168,12 +168,18 @@ final class WebKitStorage: WebsiteStorage {
     var extensions: ExtensionHost? {
         guard let identifier, !retired, !removing, !purged else { return nil }
         if let existingExtensions { return existingExtensions }
-        let store = data ?? WKWebsiteDataStore(forIdentifier: identifier)
-        proxy?.apply(to: store)
-        data = store
+        let store = openStore()
         let host = ExtensionHost(profile: identifier, store: store, approvals: approvalStorage)
         existingExtensions = host
         return host
+    }
+
+    /// Opens this space's data with its proxy rules in place, because even clearing data can start WebKit's network.
+    private func openStore() -> WKWebsiteDataStore {
+        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
+        if data !== store { proxy?.apply(to: store) }
+        data = store
+        return store
     }
 
     /// The icon collection is unavailable during removal.
@@ -300,8 +306,7 @@ final class WebKitStorage: WebsiteStorage {
 
     func removal(for address: WebAddress) async -> WebsiteRemoval? {
         guard !retired, !removing, !purged, let host = address.url.host()?.lowercased() else { return nil }
-        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
-        data = store
+        let store = openStore()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let records = await store.dataRecords(ofTypes: types)
         guard !Task.isCancelled, !removing, data === store,
@@ -327,6 +332,17 @@ final class WebKitStorage: WebsiteStorage {
         }
     }
 
+    /// Forgets what the person chose for one site, apart from its stored data.
+    ///
+    /// - Parameter site: The verified HTTPS authority.
+    /// - Returns: False when a saved choice is still there.
+    func forgetChoices(for site: String) -> Bool {
+        colors.set(site, adapt: true)
+        if !links.cleans(site) { links.toggle(site) }
+        protection.reset(site)
+        return work?.forget(site) ?? true
+    }
+
     /// Creates a view with this session's store assigned before initialization.
     ///
     /// - Parameters:
@@ -338,9 +354,7 @@ final class WebKitStorage: WebsiteStorage {
         -> WKWebView?
     {
         guard !retired, !removing, !purged else { return nil }
-        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
-        proxy?.apply(to: store)
-        data = store
+        let store = openStore()
         if proxy?.restrictPeers == true,
             !PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied
         {
@@ -368,8 +382,7 @@ final class WebKitStorage: WebsiteStorage {
         icons = SiteIcon()
         links.clear()
         protection.clear()
-        let store = data ?? identifier.map { WKWebsiteDataStore(forIdentifier: $0) } ?? .nonPersistent()
-        data = store
+        let store = openStore()
         let types = WKWebsiteDataStore.allWebsiteDataTypes()
         let providersCleared = await host?.eraseProviderData() ?? (identifier == nil)
         await store.removeData(ofTypes: types, modifiedSince: .distantPast)

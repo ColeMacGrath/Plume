@@ -36,6 +36,31 @@ nonisolated enum DecisionReceipt {
         #endif
     }
 
+    /// Forgets one decision, so the next one starts from nothing.
+    ///
+    /// - Parameter key: The name of the decision.
+    /// - Throws: A Keychain error when it is still there.
+    static func remove(_ key: String) throws {
+        #if DEBUG
+            memory.withLock { $0[key] = nil }
+        #else
+            try keychain.remove(key)
+        #endif
+    }
+
+    /// Forgets every decision of a deleted space.
+    ///
+    /// - Parameter space: The space, whose identifier is part of each name.
+    /// - Throws: A Keychain error when some of them are still there.
+    static func forget(space: UUID) throws {
+        let mark = space.uuidString
+        #if DEBUG
+            memory.withLock { items in items = items.filter { !$0.key.contains(mark) } }
+        #else
+            for name in try keychain.accounts() where name.contains(mark) { try keychain.remove(name) }
+        #endif
+    }
+
     /// Records a new decision before publishing its file.
     ///
     /// An interrupted write invalidates the old copy, unless the old copy is named too. Then both count until the

@@ -44,6 +44,11 @@ The `-string` entitlements target macOS 26.4 and later. Plume also includes thei
 - `com.apple.security.hardened-process.dyld-ro`
 - `com.apple.security.hardened-process.platform-restrictions-string` to `2`
 - `com.apple.security.hardened-process.platform-restrictions` to `2`: the older form of the one above.
+- The hardened-process entitlements above are also on `PlumeImageService` and on `PlumeEngineService`, which only starts the engine. The image service has the App Sandbox and no other capability.
+- `GCC_WARN_ABOUT_RETURN_TYPE` and `GCC_WARN_UNINITIALIZED_AUTOS` in their strictest form, `GCC_WARN_64_TO_32_BIT_CONVERSION`, `GCC_TREAT_IMPLICIT_FUNCTION_DECLARATIONS_AS_ERRORS`,
+  `CLANG_WARN_IMPLICIT_FALLTHROUGH`, `CLANG_WARN_COMPLETION_HANDLER_MISUSE`, `CLANG_TIDY_BUGPRONE_REDUNDANT_BRANCH_CONDITION` and the analyzer checks
+  `CLANG_ANALYZER_SECURITY_FLOATLOOPCOUNTER`, `CLANG_ANALYZER_SECURITY_INSECUREAPI_RAND` and `CLANG_ANALYZER_SECURITY_INSECUREAPI_STRCPY`: in `Plume.xcconfig` for every
+  target. They cover the engine, its helpers and the services, and any warning stops the build. They cost nothing at run time. These were disabled while the app had only Swift.
 - `GCC_WARN_SHADOW`, `CLANG_WARN_EMPTY_BODY`, `ENABLE_SECURITY_COMPILER_WARNINGS`, `CLANG_ENABLE_STACK_ZERO_INIT`,
   `CLANG_CXX_STANDARD_LIBRARY_HARDENING`, `CLANG_ENABLE_C_TYPED_ALLOCATOR_SUPPORT` and `CLANG_ENABLE_CPLUSPLUS_TYPED_ALLOCATOR_SUPPORT`: review these settings per target, including the CEF wrapper and Objective-C++ bridge.
 
@@ -52,9 +57,8 @@ The `-string` entitlements target macOS 26.4 and later. Plume also includes thei
 - `ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE` and
   `com.apple.security.hardened-process.checked-allocations.enforce-checked-pointer-arithmetic-overflow`: Apple offers them for iPhone and Apple
   Watch, not for the Mac.
-- The warnings and analyzer checks for C, C++ and Objective-C, such as `GCC_WARN_ABOUT_RETURN_TYPE`, `GCC_WARN_UNINITIALIZED_AUTOS`,
-  `CLANG_WARN_IMPLICIT_FALLTHROUGH`, `GCC_WARN_64_TO_32_BIT_CONVERSION`, `CLANG_ANALYZER_SECURITY_INSECUREAPI_STRCPY` and
-  `ENABLE_C_BOUNDS_SAFETY`: the Swift host does not compile those languages. Check the native engine targets separately.
+- `ENABLE_C_BOUNDS_SAFETY`: only two small C files exist, one that enters the sandbox and one that starts the engine. Neither handles data from a page. The setting needs
+  every pointer annotated, so it waits until C code reads untrusted data.
 - `ENABLE_CPLUSPLUS_BOUNDS_SAFE_BUFFERS`: verify the effective C++ setting for each native target in Xcode before relying on it.
 
 ### Deferred
@@ -74,7 +78,7 @@ A provisioned local Release selects PlumeCloud.entitlements. Check the local tea
 
 ### Engine and helpers
 
-The arm64 CEF binary is isolated from the arm64e host. JIT is confined to the renderer and GPU helpers. The engine target has camera and audio-input entitlements for approved sites. Keep library validation, runtime hardening and the CEF renderer sandbox enabled. Check nested signatures on the built application. Xcode skips its embedded-framework layout check for CEF’s flat macOS bundle.
+The arm64 CEF binary is isolated from the arm64e host. JIT is confined to the renderer and GPU helpers. The engine target has camera and audio-input entitlements for approved sites. The engine and its helpers don’t have the hardened-process entitlements, because CEF is prebuilt and its publisher doesn’t state support for them. Keep library validation, runtime hardening and the CEF renderer sandbox enabled. Check nested signatures on the built application. Xcode skips its embedded-framework layout check for CEF’s flat macOS bundle.
 
 ### Release installer
 

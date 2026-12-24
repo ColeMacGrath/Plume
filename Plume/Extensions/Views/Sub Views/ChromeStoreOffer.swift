@@ -18,7 +18,7 @@ struct ChromeStoreOffer: View {
                 Label("Added to Chromium", systemImage: "checkmark.circle")
             } else {
                 Button("Add to Plume…", systemImage: "puzzlepiece.extension") { store.request(id, proxy: proxy) }
-                    .buttonStyle(.glassProminent)
+                    .prominent()
                     .disabled(store.phase != .idle)
                     .accessibilityIdentifier("addChromeExtension")
                 Text("For Chromium tabs").font(.callout).foregroundStyle(theme.muted)

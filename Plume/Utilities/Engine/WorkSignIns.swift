@@ -103,6 +103,16 @@ nonisolated struct WorkChoice: Codable, Equatable, Identifiable, Sendable {
     /// - Parameter choice: The choice to remove.
     func remove(_ choice: WorkChoice) { store(choices.filter { $0 != choice }) }
 
+    /// Forgets everything one server may use.
+    ///
+    /// - Parameter site: The exact HTTPS authority.
+    /// - Returns: False when the change couldn't be saved.
+    func forget(_ site: String) -> Bool {
+        guard knows(site) else { return true }
+        store(choices.filter { $0.site != site })
+        return !failed
+    }
+
     /// Forgets every site with the space.
     func erase() {
         ProtectedPreference.clear(name, in: defaults)

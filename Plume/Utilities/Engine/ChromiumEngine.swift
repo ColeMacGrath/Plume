@@ -52,6 +52,8 @@ final class ChromiumEngine {
 
     /// Names this run of the engine process, so nobody mistakes a new one for the one they prepared.
     private(set) var generation = UUID()
+    /// The engine that already introduced itself.
+    private var greeted: UUID?
     /// Names the extensions that Chromium may load, asked at every start of the engine.
     var approvals: () -> [ChromeApproval] = { ChromeStore.shared.approvals }
     private var session: XPCSession?
@@ -370,21 +372,44 @@ final class ChromiumEngine {
         await finish(within: .seconds(25))
     }
 
-    /// Requests an exact host cookie removal or a confirmed reset of a saved profile.
+    /// Requests a confirmed reset of a saved profile.
+    ///
+    /// - Parameter space: The profile’s UUID.
+    /// - Returns: Whether the saved directory is absent.
+    func erase(space: String) async -> Bool {
+        guard UUID(uuidString: space) != nil else { return false }
+        return await ask(ChromiumMessage.removeSpace, within: .seconds(15)) { $0["space"] = space }
+    }
+
+    /// Empties what one open website stored in its profile, with every cookie it can read.
+    ///
+    /// Storage of other subdomains, cached files and connection rules stay until the whole profile is reset.
     ///
     /// - Parameters:
-    ///   - space: Profile or ephemeral session UUID.
-    ///   - memory: Whether the profile is temporary.
-    ///   - host: The exact site host, or nil only for a full saved-profile reset.
-    /// - Returns: Whether CEF acknowledged cookie deletion or the saved directory is absent.
-    func erase(space: String, memory: Bool, host: String?) async -> Bool {
-        guard UUID(uuidString: space) != nil, host != nil || !memory else { return false }
-        return await ask(host == nil ? ChromiumMessage.removeSpace : ChromiumMessage.eraseCookies, within: .seconds(15))
-        {
-            $0["space"] = space
-            $0["private"] = memory
-            if let host { $0["host"] = host }
+    ///   - address: The secure address the page shows now.
+    ///   - page: The page’s identifier.
+    /// - Returns: Whether Chromium confirmed the removal.
+    func clear(_ address: URL, on page: String) async -> Bool {
+        guard receivers[page]?.value != nil else { return false }
+        return await ask(ChromiumMessage.clearSite, within: .seconds(15)) {
+            $0[ChromiumMessage.page] = page
+            $0["url"] = address.absoluteString
         }
+    }
+
+    /// Tells a running engine whether it may encrypt its address lookups.
+    ///
+    /// - Parameter allowed: The person’s choice. A new engine starts without it.
+    func useSecureDNS(_ allowed: Bool) {
+        send(ChromiumMessage.secureDNS) { $0["value"] = allowed }
+    }
+
+    /// Changes address lookups and asks what Chromium really uses.
+    ///
+    /// - Parameter allowed: The choice to apply.
+    /// - Returns: False when a proxy rule keeps them off, or without an answer.
+    func confirmSecureDNS(_ allowed: Bool) async -> Bool {
+        await ask(ChromiumMessage.secureDNS, within: .seconds(15)) { $0["value"] = allowed }
     }
 
     private func connect() -> Bool {
@@ -426,6 +451,7 @@ final class ChromiumEngine {
                 Self.set(approved, for: "extensions", in: &$0)
             }
         }
+        useSecureDNS(SecureDNS.shared.enabled)
         guard session != nil else { return false }
         // The engine keeps messages that arrive while Chromium starts, so the list is the first thing it uses.
         protection = Task { await SecurityLists.shared.engineStarted() }
@@ -447,6 +473,9 @@ final class ChromiumEngine {
             return
         }
         if operation == ChromiumMessage.hello {
+            // Each engine introduces itself once. A second report could hide what really runs.
+            guard greeted != generation else { return }
+            greeted = generation
             deadline?.cancel()
             deadline = nil
             version = message.string("version", limit: 128)
@@ -454,8 +483,12 @@ final class ChromiumEngine {
                 let extensions: [String: String]
                 let userScripts: Set<String>
             }
-            let loaded = message.values.flatMap { try? JSONDecoder().decode(Loaded.self, from: $0) }
-            ChromeStore.shared.engineStarted(running: loaded?.extensions, scripting: loaded?.userScripts ?? [])
+            // An engine that can’t say which extensions run can’t be trusted to keep the others out.
+            guard let loaded = message.values.flatMap({ try? JSONDecoder().decode(Loaded.self, from: $0) }) else {
+                Task { await stop() }
+                return
+            }
+            ChromeStore.shared.engineStarted(running: loaded.extensions, scripting: loaded.userScripts)
             return
         }
         if operation == ChromiumMessage.extensionCall {

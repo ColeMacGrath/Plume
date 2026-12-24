@@ -20,8 +20,9 @@ In code these live only in `General Views/Theme.swift`.
 | Part | Dark | Light |
 |---|---|---|
 | Text | white | `#0D2229` |
-| Secondary text | white 76% | `#0D2229` 76% |
-| Pinned, not open | white 62% | `#0D2229` 64% |
+| Secondary text | white 76% | `#0D2229` 90% |
+| Pinned, not open | white 70% | `#0D2229` 90% |
+| Main action, with a white label | `#056169` | `#056169` |
 | Glass tint of the active fixed sidebar, the start page and anything over a page | `#11171E` 66% | `#F6F9F9` 64% |
 | Sidebar tint when it floats | at least 80% | at least 80% |
 | Selected row | white 15% | `#0D2229` 10% |
@@ -41,7 +42,7 @@ In code these live only in `General Views/Theme.swift`.
 
 ### Surfaces
 
-Compare the sidebar and start page against the same synthetic backgrounds. Check primary and secondary text, closed pins and the search field separately. Aim for at least 4.5:1 contrast for ordinary text in both appearances. Check the solid search field independently of the surrounding glass.
+Compare the sidebar and start page against the same synthetic backgrounds. Check primary and secondary text, closed pins and the search field separately. Aim for at least 4.5:1 contrast for ordinary text in both appearances. With increased contrast, secondary text uses full ink. Mark a main action with `prominent()`. It uses Plume’s own color, because white on the Mac’s accent color can fall to 3:1. Check the solid search field independently of the surrounding glass.
 
 - **Settings.** Use a stable, labeled Mac toolbar, the shared coast artwork on General, grouped controls and a glass space label where permissions depend on the profile. Keep that label opaque with reduced transparency or increased contrast.
 - **Sidebar header.** Keep the space name. The selected row always shows its close button. Tiles and icons use the close badge. Pinning belongs in the row menu and Tabs menu. Keep awake stays in Tabs.

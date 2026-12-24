@@ -107,9 +107,7 @@ struct ProxyServerSection: View {
                         .accessibilityIdentifier("proxyServerAddress")
                         .onSubmit { addServer() }
                     Button("Add server") { addServer() }
-                        .buttonStyle(.borderedProminent)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.surface)
+                        .prominent()
                         .disabled(
                             controller.busy || controller.lockedOut
                                 || address.trimmingCharacters(in: .whitespaces).isEmpty

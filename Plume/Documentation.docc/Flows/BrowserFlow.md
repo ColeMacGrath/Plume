@@ -75,7 +75,7 @@ Print and Save Full Page as PDF appear under File. Printing requires the printin
 
 In a Chromium tab, the engine writes the paginated document into Plume’s private temporary folder. ``PagePrinting`` checks that file. Plume then saves the bytes where the person chose, or hands them to PDFKit for the same print panel. The folder disappears afterwards.
 
-A website’s own Print button opens the print panel too. The page may ask once by itself, as receipts and tickets do. After that it needs a click or key press in the last five seconds. A request made while the page loads waits for it to finish. In WebKit a hidden page never opens the panel, but its request waits until the page is visible. A new page counts as hidden for a few milliseconds while its window appears. ``PagePrintButton`` provides this for WebKit, and the engine’s renderer helper provides it for Chromium. A Print button inside an embedded frame does nothing, because Plume can print only the whole page.
+A website’s own Print button opens the print panel too. The page may ask once by itself, as receipts and tickets do. One press opens one panel. After that it needs a click or key press in the last five seconds. A request made while the page loads waits for it to finish. In WebKit a hidden page never opens the panel, but its request waits until the page is visible. A new page counts as hidden for a few milliseconds while its window appears. ``PagePrintButton`` provides this for WebKit, and the engine’s renderer helper provides it for Chromium. A Print button inside an embedded frame does nothing, because Plume can print only the whole page.
 
 ### File uploads
 
@@ -87,7 +87,7 @@ You can also drop up to 64 files from Finder on a Chromium page. The pointer sho
 
 ### Menus and spelling in Chromium pages
 
-Right-click a Chromium page for a native menu. An ordinary spot offers Back, Forward, Reload and Print. Selected text offers Look Up and a search with the chosen provider, which opens a tab only when picked. macOS marks misspelled words as you type, and the menu offers up to five corrections. A picture in the main document offers Copy Image, also when it is embedded in the page or made by a script. A beep means the picture couldn’t be copied, and the clipboard keeps its contents. Learn Spelling adds a word to the Mac’s shared dictionary, so private windows don’t offer it. ``ChromiumMenu`` holds the engine’s bounded description of the click.
+Right-click a Chromium page for a native menu. An ordinary spot offers Back, Forward, Reload and Print. Selected text offers Look Up and a search with the chosen provider, which opens a tab only when picked. Look Up belongs to macOS and may contact Apple, so private windows and spaces with proxy rules don’t offer it. macOS marks misspelled words as you type, and the menu offers up to five corrections. A picture in the main document offers Copy Image, also when it is embedded in the page or made by a script. A beep means the picture couldn’t be copied, and the clipboard keeps its contents. Learn Spelling adds a word to the Mac’s shared dictionary, so private windows don’t offer it. ``ChromiumMenu`` holds the engine’s bounded description of the click.
 
 ### Save and fill logins
 
@@ -233,7 +233,7 @@ The first Chromium tab or an explicit change to Chromium in Settings starts a se
 
 If you change a space’s default during a load, the selected tab keeps loading. After it finishes, press Command-R or click Reload to use the new engine for the verified HTTPS address. Plume checks the window, space, selected tab, site rule and document again before switching. A call, pending approval, edit or transfer can prevent the switch. Normal reloads keep the tab’s engine. Closing the tab or choosing another navigation discards the pending change.
 
-Choose Page → Open in Chromium or Open in WebKit, or press Option-Command-E. Save edits first. Plume makes a new request for the committed HTTPS address. It does not transfer sign-ins, history, form contents or permission prompts between engines. The tab keeps its override through sleep. A Chromium tab with script state, typed input, a transfer or capture stays awake. Chromium exposes the document title to accessibility tools. It does not yet expose the full page tree.
+Choose Page → Open in Chromium or Open in WebKit, or press Option-Command-E. Save edits first. Plume makes a new request for the committed HTTPS address. It does not transfer sign-ins, history, form contents or permission prompts between engines. The tab keeps its override through sleep. A Chromium tab with script state, typed input, a transfer or capture stays awake. Assistive apps can read pages in both engines.
 
 ### Check for updates
 

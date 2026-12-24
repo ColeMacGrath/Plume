@@ -109,13 +109,14 @@ nonisolated enum CBOR {
         case ..<24: return Data([kind | UInt8(value)])
         case ..<256: return Data([kind | 24, UInt8(value)])
         case ..<65536: return Data([kind | 25, UInt8(value >> 8), UInt8(value & 255)])
-        default: return Data([kind | 26] + (0..<4).map { UInt8(truncatingIfNeeded: value >> (24 - $0 * 8)) })
+        case ..<(1 << 32): return Data([kind | 26] + (0..<4).map { UInt8(truncatingIfNeeded: value >> (24 - $0 * 8)) })
+        default: return Data([kind | 27] + (0..<8).map { UInt8(truncatingIfNeeded: value >> (56 - $0 * 8)) })
         }
     }
 
     /// Encodes an integer.
     ///
-    /// - Parameter value: A number that fits in 32 bits.
+    /// - Parameter value: Any number.
     /// - Returns: The shortest encoding.
     static func integer(_ value: Int) -> Data { value < 0 ? head(1, -1 - value) : head(0, value) }
 

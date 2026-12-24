@@ -774,6 +774,15 @@ import Testing
         model.current?.draft = "do not close"
         model.redoClose()
         #expect(model.session.selection == id)
+        // Deleted history leaves no closed tab that still knows its address, in either direction.
+        model.current?.draft = ""
+        model.closeSelected()
+        #expect(model.canReopen)
+        model.forgetClosed()
+        #expect(!model.canReopen && !model.canReclose)
+        let count = model.session.tabs.count
+        model.undoClose()
+        #expect(model.session.tabs.count == count)
         let temporary = TabsModel(store: nil) { _ in FakeTabPage() }
         defer { temporary.shutdown() }
         await temporary.restore(UUID())

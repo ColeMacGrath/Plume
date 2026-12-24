@@ -16,6 +16,7 @@ import Observation
     private let environment: SyncEnvironment
     private let run: (() async throws -> Void)?
     private let defaults: UserDefaults?
+    private let consent: SealedSwitch?
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var operation: Task<Void, Never>?
     private var again = false
@@ -47,15 +48,19 @@ import Observation
     /// - Parameters:
     ///   - defaults: Local consent and success date, omitted in tests.
     ///   - environment: Signed database, or the production fixture in offline tests.
+    ///   - scope: Sets one test’s receipts apart from the others.
     ///   - run: One account-checked round trip.
     init(
-        defaults: UserDefaults? = nil, environment: SyncEnvironment = .production,
+        defaults: UserDefaults? = nil, environment: SyncEnvironment = .production, scope: String = "",
         run: (() async throws -> Void)? = nil
     ) {
         self.run = run
         self.defaults = defaults
         self.environment = environment
-        enabled = run != nil && defaults?.bool(forKey: environment.consentKey) == true
+        consent = defaults.map {
+            SealedSwitch(key: environment.consentKey, safe: false, defaults: $0, scope: scope)
+        }
+        enabled = run != nil && consent?.read() == true
         last = defaults?.object(forKey: environment.dateKey) as? Date
     }
 
@@ -65,7 +70,8 @@ import Observation
     func enable(_ value: Bool) {
         guard available, enabled != value else { return }
         enabled = value
-        defaults?.set(value, forKey: environment.consentKey)
+        if value { startOver() }
+        consent?.write(value)
         issue = nil
         if value {
             refresh()
@@ -74,6 +80,17 @@ import Observation
             pending?.cancel()
             operation?.cancel()
         }
+    }
+
+    /// Lets the person begin again when the saved copy of the last sync is gone.
+    ///
+    /// Without this, preferences that were deleted outside Plume would keep sync from ever working again. Nothing is
+    /// lost, because a first sync only adds items.
+    private func startOver() {
+        guard let defaults, defaults.object(forKey: environment.checkpointKey) == nil else { return }
+        do { try DecisionReceipt.remove(environment.checkpointKey) } catch { return }
+        defaults.removeObject(forKey: environment.dateKey)
+        last = nil
     }
 
     /// Schedules one transfer after a burst of ordinary edits.

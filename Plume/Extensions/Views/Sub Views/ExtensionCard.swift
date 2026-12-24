@@ -76,7 +76,7 @@ struct ExtensionCard: View {
                         HStack {
                             Button("Cancel") { Task { await host?.disable(addon) } }
                             Button("Allow in this space") { inspect(rights) }
-                                .buttonStyle(.glassProminent)
+                                .prominent()
                         }
                         .disabled(host?.busy != false)
                         .padding(.top, Theme.gap)

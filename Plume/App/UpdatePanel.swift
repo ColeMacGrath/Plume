@@ -75,7 +75,7 @@ struct UpdatePanel: View {
                 Text(release.displayName).fontWeight(.medium)
                 Text("Wait a few seconds before reopening Plume.").fontWeight(.medium).foregroundStyle(theme.ink)
                 Button("Quit to Update") { NSApplication.shared.terminate(nil) }
-                    .buttonStyle(.borderedProminent)
+                    .prominent()
             case .failed(let issue):
                 Text(issue.recovery)
                 if issue != .local && issue != .location {

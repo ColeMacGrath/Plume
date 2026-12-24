@@ -41,6 +41,11 @@ import Testing
         #expect(choice.rules.isEmpty)
     }
 
+    @Test(arguments: ["co.uk", "*.github.io", "https://com.au/", "CO.UK:8443", "local"])
+    func `A rule can’t name a suffix that unrelated sites share`(input: String) {
+        #expect(EngineChoice.site(from: input) == nil)
+    }
+
     @Test func `The Page menu can name a single-label site that typing refuses`() throws {
         let choice = EngineChoice(available: true)
         #expect(EngineChoice.site(from: "nas") == nil)

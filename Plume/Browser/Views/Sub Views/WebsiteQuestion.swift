@@ -129,7 +129,10 @@ struct WebsiteQuestion: View {
                             .keyboardShortcut(.cancelAction)
                         Button("Fill") { panels.finish(item, value: name + "\n" + password) }
                             .keyboardShortcut(.defaultAction)
-                            .disabled(name.isEmpty && password.isEmpty)
+                            // A line break separates the two on their way to the page.
+                            .disabled(
+                                name.isEmpty && password.isEmpty || (name + password).contains(where: \.isNewline)
+                            )
                             .agrees()
                     } else if item.kind == .externalApp || item.kind == .generatedDownload || opensApp {
                         Button("Cancel") { panels.finish(item, value: nil) }
@@ -137,12 +140,10 @@ struct WebsiteQuestion: View {
                             .focused($refusing)
                         if item.kind == .generatedDownload {
                             Button("Save") { panels.finish(item, value: "") }.agrees()
-                        } else if opensApp {
-                            Button("Open") { panels.finish(item, value: "") }
+                        } else {
+                            Button("Open app") { panels.finish(item, value: "") }
                                 .agrees()
                                 .accessibilityIdentifier("openApp")
-                        } else {
-                            Button("Open app") { panels.finish(item, value: "") }.agrees()
                         }
                     } else {
                         if item.kind != .alert {
