@@ -80,7 +80,9 @@ nonisolated struct WebAddress: Sendable, Equatable {
         guard url.scheme == "https", !WebKitPage.signInAddress(url), url.port == nil,
             let address = WebAddress.submitted(url), let last = address.authority.split(separator: ".").last,
             address.authority.contains("."), last.contains(where: \.isLetter),
-            !["local", "localhost", "internal", "lan", "home", "arpa"].contains(String(last)),
+            ![
+                "local", "localhost", "localdomain", "internal", "intranet", "private", "corp", "lan", "home", "arpa",
+            ].contains(String(last)),
             !address.authority.hasPrefix("[")
         else { return nil }
         return address

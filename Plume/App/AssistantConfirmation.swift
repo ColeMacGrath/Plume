@@ -59,7 +59,11 @@ struct AssistantConfirmation: ViewModifier {
                     details = [fields["domain"], fields["space"]].compactMap { $0 }.joined(separator: "\n→ ")
                 case .proxy:
                     title = "Save this inactive proxy? This ends MCP sessions."
-                    details = [fields["name"], fields["endpoint"]].compactMap { $0 }.joined(separator: "\n")
+                    guard let endpoint = fields["endpoint"].flatMap({ ProxyEndpoint.parse($0) }) else { return }
+                    // An endpoint without a scheme means plain HTTP. Show what will be saved.
+                    let host = endpoint.host.contains(":") ? "[\(endpoint.host)]" : endpoint.host
+                    details = [fields["name"], "\(endpoint.scheme.rawValue)://\(host):\(endpoint.port)"]
+                        .compactMap { $0 }.joined(separator: "\n")
                 default: return
                 }
                 ready = false
@@ -118,6 +122,8 @@ struct AssistantConfirmation: ViewModifier {
                 UserDefaults.standard.removeObject(forKey: AssistantProposal.key)
                 result = await item.apply(root: root, selected: selected, library: library, choose: choose)
             } else {
+                // No window can show the declined request again.
+                if item.current(decision.data) { UserDefaults.standard.removeObject(forKey: AssistantProposal.key) }
                 result = false
             }
             UserDefaults.standard.set((result ? "" : "-") + item.id.uuidString, forKey: AssistantProposal.receipt)

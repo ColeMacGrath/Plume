@@ -41,6 +41,7 @@ import WebKit
         let server = AssistantProtocol(
             connected: { family in
                 #expect(family == "Claude")
+                return true
             },
             perform: { action in
                 #expect(action.client == "Claude")
@@ -106,7 +107,10 @@ import WebKit
     @Test func anonymousDiscovery() async throws {
         let replies = Mutex<[Data]>([])
         let server = AssistantProtocol(
-            connected: { #expect($0.isEmpty) },
+            connected: {
+                #expect($0.isEmpty)
+                return true
+            },
             perform: { _ in
                 Issue.record("Unexpected invocation"); return nil
             },
@@ -127,7 +131,10 @@ import WebKit
     @Test func malformedMessages() async throws {
         let replies = Mutex<[Data]>([])
         let server = AssistantProtocol(
-            connected: { _ in Issue.record("Unexpected connection") },
+            connected: { _ in
+                Issue.record("Unexpected connection")
+                return true
+            },
             perform: { _ in
                 Issue.record("Unexpected invocation"); return nil
             },
@@ -343,5 +350,159 @@ import WebKit
         let timeout = ContinuousClock.now + .seconds(5)
         while view.isLoading && .now < timeout { try await Task.sleep(for: .milliseconds(10)) }
         #expect(await DocumentExcerpt.read(.prose, from: view) == nil)
+    }
+
+    /// Loads offline HTML without website scripts, like the assistant’s own pages.
+    private func document(_ html: String, height: CGFloat = 370) async throws -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 600, height: height), configuration: config)
+        view.loadHTMLString("<!doctype html><meta charset=utf-8>" + html, baseURL: nil)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(!view.isLoading)
+        return view
+    }
+
+    @Test("Only the lines on screen are shared, even from one long paragraph")
+    func visibleLines() async throws {
+        let filler = String(repeating: "Feathers keep a bird warm and dry. ", count: 160)
+        let view = try await document("<p>Opening words. \(filler)Closing secret.</p><p>Next paragraph</p>")
+        let text = try #require(await DocumentExcerpt.read(.prose, from: view))
+        #expect(text.hasPrefix("Opening words. Feathers keep"))
+        #expect(!text.contains("Closing secret"))
+        #expect(!text.contains("Next paragraph"))
+        #expect(text.count < filler.count / 2)
+
+        #expect(await DocumentExcerpt.read(.scroll, value: "bottom", from: view) == "Scrolled")
+        let end = try #require(await DocumentExcerpt.read(.prose, from: view))
+        #expect(end.contains("Closing secret.\nNext paragraph"))
+        #expect(!end.contains("Opening words"))
+
+        // A magnified page shows fewer lines, so it shares fewer.
+        #expect(await DocumentExcerpt.read(.scroll, value: "top", from: view) == "Scrolled")
+        view.setMagnification(3, centeredAt: .zero)
+        try await Task.sleep(for: .milliseconds(300))
+        let magnified = try #require(await DocumentExcerpt.read(.prose, from: view))
+        #expect(magnified.count < text.count / 2)
+    }
+
+    @Test(
+        "Words that the page hides from the person stay out",
+        arguments: [
+            "<p style='opacity:.01'>SECRET</p>", "<div style='opacity:.02'><p>SECRET</p></div>",
+            "<p style='filter:opacity(0)'>SECRET</p>", "<p style='color:rgba(0,0,0,.01)'>SECRET</p>",
+            "<p style='color:white;background:white'>SECRET</p>", "<p style='color:#fefefe'>SECRET</p>",
+            "<p style='color:color(srgb 1 1 1)'>SECRET</p>",
+            "<p style='-webkit-text-fill-color:transparent'>SECRET</p>",
+            "<div style='height:0;overflow:hidden'><p>SECRET</p></div>",
+            "<div style='width:1px;height:1px;overflow:hidden'><p>SECRET</p></div>",
+            "<p style='text-indent:-9999px'>SECRET</p>", "<p style='font-size:2px'>SECRET</p>",
+            "<div style='clip-path:inset(50%)'><p>SECRET</p></div>",
+            "<div style='position:relative'><p>SECRET</p><b style='position:absolute;inset:0;background:navy'></b></div>",
+        ])
+    func hiddenWords(html: String) async throws {
+        let view = try await document("<p>Shown</p>" + html)
+        #expect(await DocumentExcerpt.read(.prose, from: view) == "Shown")
+        #expect(await DocumentExcerpt.read(.outline, from: view) == "p Shown")
+        #expect(await DocumentExcerpt.read(.reveal, value: "secret", from: view) == nil)
+    }
+
+    @Test(
+        "Ordinary designs keep their words",
+        arguments: [
+            "<p style='opacity:.6'>Quiet</p>", "<body style='background:#111;color:#eee'><p>Quiet</p>",
+            "<p style='background:navy;color:white'>Quiet</p>",
+            "<div style='background:linear-gradient(navy,teal);color:white'><p>Quiet</p></div>",
+            "<h1 style='background:linear-gradient(red,blue);-webkit-background-clip:text;color:transparent'>Quiet</h1>",
+            "<div style='position:relative'><p>Quiet</p><a href='/' style='position:absolute;inset:0'></a></div>",
+            "<div style='overflow:hidden;border-radius:8px'><p>Quiet</p></div>",
+            "<html style='height:100%'><body style='height:100%;overflow-x:hidden'><p>Quiet</p>",
+        ])
+    func ordinaryDesigns(html: String) async throws {
+        #expect(await DocumentExcerpt.read(.prose, from: try await document(html)) == "Quiet")
+    }
+
+    @Test(
+        "A password field inside a component stops every read",
+        arguments: ["open", "closed"])
+    func sensitiveComponents(mode: String) async throws {
+        let view = try await document(
+            """
+            <p>Balance</p><div><template shadowrootmode="\(mode)"><section><template shadowrootmode="\(mode)">
+            <input type="password"></template></section></template></div>
+            """)
+        if #available(macOS 27, *) {
+            #expect(await DocumentExcerpt.read(.prose, from: view) == nil)
+        } else if mode == "open" {
+            #expect(await DocumentExcerpt.read(.prose, from: view) == nil)
+        }
+    }
+
+    @Test("Text below the screen is found before anything moves, then shown")
+    func locateThenReveal() async throws {
+        let view = try await document("<p>Top</p><div style='height:3000px'></div><p>Far feathers</p>")
+        #expect(await DocumentExcerpt.read(.locate, value: "FEATHERS", from: view) == "Found")
+        #expect(try await view.evaluateJavaScript("scrollY") as? Double == 0)
+        #expect(await DocumentExcerpt.read(.locate, value: "beak", from: view) == "None")
+        #expect(await DocumentExcerpt.read(.reveal, value: "feathers", from: view) == "Revealed")
+        #expect(try #require(try await view.evaluateJavaScript("scrollY") as? Double) > 1000)
+        #expect(await DocumentExcerpt.read(.prose, from: view) == "Far feathers")
+    }
+
+    @Test(
+        "Encoded sign-in addresses and private names stay closed",
+        arguments: [
+            "https://birds.example/%256cogin", "https://birds.example/%25256cogin",
+            "https://birds.example/%2525256cogin",
+            "https://nas.localdomain/", "https://wiki.corp/", "https://wiki.intranet/", "https://wiki.private/",
+        ])
+    func encodedAddresses(url: String) {
+        #expect(BrowserTool.open.action(["url": url]) == nil)
+    }
+
+    @Test("Pause starts over with empty website data")
+    func pauseForgets() async throws {
+        let session = BrowserAssistant(proxy: ProxyController(), authorized: { true })
+        defer { session.stop() }
+        func open(_ address: String) async throws -> WebKitStorage {
+            let request = try #require(BrowserTool.open.action(["url": address]))
+            let result = Task { await session.perform(request) }
+            let deadline = ContinuousClock.now + .seconds(2)
+            while session.review == nil && .now < deadline { await Task.yield() }
+            session.answer(try #require(session.review).id, allow: true)
+            #expect(await result.value != nil)
+            return session.storage
+        }
+        let first = try await open("https://birds.example/")
+        #expect(try await open("https://birds.example/two") === first)
+        session.askEveryTime()
+        let next = try await open("https://birds.example/")
+        #expect(next !== first)
+    }
+
+    @Test("A client that changes its name is disconnected")
+    func changedClient() async throws {
+        let replies = Mutex<[Data]>([])
+        let names = Mutex<[String]>([])
+        let server = AssistantProtocol(
+            connected: { family in
+                names.withLock { names in
+                    if names.isEmpty || names.last == family { names.append(family); return true }
+                    return false
+                }
+            }, perform: { _ in "done" }, write: { line in replies.withLock { $0.append(line) } })
+        for (id, name) in ["claude-code", "claude-code", "codex", "claude-code"].enumerated() {
+            let request = """
+                {"jsonrpc":"2.0","id":\(id),"method":"tools/list","params":{"_meta":{
+                "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                "io.modelcontextprotocol/clientInfo":{"name":"\(name)","version":"1"},
+                "io.modelcontextprotocol/clientCapabilities":{}}}}
+                """
+            await server.receive(Data(request.utf8))
+        }
+        #expect(replies.withLock { $0.count } == 2)
+        #expect(names.withLock { $0 } == ["Claude", "Claude"])
     }
 }

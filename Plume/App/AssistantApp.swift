@@ -11,6 +11,7 @@ struct AssistantApp: App {
     private let proxy: ProxyController
     #if !DEBUG
         @AppStorage(LocalStorage.proxyKey) private var policy: Data?
+        @AppStorage(LocalStorage.unsavedStopKey) private var stopped: Int?
     #endif
 
     /// Creates a temporary session governed by the same global proxy policy as private windows.
@@ -30,7 +31,7 @@ struct AssistantApp: App {
                 #if DEBUG
                     if CommandLine.arguments.contains("-uitest-assistant") { return true }
                 #endif
-                return generation != nil && AssistantAccess.grant() == generation
+                return generation != nil && AssistantAccess.grant() == generation && !LocalStorage.stoppedElsewhere
             })
     }
 
@@ -39,6 +40,7 @@ struct AssistantApp: App {
             AssistantWindow(session: session, end: finish)
                 #if !DEBUG
                     .onChange(of: policy) { finish() }
+                    .onChange(of: stopped) { if LocalStorage.stoppedElsewhere { finish() } }
                 #endif
                 .onChange(of: receipt) { handoff.finish(receipt) }
                 .onChange(of: access) { finish() }
@@ -64,9 +66,11 @@ struct AssistantApp: App {
                     do {
                         let server = AssistantProtocol(
                             connected: { @MainActor [session] family in
-                                guard !session.stopped, family != session.client else { return }
+                                guard !session.stopped, family != session.client else { return !session.stopped }
                                 session.client = family
+                                guard !session.stopped else { return false }
                                 AssistantAccess.report(family, generation: generation)
+                                return true
                             },
                             perform: { [session] request in
                                 await session.perform(request)

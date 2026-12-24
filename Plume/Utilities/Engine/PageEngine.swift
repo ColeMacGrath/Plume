@@ -698,7 +698,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     /// - Parameter url: The current committed destination.
     /// - Returns: Whether previews and icon lookups must be withheld.
     nonisolated static func signInAddress(_ url: URL) -> Bool {
-        guard let decoded = url.absoluteString.removingPercentEncoding else { return true }
+        // A server may decode an address more than once. Anything still encoded after three times is suspicious.
+        var decoded = url.absoluteString
+        for _ in 0..<4 {
+            guard let next = decoded.removingPercentEncoding else { return true }
+            if next == decoded { break }
+            decoded = next
+        }
+        guard decoded.removingPercentEncoding == decoded else { return true }
         let lower = decoded.lowercased()
         return [
             "login", "log-in", "signin", "sign-in", "sign_in", "password", "passkey", "auth",

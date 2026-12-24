@@ -552,6 +552,9 @@ nonisolated enum ProxyRuleScope: Equatable, Sendable {
             return true
         } catch {
             saveFailed = true
+            // Assistant processes follow the saved rules, so tell them another way.
+            UserDefaults.standard.set(
+                Int(ProcessInfo.processInfo.processIdentifier), forKey: LocalStorage.unsavedStopKey)
             return false
         }
     }

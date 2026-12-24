@@ -10,6 +10,8 @@ What changed for the person using Plume, newest first.
 - Proxy rules now work the same in both engines. A rule for one path sends its whole website through the proxy, and a blocked path stays blocked however it is written.
 - Plume notices when saved proxy rules were deleted or replaced by older ones, and stops browsing until you decide.
 - Chromium pages follow your Mac’s own proxy settings when Plume has no rules.
+- A local assistant now receives only the lines you can see in its window, and never words that a page hides from you.
+- Pausing a local assistant also forgets the cookies and other website data of its session.
 - Google’s advice on a dangerous site opens in the same space instead of your default browser.
 - Drag a pin on the start page to move it, or drag it off the shelf to remove it in a puff of cloud. An open page stays as an ordinary tab.
 - Right-click a pin on the start page to edit it. Edit Pin now also changes the address, here and in the sidebar.

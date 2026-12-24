@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Security
 
 /// Persists and reads authenticated proxy configuration sets locally.
@@ -47,6 +47,15 @@ protocol ProxyCredentialStore: Sendable {
 extension LocalStorage {
     /// The sealed policy preference observed by temporary assistant processes.
     nonisolated static var proxyKey: String { "proxy.policy.v1" }
+    /// The process that turned on the kill switch and couldn’t save it, so assistant processes stop too.
+    nonisolated static var unsavedStopKey: String { "proxy.unsavedStop" }
+
+    /// Whether an open copy of Plume has an armed kill switch that it couldn’t save.
+    nonisolated static var stoppedElsewhere: Bool {
+        let process = UserDefaults.standard.integer(forKey: unsavedStopKey)
+        guard process > 0, let id = pid_t(exactly: process) else { return false }
+        return NSRunningApplication(processIdentifier: id)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
     private static var maxProxyBytes: Int { 262_144 }
 
     /// Separates an absent preference from a corrupt or oversized sealed envelope.
@@ -78,7 +87,10 @@ extension LocalStorage {
         let plaintext = try cipher().open(bytes, for: Self.proxyKey, limit: Self.maxProxyBytes)
         let decoded = try JSONDecoder().decode(ProxyConfigurationSet.self, from: plaintext)
         guard decoded.isValid else { throw Failure.invalid }
-        if !known { try DecisionReceipt.record(bytes, key: Self.proxyKey) }
+        // Another process may have saved newer rules while these were being read.
+        if !known, UserDefaults.standard.data(forKey: Self.proxyKey) == bytes {
+            try DecisionReceipt.record(bytes, key: Self.proxyKey)
+        }
         return decoded
     }
 

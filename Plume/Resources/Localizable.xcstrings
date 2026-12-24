@@ -12039,6 +12039,28 @@
           }
         }
       }
+    },
+    "Match on this page." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay una coincidencia en esta página."
+          }
+        }
+      }
+    },
+    "No match on this page." : {
+      "comment" : "Status or guidance in the temporary MCP window.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sin coincidencias en esta página."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
