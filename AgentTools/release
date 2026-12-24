@@ -10,7 +10,17 @@ umask 077
 [[ -n "$P12_PASSWORD" && -n "$ED_SEED" && -n "$ML_SEED" && -n "$NOTARY_ISSUER" ]] || exit 1
 work=$(mktemp -d "$RUNNER_TEMP/plume-sign.XXXXXXXX")
 chain="$work/signing.keychain-db"
-trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+# Signing sees only its own keychain. The browser tests come later, and Chromium finds the key for its cookies only
+# while the runner's own keychains are listed, so their list returns at the end.
+listed=()
+while IFS= read -r line; do line=${line#*\"}; listed+=("${line%\"}"); done < <(security list-keychains -d user)
+[[ ${#listed[@]} -gt 0 ]] || { echo "Expected the runner's own keychain." >&2; exit 1; }
+restore() {
+    security delete-keychain "$chain" >/dev/null 2>&1 || true
+    security list-keychains -d user -s "${listed[@]}" || true
+    rm -rf "$work"
+}
+trap restore EXIT
 printf '%s' "$CLOUD_PROFILE" | base64 -D > "$work/Plume.provisionprofile"
 unset CLOUD_PROFILE
 password=$(openssl rand -hex 32)

@@ -1,11 +1,48 @@
 """Check distribution constraints with invented data, without an Apple account."""
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cloud_release import production, validate_profile, verify_claims
+
+
+class SigningKeychainTests(unittest.TestCase):
+    """Runs the real script's keychain lines with a pretend security tool, on success and on failure."""
+
+    def test_own_keychains_return(self):
+        script = (Path(__file__).resolve().parent / "release").read_text()
+        start, end = script.index("work=$(mktemp"), script.index("trap restore EXIT\n")
+        lines = script[start:end] + "trap restore EXIT\n"
+        signing = 'security list-keychains -d user -s "$chain"\n'
+        self.assertIn(signing, script[end:])
+        pretend = """#!/bin/bash
+case "$1" in
+list-keychains)
+    if [[ "${4:-}" == -s ]]; then shift 4; : > "$LISTED"; for item in "$@"; do echo "    \\"$item\\"" >> "$LISTED"; done
+    else cat "$LISTED"; fi ;;
+delete-keychain) grep -vF "$2" "$LISTED" > "$LISTED.new"; mv "$LISTED.new" "$LISTED" ;;
+esac
+"""
+        for own, status in (["/one/login.keychain-db"], 0), (["/a b/login.keychain-db", "/other"], 3), ([], 1):
+            with self.subTest(own=own, status=status), tempfile.TemporaryDirectory() as folder:
+                tool, listed = Path(folder, "security"), Path(folder, "listed")
+                tool.write_text(pretend)
+                tool.chmod(0o700)
+                before = "".join(f'    "{item}"\n' for item in own)
+                listed.write_text(before)
+                finished = subprocess.run(
+                    ["/bin/bash", "-c", "set -euo pipefail\n" + lines + signing + f"exit {status}"],
+                    env={"PATH": folder + os.pathsep + "/usr/bin:/bin", "RUNNER_TEMP": folder, "LISTED": str(listed)},
+                    capture_output=True, check=False)
+                self.assertEqual(finished.returncode, status)
+                self.assertEqual(listed.read_text(), before)
+                if own:
+                    self.assertEqual(list(Path(folder).glob("plume-sign.*")), [])
 
 
 class CloudReleaseTests(unittest.TestCase):
