@@ -1,5 +1,7 @@
 #!/usr/bin/python3 -I
 """Offline checks for the maintenance workflow, including actual Git hooks in a disposable repo."""
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -268,6 +270,49 @@ class Rules(unittest.TestCase):
             self.assertEqual([p.name for p in Path(temp).iterdir()], ["Lab.icon"])
             self.assertNotEqual(label(source, source, "Lab").returncode, 0)
             self.assertNotEqual(label(source, target, "L" * 40).returncode, 0)
+
+    def test_release_signing_is_added_only_for_a_matching_profile(self):
+        runtime = runpy.run_path(str(HERE.parent / "PlumeEngine/runtime.py"))
+        prepare, shared = runtime["prepare_release"], runtime["prepare_release"].__globals__
+        team = "TEAM" + "0" * 6
+        original = f"DEVELOPMENT_TEAM = {team}\n"
+        with tempfile.TemporaryDirectory() as temp:
+            local = Path(temp) / "Local.xcconfig"
+            def run(text, profile, **environment):
+                local.write_text(text)
+                with mock.patch.dict(shared, REPOSITORY=Path(temp), provisioned=lambda *_: profile), \
+                        mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "", **environment}), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    prepare()
+                    once = local.read_text()
+                    prepare()
+                self.assertEqual(local.read_text(), once)
+                return once
+            self.assertEqual(run(original, False), original)
+            self.assertEqual(run(original, True), original + runtime["RELEASE_SIGNING"])
+            self.assertEqual(run(original, True, GITHUB_ACTIONS="true"), original)
+            chosen = original + "PLUME_BUNDLE_ID = org.example.browser\n"
+            self.assertEqual(run(chosen, True), chosen)
+
+    def test_newer_runtime_must_come_from_the_publisher(self):
+        runtime = runpy.run_path(str(HERE.parent / "PlumeEngine/runtime.py"))
+        def pin(version, /, **changes):
+            file = f"cef_binary_{version}_macosarm64_minimal.tar.xz"
+            cef = dict(version=version, file=file, url=runtime["PUBLISHER"] + file.replace("+", "%2B"),
+                       bytes=1000, sha256="0" * 64)
+            return dict(cef_track="sample", cef={**cef, **changes})
+        old, new = "150.0.1+g0000000+chromium-150.0.1.1", "150.0.2+g0000000+chromium-150.0.1.2"
+        def offered(data):
+            reply = subprocess.CompletedProcess([], 0, json.dumps(data).encode())
+            with mock.patch.object(runtime["subprocess"], "run", return_value=reply):
+                return runtime["reviewed"](pin(old))
+        self.assertEqual(offered(pin(new))["cef"]["version"], new)
+        self.assertIsNone(offered(pin(old)))
+        self.assertIsNone(offered({**pin(new), "cef_track": "other"}))
+        for change in (dict(url="https://example.com/cef.tar.xz"), dict(file="other.tar.xz"), dict(bytes=1 << 40),
+                       dict(bytes="1"), dict(version="../150")):
+            with self.assertRaises(ValueError):
+                offered(pin(new, **change))
 
     def test_commit_gate(self):
         with tempfile.TemporaryDirectory() as temp:

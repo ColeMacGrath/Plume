@@ -41,7 +41,7 @@ RULES = [
 def scope(paths):
     docs = any(p.startswith(CATALOG) for p in paths)
     runtime = [p for p in paths if not p.startswith((CATALOG, "AgentTools/", "PlumeTests/", "PlumeUITests/"))
-               and p not in ("AGENTS.md", "CLAUDE.md", ".gitignore", "README.md", "LICENSE", "CHANGELOG.md")]
+               and p not in ("AGENTS.md", ".gitignore", "README.md", "LICENSE", "CHANGELOG.md")]
     ui = any("/Views/" in p or p.startswith(("Plume/General Views/", "PlumeUITests/", "Plume/Resources/"))
              or p.endswith(("Window.swift", "App.swift")) for p in paths)
     sensitive = any(p.startswith(("Plume/Utilities/", "Plume/App/", "Plume/Sync/", "Plume/General Views/",

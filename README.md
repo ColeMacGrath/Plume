@@ -55,22 +55,26 @@ For spaces, bookmarks, incoming link rules and inactive proxies, open an ordinar
 
 ## Build it
 
-On a fresh Apple silicon Mac, install Xcode and its Metal compiler, then configure your own Apple Development identity. Trust the shared scheme only in a reviewed checkout. Its build pre-action can download and sign Chromium.
+On a fresh Apple silicon Mac, install Xcode and its Metal compiler, and add an Apple Development certificate in Xcode → Settings → Accounts → Manage Certificates. Trust the shared scheme only in a reviewed checkout. Its build pre-action can download and sign Chromium.
 
-1. Create a file called `Local.xcconfig` next to `Plume.xcconfig`. Git ignores it. Put your own team and bundle identifier in it:
+1. Open `Plume.xcodeproj` and select the `Plume` scheme and **My Mac**. Debug follows the active Mac architecture. Release builds both Apple silicon variants, `arm64` and `arm64e`.
+
+2. Press **Run**. The first build needs internet. If `Local.xcconfig` is missing, the build saves the team chosen in Xcode there, or asks to use the only team with a certificate on this Mac. It then downloads the pinned Chromium into your Library, verifies it and signs it with your team. A dialog says what the build is waiting for, and another explains a failure. If the first run reports a missing team, press Run again so Xcode reads the new file.
+
+   Later builds work offline. About once a week the build looks for a newer Chromium that `main` already adopted and offers to download it. The download starts by itself after 30 seconds unless you choose **Not Now**. Without a connection the build continues. The new version is used after you pull `main`. A checkout can’t mix versions, so one that needs a Chromium you never downloaded has to be online once. If an existing copy fails verification, investigate it before deliberately reinstalling with `python3 -IB PlumeEngine/runtime.py install`.
+
+   Pull the latest `main` before Run. On a development branch, merge the latest main first. The version comes from that checkout. A new upstream build appears in main only after it passes the release checks. See [releases](AgentTools/Releases.md) and [security](Plume/Documentation.docc/Essentials/Security.md).
+
+   To set the signing yourself, create `Local.xcconfig` next to `Plume.xcconfig`. Git ignores it:
 
    ```
    DEVELOPMENT_TEAM = <your team identifier>
    PLUME_BUNDLE_ID = com.example.Plume
    ```
 
-   Use your own individual signing team. Optional Release iCloud sync needs a provisioned CloudKit container. See [Sync](Plume/Documentation.docc/Flows/SyncFlow.md).
+   Choosing a team in Xcode’s Signing & Capabilities also writes it into `Plume.xcodeproj`. Don’t commit that line. Run `AgentTools/plume install` once in each clone, so the commit checks refuse it and other private details.
 
-2. Open `Plume.xcodeproj` and select the `Plume` scheme and **My Mac**. Debug follows the active Mac architecture. Release builds both Apple silicon variants, `arm64` and `arm64e`.
-
-3. Press **Run**. The first build needs internet. The Plume scheme installs missing pinned CEF files in your Library, verifies their contents and signs the framework using your own team. A current runtime can be verified offline. If an existing copy fails verification, investigate it before deliberately reinstalling with `python3 -IB PlumeEngine/runtime.py install`.
-
-   Pull the latest `main` before Run. On a development branch, merge the latest main first. The version comes from that checkout. A new upstream build appears in main only after it passes the release checks. See [releases](AgentTools/Releases.md) and [security](Plume/Documentation.docc/Essentials/Security.md).
+   Use your own individual signing team, and your own bundle identifier if Xcode can’t register Plume’s. Debug needs nothing more. A Release build needs its own app identifier to reach the protected key of its data and to receive sign-ins from other apps. When this Mac has Plume’s provisioning profile, the build adds that signing to `Local.xcconfig` by itself. With another identifier, add your own entitlements there as `PLUME_ENTITLEMENTS`. Optional Release iCloud sync needs a provisioned CloudKit container. See [Sync](Plume/Documentation.docc/Flows/SyncFlow.md).
 
    MCP runs on system frameworks. No Swift packages, workspace overrides or special build commands are required. Chromium still uses the independently verified runtime above.
 
