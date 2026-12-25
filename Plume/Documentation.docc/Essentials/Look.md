@@ -73,6 +73,9 @@ A standard question has up to 352 points for its content and margins. Website me
 - Two shapes: the light, and a pane of glass over its right half. Every version keeps both, in the same place.
 - Default and dark use color. Clear and tinted both come from the version Icon Composer calls mono, with its own grays: the light goes from white to 86%, the
   pane from 72% to 50%, and the pane is less see-through (40% instead of 60%). Without them the pane almost disappears.
+- Everything a person can meet carries this exact icon. That includes the Chromium engine and its helpers, which macOS lists in notifications, privacy prompts and Activity Monitor. Those targets share the file and set `ASSETCATALOG_COMPILER_APPICON_NAME` to `Plume`.
+- Plume Debug shows the same icon with “Debug” in the top right corner, so nobody mistakes it for the Release app. Release never carries a label.
+- An app only for developers shows its target name there. The Label App Icon build phase runs `AgentTools/label_icon.py` on `Plume.icon`, so a new icon carries over on the next build. Don’t draw or commit a labelled copy. Another app needs the same phase, its generated `<PRODUCTS>/<target>.icon` in its resources and `ASSETCATALOG_COMPILER_APPICON_NAME` set to `$(TARGET_NAME)`.
 - After a change, look at all six versions in the drawing styles of macOS 26 and 27, down to 16 points.
 
 ### Motion

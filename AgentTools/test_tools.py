@@ -249,6 +249,26 @@ class Rules(unittest.TestCase):
                 save(path / "after.json", dict(tree="other", recipe=["base", "test"], trace="after"))
                 self.assertRaises(ValueError, validate, path)
 
+    def test_developer_icon_keeps_the_original_layers(self):
+        source = HERE.parent / "Plume/Resources/Plume.icon"
+        with tempfile.TemporaryDirectory() as temp:
+            target = Path(temp) / "Lab.icon"
+            def label(*args):
+                return subprocess.run([sys.executable, "-IB", HERE / "label_icon.py", *args], capture_output=True,
+                                      env={"TARGET_TEMP_DIR": temp})
+            for _ in range(2):  # The second build replaces the first one's icon.
+                self.assertEqual(label(source, target, "Lab").returncode, 0)
+            before, after = (json.loads((path / "icon.json").read_text()) for path in (source, target))
+            self.assertEqual(after["groups"][1:], before["groups"])
+            for file in (source / "Assets").iterdir():
+                self.assertEqual(file.read_bytes(), (target / "Assets" / file.name).read_bytes())
+            for layer in after["groups"][0]["layers"]:
+                self.assertEqual(ET.parse(target / "Assets" / layer["image-name"]).getroot().tag,
+                                 "{http://www.w3.org/2000/svg}svg")
+            self.assertEqual([p.name for p in Path(temp).iterdir()], ["Lab.icon"])
+            self.assertNotEqual(label(source, source, "Lab").returncode, 0)
+            self.assertNotEqual(label(source, target, "L" * 40).returncode, 0)
+
     def test_commit_gate(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
