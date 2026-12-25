@@ -130,6 +130,7 @@ Open Plume Debug with `-uitest-resize` to load a simulated article with 8,000 de
   Put auxiliary windows beside the article for contrast checks. The audit can include labels from both windows while sampling only the frontmost pixels. Capture the site popover directly because it can extend outside the main window.
   One is always ignored, through `isSystemContainer(_:)`: the nameless group that SwiftUI itself puts around a window's content.
   The start page’s date is decided by its own pixels, through `isMisreadDate(_:)`, because the audit’s sample points can miss its letters. `isMisreadText(_:)` does the same for other texts, only in the tests where the audit misread one. Both still fail below 4.5:1.
+- Type words with `enter(_:)`. Some keyboard layouts drop spaces and colons from `typeText(_:)`.
 - Attach a screenshot when it helps. A picture still needs a person: UI tests don't prove that something looks right.
 - With Plume's protections on, UI tests load only when the app and the tests are signed by the same team. If the test bundle "couldn't be loaded",
   fix the signing. Never weaken the app for a test.

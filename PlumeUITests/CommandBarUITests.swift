@@ -16,7 +16,7 @@ import XCUIAutomation
         app.typeKey("t", modifierFlags: .command)
         let field = app.textFields["commandSearch"]
         try #require(field.waitForExistence(timeout: 4))
-        app.typeText("sea star")
+        app.enter("sea star")
         #expect(field.value as? String == "sea star")
         #expect(!start.exists)
         try app.performAccessibilityAudit { app.isSystemContainer($0) }
@@ -131,7 +131,7 @@ import XCUIAutomation
         app.typeKey("t", modifierFlags: .command)
         let field = app.textFields["commandSearch"]
         try #require(field.waitForExistence(timeout: 5))
-        app.typeText("sea star")
+        app.enter("sea star")
         #expect(field.value as? String == "sea star")
         #expect(!app.buttons["tab-7"].exists)
         let setting = app.descendants(matching: .any)["suggestions"]

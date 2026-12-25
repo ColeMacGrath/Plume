@@ -835,15 +835,8 @@ import XCUIAutomation
         try #require(field.isHittable)
         #expect(empty.exists)
         #expect(!add.isEnabled)
-        // Type each colon as a key press. typeText can drop it on some keyboard layouts.
-        func enter(_ text: String) {
-            for (index, part) in text.split(separator: ":", omittingEmptySubsequences: false).enumerated() {
-                if index > 0 { field.typeKey(":", modifierFlags: []) }
-                if !part.isEmpty { field.typeText(String(part)) }
-            }
-        }
         field.click()
-        enter("https://user:pw@example.com")
+        field.enter("https://user:pw@example.com")
         app.typeKey(.return, modifierFlags: [])
         let hint = pane.staticTexts.matching(
             NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Enter a site", "Enter a site")
@@ -851,14 +844,14 @@ import XCUIAutomation
         try #require(hint.waitForExistence(timeout: 3))
         #expect(!remove.exists)
         field.typeKey("a", modifierFlags: .command)
-        enter("https://Docs.Tidal.example/notes?id=1")
+        field.enter("https://Docs.Tidal.example/notes?id=1")
         app.typeKey(.return, modifierFlags: [])
         try #require(remove.waitForExistence(timeout: 4))
         #expect(pane.staticTexts["docs.tidal.example"].exists)
         #expect(!empty.exists)
         #expect(field.value as? String != "https://Docs.Tidal.example/notes?id=1")
         field.click()
-        enter("tidal.example")
+        field.enter("tidal.example")
         add.click()
         try #require(pane.staticTexts["tidal.example"].waitForExistence(timeout: 4))
         #expect(pane.buttons.matching(identifier: "removeEngineRule").count == 2)
@@ -920,12 +913,9 @@ import XCUIAutomation
             scroll.scroll(byDeltaX: 0, deltaY: -120)
         }
         nameField.click()
-        nameField.typeText("Lab Proxy")
+        nameField.enter("Lab Proxy")
         addressField.click()
-        // Some keyboard layouts drop a synthesized colon inside typeText.
-        addressField.typeText("127.0.0.1")
-        addressField.typeKey(":", modifierFlags: [])
-        addressField.typeText("8888")
+        addressField.enter("127.0.0.1:8888")
         try #require(addressField.value as? String == "127.0.0.1:8888")
         privacyWindow.buttons["addProxyServer"].firstMatch.click()
         try #require(privacyWindow.staticTexts["Lab Proxy"].waitForExistence(timeout: 4))
@@ -943,7 +933,7 @@ import XCUIAutomation
             scroll.scroll(byDeltaX: 0, deltaY: -120)
         }
         patternField.click()
-        patternField.typeText(".internal, 192.0.2.0")
+        patternField.enter(".internal, 192.0.2.0")
         patternField.typeKey("/", modifierFlags: [])
         patternField.typeText("24")
         let addRules = privacyWindow.buttons["addProxyRules"].firstMatch

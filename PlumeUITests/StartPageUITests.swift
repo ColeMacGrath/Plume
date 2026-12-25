@@ -286,7 +286,7 @@ import XCTest
         try #require(address.waitForExistence(timeout: 4))
         address.click()
         app.typeKey("a", modifierFlags: .command)
-        address.typeText("not a website")
+        address.enter("not a website")
         #expect(app.staticTexts["Check the address and try again."].waitForExistence(timeout: 4))
         #expect(!app.buttons["Save"].firstMatch.isEnabled)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Pin address refused \(appearance)")
@@ -349,7 +349,7 @@ import XCTest
         #expect(!app.buttons["shelf-17"].exists)
         let search = app.textFields["startSearch"]
         search.click()
-        search.typeText("tide pools")
+        search.enter("tide pools")
         search.typeKey(.return, modifierFlags: [])
         let site = app.staticTexts.matching(NSPredicate(format: "value == %@", "www.google.com")).firstMatch
         #expect(site.waitForExistence(timeout: 4))

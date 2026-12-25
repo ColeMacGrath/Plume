@@ -854,7 +854,7 @@ import XCUIAutomation
         app.typeKey("t", modifierFlags: .command)
         let field = app.textFields["commandSearch"]
         try #require(field.waitForExistence(timeout: 4))
-        app.typeText("a b")
+        app.enter("a b")
         #expect(field.value as? String == "a b")
         app.typeKey(.escape, modifierFlags: [])
         try #require(field.waitForNonExistence(timeout: 4))

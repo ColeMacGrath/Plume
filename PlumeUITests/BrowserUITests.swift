@@ -294,7 +294,7 @@ import XCUIAutomation
             try await Task.sleep(for: .milliseconds(500))
         }
         try await waitForTitle("Focused")
-        app.typeText("Recieve it")
+        app.enter("Recieve it")
         let fix = app.menuItems["Receive"].firstMatch
         // The Mac checks a word shortly after it is typed.
         for _ in 0..<5 where !fix.exists {
@@ -340,13 +340,13 @@ import XCUIAutomation
             // The native card, where macOS offers Apple Passwords.
             passwords.click()
             try #require(app.secureTextFields["Password"].waitForExistence(timeout: 5))
-            app.typeText("robin\tmarsh wren")
+            app.enter("robin\tmarsh wren")
             Attachment.record(app.windows.firstMatch.screenshot().image, named: "Login card \(chromium)")
             let fill = app.buttons["Fill"]
             try #require(fill.waitUntilReady())
             fill.click()
         } else {
-            app.typeText("robin\tmarsh wren")
+            app.enter("robin\tmarsh wren")
         }
         #expect(passwords.waitForNonExistence(timeout: 2))
         try await waitForTitle("Filled robin 10")
@@ -737,7 +737,7 @@ import XCUIAutomation
         try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
         // Exercise the complete heading as well as the partial selection.
         app.typeKey("a", modifierFlags: .command)
-        app.typeText("Flight feathers")
+        app.enter("Flight feathers")
         try #require(field.value as? String == "Flight feathers")
         try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Find match, \(appearance)")
@@ -1060,7 +1060,7 @@ import XCUIAutomation
         let original = window.frame
         let field = app.textFields["address"]
         app.typeKey("l", modifierFlags: .command)
-        field.typeText("unsent search")
+        field.enter("unsent search")
         try #require(field.value as? String == "unsent search")
         let inline = try clipWidth(window.screenshot())
         try #require(inline > 0)

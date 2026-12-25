@@ -115,8 +115,8 @@ extension XCUIApplication {
     /// - Returns: `true` when the finding can be ignored.
     func isSystemContainer(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
         guard issue.auditType == .sufficientElementDescription, let element = issue.element else { return false }
-        // SwiftUI has no way to name the popover itself.
-        if element.elementType == .popover { return true }
+        // SwiftUI has no way to name the popover itself, or the tooltip that macOS shows where the pointer rests.
+        if [.popover, .helpTag].contains(element.elementType) { return true }
         return element.elementType == .group
             && (windows.allElementsBoundByIndex + popovers.allElementsBoundByIndex).contains {
                 $0.frame == element.frame
@@ -204,6 +204,25 @@ extension XCUIScreenshot {
 }
 
 extension XCUIElement {
+    /// Types text, pressing the space and colon keys themselves.
+    ///
+    /// `typeText(_:)` can drop both on some keyboard layouts, such as Latin American. Check the field’s value after it.
+    ///
+    /// - Parameter text: What to type into the element that has the keyboard.
+    func enter(_ text: String) {
+        var part = ""
+        for character in text {
+            guard character == " " || character == ":" else {
+                part.append(character)
+                continue
+            }
+            if !part.isEmpty { typeText(part) }
+            part = ""
+            typeKey(character == " " ? XCUIKeyboardKey.space.rawValue : ":", modifierFlags: [])
+        }
+        if !part.isEmpty { typeText(part) }
+    }
+
     /// Waits for a button that agrees to a question, which stays off during the question’s first half second.
     ///
     /// - Parameter timeout: How long to wait for each step, in seconds.
