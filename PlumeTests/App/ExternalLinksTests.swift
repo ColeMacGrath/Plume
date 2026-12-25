@@ -143,6 +143,37 @@ import WebKit
         #expect(target.current?.navigation.externalCallback?.authority == "auth.example")
     }
 
+    @Test func `A sign-in for a local port attaches only to its new tab and never comes from Handoff`() async throws {
+        let url = try #require(
+            URL(
+                string: "https://auth.example/authorize?response_type=code&state=sample_state_12345"
+                    + "&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback"))
+        let links = IncomingLinks()
+        links.receive(url)
+        guard case .loopback(let site, let waiting) = links.pending.first else {
+            Issue.record("Missing local sign-in")
+            return
+        }
+        #expect(site.url == url && waiting.site == "localhost:54545")
+        let activity = NSUserActivity(activityType: NSUserActivityTypeBrowsingWeb)
+        activity.webpageURL = url
+        links.continueBrowsing(activity)
+        guard case .web = links.pending.last else { Issue.record("Handoff must only open the website"); return }
+
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        let secret = TabsModel(store: nil, usesStartPage: true) { _ in FakeTabPage() }
+        defer { tabs.shutdown(); secret.shutdown() }
+        await tabs.restore(UUID())
+        await secret.restore(UUID())
+        #expect(!ExternalLinks.openTab(site, in: secret, loopback: waiting, newTab: true))
+        #expect(ExternalLinks.openTab(site, in: tabs, loopback: waiting, newTab: true))
+        #expect(tabs.current?.navigation.loopback?.site == "localhost:54545")
+        tabs.current?.navigation.location = .web(site, secure: true)
+        let other = try #require(AddressInput.destination("another.example/"))
+        #expect(ExternalLinks.openTab(other, in: tabs, newTab: true))
+        #expect(tabs.current?.navigation.loopback == nil)
+    }
+
     @Test func receivingTab() async throws {
         let first = try #require(AddressInput.destination("birds.example/nest"))
         let link = try #require(AddressInput.destination("garden.example/field"))

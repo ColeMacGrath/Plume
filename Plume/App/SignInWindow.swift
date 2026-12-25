@@ -10,31 +10,16 @@ struct SignInWindow: View {
     let temporary: Bool
     /// Cancels only this request.
     let cancel: () -> Void
-    @Environment(\.plumeTheme) private var theme
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: Theme.inset) {
-                if temporary {
-                    Label("Private sign-in", systemImage: "theatermasks.fill")
-                } else {
-                    Label("Sign in", systemImage: "person.crop.circle")
+            SignInHeader(page: browser.navigation, host: host, temporary: temporary, cancel: cancel)
+            BrowserView(model: browser) {
+                if let question = browser.navigation.panels.question {
+                    WebsiteQuestion(item: question, panels: browser.navigation.panels)
+                        .id(question.id)
                 }
-                Divider().frame(height: Theme.icon)
-                if case .web(let address, let secure) = browser.navigation.location {
-                    if !secure { Text("Not secure") }
-                    Text(verbatim: address.authority).lineLimit(1).truncationMode(.head)
-                } else {
-                    Text(verbatim: host).lineLimit(1).truncationMode(.head)
-                }
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
             }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, Theme.margin)
-            .frame(height: Theme.header)
-            .background(theme.surface)
-            BrowserView(model: browser) { EmptyView() }
         }
         .privacySensitive()
         .frame(minWidth: Theme.commandWidth, minHeight: Theme.minimum.height)

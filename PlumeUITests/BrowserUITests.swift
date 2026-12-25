@@ -679,6 +679,72 @@ import XCUIAutomation
         #expect(app.windows.firstMatch.waitForNonExistence(timeout: 5))
     }
 
+    private func launchLocalSignIn(_ app: XCUIApplication, reply: String) throws -> XCUIElement {
+        app.launchArguments += ["-preview-login", "YES", "-uitest-local-sign-in", reply]
+        app.launch()
+        let agree = app.buttons["Continue"].firstMatch
+        try #require(agree.waitForExistence(timeout: 8))
+        #expect(app.displaysAuthority("localhost:54545"))
+        return agree
+    }
+
+    /// Audits the window.
+    ///
+    /// As with the other sign-in question, one parent mismatch names no element. Findings about a real one still fail.
+    private func auditLocalSignIn(_ app: XCUIApplication) throws {
+        try app.performAccessibilityAudit { issue in
+            app.isSystemContainer(issue)
+                || (issue.auditType == .parentChild && issue.element == nil)
+        }
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `Refusing a sign-in for an app on this Mac sends nothing and stays readable`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        defer { app.terminate() }
+        _ = try launchLocalSignIn(app, reply: "accepted")
+        #expect(app.descendants(matching: .any)["Finish signing in to an app?"].firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in question, \(appearance)")
+        try auditLocalSignIn(app)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(app.staticTexts["Nothing was sent to the app"].firstMatch.waitForExistence(timeout: 5))
+        // The result is Plume’s own page, so no website’s address stays above it.
+        #expect(!app.displaysAuthority("tidewater.example"))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in refused, \(appearance)")
+        try auditLocalSignIn(app)
+        #expect(!app.windows.firstMatch.waitForNonExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        #expect(app.windows.firstMatch.waitForNonExistence(timeout: 5))
+    }
+
+    @Test func `A delivered sign-in shows its result and closes the window by itself`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        defer { app.terminate() }
+        let agree = try launchLocalSignIn(app, reply: "accepted")
+        try #require(agree.wait(for: \.isEnabled, toEqual: true, timeout: 3))
+        agree.click()
+        #expect(app.staticTexts["Sign-in sent to the app"].firstMatch.waitForExistence(timeout: 2))
+        #expect(app.windows.firstMatch.waitForNonExistence(timeout: 6))
+    }
+
+    @Test func `A silent app leaves its Spanish explanation open`() throws {
+        let app = XCUIApplication.freshPlume(article: false)
+        app.launchArguments += [
+            "-preview-login", "YES", "-uitest-local-sign-in", "silent", "-AppleLanguages", "(es)", "-AppleLocale",
+            "es_MX",
+        ]
+        app.launch()
+        defer { app.terminate() }
+        let agree = app.buttons["Continuar"].firstMatch
+        try #require(agree.waitForExistence(timeout: 8))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in question, Spanish")
+        try #require(agree.wait(for: \.isEnabled, toEqual: true, timeout: 3))
+        agree.click()
+        try #require(app.staticTexts["La app no respondió"].firstMatch.waitForExistence(timeout: 5))
+        #expect(!app.windows.firstMatch.waitForNonExistence(timeout: 3))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in unanswered, Spanish")
+    }
+
     @Test(arguments: Appearance.allCases)
     func `A share menu can be dismissed without sending a link`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

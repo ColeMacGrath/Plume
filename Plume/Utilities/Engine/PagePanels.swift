@@ -23,6 +23,8 @@ struct PageQuestion: Equatable, Identifiable {
         case leave
         /// A checked app authorization return that requires explicit consent.
         case externalApp
+        /// A sign-in answer for an app that waits on a port of this Mac.
+        case localApp
         /// A one-use save decision for a site-generated file.
         case generatedDownload
         /// A website link that asks to open the named app through its custom URL scheme.

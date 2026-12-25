@@ -1275,6 +1275,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         // An aborted first request can be followed immediately by a replacement.
         // Ignore cancelled subrequests and never resubmit anything automatically.
         if code == -3 {
+            // Plume itself stopped a redirect to ask about an app that waits for it.
+            guard status.panels.question?.kind != .localApp else { return }
             guard committed == nil, let url, let original = pendingAddress?.url else { return }
             // Chromium adds a slash to a host-only submission, including before a query.
             if url != original {
@@ -1362,6 +1364,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard let reason = message.string("reason", limit: 32) else { return }
         switch reason {
         case "insecure":
+            // An app on this Mac may be waiting for the end of its sign-in. It can’t answer over HTTPS.
+            if let url = message.url(), !assistant, !status.previewOnly,
+                status.returnToLocalApp(url, open: { [weak self] in self?.visit($0) })
+            {
+                return
+            }
             // A plain HTTP link: try it over HTTPS first, as WebKit pages do.
             if let url = message.url(), let address = WebAddress.submitted(url, typed: false),
                 status.failure == nil, isolatedVisit == nil

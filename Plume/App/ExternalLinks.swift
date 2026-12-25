@@ -8,6 +8,8 @@ import SwiftUI
         case web(WebAddress)
         /// An incoming code request with a matching one-use app return.
         case authorization(WebAddress, ExternalAppCallback)
+        /// A sign-in that ends on a port where an app on this Mac listens.
+        case loopback(WebAddress, LoopbackReturn)
         /// A file whose read scope must be checked before display.
         case file(LocalHTML)
     }
@@ -36,6 +38,8 @@ import SwiftUI
         } else if let address = ExternalLinks.destination(url) {
             if let original = WebAddress(url), let callback = ExternalAppCallback(original) {
                 pending.append(.authorization(address, callback))
+            } else if let waiting = LoopbackReturn(url) {
+                pending.append(.loopback(address, waiting))
             } else {
                 pending.append(.web(address))
             }
@@ -57,7 +61,7 @@ struct ExternalLinks: ViewModifier {
     var proxyBridge: WebKitProxyBridge? = nil
     @State private var routing: Task<Void, Never>?
     /// Opens an incoming link in the space named by an explicit rule.
-    let join: (WebAddress, UUID, ExternalAppCallback?) async -> Bool
+    let join: (WebAddress, UUID, ExternalAppCallback?, LoopbackReturn?) async -> Bool
     @Environment(IncomingLinks.self) private var links: IncomingLinks?
     @Environment(\.plumeTheme) private var theme
 
@@ -84,10 +88,12 @@ struct ExternalLinks: ViewModifier {
     ///   - address: The checked link after upgrades and link cleaning.
     ///   - tabs: The ordinary window that received the system event.
     ///   - authorization: A code transaction from an incoming app link, absent for Handoff and ordinary links.
+    ///   - loopback: A sign-in from an incoming app link that ends on a local port.
     ///   - newTab: Opens a separate tab even when the selected tab is an empty start page.
     /// - Returns: False when a new full tab cannot safely be opened.
     static func openTab(
-        _ address: WebAddress, in tabs: TabsModel, authorization: ExternalAppCallback? = nil, newTab: Bool = false
+        _ address: WebAddress, in tabs: TabsModel, authorization: ExternalAppCallback? = nil,
+        loopback: LoopbackReturn? = nil, newTab: Bool = false
     ) -> Bool {
         guard !tabs.isPrivate, tabs.ready, tabs.usesStartPage, address.url.scheme?.lowercased() == "https",
             tabs.session.tabs.count < 1000
@@ -95,7 +101,7 @@ struct ExternalLinks: ViewModifier {
         if newTab || tabs.current != nil || tabs.selected?.transient == true || tabs.selected?.pinned == true {
             tabs.add()
         }
-        return tabs.visitFromStart(address, authorization: authorization)
+        return tabs.visitFromStart(address, authorization: authorization, loopback: loopback)
     }
 
     /// Opens links clicked in a local file as ordinary tabs.
@@ -127,6 +133,7 @@ struct ExternalLinks: ViewModifier {
                         guard !Task.isCancelled else { return }
                         let address: WebAddress
                         var authorization: ExternalAppCallback?
+                        var loopback: LoopbackReturn?
                         switch destination {
                         case .file(let file):
                             if !tabs.openFile(file, proxy: proxyBridge, open: Self.follow(in: tabs, links)) {
@@ -137,17 +144,22 @@ struct ExternalLinks: ViewModifier {
                         case .authorization(let site, let callback):
                             address = site
                             authorization = callback
+                        case .loopback(let site, let waiting):
+                            address = site
+                            loopback = waiting
                         }
                         await rules.load()
                         guard !Task.isCancelled else { return }
                         guard rules.ready, !rules.busy else { links.rejected = true; return }
                         switch rules.match(address) {
                         case .space(let id):
-                            if !(await join(address, id, authorization)) { links.rejected = true }
+                            if !(await join(address, id, authorization, loopback)) { links.rejected = true }
                         case .browser(let app):
                             if !(await LinkApplications.open(address, in: app)) { links.rejected = true }
                         case nil:
-                            if !Self.openTab(address, in: tabs, authorization: authorization) { links.rejected = true }
+                            if !Self.openTab(address, in: tabs, authorization: authorization, loopback: loopback) {
+                                links.rejected = true
+                            }
                         }
                     }
                 }

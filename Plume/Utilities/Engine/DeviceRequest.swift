@@ -73,7 +73,7 @@ struct DeviceRequest: Hashable {
     ///
     /// - Parameter address: A checked HTTPS address.
     /// - Returns: Its ASCII authority without an explicit default port.
-    static func authority(_ address: WebAddress) -> String {
+    nonisolated static func authority(_ address: WebAddress) -> String {
         address.url.port == 443 ? String(address.authority.dropLast(4)) : address.authority
     }
 }

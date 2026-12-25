@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Signing in to developer tools such as the Claude agent in Xcode now finishes. Plume asks before it sends the answer to an app that waits on this Mac, in both engines.
+- After an app ends its own sign-in, the next one opens again without restarting the Mac’s sign-in service.
 - Clicking or typing in a Chromium page no longer closes every Chromium tab when the page has just added an empty frame, as meeting sites do.
 - Google Meet and similar sites keep the microphone and camera after you allow them, instead of asking again on every click.
 - Changing the microphone or camera during a WebKit call no longer stops the call.

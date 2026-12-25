@@ -12445,6 +12445,116 @@
           }
         }
       }
+    },
+    "An app on this Mac waits for the answer here. Continue only if you started signing in." : {
+      "comment" : "Detail above the local host and port of the waiting app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Una app de esta Mac espera la respuesta aquí. Continúa solo si tú empezaste a iniciar sesión."
+          }
+        }
+      }
+    },
+    "Close this page and start signing in again from the app." : {
+      "comment" : "Detail after a sign-in for an app on this Mac didn’t finish.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cierra esta página y vuelve a iniciar sesión desde la app."
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "comment" : "Agree to finish signing in to an app.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar"
+          }
+        }
+      }
+    },
+    "Couldn’t return to the app" : {
+      "comment" : "Title when proxy rules stop a sign-in answer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo volver a la app"
+          }
+        }
+      }
+    },
+    "Finish signing in to an app?" : {
+      "comment" : "Question before sending a sign-in answer to an app on this Mac.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Terminar de iniciar sesión en una app?"
+          }
+        }
+      }
+    },
+    "Go back to the app to finish. You can close this page." : {
+      "comment" : "Detail after a sign-in answer reached an app on this Mac.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuelve a la app para terminar. Puedes cerrar esta página."
+          }
+        }
+      }
+    },
+    "Nothing was sent to the app" : {
+      "comment" : "Title after refusing to send a sign-in answer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se envió nada a la app"
+          }
+        }
+      }
+    },
+    "Sign-in sent to the app" : {
+      "comment" : "Title after a sign-in answer reached an app on this Mac.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inicio de sesión enviado a la app"
+          }
+        }
+      }
+    },
+    "The app didn’t answer" : {
+      "comment" : "Title when no app listens for the sign-in answer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La app no respondió"
+          }
+        }
+      }
+    },
+    "Your proxy rules don’t allow connections to this Mac." : {
+      "comment" : "Detail when proxy rules stop a sign-in answer.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus reglas de proxy no permiten conexiones a esta Mac."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

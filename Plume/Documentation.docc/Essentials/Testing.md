@@ -230,6 +230,8 @@ The hosted test opens a synthetic marker as an offline title, body and destinati
 
 Cover hostile authorities, non-web schemes, HTTP upgrade, callback scheme and HTTPS host and path matching with synthetic addresses. The sign-in preview has an offline article and no system request. With explicit user approval check both default schemes from Mail and Messages, cold launch and warm delivery, overlapping sessions, cancellation and an ephemeral return. No automated test changes the default browser.
 
+For a sign-in that ends at a local port, run LoopbackReturnTests, BrowserAuthenticationTests, ExternalLinksTests and the local sign-in cases in BrowserUITests. They cover changed ports, paths and states, repeated values, a refusal, a silent app, a closed page, a space that proxies local addresses, and a redirect that arrives while a page still loads in each engine. A withdrawn system request must be confirmed exactly once, or macOS holds back the next one. The tests can’t accept connections, so they replace the last step. After a change to that step, sign in once from a real developer tool.
+
 ### Encryption and private compatibility
 
 Reject 128- and 192-bit local keys. Open existing AES-256-GCM data, verify fresh seals, swapped fields and tamper rejection. Check the suggestion configuration without sending a phrase. Verify negotiated key exchange separately only where observable. For private sessions use a scripted offline page and verify a temporary block cannot affect another window. Keep the missing-policy denial case. Test explicit downloads separately from the no-trace scan. Check partial cleanup, quarantine, no automatic Preview and no archive.

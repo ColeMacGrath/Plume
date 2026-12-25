@@ -55,7 +55,9 @@ struct BrowserView<Panel: View>: View {
     /// Native site controls supplied by the window.
     @ViewBuilder let panel: () -> Panel
 
-    private var visible: Bool { model.phase == .ready && model.navigation.failure == nil }
+    private var visible: Bool {
+        model.phase == .ready && model.navigation.failure == nil && model.navigation.signInReturn == nil
+    }
 
     private var reviewHTTP: (() -> Void)? {
         let page = model.navigation
@@ -123,7 +125,9 @@ struct BrowserView<Panel: View>: View {
                         Coast().accessibilityHidden(true)
                     }
                 #endif
-                if let picture = model.picture {
+                if let result = model.navigation.signInReturn {
+                    SignInReturnPage(result: result)
+                } else if let picture = model.picture {
                     Image(nsImage: picture)
                         .resizable()
                         .scaledToFit()

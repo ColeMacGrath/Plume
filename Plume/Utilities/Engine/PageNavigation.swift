@@ -51,6 +51,18 @@ nonisolated enum PageLocation: Equatable, Sendable {
     }
 }
 
+/// How a sign-in for an app that waits on this Mac ended.
+nonisolated enum SignInReturn: Equatable, Sendable {
+    /// The app took the answer.
+    case delivered
+    /// The person kept the answer from the app.
+    case declined
+    /// No app was listening any more.
+    case unanswered
+    /// The proxy rules don’t allow a direct connection to this Mac.
+    case blocked
+}
+
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
     /// Whether the ordinary browser factory allows a single same-origin icon request.
@@ -96,6 +108,68 @@ nonisolated enum PageLocation: Equatable, Sendable {
     @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?
     /// One app-initiated code transaction tied to this live ordinary tab.
     @ObservationIgnored var externalCallback: ExternalAppCallback?
+    /// The sign-in that an app on this Mac started here and waits for on a local port.
+    @ObservationIgnored var loopback: LoopbackReturn?
+    /// The end of that sign-in, shown until another document opens.
+    private(set) var signInReturn: SignInReturn?
+    @ObservationIgnored private var delivery: Task<Void, Never>?
+    /// Passes an approved answer to the waiting app.
+    ///
+    /// Tests replace it, because their sandbox can’t accept connections.
+    @ObservationIgnored var handOver: (LoopbackReturn, URL) async -> LoopbackReturn.Answer = { await $0.deliver($1) }
+
+    /// Offers a sign-in answer to the app that waits for it, in place of opening its plain HTTP address.
+    ///
+    /// Nothing leaves the page before the person agrees. A website gets one question for each sign-in, so it can’t
+    /// repeat a refused one.
+    ///
+    /// - Parameters:
+    ///   - url: A main-frame destination chosen by the page.
+    ///   - open: Opens the secure page that the app names next, or nil to show the result instead. The system’s
+    ///     sign-in window never follows it.
+    /// - Returns: Whether this was the expected return. The engine must then cancel the navigation.
+    func returnToLocalApp(_ url: URL, open: ((WebAddress) -> Void)?) -> Bool {
+        guard let request = loopback, request.matches(url) else { return false }
+        // An unanswered pop-up offer gives way. Without the return, the page would wait forever.
+        panels.dismissPopup()
+        // Another question or presentation keeps the screen. The page can try again after it.
+        guard undisturbed else { return true }
+        let document = searchIdentity
+        // The visible page can belong to another account provider that the sign-in passed through.
+        panels.ask(
+            site: request.issuer, kind: .localApp, message: request.site, clicked: true
+        ) { [weak self] answer in
+            guard let self, searchIdentity == document, loopback != nil else { return }
+            loopback = nil
+            guard answer != nil else {
+                signInReturn = .declined
+                return
+            }
+            deliver(url, to: request, open: finishAuthentication == nil ? open : nil)
+        }
+        return true
+    }
+
+    private func deliver(_ url: URL, to request: LoopbackReturn, open: ((WebAddress) -> Void)?) {
+        switch proxyController?.decision(for: url, spaceID: proxySpaceID) ?? .direct {
+        case .direct, .localIntercept: break
+        case .proxy, .blocked:
+            signInReturn = .blocked
+            return
+        }
+        let document = searchIdentity
+        let handOver = handOver
+        delivery = Task { [weak self] in
+            let answer = await handOver(request, url)
+            guard !Task.isCancelled, let self, searchIdentity == document else { return }
+            switch answer {
+            case .silent: signInReturn = .unanswered
+            case .accepted(let next?) where open != nil: open?(next)
+            case .accepted: signInReturn = .delivered
+            }
+        }
+    }
+
     /// Changes when a browser action or selection invalidates an in-flight app return.
     @ObservationIgnored private(set) var externalCallbackRevision = 0
 
@@ -370,6 +444,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
         passkeys.forget()
         playback.forget()
         searchIdentity = UUID()
+        signInReturn = nil
         peek = nil
         locationSite = nil
     }
@@ -933,6 +1008,9 @@ nonisolated enum PageLocation: Equatable, Sendable {
         proxyDecision = .direct
         httpOffer = nil
         externalCallback = nil
+        loopback = nil
+        delivery?.cancel()
+        delivery = nil
         retryAddress = nil
     }
 }

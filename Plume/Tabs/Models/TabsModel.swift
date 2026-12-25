@@ -842,8 +842,11 @@ import Observation
     /// - Parameters:
     ///   - address: The destination checked by the app for this submission.
     ///   - authorization: An incoming app request. Only a matching transaction needs the WebKit callback handler.
+    ///   - loopback: A sign-in that an app on this Mac waits for on a local port. Either engine can finish it.
     /// - Returns: Whether there was room to start the visit.
-    func visitFromStart(_ address: WebAddress, authorization: ExternalAppCallback? = nil) -> Bool {
+    func visitFromStart(
+        _ address: WebAddress, authorization: ExternalAppCallback? = nil, loopback: LoopbackReturn? = nil
+    ) -> Bool {
         guard ready, usesStartPage, current == nil else { return false }
         if selected == nil { add() }
         guard var tab = selected, tab.address == nil, !tab.transient else { return false }
@@ -854,6 +857,7 @@ import Observation
         }
         activate(tab)
         current?.navigation.externalCallback = callback
+        current?.navigation.loopback = loopback
         current?.navigation.recordInitialVisit = true
         return current != nil
     }

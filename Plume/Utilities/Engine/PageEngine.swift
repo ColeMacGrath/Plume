@@ -156,6 +156,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var documentID = UUID()
     // A provisional navigation cancelled because it redirected to another app.
     private var appHandoff: WKNavigation?
+    // A provisional navigation cancelled because its redirect belongs to an app that waits on this Mac.
+    private var loopbackHandoff: WKNavigation?
     private var appOffer: Task<Void, Never>?
     private var iconDocument: UUID?
     private var edits: PageEdits?
@@ -825,6 +827,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         appOffer?.cancel()
         appOffer = nil
         appHandoff = nil
+        loopbackHandoff = nil
         report = nil
         awaitingInitialRequest = false
         nativeNavigation = false
@@ -1162,6 +1165,16 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             }
             permittedResponse = visit
             return .allow
+        }
+        if main == true, let url = action.request.url, !assistant, !status.previewOnly,
+            speaksForPage(action.sourceFrame),
+            // Without a displayed page there is nothing to continue from, so the result itself is shown.
+            status.returnToLocalApp(
+                url, open: hasDisplayedPage ? { [weak self] in self?.perform(.visit($0)) } : nil)
+        {
+            // A server redirect arrives while its page still loads. Cancelling it is no failure of that page.
+            if provisional { loopbackHandoff = active }
+            return .cancel
         }
         if main == true, let url = action.request.url, status.finishAuthentication != nil,
             speaksForPage(action.sourceFrame), status.finishAuthentication?(url) == true
@@ -1638,7 +1651,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         return response.mainFrameNavigation === navigation
     }
 
-    private func finishDownloadNavigation(_ view: WKWebView) {
+    private func finishDownloadNavigation(_ view: WKWebView, failing: Bool = true) {
         active = nil
         provisional = false
         // A transfer keeps the original document, including any site rule changed during navigation.
@@ -1652,7 +1665,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         failingURL = nil
         status.progress = nil
         if case .web(let old, _) = status.location { pageColors?.select(old) }
-        if !hasDisplayedPage { fail(view) }
+        if failing, !hasDisplayedPage { fail(view) }
     }
 
     /// Resolves a fresh download only for the original live view in this page’s space.
@@ -2215,6 +2228,14 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         // FrameLoadInterruptedByPolicyChange is the WebKit policy-domain cancellation (102).
         // Its legacy SDK constants are deprecated. Only the recorded download may consume it.
         let interruption = failure.domain == "WebKitErrorDomain" && failure.code == 102
+        if beforeCommit, let handoff = loopbackHandoff, handoff === active,
+            interruption || (error as? URLError)?.code == .cancelled
+        {
+            loopbackHandoff = nil
+            // The question stays open, even over a first page that never appeared.
+            finishDownloadNavigation(view, failing: false)
+            return
+        }
         if beforeCommit, hasDisplayedPage {
             // A redirect to another app keeps the current document, like a download.
             if let handoff = appHandoff, handoff === active, interruption || (error as? URLError)?.code == .cancelled {

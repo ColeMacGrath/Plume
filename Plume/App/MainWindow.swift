@@ -167,7 +167,9 @@ struct MainWindow: View {
         return tabs
     }
 
-    private func keepIncoming(_ address: WebAddress, space: UUID, authorization: ExternalAppCallback?) async -> Bool {
+    private func keepIncoming(
+        _ address: WebAddress, space: UUID, authorization: ExternalAppCallback?, loopback: LoopbackReturn? = nil
+    ) async -> Bool {
         func available() -> Bool {
             guard !isPrivate, !Task.isCancelled, tabs.ready, !command, library == nil, !editingSpaces,
                 !showingDownloads, recent.items.isEmpty, overview.token == nil,
@@ -185,7 +187,8 @@ struct MainWindow: View {
         guard available() else { return false }
         if space != currentProfile { await switchSpace(space) }
         guard currentProfile == space, available() else { return false }
-        return ExternalLinks.openTab(address, in: tabs, authorization: authorization, newTab: true)
+        return ExternalLinks.openTab(
+            address, in: tabs, authorization: authorization, loopback: loopback, newTab: true)
     }
 
     private func advanceSpace(_ direction: Int) {
