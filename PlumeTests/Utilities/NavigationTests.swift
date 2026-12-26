@@ -221,8 +221,8 @@ import WebKit
         ("198.51.2.1", "192.0.2.1", false), ("[::1]", "[::2]", false), ("com", "example.com", false),
     ])
     func `Only one owner’s hosts speak for each other`(first: String, second: String, same: Bool) {
-        #expect(PasskeyRequest.sameOwner(first, second) == same)
-        #expect(PasskeyRequest.sameOwner(second, first) == same)
+        #expect(DomainOwner.sameOwner(first, second) == same)
+        #expect(DomainOwner.sameOwner(second, first) == same)
     }
 
     @Test func `Only an HTTPS document with trust and no mixed content can be secure`() throws {

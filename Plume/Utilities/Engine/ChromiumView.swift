@@ -135,6 +135,7 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
         gesture.cancel()
+        gestureOwner?.pull.cancel()
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -1075,8 +1076,18 @@ final class ChromiumView: NSView, NSTextInputClient, NSDraggingSource, ShieldedP
         export(event, from: location)
     }
 
+    /// Asks the page whether it stands at its top, with the place under the pointer and the number of the question.
+    var onPull: ((CGPoint, Int) -> Void)?
+
     override func scrollWheel(with event: NSEvent) {
         guard !shielded else { return }
+        if let pull = gestureOwner?.pull {
+            if !acceptsPull || !presentation.isIdentity {
+                pull.cancel()
+            } else if let question = pull.follow(event) {
+                onPull?(point(event), question)
+            }
+        }
         gestureOwner?.login.hide()
         let precise = event.hasPreciseScrollingDeltas
         // Line-based wheels report lines; Chromium's Mac wheel step is 40 points a line.

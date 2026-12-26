@@ -2,6 +2,16 @@ import SwiftUI
 
 /// App-wide preferences, independent of sites and spaces.
 @Observable final class SettingsModel {
+    #if PLUME_STORE
+        /// Whether search phrases may go to Google before the person decides.
+        ///
+        /// The App Store version asks first.
+        nonisolated static let suggestsByDefault = false
+    #else
+        /// Whether search phrases may go to Google before the person decides.
+        nonisolated static let suggestsByDefault = true
+    #endif
+
     /// A stable destination in the standard Mac Settings toolbar.
     enum Pane: String, CaseIterable {
         /// Browser, search and archive preferences.
@@ -76,6 +86,20 @@ import SwiftUI
         )
     }
 
+    #if os(iOS)
+        /// Buttons for a finger, or the sidebar of the Mac on an iPad with room for it.
+        var layoutStyle: LayoutStyle {
+            didSet { defaults?.set(layoutStyle.rawValue, forKey: "layoutStyle") }
+        }
+
+        /// Where the address stands on an open iPhone Duo.
+        ///
+        /// Nil until someone chooses.
+        var addressSide: AddressSide? {
+            didSet { defaults?.set(addressSide?.rawValue, forKey: "addressSide") }
+        }
+    #endif
+
     /// The single live ordinary tracking default, passed to ordinary profile registries.
     let trackingDefault: TrackingDefault
 
@@ -101,6 +125,10 @@ import SwiftUI
         pane = defaults?.string(forKey: "settingsPane").flatMap(Pane.init(rawValue:)) ?? .general
         alternatives = Set((defaults?.stringArray(forKey: key) ?? []).compactMap(Shortcut.init(rawValue:)))
         shelfSize = (defaults?.object(forKey: "shelfSize") as? Int).flatMap(ShelfSize.init(rawValue:)) ?? .standard
+        #if os(iOS)
+            layoutStyle = defaults?.string(forKey: "layoutStyle").flatMap(LayoutStyle.init(rawValue:)) ?? .touch
+            addressSide = defaults?.string(forKey: "addressSide").flatMap(AddressSide.init(rawValue:))
+        #endif
         shelfMagnification =
             (defaults?.object(forKey: "shelfMagnification") as? Int).flatMap(ShelfMagnification.init(rawValue:))
             ?? .standard

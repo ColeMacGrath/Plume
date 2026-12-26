@@ -28,14 +28,9 @@ nonisolated enum IsolatedImage: String {
     /// - Parameter data: Compressed bytes without paths or browser context.
     /// - Returns: Dimensions and RGBA data, or nil if the service fails or exceeds the deadline.
     @concurrent func decode(_ data: Data) async -> (width: Int, height: Int, bytes: Data)? {
-        guard !Task.isCancelled, (1...limit).contains(data.count),
-            let host = Bundle.main.bundleIdentifier
-        else { return nil }
-        let name = host + ".Images"
-        guard
-            let session = try? XPCSession(
-                xpcService: name, requirement: .isFromSameTeam(andMatchesSigningIdentifier: name))
-        else { return nil }
+        guard !Task.isCancelled, (1...limit).contains(data.count), let session = await Self.session() else {
+            return nil
+        }
         defer { session.cancel(reason: "Finished") }
         let deadline = Task {
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
@@ -69,6 +64,17 @@ nonisolated enum IsolatedImage: String {
             session.cancel(reason: "Cancelled")
         }
     }
+
+    #if os(macOS)
+        private static func session() async -> XPCSession? {
+            guard let host = Bundle.main.bundleIdentifier else { return nil }
+            let name = host + ".Images"
+            return try? XPCSession(
+                xpcService: name, requirement: .isFromSameTeam(andMatchesSigningIdentifier: name))
+        }
+    #else
+        private static func session() async -> XPCSession? { await ImageHelper.shared.session() }
+    #endif
 
     private func valid(_ length: Int) -> Bool {
         switch self {

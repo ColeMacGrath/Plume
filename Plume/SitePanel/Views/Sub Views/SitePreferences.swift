@@ -10,20 +10,26 @@ struct SitePreferences: View {
     let exceptions: HTTPExceptions
     /// The active space’s playback exceptions.
     let rules: ScriptPolicy?
-    /// Shared proxy controller for per-space and global kill-switch rules.
-    let proxy: ProxyController
-    /// The ordinary profile identifier owning space-scoped proxy rules.
+    #if !PLUME_STORE
+        /// Shared proxy controller for per-space and global kill-switch rules.
+        let proxy: ProxyController
+    #endif
+    /// The ordinary profile identifier whose choices are shown.
     let spaceID: UUID
-    /// The active space’s default engine, absent where only WebKit is offered.
-    var engines: EngineChoice? = nil
+    #if !PLUME_STORE
+        /// The active space’s default engine, absent where only WebKit is offered.
+        var engines: EngineChoice? = nil
+    #endif
     /// The active space’s saved logins.
     var logins: LoginVault? = nil
     /// The active space’s choices about work sign-in.
     var work: WorkSignIns? = nil
-    /// The active space’s page colors.
-    var colors: SiteColors? = nil
-    /// Applies an explicit selection to this space and its foreground page.
-    let selectEngine: (EngineKind) -> Void
+    #if !PLUME_STORE
+        /// The active space’s page colors.
+        var colors: SiteColors? = nil
+        /// Applies an explicit selection to this space and its foreground page.
+        let selectEngine: (EngineKind) -> Void
+    #endif
     /// The ordinary profile that owns these permissions.
     let spaceName: String
     /// File and project decisions in this space.
@@ -40,7 +46,9 @@ struct SitePreferences: View {
                 Picker("Privacy", selection: $section) {
                     Text("Browser").tag(PrivacySection.browser)
                     Text("Sites").tag(PrivacySection.sites)
-                    Text("Proxy").tag(PrivacySection.proxy)
+                    #if !PLUME_STORE
+                        Text("Proxy").tag(PrivacySection.proxy)
+                    #endif
                 }
                 .labelsHidden()
                 .pickerStyle(.segmented)
@@ -52,20 +60,22 @@ struct SitePreferences: View {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     switch section {
                     case .browser:
-                        if let engines {
-                            GroupBox {
-                                EngineSettings(choice: engines, select: selectEngine, spaceName: spaceName)
-                                    .padding(Theme.inset)
+                        #if !PLUME_STORE
+                            if let engines {
+                                GroupBox {
+                                    EngineSettings(choice: engines, select: selectEngine, spaceName: spaceName)
+                                        .padding(Theme.inset)
+                                }
+                                if engines.available {
+                                    GroupBox { EngineRules(choice: engines).padding(Theme.inset) }
+                                    GroupBox { SecurityListSettings(proxy: proxy).padding(Theme.inset) }
+                                    GroupBox { SecureDNSSettings(proxy: proxy).padding(Theme.inset) }
+                                }
                             }
-                            if engines.available {
-                                GroupBox { EngineRules(choice: engines).padding(Theme.inset) }
-                                GroupBox { SecurityListSettings(proxy: proxy).padding(Theme.inset) }
-                                GroupBox { SecureDNSSettings(proxy: proxy).padding(Theme.inset) }
+                            if #available(macOS 27.3, *), let colors, colors.supported {
+                                GroupBox { PageColorSettings(colors: colors).padding(Theme.inset) }
                             }
-                        }
-                        if #available(macOS 27.3, *), let colors, colors.supported {
-                            GroupBox { PageColorSettings(colors: colors).padding(Theme.inset) }
-                        }
+                        #endif
                         if let logins {
                             GroupBox { SavedLogins(vault: logins).padding(Theme.inset) }
                         }
@@ -74,8 +84,10 @@ struct SitePreferences: View {
                         }
                     case .sites:
                         sites
-                    case .proxy:
-                        ProxyPreferences(controller: proxy, spaceID: spaceID, spaceName: spaceName)
+                    #if !PLUME_STORE
+                        case .proxy:
+                            ProxyPreferences(controller: proxy, spaceID: spaceID, spaceName: spaceName)
+                    #endif
                     }
                 }
                 .padding(.horizontal, Theme.margin)
@@ -132,7 +144,9 @@ struct SitePreferences: View {
                 .controlSize(.large)
                 .disabled(exceptions.busy)
                 if invalid {
-                    Text("Enter one host with an optional port. Leave out paths, passwords and query strings.")
+                    Text(
+                        "Enter one device on your own network, with an optional port. Leave out paths, passwords and query strings."
+                    )
                 }
                 if exceptions.failed {
                     Text("Couldn’t update HTTP exceptions. No exceptions will be used until this is resolved.")
@@ -159,69 +173,73 @@ struct SitePreferences: View {
             .padding(Theme.inset)
         }
         GroupBox { LocationAccess(model: model).padding(Theme.inset) }
-        if htmlPermissions?.entries.isEmpty == true, rules?.autoplay.isEmpty == true {
-            HStack(alignment: .top, spacing: Theme.space) { otherPermissions }
-        } else {
-            otherPermissions
-        }
+        #if !PLUME_STORE
+            if htmlPermissions?.entries.isEmpty == true, rules?.autoplay.isEmpty == true {
+                HStack(alignment: .top, spacing: Theme.space) { otherPermissions }
+            } else {
+                otherPermissions
+            }
+        #endif
     }
 
-    @ViewBuilder private var otherPermissions: some View {
-        if let htmlPermissions {
-            GroupBox {
-                VStack(alignment: .leading, spacing: Theme.gap) {
-                    Label("File permissions", systemImage: "doc.badge.gearshape").font(Theme.questionTitle)
-                    if htmlPermissions.failed {
-                        Text("Saved permissions unavailable. Local files open restricted.")
-                    } else if htmlPermissions.entries.isEmpty {
-                        Text("No remembered files or projects in this space.")
-                    }
-                    ForEach(htmlPermissions.entries) { grant in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(verbatim: grant.path).textSelection(.enabled)
-                                Text(grant.project ? "Project and subfolders" : "One file")
-                                if grant.rights.scripts { Text("JavaScript") }
-                                if grant.rights.network { Text("Internet access") }
-                                if grant.rights.assets { Text("Related files") }
+    #if !PLUME_STORE
+        @ViewBuilder private var otherPermissions: some View {
+            if let htmlPermissions {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: Theme.gap) {
+                        Label("File permissions", systemImage: "doc.badge.gearshape").font(Theme.questionTitle)
+                        if htmlPermissions.failed {
+                            Text("Saved permissions unavailable. Local files open restricted.")
+                        } else if htmlPermissions.entries.isEmpty {
+                            Text("No remembered files or projects in this space.")
+                        }
+                        ForEach(htmlPermissions.entries) { grant in
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(verbatim: grant.path).textSelection(.enabled)
+                                    Text(grant.project ? "Project and subfolders" : "One file")
+                                    if grant.rights.scripts { Text("JavaScript") }
+                                    if grant.rights.network { Text("Internet access") }
+                                    if grant.rights.assets { Text("Related files") }
+                                }
+                                Spacer()
+                                Button("Remove") {
+                                    Task { await htmlPermissions.change(grant, remove: true) }
+                                }.disabled(htmlPermissions.saving)
                             }
-                            Spacer()
-                            Button("Remove") {
-                                Task { await htmlPermissions.change(grant, remove: true) }
-                            }.disabled(htmlPermissions.saving)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.inset)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Theme.inset)
             }
-        }
-        if let rules, rules.ready {
-            GroupBox {
-                VStack(alignment: .leading, spacing: Theme.gap) {
-                    Label("Allow autoplay", systemImage: "play.circle").font(Theme.questionTitle)
-                    if rules.autoplay.isEmpty {
-                        Text("Autoplay is off for all sites.").foregroundStyle(theme.muted)
-                    }
-                    if rules.playbackFailure != nil {
-                        Text("Couldn’t save autoplay. Check this setting before quitting.")
-                    }
-                    ForEach(rules.autoplay.sorted(), id: \.self) { site in
-                        Divider()
-                        HStack {
-                            Text(verbatim: site).font(Theme.host).textSelection(.enabled)
-                            Spacer()
-                            Button("Remove") { rules.setAutoplay(site, allow: false) }
-                                .disabled(rules.saving)
-                                .accessibilityHint(Text(verbatim: site))
+            if let rules, rules.ready {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: Theme.gap) {
+                        Label("Allow autoplay", systemImage: "play.circle").font(Theme.questionTitle)
+                        if rules.autoplay.isEmpty {
+                            Text("Autoplay is off for all sites.").foregroundStyle(theme.muted)
+                        }
+                        if rules.playbackFailure != nil {
+                            Text("Couldn’t save autoplay. Check this setting before quitting.")
+                        }
+                        ForEach(rules.autoplay.sorted(), id: \.self) { site in
+                            Divider()
+                            HStack {
+                                Text(verbatim: site).font(Theme.host).textSelection(.enabled)
+                                Spacer()
+                                Button("Remove") { rules.setAutoplay(site, allow: false) }
+                                    .disabled(rules.saving)
+                                    .accessibilityHint(Text(verbatim: site))
+                            }
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.inset)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(Theme.inset)
             }
         }
-    }
+    #endif
 
     private func review() {
         guard !exceptions.busy, !input.isEmpty else { return }

@@ -84,6 +84,9 @@ inline constexpr char kCertificate[] = "certificate";
 // A login field in the main document. Plume sends find, collect, asks and fill. The engine sends found, gone, typed
 // and answer. A password travels only after the person submits it or picks it, and is never kept or logged.
 inline constexpr char kLogin[] = "login";  // kind, id, name, password, origin; reply: kind, x, y, width, height, named, secret, value
+// Whether the main document stands at its top at x and y, asked once while two fingers pull it down. Plume sends id, x and
+// y. The engine answers with id and value.
+inline constexpr char kPull[] = "pull";
 // A passkey call from the main document. The engine sends id, text, url and clicked. Plume answers with id and text.
 inline constexpr char kPasskey[] = "passkey";
 // A main document that starts or stops needing the Mac's position. The engine sends id, url, value and precise. Plume

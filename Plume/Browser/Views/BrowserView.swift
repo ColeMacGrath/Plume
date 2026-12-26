@@ -31,25 +31,39 @@ struct BrowserView<Panel: View>: View {
     @State private var shielding = false
     @Environment(\.appearsActive) private var active
 
-    private var recoveryEndpoint: UUID? {
-        guard active, !covered, !inTransit, model.phase != .loading else { return nil }
-        return model.navigation.recoveryEndpoint
-    }
+    #if !PLUME_STORE
+        private var recoveryEndpoint: UUID? {
+            guard active, !covered, !inTransit, model.phase != .loading else { return nil }
+            return model.navigation.recoveryEndpoint
+        }
 
-    private var portAnswered: Bool {
-        let page = model.navigation
-        guard let controller = page.proxyController else { return false }
-        let endpoint =
-            page.proxyDecision.forcedEndpoint
-            ?? page.retryAddress.flatMap { controller.decision(for: $0.url, spaceID: page.proxySpaceID).forcedEndpoint }
-        guard let endpoint, case .reachable = controller.probeStates[endpoint.id] else { return false }
-        return true
-    }
+        private var portAnswered: Bool {
+            let page = model.navigation
+            guard let controller = page.proxyController else { return false }
+            let endpoint =
+                page.proxyDecision.forcedEndpoint
+                ?? page.retryAddress.flatMap {
+                    controller.decision(for: $0.url, spaceID: page.proxySpaceID).forcedEndpoint
+                }
+            guard let endpoint, case .reachable = controller.probeStates[endpoint.id] else { return false }
+            return true
+        }
 
-    private var proxyReturned: Bool {
-        guard let id = recoveryEndpoint, case .reachable = model.navigation.proxyController?.probeStates[id]
-        else { return false }
-        return true
+        private var proxyReturned: Bool {
+            guard let id = recoveryEndpoint, case .reachable = model.navigation.proxyController?.probeStates[id]
+            else { return false }
+            return true
+        }
+    #else
+        private let portAnswered = false
+    #endif
+
+    private var routing: (() -> Void)? {
+        #if PLUME_STORE
+            nil
+        #else
+            openProxySettings ?? model.navigation.openProxySettings
+        #endif
     }
 
     /// Native site controls supplied by the window.
@@ -146,14 +160,14 @@ struct BrowserView<Panel: View>: View {
                 } else if model.phase == .failed {
                     RecoveryPage(
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
-                        openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
+                        openProxySettings: routing,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
                         back: { model.returnToPage() },
-                        openProxySettings: openProxySettings ?? model.navigation.openProxySettings,
+                        openProxySettings: routing,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         previous: model.navigation.location,
                         connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
@@ -178,21 +192,26 @@ struct BrowserView<Panel: View>: View {
                                 with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
                         )
                         .id(item.id)
-                } else if visible, !overlay, !covered, !inTransit, !floating,
-                    let site = model.navigation.playback.site
-                {
-                    ProtectedPlayback(browser: model, site: site)
-                        .frame(maxWidth: Theme.message, alignment: .trailing)
-                        .padding(.top, Theme.space)
-                        .transition(
-                            OpacityTransition().combined(
-                                with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
-                        )
-                        .id(site)
                 }
+                #if !PLUME_STORE
+                    if visible, model.navigation.login.draft == nil, !overlay, !covered, !inTransit, !floating,
+                        let site = model.navigation.playback.site
+                    {
+                        ProtectedPlayback(browser: model, site: site)
+                            .frame(maxWidth: Theme.message, alignment: .trailing)
+                            .padding(.top, Theme.space)
+                            .transition(
+                                OpacityTransition().combined(
+                                    with: OffsetTransition(CGSize(width: 0, height: still ? 0 : -Theme.gap)))
+                            )
+                            .id(site)
+                    }
+                #endif
             }
             .animation(still ? nil : .snappy, value: model.navigation.login.draft)
-            .animation(still ? nil : .snappy, value: model.navigation.playback.site)
+            #if !PLUME_STORE
+                .animation(still ? nil : .snappy, value: model.navigation.playback.site)
+            #endif
             .background(Theme.page)
             .overlay(alignment: .top) {
                 if !floating && model.navigation.video.presenting {
@@ -211,6 +230,11 @@ struct BrowserView<Panel: View>: View {
             .overlay(alignment: .top) {
                 if (visible || model.picture != nil) && !floating {
                     LoadProgress(status: model.navigation)
+                }
+            }
+            .overlay(alignment: .top) {
+                if visible && !overlay && !covered && !inTransit && !floating {
+                    PullDrop(pull: model.navigation.pull)
                 }
             }
             .overlay {
@@ -262,19 +286,21 @@ struct BrowserView<Panel: View>: View {
                 }
             }
         #endif
-        .task(id: recoveryEndpoint) {
-            guard let id = recoveryEndpoint, let controller = model.navigation.proxyController else { return }
-            // A short, finite recovery window. Reactivation and Settings can also signal a restart.
-            for delay in [1, 3, 10, 30] {
-                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-                guard !Task.isCancelled, recoveryEndpoint == id, !proxyReturned else { return }
-                if case .reachable = await controller.probeEndpoint(id) { return }
+        #if !PLUME_STORE
+            .task(id: recoveryEndpoint) {
+                guard let id = recoveryEndpoint, let controller = model.navigation.proxyController else { return }
+                // A short, finite recovery window. Reactivation and Settings can also signal a restart.
+                for delay in [1, 3, 10, 30] {
+                    do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                    guard !Task.isCancelled, recoveryEndpoint == id, !proxyReturned else { return }
+                    if case .reachable = await controller.probeEndpoint(id) { return }
+                }
             }
-        }
-        .onChange(of: proxyReturned, initial: true) {
-            guard proxyReturned, model.navigation.takeProxyRetry() else { return }
-            if model.phase == .failed { retry?() } else { model.retryFailure() }
-        }
+            .onChange(of: proxyReturned, initial: true) {
+                guard proxyReturned, model.navigation.takeProxyRetry() else { return }
+                if model.phase == .failed { retry?() } else { model.retryFailure() }
+            }
+        #endif
         .task(id: model.output) { await model.presentOutput() }
         .task(id: asking) {
             if asking {

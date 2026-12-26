@@ -62,6 +62,44 @@ import SwiftUI
     }
 }
 
+/// One card of the overview: a tab alone, or the two pages of a split together.
+struct OverviewSlot: Identifiable {
+    /// The tab, or the page on the left.
+    let first: Tab
+    /// The page on the right of a split.
+    var second: Tab?
+
+    /// The identity of the card.
+    var id: UUID { first.id }
+    /// The tabs from left to right.
+    var tabs: [Tab] { [first] + (second.map { [$0] } ?? []) }
+
+    /// Whether a tab stands on this card.
+    ///
+    /// - Parameter id: Any tab, or nil.
+    /// - Returns: False for nil.
+    func contains(_ id: UUID?) -> Bool { id != nil && (first.id == id || second?.id == id) }
+
+    /// Puts both pages of each split on one card.
+    ///
+    /// - Parameters:
+    ///   - items: The tabs in their order.
+    ///   - model: The window that owns them.
+    /// - Returns: One card for each tab or split.
+    @MainActor static func slots(_ items: [Tab], in model: TabsModel) -> [Self] {
+        guard !model.groups.isEmpty else { return items.map { Self(first: $0) } }
+        let known = Dictionary(uniqueKeysWithValues: model.session.tabs.map { ($0.id, $0) })
+        var used = Set<UUID>()
+        return items.compactMap { tab in
+            guard !used.contains(tab.id) else { return nil }
+            guard let pair = model.groups[tab.id]?.pair, let first = known[pair.first], let second = known[pair.second]
+            else { return Self(first: tab) }
+            used.formUnion([first.id, second.id])
+            return Self(first: first, second: second)
+        }
+    }
+}
+
 /// A fixed amount of layout work regardless of the number of open tabs.
 struct OverviewLayout {
     /// The size of the document area.

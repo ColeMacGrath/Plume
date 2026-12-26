@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// An in-memory handoff between two web views belonging to the same tab.
 struct PageRestoration {
@@ -9,7 +9,7 @@ struct PageRestoration {
     /// The opaque state returned by the engine, never encoded for storage.
     var interaction: Any?
     /// A temporary, noninteractive picture of a completed page.
-    var picture: NSImage?
+    var picture: PlatformImage?
     /// The confirmed HTTP destination used to create a fresh, isolated view.
     var httpVisit: HTTPDestination?
     /// A temporary store passed only between confirmed services in the same local tab.

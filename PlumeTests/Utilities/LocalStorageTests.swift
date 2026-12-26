@@ -182,7 +182,7 @@ struct LocalStorageTests {
             try await store.append([visit], to: .history, in: space.id)
             try await store.append([bookmark], to: .bookmarks, in: space.id)
             let original = try await store.exportBackup(windows: [window], initial: space.id)
-            let remapped = try BackupCommand.freshProfiles(from: LocalBackup.open(original, using: FakeStorageKeys()))
+            let remapped = try LocalBackup.freshProfiles(from: LocalBackup.open(original, using: FakeStorageKeys()))
             let newID = try #require(remapped.initial)
             #expect(newID != space.id)
             #expect(remapped.spaces.first?.id == newID)

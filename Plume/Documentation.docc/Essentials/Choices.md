@@ -14,7 +14,7 @@ Use the linked flow articles for implementation details and supported interactio
 **The app**
 - Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
 - WebKit by default with Chromium available per tab, site or space. Native interface: no web view for any of it, and no web view inside another.
-- Apple silicon only, macOS 26 or newer. Direct distribution outside the App Store.
+- Two versions from one code base. The direct download needs an Apple silicon Mac with macOS 26 or newer and has every feature. The App Store version covers iPhone and iPad with iOS 27, and the Mac, without what App Review refuses. See <doc:AppStore> and <doc:TouchInterface>.
 - Apple's Enhanced Security hardening is on.
 - Organize code by flow using `Models`, `Views/Sub Views`, `General Views`, `Utilities`. See <doc:FolderStructure>.
 - Use the shared workflow in <doc:Maintenance>. Run focused tests and widen coverage for shared behavior, security or uncertainty. See <doc:Testing>.
@@ -51,7 +51,7 @@ Use the linked flow articles for implementation details and supported interactio
 - Reading and media: floating video, and optional dark mode for any site. It starts off because it costs speed. See <doc:Performance>.
 - Page tools include a full-page screenshot, the Mac share menu and Downloads. Opening downloaded PDFs in Preview is manual by default.
 - Feel: colors that follow the page, a theme for each space, full page mode, trackpad haptics.
-- Optional <doc:SyncFlow> in the provisioned Release build.
+- <doc:SyncFlow> in the provisioned Release build. It starts on, says so before the first transfer, and can be turned off.
 - Safari web extensions load from the apps installed in Applications, after a review of their access. WebKit has none built in. Chromium can’t load Safari extensions, so it runs its own from the Chrome Web Store, after the same kind of review. Neither engine has an extension built in. See <doc:ExtensionsFlow>.
 
 **Privacy**
@@ -71,6 +71,8 @@ Reader mode, Web Inspector, importing browser profiles and restoring recent acti
 ### Known limits
 
 - Passkeys saved in Apple Passwords, on an iPhone or on a security key don’t work in Plume. Its own passkeys stay on one Mac and are lost with it, so keep another way into each account. A site that demands a certified device may refuse them.
+- A site reached over plain HTTP on the public internet can’t open, even after the person agrees to one visit, because the system refuses it. Local addresses work.
+- A sign-in window can’t send its result back to the page that opened it, because new windows open as independent tabs.
 - Video call support depends on site requirements, permission decisions and the codecs available in each engine.
 - Web push for closed sites is not available to apps like this.
 - No browser can hide everything: the IP address, time zone and language stay visible to sites.

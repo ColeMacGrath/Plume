@@ -6,20 +6,10 @@ actor BrowsingKey {
     /// Serializes access without blocking UI or file-storage work.
     static let shared = BrowsingKey()
 
-    /// An unsigned or locally signed host without a provisioned app identifier uses a session key.
-    nonisolated static let persistent: Bool = {
-        #if DEBUG
-            return false
-        #else
-            guard let task = SecTaskCreateFromSelf(nil), let bundle = Bundle.main.bundleIdentifier,
-                let id = SecTaskCopyValueForEntitlement(task, "com.apple.application-identifier" as CFString, nil)
-                    as? String,
-                let team = SecTaskCopyValueForEntitlement(task, "com.apple.developer.team-identifier" as CFString, nil)
-                    as? String
-            else { return false }
-            return id == team + "." + bundle
-        #endif
-    }()
+    /// Whether the key outlives this session.
+    ///
+    /// An unsigned or locally signed copy keeps it only in memory.
+    nonisolated static let persistent = MacKeychain.belongsToSignature
 
     private var session: Data?
 

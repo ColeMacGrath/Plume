@@ -81,7 +81,12 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
         self.revision = revision
         self.id = id
         name = url.lastPathComponent
-        folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        #if os(macOS)
+            folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        #else
+            // An update can move the app’s container, so its absolute path would stop working.
+            folder = Self.documents
+        #endif
         self.site = site
         self.caution = caution
         self.program = program
@@ -98,13 +103,24 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
             return DownloadFiles.directory.appending(path: id.uuidString, directoryHint: .isDirectory)
                 .appending(path: name, directoryHint: .notDirectory)
         }
-        let parts = folder.split(separator: "/", omittingEmptySubsequences: false)
-        guard folder.hasPrefix("/"), folder.utf8.count <= 1024,
-            !parts.contains(where: { $0 == ".." || $0 == "." }),
-            folder.unicodeScalars.allSatisfy({ $0.properties.generalCategory != .control })
-        else { return nil }
-        return URL(filePath: folder, directoryHint: .isDirectory).appending(path: name, directoryHint: .notDirectory)
+        #if os(iOS)
+            guard folder == Self.documents else { return nil }
+            return DownloadLocation.systemDownloads.appending(path: name, directoryHint: .notDirectory)
+        #else
+            let parts = folder.split(separator: "/", omittingEmptySubsequences: false)
+            guard folder.hasPrefix("/"), folder.utf8.count <= 1024,
+                !parts.contains(where: { $0 == ".." || $0 == "." }),
+                folder.unicodeScalars.allSatisfy({ $0.properties.generalCategory != .control })
+            else { return nil }
+            return URL(filePath: folder, directoryHint: .isDirectory).appending(
+                path: name, directoryHint: .notDirectory)
+        #endif
     }
+
+    #if os(iOS)
+        /// Stands for the app’s own documents folder, the only place that receives files.
+        private static let documents = "Documents"
+    #endif
 
     /// Checks the saved location again without adding a missing quarantine mark.
     ///
@@ -119,9 +135,14 @@ nonisolated struct DownloadReceipt: Codable, Identifiable, Transferable, Sendabl
                 throw CocoaError(.fileReadNoPermission)
             }
         }
-        let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .quarantinePropertiesKey])
-        guard info.isRegularFile == true, info.isSymbolicLink == false, info.quarantineProperties?.isEmpty == false
-        else { throw CocoaError(.fileReadNoPermission) }
+        let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        guard info.isRegularFile == true, info.isSymbolicLink == false else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        #if os(macOS)
+            guard try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false
+            else { throw CocoaError(.fileReadNoPermission) }
+        #endif
         if let revision, try DownloadIdentity(file) != revision { throw CocoaError(.fileReadNoPermission) }
         return file
     }

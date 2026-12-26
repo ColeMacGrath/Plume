@@ -32,7 +32,7 @@ struct PagePanel: View {
                 }
                 .defaultFocus($dismissing, true)
                 .buttonStyle(.glass)
-                .controlSize(.regular)
+                .controlSize(Theme.answerControl)
             }
             .id(held.id)
         } else if let item = panels.popup {
@@ -61,7 +61,7 @@ struct PagePanel: View {
                 }
                 .defaultFocus($dismissing, true)
                 .buttonStyle(.glass)
-                .controlSize(.regular)
+                .controlSize(Theme.answerControl)
             }
             .id(item.id)
         }

@@ -1,18 +1,28 @@
-import AppKit
-import Security
-import UniformTypeIdentifiers
+#if os(macOS)
+    import AppKit
+    import Security
+    import UniformTypeIdentifiers
+#endif
+import Foundation
 
 /// Native print and save panel choices, restricted to capabilities in the running signature.
 enum PageOutput {
-    /// Whether the app sandbox permits printing.
-    static let printing = granted("com.apple.security.print")
-    /// Whether an explicitly selected PDF can be written through AppKit.
-    static let saving = printing && granted("com.apple.security.files.user-selected.read-write")
+    #if os(macOS)
+        /// Whether the app sandbox permits printing.
+        static let printing = granted("com.apple.security.print")
+        /// Whether an explicitly selected PDF can be written through AppKit.
+        static let saving = printing && granted("com.apple.security.files.user-selected.read-write")
 
-    private static func granted(_ name: String) -> Bool {
-        guard let task = SecTaskCreateFromSelf(nil) else { return false }
-        return SecTaskCopyValueForEntitlement(task, name as CFString, nil) as? Bool == true
-    }
+        private static func granted(_ name: String) -> Bool {
+            guard let task = SecTaskCreateFromSelf(nil) else { return false }
+            return SecTaskCopyValueForEntitlement(task, name as CFString, nil) as? Bool == true
+        }
+    #else
+        /// The system print panel needs no permission here.
+        static let printing = true
+        /// The print panel saves a PDF itself, so there is no separate command.
+        static let saving = false
+    #endif
 
     /// Derives a link from the committed secure document without a query, fragment or typed draft.
     ///
@@ -31,25 +41,27 @@ enum PageOutput {
         return result
     }
 
-    /// Asks the person for one PDF destination with no website-provided default name.
-    ///
-    /// - Parameter window: The document's key window.
-    /// - Returns: The selected URL, absent on refusal. The caller ends the security scope.
-    static func destination(in window: NSWindow) async -> URL? {
-        guard saving, window.isKeyWindow, window.attachedSheet == nil else { return nil }
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.pdf]
-        panel.nameFieldStringValue = "Plume.pdf"
-        let response = await withTaskCancellationHandler {
-            await panel.beginSheetModal(for: window)
-        } onCancel: {
-            Task { @MainActor [weak panel] in panel?.cancel(nil) }
+    #if os(macOS)
+        /// Asks the person for one PDF destination with no website-provided default name.
+        ///
+        /// - Parameter window: The document's key window.
+        /// - Returns: The selected URL, absent on refusal. The caller ends the security scope.
+        static func destination(in window: NSWindow) async -> URL? {
+            guard saving, window.isKeyWindow, window.attachedSheet == nil else { return nil }
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.pdf]
+            panel.nameFieldStringValue = "Plume.pdf"
+            let response = await withTaskCancellationHandler {
+                await panel.beginSheetModal(for: window)
+            } onCancel: {
+                Task { @MainActor [weak panel] in panel?.cancel(nil) }
+            }
+            guard response == .OK, let file = panel.url else { return nil }
+            guard file.isFileURL, file.pathExtension.lowercased() == "pdf" else {
+                file.stopAccessingSecurityScopedResource()
+                return nil
+            }
+            return file
         }
-        guard response == .OK, let file = panel.url else { return nil }
-        guard file.isFileURL, file.pathExtension.lowercased() == "pdf" else {
-            file.stopAccessingSecurityScopedResource()
-            return nil
-        }
-        return file
-    }
+    #endif
 }

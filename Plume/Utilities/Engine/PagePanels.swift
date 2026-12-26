@@ -1,13 +1,15 @@
 import Foundation
 import Observation
 
-/// What a server could learn the person's identity from.
-struct WorkRequest: Equatable {
-    /// The names of the matching certificates, or none for the Mac's work account.
-    let certificates: [String]
-    /// Whether the answer can be kept, which a private window never does.
-    let remembers: Bool
-}
+#if os(macOS)
+    /// What a server could learn the person's identity from.
+    struct WorkRequest: Equatable {
+        /// The names of the matching certificates, or none for the Mac's work account.
+        let certificates: [String]
+        /// Whether the answer can be kept, which a private window never does.
+        let remembers: Bool
+    }
+#endif
 
 /// A native decision associated with a single document.
 struct PageQuestion: Equatable, Identifiable {
@@ -31,12 +33,14 @@ struct PageQuestion: Equatable, Identifiable {
         case appLink(String)
         /// A server that needs a name and password before it sends the page.
         case signIn(retry: Bool)
-        /// A native card where macOS can insert a login for the page's own fields.
-        case fill(name: Bool, password: Bool)
-        /// A passkey to create or use.
-        case passkey(PasskeyPrompt)
-        /// The Mac's work account or a certificate that a server asks for.
-        case work(WorkRequest)
+        #if os(macOS)
+            /// A native card where macOS can insert a login for the page's own fields.
+            case fill(name: Bool, password: Bool)
+            /// A passkey to create or use.
+            case passkey(PasskeyPrompt)
+            /// The Mac's work account or a certificate that a server asks for.
+            case work(WorkRequest)
+        #endif
     }
 
     /// The unique presentation, even for identical messages.
@@ -62,34 +66,36 @@ struct PageQuestion: Equatable, Identifiable {
         return (user, password)
     }
 
-    /// Splits the answer from a login card.
-    ///
-    /// Neither field can hold a line break.
-    ///
-    /// - Parameter answer: The answer from the native question.
-    /// - Returns: The name and password, or nil after a refusal or for text that is too long.
-    static func filled(_ answer: String?) -> (name: String, password: String)? {
-        guard let answer, let split = answer.firstIndex(of: "\n") else { return nil }
-        let name = String(answer[..<split])
-        let password = String(answer[answer.index(after: split)...])
-        guard !(name.isEmpty && password.isEmpty), !password.contains("\n"),
-            name.utf8.count <= LoginFile.longest, password.utf8.count <= LoginFile.longest
-        else { return nil }
-        return (name, password)
-    }
+    #if os(macOS)
+        /// Splits the answer from a login card.
+        ///
+        /// Neither field can hold a line break.
+        ///
+        /// - Parameter answer: The answer from the native question.
+        /// - Returns: The name and password, or nil after a refusal or for text that is too long.
+        static func filled(_ answer: String?) -> (name: String, password: String)? {
+            guard let answer, let split = answer.firstIndex(of: "\n") else { return nil }
+            let name = String(answer[..<split])
+            let password = String(answer[answer.index(after: split)...])
+            guard !(name.isEmpty && password.isEmpty), !password.contains("\n"),
+                name.utf8.count <= LoginFile.longest, password.utf8.count <= LoginFile.longest
+            else { return nil }
+            return (name, password)
+        }
 
-    /// Reads the answer about a work account or a certificate.
-    ///
-    /// - Parameters:
-    ///   - answer: The answer from the native question.
-    ///   - count: How many certificates it listed, or zero for the work account.
-    /// - Returns: The chosen position and whether to keep the choice, or nil after a refusal.
-    static func work(_ answer: String?, of count: Int) -> (index: Int, always: Bool)? {
-        guard let parts = answer?.split(separator: ":"), parts.count == 2, let index = Int(parts[1]),
-            (0..<max(1, count)).contains(index), parts[0] == "once" || parts[0] == "always"
-        else { return nil }
-        return (index, parts[0] == "always")
-    }
+        /// Reads the answer about a work account or a certificate.
+        ///
+        /// - Parameters:
+        ///   - answer: The answer from the native question.
+        ///   - count: How many certificates it listed, or zero for the work account.
+        /// - Returns: The chosen position and whether to keep the choice, or nil after a refusal.
+        static func work(_ answer: String?, of count: Int) -> (index: Int, always: Bool)? {
+            guard let parts = answer?.split(separator: ":"), parts.count == 2, let index = Int(parts[1]),
+                (0..<max(1, count)).contains(index), parts[0] == "once" || parts[0] == "always"
+            else { return nil }
+            return (index, parts[0] == "always")
+        }
+    #endif
 
     /// Limits work even for long combining sequences and removes layout controls.
     ///

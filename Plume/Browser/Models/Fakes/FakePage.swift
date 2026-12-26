@@ -1,5 +1,5 @@
 #if DEBUG
-    import AppKit
+    import SwiftUI
 
     /// A page whose load outcome is controlled by a test or preview.
     final class FakePage: PageEngine {
@@ -9,8 +9,12 @@
         private var history: [WebAddress] = []
         private var index = -1
         private var reloads = 0
-        private var view: NSView?
-        private weak var label: NSTextField?
+        private var view: PlatformView?
+        #if os(macOS)
+            private weak var label: NSTextField?
+        #else
+            private weak var label: UILabel?
+        #endif
         private let text: String
 
         /// Creates a stand-in for a document without starting WebKit.
@@ -55,17 +59,26 @@
             return model
         }
 
-        func open(report: @escaping (Bool) -> Void) -> NSView {
+        func open(report: @escaping (Bool) -> Void) -> PlatformView {
             if let view { return view }
             // Like the web view, the document is a container. Disabling it must not dim its text twice.
-            let view = NSView(frame: .zero)
-            let label = NSTextField(wrappingLabelWithString: text)
-            label.isSelectable = false
-            label.textColor = .labelColor
-            label.backgroundColor = .textBackgroundColor
-            label.drawsBackground = true
-            label.alignment = .center
-            label.font = .preferredFont(forTextStyle: .headline)
+            let view = PlatformView(frame: .zero)
+            #if os(macOS)
+                let label = NSTextField(wrappingLabelWithString: text)
+                label.isSelectable = false
+                label.textColor = .labelColor
+                label.backgroundColor = .textBackgroundColor
+                label.drawsBackground = true
+                label.alignment = .center
+                label.font = .preferredFont(forTextStyle: .headline)
+            #else
+                let label = UILabel()
+                label.text = text
+                label.numberOfLines = 0
+                label.textAlignment = .center
+                label.font = .preferredFont(forTextStyle: .headline)
+                view.backgroundColor = .systemBackground
+            #endif
             label.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(label)
             NSLayoutConstraint.activate([
@@ -97,7 +110,12 @@
             status.location = .web(history[index], secure: false)
             status.canGoBack = index > 0
             status.canGoForward = index + 1 < history.count
-            label?.stringValue = "Saved page " + String(index + 1) + " reloads " + String(reloads)
+            let shown = "Saved page " + String(index + 1) + " reloads " + String(reloads)
+            #if os(macOS)
+                label?.stringValue = shown
+            #else
+                label?.text = shown
+            #endif
             report?(true)
         }
 

@@ -2,6 +2,8 @@
 
 A macOS browser with native controls. WebKit is the default engine. You can select Chromium for a tab, site or space.
 
+A second target builds a version for iPhone, iPad and the Mac App Store with WebKit only. See [what it leaves out](Plume/Documentation.docc/Essentials/AppStore.md).
+
 WebKit updates with macOS. Chromium needs separate updates to the pinned CEF runtime. Everything around the website is SwiftUI and AppKit.
 
 Plume is distributed directly under the MIT license. There is no guaranteed release schedule or support commitment.
@@ -16,7 +18,7 @@ Press Command-S to show or hide the sidebar. Choose Control-Command-S in Shortcu
 
 Press Command-T to search or switch tabs. In ordinary windows with Google selected, phrases of two or more words go to Google for suggestions while you type, before you press Return. Turn that off in Settings → General or with the switch in the command bar. Private windows, the start page and the address field never send text as you type. Press Return with no text to open the start page. Press Down from search and use Left, Right and Return to open a pin. Command-1 through Command-8 switch open tabs in sidebar order, skipping closed pins. Command-9 selects the last open tab. Control-Command-9 focuses the tab list.
 
-Release starts on the start page with closed pins. Opening a pin uses its original destination. Sites can remember you across launches in Release. Debug uses separate data. Chromium can write ordinary profiles to disk. Press Command-L to enter a web address or search Google. Plume tries HTTPS first. For eligible failures, it offers a warning before an isolated HTTP visit. Ordinary spaces can remember an exception for the exact site and port. Remove these in Settings → Privacy. Ordinary websites can run JavaScript. Press Option-Command-J for site controls, Shift-Command-J to change the setting, then Command-R to reload.
+Release starts on the start page with closed pins. Opening a pin uses its original destination. Sites can remember you across launches in Release. Debug uses separate data. Chromium can write ordinary profiles to disk. Press Command-L to enter a web address or search Google. Plume tries HTTPS first. For devices on your own network, it can offer a warning before an isolated HTTP visit. Ordinary spaces can remember an exception for the exact site and port. Remove these in Settings → Privacy. Ordinary websites can run JavaScript. Press Option-Command-J for site controls, Shift-Command-J to change the setting, then Command-R to reload.
 
 ## Connect an assistant
 

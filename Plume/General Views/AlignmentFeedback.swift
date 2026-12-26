@@ -1,4 +1,7 @@
-import AppKit
+#if os(macOS)
+    import AppKit
+#endif
+import CoreGraphics
 
 /// Limits alignment feedback to one crossing per physical pinch.
 struct AlignmentFeedback {
@@ -33,13 +36,15 @@ struct AlignmentFeedback {
         return true
     }
 
-    /// Requests one general tap at the boundary between the page and the grid.
-    static func pinch() {
-        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-    }
+    #if os(macOS)
+        /// Requests one general tap at the boundary between the page and the grid.
+        static func pinch() {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+        }
 
-    /// Requests one system alignment tap at the point of a user gesture.
-    static func tap() {
-        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-    }
+        /// Requests one system alignment tap at the point of a user gesture.
+        static func tap() {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
+    #endif
 }

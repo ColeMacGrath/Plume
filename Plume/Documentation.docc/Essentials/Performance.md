@@ -24,6 +24,12 @@ Choose the metric that answers the question. Inspect main-thread stacks for work
 
 Record the numbers, workload, units, repetitions, budget and any tradeoff. No trace means the runtime change is still unverified. For tools, tests and documentation alone measure their own check time and explain why the app is unaffected. See <doc:Maintenance>.
 
+### iPhone and iPad
+
+Measured on 26 December 2026 with Xcode 27.3 in Release. In 12 cold starts each in the simulator, the window appeared 0.06 s after the first line of Plume’s code and the first page after 0.56 s. Building for size made no difference. A small Swift program on the Mac that allocates constantly took 39.4 ms with Enhanced Security and 39.7 ms without, and used 16 MB more at its highest point. Repeat these on a real iPhone before relying on them.
+
+Animations use the display’s full rate. A display link runs only while something moves, and the space clouds compile their shader ahead of time.
+
 ### Budgets
 
 Measure a Release build on the test system. If a target needs to change, present the evidence and proposed budget for maintainer approval. Keep raw timings, machine details and trace files in the private task folder described in <doc:Maintenance>.

@@ -94,7 +94,7 @@ nonisolated enum ThreatLookup {
     /// is never looked up.
     private static func names(_ host: String) -> Set<String> {
         let labels = host.split(separator: ".")
-        let owned = PasskeyRequest.domain(of: host).split(separator: ".").count
+        let owned = DomainOwner.domain(of: host).split(separator: ".").count
         return Set((owned..<max(owned, min(labels.count, owned + 4))).map { labels.suffix($0).joined(separator: ".") })
             .union([host])
     }

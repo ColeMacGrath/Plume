@@ -1,20 +1,22 @@
 #if DEBUG
-    import AppKit
+    import ImageIO
+    import SwiftUI
+    import UniformTypeIdentifiers
 
     /// Offline sites for judging the sidebar by eye, drawn from system symbols and simulated documents.
     enum FakeSite {
-        private static let sites: [(host: String, title: String, symbol: String, color: NSColor, tone: String)] = [
-            ("mail", "Mail", "envelope.fill", .systemBlue, "#2f6fd6"),
-            ("calendar", "Calendar", "calendar", .systemRed, "#c8453b"),
-            ("music", "Music", "music.note", .systemPink, "#c43a6b"),
-            ("maps", "Maps", "map.fill", .systemGreen, "#2f8a55"),
-            ("stays", "Stays", "bed.double.fill", .systemOrange, "#b9692a"),
-            ("trains", "Trains", "tram.fill", .systemTeal, "#267f86"),
-            ("tidewater", "Winter in the tide pools", "water.waves", .systemCyan, "#1f7f95"),
-            ("stars", "How sea stars heal", "star.fill", .systemOrange, "#c07a22"),
-            ("tides", "December tide tables", "moon.stars.fill", .systemIndigo, "#4a4fb0"),
-            ("film", "Film scans, roll 12", "film.fill", .systemPurple, "#7d47a8"),
-            ("rye", "Overnight rye", "birthday.cake.fill", .systemBrown, "#8a6242"),
+        private static let sites: [(host: String, title: String, symbol: String, color: Color, tone: String)] = [
+            ("mail", "Mail", "envelope.fill", .blue, "#2f6fd6"),
+            ("calendar", "Calendar", "calendar", .red, "#c8453b"),
+            ("music", "Music", "music.note", .pink, "#c43a6b"),
+            ("maps", "Maps", "map.fill", .green, "#2f8a55"),
+            ("stays", "Stays", "bed.double.fill", .orange, "#b9692a"),
+            ("trains", "Trains", "tram.fill", .teal, "#267f86"),
+            ("tidewater", "Winter in the tide pools", "water.waves", .cyan, "#1f7f95"),
+            ("stars", "How sea stars heal", "star.fill", .orange, "#c07a22"),
+            ("tides", "December tide tables", "moon.stars.fill", .indigo, "#4a4fb0"),
+            ("film", "Film scans, roll 12", "film.fill", .purple, "#7d47a8"),
+            ("rye", "Overnight rye", "birthday.cake.fill", .brown, "#8a6242"),
         ]
 
         /// Whether this launch shows the sample sites.
@@ -49,26 +51,16 @@
         static func artwork(_ index: Int) async -> PinArtwork? {
             guard sites.indices.contains(index) else { return nil }
             let site = sites[index]
-            let style = NSImage.SymbolConfiguration(pointSize: 44, weight: .semibold)
-                .applying(.init(paletteColors: [site.color]))
-            guard
-                let symbol = NSImage(systemSymbolName: site.symbol, accessibilityDescription: nil)?
-                    .withSymbolConfiguration(style)
+            let picture = ImageRenderer(
+                content: Image(systemName: site.symbol).resizable().scaledToFit().fontWeight(.semibold)
+                    .foregroundStyle(site.color).padding(4).frame(width: 64, height: 64))
+            guard let image = picture.cgImage else { return nil }
+            let data = NSMutableData()
+            guard let file = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)
             else { return nil }
-            let side: CGFloat = 64
-            let picture = NSImage(size: NSSize(width: side, height: side), flipped: false) { bounds in
-                let scale = min(1, side / max(symbol.size.width, symbol.size.height))
-                let size = NSSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
-                symbol.draw(
-                    in: NSRect(
-                        x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width,
-                        height: size.height))
-                return true
-            }
-            guard let image = unsafe picture.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
-            else { return nil }
-            return await PinArtwork.thumbnail(data)
+            CGImageDestinationAddImage(file, image, nil)
+            guard CGImageDestinationFinalize(file) else { return nil }
+            return await PinArtwork.thumbnail(data as Data)
         }
     }
 #endif

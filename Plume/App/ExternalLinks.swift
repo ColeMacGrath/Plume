@@ -6,15 +6,21 @@ import SwiftUI
     enum Destination {
         /// A validated website.
         case web(WebAddress)
-        /// An incoming code request with a matching one-use app return.
-        case authorization(WebAddress, ExternalAppCallback)
-        /// A sign-in that ends on a port where an app on this Mac listens.
-        case loopback(WebAddress, LoopbackReturn)
+        #if os(macOS)
+            /// An incoming code request with a matching one-use app return.
+            case authorization(WebAddress, ExternalAppCallback)
+            /// A sign-in that ends on a port where an app on this Mac listens.
+            case loopback(WebAddress, LoopbackReturn)
+        #endif
         /// A file whose read scope must be checked before display.
         case file(LocalHTML)
     }
     /// The bounded queue awaiting a ready window.
-    var pending: [Destination] = []
+    var pending: [Destination] = [] {
+        didSet { if pending.count > oldValue.count { arrivals += 1 } }
+    }
+    /// How many destinations ever joined the queue, so a later one is noticed even when the count looks the same.
+    private(set) var arrivals = 0
     /// Whether an invalid or excessive incoming request needs an explanation.
     var rejected = false
 
@@ -36,13 +42,16 @@ import SwiftUI
         if let file = LocalHTML(url) {
             pending.append(.file(file))
         } else if let address = ExternalLinks.destination(url) {
-            if let original = WebAddress(url), let callback = ExternalAppCallback(original) {
-                pending.append(.authorization(address, callback))
-            } else if let waiting = LoopbackReturn(url) {
-                pending.append(.loopback(address, waiting))
-            } else {
-                pending.append(.web(address))
-            }
+            #if os(macOS)
+                if let original = WebAddress(url), let callback = ExternalAppCallback(original) {
+                    pending.append(.authorization(address, callback))
+                    return
+                } else if let waiting = LoopbackReturn(url) {
+                    pending.append(.loopback(address, waiting))
+                    return
+                }
+            #endif
+            pending.append(.web(address))
         } else {
             rejected = true
         }
@@ -132,8 +141,13 @@ struct ExternalLinks: ViewModifier {
                         defer { routing = nil }
                         guard !Task.isCancelled else { return }
                         let address: WebAddress
-                        var authorization: ExternalAppCallback?
-                        var loopback: LoopbackReturn?
+                        #if os(macOS)
+                            var authorization: ExternalAppCallback?
+                            var loopback: LoopbackReturn?
+                        #else
+                            let authorization: ExternalAppCallback? = nil
+                            let loopback: LoopbackReturn? = nil
+                        #endif
                         switch destination {
                         case .file(let file):
                             if !tabs.openFile(file, proxy: proxyBridge, open: Self.follow(in: tabs, links)) {
@@ -141,12 +155,14 @@ struct ExternalLinks: ViewModifier {
                             }
                             return
                         case .web(let site): address = site
-                        case .authorization(let site, let callback):
-                            address = site
-                            authorization = callback
-                        case .loopback(let site, let waiting):
-                            address = site
-                            loopback = waiting
+                        #if os(macOS)
+                            case .authorization(let site, let callback):
+                                address = site
+                                authorization = callback
+                            case .loopback(let site, let waiting):
+                                address = site
+                                loopback = waiting
+                        #endif
                         }
                         await rules.load()
                         guard !Task.isCancelled else { return }
@@ -154,8 +170,14 @@ struct ExternalLinks: ViewModifier {
                         switch rules.match(address) {
                         case .space(let id):
                             if !(await join(address, id, authorization, loopback)) { links.rejected = true }
-                        case .browser(let app):
-                            if !(await LinkApplications.open(address, in: app)) { links.rejected = true }
+                        #if os(macOS)
+                            case .browser(let app):
+                                if !(await LinkApplications.open(address, in: app)) { links.rejected = true }
+                        #else
+                            // A rule made on a Mac names a Mac app, so the link opens here.
+                            case .browser:
+                                if !Self.openTab(address, in: tabs) { links.rejected = true }
+                        #endif
                         case nil:
                             if !Self.openTab(address, in: tabs, authorization: authorization, loopback: loopback) {
                                 links.rejected = true

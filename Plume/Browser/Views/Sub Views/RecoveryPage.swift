@@ -31,17 +31,19 @@ struct RecoveryPage: View {
     private var explanation: LocalizedStringResource {
         if reason == .certificate { return connection?.detail ?? reason.detail }
         guard reason == .proxyBlocked else { return reason.detail }
-        if proxy == .blocked(.routeChanged) { return "Routing changed. Reload to use the new protection." }
-        if proxy == .blocked(.manualKillSwitch) {
-            return "The manual kill switch is on. Turn it off in Proxy settings before trying again."
-        }
-        if portAnswered {
-            return
-                "The proxy port answered, but the page couldn’t load through it. Check the protocol and sign-in details."
-        }
-        if case .blocked(.proxyUnreachable) = proxy {
-            return "The required proxy isn’t responding. Plume will check again while this tab is active."
-        }
+        #if !PLUME_STORE
+            if proxy == .blocked(.routeChanged) { return "Routing changed. Reload to use the new protection." }
+            if proxy == .blocked(.manualKillSwitch) {
+                return "The manual kill switch is on. Turn it off in Proxy settings before trying again."
+            }
+            if portAnswered {
+                return
+                    "The proxy port answered, but the page couldn’t load through it. Check the protocol and sign-in details."
+            }
+            if case .blocked(.proxyUnreachable) = proxy {
+                return "The required proxy isn’t responding. Plume will check again while this tab is active."
+            }
+        #endif
         return reason.detail
     }
 
@@ -50,15 +52,17 @@ struct RecoveryPage: View {
             Text(explanation)
                 .font(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
-            if reason == .suspectedThreat, openLink != nil {
-                if let advisory = URL(string: "https://developers.google.com/safe-browsing/v4/advisory"),
-                    let threats = URL(
-                        string: "https://developers.google.com/search/docs/monitor-debug/security/malware")
-                {
-                    Link("Advisory provided by Google", destination: advisory)
-                    Link("Learn about unsafe sites", destination: threats)
+            #if !PLUME_STORE
+                if reason == .suspectedThreat, openLink != nil {
+                    if let advisory = URL(string: "https://developers.google.com/safe-browsing/v4/advisory"),
+                        let threats = URL(
+                            string: "https://developers.google.com/search/docs/monitor-debug/security/malware")
+                    {
+                        Link("Advisory provided by Google", destination: advisory)
+                        Link("Learn about unsafe sites", destination: threats)
+                    }
                 }
-            }
+            #endif
             if back != nil, case .web = previous {
                 SiteIdentity(location: previous)
                     .padding(Theme.gap)
@@ -103,11 +107,13 @@ struct RecoveryPage: View {
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("reviewRouterHTTP")
         }
-        if reason == .proxyBlocked, let openProxySettings {
-            Button("Proxy settings", action: openProxySettings)
-                .buttonStyle(.glass)
-                .accessibilityIdentifier("recoveryProxySettings")
-        }
+        #if !PLUME_STORE
+            if reason == .proxyBlocked, let openProxySettings {
+                Button("Proxy settings", action: openProxySettings)
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("recoveryProxySettings")
+            }
+        #endif
     }
 }
 
@@ -134,7 +140,9 @@ extension PageFailure {
         case .callEnded: "hand.raised.fill"
         case .terminated: "arrow.clockwise.circle"
         case .proxyBlocked: "shield.slash"
-        case .suspectedThreat: "exclamationmark.shield"
+        #if !PLUME_STORE
+            case .suspectedThreat: "exclamationmark.shield"
+        #endif
         case .unavailable: "doc.questionmark"
         }
     }
@@ -147,8 +155,14 @@ extension PageFailure {
         case .certificate: "The connection isn’t secure."
         case .callEnded: "Capture stopped."
         case .terminated: "This page stopped responding."
-        case .proxyBlocked: "Blocked by Proxy Kill Switch."
-        case .suspectedThreat: "This site may be dangerous."
+        #if !PLUME_STORE
+            case .proxyBlocked: "Blocked by Proxy Kill Switch."
+        #else
+            case .proxyBlocked: "Waiting for your decision."
+        #endif
+        #if !PLUME_STORE
+            case .suspectedThreat: "This site may be dangerous."
+        #endif
         case .unavailable: "This page couldn’t open."
         }
     }
@@ -161,9 +175,16 @@ extension PageFailure {
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .callEnded: "Plume closed this page to stop all capture. Reopen it when you’re ready."
         case .terminated: "Your other tabs are still open. Reload this page when you’re ready."
-        case .proxyBlocked: "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
-        case .suspectedThreat:
-            "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake."
+        #if !PLUME_STORE
+            case .proxyBlocked:
+                "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
+        #else
+            case .proxyBlocked: "Pages open after you decide about your saved proxy rules."
+        #endif
+        #if !PLUME_STORE
+            case .suspectedThreat:
+                "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake."
+        #endif
         case .unavailable: "Try again in a moment or open a new tab."
         }
     }

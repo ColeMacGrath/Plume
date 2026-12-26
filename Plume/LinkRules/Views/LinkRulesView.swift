@@ -22,11 +22,7 @@ struct LinkRulesView: View {
     @State private var proposed: [LinkRule]?
 
     private func name(_ target: LinkRule.Target) -> String {
-        switch target {
-        case .space(let id):
-            spaces.first(where: { $0.id == id })?.name ?? String(localized: "Unavailable space")
-        case .browser(let app): app.name
-        }
+        target.name { id in spaces.first { $0.id == id }?.name }
     }
 
     @ViewBuilder private var destinations: some View {

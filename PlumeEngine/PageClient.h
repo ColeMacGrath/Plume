@@ -331,6 +331,8 @@ class PageClient : public CefClient,
   void Edit(xpc_object_t message);
   /// Writes the whole document as a PDF into one private folder.
   void Print(xpc_object_t message);
+  /// Asks the main document whether it stands at its top, for two fingers that pull it down.
+  void Pull(xpc_object_t message);
   /// Passes a login request to the renderer of the main HTTPS document.
   void Login(xpc_object_t message);
   /// Checks a login message from the renderer and passes it to Plume.

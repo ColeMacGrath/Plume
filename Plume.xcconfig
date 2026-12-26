@@ -72,8 +72,13 @@ DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
 DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym
 ENABLE_NS_ASSERTIONS[config=Release] = NO
 
+// The iPhone and iPad interface belongs to the App Store target.
+PLUME_TOUCH = */Touch/* */Touch/*/* */Touch?Views/*
+// Only the App Store asks for a privacy manifest.
+PLUME_STORE_ONLY = $(PLUME_TOUCH) PrivacyInfo.xcprivacy
+EXCLUDED_SOURCE_FILE_NAMES = $(PLUME_STORE_ONLY)
 // Fakes and sample data never ship.
-EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/* Debug.icon
+EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/* Debug.icon $(PLUME_STORE_ONLY)
 
 // MARK: Text and documentation
 

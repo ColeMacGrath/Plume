@@ -15,7 +15,11 @@ struct SearchSettings: View {
                 }
             }
             // Expose each engine’s selection action using the same binding as the pop-up.
-            engines.accessibilityRepresentation { engines.pickerStyle(.radioGroup) }
+            #if os(macOS)
+                engines.accessibilityRepresentation { engines.pickerStyle(.radioGroup) }
+            #else
+                engines
+            #endif
             if let host = providers.provider(for: "")?.host {
                 LabeledContent("Search destination") {
                     Text(verbatim: host).foregroundStyle(theme.ink).textSelection(.enabled)

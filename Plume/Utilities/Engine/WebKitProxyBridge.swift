@@ -67,6 +67,20 @@ final class WebKitProxyBridge {
     /// Current policy revision used to invalidate Instant Back caches when proxy rules change.
     var revision: UInt64 { controller.revision }
 
+    /// The whole route that this space’s pages must follow now, for both engines.
+    var route: ChromiumProxyConfig { chromiumPolicy.rules }
+
+    /// Whether the rules can’t be verified, so nothing may open.
+    var lockedOut: Bool { controller.engine.lockedOut }
+
+    /// Whether this space may download files while its rules apply.
+    var allowsDownloads: Bool { controller.configuration.permits(.downloads, in: spaceID) }
+
+    /// Follows the same rules in a session with its own website storage.
+    func separate() -> WebKitProxyBridge {
+        WebKitProxyBridge(controller: controller, spaceID: spaceID, checkProxyReachability: checkProxyReachability)
+    }
+
     /// WebKit offers no route attestation for a peer connection.
     var restrictPeers: Bool {
         controller.engine.lockedOut || controller.configuration.isActive(for: spaceID)
@@ -77,7 +91,7 @@ final class WebKitProxyBridge {
     /// - Parameter url: A verified HTTPS address.
     /// - Returns: False for a paused feature, a denied route or a missing dynamic promotion.
     func allowsDownload(_ url: URL) -> Bool {
-        guard controller.configuration.permits(.downloads, in: spaceID) else { return false }
+        guard allowsDownloads else { return false }
         switch controller.decision(for: url, spaceID: spaceID) {
         case .blocked: return false
         case .proxy(let endpoint, _):
@@ -100,9 +114,8 @@ final class WebKitProxyBridge {
             interrupts: { [weak self] proposed in
                 let open = pages()
                 guard let self, open > 0 else { return 0 }
-                let next = ChromiumProxyConfig.build(
-                    engine: ProxyRuleEngine(configuration: proposed), spaceID: spaceID)
-                return next == chromiumPolicy.rules ? 0 : open
+                let next = ChromiumProxyConfig.build(engine: ProxyRuleEngine(configuration: proposed), spaceID: spaceID)
+                return next == route ? 0 : open
             }
         ) { [weak self] in
             self?.forgetHosts()

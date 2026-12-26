@@ -10,22 +10,27 @@ import SwiftUI
             // Removing the domain changes nothing, but an empty one replaces it.
             UserDefaults.standard.setVolatileDomain([:], forName: UserDefaults.argumentDomain)
         #endif
-        AssistantAccess.disconnect()
+        #if !PLUME_STORE
+            AssistantAccess.disconnect()
+        #endif
         let arguments = CommandLine.arguments.dropFirst()
-        #if DEBUG
-            if arguments.contains("-uitest-assistant"), arguments.contains("-uitest-article") {
+        #if !PLUME_STORE
+            #if DEBUG
+                if arguments.contains("-uitest-assistant"), arguments.contains("-uitest-article") {
+                    AssistantApp.main()
+                    return
+                }
+            #endif
+            if arguments.contains("--mcp") {
+                guard arguments.count == 1, AssistantAccess.grant() != nil else {
+                    try? FileHandle.standardError.write(
+                        contentsOf: Data("Enable MCP in Plume Settings → General.\n".utf8))
+                    exit(EXIT_FAILURE)
+                }
                 AssistantApp.main()
                 return
             }
         #endif
-        if arguments.contains("--mcp") {
-            guard arguments.count == 1, AssistantAccess.grant() != nil else {
-                try? FileHandle.standardError.write(contentsOf: Data("Enable MCP in Plume Settings → General.\n".utf8))
-                exit(EXIT_FAILURE)
-            }
-            AssistantApp.main()
-            return
-        }
         if arguments.contains("--restore-legacy-backup") {
             let message = String(localized: "Plume accepts encrypted backups only. Your files were left unchanged.")
             try? FileHandle.standardError.write(contentsOf: Data((message + "\n").utf8))
@@ -145,37 +150,6 @@ nonisolated enum BackupCommand {
         if windows == nil { defaults.set(saved.windows.map(\.uuidString), forKey: registry) }
         if profile == nil { defaults.set(saved.profile.uuidString, forKey: initial) }
         return true
-    }
-
-    /// Assigns new WebKit identities so a file cannot choose an existing cookie store.
-    ///
-    /// - Parameter data: The bounded local file.
-    /// - Returns: A snapshot with consistent, freshly generated profile references.
-    /// - Throws: A validation or decoding error.
-    static func freshProfiles(from data: Data) throws -> LocalBackup {
-        guard data.count <= LocalBackup.limit else { throw LocalStorage.Failure.invalid }
-        var backup = try JSONDecoder().decode(LocalBackup.self, from: data)
-        try backup.validate()
-        var mapping: [UUID: UUID] = [:]
-        backup.spaces = backup.spaces.map { space in
-            let id = UUID()
-            mapping[space.id] = id
-            return SpaceDetails(
-                id: id, name: space.name, position: space.position, tint: space.tint,
-                blockedScripts: space.blockedScripts)
-        }
-        backup.initial = backup.initial.flatMap { mapping[$0] }
-        for index in backup.windows.indices {
-            if let owner = backup.windows[index].owner {
-                guard let fresh = mapping[owner] else { throw LocalStorage.Failure.invalid }
-                backup.windows[index].owner = fresh
-            }
-        }
-        backup.groups = try backup.groups.map { group in
-            guard let id = mapping[group.space] else { throw LocalStorage.Failure.invalid }
-            return LocalBackup.Group(space: id, collection: group.collection, entries: group.entries)
-        }
-        return backup
     }
 
     /// Reads a bounded regular file without accepting a symbolic link.

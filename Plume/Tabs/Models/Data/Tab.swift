@@ -17,14 +17,26 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
     var id = UUID()
     /// The last committed website, or nil for a new tab or local content.
     var address: WebAddress?
-    /// The provider of a transient settings tab, excluded from restorable sessions.
-    var settings: BrowserAddon?
+    #if os(macOS)
+        /// The provider of a transient settings tab, excluded from restorable sessions.
+        var settings: BrowserAddon?
+    #endif
     /// Identifies an in-memory file tab without storing a path or read grant here.
     var localFile = false
-    /// Identifies a tab that shows a page from inside a Chrome extension.
-    var extensionPage = false
+    #if !PLUME_STORE
+        /// Identifies a tab that shows a page from inside a Chrome extension.
+        var extensionPage = false
+    #endif
     /// Whether this tab belongs only to its current window and cannot be pinned or restored.
-    var transient: Bool { localFile || extensionPage || settings != nil }
+    var transient: Bool {
+        #if !PLUME_STORE
+            if extensionPage { return true }
+        #endif
+        #if os(macOS)
+            if settings != nil { return true }
+        #endif
+        return localFile
+    }
     /// The root tab of a related group for this window session.
     var parent: UUID?
     /// Whether the tab survives an explicit close.
@@ -117,8 +129,8 @@ nonisolated struct LiftedTab {
 nonisolated struct SplitLanding: Equatable {
     /// The tab being dragged.
     let source: UUID
-    /// The document that was active when the drag entered the page.
-    let base: UUID
+    /// The tab that was active when the drag entered the page, or nil on the start page of a fresh window.
+    let base: UUID?
     /// The position where the pointer entered this half, in document coordinates.
     let point: CGPoint
     /// Whether the dragged page will take the left half.
@@ -132,7 +144,7 @@ nonisolated struct SplitLanding: Equatable {
     ///   - point: The current position in window coordinates.
     ///   - frame: The visible document rectangle in the same coordinates.
     ///   - divider: The measured divider position, or nil for the first drop.
-    init?(source: UUID, base: UUID, point: CGPoint, frame: CGRect, divider: CGFloat? = nil) {
+    init?(source: UUID, base: UUID?, point: CGPoint, frame: CGRect, divider: CGFloat? = nil) {
         guard !frame.isEmpty, frame.contains(point) else { return nil }
         self.source = source
         self.base = base

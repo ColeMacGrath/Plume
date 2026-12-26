@@ -95,6 +95,10 @@ A standard question has up to 352 points for its content and margins. Website me
 
 The requester and embedding site each have their own line. Long requesting domains wrap inside the question without adding visible hyphens. VoiceOver receives the original host. Tab alert questions also wrap the full authority in the shared heading and use stable-width digits for their budget. Put the safest response first with preferred initial focus. The control for revoking access stays beside the indicators or wraps below them. When New tab needs more room in another language, its visible shortcut yields to the full label. The keyboard shortcut remains active.
 
+### Fingers
+
+The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
+
 ### Always check
 
 - Light and dark, over a busy, a very bright and a very dark wallpaper. Text keeps a contrast of at least 4.5 to 1.

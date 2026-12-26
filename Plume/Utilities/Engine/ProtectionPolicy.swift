@@ -20,13 +20,19 @@ struct DocumentProtection: Equatable {
         if #available(macOS 26.4, *), hardened, preferences.securityRestrictionMode == .none {
             preferences.securityRestrictionMode = .maximizeCompatibility
         }
-        var requested: PrivateWebKit.NetworkConnectionIntegrityPolicy = .plumeDefault
-        if !extraTracking { requested.remove(.baselineProtections) }
-        if !fingerprinting { requested.remove(.fingerprintingProtections) }
-        if !extraTracking || !fingerprinting, let original = bridge.networkConnectionIntegrityPolicy(on: preferences) {
-            requested.formUnion(original)
-        }
-        return bridge.setNetworkConnectionIntegrityPolicy(requested, on: preferences)
+        #if PLUME_STORE
+            return .applied
+        #else
+            var requested: PrivateWebKit.NetworkConnectionIntegrityPolicy = .plumeDefault
+            if !extraTracking { requested.remove(.baselineProtections) }
+            if !fingerprinting { requested.remove(.fingerprintingProtections) }
+            if !extraTracking || !fingerprinting,
+                let original = bridge.networkConnectionIntegrityPolicy(on: preferences)
+            {
+                requested.formUnion(original)
+            }
+            return bridge.setNetworkConnectionIntegrityPolicy(requested, on: preferences)
+        #endif
     }
 
     /// Checks that a redirect did not move to a site requiring stronger safeguards.

@@ -49,6 +49,10 @@ Before revisiting a site, choose Settings → Privacy or Window → Location Acc
 
 ``LocalLocationStore`` reads a bounded file on the first request, reset or inspection. Ordinary Release remembers up to 1,024 grants per space. A single task waits for the earliest deadline, including restored sites that have not been visited again. The encrypted record contains dates, durations, a profile identifier and a digest for each site. AES-256-GCM authenticates the file against this installation and space. An older plaintext list authorizes nothing. A new choice is required. A legacy file can remain readable until replaced on the next save. Plume never stores coordinates. Plume’s exported backups omit grants. Quit waits for grant reads and saves, including an expiry during a history write. If storage fails, new grants stop. Retry before quitting, especially after a reset. An earlier choice on disk could otherwise return at launch.
 
+### Motion and orientation
+
+On iPhone and iPad a website can ask how the device moves, as maps do for the compass. The question names the website and Plume remembers the answer in this space until it closes. A map often asks for motion and location at once. The second question then waits for the first answer, and leaving the page refuses both. Macs have no such sensor.
+
 ### Website JavaScript
 
 On a secure website, click the lock or press Option-Command-J. The control beside Reload also opens the panel. Its symbol changes when the page has saved decisions or current device access. Check the site name. Use Shift-Command-J to block or allow JavaScript for future loads of that site in this space. Save your work before reloading with Command-R. You can reload with this panel open. A pending permission question or quit warning still blocks Reload. Open pages keep their existing setting until reloaded. Other windows in this space use the new rule on their next load. Device permissions are separate.

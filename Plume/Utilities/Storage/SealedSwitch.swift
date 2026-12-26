@@ -15,6 +15,16 @@ struct SealedSwitch {
 
     private var receipt: String { "switch." + key + scope }
 
+    /// Whether nobody ever chose a position here.
+    ///
+    /// A choice that was deleted outside Plume left its receipt, so it still counts as one.
+    var isUndecided: Bool {
+        guard defaults.data(forKey: "protected." + key) == nil, defaults.object(forKey: key) == nil else {
+            return false
+        }
+        do { return try !DecisionReceipt.exists(receipt) } catch { return false }
+    }
+
     /// Reads the saved position.
     ///
     /// A plain value from an earlier version counts once, before Plume has ever sealed this switch.

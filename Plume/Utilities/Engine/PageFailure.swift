@@ -15,8 +15,10 @@ nonisolated enum PageFailure: String, CaseIterable {
     case callEnded
     /// A required proxy was unreachable or the kill switch blocked traffic locally.
     case proxyBlocked
-    /// A fresh Safe Browsing response contained a matching full hash.
-    case suspectedThreat
+    #if !PLUME_STORE
+        /// A fresh Safe Browsing response contained a matching full hash.
+        case suspectedThreat
+    #endif
     /// The system reported another failure.
     case unavailable
 

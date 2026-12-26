@@ -295,6 +295,9 @@ import Observation
 
     private weak var presenting: PageNavigation?
     private var response: ((Bool) -> Void)?
+    #if os(iOS)
+        @ObservationIgnored private var waiting: Waiting?
+    #endif
     private var lastPrompt: [String: [DeviceRequest.Resource: ContinuousClock.Instant]] = [:]
 
     /// One presentation of a device request, even if another document asks for the same access.
@@ -334,7 +337,28 @@ import Observation
         return question
     }
 
+    #if os(iOS)
+        /// A request that arrived with another one, as maps do for motion and location.
+        private struct Waiting {
+            let request: DeviceRequest
+            let page: PageNavigation
+            let reply: (Bool) -> Void
+        }
+
+        /// Keeps one request until the question on screen has an answer, if motion is one of the two.
+        private func waits(_ request: DeviceRequest, on page: PageNavigation, reply: @escaping (Bool) -> Void) -> Bool {
+            guard let question, presenting === page, waiting == nil, question.request.resource != request.resource,
+                question.request.resource == .motion || request.resource == .motion
+            else { return false }
+            waiting = Waiting(request: request, page: page, reply: reply)
+            return true
+        }
+    #endif
+
     func request(_ request: DeviceRequest, on page: PageNavigation, reply: @escaping (Bool) -> Void) {
+        #if os(iOS)
+            if waits(request, on: page, reply: reply) { return }
+        #endif
         guard !showingQuitWarning, page.devices === self, page.secureSite == request.site, page.canAnswerDevice,
             question == nil
         else {
@@ -457,6 +481,12 @@ import Observation
     }
 
     func cancel(_ page: PageNavigation) {
+        #if os(iOS)
+            if let waiting, waiting.page === page {
+                self.waiting = nil
+                waiting.reply(false)
+            }
+        #endif
         if presenting === page { finish(false) }
     }
 
@@ -466,6 +496,11 @@ import Observation
         presenting = nil
         question = nil
         reply?(allowed)
+        #if os(iOS)
+            guard question == nil, let waiting else { return }
+            self.waiting = nil
+            request(waiting.request, on: waiting.page, reply: waiting.reply)
+        #endif
     }
 
     /// Checks whether this top-level site has saved decisions.
@@ -516,17 +551,19 @@ import Observation
                 }
                 return
             }
-            if CommandLine.arguments.contains("-uitest-screen"),
-                let screen = DeviceRequest(
-                    location: page.location, origin: "birds.example", frame: "birds.example",
-                    embedded: false, resource: .screen)
-            {
-                page.engine = .chromium
-                request(screen, on: page) { [weak page] allowed in
-                    if allowed, let page, page.beginCall(screen) { page.chromiumCapture(video: true, audio: false) }
+            #if !PLUME_STORE
+                if CommandLine.arguments.contains("-uitest-screen"),
+                    let screen = DeviceRequest(
+                        location: page.location, origin: "birds.example", frame: "birds.example",
+                        embedded: false, resource: .screen)
+                {
+                    page.engine = .chromium
+                    request(screen, on: page) { [weak page] allowed in
+                        if allowed, let page, page.beginCall(screen) { page.chromiumCapture(video: true, audio: false) }
+                    }
+                    return
                 }
-                return
-            }
+            #endif
             if CommandLine.arguments.contains("-uitest-location"),
                 let location = DeviceRequest(
                     location: page.location, origin: "birds.example", frame: "birds.example",

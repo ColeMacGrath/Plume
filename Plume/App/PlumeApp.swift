@@ -1,15 +1,5 @@
 import SwiftUI
 
-/// The destination shared by the Settings scene and privacy shortcuts.
-enum PrivacySection: Hashable {
-    /// Engine choice, threat protection and Chromium storage.
-    case browser
-    /// HTTP exceptions, location, local files and playback.
-    case sites
-    /// Proxy routing and the kill switch.
-    case proxy
-}
-
 /// The SwiftUI application that opens the browser windows.
 ///
 /// The system restores browser windows using ``MainWindow``. Settings routes preferences to the last ordinary space.
@@ -53,15 +43,17 @@ struct PlumeApp: App {
                             LinearGradient(colors: Theme.shelfTiles, startPoint: .topLeading, endPoint: .bottomTrailing)
                         )
                 } else if CommandLine.arguments.contains("-preview-extensions") {
-                    ExtensionsSample().frame(
-                        maxWidth: Theme.commandWidth, maxHeight: Theme.commandHeight * 2
-                    )
-                    .background(.background, in: RoundedRectangle(cornerRadius: Theme.indent))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(
-                        LinearGradient(
-                            colors: [Theme.shelfTiles[3], Theme.shelfTiles[4]],
-                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                    #if !PLUME_STORE
+                        ExtensionsSample().frame(
+                            maxWidth: Theme.commandWidth, maxHeight: Theme.commandHeight * 2
+                        )
+                        .background(.background, in: RoundedRectangle(cornerRadius: Theme.indent))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(
+                            LinearGradient(
+                                colors: [Theme.shelfTiles[3], Theme.shelfTiles[4]],
+                                startPoint: .topLeading, endPoint: .bottomTrailing))
+                    #endif
                 } else if CommandLine.arguments.contains("-preview-login") {
                     SignInPreview()
                 } else if CommandLine.arguments.contains("-preview-private"), let sessions = launch.sessions {
@@ -111,7 +103,11 @@ struct PlumeApp: App {
 
         Window("About Plume", id: "about") {
             ready { sessions in
-                AboutWindow(updates: sessions.updates, proxy: sessions.proxy)
+                #if PLUME_STORE
+                    AboutWindow()
+                #else
+                    AboutWindow(updates: sessions.updates, proxy: sessions.proxy)
+                #endif
             }
         }
         .windowStyle(.hiddenTitleBar)
@@ -124,7 +120,11 @@ struct PlumeApp: App {
         Settings {
             SettingsView(model: preferences) {
                 DefaultBrowser()
-                SyncView(model: launch.sync, showPrivacy: { preferences.selectPrivacy(.proxy) })
+                #if PLUME_STORE
+                    SyncView(model: launch.sync)
+                #else
+                    SyncView(model: launch.sync, showPrivacy: showRouting)
+                #endif
             } detail: { pane in
                 ready { sessions in
                     settingsDetail(pane, sessions: sessions)
@@ -168,20 +168,33 @@ struct PlumeApp: App {
 
     }
 
+    #if !PLUME_STORE
+        private func showRouting() { preferences.selectPrivacy(.proxy) }
+    #endif
+
     @ViewBuilder private func settingsDetail(_ pane: SettingsModel.Pane, sessions: WindowSessions) -> some View {
         let directory = sessions.directory
         let current = directory.focused ?? sessions
         if directory.loaded, let profile = directory.settingsProfile {
             switch pane {
             case .extensions:
-                ExtensionsView(
-                    resolveHost: { current.space.extensions },
-                    openSettings: { addon, host in await directory.openSettings(addon, host: host) },
-                    chrome: current.space.engines?.available == true ? .shared : nil,
-                    openChromeSettings: directory.openChromeSettings, browseStore: directory.openChromeStore,
-                    spaceName: profile.name
-                )
-                .id(profile.id)
+                #if PLUME_STORE
+                    ExtensionsView(
+                        resolveHost: { current.space.extensions },
+                        openSettings: { addon, host in await directory.openSettings(addon, host: host) },
+                        spaceName: profile.name
+                    )
+                    .id(profile.id)
+                #else
+                    ExtensionsView(
+                        resolveHost: { current.space.extensions },
+                        openSettings: { addon, host in await directory.openSettings(addon, host: host) },
+                        chrome: current.space.engines?.available == true ? .shared : nil,
+                        openChromeSettings: directory.openChromeSettings, browseStore: directory.openChromeStore,
+                        spaceName: profile.name
+                    )
+                    .id(profile.id)
+                #endif
             case .links:
                 links(sessions)
             case .spaces:
@@ -192,15 +205,25 @@ struct PlumeApp: App {
                 .id(profile.id)
             case .privacy:
                 @Bindable var preferences = self.preferences
-                SitePreferences(
-                    section: $preferences.privacySection,
-                    model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
-                    proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines,
-                    logins: current.space.logins, work: current.space.work, colors: current.space.colors,
-                    selectEngine: { directory.selectEngine($0, for: current) }, spaceName: profile.name,
-                    htmlPermissions: current.space.proxyBridge?.htmlPermissions
-                )
-                .id(profile.id)
+                #if PLUME_STORE
+                    SitePreferences(
+                        section: $preferences.privacySection,
+                        model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
+                        spaceID: profile.id, logins: current.space.logins, work: current.space.work,
+                        spaceName: profile.name, htmlPermissions: current.space.proxyBridge?.htmlPermissions
+                    )
+                    .id(profile.id)
+                #else
+                    SitePreferences(
+                        section: $preferences.privacySection,
+                        model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
+                        proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines,
+                        logins: current.space.logins, work: current.space.work, colors: current.space.colors,
+                        selectEngine: { directory.selectEngine($0, for: current) }, spaceName: profile.name,
+                        htmlPermissions: current.space.proxyBridge?.htmlPermissions
+                    )
+                    .id(profile.id)
+                #endif
             case .general, .shortcuts:
                 EmptyView()
             }

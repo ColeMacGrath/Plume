@@ -41,6 +41,23 @@ nonisolated struct MacKeychain: KeychainItems {
     /// Otherwise they are in the login keychain, the only one for an app without a provisioning profile.
     let guarded: Bool
 
+    #if os(macOS)
+        /// Whether this copy of Plume has a provisioned identifier, which the keychain tied to a signature needs.
+        static let belongsToSignature: Bool = {
+            #if DEBUG
+                return false
+            #else
+                guard let task = SecTaskCreateFromSelf(nil), let bundle = Bundle.main.bundleIdentifier,
+                    let id = SecTaskCopyValueForEntitlement(task, "com.apple.application-identifier" as CFString, nil)
+                        as? String,
+                    let team = SecTaskCopyValueForEntitlement(
+                        task, "com.apple.developer.team-identifier" as CFString, nil) as? String
+                else { return false }
+                return id == team + "." + bundle
+            #endif
+        }()
+    #endif
+
     /// Describes the items of this group in this one keychain.
     ///
     /// - Parameter account: One item’s name, or nil for the whole group.
@@ -127,12 +144,17 @@ nonisolated struct Keychain: KeychainItems {
     ///   - permanent: Whether losing an item would make other data unreadable, so an earlier copy goes only once the
     ///     new one holds the same bytes.
     init(service: String, permanent: Bool = false) {
-        self.init(
-            name: service, earlier: MacKeychain(service: service, guarded: false),
-            current: BrowsingKey.persistent ? MacKeychain(service: service, guarded: true) : nil,
-            permanent: permanent,
-            // An assistant process can run beside the browser. Only one of them may move anything.
-            moves: !CommandLine.arguments.contains("--mcp"))
+        #if os(macOS)
+            self.init(
+                name: service, earlier: MacKeychain(service: service, guarded: false),
+                current: MacKeychain.belongsToSignature ? MacKeychain(service: service, guarded: true) : nil,
+                permanent: permanent,
+                // An assistant process can run beside the browser. Only one of them may move anything.
+                moves: !CommandLine.arguments.contains("--mcp"))
+        #else
+            // iPhone and iPad have only the keychain that belongs to the signature, so nothing ever moves.
+            self.init(name: service, earlier: MacKeychain(service: service, guarded: true), current: nil, moves: false)
+        #endif
     }
 
     /// Describes a group in two given places.

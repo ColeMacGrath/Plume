@@ -22,35 +22,39 @@ struct ScriptControls: View {
             VStack(alignment: .leading, spacing: Theme.space) {
                 SiteSummary(page: page, site: site, permissions: permissions)
                 if page.scriptSite == site {
-                    if let proxy = page.proxyController {
-                        SiteProxyControls(
-                            page: page, controller: proxy, site: site,
-                            spaceID: privateWindow ? nil : page.proxySpaceID
-                        )
-                        Divider()
-                    }
+                    #if !PLUME_STORE
+                        if let proxy = page.proxyController {
+                            SiteProxyControls(
+                                page: page, controller: proxy, site: site,
+                                spaceID: privateWindow ? nil : page.proxySpaceID
+                            )
+                            Divider()
+                        }
+                    #endif
                     if rules.ready && page.secureSite == site {
                         VStack(alignment: .leading, spacing: Theme.gap) {
-                            Toggle(
-                                "Allow autoplay",
-                                isOn: Binding(
-                                    get: { rules.allowsAutoplay(site) },
-                                    set: { allow in
-                                        guard page.secureSite == site, page.scriptSite == site,
-                                            page.showingScripts
-                                        else { return }
-                                        rules.setAutoplay(site, allow: allow)
-                                    })
-                            )
-                            .accessibilityIdentifier("site-autoplay")
-                            .disabled(rules.saving)
-                            if rules.playbackFailure == site {
-                                Text("Couldn’t save autoplay. Check this setting before quitting.")
-                            } else if rules.allowsAutoplay(site) && page.autoplayUnavailable {
-                                Text("Autoplay is unavailable on this Mac.")
-                            } else if rules.allowsAutoplay(site) != page.runningAutoplay {
-                                Text("Reload to apply autoplay changes.")
-                            }
+                            #if !PLUME_STORE
+                                Toggle(
+                                    "Allow autoplay",
+                                    isOn: Binding(
+                                        get: { rules.allowsAutoplay(site) },
+                                        set: { allow in
+                                            guard page.secureSite == site, page.scriptSite == site,
+                                                page.showingScripts
+                                            else { return }
+                                            rules.setAutoplay(site, allow: allow)
+                                        })
+                                )
+                                .accessibilityIdentifier("site-autoplay")
+                                .disabled(rules.saving)
+                                if rules.playbackFailure == site {
+                                    Text("Couldn’t save autoplay. Check this setting before quitting.")
+                                } else if rules.allowsAutoplay(site) && page.autoplayUnavailable {
+                                    Text("Autoplay is unavailable on this Mac.")
+                                } else if rules.allowsAutoplay(site) != page.runningAutoplay {
+                                    Text("Reload to apply autoplay changes.")
+                                }
+                            #endif
                             Toggle(
                                 "Allow pop-ups in this tab",
                                 isOn: Binding(
@@ -65,7 +69,7 @@ struct ScriptControls: View {
                             .accessibilityIdentifier("site-popups")
                         }
                         .toggleStyle(.switch)
-                        .controlSize(.small)
+                        .controlSize(Theme.panelControl)
                         .font(Theme.body.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
                     }
@@ -129,7 +133,7 @@ struct ScriptControls: View {
                                 .disabled(rules.saving)
                             }
                         }
-                        .controlSize(.small)
+                        .controlSize(Theme.panelControl)
                     }
                     if let store = page.privacyStore {
                         PrivacyControls(
@@ -146,12 +150,16 @@ struct ScriptControls: View {
             .padding(Theme.group)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(width: Theme.message + Theme.header)
-        .frame(maxHeight: Theme.siteDetailsHeight)
+        #if os(macOS)
+            .frame(width: Theme.message + Theme.header)
+            .frame(maxHeight: Theme.siteDetailsHeight)
+        #endif
         .fixedSize(horizontal: false, vertical: true)
-        // Keep the origin and device controls legible over both bright and dark pages.
-        .background(theme.surface)
-        .background(PresentationLabel(name: String(localized: "Site information")))
+        #if os(macOS)
+            // Keep the origin and device controls legible over both bright and dark pages.
+            .background(theme.surface)
+            .background(PresentationLabel(name: String(localized: "Site information")))
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Site information")
         .accessibilityAddTraits(.isModal)

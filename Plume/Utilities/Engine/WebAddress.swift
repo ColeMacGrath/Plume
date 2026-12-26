@@ -44,7 +44,7 @@ nonisolated struct WebAddress: Sendable, Equatable {
         guard let secure = parts.url.flatMap(Self.init) else { return nil }
         var result = clean ? LinkPrivacy.clean(secure) : secure
         result.canReviewRouter =
-            typed && !explicitHTTP && parts.query == nil && parts.fragment == nil
+            typed && !explicitHTTP && parts.query == nil
             && (parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/") && parts.port == nil
             && HTTPDestination.privateIPv4(url)
         result.upgrade = HTTPDestination(url, upgraded: result, typed: typed, explicitHTTP: explicitHTTP)

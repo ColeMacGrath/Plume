@@ -23,11 +23,16 @@ final class RoutedSuggestions: SearchSuggestions {
     }
 
     func suggestions(for phrase: String) async -> [String] {
-        guard let proxy, proxy.ready, !proxy.lockedOut, SearchProviders.shared.choice == "g",
-            proxy.configuration.permits(.suggestions, in: space)
-        else { return [] }
-        let service = GoogleSuggestions(
-            proxyEngine: proxy.engine, spaceID: space, credentials: proxy.currentCredentials(for: space))
+        #if PLUME_STORE
+            guard let proxy, !proxy.closed, SearchProviders.shared.choice == "g" else { return [] }
+            let service = GoogleSuggestions()
+        #else
+            guard let proxy, proxy.ready, !proxy.lockedOut, SearchProviders.shared.choice == "g",
+                proxy.configuration.permits(.suggestions, in: space)
+            else { return [] }
+            let service = GoogleSuggestions(
+                proxyEngine: proxy.engine, spaceID: space, credentials: proxy.currentCredentials(for: space))
+        #endif
         let task = Task { await service.suggestions(for: phrase) }
         let token = proxy.addObserver { task.cancel() }
         defer { proxy.removeObserver(token) }
@@ -42,26 +47,29 @@ final class RoutedSuggestions: SearchSuggestions {
 
 /// An isolated transport that never follows the service to another URL.
 nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessionTaskDelegate {
-    private let proxyEngine: ProxyRuleEngine?
-    private let spaceID: UUID?
-    private let credentials: [UUID: ProxyCredential]
+    #if !PLUME_STORE
+        private let proxyEngine: ProxyRuleEngine?
+        private let spaceID: UUID?
+        private let credentials: [UUID: ProxyCredential]
 
-    /// Creates a suggestions client bound to an optional proxy rule engine.
-    ///
-    /// - Parameters:
-    ///   - proxyEngine: Active proxy policy snapshot for the owning space.
-    ///   - spaceID: Owning ordinary space identifier.
-    ///   - credentials: Keychain credentials keyed by endpoint identifier.
-    init(
-        proxyEngine: ProxyRuleEngine? = nil,
-        spaceID: UUID? = nil,
-        credentials: [UUID: ProxyCredential] = [:]
-    ) {
-        self.proxyEngine = proxyEngine
-        self.spaceID = spaceID
-        self.credentials = credentials
-        super.init()
-    }
+        /// Creates a suggestions client bound to an optional proxy rule engine.
+        ///
+        /// - Parameters:
+        ///   - proxyEngine: Active proxy policy snapshot for the owning space.
+        ///   - spaceID: Owning ordinary space identifier.
+        ///   - credentials: Keychain credentials keyed by endpoint identifier.
+        init(
+            proxyEngine: ProxyRuleEngine? = nil,
+            spaceID: UUID? = nil,
+            credentials: [UUID: ProxyCredential] = [:]
+        ) {
+            self.proxyEngine = proxyEngine
+            self.spaceID = spaceID
+            self.credentials = credentials
+            super.init()
+        }
+    #endif
+
     /// Restricts suggestions to short multiword phrases, excluding address syntax and numeric identifiers.
     ///
     /// - Parameter phrase: The current field contents.
@@ -106,58 +114,60 @@ nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessi
         return result
     }
 
-    /// Creates a credential-free transport that cannot fall back below TLS 1.3.
-    ///
-    /// When a proxy policy applies to the suggestion endpoint, attaches fail-closed `proxyConfigurations`.
-    /// Returns `nil` when the kill switch blocks the request so no connection is attempted.
-    ///
-    /// - Parameters:
-    ///   - proxyEngine: Optional proxy policy governing this space.
-    ///   - spaceID: Owning space identifier.
-    ///   - credentials: Keychain proxy credentials.
-    ///   - url: Target suggestion URL.
-    /// - Returns: A fresh session policy, or `nil` when blocked locally.
-    static func configuration(
-        proxyEngine: ProxyRuleEngine? = nil,
-        spaceID: UUID? = nil,
-        credentials: [UUID: ProxyCredential] = [:],
-        url: URL? = nil
-    ) -> URLSessionConfiguration? {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        configuration.urlCredentialStorage = nil
-        configuration.httpCookieStorage = nil
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieAcceptPolicy = .never
-        configuration.timeoutIntervalForResource = 4
-        configuration.tlsMinimumSupportedProtocolVersion = .TLSv13
-        if let proxyEngine {
-            guard !proxyEngine.lockedOut, proxyEngine.configuration.permits(.suggestions, in: spaceID)
-            else { return nil }
-            let checkURL = url ?? URL(string: "https://www.google.com/complete/search")
-            if let checkURL {
-                let decision = proxyEngine.decision(for: checkURL, spaceID: spaceID)
-                if case .blocked = decision { return nil }
-                var promoted: [UUID: Set<String>] = [:]
-                if case .proxy(let endpoint, _) = decision {
-                    let host = ProxyEndpoint.cleanHost(checkURL.host() ?? "")
-                    if proxyEngine.needsPromotion(host: host, path: checkURL.path(), spaceID: spaceID) {
-                        promoted[endpoint.id] = [host]
+    #if !PLUME_STORE
+        /// Creates a credential-free transport that cannot fall back below TLS 1.3.
+        ///
+        /// When a proxy policy applies to the suggestion endpoint, attaches fail-closed `proxyConfigurations`.
+        /// Returns `nil` when the kill switch blocks the request so no connection is attempted.
+        ///
+        /// - Parameters:
+        ///   - proxyEngine: Optional proxy policy governing this space.
+        ///   - spaceID: Owning space identifier.
+        ///   - credentials: Keychain proxy credentials.
+        ///   - url: Target suggestion URL.
+        /// - Returns: A fresh session policy, or `nil` when blocked locally.
+        static func configuration(
+            proxyEngine: ProxyRuleEngine? = nil,
+            spaceID: UUID? = nil,
+            credentials: [UUID: ProxyCredential] = [:],
+            url: URL? = nil
+        ) -> URLSessionConfiguration? {
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.urlCache = nil
+            configuration.urlCredentialStorage = nil
+            configuration.httpCookieStorage = nil
+            configuration.httpShouldSetCookies = false
+            configuration.httpCookieAcceptPolicy = .never
+            configuration.timeoutIntervalForResource = 4
+            configuration.tlsMinimumSupportedProtocolVersion = .TLSv13
+            if let proxyEngine {
+                guard !proxyEngine.lockedOut, proxyEngine.configuration.permits(.suggestions, in: spaceID)
+                else { return nil }
+                let checkURL = url ?? URL(string: "https://www.google.com/complete/search")
+                if let checkURL {
+                    let decision = proxyEngine.decision(for: checkURL, spaceID: spaceID)
+                    if case .blocked = decision { return nil }
+                    var promoted: [UUID: Set<String>] = [:]
+                    if case .proxy(let endpoint, _) = decision {
+                        let host = ProxyEndpoint.cleanHost(checkURL.host() ?? "")
+                        if proxyEngine.needsPromotion(host: host, path: checkURL.path(), spaceID: spaceID) {
+                            promoted[endpoint.id] = [host]
+                        }
+                    }
+                    let configs = ProxyNetworkConfig.configurations(
+                        engine: proxyEngine,
+                        spaceID: spaceID,
+                        promotedHosts: promoted,
+                        credentials: credentials
+                    )
+                    if !configs.isEmpty {
+                        configuration.proxyConfigurations = configs
                     }
                 }
-                let configs = ProxyNetworkConfig.configurations(
-                    engine: proxyEngine,
-                    spaceID: spaceID,
-                    promotedHosts: promoted,
-                    credentials: credentials
-                )
-                if !configs.isEmpty {
-                    configuration.proxyConfigurations = configs
-                }
             }
+            return configuration
         }
-        return configuration
-    }
+    #endif
 
     /// Creates a credential-free transport without proxy overrides.
     ///
@@ -179,11 +189,15 @@ nonisolated final class GoogleSuggestions: NSObject, SearchSuggestions, URLSessi
     /// - Parameter phrase: A candidate phrase from the command field.
     /// - Returns: Validated search terms, or no matches on cancellation, kill-switch block, or failure.
     @concurrent func suggestions(for phrase: String) async -> [String] {
-        guard !Task.isCancelled, let request = Self.request(phrase),
-            let configuration = Self.configuration(
-                proxyEngine: proxyEngine, spaceID: spaceID, credentials: credentials, url: request.url
-            )
-        else { return [] }
+        guard !Task.isCancelled, let request = Self.request(phrase) else { return [] }
+        #if PLUME_STORE
+            let configuration = Self.configuration()
+        #else
+            guard
+                let configuration = Self.configuration(
+                    proxyEngine: proxyEngine, spaceID: spaceID, credentials: credentials, url: request.url)
+            else { return [] }
+        #endif
         let session = URLSession(configuration: configuration)
         defer { session.invalidateAndCancel() }
         do {

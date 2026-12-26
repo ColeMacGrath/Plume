@@ -18,7 +18,9 @@
         /// Certificate rejected.
         case certificate
         /// Safe Browsing warning.
-        case suspectedThreat
+        #if !PLUME_STORE
+            case suspectedThreat
+        #endif
         /// Back after a failure.
         case previous
         /// Insecure connection.
@@ -70,7 +72,9 @@
             case .terminated: "Page stopped"
             case .proxyBlocked: "Proxy kill switch"
             case .certificate: "Certificate rejected"
-            case .suspectedThreat: "This site may be dangerous."
+            #if !PLUME_STORE
+                case .suspectedThreat: "This site may be dangerous."
+            #endif
             case .previous: "Back after a failure"
             case .insecure: "Insecure connection"
             case .loading: "Loading"

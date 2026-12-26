@@ -23,8 +23,10 @@ struct HTTPWarning: View {
                     .accessibilityLabel(Text(verbatim: offer.site))
                     .accessibilityIdentifier("httpDestination")
                 if offer.direct {
+                    Text("Others on this network could read or change this page and see what you type.")
+                } else if offer.isRouter {
                     Text(
-                        "Anyone on the network could read or change this page. Don’t enter passwords or personal information."
+                        "HTTPS didn’t connect. Others on this network could read or change this page and see what you type."
                     )
                 } else {
                     Text(
@@ -39,16 +41,16 @@ struct HTTPWarning: View {
                         Text(
                             "This service can use the same temporary cookies as the current page on this device. JavaScript and live updates are allowed on the displayed port."
                         )
-                        .font(.callout)
+                        .font(Theme.note)
                     } else {
                         Text(
                             "This temporary visit allows JavaScript, live updates and redirects on this address and port. It starts without your cookies."
                         )
-                        .font(.callout)
+                        .font(Theme.note)
                     }
                 } else {
                     Text("Plume opens it without your cookies or JavaScript. Redirects stay blocked.")
-                        .font(.callout)
+                        .font(Theme.note)
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Theme.space) { choices }.fixedSize()

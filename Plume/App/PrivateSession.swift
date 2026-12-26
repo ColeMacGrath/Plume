@@ -23,7 +23,7 @@ final class PrivateSession {
         let space = SpacesModel(storage: storage)
         tabs = TabsModel(store: nil, usesStartPage: true) { [scripts, downloads] restoration in
             let engine: any PageEngine
-            #if DEBUG
+            #if DEBUG && os(macOS)
                 if offlineDocument != nil || CommandLine.arguments.contains("-uitest-native")
                     || CommandLine.arguments.contains("-uitest-article")
                 {

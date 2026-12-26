@@ -1,0 +1,57 @@
+import SwiftUI
+
+/// The floating glass: buttons, strip, popped item and the drop that flies home.
+struct BarView: View {
+    /// The window.
+    let stage: Stage
+
+    private var spacing: CGFloat {
+        guard stage.isStripOpen || stage.flying != nil else { return Feel.restSpacing }
+        return stage.window.rail == nil ? Feel.openSpacing : Feel.railSpacing
+    }
+
+    var body: some View {
+        GlassEffectContainer(spacing: spacing) {
+            ZStack {
+                StripPanel(stage: stage)
+                NavigationDrop(stage: stage, control: .back, symbol: "chevron.backward", title: "Back")
+                NavigationDrop(stage: stage, control: .forward, symbol: "chevron.forward", title: "Forward")
+                SpacesDrop(stage: stage)
+                TabsDrop(stage: stage)
+                MainDrop(stage: stage)
+                StripKey(stage: stage)
+                FlyingDrop(flight: stage.flying)
+                CarryDrop(stage: stage)
+            }
+        }
+        .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.geometry)
+        .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.label)
+        .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.browser.space.id)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .sensoryFeedback(.selection, trigger: stage.ticks)
+        .sensoryFeedback(.impact(weight: .medium), trigger: stage.thuds)
+    }
+}
+
+extension Stage {
+    /// Glass carries a little of the space's color.
+    ///
+    /// In Dark Mode the words are white, so the glass needs a tone of its own over a bright page.
+    func glassTint(_ scheme: ColorScheme) -> Color {
+        guard scheme == .dark else { return browser.space.color.opacity(0.18) }
+        return Self.night.mix(with: browser.space.color, by: 0.4).opacity(0.5)
+    }
+
+    private static let night = Color(red: 0.067, green: 0.09, blue: 0.118)
+
+    /// A button reached by a sliding finger lights up.
+    func tint(_ control: BarControl, in scheme: ColorScheme) -> Color {
+        over == control ? browser.space.color.opacity(0.62) : glassTint(scheme)
+    }
+
+    /// Plume's own glass tone, for places where a page behind would get in the way of reading.
+    func readableTint(_ scheme: ColorScheme) -> Color {
+        let base = scheme == .dark ? Self.night : Color(red: 0.965, green: 0.976, blue: 0.976)
+        return base.mix(with: browser.space.color, by: 0.12).opacity(0.66)
+    }
+}

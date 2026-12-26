@@ -1,5 +1,5 @@
-import AppKit
 import Observation
+import SwiftUI
 
 /// Owns the lifetime and visibility of the page in one tab.
 @Observable final class BrowserModel {
@@ -19,13 +19,15 @@ import Observation
     var output: Bool?
     /// Whether the document changed or printing could not be completed.
     var outputFailed = false
-    /// A transient search, isolated from the address field and command bar.
-    let finder = FindModel()
+    #if os(macOS)
+        /// A transient search, isolated from the address field and command bar.
+        let finder = FindModel()
+    #endif
 
     /// The current presentation of the page.
     private(set) var phase = Phase.loading
     /// The last picture of this tab during wake, removed at presentation or timeout.
-    var picture: NSImage? {
+    var picture: PlatformImage? {
         guard let snapshot else { return nil }
         switch navigation.location {
         case .empty: return snapshot
@@ -33,7 +35,7 @@ import Observation
         case .web(let address, _): return source == address ? snapshot : nil
         }
     }
-    private var snapshot: NSImage?
+    private var snapshot: PlatformImage?
     private var source: WebAddress?
 
     /// The initial destination while awaiting the first document, without any trust claim.
@@ -46,8 +48,10 @@ import Observation
     var openingAuthority: String? { draft.isEmpty ? openingAddress?.authority : nil }
 
     private let engine: any PageEngine
-    @ObservationIgnored private weak var borrowedView: NSView?
-    @ObservationIgnored private var reloadCheck: Task<Void, Never>?
+    @ObservationIgnored private weak var borrowedView: PlatformView?
+    #if !PLUME_STORE
+        @ObservationIgnored private var reloadCheck: Task<Void, Never>?
+    #endif
 
     /// Creates an unopened page area.
     ///
@@ -58,6 +62,9 @@ import Observation
         snapshot = restoration?.picture
         source = restoration?.address
         self.engine = engine
+        #if os(macOS)
+            navigation.pull.reload = { [weak self] in self?.perform(.reload) }
+        #endif
         if restoration?.httpVisit == nil, let offer = source?.upgrade, offer.direct {
             // Do not mount an engine before the person has made a choice.
             snapshot = nil
@@ -77,7 +84,7 @@ import Observation
     /// Returns the native view to borrow for the lifetime of this page.
     ///
     /// - Returns: The page view, created only when first displayed.
-    func open() -> NSView {
+    func open() -> PlatformView {
         if phase == .loading {
             navigation.onFirstPresentation = { [weak self] in
                 guard let self, phase == .loading else { return }
@@ -98,11 +105,16 @@ import Observation
     ///
     /// - Returns: False if the window refuses to move focus.
     func relinquishInput() -> Bool {
-        guard let view = borrowedView, let window = NSApplication.shared.keyWindow,
-            let responder = window.firstResponder as? NSView,
-            responder === view || responder.isDescendant(of: view)
-        else { return true }
-        return window.makeFirstResponder(nil)
+        #if os(macOS)
+            guard let view = borrowedView, let window = NSApplication.shared.keyWindow,
+                let responder = window.firstResponder as? NSView,
+                responder === view || responder.isDescendant(of: view)
+            else { return true }
+            return window.makeFirstResponder(nil)
+        #else
+            borrowedView?.endEditing(true)
+            return true
+        #endif
     }
 
     /// Lets the visible document answer the keyboard once no control in its window does.
@@ -116,7 +128,7 @@ import Observation
     ///
     /// - Parameter content: The current key window's content view.
     /// - Returns: Whether this page is mounted inside the supplied view.
-    func isPresented(in content: NSView) -> Bool {
+    func isPresented(in content: PlatformView) -> Bool {
         borrowedView?.isDescendant(of: content) == true
     }
 
@@ -129,132 +141,139 @@ import Observation
     /// - Parameter command: A browser control action.
     func perform(_ command: PageCommand) {
         guard phase == .ready else { return }
-        if command == .reload, reloadCheck != nil { return }
-        reloadCheck?.cancel()
-        reloadCheck = nil
-        let pending = navigation.engineOnReload
-        navigation.engineOnReload = nil
-        guard command == .reload, let pending, let choice = pending(), canFollowDefault(choice) else {
+        #if PLUME_STORE
             engine.perform(command)
-            return
-        }
-        let token = navigation.searchIdentity
-        let location = navigation.location
-        reloadCheck = Task { [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            let clean = await engine.allowsDefaultSwitch()
-            guard !Task.isCancelled else { return }
+        #else
+            if command == .reload, reloadCheck != nil { return }
+            reloadCheck?.cancel()
             reloadCheck = nil
-            guard navigation.searchIdentity == token, navigation.location == location, pending() === choice,
-                canFollowDefault(choice)
+            let pending = navigation.engineOnReload
+            navigation.engineOnReload = nil
+            guard command == .reload, let pending, let choice = pending(), canFollowDefault(choice) else {
+                engine.perform(command)
+                return
+            }
+            let token = navigation.searchIdentity
+            let location = navigation.location
+            reloadCheck = Task { [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                let clean = await engine.allowsDefaultSwitch()
+                guard !Task.isCancelled else { return }
+                reloadCheck = nil
+                guard navigation.searchIdentity == token, navigation.location == location, pending() === choice,
+                    canFollowDefault(choice)
+                else { return }
+                if clean { swapEngine() } else { engine.perform(.reload) }
+            }
+        #endif
+    }
+
+    #if !PLUME_STORE
+        /// Whether the committed secure page can reopen in the other engine.
+        var canSwapEngine: Bool {
+            phase == .ready && !navigation.isLoading && navigation.failure == nil && navigation.secureSite != nil
+                && navigation.engines?.available == true && navigation.replacePage != nil && !navigation.passive
+                && !navigation.showsDeviceAccess && navigation.finishAuthentication == nil
+                && navigation.externalCallback == nil && !navigation.previewOnly
+        }
+
+        /// Reopens a stable, unedited Chromium page after a separate native confirmation.
+        /// - Parameters:
+        ///   - remember: Whether to also save a WebKit rule for the site. Nothing is saved if the page can't reopen.
+        ///   - current: Rechecks the original tab after the engine reports its activity.
+        /// - Returns: False if a call, form, transfer or intervening navigation needs the tab, or no rule fits.
+        func reopenInWebKit(remember: Bool = false, while current: () -> Bool) async -> Bool {
+            let token = navigation.searchIdentity
+            guard current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil,
+                await engine.allowsDefaultSwitch(), !Task.isCancelled, token == navigation.searchIdentity,
+                current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil
+            else { return false }
+            if remember {
+                guard let site = navigation.secureSite, navigation.engines?.set(.webKit, for: site) == true else {
+                    return false
+                }
+            }
+            swapEngine()
+            return true
+        }
+
+        /// Whether the current site has a rule to change or room for a new one.
+        var canRememberEngine: Bool { siteEngine != nil || navigation.engines?.hasRoom == true }
+
+        /// Reopens the committed page in the other engine, for this tab only.
+        ///
+        /// The tab keeps the choice while it sleeps. A site rule or the space default applies again
+        /// once the tab closes or Plume quits.
+        func swapEngine() {
+            guard canSwapEngine, case .web(let address, _) = navigation.location else { return }
+            navigation.replacePage?(PageRestoration(address: address, engine: navigation.engine.other))
+        }
+
+        /// Applies a changed space default to the selected page without replaying a form or a pending load.
+        ///
+        /// A loading page waits for the next explicit reload. The stored check must not retain the page or its window.
+        /// - Parameters:
+        ///   - choice: The exact preference object belonging to the visible space.
+        ///   - current: Rechecks the originating window and selection after inspecting the document.
+        func followDefault(_ choice: EngineChoice, while current: @escaping () -> Bool) async {
+            guard current(), !Task.isCancelled else { return }
+            navigation.engineOnReload = nil
+            let target = choice.standard
+            guard navigation.engines === choice, target != navigation.engine else { return }
+            if navigation.isLoading {
+                // Remember the choice, never the provisional URL. Only Reload may consume it.
+                navigation.engineOnReload = { [weak choice] in
+                    guard current(), choice?.standard == target else { return nil }
+                    return choice
+                }
+                return
+            }
+            let token = navigation.searchIdentity
+            guard canFollowDefault(choice), await engine.allowsDefaultSwitch(), !Task.isCancelled, current(),
+                navigation.searchIdentity == token, choice.standard == target, canFollowDefault(choice)
             else { return }
-            if clean { swapEngine() } else { engine.perform(.reload) }
+            swapEngine()
         }
-    }
 
-    /// Whether the committed secure page can reopen in the other engine.
-    var canSwapEngine: Bool {
-        phase == .ready && !navigation.isLoading && navigation.failure == nil && navigation.secureSite != nil
-            && navigation.engines?.available == true && navigation.replacePage != nil && !navigation.passive
-            && !navigation.showsDeviceAccess && navigation.finishAuthentication == nil
-            && navigation.externalCallback == nil && !navigation.previewOnly
-    }
+        private func canFollowDefault(_ choice: EngineChoice) -> Bool {
+            navigation.engines === choice && choice.standard != navigation.engine && canSwapEngine && siteMatch == nil
+                && navigation.canPreview && navigation.peek == nil && !navigation.showingAlerts
+                && navigation.video.floatingSite == nil && draft.isEmpty && output == nil
+        }
 
-    /// Reopens a stable, unedited Chromium page after a separate native confirmation.
-    /// - Parameters:
-    ///   - remember: Whether to also save a WebKit rule for the site. Nothing is saved if the page can't reopen.
-    ///   - current: Rechecks the original tab after the engine reports its activity.
-    /// - Returns: False if a call, form, transfer or intervening navigation needs the tab, or no rule fits.
-    func reopenInWebKit(remember: Bool = false, while current: () -> Bool) async -> Bool {
-        let token = navigation.searchIdentity
-        guard current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil,
-            await engine.allowsDefaultSwitch(), !Task.isCancelled, token == navigation.searchIdentity,
-            current(), navigation.engine == .chromium, canSwapEngine, draft.isEmpty, output == nil
-        else { return false }
-        if remember {
-            guard let site = navigation.secureSite, navigation.engines?.set(.webKit, for: site) == true else {
-                return false
+        /// The current site's own engine rule, or nil when it follows the space.
+        var siteEngine: EngineKind? {
+            guard let site = navigation.secureSite else { return nil }
+            return navigation.engines?.rule(for: site)
+        }
+
+        /// The rule that decides the current site, its own or a parent domain's, or nil when it follows the space.
+        var siteMatch: EngineRule? {
+            guard let site = navigation.secureSite else { return nil }
+            return navigation.engines?.match(for: site)
+        }
+
+        /// The parent domain's rule that applies when the current site has none of its own.
+        var inheritedEngine: EngineRule? {
+            guard let site = navigation.secureSite else { return nil }
+            return navigation.engines?.inherited(for: site)
+        }
+
+        /// Saves the current site's engine rule and reopens the page if its engine changes.
+        ///
+        /// - Parameter engine: The site's engine, or nil to follow the space.
+        func setSiteEngine(_ engine: EngineKind?) {
+            guard let site = navigation.secureSite, let engines = navigation.engines,
+                case .web(let address, _) = navigation.location
+            else { return }
+            engines.set(engine, for: site)
+            let wanted = engines.engine(for: address)
+            if wanted != navigation.engine, canSwapEngine {
+                navigation.replacePage?(PageRestoration(address: address, engine: wanted))
             }
         }
-        swapEngine()
-        return true
-    }
 
-    /// Whether the current site has a rule to change or room for a new one.
-    var canRememberEngine: Bool { siteEngine != nil || navigation.engines?.hasRoom == true }
-
-    /// Reopens the committed page in the other engine, for this tab only.
-    ///
-    /// The tab keeps the choice while it sleeps. A site rule or the space default applies again
-    /// once the tab closes or Plume quits.
-    func swapEngine() {
-        guard canSwapEngine, case .web(let address, _) = navigation.location else { return }
-        navigation.replacePage?(PageRestoration(address: address, engine: navigation.engine.other))
-    }
-
-    /// Applies a changed space default to the selected page without replaying a form or a pending load.
-    ///
-    /// A loading page waits for the next explicit reload. The stored check must not retain the page or its window.
-    /// - Parameters:
-    ///   - choice: The exact preference object belonging to the visible space.
-    ///   - current: Rechecks the originating window and selection after inspecting the document.
-    func followDefault(_ choice: EngineChoice, while current: @escaping () -> Bool) async {
-        guard current(), !Task.isCancelled else { return }
-        navigation.engineOnReload = nil
-        let target = choice.standard
-        guard navigation.engines === choice, target != navigation.engine else { return }
-        if navigation.isLoading {
-            // Remember the choice, never the provisional URL. Only Reload may consume it.
-            navigation.engineOnReload = { [weak choice] in
-                guard current(), choice?.standard == target else { return nil }
-                return choice
-            }
-            return
-        }
-        let token = navigation.searchIdentity
-        guard canFollowDefault(choice), await engine.allowsDefaultSwitch(), !Task.isCancelled, current(),
-            navigation.searchIdentity == token, choice.standard == target, canFollowDefault(choice)
-        else { return }
-        swapEngine()
-    }
-
-    private func canFollowDefault(_ choice: EngineChoice) -> Bool {
-        navigation.engines === choice && choice.standard != navigation.engine && canSwapEngine && siteMatch == nil
-            && navigation.canPreview && navigation.peek == nil && !navigation.showingAlerts
-            && navigation.video.floatingSite == nil && draft.isEmpty && output == nil
-    }
-
-    /// The current site's own engine rule, or nil when it follows the space.
-    var siteEngine: EngineKind? {
-        guard let site = navigation.secureSite else { return nil }
-        return navigation.engines?.rule(for: site)
-    }
-
-    /// The rule that decides the current site, its own or a parent domain's, or nil when it follows the space.
-    var siteMatch: EngineRule? {
-        guard let site = navigation.secureSite else { return nil }
-        return navigation.engines?.match(for: site)
-    }
-
-    /// The parent domain's rule that applies when the current site has none of its own.
-    var inheritedEngine: EngineRule? {
-        guard let site = navigation.secureSite else { return nil }
-        return navigation.engines?.inherited(for: site)
-    }
-
-    /// Saves the current site's engine rule and reopens the page if its engine changes.
-    ///
-    /// - Parameter engine: The site's engine, or nil to follow the space.
-    func setSiteEngine(_ engine: EngineKind?) {
-        guard let site = navigation.secureSite, let engines = navigation.engines,
-            case .web(let address, _) = navigation.location
-        else { return }
-        engines.set(engine, for: site)
-        let wanted = engines.engine(for: address)
-        if wanted != navigation.engine, canSwapEngine {
-            navigation.replacePage?(PageRestoration(address: address, engine: wanted))
-        }
-    }
+    #endif
 
     /// Repeats only the checked GET that failed, with normal trust validation.
     func retryFailure() {
@@ -277,6 +296,17 @@ import Observation
     /// - Returns: False if the page is unavailable or the text could not safely become a request.
     func submit(_ text: String) -> Bool {
         guard phase != .failed, let address = SearchProviders.shared.resolve(text)?.address else { return false }
+        return submit(address)
+    }
+
+    /// Visits an address that Plume’s own controls already checked.
+    ///
+    /// The address keeps what the person typed. Turning it back into text would lose an explicit HTTP scheme.
+    ///
+    /// - Parameter address: The checked destination.
+    /// - Returns: False if the page is unavailable or can’t leave now.
+    func submit(_ address: WebAddress) -> Bool {
+        guard phase != .failed else { return false }
         // Before the first document there is nothing to navigate. The tab starts over with the new address.
         guard phase == .ready else { return navigation.routeSubmission?(address) == true }
         if let offer = address.upgrade, offer.direct {
@@ -305,18 +335,19 @@ import Observation
         defer { output = nil }
         outputFailed = false
         guard phase == .ready, !navigation.isLoading, navigation.failure == nil,
-            saving ? PageOutput.saving : PageOutput.printing, let window = NSApplication.shared.keyWindow,
-            let content = window.contentView, isPresented(in: content),
-            let run = navigation.output?(window)
+            saving ? PageOutput.saving : PageOutput.printing, let page = borrowedView, FrontWindow.holds(page),
+            let window = FrontWindow.current, let run = navigation.output?(window)
         else { outputFailed = true; return }
-        if saving {
-            guard let url = await PageOutput.destination(in: window) else { return }
-            defer { url.stopAccessingSecurityScopedResource() }
-            guard !Task.isCancelled else { return }
-            outputFailed = await !run(url)
-        } else {
-            outputFailed = await !run(nil)
-        }
+        #if os(macOS)
+            if saving {
+                guard let url = await PageOutput.destination(in: window) else { return }
+                defer { url.stopAccessingSecurityScopedResource() }
+                guard !Task.isCancelled else { return }
+                outputFailed = await !run(url)
+                return
+            }
+        #endif
+        outputFailed = await !run(nil)
     }
 
     /// Drops the picture after two seconds or as soon as the visible wake is cancelled.
@@ -337,12 +368,16 @@ import Observation
 
     /// Stops the page and resets the tab for its next appearance.
     func close() {
-        reloadCheck?.cancel()
-        reloadCheck = nil
-        navigation.engineOnReload = nil
+        #if !PLUME_STORE
+            reloadCheck?.cancel()
+            reloadCheck = nil
+            navigation.engineOnReload = nil
+        #endif
         output = nil
         outputFailed = false
-        finder.dismiss(on: navigation)
+        #if os(macOS)
+            finder.dismiss(on: navigation)
+        #endif
         borrowedView = nil
         draft = ""
         snapshot = nil

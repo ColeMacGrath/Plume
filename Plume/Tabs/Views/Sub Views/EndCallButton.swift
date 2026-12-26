@@ -9,6 +9,12 @@ struct EndCallButton: View {
     /// Whether the button stands under an icon in the rail.
     var compact = false
     @Environment(\.plumeTheme) private var theme
+    #if os(macOS)
+        private static let side = Theme.row
+    #else
+        // A finger needs more room than a pointer.
+        private static let side: CGFloat = 44
+    #endif
 
     var body: some View {
         let devices = CallDevices.names(call)
@@ -17,7 +23,7 @@ struct EndCallButton: View {
         } label: {
             Image(systemName: "phone.down.fill")
                 .foregroundStyle(theme.hangUp)
-                .frame(width: compact ? Theme.railTile.width : Theme.row, height: compact ? Theme.initial : Theme.row)
+                .frame(width: compact ? Theme.railTile.width : Self.side, height: compact ? Theme.initial : Self.side)
                 .background(
                     compact ? theme.hangUp.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: Theme.gap)
                 )

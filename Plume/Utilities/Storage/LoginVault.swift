@@ -87,7 +87,7 @@ import Observation
         let bare = site.hasPrefix("www.") ? String(site.dropFirst(4)) : site
         guard let host = URL(string: "https://" + bare)?.host()?.lowercased(), host.contains("."),
             !host.hasPrefix("www."), !host.contains(":"), !host.allSatisfy({ $0.isNumber || $0 == "." }),
-            PasskeyRequest.registrable(host, "www." + host)
+            DomainOwner.registrable(host, "www." + host)
         else { return nil }
         return site == bare ? "www." + bare : bare
     }

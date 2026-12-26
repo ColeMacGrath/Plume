@@ -1,7 +1,20 @@
-import AppKit
+#if os(macOS)
+    import AppKit
+#endif
+import Foundation
 
 /// Coordinates ordinary window identities and waits for local saves before quitting.
 final class WindowSessions: NSObject {
+    /// How the browser obtained its ordinary window identifiers.
+    enum Registration {
+        /// Both preferences survived a previous launch.
+        case persisted
+        /// A new installation or a recovered import needs a later acknowledgement.
+        case pending
+        /// Storage could not be verified. Keep the registry untouched.
+        case unavailable
+    }
+
     /// Receives pin changes from ordinary tabs in any profile.
     var pinUpdate: (() -> Void)?
     private let key: String?
@@ -9,7 +22,7 @@ final class WindowSessions: NSObject {
     let store: any TabStore
     /// Per-space lookup shared by all ordinary windows of the initial session.
     lazy var directory = SpaceDirectory(root: self)
-    #if DEBUG
+    #if DEBUG && os(macOS)
         /// The nonrestoring queue for the offline mini-window preview.
         lazy var mini = MiniLinks()
     #endif
@@ -20,8 +33,12 @@ final class WindowSessions: NSObject {
     /// Shared proxy rules, per-space routing, and hard kill switch across all windows.
     let proxy: ProxyController
 
-    /// The one release check of this process, shared by the windows of every space.
-    let updates: BrowserUpdates
+    #if !PLUME_STORE
+        /// The one release check of this process, shared by the windows of every space.
+        ///
+        /// ``SpaceDirectory`` hands the first registry’s check to every other space before anything reads it.
+        lazy var updates = BrowserUpdates()
+    #endif
     /// The tab storage namespace for this particular registry.
     private(set) lazy var windowStore: any TabStore = {
         if let secondary, let database = store as? LocalStorage {
@@ -61,9 +78,11 @@ final class WindowSessions: NSObject {
         return DownloadsModel(location: WindowSessions.downloadLocation)
     }()
 
-    /// The person's download folder, absent while UI tests run so fixtures never write there.
+    /// The person's download folder, absent while UI tests run on a Mac so fixtures never write there.
+    ///
+    /// On iPhone and iPad the folder belongs to the app, so tests can use it.
     static var downloadLocation: DownloadLocation? {
-        #if DEBUG
+        #if DEBUG && os(macOS)
             if CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) { return nil }
         #endif
         return .shared
@@ -116,7 +135,6 @@ final class WindowSessions: NSObject {
         ) {
             self.permissions = permissions
             self.key = key
-            updates = BrowserUpdates()
             store = FakeTabStore()
             space = SpacesModel(storage: WebKitStorage())
             proxy = ProxyController()
@@ -124,6 +142,24 @@ final class WindowSessions: NSObject {
             self.history = history
             super.init()
             space.configureProxy(proxy, spaceID: space.identifier)
+        }
+    #endif
+
+    #if DEBUG
+        /// Synthetic proxy rules that a UI test asked for.
+        private static var sampleRules: ProxyController? {
+            #if PLUME_STORE
+                return nil
+            #else
+                guard CommandLine.arguments.contains("-uitest-proxy") else { return nil }
+                let server = ProxyEndpoint(name: "Corp Proxy", scheme: .http, host: "127.0.0.1", port: 9090)
+                var sample = ProxyConfigurationSet()
+                sample.endpoints = [server]
+                if let rule = ProxyRule(rawPattern: "corp.example", action: .proxy(server.id)) {
+                    sample.globalRules = [rule]
+                }
+                return ProxyController(initial: sample)
+            #endif
         }
     #endif
 
@@ -144,7 +180,7 @@ final class WindowSessions: NSObject {
         /// Creates an ordinary registry after the startup decision.
         ///
         /// - Parameter registration: The state of the durable identifiers before window creation.
-        convenience init(registration: BrowserLaunch.Registration) {
+        convenience init(registration: Registration) {
             if registration == .unavailable {
                 let unavailable = LocalStorage(
                     keys: LocalStorage.storageKeys,
@@ -167,24 +203,16 @@ final class WindowSessions: NSObject {
     ///   - initial: The website profile registered with this database.
     ///   - secondary: The namespace for additional spaces, absent in the initial registry.
     ///   - proxy: Shared proxy controller reused by secondary spaces.
-    ///   - updates: The first registry’s release check, reused by secondary spaces.
     init(
         key: String?, store: any TabStore, initial: SpacesModel? = nil, secondary: UUID? = nil,
-        proxy: ProxyController? = nil, updates: BrowserUpdates? = nil
+        proxy: ProxyController? = nil
     ) {
         self.secondary = secondary
-        self.updates = updates ?? BrowserUpdates()
         #if DEBUG
             if let proxy {
                 self.proxy = proxy
-            } else if CommandLine.arguments.contains("-uitest-proxy") {
-                let server = ProxyEndpoint(name: "Corp Proxy", scheme: .http, host: "127.0.0.1", port: 9090)
-                var sample = ProxyConfigurationSet()
-                sample.endpoints = [server]
-                if let rule = ProxyRule(rawPattern: "corp.example", action: .proxy(server.id)) {
-                    sample.globalRules = [rule]
-                }
-                self.proxy = ProxyController(initial: sample)
+            } else if let sample = Self.sampleRules {
+                self.proxy = sample
             } else {
                 self.proxy = ProxyController()
             }
@@ -223,13 +251,16 @@ final class WindowSessions: NSObject {
             space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
             if let proxy {
                 self.proxy = proxy
-            } else if let database = store as? LocalStorage {
-                self.proxy = ProxyController(
-                    store: LocalProxyStore(storage: database),
-                    credentials: KeychainProxyCredentials()
-                )
             } else {
-                self.proxy = ProxyController()
+                #if PLUME_STORE
+                    self.proxy = ProxyController()
+                #else
+                    self.proxy =
+                        (store as? LocalStorage).map {
+                            ProxyController(
+                                store: LocalProxyStore(storage: $0), credentials: KeychainProxyCredentials())
+                        } ?? ProxyController()
+                #endif
             }
             history = (store as? any LibraryStore).flatMap { LibraryModel(space: initial?.identifier, store: $0) }
             if let id = space.identifier, let metadata = store as? LocalStorage {
@@ -263,10 +294,14 @@ final class WindowSessions: NSObject {
         }
         #if !DEBUG
             if let owner = space.identifier, let storage = store as? LocalStorage {
-                space.configureApprovals(storage)
+                #if os(macOS)
+                    space.configureApprovals(storage)
+                #endif
                 downloads.archive = DownloadArchive(storage: storage, space: owner)
             }
-            Task { [proxy = self.proxy] in await proxy.load() }
+            #if !PLUME_STORE
+                Task { [proxy = self.proxy] in await proxy.load() }
+            #endif
         #endif
         guard let key else { return }
         let registry = WindowRegistry(UserDefaults.standard.stringArray(forKey: key) ?? [])
@@ -382,6 +417,25 @@ final class WindowSessions: NSObject {
         tabs.shutdown()
     }
 
+    #if os(iOS)
+        /// Keeps every tab of a window that iPad closed, for the next window that opens.
+        ///
+        /// On iPhone and iPad a closed window is not a decision about its tabs, so nothing is forgotten.
+        ///
+        /// - Parameter tabs: The departing window.
+        func park(_ tabs: TabsModel) {
+            guard let id = live.first(where: { $0.value === tabs })?.key else { return }
+            live[id] = nil
+            closing[id] = Task { [weak self] in
+                await tabs.flush()
+                tabs.shutdown()
+                self?.available.insert(id, at: 0)
+                self?.closing[id] = nil
+                self?.remember()
+            }
+        }
+    #endif
+
     private func savePins(_ tabs: TabsModel, id: UUID) {
         pendingDeletion.insert(id)
         remember()
@@ -436,7 +490,7 @@ final class WindowSessions: NSObject {
 
     private static func destinations(_ session: TabSession) -> [SyncCollection.Pin] {
         session.tabs.compactMap { tab in
-            guard tab.pinned, tab.settings == nil, let url = tab.savedAddress?.url,
+            guard tab.pinned, !tab.transient, let url = tab.savedAddress?.url,
                 url.scheme == "https", !WebKitPage.signInAddress(url)
             else { return nil }
             return SyncCollection.Pin(
@@ -549,122 +603,126 @@ final class WindowSessions: NSObject {
         return retiringWindows ?? []
     }
 
-    /// Requests quit again, consenting only to loss of the blocks currently in memory.
-    func quitWithoutSaving() {
-        guard permissions.showingQuitWarning, let scripts else { return }
-        approvedLoss = scripts.unsavedBlocks
-        defer { approvedLoss.removeAll() }
-        NSApplication.shared.terminate(nil)
-    }
-
-    private func confirmTemporaryBlocks() -> Bool {
-        if let window = NSApplication.shared.keyWindow, window.isVisible, let content = window.contentView,
-            live.values.contains(where: { ($0.current as? BrowserModel)?.isPresented(in: content) == true }),
-            !window.isMiniaturized, window.attachedSheet == nil, window.makeFirstResponder(nil)
-        {
-            permissions.showingQuitWarning = true
-            return false
+    #if os(macOS)
+        /// Requests quit again, consenting only to loss of the blocks currently in memory.
+        func quitWithoutSaving() {
+            guard permissions.showingQuitWarning, let scripts else { return }
+            approvedLoss = scripts.unsavedBlocks
+            defer { approvedLoss.removeAll() }
+            NSApplication.shared.terminate(nil)
         }
-        // The user can also quit from the Dock after closing every window.
-        let question = NSAlert()
-        question.messageText = String(localized: "Quit without saving JavaScript blocks?")
-        question.informativeText = String(
-            localized: "Some sites may run JavaScript next time. Cancel to keep the temporary blocks.")
-        question.addButton(withTitle: String(localized: "Cancel"))
-        question.addButton(withTitle: String(localized: "Quit Without Saving"))
-        return question.runModal() == .alertSecondButtonReturn
-    }
 
-    /// Delays termination until outstanding writes finish and asks before losing temporary blocks.
-    ///
-    /// After the last decision, Chromium gets a bounded wait to save its profiles and exit, because
-    /// launchd stops the engine service as soon as Plume exits.
-    ///
-    /// - Parameter sender: The quitting application.
-    /// - Returns: A request to wait for the asynchronous reply.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if termination == nil {
-            let confirmed = approvedLoss
-            let permitted = Dictionary(
-                uniqueKeysWithValues: directory.others.map { (ObjectIdentifier($0), $0.approvedLoss) })
-            termination = Task {
-                guard !directory.busy else {
-                    termination = nil
-                    sender.reply(toApplicationShouldTerminate: false)
-                    return
-                }
-                let extra = directory.others
-                for profile in extra {
-                    await profile.prepareToQuit()
-                    if let scripts = profile.scripts,
-                        !scripts.unsavedBlocks.isSubset(of: permitted[ObjectIdentifier(profile)] ?? []),
-                        !profile.confirmTemporaryBlocks()
-                    {
-                        termination = nil
-                        sender.reply(toApplicationShouldTerminate: false)
-                        return
-                    }
-                }
-                await scripts?.flush()
-                if let scripts, !scripts.unsavedBlocks.isSubset(of: confirmed), !confirmTemporaryBlocks() {
-                    termination = nil
-                    sender.reply(toApplicationShouldTerminate: false)
-                    return
-                }
-                await self.prepareToQuit()
-                if permissions.locationError || extra.contains(where: { $0.permissions.locationError }) {
-                    let warning = NSAlert()
-                    warning.messageText = String(localized: "Location settings unavailable")
-                    warning.informativeText = String(
-                        localized: "Saved location choices may return next time. Cancel to retry before quitting.")
-                    warning.addButton(withTitle: String(localized: "Cancel"))
-                    warning.addButton(withTitle: String(localized: "Quit Without Saving"))
-                    if warning.runModal() != .alertSecondButtonReturn {
-                        permissions.retryLocation()
-                        for profile in extra { profile.permissions.retryLocation() }
-                        termination = nil
-                        sender.reply(toApplicationShouldTerminate: false)
-                        return
-                    }
-                    // The modal run loop may have delivered another navigation.
-                    await self.prepareToQuit()
-                }
-                if downloads.unfinished || extra.contains(where: { $0.downloads.unfinished })
-                    || temporaryLists.values.contains(where: { $0.unfinished })
-                {
-                    let warning = NSAlert()
-                    warning.messageText = String(localized: "Stop unfinished downloads?")
-                    warning.informativeText = String(
-                        localized: "Partial downloads can’t resume after quitting. Saved files stay on disk.")
-                    warning.addButton(withTitle: String(localized: "Cancel"))
-                    warning.addButton(withTitle: String(localized: "Stop and Quit"))
-                    guard warning.runModal() == .alertSecondButtonReturn else {
-                        termination = nil
-                        sender.reply(toApplicationShouldTerminate: false)
-                        return
-                    }
-                }
-                // Every quit decision is final. Take all windows offscreen together before
-                // draining work, without closing individual restorable tabs.
-                sender.hide(nil)
-                for list in Array(temporaryLists.values) { finish(list) }
-                while let task = draining.values.first { await task.value }
-                for profile in extra {
-                    await profile.downloads.end()
-                    await profile.prepareToQuit()
-                    await profile.closeForQuit()
-                }
-                await downloads.end()
-                await self.prepareToQuit()
-                await closeForQuit()
-                // launchd stops the engine when Plume exits, so let Chromium save its cookies first.
-                await ChromiumEngine.shared.finish()
-                await updates.finish()
-                sender.reply(toApplicationShouldTerminate: true)
+        private func confirmTemporaryBlocks() -> Bool {
+            if let window = NSApplication.shared.keyWindow, window.isVisible, let content = window.contentView,
+                live.values.contains(where: { ($0.current as? BrowserModel)?.isPresented(in: content) == true }),
+                !window.isMiniaturized, window.attachedSheet == nil, window.makeFirstResponder(nil)
+            {
+                permissions.showingQuitWarning = true
+                return false
             }
+            // The user can also quit from the Dock after closing every window.
+            let question = NSAlert()
+            question.messageText = String(localized: "Quit without saving JavaScript blocks?")
+            question.informativeText = String(
+                localized: "Some sites may run JavaScript next time. Cancel to keep the temporary blocks.")
+            question.addButton(withTitle: String(localized: "Cancel"))
+            question.addButton(withTitle: String(localized: "Quit Without Saving"))
+            return question.runModal() == .alertSecondButtonReturn
         }
-        return .terminateLater
-    }
+
+        /// Delays termination until outstanding writes finish and asks before losing temporary blocks.
+        ///
+        /// After the last decision, Chromium gets a bounded wait to save its profiles and exit, because
+        /// launchd stops the engine service as soon as Plume exits.
+        ///
+        /// - Parameter sender: The quitting application.
+        /// - Returns: A request to wait for the asynchronous reply.
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            if termination == nil {
+                let confirmed = approvedLoss
+                let permitted = Dictionary(
+                    uniqueKeysWithValues: directory.others.map { (ObjectIdentifier($0), $0.approvedLoss) })
+                termination = Task {
+                    guard !directory.busy else {
+                        termination = nil
+                        sender.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                    let extra = directory.others
+                    for profile in extra {
+                        await profile.prepareToQuit()
+                        if let scripts = profile.scripts,
+                            !scripts.unsavedBlocks.isSubset(of: permitted[ObjectIdentifier(profile)] ?? []),
+                            !profile.confirmTemporaryBlocks()
+                        {
+                            termination = nil
+                            sender.reply(toApplicationShouldTerminate: false)
+                            return
+                        }
+                    }
+                    await scripts?.flush()
+                    if let scripts, !scripts.unsavedBlocks.isSubset(of: confirmed), !confirmTemporaryBlocks() {
+                        termination = nil
+                        sender.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                    await self.prepareToQuit()
+                    if permissions.locationError || extra.contains(where: { $0.permissions.locationError }) {
+                        let warning = NSAlert()
+                        warning.messageText = String(localized: "Location settings unavailable")
+                        warning.informativeText = String(
+                            localized: "Saved location choices may return next time. Cancel to retry before quitting.")
+                        warning.addButton(withTitle: String(localized: "Cancel"))
+                        warning.addButton(withTitle: String(localized: "Quit Without Saving"))
+                        if warning.runModal() != .alertSecondButtonReturn {
+                            permissions.retryLocation()
+                            for profile in extra { profile.permissions.retryLocation() }
+                            termination = nil
+                            sender.reply(toApplicationShouldTerminate: false)
+                            return
+                        }
+                        // The modal run loop may have delivered another navigation.
+                        await self.prepareToQuit()
+                    }
+                    if downloads.unfinished || extra.contains(where: { $0.downloads.unfinished })
+                        || temporaryLists.values.contains(where: { $0.unfinished })
+                    {
+                        let warning = NSAlert()
+                        warning.messageText = String(localized: "Stop unfinished downloads?")
+                        warning.informativeText = String(
+                            localized: "Partial downloads can’t resume after quitting. Saved files stay on disk.")
+                        warning.addButton(withTitle: String(localized: "Cancel"))
+                        warning.addButton(withTitle: String(localized: "Stop and Quit"))
+                        guard warning.runModal() == .alertSecondButtonReturn else {
+                            termination = nil
+                            sender.reply(toApplicationShouldTerminate: false)
+                            return
+                        }
+                    }
+                    // Every quit decision is final. Take all windows offscreen together before
+                    // draining work, without closing individual restorable tabs.
+                    sender.hide(nil)
+                    for list in Array(temporaryLists.values) { finish(list) }
+                    while let task = draining.values.first { await task.value }
+                    for profile in extra {
+                        await profile.downloads.end()
+                        await profile.prepareToQuit()
+                        await profile.closeForQuit()
+                    }
+                    await downloads.end()
+                    await self.prepareToQuit()
+                    await closeForQuit()
+                    #if !PLUME_STORE
+                        // launchd stops the engine when Plume exits, so let Chromium save its cookies first.
+                        await ChromiumEngine.shared.finish()
+                        await updates.finish()
+                    #endif
+                    sender.reply(toApplicationShouldTerminate: true)
+                }
+            }
+            return .terminateLater
+        }
+    #endif
 }
 
 /// The same ordered set of restorable windows for startup and offline backup.

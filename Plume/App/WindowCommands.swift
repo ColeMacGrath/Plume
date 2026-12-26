@@ -35,9 +35,13 @@ struct WindowCommands {
             return !tabs.isPrivate && space != nil && CommandLine.arguments.contains("-uitest-command")
                 ? FakeSuggestions() : nil
         #else
-            guard !tabs.isPrivate, let space, let proxy, proxy.ready, !proxy.lockedOut,
-                proxy.configuration.permits(.suggestions, in: space)
-            else { return nil }
+            #if PLUME_STORE
+                guard !tabs.isPrivate, let space, let proxy, !proxy.closed else { return nil }
+            #else
+                guard !tabs.isPrivate, let space, let proxy, proxy.ready, !proxy.lockedOut,
+                    proxy.configuration.permits(.suggestions, in: space)
+                else { return nil }
+            #endif
             return RoutedSuggestions(proxy: proxy, space: space)
         #endif
     }

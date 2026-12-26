@@ -23,7 +23,7 @@ struct LibraryEditor: View {
                 TextField("Name", text: $title)
                 TextField("HTTPS address", text: $address).accessibilityIdentifier("bookmarkAddress")
                 TextField("Folder (optional)", text: $folder).accessibilityIdentifier("bookmarkFolder")
-                Text("The full address is saved, including any query.").font(.callout)
+                Text("The full address is saved, including any query.").font(Theme.note)
             case .visit(let item):
                 if model.collection == .archive {
                     Text("Delete this archived tab?").font(Theme.title)
@@ -55,8 +55,8 @@ struct LibraryEditor: View {
                     Text("All sites in this space since")
                     Text(date.formatted(date: .long, time: .standard)).bold()
                 }
-                Text("Matching archived tabs are deleted too. Closed tabs can’t be reopened.").font(.callout)
-                Text("This can’t be undone. Bookmarks and separate backups stay intact.").font(.callout)
+                Text("Matching archived tabs are deleted too. Closed tabs can’t be reopened.").font(Theme.note)
+                Text("This can’t be undone. Bookmarks and separate backups stay intact.").font(Theme.note)
             }
             if failed {
                 Label(
@@ -74,7 +74,9 @@ struct LibraryEditor: View {
             .buttonStyle(.glass)
         }
         .padding(Theme.outer)
-        .frame(width: Theme.commandHeight)
+        #if os(macOS)
+            .frame(width: Theme.commandHeight)
+        #endif
         .textFieldStyle(.roundedBorder)
         .disabled(busy)
         .interactiveDismissDisabled(busy)

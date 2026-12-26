@@ -23,17 +23,24 @@ struct WebsiteQuestion: View {
 
     /// The fields a login card shows, or nil for any other question.
     private var filling: (name: Bool, password: Bool)? {
-        if case .fill(let name, let password) = item.kind { (name, password) } else { nil }
+        #if os(macOS)
+            if case .fill(let name, let password) = item.kind { return (name, password) }
+        #endif
+        return nil
     }
 
     var body: some View {
-        if case .passkey(let prompt) = item.kind {
-            PasskeyQuestion(item: item, prompt: prompt, panels: panels)
-        } else if case .work(let request) = item.kind {
-            WorkQuestion(item: item, request: request, panels: panels)
-        } else {
+        #if os(macOS)
+            if case .passkey(let prompt) = item.kind {
+                PasskeyQuestion(item: item, prompt: prompt, panels: panels)
+            } else if case .work(let request) = item.kind {
+                WorkQuestion(item: item, request: request, panels: panels)
+            } else {
+                question
+            }
+        #else
             question
-        }
+        #endif
     }
 
     private var question: some View {
@@ -173,7 +180,7 @@ struct WebsiteQuestion: View {
             }
             .defaultFocus($refusing, item.kind != .alert && retrying == nil && filling == nil)
             .buttonStyle(.glass)
-            .controlSize(.regular)
+            .controlSize(Theme.answerControl)
         }
     }
 }
@@ -204,11 +211,13 @@ struct WebsiteQuestion: View {
             item: PageQuestion(site: "archive.example", kind: .signIn(retry: false), message: ""),
             panels: PagePanels())
     }
-    #Preview("Fill") {
-        WebsiteQuestion(
-            item: PageQuestion(site: "birds.example", kind: .fill(name: true, password: true), message: ""),
-            panels: PagePanels())
-    }
+    #if os(macOS)
+        #Preview("Fill") {
+            WebsiteQuestion(
+                item: PageQuestion(site: "birds.example", kind: .fill(name: true, password: true), message: ""),
+                panels: PagePanels())
+        }
+    #endif
     #Preview("Leave") {
         WebsiteQuestion(item: PageQuestion(site: "birds.example", kind: .leave, message: ""), panels: PagePanels())
     }

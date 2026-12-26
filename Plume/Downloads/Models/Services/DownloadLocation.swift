@@ -1,5 +1,7 @@
-import AppKit
-import CoreServices
+#if os(macOS)
+    import AppKit
+#endif
+import Foundation
 import Observation
 
 /// Where verified downloads are delivered, shared by every ordinary and private window.
@@ -57,80 +59,90 @@ import Observation
         bookmark = saved
         custom = saved != nil
         folderName = String(localized: "Downloads")
-        if let saved, let url = Self.resolve(saved) {
+        #if os(macOS)
+            if let saved, let url = Self.resolve(saved) {
+                folderName = FileManager.default.displayName(atPath: url.path(percentEncoded: false))
+                // Earlier files in this folder stay verifiable for Show in Finder.
+                _ = begin(url)
+            }
+        #endif
+    }
+
+    #if os(macOS)
+        /// The person's Downloads folder outside the sandbox container.
+        static var systemDownloads: URL {
+            let folder =
+                FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+                ?? URL.homeDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
+            return folder.resolvingSymlinksInPath()
+        }
+
+        /// The folder that receives the next completed download, if it can be reached.
+        var folder: URL? {
+            guard let bookmark else { return Self.systemDownloads }
+            return Self.resolve(bookmark)
+        }
+
+        private static func resolve(_ data: Data) -> URL? {
+            var stale = false
+            guard
+                let url = try? URL(
+                    resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil,
+                    bookmarkDataIsStale: &stale), !stale
+            else { return nil }
+            return url
+        }
+
+        /// Asks for a different folder with the system open panel.
+        ///
+        /// The panel's grant is turned into a security-scoped bookmark. Cancelling keeps the current choice.
+        func choose() async {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.allowsMultipleSelection = false
+            panel.prompt = String(localized: "Choose")
+            panel.message = String(localized: "Choose where Plume saves downloaded files.")
+            panel.directoryURL = folder ?? Self.systemDownloads
+            guard await present(panel) == .OK, let url = panel.url,
+                let data = try? url.bookmarkData(
+                    options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
+            else { return }
+            release()
+            if url.standardizedFileURL == Self.systemDownloads.standardizedFileURL {
+                useDownloads()
+                return
+            }
+            bookmark = data
+            defaults?.set(data, forKey: Self.bookmarkKey)
+            custom = true
+            unreachable = false
             folderName = FileManager.default.displayName(atPath: url.path(percentEncoded: false))
-            // Earlier files in this folder stay verifiable for Show in Finder.
-            _ = begin(url)
         }
-    }
 
-    /// The person's Downloads folder outside the sandbox container.
-    static var systemDownloads: URL {
-        let folder =
-            FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? URL.homeDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
-        return folder.resolvingSymlinksInPath()
-    }
-
-    /// The folder that receives the next completed download, if it can be reached.
-    var folder: URL? {
-        guard let bookmark else { return Self.systemDownloads }
-        return Self.resolve(bookmark)
-    }
-
-    private static func resolve(_ data: Data) -> URL? {
-        var stale = false
-        guard
-            let url = try? URL(
-                resolvingBookmarkData: data, options: [.withSecurityScope, .withoutUI], relativeTo: nil,
-                bookmarkDataIsStale: &stale), !stale
-        else { return nil }
-        return url
-    }
-
-    /// Asks for a different folder with the system open panel.
-    ///
-    /// The panel's grant is turned into a security-scoped bookmark. Cancelling keeps the current choice.
-    func choose() async {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = String(localized: "Choose")
-        panel.message = String(localized: "Choose where Plume saves downloaded files.")
-        panel.directoryURL = folder ?? Self.systemDownloads
-        guard await present(panel) == .OK, let url = panel.url,
-            let data = try? url.bookmarkData(
-                options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil)
-        else { return }
-        release()
-        if url.standardizedFileURL == Self.systemDownloads.standardizedFileURL {
-            useDownloads()
-            return
+        /// Returns to the system Downloads folder and forgets the custom bookmark.
+        func useDownloads() {
+            release()
+            bookmark = nil
+            defaults?.removeObject(forKey: Self.bookmarkKey)
+            custom = false
+            unreachable = false
+            folderName = String(localized: "Downloads")
         }
-        bookmark = data
-        defaults?.set(data, forKey: Self.bookmarkKey)
-        custom = true
-        unreachable = false
-        folderName = FileManager.default.displayName(atPath: url.path(percentEncoded: false))
-    }
 
-    /// Returns to the system Downloads folder and forgets the custom bookmark.
-    func useDownloads() {
-        release()
-        bookmark = nil
-        defaults?.removeObject(forKey: Self.bookmarkKey)
-        custom = false
-        unreachable = false
-        folderName = String(localized: "Downloads")
-    }
+        /// Shows the selected folder in Finder.
+        func reveal() {
+            guard let url = folder, begin(url) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }
+    #else
+        /// The app’s own folder, which the Files app shows under the app’s name.
+        nonisolated static var systemDownloads: URL { URL.documentsDirectory }
 
-    /// Shows the selected folder in Finder.
-    func reveal() {
-        guard let url = folder, begin(url) else { return }
-        NSWorkspace.shared.activateFileViewerSelecting([url])
-    }
+        /// The folder that receives the next completed download.
+        var folder: URL? { Self.systemDownloads }
+    #endif
 
     /// One destination and the file, if any, approved for replacement in the panel.
     nonisolated struct Destination: Sendable {
@@ -153,22 +165,24 @@ import Observation
         }
     }
 
-    /// Asks where to save one file before the transfer starts.
-    ///
-    /// - Parameter name: The browser-selected safe name.
-    /// - Returns: The file chosen in the save panel, or nil when the person cancels.
-    func ask(for name: String) async -> Destination? {
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = name
-        panel.canCreateDirectories = true
-        panel.isExtensionHidden = false
-        panel.directoryURL = folder ?? Self.systemDownloads
-        panel.prompt = String(localized: "Save")
-        guard await present(panel) == .OK, let url = panel.url, DownloadFiles.valid(url.lastPathComponent) else {
-            return nil
+    #if os(macOS)
+        /// Asks where to save one file before the transfer starts.
+        ///
+        /// - Parameter name: The browser-selected safe name.
+        /// - Returns: The file chosen in the save panel, or nil when the person cancels.
+        func ask(for name: String) async -> Destination? {
+            let panel = NSSavePanel()
+            panel.nameFieldStringValue = name
+            panel.canCreateDirectories = true
+            panel.isExtensionHidden = false
+            panel.directoryURL = folder ?? Self.systemDownloads
+            panel.prompt = String(localized: "Save")
+            guard await present(panel) == .OK, let url = panel.url, DownloadFiles.valid(url.lastPathComponent) else {
+                return nil
+            }
+            return try? Destination(url)
         }
-        return try? Destination(url)
-    }
+    #endif
 
     /// Copies a verified file from staging to the person's folder, asking when the folder is unavailable.
     ///
@@ -184,36 +198,46 @@ import Observation
             unreachable = false
             return delivered
         }
-        // The folder is missing or access was revoked. Ask once for this file.
         guard !Task.isCancelled else { return nil }
         unreachable = true
-        guard let picked = await ask(for: staged.lastPathComponent) else { return nil }
-        return try? await Self.place(staged, selection: picked)
+        #if os(macOS)
+            // The folder is missing or access was revoked. Ask once for this file.
+            guard let picked = await ask(for: staged.lastPathComponent) else { return nil }
+            return try? await Self.place(staged, selection: picked)
+        #else
+            return nil
+        #endif
     }
 
-    // Keep one security scope open for the custom folder so later Show in Finder checks work.
-    private func begin(_ url: URL) -> Bool {
-        guard bookmark != nil else { return true }
-        if accessed == url { return true }
-        release()
-        guard url.startAccessingSecurityScopedResource() else { return false }
-        accessed = url
-        return true
-    }
-
-    private func release() {
-        accessed?.stopAccessingSecurityScopedResource()
-        accessed = nil
-    }
-
-    private func present(_ panel: NSSavePanel) async -> NSApplication.ModalResponse {
-        if let window = NSApplication.shared.keyWindow, window.attachedSheet == nil {
-            return await panel.beginSheetModal(for: window)
+    #if os(macOS)
+        // Keep one security scope open for the custom folder so later Show in Finder checks work.
+        private func begin(_ url: URL) -> Bool {
+            guard bookmark != nil else { return true }
+            if accessed == url { return true }
+            release()
+            guard url.startAccessingSecurityScopedResource() else { return false }
+            accessed = url
+            return true
         }
-        return await withCheckedContinuation { continuation in
-            panel.begin { continuation.resume(returning: $0) }
+
+        private func release() {
+            accessed?.stopAccessingSecurityScopedResource()
+            accessed = nil
         }
-    }
+    #else
+        private func begin(_ url: URL) -> Bool { true }
+    #endif
+
+    #if os(macOS)
+        private func present(_ panel: NSSavePanel) async -> NSApplication.ModalResponse {
+            if let window = NSApplication.shared.keyWindow, window.attachedSheet == nil {
+                return await panel.beginSheetModal(for: window)
+            }
+            return await withCheckedContinuation { continuation in
+                panel.begin { continuation.resume(returning: $0) }
+            }
+        }
+    #endif
 
     /// Copies into a folder with the first free name, such as `Notes 2.zip`.
     ///

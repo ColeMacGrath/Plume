@@ -6,11 +6,13 @@ import Observation
     /// The ordinary profile used for local metadata, absent for temporary spaces.
     let identifier: UUID?
     private let storage: any WebsiteStorage
-    /// The controller for ordinary documents in this space, if supported.
-    var extensions: ExtensionHost? {
-        guard identifier != nil, !removing, !removed else { return nil }
-        return (storage as? WebKitStorage)?.extensions
-    }
+    #if os(macOS)
+        /// The controller for ordinary documents in this space, if supported.
+        var extensions: ExtensionHost? {
+            guard identifier != nil, !removing, !removed else { return nil }
+            return (storage as? WebKitStorage)?.extensions
+        }
+    #endif
 
     /// Connects an ordinary registry to the app-wide tracking default before its first document.
     /// - Parameter preference: The setting for regular HTTPS browsing only.
@@ -18,13 +20,15 @@ import Observation
         (storage as? WebKitStorage)?.protection.useOrdinaryDefault(preference)
     }
 
-    /// Connects an ordinary space to its grant store before any extension controller opens.
-    ///
-    /// - Parameter database: The ordinary installation’s encrypted metadata store.
-    func configureApprovals(_ database: LocalStorage) {
-        guard identifier != nil else { return }
-        (storage as? WebKitStorage)?.approvalStorage = database
-    }
+    #if os(macOS)
+        /// Connects an ordinary space to its grant store before any extension controller opens.
+        ///
+        /// - Parameter database: The ordinary installation’s encrypted metadata store.
+        func configureApprovals(_ database: LocalStorage) {
+            guard identifier != nil else { return }
+            (storage as? WebKitStorage)?.approvalStorage = database
+        }
+    #endif
 
     /// Connects this space's website storage to the shared proxy controller before any web view opens.
     ///
@@ -42,41 +46,54 @@ import Observation
         (storage as? WebKitStorage)?.proxy
     }
 
-    /// The space's engine rules, absent for storage that only offers WebKit.
-    var engines: EngineChoice? { (storage as? WebKitStorage)?.engines }
+    #if !PLUME_STORE
+        /// The space's engine rules, absent for storage that only offers WebKit.
+        var engines: EngineChoice? { (storage as? WebKitStorage)?.engines }
+    #endif
 
-    /// The space's saved logins, absent for storage without a profile.
-    var logins: LoginVault? { (storage as? WebKitStorage)?.logins }
+    #if os(macOS)
+        /// The space's saved logins, absent for storage without a profile.
+        var logins: LoginVault? { (storage as? WebKitStorage)?.logins }
+    #endif
 
-    /// The space's choices about work sign-in, absent for storage without a profile.
-    var work: WorkSignIns? { (storage as? WebKitStorage)?.work }
+    #if os(macOS)
+        /// The space's choices about work sign-in, absent for storage without a profile.
+        var work: WorkSignIns? { (storage as? WebKitStorage)?.work }
+    #endif
 
-    /// The space's page colors, absent for storage without websites.
-    var colors: SiteColors? { (storage as? WebKitStorage)?.colors }
+    #if !PLUME_STORE
+        /// The space's page colors, absent for storage without websites.
+        var colors: SiteColors? { (storage as? WebKitStorage)?.colors }
+    #endif
 
     #if DEBUG
         /// The space’s own storage for an offline page, so Settings shows what the page saved.
         var fixtureStorage: WebKitStorage { storage as? WebKitStorage ?? WebKitStorage() }
     #endif
 
-    /// The saved Chromium profile that this space’s Chrome extensions use.
-    ///
-    /// Nil for private windows, temporary Chromium pages and a space that is being removed.
-    var chromeSpace: (id: UUID, storage: WebKitStorage)? {
-        guard let identifier, !removing, !removed, let storage = storage as? WebKitStorage, storage.engines.available,
-            !storage.engines.temporary, !storage.engines.resetPending
-        else { return nil }
-        return (identifier, storage)
-    }
+    #if !PLUME_STORE
+        /// The saved Chromium profile that this space’s Chrome extensions use.
+        ///
+        /// Nil for private windows, temporary Chromium pages and a space that is being removed.
+        var chromeSpace: (id: UUID, storage: WebKitStorage)? {
+            guard let identifier, !removing, !removed, let storage = storage as? WebKitStorage,
+                storage.engines.available,
+                !storage.engines.temporary, !storage.engines.resetPending
+            else { return nil }
+            return (identifier, storage)
+        }
+    #endif
 
-    /// Returns the host needed for activation checks without opening a store for an empty window.
-    ///
-    /// - Parameter displayingPage: Whether this window is presenting a web document.
-    /// - Returns: The ordinary host, or nil for a new start page, private window or retiring space.
-    func activityHost(displayingPage: Bool) -> ExtensionHost? {
-        guard identifier != nil, !removing, !removed else { return nil }
-        return displayingPage ? extensions : (storage as? WebKitStorage)?.existingExtensions
-    }
+    #if os(macOS)
+        /// Returns the host needed for activation checks without opening a store for an empty window.
+        ///
+        /// - Parameter displayingPage: Whether this window is presenting a web document.
+        /// - Returns: The ordinary host, or nil for a new start page, private window or retiring space.
+        func activityHost(displayingPage: Bool) -> ExtensionHost? {
+            guard identifier != nil, !removing, !removed else { return nil }
+            return displayingPage ? extensions : (storage as? WebKitStorage)?.existingExtensions
+        }
+    #endif
 
     /// Whether the space has finished deleting its data.
     private(set) var removed = false

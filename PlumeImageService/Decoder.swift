@@ -4,25 +4,19 @@ import ImageIO
 import UniformTypeIdentifiers
 import XPC
 
-/// Serial, sandboxed image decoding for one signed browser.
+/// Turns a picture from a website into raw pixels inside a separate, sandboxed process.
 ///
 /// No files, URLs or security scopes cross XPC.
-@main nonisolated enum ImageDecoder {
+nonisolated enum ImageDecoder {
     private static let side = 112
     private static let limit = 8 * 1024 * 1024
 
-    /// Accepts only the enclosing app with the matching Debug or Release identity.
-    static func main() throws {
-        guard let service = Bundle.main.bundleIdentifier, service.hasSuffix(".Images") else { return }
-        let listener = try XPCListener(
-            service: service, targetQueue: DispatchQueue(label: service),
-            requirement: .isFromSameTeam(andMatchesSigningIdentifier: String(service.dropLast(7)))
-        ) { request in
-            request.accept { (message: XPCDictionary) -> XPCDictionary? in
-                autoreleasepool { decode(message) ?? XPCDictionary() }
-            }
-        }
-        withExtendedLifetime(listener) { dispatchMain() }
+    /// Decodes one picture and frees everything it needed.
+    ///
+    /// - Parameter request: The kind of picture and its untrusted bytes.
+    /// - Returns: Its size and pixels, or an empty answer for a picture that isn’t acceptable.
+    static func answer(_ request: XPCDictionary) -> XPCDictionary {
+        autoreleasepool { decode(request) ?? XPCDictionary() }
     }
 
     private static func decode(_ request: XPCDictionary) -> XPCDictionary? {

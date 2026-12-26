@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import CryptoKit
 import Observation
@@ -121,7 +120,12 @@ final class PageColors {
         self.settings = settings
         self.preferences = preferences
         site = address.map(DeviceRequest.authority)
-        dark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        #if os(macOS)
+            dark = NSApplication.shared.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        #else
+            // The view reports its own appearance as soon as it exists, before anything is drawn.
+            dark = false
+        #endif
         settings.attach(self)
         refresh()
     }
@@ -134,13 +138,23 @@ final class PageColors {
         refresh()
     }
 
-    /// Receives the actual web view's appearance without polling.
-    ///
-    /// - Parameter appearance: The system's effective appearance for this view.
-    func changed(_ appearance: NSAppearance) {
-        dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        refresh()
-    }
+    #if os(macOS)
+        /// Receives the actual web view's appearance without polling.
+        ///
+        /// - Parameter appearance: The system's effective appearance for this view.
+        func changed(_ appearance: NSAppearance) {
+            dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            refresh()
+        }
+    #else
+        /// Receives the actual web view's appearance without polling.
+        ///
+        /// - Parameter traits: The system's settings for this view.
+        func changed(_ traits: UITraitCollection) {
+            dark = traits.userInterfaceStyle == .dark
+            refresh()
+        }
+    #endif
 
     /// Writes the verified switch only when the desired rendering changes.
     func refresh() {

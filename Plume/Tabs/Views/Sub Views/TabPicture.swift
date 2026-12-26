@@ -9,8 +9,8 @@ struct TabPicture<Content: View>: View {
     /// Requires the row to remain an eligible background hover during capture.
     var sidebar = false
     /// Supplies the local tile when no safe image exists.
-    @ViewBuilder let content: (NSImage?) -> Content
-    @State private var result: (document: UUID, address: WebAddress?, image: NSImage)?
+    @ViewBuilder let content: (PlatformImage?) -> Content
+    @State private var result: (document: UUID, address: WebAddress?, image: PlatformImage)?
 
     private struct Request: Equatable {
         let document: UUID

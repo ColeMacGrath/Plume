@@ -673,6 +673,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     Print(message);
   } else if (operation == message::kLogin) {
     Login(message);
+  } else if (operation == message::kPull) {
+    Pull(message);
   } else if (operation == message::kPasskey) {
     PasskeyAnswer(message);
   } else if (operation == message::kLocation) {
@@ -1056,6 +1058,15 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
     if (!closing_ && visible_ && !assistant_url && frame && frame->IsMain()) LoginReport(message->GetArgumentList());
     return true;
   }
+  if (message->GetName() == message::kPull) {
+    if (!closing_ && visible_ && frame && frame->IsMain()) {
+      auto event = Message(message::kPull);
+      xpc_dictionary_set_int64(event, "id", message->GetArgumentList()->GetInt(0));
+      xpc_dictionary_set_bool(event, "value", message->GetArgumentList()->GetBool(1));
+      Engine::Shared().Send(event);
+    }
+    return true;
+  }
   if (message->GetName() == message::kPasskey) {
     if (!closing_ && passkeys && !assistant_url && frame && frame->IsMain()) {
       PasskeyCall(frame, message->GetArgumentList());
@@ -1109,6 +1120,22 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
   if (load_in_progress_) print_waiting_ = true;
   else Engine::Shared().Send(Message(message::kPrint));
   return true;
+}
+
+void PageClient::Pull(xpc_object_t message) {
+  const int64_t id = xpc_dictionary_get_int64(message, "id");
+  double x = 0, y = 0;
+  const auto frame = browser_->GetMainFrame();
+  if (id <= 0 || id > INT32_MAX || closing_ || !visible_ || assistant_url || !frame || !frame->IsValid() ||
+      !ReadDouble(message, "x", -message::kMaxViewPoints, message::kMaxViewPoints, x) ||
+      !ReadDouble(message, "y", -message::kMaxViewPoints, message::kMaxViewPoints, y)) {
+    return;
+  }
+  auto question = CefProcessMessage::Create(message::kPull);
+  question->GetArgumentList()->SetInt(0, static_cast<int>(id));
+  question->GetArgumentList()->SetDouble(1, x / std::max(1, width_));
+  question->GetArgumentList()->SetDouble(2, y / std::max(1, height_));
+  frame->SendProcessMessage(PID_RENDERER, question);
 }
 
 // MARK: Logins

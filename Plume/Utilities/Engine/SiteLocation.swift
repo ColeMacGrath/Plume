@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 
 /// Shares the Mac's position with one document in either engine, for as long as the person allows it.
 ///
@@ -90,7 +90,7 @@ final class SiteLocation {
         }
         asker = Asker(id: document, site: site, precise: precise)
         // A page can ask before Plume has checked it, or in a window behind another one.
-        let changes = NotificationCenter.default.notifications(named: NSWindow.didBecomeKeyNotification)
+        let changes = NotificationCenter.default.notifications(named: FrontWindow.changed)
         focus = Task { [weak self] in
             for await _ in changes.map({ _ in }) { self?.ask() }
         }

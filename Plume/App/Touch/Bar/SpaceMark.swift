@@ -1,0 +1,16 @@
+import SwiftUI
+
+/// The mark of a space on its button: its first letter, or the masks of private browsing.
+struct SpaceMark: View {
+    /// The space.
+    let space: TouchSpace
+
+    var body: some View {
+        if space.isPrivate {
+            Image(systemName: "theatermasks.fill").font(.title3.weight(.medium))
+        } else {
+            Text(verbatim: space.letter).font(.title3.weight(.semibold)).fontDesign(.rounded).contentTransition(
+                .opacity)
+        }
+    }
+}

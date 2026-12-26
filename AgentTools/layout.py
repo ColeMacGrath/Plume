@@ -13,7 +13,7 @@ def misplaced(src, rel):
     parts, stem = Path(rel).parts, Path(rel).stem
     top, p = parts[0], parts[1:]
     settings = Path(rel).suffix in (".xcconfig", ".entitlements", ".plist")
-    if rel == "PlumeImageService/Decoder.swift":
+    if rel in ("PlumeImageService/Decoder.swift", "PlumeImageService/Service.swift", "PlumeImageHelper/ImageHelperExtension.swift"):
         return None
     if top == "PlumeUITests" and p:
         flow = stem.removesuffix("UITests")
@@ -35,7 +35,10 @@ def misplaced(src, rel):
     if p[0] in ("Resources", "Utilities"):
         return None
     if p[0] in ("App", "General Views"):
-        return None if len(p) == 2 else f"{p[0]} has no folders inside"
+        # Only iPhone and iPad compile Touch. In App it holds one folder per part of the interface.
+        if p[1] == "Touch" and len(p) <= (4 if p[0] == "App" else 3):
+            return None
+        return None if len(p) == 2 else f"{p[0]} has no folders inside, except Touch for iPhone and iPad"
     if p[0] not in flows(src):
         return f"'{p[0]}' is not a flow or a shared folder. New flows need maintainer approval and an entry in FolderStructure.md"
     kind, inside = p[1], p[2:]

@@ -45,9 +45,16 @@ final class LocationBridge: NSObject, WKScriptMessageHandler {
                 watched = watched.filter(item => item.deref());
                 for (const item of watched) item.deref()?.dispatchEvent(new Event('change'));
             };
-            const make = (type, values) => Object.defineProperty(Object.create(type.prototype, Object.fromEntries(
-                Object.entries(values).map(([name, value]) => [name, {value, enumerable: true}]))),
-                'toJSON', {value: () => ({...values})});
+            const make = (type, values) => {
+                // An engine can add fields, such as WebKit's floor. Its own getter would throw here, so those are unknown.
+                const all = {};
+                for (const [name, {get}] of Object.entries(Object.getOwnPropertyDescriptors(type.prototype)))
+                    if (get) all[name] = null;
+                Object.assign(all, values);
+                return Object.defineProperty(Object.create(type.prototype, Object.fromEntries(
+                    Object.entries(all).map(([name, value]) => [name, {value, enumerable: true}]))),
+                    'toJSON', {value: () => ({...all})});
+            };
             const fault = (code, message) => make(GeolocationPositionError, {code, message});
             const tell = (callback, value) => { if (callback) queueMicrotask(() => callback(value)); };
             const rest = () => {

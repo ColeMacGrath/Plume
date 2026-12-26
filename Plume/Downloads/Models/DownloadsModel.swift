@@ -418,21 +418,23 @@ import Observation
                 await discard(url)
                 return nil
             }
-            if let location, location.asks, chosen == nil {
-                // The transfer waits while the person decides. Cancelling the panel cancels the download.
-                let picked = await location.ask(for: url.lastPathComponent)
-                guard let picked, id == attempt, phase == .running, !ending else {
-                    await discard(url)
-                    if picked == nil, id == attempt, phase == .running {
-                        stopSampling()
-                        writerMayBeActive = false
-                        self.name = url.lastPathComponent
-                        phase = .cancelled
+            #if os(macOS)
+                if let location, location.asks, chosen == nil {
+                    // The transfer waits while the person decides. Cancelling the panel cancels the download.
+                    let picked = await location.ask(for: url.lastPathComponent)
+                    guard let picked, id == attempt, phase == .running, !ending else {
+                        await discard(url)
+                        if picked == nil, id == attempt, phase == .running {
+                            stopSampling()
+                            writerMayBeActive = false
+                            self.name = url.lastPathComponent
+                            phase = .cancelled
+                        }
+                        return nil
                     }
-                    return nil
+                    chosen = picked
                 }
-                chosen = picked
-            }
+            #endif
             caution = DownloadFiles.caution(name, mime: mime)
             requestedPreview = location?.opensPDFs == true
             declaredPDF = mime?.lowercased() == "application/pdf"

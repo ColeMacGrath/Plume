@@ -17,7 +17,14 @@ struct CommandBarView: View {
     @State private var model = CommandBarModel()
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var solid
-    #if DEBUG
+    #if PLUME_STORE
+        #if DEBUG
+            @State private var allowed: Bool?
+        #else
+            @AppStorage("googlePhraseSuggestions") private var allowed: Bool?
+        #endif
+        private var enabled: Bool { allowed == true }
+    #elseif DEBUG
         @State private var enabled = true
     #else
         @AppStorage("googlePhraseSuggestions") private var enabled = true
@@ -93,19 +100,26 @@ struct CommandBarView: View {
                             .font(.callout).foregroundStyle(theme.muted).padding(Theme.space)
                     }
                     if !model.pageText && service != nil {
-                        Divider().padding(.horizontal, Theme.inset)
-                        VStack(alignment: .leading, spacing: Theme.hair) {
-                            Toggle("Google suggestions", isOn: $enabled)
-                                .toggleStyle(.switch)
-                                .accessibilityIdentifier("suggestions")
-                            Text("Sends search phrases of two or more words to Google while you type.")
-                                .font(.callout)
-                                .foregroundStyle(theme.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(Theme.space)
-                        .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
+                        #if PLUME_STORE
+                            if allowed != nil || !model.text.isEmpty {
+                                Divider().padding(.horizontal, Theme.inset)
+                                SuggestionChoice(allowed: $allowed)
+                            }
+                        #else
+                            Divider().padding(.horizontal, Theme.inset)
+                            VStack(alignment: .leading, spacing: Theme.hair) {
+                                Toggle("Google suggestions", isOn: $enabled)
+                                    .toggleStyle(.switch)
+                                    .accessibilityIdentifier("suggestions")
+                                Text("Sends search phrases of two or more words to Google while you type.")
+                                    .font(.callout)
+                                    .foregroundStyle(theme.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(Theme.space)
+                            .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
+                        #endif
                     }
                 }
                 .padding(Theme.gap)

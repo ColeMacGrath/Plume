@@ -22,12 +22,18 @@ struct SignInReturnPage: View {
                     "The app didn’t answer", systemImage: "app.dashed",
                     description: Text("Close this page and start signing in again from the app."))
             case .blocked:
-                ContentUnavailableView(
-                    "Couldn’t return to the app", systemImage: "network.slash",
-                    description: Text("Your proxy rules don’t allow connections to this Mac."))
+                ContentUnavailableView("Couldn’t return to the app", systemImage: "network.slash", description: reason)
             }
         }
         .foregroundStyle(theme.ink)
+    }
+
+    private var reason: Text {
+        #if PLUME_STORE
+            Text("Pages open after you decide about your saved proxy rules.")
+        #else
+            Text("Your proxy rules don’t allow connections to this Mac.")
+        #endif
     }
 }
 

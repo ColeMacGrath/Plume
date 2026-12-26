@@ -126,5 +126,9 @@ def static_checks(src, paths):
         require(re.findall(rf"(?m)^{setting}\s*=\s*(\S+)", config) == ["YES"], "Check " + setting)
     for path in (src / "Plume").glob("*.entitlements"):
         ent = plistlib.loads(path.read_bytes())
-        for key in ("com.apple.security.app-sandbox", "com.apple.security.hardened-process"):
+        # iOS puts every app in its sandbox and has no key for it. Only the iPhone and iPad files may leave it out.
+        keys = ["com.apple.security.hardened-process"]
+        if not path.stem.endswith("Mobile"):
+            keys.append("com.apple.security.app-sandbox")
+        for key in keys:
             require(ent.get(key) is True, f"Missing {key}")

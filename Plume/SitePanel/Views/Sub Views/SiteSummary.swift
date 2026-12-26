@@ -57,7 +57,7 @@ struct SiteSummary: View {
                     }
                     Spacer()
                     Button("Zoom Out", systemImage: "minus") { zoom(-1) }
-                        .labelStyle(.iconOnly).disabled(page.zoom == SiteZoom.levels.first)
+                        .labelStyle(ZoomSymbol()).disabled(page.zoom == SiteZoom.levels.first)
                     Button {
                         zoom(0)
                     } label: {
@@ -65,9 +65,9 @@ struct SiteSummary: View {
                     }
                     .help("Actual Size")
                     Button("Zoom In", systemImage: "plus") { zoom(1) }
-                        .labelStyle(.iconOnly).disabled(page.zoom == SiteZoom.levels.last)
+                        .labelStyle(ZoomSymbol()).disabled(page.zoom == SiteZoom.levels.last)
                 }
-                .controlSize(.small)
+                .controlSize(Theme.panelControl)
                 if let permissions {
                     if cameraBlocked {
                         HStack(spacing: Theme.gap) {
@@ -106,7 +106,7 @@ struct SiteSummary: View {
                             Image(systemName: "hand.raised").accessibilityHidden(true)
                             Text("No saved device permissions")
                         }
-                        .font(.body.weight(.medium))
+                        .font(Theme.statusLine.weight(.medium))
                     }
                 }
                 Divider()
@@ -127,5 +127,15 @@ struct SiteSummary: View {
     private static func blocked(_ type: AVMediaType) -> Bool {
         let state = AVCaptureDevice.authorizationStatus(for: type)
         return state == .denied || state == .restricted
+    }
+}
+
+/// Gives the flat minus the height of a line of text, so its button is as tall as the ones beside it.
+private struct ZoomSymbol: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ZStack {
+            Text(verbatim: "0").hidden()
+            configuration.icon
+        }
     }
 }

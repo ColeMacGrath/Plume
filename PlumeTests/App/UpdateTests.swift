@@ -250,7 +250,8 @@ struct UpdateTests {
     @MainActor @Test func `Every space shares one release check`() async throws {
         let root = WindowSessions(key: nil, store: FakeTabStore())
         let child = WindowSessions(
-            key: nil, store: FakeTabStore(), secondary: UUID(), proxy: root.proxy, updates: root.updates)
+            key: nil, store: FakeTabStore(), secondary: UUID(), proxy: root.proxy)
+        child.updates = root.updates
         #expect(child.updates === root.updates)
         #expect(!root.updates.ready && !root.updates.critical && root.updates.missingSystem == nil)
     }

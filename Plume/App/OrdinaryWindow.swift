@@ -14,6 +14,7 @@ struct OrdinaryWindow: View {
         Group {
             if let sessions = launch.sessions {
                 document(sessions).environment(links)
+                    .modifier(SyncNotice(model: launch.sync, isActive: active))
             } else {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -58,14 +59,16 @@ struct OrdinaryWindow: View {
                     }
                 }
             #endif
-            .task(priority: .utility) {
-                do {
-                    // Let the first window render before requesting optional WebKit capabilities.
-                    try await Task.sleep(for: .seconds(1))
-                } catch {
-                    return
+            #if !PLUME_STORE
+                .task(priority: .utility) {
+                    do {
+                        // Let the first window render before requesting optional WebKit capabilities.
+                        try await Task.sleep(for: .seconds(1))
+                    } catch {
+                        return
+                    }
+                    _ = await PrivateWebKit.launchProbe.capabilities()
                 }
-                _ = await PrivateWebKit.launchProbe.capabilities()
-            }
+            #endif
     }
 }

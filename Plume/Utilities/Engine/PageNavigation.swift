@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import AVFoundation
 import Observation
 
@@ -51,17 +51,19 @@ nonisolated enum PageLocation: Equatable, Sendable {
     }
 }
 
-/// How a sign-in for an app that waits on this Mac ended.
-nonisolated enum SignInReturn: Equatable, Sendable {
-    /// The app took the answer.
-    case delivered
-    /// The person kept the answer from the app.
-    case declined
-    /// No app was listening any more.
-    case unanswered
-    /// The proxy rules don’t allow a direct connection to this Mac.
-    case blocked
-}
+#if os(macOS)
+    /// How a sign-in for an app that waits on this Mac ended.
+    nonisolated enum SignInReturn: Equatable, Sendable {
+        /// The app took the answer.
+        case delivered
+        /// The person kept the answer from the app.
+        case declined
+        /// No app was listening any more.
+        case unanswered
+        /// The proxy rules don’t allow a direct connection to this Mac.
+        case blocked
+    }
+#endif
 
 /// The properties a window can observe independently during navigation.
 @Observable final class PageNavigation {
@@ -71,7 +73,7 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     /// Whether the owning ordinary window allows on-demand card pictures.
     @ObservationIgnored var allowsTabPicture = false
     /// Requests one checked image, optionally inspecting readable components for temporary cards.
-    @ObservationIgnored var tabPicture: ((_ inspectComponents: Bool) async -> NSImage?)?
+    @ObservationIgnored var tabPicture: ((_ inspectComponents: Bool) async -> PlatformImage?)?
 
     /// The document eligible for a card, absent for private surfaces and sensitive page states.
     var pictureIdentity: UUID? {
@@ -91,8 +93,10 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     weak var proxyController: ProxyController?
     /// Owning space identifier for per-site proxy overrides, absent in private windows.
     var proxySpaceID: UUID?
-    /// Opens proxy settings from the recovery page or site lock popover.
-    @ObservationIgnored var openProxySettings: (() -> Void)?
+    #if !PLUME_STORE
+        /// Opens proxy settings from the recovery page or site lock popover.
+        @ObservationIgnored var openProxySettings: (() -> Void)?
+    #endif
     /// The last committed navigation's requested privacy level.
     var activeProtection = DocumentProtection()
     /// Whether this WebKit version could not verify fingerprint protection.
@@ -101,74 +105,78 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     var extensionWindow: UUID?
     /// Updates selection as this page returns to the foreground.
     @ObservationIgnored var extensionFocus: ((Bool) -> Void)?
-    /// Opens a Chrome extension’s popup beside this page, or tells the extension about the click when it has none.
-    @ObservationIgnored var openExtension: ((ChromeExtension, _ clicked: Bool) -> Bool)?
+    #if !PLUME_STORE
+        /// Opens a Chrome extension’s popup beside this page, or tells the extension about the click when it has none.
+        @ObservationIgnored var openExtension: ((ChromeExtension, _ clicked: Bool) -> Bool)?
+    #endif
 
     /// Matches system callbacks only inside the dedicated sign-in window.
     @ObservationIgnored var finishAuthentication: ((URL) -> Bool)?
     /// One app-initiated code transaction tied to this live ordinary tab.
     @ObservationIgnored var externalCallback: ExternalAppCallback?
-    /// The sign-in that an app on this Mac started here and waits for on a local port.
-    @ObservationIgnored var loopback: LoopbackReturn?
-    /// The end of that sign-in, shown until another document opens.
-    private(set) var signInReturn: SignInReturn?
-    @ObservationIgnored private var delivery: Task<Void, Never>?
-    /// Passes an approved answer to the waiting app.
-    ///
-    /// Tests replace it, because their sandbox can’t accept connections.
-    @ObservationIgnored var handOver: (LoopbackReturn, URL) async -> LoopbackReturn.Answer = { await $0.deliver($1) }
+    #if os(macOS)
+        /// The sign-in that an app on this Mac started here and waits for on a local port.
+        @ObservationIgnored var loopback: LoopbackReturn?
+        /// The end of that sign-in, shown until another document opens.
+        private(set) var signInReturn: SignInReturn?
+        @ObservationIgnored private var delivery: Task<Void, Never>?
+        /// Passes an approved answer to the waiting app.
+        ///
+        /// Tests replace it, because their sandbox can’t accept connections.
+        @ObservationIgnored var handOver: (LoopbackReturn, URL) async -> LoopbackReturn.Answer = {
+            await $0.deliver($1)
+        }
 
-    /// Offers a sign-in answer to the app that waits for it, in place of opening its plain HTTP address.
-    ///
-    /// Nothing leaves the page before the person agrees. A website gets one question for each sign-in, so it can’t
-    /// repeat a refused one.
-    ///
-    /// - Parameters:
-    ///   - url: A main-frame destination chosen by the page.
-    ///   - open: Opens the secure page that the app names next, or nil to show the result instead. The system’s
-    ///     sign-in window never follows it.
-    /// - Returns: Whether this was the expected return. The engine must then cancel the navigation.
-    func returnToLocalApp(_ url: URL, open: ((WebAddress) -> Void)?) -> Bool {
-        guard let request = loopback, request.matches(url) else { return false }
-        // An unanswered pop-up offer gives way. Without the return, the page would wait forever.
-        panels.dismissPopup()
-        // Another question or presentation keeps the screen. The page can try again after it.
-        guard undisturbed else { return true }
-        let document = searchIdentity
-        // The visible page can belong to another account provider that the sign-in passed through.
-        panels.ask(
-            site: request.issuer, kind: .localApp, message: request.site, clicked: true
-        ) { [weak self] answer in
-            guard let self, searchIdentity == document, loopback != nil else { return }
-            loopback = nil
-            guard answer != nil else {
-                signInReturn = .declined
+        /// Offers a sign-in answer to the app that waits for it, in place of opening its plain HTTP address.
+        ///
+        /// Nothing leaves the page before the person agrees. A website gets one question for each sign-in, so it can’t
+        /// repeat a refused one.
+        ///
+        /// - Parameters:
+        ///   - url: A main-frame destination chosen by the page.
+        ///   - open: Opens the secure page that the app names next, or nil to show the result instead. The system’s
+        ///     sign-in window never follows it.
+        /// - Returns: Whether this was the expected return. The engine must then cancel the navigation.
+        func returnToLocalApp(_ url: URL, open: ((WebAddress) -> Void)?) -> Bool {
+            guard let request = loopback, request.matches(url) else { return false }
+            // An unanswered pop-up offer gives way. Without the return, the page would wait forever.
+            panels.dismissPopup()
+            // Another question or presentation keeps the screen. The page can try again after it.
+            guard undisturbed else { return true }
+            let document = searchIdentity
+            // The visible page can belong to another account provider that the sign-in passed through.
+            panels.ask(
+                site: request.issuer, kind: .localApp, message: request.site, clicked: true
+            ) { [weak self] answer in
+                guard let self, searchIdentity == document, loopback != nil else { return }
+                loopback = nil
+                guard answer != nil else {
+                    signInReturn = .declined
+                    return
+                }
+                deliver(url, to: request, open: finishAuthentication == nil ? open : nil)
+            }
+            return true
+        }
+
+        private func deliver(_ url: URL, to request: LoopbackReturn, open: ((WebAddress) -> Void)?) {
+            guard proxyController?.decision(for: url, spaceID: proxySpaceID).isFailClosed != true else {
+                signInReturn = .blocked
                 return
             }
-            deliver(url, to: request, open: finishAuthentication == nil ? open : nil)
-        }
-        return true
-    }
-
-    private func deliver(_ url: URL, to request: LoopbackReturn, open: ((WebAddress) -> Void)?) {
-        switch proxyController?.decision(for: url, spaceID: proxySpaceID) ?? .direct {
-        case .direct, .localIntercept: break
-        case .proxy, .blocked:
-            signInReturn = .blocked
-            return
-        }
-        let document = searchIdentity
-        let handOver = handOver
-        delivery = Task { [weak self] in
-            let answer = await handOver(request, url)
-            guard !Task.isCancelled, let self, searchIdentity == document else { return }
-            switch answer {
-            case .silent: signInReturn = .unanswered
-            case .accepted(let next?) where open != nil: open?(next)
-            case .accepted: signInReturn = .delivered
+            let document = searchIdentity
+            let handOver = handOver
+            delivery = Task { [weak self] in
+                let answer = await handOver(request, url)
+                guard !Task.isCancelled, let self, searchIdentity == document else { return }
+                switch answer {
+                case .silent: signInReturn = .unanswered
+                case .accepted(let next?) where open != nil: open?(next)
+                case .accepted: signInReturn = .delivered
+                }
             }
         }
-    }
+    #endif
 
     /// Changes when a browser action or selection invalidates an in-flight app return.
     @ObservationIgnored private(set) var externalCallbackRevision = 0
@@ -210,12 +218,20 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     var paired = false
     /// Receives normalized inward progress and a release flag from the active document.
     @ObservationIgnored var onOverview: ((CGFloat, Bool) -> Void)?
+    #if os(macOS)
+        /// Two fingers that pull the page down to load it again.
+        let pull = PagePull()
+    #endif
 
     /// Creates a page where a single native interaction owns Escape.
     init() {
-        login.attach(self)
-        passkeys.attach(self)
-        playback.attach(self)
+        #if os(macOS)
+            login.attach(self)
+            passkeys.attach(self)
+        #endif
+        #if !PLUME_STORE
+            playback.attach(self)
+        #endif
         panels.didPresent = { [weak self] in
             guard let self else { return }
             exitWebsite?()
@@ -223,11 +239,13 @@ nonisolated enum SignInReturn: Equatable, Sendable {
             devices?.cancel(self)
             video.end()
         }
-        video.didPresent = { [weak self] in
-            guard let self else { return }
-            devices?.cancel(self)
-            dismissPanels()
-        }
+        #if os(macOS)
+            video.didPresent = { [weak self] in
+                guard let self else { return }
+                devices?.cancel(self)
+                dismissPanels()
+            }
+        #endif
     }
 
     /// Whether a permission decision can take keyboard focus on this page.
@@ -239,8 +257,10 @@ nonisolated enum SignInReturn: Equatable, Sendable {
             && !video.presenting && failure == nil && selection == nil
     }
 
-    /// Creates a notice from the committed host, transport evidence and exit action.
-    @ObservationIgnored var makeFullScreenNotice: ((String, Bool, @escaping () -> Void) -> NSView)?
+    #if os(macOS)
+        /// Creates a notice from the committed host, transport evidence and exit action.
+        @ObservationIgnored var makeFullScreenNotice: ((String, Bool, @escaping () -> Void) -> NSView)?
+    #endif
     /// Leaves the current website presentation without handing input to the document.
     @ObservationIgnored var exitWebsite: (() -> Void)?
 
@@ -339,47 +359,51 @@ nonisolated enum SignInReturn: Equatable, Sendable {
         return accepted && eligible()
     }
 
-    /// A file picker supplied only when sandbox access is enabled.
-    @ObservationIgnored var pickFiles: ((NSWindow, String, Bool) async -> [URL]?)?
-    /// Ends each scope provided by the system picker, including stale selections.
-    @ObservationIgnored var releaseFile: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+    #if os(macOS)
+        /// A file picker supplied only when sandbox access is enabled.
+        @ObservationIgnored var pickFiles: ((NSWindow, String, Bool) async -> [URL]?)?
+        /// Ends each scope provided by the system picker, including stale selections.
+        @ObservationIgnored var releaseFile: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
+    #endif
     @ObservationIgnored private var selection: Task<Void, Never>?
 
-    /// Asks the installed picker for files and drops any answer after a page change.
-    ///
-    /// - Parameters:
-    ///   - window: The presenting window.
-    ///   - site: The trusted main frame.
-    ///   - multiple: Whether the control accepts more than one file.
-    ///   - deliver: Receives the selected files while access is active, or nil if cancelled or no longer trusted.
-    func selectFiles(in window: NSWindow, site: String, multiple: Bool, deliver: @escaping ([URL]?) -> Void) {
-        guard let pickFiles, secureSite == site, canAnswerDevice, window.attachedSheet == nil else {
-            deliver(nil)
-            return
+    #if os(macOS)
+        /// Asks the installed picker for files and drops any answer after a page change.
+        ///
+        /// - Parameters:
+        ///   - window: The presenting window.
+        ///   - site: The trusted main frame.
+        ///   - multiple: Whether the control accepts more than one file.
+        ///   - deliver: Receives the selected files while access is active, or nil if cancelled or no longer trusted.
+        func selectFiles(in window: NSWindow, site: String, multiple: Bool, deliver: @escaping ([URL]?) -> Void) {
+            guard let pickFiles, secureSite == site, canAnswerDevice, window.attachedSheet == nil else {
+                deliver(nil)
+                return
+            }
+            selection = Task { [weak self, weak window, releaseFile] in
+                guard !Task.isCancelled, let window, self?.secureSite == site, self?.canAnswer() == true else {
+                    if !Task.isCancelled { self?.selection = nil }
+                    deliver(nil)
+                    return
+                }
+                let files = await pickFiles(window, site, multiple)
+                defer { files?.forEach(releaseFile) }
+                guard !Task.isCancelled, let self else {
+                    deliver(nil)
+                    return
+                }
+                selection = nil
+                guard secureSite == site, canAnswerDevice, let files, !files.isEmpty,
+                    multiple || files.count == 1, files.allSatisfy(\.isFileURL)
+                else {
+                    deliver(nil)
+                    return
+                }
+                deliver(files)
+            }
+            devices?.cancel(self)
         }
-        selection = Task { [weak self, weak window, releaseFile] in
-            guard !Task.isCancelled, let window, self?.secureSite == site, self?.canAnswer() == true else {
-                if !Task.isCancelled { self?.selection = nil }
-                deliver(nil)
-                return
-            }
-            let files = await pickFiles(window, site, multiple)
-            defer { files?.forEach(releaseFile) }
-            guard !Task.isCancelled, let self else {
-                deliver(nil)
-                return
-            }
-            selection = nil
-            guard secureSite == site, canAnswerDevice, let files, !files.isEmpty,
-                multiple || files.count == 1, files.allSatisfy(\.isFileURL)
-            else {
-                deliver(nil)
-                return
-            }
-            deliver(files)
-        }
-        devices?.cancel(self)
-    }
+    #endif
 
     /// Invalidates the current reply and asks the system to close its picker.
     func cancelSelection() {
@@ -390,7 +414,9 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     /// Discards any pending file selection when the document or visible tab changes.
     func dismissPanels() {
         invalidateExternalCallback()
-        login.hide()
+        #if os(macOS)
+            login.hide()
+        #endif
         showingAlerts = false
         peek = nil
         exitWebsite?()
@@ -400,12 +426,16 @@ nonisolated enum SignInReturn: Equatable, Sendable {
 
     /// Native controls bound to this page.
     let panels = PagePanels()
-    /// Suggestions for the page's login fields, and the offer to save a login.
-    let login = PageLogin()
-    /// Passkeys the page asks for.
-    let passkeys = PagePasskeys()
-    /// Protected playback that Chromium refused, and the offer to try WebKit.
-    let playback = PagePlayback()
+    #if os(macOS)
+        /// Suggestions for the page's login fields, and the offer to save a login.
+        let login = PageLogin()
+        /// Passkeys the page asks for.
+        let passkeys = PagePasskeys()
+    #endif
+    #if !PLUME_STORE
+        /// Protected playback that Chromium refused, and the offer to try WebKit.
+        let playback = PagePlayback()
+    #endif
     /// The question presenter while this page is selected.
     @ObservationIgnored weak var devices: (any DeviceDelegate)? {
         didSet { if devices != nil, devices !== oldValue { onPresenter?() } }
@@ -440,11 +470,17 @@ nonisolated enum SignInReturn: Equatable, Sendable {
         endAlerts()
         showingAlerts = false
         alertsDenied = false
-        login.committed()
-        passkeys.forget()
-        playback.forget()
+        #if os(macOS)
+            login.committed()
+            passkeys.forget()
+        #endif
+        #if !PLUME_STORE
+            playback.forget()
+        #endif
         searchIdentity = UUID()
-        signInReturn = nil
+        #if os(macOS)
+            signInReturn = nil
+        #endif
         peek = nil
         locationSite = nil
     }
@@ -536,7 +572,7 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     ///
     /// The caller checks the page again, so returning early never grants anything.
     private func focusReturn(_ document: UUID) async {
-        let changes = NotificationCenter.default.notifications(named: NSWindow.didBecomeKeyNotification)
+        let changes = NotificationCenter.default.notifications(named: FrontWindow.changed)
         let focused = Task { [weak self] in
             guard self?.canAnswerDevice == false else { return }
             for await _ in changes.map({ _ in }) {
@@ -565,6 +601,11 @@ nonisolated enum SignInReturn: Equatable, Sendable {
 
     /// Whether the main document can keep approved capture across tab switches.
     private(set) var hasCall = false
+
+    /// Whether the person put this call’s floating controls away.
+    ///
+    /// The call goes on and can still be ended elsewhere. A new device or a new call shows the controls again.
+    var hidesCall = false
 
     /// Ends the capturing document when leaving its space, even from another tab.
     func endCall() {
@@ -596,29 +637,32 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     /// - Returns: False for a stale page, a private window or a tab that is no longer selected.
     func beginCall(_ request: DeviceRequest) -> Bool {
         guard request.resource != .location, !request.embedded,
-            request.resource != .screen || engine == .chromium,
+            request.resource != .screen || sharesScreen,
             granted.isEmpty || hasCall, secureSite == request.site, reserveCall?() == true
         else { return false }
         hasCall = true
+        hidesCall = false
         authorize(request)
         return true
     }
 
-    /// Updates CEF's aggregate capture state and retires access when all tracks end.
-    ///
-    /// - Parameters:
-    ///   - video: Any camera or screen track.
-    ///   - audio: Any microphone track.
-    func chromiumCapture(video: Bool, audio: Bool) {
-        guard (!video || screenAccess || granted.contains(.camera)), !audio || granted.contains(.microphone) else {
-            stopCapture?()
-            return
+    #if !PLUME_STORE
+        /// Updates CEF's aggregate capture state and retires access when all tracks end.
+        ///
+        /// - Parameters:
+        ///   - video: Any camera or screen track.
+        ///   - audio: Any microphone track.
+        func chromiumCapture(video: Bool, audio: Bool) {
+            guard (!video || screenAccess || granted.contains(.camera)), !audio || granted.contains(.microphone) else {
+                stopCapture?()
+                return
+            }
+            // A combined video bit cannot establish that the camera is running during a presentation.
+            camera = video && !screenAccess
+            microphone = audio
+            if !video && !audio { clearMedia() }
         }
-        // A combined video bit cannot establish that the camera is running during a presentation.
-        camera = video && !screenAccess
-        microphone = audio
-        if !video && !audio { clearMedia() }
-    }
+    #endif
 
     /// Records the capabilities allowed for the live document before WebKit starts capture.
     ///
@@ -641,6 +685,7 @@ nonisolated enum SignInReturn: Equatable, Sendable {
         ending?.cancel()
         ending = nil
         hasCall = false
+        hidesCall = false
         microphonePaused = false
         cameraPaused = false
     }
@@ -743,7 +788,7 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     var canGoForward = false
 
     /// Captures a print action bound to this particular document and key window.
-    @ObservationIgnored var output: ((NSWindow) -> ((URL?) async -> Bool)?)?
+    @ObservationIgnored var output: ((PlatformWindow) -> ((URL?) async -> Bool)?)?
 
     /// Receives a website's own request to print this document, already limited by the engine.
     @ObservationIgnored var onPrintRequest: (() -> Void)?
@@ -788,25 +833,35 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     @ObservationIgnored var find: ((String, Bool, @escaping (Bool) -> Void) -> Void)?
     /// The engine drawing this page, fixed for the life of the page.
     var engine = EngineKind.webKit
-    /// Only a completed Google lookup for this Chromium document suppresses the unavailable status.
-    var threatChecked = false
-    /// Page-scoped lookup information with no key, URL or service error body.
-    var threatFailure = ThreatLookup.Failure.pending
-    /// A lookup is running for this document.
-    var checkingThreat = false
-    /// An automatic history check keeps the sidebar stable until it has a result.
-    var automaticThreatCheck = false
-    /// Check an existing page when protection becomes available.
-    @ObservationIgnored var resumeThreatCheck: (() -> Void)?
-    /// Retry without resubmitting the page or interrupting a call.
-    @ObservationIgnored var retryThreatCheck: (() -> Void)?
-    /// Empties what the shown website stored in the Chromium profile that rendered this tab.
-    @ObservationIgnored var clearChromiumSite: ((WebAddress) async -> Bool)?
-    /// The owning space's engine rules, absent outside ordinary and private browsing.
-    var engines: EngineChoice? { privacyStore?.engines }
+    /// Whether this page may share the screen, which only Chromium offers.
+    private var sharesScreen: Bool {
+        #if PLUME_STORE
+            false
+        #else
+            engine == .chromium
+        #endif
+    }
+    #if !PLUME_STORE
+        /// Only a completed Google lookup for this Chromium document suppresses the unavailable status.
+        var threatChecked = false
+        /// Page-scoped lookup information with no key, URL or service error body.
+        var threatFailure = ThreatLookup.Failure.pending
+        /// A lookup is running for this document.
+        var checkingThreat = false
+        /// An automatic history check keeps the sidebar stable until it has a result.
+        var automaticThreatCheck = false
+        /// Check an existing page when protection becomes available.
+        @ObservationIgnored var resumeThreatCheck: (() -> Void)?
+        /// Retry without resubmitting the page or interrupting a call.
+        @ObservationIgnored var retryThreatCheck: (() -> Void)?
+        /// Empties what the shown website stored in the Chromium profile that rendered this tab.
+        @ObservationIgnored var clearChromiumSite: ((WebAddress) async -> Bool)?
+        /// The owning space's engine rules, absent outside ordinary and private browsing.
+        var engines: EngineChoice? { privacyStore?.engines }
 
-    /// Resolves a space change made during this load only when the same tab explicitly reloads.
-    @ObservationIgnored var engineOnReload: (() -> EngineChoice?)?
+        /// Resolves a space change made during this load only when the same tab explicitly reloads.
+        @ObservationIgnored var engineOnReload: (() -> EngineChoice?)?
+    #endif
 
     /// The current page scale expressed as a percentage.
     var zoom = 100
@@ -816,7 +871,9 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     /// The fraction loaded, or nil when idle.
     var progress: Double? {
         didSet {
-            if progress != nil, !isLoading { engineOnReload = nil }
+            #if !PLUME_STORE
+                if progress != nil, !isLoading { engineOnReload = nil }
+            #endif
             isLoading = progress != nil
         }
     }
@@ -852,7 +909,7 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     ///   - failed: The engine’s actual failing address.
     func offerRouterReview(_ visit: HTTPDestination?, failed: URL?) {
         guard failure == .certificate || failure == .unreachable, let visit, visit.isRouter, let failed,
-            HTTPDestination.same(failed, visit.secure), !passive, !previewOnly,
+            HTTPDestination.same(HTTPDestination.requested(failed), visit.secure), !passive, !previewOnly,
             finishAuthentication == nil, externalCallback == nil, replacePage != nil
         else { return }
         routerReview = visit
@@ -908,41 +965,47 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     /// Replaces the engine only for a validated address submitted through native browser controls.
     @ObservationIgnored var routeSubmission: ((WebAddress) -> Bool)?
     /// A checked destination safe to retry as a GET.
-    var retryAddress: WebAddress? {
-        didSet { recoveryRevision = nil }
-    }
+    #if PLUME_STORE
+        var retryAddress: WebAddress?
+    #else
+        var retryAddress: WebAddress? {
+            didSet { recoveryRevision = nil }
+        }
+    #endif
 
-    private var recoveryRevision: UInt64?
+    #if !PLUME_STORE
+        private var recoveryRevision: UInt64?
 
-    /// Arms automatic retry only for an unsent secure GET stopped by endpoint preflight.
-    func armProxyRecovery() {
-        guard failure == .proxyBlocked, case .blocked(.proxyUnreachable) = proxyDecision,
-            retryAddress?.url.scheme?.lowercased() == "https", finishAuthentication == nil, !previewOnly
-        else { return }
-        recoveryRevision = proxyController?.revision
-    }
+        /// Arms automatic retry only for an unsent secure GET stopped by endpoint preflight.
+        func armProxyRecovery() {
+            guard failure == .proxyBlocked, case .blocked(.proxyUnreachable) = proxyDecision,
+                retryAddress?.url.scheme?.lowercased() == "https", finishAuthentication == nil, !previewOnly
+            else { return }
+            recoveryRevision = proxyController?.revision
+        }
 
-    /// The same forced endpoint while its policy and blocked request are still current.
-    var recoveryEndpoint: UUID? {
-        guard let recoveryRevision, let controller = proxyController, controller.revision == recoveryRevision,
-            !passive, !previewOnly, finishAuthentication == nil, failure == .proxyBlocked,
-            case .blocked(.proxyUnreachable(let expected)) = proxyDecision, let retryAddress,
-            let endpoint = controller.decision(for: retryAddress.url, spaceID: proxySpaceID).forcedEndpoint,
-            endpoint.displayAddress == expected
-        else { return nil }
-        return endpoint.id
-    }
+        /// The same forced endpoint while its policy and blocked request are still current.
+        var recoveryEndpoint: UUID? {
+            guard let recoveryRevision, let controller = proxyController, controller.revision == recoveryRevision,
+                !passive, !previewOnly, finishAuthentication == nil, failure == .proxyBlocked,
+                case .blocked(.proxyUnreachable(let expected)) = proxyDecision, let retryAddress,
+                let endpoint = controller.decision(for: retryAddress.url, spaceID: proxySpaceID).forcedEndpoint,
+                endpoint.displayAddress == expected
+            else { return nil }
+            return endpoint.id
+        }
 
-    /// Consumes one successful endpoint signal.
-    ///
-    /// The engine still verifies the route on retry.
-    ///
-    /// - Returns: True if the foreground page may start a fresh request.
-    func takeProxyRetry() -> Bool {
-        guard let id = recoveryEndpoint, case .reachable = proxyController?.probeStates[id] else { return false }
-        recoveryRevision = nil
-        return true
-    }
+        /// Consumes one successful endpoint signal.
+        ///
+        /// The engine still verifies the route on retry.
+        ///
+        /// - Returns: True if the foreground page may start a fresh request.
+        func takeProxyRetry() -> Bool {
+            guard let id = recoveryEndpoint, case .reachable = proxyController?.probeStates[id] else { return false }
+            recoveryRevision = nil
+            return true
+        }
+    #endif
 
     /// Whether the latest requested navigation could not complete.
     var failed = false
@@ -950,19 +1013,25 @@ nonisolated enum SignInReturn: Equatable, Sendable {
     /// Clears evidence, history controls and loading state on close.
     func reset() {
         systemDenial = nil
-        threatChecked = false
-        checkingThreat = false
-        threatFailure = .pending
-        automaticThreatCheck = false
-        resumeThreatCheck = nil
-        retryThreatCheck = nil
+        #if !PLUME_STORE
+            threatChecked = false
+            checkingThreat = false
+            threatFailure = .pending
+            automaticThreatCheck = false
+            resumeThreatCheck = nil
+            retryThreatCheck = nil
+        #endif
         endAlerts()
         showingAlerts = false
         alertsDenied = false
         installSignals = nil
-        login.close()
-        passkeys.forget()
-        playback.forget()
+        #if os(macOS)
+            login.close()
+            passkeys.forget()
+        #endif
+        #if !PLUME_STORE
+            playback.forget()
+        #endif
         searchIdentity = UUID()
         peek = nil
         onOverview = nil
@@ -973,7 +1042,9 @@ nonisolated enum SignInReturn: Equatable, Sendable {
         find = nil
         tabPicture = nil
         containsText = nil
-        engineOnReload = nil
+        #if !PLUME_STORE
+            engineOnReload = nil
+        #endif
         changeZoom = nil
         zoom = 100
         onVisit = nil
@@ -1008,9 +1079,11 @@ nonisolated enum SignInReturn: Equatable, Sendable {
         proxyDecision = .direct
         httpOffer = nil
         externalCallback = nil
-        loopback = nil
-        delivery?.cancel()
-        delivery = nil
+        #if os(macOS)
+            loopback = nil
+            delivery?.cancel()
+            delivery = nil
+        #endif
         retryAddress = nil
     }
 }

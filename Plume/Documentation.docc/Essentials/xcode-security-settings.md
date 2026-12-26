@@ -52,6 +52,8 @@ The `-string` entitlements target macOS 26.4 and later. Plume also includes thei
 - `GCC_WARN_SHADOW`, `CLANG_WARN_EMPTY_BODY`, `ENABLE_SECURITY_COMPILER_WARNINGS`, `CLANG_ENABLE_STACK_ZERO_INIT`,
   `CLANG_CXX_STANDARD_LIBRARY_HARDENING`, `CLANG_ENABLE_C_TYPED_ALLOCATOR_SUPPORT` and `CLANG_ENABLE_CPLUSPLUS_TYPED_ALLOCATOR_SUPPORT`: review these settings per target, including the CEF wrapper and Objective-C++ bridge.
 
+- `Plume App Store` inherits all of the above. iPhone and iPad use `PlumeMobile.entitlements`, or `PlumeCloudMobile.entitlements` with iCloud. They hold the same hardened-process entitlements without the App Sandbox key, which iOS applies to every app. `PlumeImageHelper` has them too, and its extension point requires Enhanced Security.
+
 ### Disabled settings
 
 - `ENABLE_HARDWARE_CHECKED_POINTER_ARITHMETIC_SLICE` and

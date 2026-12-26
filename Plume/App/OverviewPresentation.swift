@@ -22,10 +22,13 @@ struct OverviewPresentation: ViewModifier {
             .accessibilityHidden(true, isEnabled: visible)
             .overlay {
                 if enabled, let token = overview.token {
-                    TabGrid(tabs: tabs, items: items, overview: overview, token: token, still: still)
-                        .id(token)
-                        .allowsHitTesting(!tracking)
-                        .accessibilityHidden(tracking)
+                    TabGrid(
+                        tabs: tabs, items: OverviewSlot.slots(items, in: tabs), overview: overview, token: token,
+                        still: still
+                    )
+                    .id(token)
+                    .allowsHitTesting(!tracking)
+                    .accessibilityHidden(tracking)
                 }
             }
             .onChange(of: enabled ? page.map(ObjectIdentifier.init) : nil, initial: true) {
@@ -50,7 +53,8 @@ struct OverviewPresentation: ViewModifier {
                     return
                 }
             }
-            .onChange(of: items.map(\.id)) { overview.reset() }
+            // Joining or separating two tabs only changes their order, and the cards stay.
+            .onChange(of: Set(items.map(\.id))) { overview.reset() }
             .onDisappear {
                 page?.onOverview = nil
                 overview.reset()

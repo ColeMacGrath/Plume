@@ -107,7 +107,7 @@
             case .upgrade:
                 page.failure = .unreachable
                 // plume-allow: Reserved offline name for a native warning with no networking.
-                page.httpOffer = AddressInput.destination("http://archive.example")?.upgrade
+                page.httpOffer = AddressInput.destination("http://archive.local")?.upgrade
                 page.httpExceptions = HTTPExceptions()
                 page.replacePage = { _ in restored = true }
             case .leave: page.panels.ask(site: site, kind: .leave, message: "") { _ in }

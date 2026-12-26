@@ -15,7 +15,7 @@ extension View {
         } message: { authority in
             if let url = URL(string: "https://" + authority), HTTPDestination.privateIPv4(url) {
                 Text(
-                    "Plume won’t ask again when you type HTTP for \(authority) in this space. JavaScript and redirects on this address and port are allowed. Another network may have a different device here. Anyone on the network can read or change the page. Never enter passwords."
+                    "Plume won’t ask again when you type HTTP for \(authority) in this space. JavaScript and redirects on this address and port are allowed. Another network may have a different device here. Others on the network can read or change the page and see what you type."
                 )
             } else {
                 Text(

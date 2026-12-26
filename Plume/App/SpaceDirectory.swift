@@ -1,4 +1,7 @@
-import AppKit
+#if os(macOS)
+    import AppKit
+#endif
+import Foundation
 import Observation
 
 /// Shares one set of ordinary services per space without opening a hidden page.
@@ -13,135 +16,147 @@ import Observation
     var failed = false
     /// The most recently active ordinary profile for auxiliary windows.
     weak var focused: WindowSessions?
-    @ObservationIgnored private weak var settingsWindow: NSWindow?
-    @ObservationIgnored private weak var settingsTabs: TabsModel?
-    @ObservationIgnored private weak var settingsSessions: WindowSessions?
+    #if os(macOS)
+        @ObservationIgnored private weak var settingsWindow: NSWindow?
+        @ObservationIgnored private weak var settingsTabs: TabsModel?
+        @ObservationIgnored private weak var settingsSessions: WindowSessions?
 
-    /// Remembers the ordinary window that can receive a provider’s settings.
-    ///
-    /// - Parameters:
-    ///   - window: The native window that owns the sidebar.
-    ///   - tabs: Its visible set of tabs.
-    ///   - sessions: The services of its current space.
-    func rememberSettingsTarget(window: NSWindow, tabs: TabsModel, sessions: WindowSessions) {
-        guard window.isKeyWindow, !tabs.isPrivate,
-            settingsWindow !== window || settingsTabs !== tabs || settingsSessions !== sessions
-        else { return }
-        settingsWindow = window
-        settingsTabs = tabs
-        settingsSessions = sessions
-    }
+        /// Remembers the ordinary window that can receive a provider’s settings.
+        ///
+        /// - Parameters:
+        ///   - window: The native window that owns the sidebar.
+        ///   - tabs: Its visible set of tabs.
+        ///   - sessions: The services of its current space.
+        func rememberSettingsTarget(window: NSWindow, tabs: TabsModel, sessions: WindowSessions) {
+            guard window.isKeyWindow, !tabs.isPrivate,
+                settingsWindow !== window || settingsTabs !== tabs || settingsSessions !== sessions
+            else { return }
+            settingsWindow = window
+            settingsTabs = tabs
+            settingsSessions = sessions
+        }
+    #endif
 
-    /// Applies the person's new engine choice to just the ordinary window that opened Settings.
-    /// - Parameters:
-    ///   - kind: The requested default for sites without a rule.
-    ///   - sessions: The space shown when the picker was used.
-    func selectEngine(_ kind: EngineKind, for sessions: WindowSessions) {
-        guard !busy, let choice = sessions.space.engines, choice.available, choice.standard != kind,
-            focused == nil || focused === sessions
-        else { return }
-        choice.standard = kind
-        if kind == .chromium { ChromiumEngine.shared.prepareForSelection() }
-        if kind == .webKit { ChromiumEngine.shared.releaseIfUnused() }
-        guard let tabs = settingsTabs, let window = settingsWindow, let page = tabs.current as? BrowserModel,
-            settingsSessions === sessions, focused === sessions
-        else { return }
-        Task { [weak self, weak tabs, weak window, weak page, weak sessions] in
-            guard let page, choice.standard == kind else { return }
-            await page.followDefault(choice) { [weak self, weak tabs, weak window, weak page, weak sessions] in
-                guard let self, let tabs, let window, let page, let sessions else { return false }
-                return !self.busy && self.settingsWindow === window && self.settingsTabs === tabs
-                    && self.settingsSessions === sessions && self.focused === sessions && tabs.ready
-                    && tabs.current as? BrowserModel === page && !tabs.isPrivate && window.isVisible
-                    && window.attachedSheet == nil && !sessions.permissions.showingQuitWarning
-                    && sessions.permissions.prompt(for: page.navigation) == nil
+    #if !PLUME_STORE
+        /// Applies the person's new engine choice to just the ordinary window that opened Settings.
+        /// - Parameters:
+        ///   - kind: The requested default for sites without a rule.
+        ///   - sessions: The space shown when the picker was used.
+        func selectEngine(_ kind: EngineKind, for sessions: WindowSessions) {
+            guard !busy, let choice = sessions.space.engines, choice.available, choice.standard != kind,
+                focused == nil || focused === sessions
+            else { return }
+            choice.standard = kind
+            if kind == .chromium { ChromiumEngine.shared.prepareForSelection() }
+            if kind == .webKit { ChromiumEngine.shared.releaseIfUnused() }
+            guard let tabs = settingsTabs, let window = settingsWindow, let page = tabs.current as? BrowserModel,
+                settingsSessions === sessions, focused === sessions
+            else { return }
+            Task { [weak self, weak tabs, weak window, weak page, weak sessions] in
+                guard let page, choice.standard == kind else { return }
+                await page.followDefault(choice) { [weak self, weak tabs, weak window, weak page, weak sessions] in
+                    guard let self, let tabs, let window, let page, let sessions else { return false }
+                    return !self.busy && self.settingsWindow === window && self.settingsTabs === tabs
+                        && self.settingsSessions === sessions && self.focused === sessions && tabs.ready
+                        && tabs.current as? BrowserModel === page && !tabs.isPrivate && window.isVisible
+                        && window.attachedSheet == nil && !sessions.permissions.showingQuitWarning
+                        && sessions.permissions.prompt(for: page.navigation) == nil
+                }
             }
         }
-    }
 
-    /// Opens settings for the provider selected in the central Settings window.
-    ///
-    /// - Parameters:
-    ///   - addon: The selected provider.
-    ///   - host: The current space’s host, captured when the person clicked Settings.
-    /// - Returns: True if the matching tab is now selected.
-    func openSettings(_ addon: BrowserAddon, host: ExtensionHost) async -> Bool {
-        await openProviderSettings(addon, host: host) != nil
-    }
+    #endif
 
-    /// Opens a Chrome extension’s own settings in the last ordinary window.
-    ///
-    /// - Parameter details: The extension selected in the central Settings window.
-    /// - Returns: False without a usable ordinary window or a settings page.
-    func openChromeSettings(_ details: ChromeExtension) -> Bool {
-        guard let path = details.options, let target = settingsTarget, target.tabs.openPage(path, of: details) else {
-            return false
+    #if os(macOS)
+        /// Opens settings for the provider selected in the central Settings window.
+        ///
+        /// - Parameters:
+        ///   - addon: The selected provider.
+        ///   - host: The current space’s host, captured when the person clicked Settings.
+        /// - Returns: True if the matching tab is now selected.
+        func openSettings(_ addon: BrowserAddon, host: ExtensionHost) async -> Bool {
+            await openProviderSettings(addon, host: host) != nil
         }
-        target.window.makeKeyAndOrderFront(nil)
-        return true
-    }
 
-    /// Opens the Chrome Web Store in a new tab of the last ordinary window.
-    func openChromeStore() {
-        guard let target = settingsTarget, let address = URL(string: "https://chromewebstore.google.com/"),
-            target.tabs.openTab(WebAddress(address), selecting: true)
-        else { return }
-        target.window.makeKeyAndOrderFront(nil)
-    }
+        #if !PLUME_STORE
+            /// Opens a Chrome extension’s own settings in the last ordinary window.
+            ///
+            /// - Parameter details: The extension selected in the central Settings window.
+            /// - Returns: False without a usable ordinary window or a settings page.
+            func openChromeSettings(_ details: ChromeExtension) -> Bool {
+                guard let path = details.options, let target = settingsTarget, target.tabs.openPage(path, of: details)
+                else {
+                    return false
+                }
+                target.window.makeKeyAndOrderFront(nil)
+                return true
+            }
+        #endif
 
-    /// The ordinary window that Settings may open a tab in now.
-    ///
-    /// Nil while it shows another space than the focused one, or something that waits for an answer.
-    private var settingsTarget: (tabs: TabsModel, window: NSWindow, sessions: WindowSessions)? {
-        guard !busy, let tabs = settingsTabs, let window = settingsWindow, let sessions = settingsSessions,
-            focused === sessions, tabs.ready, !tabs.isPrivate, window.isVisible, window.attachedSheet == nil,
-            !sessions.permissions.showingQuitWarning
-        else { return nil }
-        guard let page = tabs.current?.navigation else { return (tabs, window, sessions) }
-        guard page.peek == nil, !page.video.presenting, !page.showingAlerts, !page.showingScripts,
-            page.panels.question == nil, page.panels.popup == nil, sessions.permissions.prompt(for: page) == nil
-        else { return nil }
-        return (tabs, window, sessions)
-    }
+        #if !PLUME_STORE
+            /// Opens the Chrome Web Store in a new tab of the last ordinary window.
+            func openChromeStore() {
+                guard let target = settingsTarget, let address = URL(string: "https://chromewebstore.google.com/"),
+                    target.tabs.openTab(WebAddress(address), selecting: true)
+                else { return }
+                target.window.makeKeyAndOrderFront(nil)
+            }
+        #endif
 
-    /// Opens a provider’s isolated settings while the originating window still owns it.
-    ///
-    /// - Parameters:
-    ///   - addon: The provider selected in Extensions or its own popup.
-    ///   - host: The current space’s verified host.
-    ///   - source: The originating sidebar window, absent for central Settings.
-    ///   - requested: An optional address for the provider’s declared options page.
-    ///   - validSource: Rechecks that the originating popup's document is still current.
-    /// - Returns: The isolated settings document when selected, or nil if the request is stale or refused.
-    func openProviderSettings(
-        _ addon: BrowserAddon, host: ExtensionHost, from source: UUID? = nil, requested: URL? = nil,
-        validSource: () -> Bool = { true }
-    ) async -> ExtensionOptions? {
-        guard let (tabs, window, sessions) = settingsTarget else { return nil }
-        let selection = tabs.session.selection
-        func available() -> Bool {
-            guard !Task.isCancelled, let target = settingsTarget, target.window === window, target.tabs === tabs,
-                target.sessions === sessions
-            else { return false }
-            return (source == nil || (tabs.extensionWindow == source && tabs.session.selection == selection))
-                && validSource() && sessions.space.extensions === host && host.hasOptions(addon)
+        /// The ordinary window that Settings may open a tab in now.
+        ///
+        /// Nil while it shows another space than the focused one, or something that waits for an answer.
+        private var settingsTarget: (tabs: TabsModel, window: NSWindow, sessions: WindowSessions)? {
+            guard !busy, let tabs = settingsTabs, let window = settingsWindow, let sessions = settingsSessions,
+                focused === sessions, tabs.ready, !tabs.isPrivate, window.isVisible, window.attachedSheet == nil,
+                !sessions.permissions.showingQuitWarning
+            else { return nil }
+            guard let page = tabs.current?.navigation else { return (tabs, window, sessions) }
+            guard page.peek == nil, !page.video.presenting, !page.showingAlerts, !page.showingScripts,
+                page.panels.question == nil, page.panels.popup == nil, sessions.permissions.prompt(for: page) == nil
+            else { return nil }
+            return (tabs, window, sessions)
         }
-        guard available() else { return nil }
-        let existing = tabs.settings(addon)
-        guard let page = await host.openOptions(addon, requested: requested, existing: existing) else { return nil }
-        guard available(), tabs.settings(addon) === existing else {
-            if existing == nil { page.close() }
-            return nil
+
+        /// Opens a provider’s isolated settings while the originating window still owns it.
+        ///
+        /// - Parameters:
+        ///   - addon: The provider selected in Extensions or its own popup.
+        ///   - host: The current space’s verified host.
+        ///   - source: The originating sidebar window, absent for central Settings.
+        ///   - requested: An optional address for the provider’s declared options page.
+        ///   - validSource: Rechecks that the originating popup's document is still current.
+        /// - Returns: The isolated settings document when selected, or nil if the request is stale or refused.
+        func openProviderSettings(
+            _ addon: BrowserAddon, host: ExtensionHost, from source: UUID? = nil, requested: URL? = nil,
+            validSource: () -> Bool = { true }
+        ) async -> ExtensionOptions? {
+            guard let (tabs, window, sessions) = settingsTarget else { return nil }
+            let selection = tabs.session.selection
+            func available() -> Bool {
+                guard !Task.isCancelled, let target = settingsTarget, target.window === window, target.tabs === tabs,
+                    target.sessions === sessions
+                else { return false }
+                return (source == nil || (tabs.extensionWindow == source && tabs.session.selection == selection))
+                    && validSource() && sessions.space.extensions === host && host.hasOptions(addon)
+            }
+            guard available() else { return nil }
+            let existing = tabs.settings(addon)
+            guard let page = await host.openOptions(addon, requested: requested, existing: existing) else { return nil }
+            guard available(), tabs.settings(addon) === existing else {
+                if existing == nil { page.close() }
+                return nil
+            }
+            if existing != nil {
+                guard page.show(requested), tabs.selectSettings(addon) else { return nil }
+            } else if !tabs.openSettings(addon, page: page) {
+                page.close()
+                return nil
+            }
+            window.makeKeyAndOrderFront(nil)
+            return page
         }
-        if existing != nil {
-            guard page.show(requested), tabs.selectSettings(addon) else { return nil }
-        } else if !tabs.openSettings(addon, page: page) {
-            page.close()
-            return nil
-        }
-        window.makeKeyAndOrderFront(nil)
-        return page
-    }
+    #endif
 
     @ObservationIgnored private weak var root: WindowSessions?
     @ObservationIgnored private var cached: [UUID: WindowSessions] = [:]
@@ -224,13 +239,15 @@ import Observation
         if let existing = cached[id] { return existing }
         #if DEBUG
             let child = WindowSessions(
-                key: nil, store: FakeTabStore(), secondary: id, proxy: root.proxy, updates: root.updates)
+                key: nil, store: FakeTabStore(), secondary: id, proxy: root.proxy)
         #else
             guard let storage = WebKitStorage(identifier: id) else { return nil }
             let child = WindowSessions(
                 key: "spaceWindows." + id.uuidString, store: root.store,
-                initial: SpacesModel(storage: storage, identifier: id), secondary: id, proxy: root.proxy,
-                updates: root.updates)
+                initial: SpacesModel(storage: storage, identifier: id), secondary: id, proxy: root.proxy)
+        #endif
+        #if !PLUME_STORE
+            child.updates = root.updates
         #endif
         if let preferences = root.preferences { child.configurePreferences(preferences) }
         child.pinUpdate = { [weak root] in root?.pinUpdate?() }
@@ -342,17 +359,23 @@ import Observation
                 try await database.saveDirectory(proposed, removing: removed, windows: windows)
             #endif
             if let removed {
-                await root?.proxy.removeSpace(removed)
+                #if !PLUME_STORE
+                    await root?.proxy.removeSpace(removed)
+                #endif
                 UserDefaults.standard.removeObject(forKey: "html.access." + removed.uuidString)
                 if let links = root?.linkRules { await links.forget(space: removed) }
-                LoginVault.forget(removed)
+                #if os(macOS)
+                    LoginVault.forget(removed)
+                #endif
                 // Receipts hold no choice of their own, so one that stays is only clutter.
                 do { try DecisionReceipt.forget(space: removed) } catch { failed = true }
-                if settingsSessions === cached[removed] {
-                    settingsWindow = nil
-                    settingsTabs = nil
-                    settingsSessions = nil
-                }
+                #if os(macOS)
+                    if settingsSessions === cached[removed] {
+                        settingsWindow = nil
+                        settingsTabs = nil
+                        settingsSessions = nil
+                    }
+                #endif
                 cached[removed] = nil
                 #if !DEBUG
                     UserDefaults.standard.removeObject(forKey: "spaceWindows." + removed.uuidString)

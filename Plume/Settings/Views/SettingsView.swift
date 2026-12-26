@@ -11,23 +11,29 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
     /// Sections owned by other flows, shown at the end of General.
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.plumeTheme) private var theme
-    @State private var assistantSetup = false
+    #if !PLUME_STORE
+        @State private var assistantSetup = false
+    #endif
     @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
     #if !DEBUG
-        @AppStorage("googlePhraseSuggestions") private var suggestions = true
+        @AppStorage("googlePhraseSuggestions") private var suggestions = SettingsModel.suggestsByDefault
     #endif
 
     var body: some View {
         TabView(selection: $model.pane) {
             SwiftUI.Tab("General", systemImage: "gearshape", value: SettingsModel.Pane.general) {
-                if assistantSetup {
-                    AssistantInstructions { assistantSetup = false }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(theme.surface)
-                        .onDisappear { assistantSetup = false }
-                } else {
+                #if PLUME_STORE
                     general
-                }
+                #else
+                    if assistantSetup {
+                        AssistantInstructions { assistantSetup = false }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(theme.surface)
+                            .onDisappear { assistantSetup = false }
+                    } else {
+                        general
+                    }
+                #endif
             }
             SwiftUI.Tab("Spaces", systemImage: "square.stack.3d.up", value: SettingsModel.Pane.spaces) { page(.spaces) }
             SwiftUI.Tab("Extensions", systemImage: "puzzlepiece.extension", value: SettingsModel.Pane.extensions) {
@@ -69,7 +75,9 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
             )
             .listRowBackground(Color.clear)
             browser()
-            AssistantSettings(showingSetup: $assistantSetup)
+            #if !PLUME_STORE
+                AssistantSettings(showingSetup: $assistantSetup)
+            #endif
             Section {
                 #if DEBUG
                     LabeledContent("Google suggestions") { Text("Available in Release").foregroundStyle(theme.muted) }
@@ -97,17 +105,20 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
                 }
                 .accessibilityIdentifier("shelfMagnification")
             }
-            Section {
-                Toggle("Extra tracking protection", isOn: $model.ordinaryExtraTracking)
-                    .toggleStyle(.switch)
-                    .accessibilityIdentifier("ordinaryExtraTracking")
-            } footer: {
-                Text(
-                    "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default."
-                )
-                .font(.callout)
-                .foregroundStyle(theme.ink)
-            }
+            Section { SplitGapToggle() }
+            #if !PLUME_STORE
+                Section {
+                    Toggle("Extra tracking protection", isOn: $model.ordinaryExtraTracking)
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("ordinaryExtraTracking")
+                } footer: {
+                    Text(
+                        "Requests additional WebKit tracking protection for ordinary HTTPS pages. Site choices still apply. Reload open pages to use the new default."
+                    )
+                    .font(.callout)
+                    .foregroundStyle(theme.ink)
+                }
+            #endif
             Section {
                 let choices = Picker("Archive sleeping tabs after", selection: $archiveDays) {
                     Text("Never").tag(0)

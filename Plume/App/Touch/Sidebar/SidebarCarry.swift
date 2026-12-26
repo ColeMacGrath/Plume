@@ -1,0 +1,52 @@
+import SwiftUI
+
+/// Pulls a tab out of the sidebar and over the page, where it opens beside the one that is there.
+///
+/// The system’s own recognizer decides before a list scrolls, and leaves taps and the menu of a long press alone. A
+/// finger that rests first lifts the tab with ``SidebarLift`` instead.
+struct SidebarCarry: UIGestureRecognizerRepresentable {
+    /// The tab under the finger.
+    let tab: TouchTab
+    /// The window.
+    let stage: Stage
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Direction { Direction() }
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed:
+            stage.sidebarCarried(tab, to: context.converter.location(in: .named(StageView.space)))
+        case .ended: stage.sidebarDropped(cancelled: false)
+        case .cancelled, .failed: stage.sidebarDropped(cancelled: true)
+        default: break
+        }
+    }
+
+    /// Begins only toward the page, so a finger that goes up or down scrolls the list.
+    final class Direction: NSObject, UIGestureRecognizerDelegate {
+        private var touched: TimeInterval = 0
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            touched = touch.timestamp
+            return true
+        }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
+            guard ProcessInfo.processInfo.systemUptime - touched < Feel.rest else { return false }
+            let speed = pan.velocity(in: pan.view)
+            return speed.x > abs(speed.y)
+        }
+
+        func gestureRecognizer(
+            _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool { other is UIPanGestureRecognizer }
+    }
+}

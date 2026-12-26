@@ -183,6 +183,14 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             self?.typedLogin = true
         }
         page.onLogin = { [weak self] kind in self?.askLogin(kind) }
+        page.onPull = { [weak self] point, question in
+            guard let self, created, committed != nil, !assistant else { return }
+            ChromiumEngine.shared.send(ChromiumMessage.pull, page: identifier) {
+                $0["id"] = Int64(question)
+                $0["x"] = Double(point.x)
+                $0["y"] = Double(point.y)
+            }
+        }
         if !assistant {
             status.login.fill = { [weak self] name, password, origin in
                 let filled = await self?.requestLogin("fill") {
@@ -568,7 +576,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             address.upgrade != nil || address.canReviewRouter
         else { return }
         upgrade = address.upgrade
-        secureAttempt = address.url
+        secureAttempt = HTTPDestination.requested(address.url)
     }
 
     /// Whether the engine has this page and it follows the space’s script rules.
@@ -769,6 +777,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             opened = true
             forgetLogins()
         case ChromiumMessage.login: login(message)
+        case ChromiumMessage.pull:
+            guard let question = message.integer("id", in: 1...Int64(Int32.max)) else { return }
+            status.pull.answer(message.flag("value") == true, to: Int(question))
         case ChromiumMessage.passkey: passkey(message)
         case ChromiumMessage.location: location(message)
         case ChromiumMessage.playback: status.playback.refuse()
@@ -1327,12 +1338,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         var offer: HTTPDestination?
         var review: HTTPDestination?
         if !proxyFailure, proxyDecision?.isFailClosed != true, let url, let secureAttempt,
-            HTTPDestination.same(url, secureAttempt), !status.passive, !status.previewOnly,
+            HTTPDestination.same(HTTPDestination.requested(url), secureAttempt), !status.passive, !status.previewOnly,
             status.finishAuthentication == nil, status.externalCallback == nil, status.replacePage != nil
         {
             if upgrade?.secure == secureAttempt, Self.permitsHTTP(code) { offer = upgrade }
             if reason == .certificate || (upgrade == nil && Self.permitsHTTP(code)),
-                Self.connection(code) != .client, pendingAddress?.url == secureAttempt
+                Self.connection(code) != .client,
+                pendingAddress.map({ HTTPDestination.requested($0.url) }) == secureAttempt
             {
                 review = pendingAddress?.routerReview
             }

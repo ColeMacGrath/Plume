@@ -12,6 +12,13 @@ struct SpacesView: View {
     let save: ([SpaceListing], UUID?) async -> Bool
     /// Switches the presenting browser, absent when editing inside Settings.
     let choose: ((UUID) -> Void)?
+    #if PLUME_STORE
+        private static let failure: LocalizedStringKey =
+            "Couldn’t save. Use a unique name. To delete a space, close its windows."
+    #else
+        private static let failure: LocalizedStringKey =
+            "Couldn’t save. Use a unique name. To delete a space, close its windows. If Chromium data is pending removal, restart Plume and try again."
+    #endif
     @Environment(\.dismiss) private var dismiss
     @Environment(\.plumeTheme) private var theme
     @State private var editing: UUID?
@@ -130,10 +137,7 @@ struct SpacesView: View {
                 }
             }
             if failed {
-                Text(
-                    "Couldn’t save. Use a unique name. To delete a space, close its windows. If Chromium data is pending removal, restart Plume and try again."
-                )
-                .font(.callout)
+                Text(Self.failure).font(.callout)
             }
         }
         .padding(Theme.margin)
@@ -188,29 +192,5 @@ struct SpacesView: View {
         editing = nil
         deletion = nil
         failed = false
-    }
-}
-
-extension SpaceTint {
-    /// The swatch used for the profile marker and tinted material.
-    var color: Color {
-        switch self {
-        case .lagoon: Color(.sRGB, red: 0.10, green: 0.44, blue: 0.42)
-        case .ocean: Color(.sRGB, red: 0.11, green: 0.37, blue: 0.67)
-        case .iris: Color(.sRGB, red: 0.43, green: 0.30, blue: 0.72)
-        case .amber: Color(.sRGB, red: 0.67, green: 0.35, blue: 0.06)
-        case .rose: Color(.sRGB, red: 0.68, green: 0.19, blue: 0.37)
-        }
-    }
-
-    /// The spoken name of this accent.
-    var title: LocalizedStringResource {
-        switch self {
-        case .lagoon: "Lagoon"
-        case .ocean: "Ocean"
-        case .iris: "Iris"
-        case .amber: "Amber"
-        case .rose: "Rose"
-        }
     }
 }

@@ -17,6 +17,7 @@
 #include "../PlumeEngine/LocationScript.h"
 #include "../PlumeEngine/LoginScript.h"
 #include "../PlumeEngine/PasskeyScript.h"
+#include "../PlumeEngine/PullScript.h"
 #include "../PlumeEngine/Messages.h"
 #include "include/cef_app.h"
 #include "include/cef_task.h"
@@ -195,6 +196,44 @@ class PasskeyCalls : public CefV8Handler {
   std::map<std::string, Call> waiting_;
   uint64_t count_ = 0;
   IMPLEMENT_REFCOUNTING(PasskeyCalls);
+};
+
+// Returns the page's one answer to a pull, with the number of the question.
+class PullAnswer : public CefV8Handler {
+ public:
+  explicit PullAnswer(int question) : question_(question) {}
+
+  // Runs Plume's fixed function in a main document. The place is a part of the window from 0 to 1.
+  static void Ask(CefRefPtr<CefFrame> frame, CefRefPtr<CefListValue> question) {
+    const auto context = frame && frame->IsMain() ? frame->GetV8Context() : nullptr;
+    if (!context || !context->Enter()) return;
+    CefRefPtr<CefV8Value> ask;
+    CefRefPtr<CefV8Exception> error;
+    if (context->Eval(plume::kPullScript, "plume:pull", 1, ask, error) && ask && ask->IsFunction()) {
+      ask->ExecuteFunction(nullptr, {CefV8Value::CreateDouble(question->GetDouble(1)),
+                                     CefV8Value::CreateDouble(question->GetDouble(2)),
+                                     CefV8Value::CreateFunction("send", new PullAnswer(question->GetInt(0)))});
+    }
+    context->Exit();
+  }
+
+  bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& arguments,
+               CefRefPtr<CefV8Value>& result, CefString&) override {
+    result = CefV8Value::CreateUndefined();
+    const auto context = CefV8Context::GetCurrentContext();
+    const auto frame = context ? context->GetFrame() : nullptr;
+    if (std::exchange(answered_, true) || !frame || !frame->IsMain() || arguments.size() != 1) return true;
+    auto message = CefProcessMessage::Create(plume::message::kPull);
+    message->GetArgumentList()->SetInt(0, question_);
+    message->GetArgumentList()->SetBool(1, arguments[0]->IsBool() && arguments[0]->GetBoolValue());
+    frame->SendProcessMessage(PID_BROWSER, message);
+    return true;
+  }
+
+ private:
+  const int question_;
+  bool answered_ = false;
+  IMPLEMENT_REFCOUNTING(PullAnswer);
 };
 
 using plume::message::kLocation;
@@ -435,6 +474,10 @@ class HelperApp : public CefApp, public CefRenderProcessHandler, public CefLoadH
     }
     if (message->GetName() == plume::message::kSpot) {
       AnswerSpot(frame, list);
+      return true;
+    }
+    if (message->GetName() == plume::message::kPull) {
+      PullAnswer::Ask(frame, list);
       return true;
     }
     if (message->GetName() == plume::message::kTouched) {
