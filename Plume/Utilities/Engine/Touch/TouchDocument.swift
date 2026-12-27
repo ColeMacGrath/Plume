@@ -124,6 +124,14 @@ final class DocumentSurface: WKWebView, TouchPage {
 
     /// Opens the system’s own search in the page.
     func find() { findInteraction?.presentFindNavigator(showingReplace: false) }
+
+    // Private browsing uses temporary storage. A page from there leaves nothing behind unless its address is shared.
+    func shared(as url: URL) -> Any? {
+        guard self.url == url, url.scheme?.lowercased() == "https", !isLoading,
+            configuration.websiteDataStore.isPersistent
+        else { return nil }
+        return self
+    }
 }
 
 extension UIScrollView {

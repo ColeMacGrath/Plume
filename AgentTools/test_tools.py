@@ -193,6 +193,18 @@ class Rules(unittest.TestCase):
                 checks.check(Path(tmp), ["One", "Two"] if builds else [], [])
                 self.assertEqual(fake["check_store"].called, builds)
 
+    def test_entitlement_files_with_an_ability_match_the_ones_without(self):
+        browser = "com.apple.developer.web-browser"
+        links = "com.apple.developer.associated-domains.applinks.read-write"
+        for name, twin, key in (("PlumeMobile", "PlumeBrowserMobile", browser),
+                                ("PlumeCloudMobile", "PlumeCloudBrowserMobile", browser),
+                                ("Plume", "PlumeLinks", links), ("PlumeCloud", "PlumeCloudLinks", links)):
+            with self.subTest(file=twin):
+                plain, able = (plistlib.loads((HERE.parent / f"Plume/{n}.entitlements").read_bytes())
+                               for n in (name, twin))
+                self.assertNotIn(key, plain)
+                self.assertEqual(able, {**plain, key: True})
+
     def test_only_iphone_and_ipad_may_leave_out_the_sandbox_key(self):
         hardened, sandbox = "com.apple.security.hardened-process", "com.apple.security.app-sandbox"
         for name, rights, passes in (("PlumeMobile", {hardened: True}, True), ("PlumeMobile", {}, False),

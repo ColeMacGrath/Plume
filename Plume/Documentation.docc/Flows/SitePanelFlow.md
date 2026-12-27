@@ -93,6 +93,14 @@ Open the lock in the address bar or press Option-Command-J. While a verified pag
 
 Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, visits, device and location choices, zoom, page color, link cleaning, autoplay, lowered tracking protection, HTTP exceptions and the saved work sign-in for that site. On a Chromium page it also clears the site’s cookies and storage there. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files, saved logins and blocked JavaScript stay. A failure may leave a partially cleared site.
 
+### Open in the app of a website
+
+On the Mac, the panel offers **Open in** with the name of an installed app when that app belongs to the website on screen, such as a video call service. macOS decides this: the website and the app name each other, and macOS checks both. ``SystemUniversalLinks`` asks once, when the panel opens. Pages load without any extra work, and Plume keeps no list.
+
+The button opens the exact address, including its query, in that app. The page stays in its tab. ``SiteAppModel`` offers nothing on a page without a trusted connection or while a page loads. It finds the app again just before opening and stops if the page or the app changed. Plume never opens an app by itself. Private windows offer the button too, and using it tells the app which page was open.
+
+Apple has to approve this ability first. Until then a Release build doesn't contain it. See <doc:AppStore>.
+
 ### Page colors
 
 On macOS 27.3 and later, Adapt pages in Dark Mode follows the Mac's appearance. It is off until chosen, here or in Settings → Privacy, because WebKit does more work on light pages while it is on. See <doc:Performance>. Include this site lets a page keep its original colors. The first choice applies to the whole current space or private window. Each live view keeps its own preferences. A change updates those preferences without reloading, injecting scripts or disturbing a form.

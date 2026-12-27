@@ -69,4 +69,9 @@ protocol TouchPage: ShieldedPage {
     func isAtTop(under point: CGPoint) -> Bool
     /// Opens the system’s bar for finding text on the page.
     func find()
+    /// Returns what the share sheet needs to put the page on the Home Screen.
+    ///
+    /// - Parameter url: The address that is being shared.
+    /// - Returns: The page itself, or nil when it moved on, isn’t secure or belongs to private browsing.
+    func shared(as url: URL) -> Any?
 }

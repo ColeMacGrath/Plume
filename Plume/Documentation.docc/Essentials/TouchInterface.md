@@ -24,6 +24,7 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 
 - Three glass buttons: Spaces, the site, Tabs. Holding one, or sliding from it, opens its strip. Letting go on an item chooses it. Going back against the movement cancels.
 - The strip of the site has Reload, Share, Copy address, New tab, More and Close tab. Only what works now is there, so the start page has just New tab and More. Pin is in More. When the clipboard probably holds a website, Visit copied site joins them in the middle. Seven items stand 48 points apart instead of 56, so the strip keeps its size. In the sidebar style, holding the address shows both.
+- Share hands iOS the address, and the page itself for Add to Home Screen when it is secure, loaded and not private. This needs Apple’s permission. See <doc:AppStore>.
 - The strip of Tabs shows the last five tabs, then Close tab for the one on screen. With two or more to close, both strips hide Close all tabs behind Close tab: drag it on the way it popped, and drag back to return. A small arrow marks it. Closing all asks first. In the iPad's sidebar it is in the menu of a tab. Open pinned sites close too, but their pins stay, and in private browsing it ends the private session.
 - Back and Forward appear beside them only when there is a page to go to.
 - The bar shrinks to the address while the page scrolls down.

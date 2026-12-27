@@ -617,6 +617,29 @@ import XCUIAutomation
     }
 
     @Test(arguments: Appearance.allCases)
+    func `The site panel offers the app of the website`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-scripts", "-uitest-site-app"]
+        app.launch()
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        #expect(!app.buttons["openInApp"].exists)
+        app.typeKey("j", modifierFlags: [.command, .option])
+        let open = app.buttons["openInApp"]
+        try reveal(open, in: app)
+        #expect(open.label == "Open in Birdhouse")
+        #expect(app.staticTexts["com.example.birdhouse · EXAMPLE123"].exists)
+        let picture = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(picture, sampleLeadingPadding: true))
+        Attachment.record(picture.image, named: "App of the website, \(appearance)")
+        try app.performAccessibilityAuditAtAnyScale()
+        open.click()
+        try #require(open.waitForNonExistence(timeout: 5))
+        #expect(app.webViews.firstMatch.staticTexts["Ready to count"].exists)
+    }
+
+    @Test(arguments: Appearance.allCases)
     func `A temporary script block survives reload and cancelled quit`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-uitest-scripts", "-uitest-script-save-failure"]

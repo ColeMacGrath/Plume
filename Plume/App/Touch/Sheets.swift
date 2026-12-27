@@ -17,11 +17,21 @@ struct StageSheets: ViewModifier {
                 case .archive: library(.archive)
                 case .spaces: SpacesSheet(stage: stage)
                 case .settings: SettingsSheet(stage: stage, sync: sync)
-                case .share(let url): ShareSheet(url: url).presentationDetents([.medium, .large])
+                case .share(let url):
+                    ShareSheet(url: url, page: page(at: url)).presentationDetents([.medium, .large])
                 }
             }
             .tint(stage.browser.space.color)
         }
+    }
+
+    /// Returns the page on screen for Add to Home Screen, once Apple lets Plume be the default browser.
+    private func page(at url: URL) -> Any? {
+        #if PLUME_WEB_BROWSER
+            return stage.browser.space.isPrivate ? nil : stage.browser.tab.document?.shared(as: url)
+        #else
+            return nil
+        #endif
     }
 
     @ViewBuilder private func library(_ collection: LibraryCollection) -> some View {

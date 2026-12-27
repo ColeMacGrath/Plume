@@ -12,10 +12,10 @@ PRODUCT_NAME[config=Debug] = Plume Store Debug
 INFOPLIST_KEY_CFBundleDisplayName = Plume
 INFOPLIST_KEY_CFBundleDisplayName[config=Debug] = Plume Debug
 ASSETCATALOG_COMPILER_APPICON_NAME = $(PLUME_ICON_NAME)
-SWIFT_ACTIVE_COMPILATION_CONDITIONS = PLUME_STORE $(inherited)
-SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = PLUME_STORE DEBUG $(inherited)
-// Apple has to grant com.apple.developer.web-browser before iPhone and iPad list Plume as a default browser. Add it to
-// both Mobile.entitlements files then, and PLUME_WEB_BROWSER to the two lines above, which shows the row in Settings.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = PLUME_STORE $(PLUME_BROWSER_CONDITION_$(PLUME_DEFAULT_BROWSER)) $(inherited)
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = PLUME_STORE DEBUG $(PLUME_BROWSER_CONDITION_$(PLUME_DEFAULT_BROWSER)) $(inherited)
+// PLUME_DEFAULT_BROWSER is in Plume.xcconfig. It decides whether iPhone and iPad offer Plume as the default browser.
+PLUME_BROWSER_CONDITION_YES = PLUME_WEB_BROWSER
 // Both Mac versions build a module and an app with the same name. Separate folders keep them apart.
 CONFIGURATION_BUILD_DIR = $(BUILD_DIR)/Store/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)
 
@@ -42,8 +42,10 @@ GCC_OPTIMIZATION_LEVEL[config=Release] = s
 // MARK: Protection
 
 // The iPhone and iPad files stand next to the Mac's: PlumeMobile, and PlumeCloudMobile once iCloud is provisioned.
-CODE_SIGN_ENTITLEMENTS[sdk=iphone*] = Plume/$(PLUME_ENTITLEMENTS:base)Mobile.entitlements
-CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = $(PLUME_ENTITLEMENTS)
+// The ones with Browser in their name add the default browser ability.
+CODE_SIGN_ENTITLEMENTS[sdk=iphone*] = Plume/$(PLUME_ENTITLEMENTS:base)$(PLUME_BROWSER_FILE_$(PLUME_DEFAULT_BROWSER))Mobile.entitlements
+CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = $(PLUME_MAC_ENTITLEMENTS)
+PLUME_BROWSER_FILE_YES = Browser
 ENABLE_APP_SANDBOX[sdk=macosx*] = YES
 ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER[sdk=macosx*] = readwrite
 ENABLE_INCOMING_NETWORK_CONNECTIONS[sdk=macosx*] = NO
@@ -74,7 +76,7 @@ INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPort
 // MARK: Files this version leaves out
 
 EXCLUDED_SOURCE_FILE_NAMES = $(PLUME_STORE_EXCLUDED)
-EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/* Debug.icon $(PLUME_STORE_EXCLUDED)
+EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/* Debug.icon $(PLUME_NOT_APPROVED) $(PLUME_STORE_EXCLUDED)
 PLUME_STORE_EXCLUDED = $(PLUME_NOT_ALLOWED) $(PLUME_OTHER_PLATFORM)
 // Another browser engine, private WebKit switches and an updater can't be in an App Store app.
 PLUME_NOT_ALLOWED = PageReader.swift PageOutline.swift PageElement.swift PageRole.swift PrivateWebKit.swift SiteColors.swift SiteColorControls.swift PageColorSettings.swift EngineChoice.swift PagePlayback.swift Chromium*.swift Chrome*.swift EngineSettings.swift EngineRules.swift EngineRuleRow.swift ProtectedPlayback.swift plume-support.js $(PLUME_NO_UPDATER) $(PLUME_NO_ASSISTANT) $(PLUME_NO_PROXY) $(PLUME_NO_LOOKUPS)
@@ -94,4 +96,4 @@ PLUME_MAC_SIDEBAR = SidebarColumn.swift SidebarEdge.swift SidebarRail.swift Side
 PLUME_MAC_VIEWS = HoverTracking.swift SplitMenu.swift SplitSeam.swift QuestionCard.swift QuestionStage.swift QuestionGlass.swift PuffView.swift SpaceInitial.swift PinEditor.swift FindBar.swift FindModel.swift PeekPresentation.swift OverviewPresentation.swift LibraryPresentation.swift SpacePresentation.swift CommandPresentation.swift SampleDocument.swift TabLift.swift CloseBadge.swift PinLayout.swift OverviewCard.swift SidebarTint.swift GenieFlight.swift ShelfTrip.swift SavedDownload.swift DownloadArrival.swift DownloadRow.swift CommandBarView.swift SignInReturnPage.swift FullScreenNotice.swift FullScreenControls.swift LoginRow.swift LoadControl.swift ScriptQuitWarning.swift PageView.swift PeekDocument.swift SplitPaneLabel.swift BrowserSplit.swift BrowserSide.swift BrowserView.swift PullDrop.swift SearchField.swift FloatingVideo*.swift ExtensionsView.swift ExtensionButtons.swift ExtensionCard.swift ExtensionIcon.swift ExtensionSearch.swift ExtensionSettingsView.swift OptionsDocument.swift LinkApplications.swift AddressBar.swift PinShelf.swift StartPageView.swift StartHeader.swift Genie*.swift Genie.metal ShelfTransition.swift SettingsView.swift SitePreferences.swift DownloadPopover.swift DownloadButton.swift DownloadSettings.swift DownloadsView.swift LibraryView.swift LinkRulesView.swift SpacesView.swift SitePanelView.swift PeekView.swift SiteNotificationsView.swift SpaceChooser.swift SpaceDots.swift PresentationLabel.swift
 // iPhone and iPad fill in passwords and passkeys with Apple’s own, so Plume’s never go there.
 PLUME_MAC_LOGINS = LoginField.swift PageLogin.swift LoginFile.swift LoginKeys.swift LoginVault.swift Passkey.swift PasskeyBridge.swift PasskeyRequest.swift PagePasskeys.swift WorkSignIns.swift LoginSuggestions.swift SaveLogin.swift PasskeyQuestion.swift SavedLogins.swift WorkSites.swift WorkQuestion.swift
-PLUME_MAC_ENGINE = ExternalAppCallback.swift DocumentSurface.swift AppHandler.swift LoopbackReturn.swift PagePrinting.swift VideoPresentation.swift UploadPicker.swift BrowserKeys.swift PagePinch.swift PagePull.swift ExternalAppHandler.swift ExtensionHost.swift ExtensionOptions.swift ExtensionWindows.swift BrowserAddon.swift PageElement.swift PageReader.swift PageRole.swift PageOutline.swift
+PLUME_MAC_ENGINE = ExternalAppCallback.swift DocumentSurface.swift AppHandler.swift LoopbackReturn.swift PagePrinting.swift VideoPresentation.swift UploadPicker.swift BrowserKeys.swift PagePinch.swift PagePull.swift ExternalAppHandler.swift ExtensionHost.swift ExtensionOptions.swift ExtensionWindows.swift BrowserAddon.swift PageElement.swift PageReader.swift PageRole.swift PageOutline.swift UniversalLinks.swift FakeUniversalLinks.swift SiteAppModel.swift OpenInApp.swift

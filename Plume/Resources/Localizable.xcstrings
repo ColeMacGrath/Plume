@@ -3156,6 +3156,17 @@
         }
       }
     },
+    "Couldn’t open the app. The page stays here." : {
+      "comment" : "Site information on the Mac, after Open in the app of this website failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir la app. La página sigue aquí."
+          }
+        }
+      }
+    },
     "Couldn’t open the tab in this space." : {
       "comment" : "Native temporary link preview and mini window.",
       "extractionState" : "stale",
@@ -7495,6 +7506,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Abrir los PDF descargados en Vista Previa"
+          }
+        }
+      }
+    },
+    "Open in %@" : {
+      "comment" : "Button in the site information on the Mac. The variable is the name of the installed app that belongs to this website.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir en %@"
           }
         }
       }

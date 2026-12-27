@@ -62,12 +62,25 @@ nonisolated struct AppHandler: Sendable, Equatable {
     ///   - link: The approved link.
     ///   - handler: The handler identity shown in the question, already rechecked.
     @MainActor static func open(_ link: AppLink, with handler: AppHandler) async {
+        _ = await open(link.url, with: handler)
+    }
+
+    /// Opens an address with the exact app that the person chose.
+    ///
+    /// - Parameters:
+    ///   - url: A checked address.
+    ///   - handler: The app shown to the person, already rechecked.
+    /// - Returns: Whether the app accepted the address.
+    @MainActor static func open(_ url: URL, with handler: AppHandler) async -> Bool {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.addsToRecentItems = false
         configuration.promptsUserIfNeeded = false
         configuration.activates = true
-        _ = try? await NSWorkspace.shared.open(
-            [link.url], withApplicationAt: handler.bundle, configuration: configuration)
+        do {
+            _ = try await NSWorkspace.shared.open(
+                [url], withApplicationAt: handler.bundle, configuration: configuration)
+            return true
+        } catch { return false }
     }
 
     /// Checks that a bundle is signed by Apple, the App Store or a Developer ID, and reads its identity.

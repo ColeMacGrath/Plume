@@ -22,7 +22,7 @@ The app never mentions a missing feature. [App Review guideline 2.5.19](https://
 | Proxies and the kill switch | Yes | Yes | Without a private switch, WebRTC could show the real address |
 | Chromium's threat lists and Secure DNS | Yes | Yes | Only Chromium pages use them. WebKit keeps its fraud warning |
 | Safari web extensions | Yes | No | They come from installed Mac apps |
-| Plume's saved logins and passkeys | Yes | No | iPhone and iPad fill in Apple's own |
+| Plume's saved logins and passkeys | Yes | No | iPhone and iPad fill in Apple's own. Passkeys work on every site only with the default browser entitlement |
 | Work accounts, client certificates and sign-ins that end on this device | Yes | No | They depend on the Mac |
 
 Some features work differently instead:
@@ -34,6 +34,26 @@ Some features work differently instead:
 - A link to another app names the kind of link, because iOS doesn't tell which app would open.
 - Finding text on a page uses the system's own bar.
 - If the direct version saved proxy rules, the store version for the Mac asks before it browses without them. `SavedRulesQuestion` does this.
+
+### Abilities that Apple approves
+
+Two abilities need Apple's permission. Their code is finished, but signing fails without the permission, so each has a switch in `Plume.xcconfig` that starts off.
+
+| Switch | Entitlement | What it adds |
+|---|---|---|
+| `PLUME_DEFAULT_BROWSER` | [`com.apple.developer.web-browser`](https://developer.apple.com/documentation/xcode/preparing-your-app-to-be-the-default-browser), iPhone and iPad | The choice of Plume as default browser, Add to Home Screen in the share sheet, service workers and passkeys on every site |
+| `PLUME_UNIVERSAL_LINKS` | [`com.apple.developer.associated-domains.applinks.read-write`](https://developer.apple.com/documentation/safariservices/sfuniversallink), Mac | Open in the app that belongs to the website. See <doc:SitePanelFlow> |
+
+After Apple approves one:
+
+1. Turn on the ability for Plume's app identifier in the developer account, so new provisioning profiles include it.
+2. Add its line to `Local.xcconfig`, which Git ignores: `PLUME_DEFAULT_BROWSER[config=Release] = YES` or `PLUME_UNIVERSAL_LINKS[config=Release] = YES`.
+3. Build again. No code changes. The switch picks the entitlement file and compiles the code.
+4. Try it on a real device or Mac. Neither the permission nor what macOS answers can be tested before.
+
+A Release build leaves the code for universal links out while its switch is off. Debug always compiles it with a made-up app for the tests, and asks macOS nothing. The simulator needs no permission, so `PLUME_DEFAULT_BROWSER` is on there. The direct download is built by `AgentTools/ci-build`, which has no `Local.xcconfig`. It needs the setting there and a Developer ID profile with the ability.
+
+`test_tools.py` checks that each pair of entitlement files differs only in the ability.
 
 ### Only the needed code
 
@@ -58,7 +78,7 @@ The store target is built for size with `-Osize`. Measured on 26 December 2026 w
 
 These steps need the owner's account and are never automated:
 
-1. Request the [default browser entitlement](https://developer.apple.com/documentation/xcode/preparing-your-app-to-be-the-default-browser) for iOS. iOS doesn’t list Plume as a browser before that. Then add `com.apple.developer.web-browser` to `PlumeMobile.entitlements` and `PlumeCloudMobile.entitlements`, and `PLUME_WEB_BROWSER` to both lines of compilation conditions in `PlumeStore.xcconfig`.
+1. Turn on the abilities that Apple approved, as described below. iOS doesn’t list Plume as a browser before that.
 2. Deploy the CloudKit schema to production. Sync starts on, and without the schema every synchronization fails. See <doc:SyncFlow>.
 3. Publish the website and check that the four addresses of ``WebsitePage`` open. Settings already links to them. Enter the privacy policy and support addresses in the App Store listing too. See <doc:SettingsFlow>.
 4. Check calls, video, website icons, passkeys and VoiceOver on a real iPhone. The simulator can't show them truthfully.

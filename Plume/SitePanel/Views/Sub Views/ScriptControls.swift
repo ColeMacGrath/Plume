@@ -14,6 +14,9 @@ struct ScriptControls: View {
     /// The ordinary space’s device choices.
     var permissions: SitePanelModel?
     @Environment(\.plumeTheme) private var theme
+    #if os(macOS) && PLUME_UNIVERSAL_LINKS
+        @State private var siteApp = SiteAppModel()
+    #endif
 
     var body: some View {
         let allowed = rules.allows(site)
@@ -21,6 +24,16 @@ struct ScriptControls: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.space) {
                 SiteSummary(page: page, site: site, permissions: permissions)
+                #if os(macOS) && PLUME_UNIVERSAL_LINKS
+                    if let app = siteApp.app {
+                        OpenInApp(
+                            name: app.name, summary: app.summary, opening: siteApp.opening, failed: siteApp.failed
+                        ) {
+                            Task { await siteApp.open(page) }
+                        }
+                        Divider()
+                    }
+                #endif
                 if page.scriptSite == site {
                     #if !PLUME_STORE
                         if let proxy = page.proxyController {
@@ -150,6 +163,9 @@ struct ScriptControls: View {
             .padding(Theme.group)
         }
         .scrollBounceBehavior(.basedOnSize)
+        #if os(macOS) && PLUME_UNIVERSAL_LINKS
+            .task(id: SiteAppModel.address(of: page)?.url) { await siteApp.look(for: SiteAppModel.address(of: page)) }
+        #endif
         #if os(macOS)
             .frame(width: Theme.message + Theme.header)
             .frame(maxHeight: Theme.siteDetailsHeight)

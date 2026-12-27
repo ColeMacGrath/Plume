@@ -57,7 +57,7 @@ Use Shift-Command-T for Undo Close Tab. Edit also offers Redo Close Tab. The sel
 
 Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default in Settings asks only for the URL schemes. It leaves file associations to macOS. Plume checks the app currently assigned to HTTPS and HTTP and asks macOS only for missing assignments. Cancellation stops further requests. If one scheme still points elsewhere, review System Settings. Debug has no registered web schemes or sign-in service.
 
-iOS lists a browser in its settings only when the app carries Apple’s default browser entitlement. Until it is granted, the iPhone and iPad version leaves this row out instead of offering something that can’t work. `PLUME_WEB_BROWSER` brings it back. See <doc:AppStore>.
+iOS lists a browser in its settings only when the app carries Apple’s default browser entitlement. Until it is granted, the iPhone and iPad version leaves this row out instead of offering something that can’t work. The `PLUME_DEFAULT_BROWSER` switch brings it back. See <doc:AppStore>.
 
 ### Local HTML
 
