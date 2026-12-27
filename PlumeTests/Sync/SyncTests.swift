@@ -1,8 +1,12 @@
-import AppKit
+import CoreGraphics
 import CloudKit
 import Foundation
 import Testing
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Exercises both replicas without an Apple account or live network.
 @MainActor struct SyncTests {
@@ -136,80 +140,83 @@ import Testing
         }
     }
 
-    @Test func customPins() async throws {
-        let cloud = Replica()
-        let original = sample
-        let old = try await SyncCheckpoint.exchange(local: original, previous: nil, service: cloud)
-        #expect(old.collection.version == 1)
-        let image = NSImage(size: CGSize(width: 100, height: 50), flipped: false) { rect in
-            NSColor.blue.setFill()
-            rect.fill()
-            return true
-        }
-        let tiff = try #require(image.tiffRepresentation)
-        let rep = try #require(NSBitmapImageRep(data: tiff))
-        let png = try #require(rep.representation(using: .png, properties: [:]))
-        let icon = try #require(await PinArtwork.thumbnail(png))
-        #expect(icon.image.width == 112 && icon.image.height == 112)
-        let compact = try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(icon))
-        #expect(compact.image.width == 32 && compact.image.height == 32)
-        #expect(compact.restoringDetail(Data([1])).image.width == 32)
-        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".png")
-        try png.write(to: url, options: .withoutOverwriting)
-        defer { try? FileManager.default.removeItem(at: url) }
-        #expect(await PinArtwork.load(url) == icon)
-        #expect(await PinArtwork.load(url.deletingLastPathComponent()) == nil)
-        #expect(await PinArtwork.thumbnail(Data([1, 2])) == nil)
-        #expect(throws: (any Error).self) {
-            try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(Data([1])))
-        }
-        var first = original
-        first.profiles[0].pins[0].customName = "Garden"
-        let a = try await SyncCheckpoint.exchange(local: first, previous: old, service: cloud)
-        #expect(a.collection.version == 2)
-        var second = original
-        second.profiles[0].pins[0].artwork = icon
-        let b = try await SyncCheckpoint.exchange(local: second, previous: old, service: cloud)
-        let result = try await SyncCheckpoint.exchange(local: first, previous: a, service: cloud)
-        let pin = result.collection.profiles[0].pins[0]
-        #expect(pin.customName == "Garden" && pin.artwork == icon)
-        #expect(b.collection == result.collection)
-        var reset = result.collection
-        reset.profiles[0].pins[0].customName = nil
-        reset.profiles[0].pins[0].artwork = nil
-        let cleared = try await SyncCheckpoint.exchange(local: reset, previous: result, service: cloud)
-        #expect(cleared.collection == reset)
-        reset.profiles[0].pins[0].customName = "Bad\nName"
-        #expect(throws: (any Error).self) { try reset.validate() }
+    #if os(macOS)
+        @Test func customPins() async throws {
+            let cloud = Replica()
+            let original = sample
+            let old = try await SyncCheckpoint.exchange(local: original, previous: nil, service: cloud)
+            #expect(old.collection.version == 1)
+            let image = NSImage(size: CGSize(width: 100, height: 50), flipped: false) { rect in
+                NSColor.blue.setFill()
+                rect.fill()
+                return true
+            }
+            let tiff = try #require(image.tiffRepresentation)
+            let rep = try #require(NSBitmapImageRep(data: tiff))
+            let png = try #require(rep.representation(using: .png, properties: [:]))
+            let icon = try #require(await PinArtwork.thumbnail(png))
+            #expect(icon.image.width == 112 && icon.image.height == 112)
+            let compact = try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(icon))
+            #expect(compact.image.width == 32 && compact.image.height == 32)
+            #expect(compact.restoringDetail(Data([1])).image.width == 32)
+            let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".png")
+            try png.write(to: url, options: .withoutOverwriting)
+            defer { try? FileManager.default.removeItem(at: url) }
+            #expect(await PinArtwork.load(url) == icon)
+            #expect(await PinArtwork.load(url.deletingLastPathComponent()) == nil)
+            #expect(await PinArtwork.thumbnail(Data([1, 2])) == nil)
+            #expect(throws: (any Error).self) {
+                try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(Data([1])))
+            }
+            var first = original
+            first.profiles[0].pins[0].customName = "Garden"
+            let a = try await SyncCheckpoint.exchange(local: first, previous: old, service: cloud)
+            #expect(a.collection.version == 2)
+            var second = original
+            second.profiles[0].pins[0].artwork = icon
+            let b = try await SyncCheckpoint.exchange(local: second, previous: old, service: cloud)
+            let result = try await SyncCheckpoint.exchange(local: first, previous: a, service: cloud)
+            let pin = result.collection.profiles[0].pins[0]
+            #expect(pin.customName == "Garden" && pin.artwork == icon)
+            #expect(b.collection == result.collection)
+            var reset = result.collection
+            reset.profiles[0].pins[0].customName = nil
+            reset.profiles[0].pins[0].artwork = nil
+            let cleared = try await SyncCheckpoint.exchange(local: reset, previous: result, service: cloud)
+            #expect(cleared.collection == reset)
+            reset.profiles[0].pins[0].customName = "Bad\nName"
+            #expect(throws: (any Error).self) { try reset.validate() }
 
-        let store = FakeTabStore()
-        let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
-        await tabs.restore(UUID())
-        defer { tabs.shutdown() }
-        let address = try #require(AddressInput.destination("birds.example"))
-        let item = Tab(address: address, pinned: true, pinTitle: "Birds", state: .closed)
-        try tabs.applyPins(managed: [], incoming: [item])
-        #expect(tabs.customize(item, name: " Garden ", artwork: icon))
-        #expect(!tabs.customize(item, name: "Overwrite", artwork: nil))
-        #expect(tabs.retainPinsOnClose())
-        let data = try JSONEncoder().encode(SavedTabs(tabs.session, includingIcons: true))
-        let saved = try #require(try SavedTabs.restore(data).tabs.first)
-        #expect(saved.artwork?.image.width == 112)
-        let many = (0..<12).map { _ in
-            Tab(address: address, pinned: true, artwork: icon, state: .closed)
+            let store = FakeTabStore()
+            let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
+            await tabs.restore(UUID())
+            defer { tabs.shutdown() }
+            let address = try #require(AddressInput.destination("birds.example"))
+            let item = Tab(address: address, pinned: true, pinTitle: "Birds", state: .closed)
+            try tabs.applyPins(managed: [], incoming: [item])
+            #expect(tabs.customize(item, name: " Garden ", artwork: icon))
+            #expect(!tabs.customize(item, name: "Overwrite", artwork: nil))
+            #expect(tabs.retainPinsOnClose())
+            let data = try JSONEncoder().encode(SavedTabs(tabs.session, includingIcons: true))
+            let saved = try #require(try SavedTabs.restore(data).tabs.first)
+            #expect(saved.artwork?.image.width == 112)
+            let many = (0..<12).map { _ in
+                Tab(address: address, pinned: true, artwork: icon, state: .closed)
+            }
+            let session = TabSession(tabs: many, selection: nil)
+            let restored = try SavedTabs.restore(JSONEncoder().encode(SavedTabs(session, includingIcons: true)))
+            #expect(
+                restored.tabs.compactMap { $0.artwork?.image.width } == Array(repeating: 112, count: 10) + [32, 32])
+            #expect(saved.pinCaption == "Garden" && saved.artwork == icon && saved.state == .closed)
+            let backup = try JSONEncoder().encode(SavedTabs(tabs.session))
+            let exported = try #require(try SavedTabs.restore(backup).tabs.first)
+            #expect(exported.customName == nil && exported.artwork == nil)
+            tabs.select(item.id)
+            try tabs.applyPins(managed: [item.id], incoming: [item])
+            #expect(tabs.selected?.pinCaption == "Birds" && tabs.selected?.artwork == nil)
+            #expect(tabs.selected?.state == .open)
         }
-        let session = TabSession(tabs: many, selection: nil)
-        let restored = try SavedTabs.restore(JSONEncoder().encode(SavedTabs(session, includingIcons: true)))
-        #expect(restored.tabs.compactMap { $0.artwork?.image.width } == Array(repeating: 112, count: 10) + [32, 32])
-        #expect(saved.pinCaption == "Garden" && saved.artwork == icon && saved.state == .closed)
-        let backup = try JSONEncoder().encode(SavedTabs(tabs.session))
-        let exported = try #require(try SavedTabs.restore(backup).tabs.first)
-        #expect(exported.customName == nil && exported.artwork == nil)
-        tabs.select(item.id)
-        try tabs.applyPins(managed: [item.id], incoming: [item])
-        #expect(tabs.selected?.pinCaption == "Birds" && tabs.selected?.artwork == nil)
-        #expect(tabs.selected?.state == .open)
-    }
+    #endif
 
     @Test func closedPins() async throws {
         let store = FakeTabStore()
@@ -282,14 +289,18 @@ import Testing
             runs += 1
             prefs.set(Data([2]), forKey: SyncEnvironment.production.checkpointKey)
         }
-        #expect(!app.enabled && app.last == nil && runs == 0)
-        app.enable(true)
+        // Sync starts on, but nothing leaves before the person has read the notice.
+        #expect(app.enabled && app.needsNotice && app.last == nil)
+        app.refresh()
+        app.changed()
+        #expect(!app.running && runs == 0)
+        app.confirm()
         while app.running { await Task.yield() }
-        #expect(runs == 1 && app.last != nil && app.enabled)
+        #expect(runs == 1 && app.last != nil && app.enabled && !app.needsNotice)
         let dev = SyncModel(defaults: prefs, environment: .development, scope: suite) {}
         let same = SyncModel(defaults: prefs, environment: .production, scope: suite) {}
-        #expect(!dev.enabled && dev.last == nil)
-        #expect(same.enabled && same.last != nil)
+        #expect(dev.needsNotice && dev.last == nil)
+        #expect(same.enabled && !same.needsNotice && same.last != nil)
         #expect(prefs.data(forKey: SyncEnvironment.legacyKey) == Data([1]))
     }
 
@@ -300,16 +311,104 @@ import Testing
         defer { prefs.removePersistentDomain(forName: suite) }
         let environment = SyncEnvironment.production
         let model = SyncModel(defaults: prefs, environment: environment, scope: suite) {}
-        model.enable(true)
+        model.confirm()
         while model.running { await Task.yield() }
         let on = try #require(prefs.data(forKey: "protected." + environment.consentKey))
         model.enable(false)
         prefs.set(on, forKey: "protected." + environment.consentKey)
-        #expect(!SyncModel(defaults: prefs, environment: environment, scope: suite) {}.enabled)
+        func expectOff() {
+            let model = SyncModel(defaults: prefs, environment: environment, scope: suite) {}
+            #expect(!model.enabled && !model.needsNotice)
+        }
+        expectOff()
+        // A deleted choice is not a new installation.
         prefs.removeObject(forKey: "protected." + environment.consentKey)
+        expectOff()
         prefs.set(true, forKey: environment.consentKey)
-        #expect(!SyncModel(defaults: prefs, environment: environment, scope: suite) {}.enabled)
+        expectOff()
     }
+
+    /// The answer to the notice, or leaving without one, decides what the next launch does.
+    @Test func `The notice returns until it is answered and the answer stays`() async throws {
+        let suite = "sync-fixture-" + UUID().uuidString
+        let prefs = try #require(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        var runs = 0
+        func launch() -> SyncModel { SyncModel(defaults: prefs, scope: suite) { runs += 1 } }
+        #expect(launch().needsNotice)
+        let unanswered = launch()
+        #expect(unanswered.enabled && unanswered.needsNotice)
+        unanswered.enable(false)
+        let off = launch()
+        off.refresh()
+        #expect(!off.enabled && !off.needsNotice && !off.running && runs == 0)
+        off.enable(true)
+        while off.running { await Task.yield() }
+        let on = launch()
+        #expect(on.enabled && !on.needsNotice && runs == 1)
+        // A build without a database has nothing to say.
+        let unsigned = SyncModel(defaults: prefs, scope: suite + "unsigned")
+        #expect(!unsigned.available && !unsigned.enabled && !unsigned.needsNotice)
+    }
+
+    @Test func `Only one window shows the notice, and it keeps it until the answer`() throws {
+        let name = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let model = SyncModel(defaults: defaults, scope: name) {}
+        let first = UUID()
+        let second = UUID()
+        try #require(model.needsNotice && model.noticeWindow == nil)
+        model.claimNotice(for: first)
+        model.claimNotice(for: second)
+        #expect(model.noticeWindow == first)
+        model.releaseNotice(from: second)
+        #expect(model.noticeWindow == first)
+        // Closing the window that asks lets another one ask.
+        model.releaseNotice(from: first)
+        model.claimNotice(for: second)
+        #expect(model.noticeWindow == second)
+        model.enable(false)
+        defer { try? DecisionReceipt.remove("switch." + SyncEnvironment.production.consentKey + name) }
+        model.releaseNotice(from: second)
+        model.claimNotice(for: first)
+        #expect(!model.needsNotice && model.noticeWindow == nil)
+    }
+
+    /// Someone who chose before sync started on keeps that choice and sees no notice.
+    @Test(arguments: [true, false])
+    func `A choice from an earlier version is kept`(choice: Bool) throws {
+        let suite = "sync-fixture-" + UUID().uuidString
+        let prefs = try #require(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        prefs.set(choice, forKey: SyncEnvironment.production.consentKey)
+        for _ in 0..<2 {
+            let model = SyncModel(defaults: prefs, scope: suite) {}
+            #expect(model.enabled == choice && !model.needsNotice)
+        }
+        // The plain value counted once. Changing it afterwards does nothing.
+        prefs.set(!choice, forKey: SyncEnvironment.production.consentKey)
+        #expect(SyncModel(defaults: prefs, scope: suite) {}.enabled == choice)
+    }
+
+    #if !PLUME_STORE
+        /// The kill switch and proxy rules hold sync back even after the person agreed.
+        @Test func `Agreeing to the notice sends nothing past the kill switch`() async throws {
+            let suite = "sync-fixture-" + UUID().uuidString
+            let prefs = try #require(UserDefaults(suiteName: suite))
+            defer { prefs.removePersistentDomain(forName: suite) }
+            var blocked = ProxyConfigurationSet.empty
+            blocked.manualKillSwitch = true
+            let proxy = ProxyController(initial: blocked)
+            var runs = 0
+            let model = SyncModel(defaults: prefs, scope: suite) { runs += 1 }
+            model.observeRouting(proxy)
+            #expect(model.pausedForProxy)
+            model.confirm()
+            model.refresh()
+            #expect(!model.running && runs == 0 && model.enabled && !model.needsNotice)
+        }
+    #endif
 
     /// Uses the development environment’s own names in this test host’s preferences.
     @Test func deletedHistoryIsNotAFirstSync() async throws {
@@ -336,7 +435,7 @@ import Testing
         await #expect(throws: SyncIssue.invalid) { try await store.syncHistory(for: environment) }
         // Only the person turning sync on again may begin from nothing.
         let model = SyncModel(defaults: defaults, environment: environment, scope: UUID().uuidString) {}
-        model.enable(true)
+        model.confirm()
         while model.running { await Task.yield() }
         model.enable(false)
         defaults.removeObject(forKey: environment.dateKey)

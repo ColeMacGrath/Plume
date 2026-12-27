@@ -44,7 +44,8 @@ import WebKit
         let address = try #require(AddressInput.destination("shore.example"))
         let page = WebKitPage(
             restoration: PageRestoration(address: address),
-            simulated: "<main>Offline</main><script>document.body.append(document.createElement('input'))</script>")
+            simulated: "<meta name='viewport' content='width=device-width'><main>Offline</main>"
+                + "<script>document.body.append(document.createElement('input'))</script>")
         page.status.scripts = ScriptPolicy()
         defer { page.close() }
         var ready = false
@@ -53,9 +54,16 @@ import WebKit
         let deadline = ContinuousClock.now + .seconds(10)
         while !ready && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready && page.status.runningScripts)
-        let surface = try #require(view as? any ShieldedPage)
+        #if os(macOS)
+            let surface = try #require(view as? any ShieldedPage)
+        #endif
         for edge in [0, 62, 124, 186, 248, 124, 0] {
-            surface.leadingInset = CGFloat(edge)
+            #if os(macOS)
+                surface.leadingInset = CGFloat(edge)
+            #else
+                // The page itself makes room for a sidebar there.
+                view.frame.size.width = CGFloat(640 - edge)
+            #endif
             let limit = ContinuousClock.now + .seconds(2)
             var width: Int?
             repeat {
@@ -65,8 +73,8 @@ import WebKit
             } while .now < limit
             #expect(width == 640 - edge)
         }
-        view.setFrameSize(CGSize(width: 420, height: 400))
-        view.setFrameSize(CGSize(width: 640, height: 400))
+        view.frame = CGRect(x: 0, y: 0, width: 420, height: 400)
+        view.frame = CGRect(x: 0, y: 0, width: 640, height: 400)
         #expect(page.open { _ in } === view)
         #expect(await page.prepareForSleep(allowPicture: true) == nil)
     }
@@ -113,8 +121,13 @@ import WebKit
         let restoreDeadline = ContinuousClock.now + .seconds(8)
         while !ready && .now < restoreDeadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(ready)
-        let after = try await restored.evaluateJavaScript("scrollY", in: nil, contentWorld: .defaultClient)
-        #expect(after as? Int == 540)
+        var after: Int?
+        // iPhone and iPad move the page with their own scroll view, which follows a moment later.
+        let scrollDeadline = ContinuousClock.now + .seconds(2)
+        repeat {
+            after = try await restored.evaluateJavaScript("scrollY", in: nil, contentWorld: .defaultClient) as? Int
+        } while after != 540 && .now < scrollDeadline
+        #expect(after == 540)
         #expect(restored.url == (website ? url : URL(string: "about:blank")))
     }
 
@@ -122,7 +135,7 @@ import WebKit
         let engine = WebKitPage()
         let address = try #require(AddressInput.destination("birds.example"))
         let other = try #require(AddressInput.destination("nests.example"))
-        let model = BrowserModel(engine: engine, restoration: PageRestoration(address: address, picture: NSImage()))
+        let model = BrowserModel(engine: engine, restoration: PageRestoration(address: address, picture: .fixture))
         engine.status.location = .web(address, secure: false)
         #expect(model.picture != nil)
         engine.status.location = .web(other, secure: true)

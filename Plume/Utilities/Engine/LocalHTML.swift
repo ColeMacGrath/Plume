@@ -61,7 +61,15 @@ struct LocalHTML: Identifiable {
     /// Active saved decision, cleared on revocation.
     private(set) var grantID: UUID?
     /// The space's optional persistence service.
-    var permissions: HTMLPermissions? { proxy?.htmlPermissions }
+    ///
+    /// iPhone and iPad allow a file once only. They have no list where a remembered choice could be taken back.
+    var permissions: HTMLPermissions? {
+        #if os(macOS)
+            proxy?.htmlPermissions
+        #else
+            nil
+        #endif
+    }
     /// The file name shown in the native approval.
     var name: String { file.url.lastPathComponent }
     /// Whether the local permissions sheet is visible.
@@ -162,6 +170,16 @@ struct LocalHTML: Identifiable {
         load(folder: selected)
     }
 
+    #if os(iOS)
+        /// Whether nothing under a finger can scroll up any more.
+        ///
+        /// - Parameter point: The finger, in the window.
+        /// - Returns: True while no document is mounted.
+        func isAtTop(under point: CGPoint) -> Bool {
+            (content as? WKWebView)?.isScrolledToTop(under: point) != false
+        }
+    #endif
+
     /// Rechecks the active grant before reloading from disk.
     func reload() { load(folder: folder) }
 
@@ -220,7 +238,7 @@ struct LocalHTML: Identifiable {
                 configuration.userContentController.add(list)
             }
             configuration.defaultWebpagePreferences.allowsContentJavaScript = rights.scripts
-            if rights.scripts, !PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied {
+            if rights.scripts, !Self.turnOffCalls(in: configuration) {
                 failed = true
                 return
             }
@@ -242,6 +260,29 @@ struct LocalHTML: Identifiable {
             content = view
             if view.loadFileURL(file.url, allowingReadAccessTo: rights.assets ? scope : file.url) == nil { fail(view) }
         }
+    }
+
+    /// Takes away the calls of a page whose scripts may run.
+    ///
+    /// They reach other computers without the space’s proxy and without the rules that keep a file offline.
+    ///
+    /// The App Store version has no public switch for calls alone. It uses Lockdown Mode for this document and its
+    /// frames, which also leaves out WebTransport, WebAssembly, WebGL, service workers and the compiler that makes scripts
+    /// fast. Should a later system bring calls back, the document stops before its first script.
+    ///
+    /// - Parameter configuration: The settings of a view that doesn’t exist yet.
+    /// - Returns: False when calls stay on. The file must not open then.
+    static func turnOffCalls(in configuration: WKWebViewConfiguration) -> Bool {
+        #if PLUME_STORE
+            configuration.defaultWebpagePreferences.isLockdownModeEnabled = true
+            configuration.userContentController.addUserScript(
+                WKUserScript(
+                    source: "if (typeof RTCPeerConnection !== 'undefined') window.stop();",
+                    injectionTime: .atDocumentStart, forMainFrameOnly: false))
+            return configuration.defaultWebpagePreferences.isLockdownModeEnabled
+        #else
+            return PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied
+        #endif
     }
 
     /// Stops the document and balances security-scoped access when the tab or window closes.

@@ -259,9 +259,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         self.restoration = restoration
         self.starter = starter
         #if DEBUG
-            let article =
-                CommandLine.arguments.contains("-uitest-article") || CommandLine.arguments.contains("-uitest-native")
-            self.simulated = simulated ?? (article ? Self.document : nil)
+            let words = CommandLine.arguments
+            let article = words.contains("-uitest-article") || words.contains("-uitest-native")
+            // A test can bring its own offline page: -uitest-page <percent-encoded HTML>. Xcode changes quotes and line
+            // breaks in an argument.
+            let own = words.firstIndex(of: "-uitest-page")
+                .flatMap { $0 + 1 < words.count ? words[$0 + 1].removingPercentEncoding : nil }
+            self.simulated = simulated ?? own ?? (article ? Self.document : nil)
+            // Only a site with a certificate may ask questions. That trust covers just the first document of the test.
+            if own != nil, words.contains("-uitest-page-trusted") { uploadExample = restoration?.address }
         #else
             self.simulated = simulated
         #endif
@@ -2502,6 +2508,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.dismissPanels()
             status.revoke()
             place.replaced()
+            status.forgetLocation()
             isLost = true
             returned()
             return true

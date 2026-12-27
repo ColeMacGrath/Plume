@@ -16,7 +16,12 @@ struct SettingsSheet: View {
             Form {
                 Section { SplitGapToggle() }
                 if stage.canUseMac || stage.window.rail != nil {
-                    Section("Layout") { LayoutCard(stage: stage).listRowInsets(EdgeInsets()) }
+                    Section {
+                        LayoutCard(stage: stage).listRowInsets(EdgeInsets())
+                    } header: {
+                        // On iPad the card’s own title already says it.
+                        if stage.window.rail != nil { Text("Layout") }
+                    }
                 }
                 #if PLUME_WEB_BROWSER
                     Section {

@@ -1,4 +1,3 @@
-import AppKit
 import XCUIAutomation
 
 /// Light or dark, so a UI test can open the app in each without changing the Mac's own setting.
@@ -20,11 +19,8 @@ enum Appearance: CaseIterable {
     ///   - sampleLeadingPadding: Checks the left inset for controls whose center can contain text.
     /// - Returns: `true` when the middle is dark in ``dark`` or light in ``light``.
     @MainActor func matches(_ screenshot: XCUIScreenshot, sampleLeadingPadding: Bool = false) -> Bool {
-        guard let picture = NSBitmapImageRep(data: screenshot.pngRepresentation),
-            let sample = picture.colorAt(
-                x: picture.pixelsWide / (sampleLeadingPadding ? 40 : 2), y: picture.pixelsHigh / 2
-            )?.usingColorSpace(.sRGB)
-        else { return false }
-        return (sample.brightnessComponent < 0.5) == (self == .dark)
+        guard let picture = screenshot.pixels else { return false }
+        let sample = picture[picture.width / (sampleLeadingPadding ? 40 : 2), picture.height / 2]
+        return (max(sample.red, sample.green, sample.blue) < 0.5) == (self == .dark)
     }
 }

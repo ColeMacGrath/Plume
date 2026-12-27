@@ -464,6 +464,12 @@ final class WebKitStorage: WebsiteStorage {
 
     func remove() async throws {
         guard !retired else { return }
+        #if os(iOS)
+            // UIKit lets go of a closed page a moment later than the Mac does.
+            let limit = ContinuousClock.now + .seconds(2)
+            while !removing, !views.allObjects.isEmpty, .now < limit { try await Task.sleep(for: .milliseconds(20)) }
+            guard !retired else { return }
+        #endif
         guard !removing, views.allObjects.isEmpty else { throw Failure.inUse }
         #if !PLUME_STORE
             guard chromiumPages.allObjects.isEmpty else { throw Failure.inUse }
@@ -500,8 +506,9 @@ final class WebKitStorage: WebsiteStorage {
         }
         if let identifier {
             // On macOS 27.3 the network process can still hold the cleared store.
+            // A busy iPhone or iPad needed more than half a second, so the last waits are longer.
             // Drop retries when repeated first attempts succeed across supported systems.
-            for delay in [20, 80, 320] {
+            for delay in [20, 80, 320, 800, 1600] {
                 do {
                     try await WKWebsiteDataStore.remove(forIdentifier: identifier)
                     retired = true
@@ -522,8 +529,10 @@ protocol ShieldedPage: PlatformView {
     var gestureOwner: PageNavigation? { get set }
     /// Whether to exclude the page’s children from assistive navigation.
     var shielded: Bool { get set }
-    /// The left edge of the layout viewport inside the document view.
-    var leadingInset: CGFloat { get set }
+    #if os(macOS)
+        /// The left edge of the layout viewport inside the document view.
+        var leadingInset: CGFloat { get set }
+    #endif
     /// Whether the document takes the keyboard back once the native decision is gone.
     var resumesInput: Bool { get set }
 }

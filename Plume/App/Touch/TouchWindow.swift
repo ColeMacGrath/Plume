@@ -45,6 +45,7 @@ struct TouchWindow: View {
                 for index in words.indices.dropLast() where words[index] == "-uitest-open" {
                     if let url = URL(string: words[index + 1]) { links.receive(url) }
                 }
+                if words.contains("-uitest-local-html") { links.receiveExample() }
                 // One screen of the app at once: -uitest-sheet <name>.
                 if let index = words.firstIndex(of: "-uitest-sheet"), index + 1 < words.count {
                     let sheets: [String: StageSheet] = [
@@ -126,7 +127,9 @@ private struct IncomingPages: ViewModifier {
                 stage.newTab(address, from: middle)
             }
         case .file(let file):
-            if !stage.browser.tabs.openFile(file, proxy: nil, open: ExternalLinks.follow(in: stage.browser.tabs, links))
+            let tabs = stage.browser.tabs
+            if !tabs.openFile(
+                file, proxy: stage.browser.sessions.space.proxyBridge, open: ExternalLinks.follow(in: tabs, links))
             {
                 links.rejected = true
             }

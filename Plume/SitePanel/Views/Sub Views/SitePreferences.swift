@@ -173,46 +173,56 @@ struct SitePreferences: View {
             .padding(Theme.inset)
         }
         GroupBox { LocationAccess(model: model).padding(Theme.inset) }
-        #if !PLUME_STORE
+        #if PLUME_STORE
+            filePermissions
+        #else
             if htmlPermissions?.entries.isEmpty == true, rules?.autoplay.isEmpty == true {
-                HStack(alignment: .top, spacing: Theme.space) { otherPermissions }
+                HStack(alignment: .top, spacing: Theme.space) {
+                    filePermissions
+                    autoplay
+                }
             } else {
-                otherPermissions
+                filePermissions
+                autoplay
             }
         #endif
     }
 
-    #if !PLUME_STORE
-        @ViewBuilder private var otherPermissions: some View {
-            if let htmlPermissions {
-                GroupBox {
-                    VStack(alignment: .leading, spacing: Theme.gap) {
-                        Label("File permissions", systemImage: "doc.badge.gearshape").font(Theme.questionTitle)
-                        if htmlPermissions.failed {
-                            Text("Saved permissions unavailable. Local files open restricted.")
-                        } else if htmlPermissions.entries.isEmpty {
-                            Text("No remembered files or projects in this space.")
-                        }
-                        ForEach(htmlPermissions.entries) { grant in
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(verbatim: grant.path).textSelection(.enabled)
-                                    Text(grant.project ? "Project and subfolders" : "One file")
-                                    if grant.rights.scripts { Text("JavaScript") }
-                                    if grant.rights.network { Text("Internet access") }
-                                    if grant.rights.assets { Text("Related files") }
-                                }
-                                Spacer()
-                                Button("Remove") {
-                                    Task { await htmlPermissions.change(grant, remove: true) }
-                                }.disabled(htmlPermissions.saving)
+    /// The files and projects whose choices were remembered, each with a way to take them back.
+    @ViewBuilder private var filePermissions: some View {
+        if let htmlPermissions {
+            GroupBox {
+                VStack(alignment: .leading, spacing: Theme.gap) {
+                    Label("File permissions", systemImage: "doc.badge.gearshape").font(Theme.questionTitle)
+                    if htmlPermissions.failed {
+                        Text("Saved permissions unavailable. Local files open restricted.")
+                    } else if htmlPermissions.entries.isEmpty {
+                        Text("No remembered files or projects in this space.")
+                    }
+                    ForEach(htmlPermissions.entries) { grant in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(verbatim: grant.path).textSelection(.enabled)
+                                Text(grant.project ? "Project and subfolders" : "One file")
+                                if grant.rights.scripts { Text("JavaScript") }
+                                if grant.rights.network { Text("Internet access") }
+                                if grant.rights.assets { Text("Related files") }
                             }
+                            Spacer()
+                            Button("Remove") {
+                                Task { await htmlPermissions.change(grant, remove: true) }
+                            }.disabled(htmlPermissions.saving)
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(Theme.inset)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.inset)
             }
+        }
+    }
+
+    #if !PLUME_STORE
+        @ViewBuilder private var autoplay: some View {
             if let rules, rules.ready {
                 GroupBox {
                     VStack(alignment: .leading, spacing: Theme.gap) {

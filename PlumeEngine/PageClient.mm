@@ -23,6 +23,7 @@
 #include "PageAccessibility.h"
 #include "LocationScript.h"
 #include "PasskeyScript.h"
+#include "PullScript.h"
 #include "include/base/cef_bind.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_cookie.h"
@@ -2584,6 +2585,11 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
   }
   if (url == "https://plume-call.invalid/location-rules") {
     const std::string page = RulesPage(kLocationScript);
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
+  if (url == "https://plume-call.invalid/pull-rules") {
+    const std::string page = RulesPage(kPullScript);
     return new CefStreamResourceHandler(
         "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
   }

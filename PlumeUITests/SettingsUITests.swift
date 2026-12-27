@@ -4,50 +4,52 @@ import XCUIAutomation
 
 /// Exercises the menu bar and keyboard preferences with an offline article.
 @MainActor struct SettingsUITests {
-    /// Exercises opt-in, the copy preview and keyboard dismissal without touching the clipboard.
-    @Test(arguments: Appearance.allCases)
-    func assistantSettings(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
-        app.launch()
-        defer { app.terminate() }
-        try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
-        app.typeKey(",", modifierFlags: .command)
-        let access = app.descendants(matching: .any)["assistantAccess"].firstMatch
-        try #require(access.waitForExistence(timeout: 5))
-        app.separateWindowsForAudit()
-        let off = app.staticTexts["assistantOff"]
-        let idle = app.staticTexts["assistantIdle"]
-        if !off.exists { access.click() }
-        try #require(off.waitForExistence(timeout: 3))
-        access.click()
-        defer { if idle.exists { access.click() } }
-        try #require(idle.waitForExistence(timeout: 3))
-        let setup = app.buttons["assistantSetup"]
-        try #require(setup.waitForExistence(timeout: 3))
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "MCP Settings \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        setup.click()
-        let copy = app.buttons["copyAssistantSetup"]
-        try #require(copy.waitForExistence(timeout: 3))
-        #expect(copy.isEnabled)
-        let client = app.descendants(matching: .any)["assistantClient"].firstMatch
-        try #require(client.exists)
-        if appearance == .dark {
-            client.click()
-            app.menuItems["Claude Desktop (Chat)"].firstMatch.click()
-            try #require(
-                app.staticTexts.matching(
-                    NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "mcpServers", "mcpServers")
-                ).firstMatch.waitForExistence(timeout: 3))
+    #if !PLUME_STORE
+        /// Exercises opt-in, the copy preview and keyboard dismissal without touching the clipboard.
+        @Test(arguments: Appearance.allCases)
+        func assistantSettings(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
+            app.typeKey(",", modifierFlags: .command)
+            let access = app.descendants(matching: .any)["assistantAccess"].firstMatch
+            try #require(access.waitForExistence(timeout: 5))
+            app.separateWindowsForAudit()
+            let off = app.staticTexts["assistantOff"]
+            let idle = app.staticTexts["assistantIdle"]
+            if !off.exists { access.click() }
+            try #require(off.waitForExistence(timeout: 3))
+            access.click()
+            defer { if idle.exists { access.click() } }
+            try #require(idle.waitForExistence(timeout: 3))
+            let setup = app.buttons["assistantSetup"]
+            try #require(setup.waitForExistence(timeout: 3))
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "MCP Settings \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            setup.click()
+            let copy = app.buttons["copyAssistantSetup"]
+            try #require(copy.waitForExistence(timeout: 3))
+            #expect(copy.isEnabled)
+            let client = app.descendants(matching: .any)["assistantClient"].firstMatch
+            try #require(client.exists)
+            if appearance == .dark {
+                client.click()
+                app.menuItems["Claude Desktop (Chat)"].firstMatch.click()
+                try #require(
+                    app.staticTexts.matching(
+                        NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "mcpServers", "mcpServers")
+                    ).firstMatch.waitForExistence(timeout: 3))
+            }
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "MCP Setup \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            app.typeKey(.escape, modifierFlags: [])
+            try #require(copy.waitForNonExistence(timeout: 3))
+            access.click()
+            #expect(off.waitForExistence(timeout: 3))
         }
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "MCP Setup \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadText($0) }
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(copy.waitForNonExistence(timeout: 3))
-        access.click()
-        #expect(off.waitForExistence(timeout: 3))
-    }
+    #endif
 
     /// Checks the search control names and destination without submitting a query.
     @Test(arguments: Appearance.allCases)
@@ -95,9 +97,7 @@ import XCUIAutomation
         Attachment.record(settings.screenshot().image, named: "Downloads settings \(appearance)")
         // Audit the Downloads section. Sections above it have their own tests.
         let top = folder.frame.minY - 32
-        try app.performAccessibilityAudit { issue in
-            app.isSystemContainer(issue) || (issue.element.map { $0.frame.maxY < top } ?? false)
-        }
+        try app.performAccessibilityAuditAtAnyScale { issue in issue.element.map { $0.frame.maxY < top } ?? false }
     }
 
     @Test(arguments: Appearance.allCases)
@@ -153,7 +153,7 @@ import XCUIAutomation
         #expect(!reset.isEnabled)
         app.separateWindowsForAudit()
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Settings window, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("w", modifierFlags: .command)
         app.typeKey(",", modifierFlags: .command)
         try #require(app.windows["Shortcuts"].waitForExistence(timeout: 5))
@@ -168,7 +168,14 @@ import XCUIAutomation
         app.menuBars.menuBarItems["Window"].click()
         app.menuItems["Extensions"].firstMatch.click()
         // The sample page has no space of its own, so this pane lists no Safari extension to review.
-        try #require(app.windows["Extensions"].buttons["openChromeStore"].firstMatch.waitForExistence(timeout: 5))
+        #if PLUME_STORE
+            let extensions = app.windows["Extensions"]
+            let notice = extensions.staticTexts["Extensions need an ordinary space with local storage."].firstMatch
+            try #require(notice.waitForExistence(timeout: 5))
+            #expect(!extensions.buttons["openChromeStore"].firstMatch.exists)
+        #else
+            try #require(app.windows["Extensions"].buttons["openChromeStore"].firstMatch.waitForExistence(timeout: 5))
+        #endif
         #expect(!app.windows["Shortcuts"].exists)
         #expect(app.windows.count == 2)
         app.typeKey("w", modifierFlags: .command)

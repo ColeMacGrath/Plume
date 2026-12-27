@@ -1,0 +1,28 @@
+// Settings of the two targets that test the App Store version, on iPhone, iPad and Mac.
+// They compile the same PlumeTests and PlumeUITests folders as the direct Mac app, so a shared test is written once.
+// A file that mixes both versions keeps only its direct part behind #if !PLUME_STORE.
+
+SDKROOT = auto
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator macosx
+SUPPORTS_MACCATALYST = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO
+IPHONEOS_DEPLOYMENT_TARGET = 27.0
+TARGETED_DEVICE_FAMILY = 1,2
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = PLUME_STORE $(inherited)
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = PLUME_STORE DEBUG $(inherited)
+// Beside the app they test. See PlumeStore.xcconfig.
+CONFIGURATION_BUILD_DIR = $(BUILD_DIR)/Store/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)
+PLUME_STORE_TEST_HOST[sdk=macosx*] = $(BUILT_PRODUCTS_DIR)/Plume Store Debug.app/Contents/MacOS/Plume Store Debug
+PLUME_STORE_TEST_HOST[sdk=iphone*] = $(BUILT_PRODUCTS_DIR)/Plume Store Debug.app/Plume Store Debug
+
+// MARK: Tests this version leaves out
+
+EXCLUDED_SOURCE_FILE_NAMES = $(PLUME_NOT_TESTED) $(PLUME_OTHER_PLATFORM)
+// What they test isn't in the App Store version. AppStore.md has the list and the reasons.
+PLUME_NOT_TESTED = Chrom*Tests.swift Proxy*Tests.swift UpdateTests.swift *Assistant*Tests.swift SafeBrowsingTests.swift SecurityListTests.swift SiteColorsTests.swift EngineRulesTests.swift PrivateWebKitTests.swift PageOutlineTests.swift PagePlaybackTests.swift DeviceStatusTests.swift
+// Touch tests need a finger. The Mac's need its windows, pointer and menu bar.
+PLUME_OTHER_PLATFORM[sdk=macosx*] = */Touch/*
+PLUME_OTHER_PLATFORM[sdk=iphone*] = $(PLUME_MAC_ONLY_TESTS) $(PLUME_MAC_ONLY_UITESTS)
+PLUME_MAC_ONLY_TESTS = BrowserAuthenticationTests.swift LoopbackReturnTests.swift UploadPickerTests.swift WindowLayoutTests.swift SidebarPresentationTests.swift SidebarSizeTests.swift GenieTests.swift ShelfLiftTests.swift FloatingVideoTests.swift WebsiteLayoutTests.swift PasskeyTests.swift PageLoginTests.swift LoginVaultTests.swift WorkSignInTests.swift AlignmentFeedbackTests.swift ExtensionTests.swift
+PLUME_MAC_ONLY_UITESTS = AppUITests.swift BrowserUITests.swift CommandBarUITests.swift DownloadsUITests.swift ExtensionsUITests.swift FloatingVideoUITests.swift LibraryUITests.swift LinkRulesUITests.swift PeekUITests.swift SettingsUITests.swift SiteNotificationsUITests.swift SitePanelUITests.swift SpacesUITests.swift StartPageUITests.swift SyncUITests.swift TabsUITests.swift

@@ -16,6 +16,7 @@ struct MainDrop: View {
                     .font(.title2.weight(.medium))
                     .opacity(stage.isPlus ? 1 : 0)
             }
+            .dynamicTypeSize(...BarView.largest)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .barTouch(.main, stage: stage)
             .allowsHitTesting(!isCard)
@@ -48,6 +49,7 @@ struct MainDrop: View {
             Text(label.text)
                 .font(.subheadline.weight(.semibold))
                 .fixedSize()
+                .dynamicTypeSize(...BarView.largest)
                 .hidden()
                 .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
                     stage.animate(Feel.drop) { stage.labelWidth = width }

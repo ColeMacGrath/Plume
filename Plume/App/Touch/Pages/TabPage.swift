@@ -14,7 +14,7 @@ struct TabPage: View {
             Rectangle().fill(Theme.page)
             if let model = tab.browser {
                 LivePage(tab: tab, model: model, stage: stage, isCurrent: isCurrent).id(ObjectIdentifier(model))
-            } else if let file = tab.model.session.selection == tab.id ? tab.model.localPage : nil {
+            } else if let file = tab.file {
                 LocalPage(page: file, insets: stage.paneWindow(of: tab).pageInsets)
             } else if !tab.model.ready {
                 // The saved tabs are still opening. The plain page color says less than a start page that vanishes again.

@@ -1,9 +1,12 @@
-import AppKit
 import AuthenticationServices
 import Foundation
 import Testing
 
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Checks how a system sign-in ends, with requests made here and none from another app.
 @Suite(.serialized)

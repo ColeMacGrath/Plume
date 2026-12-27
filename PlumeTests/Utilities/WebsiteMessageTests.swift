@@ -1,38 +1,43 @@
-import AppKit
 import Foundation
 import Testing
 import WebKit
 import XPC
 @testable import Plume
 
+#if os(macOS)
+    import AppKit
+#endif
+
 /// Uses isolated scripts on simulated content to exercise WebKit's actual dialog callbacks.
 ///
 /// Staggers WebKit launches while other suites run under the sanitizers.
 @Suite(.serialized)
 @MainActor struct WebsiteMessageTests {
-    /// Large values are kept only for the message that needs them.
-    @Test func `Chromium messages have limits of their own`() throws {
-        func event(_ operation: String, text: Int = 0, picture: Int = 0) -> ChromiumEvent {
-            var message = XPCDictionary()
-            message[ChromiumMessage.operation] = operation
-            message["text"] = String(repeating: "a", count: text)
-            if picture > 0 {
-                message.withUnsafeUnderlyingDictionary {
-                    unsafe xpc_dictionary_set_data($0, "picture", [UInt8](repeating: 1, count: picture), picture)
+    #if !PLUME_STORE
+        /// Large values are kept only for the message that needs them.
+        @Test func `Chromium messages have limits of their own`() throws {
+            func event(_ operation: String, text: Int = 0, picture: Int = 0) -> ChromiumEvent {
+                var message = XPCDictionary()
+                message[ChromiumMessage.operation] = operation
+                message["text"] = String(repeating: "a", count: text)
+                if picture > 0 {
+                    message.withUnsafeUnderlyingDictionary {
+                        unsafe xpc_dictionary_set_data($0, "picture", [UInt8](repeating: 1, count: picture), picture)
+                    }
                 }
+                return ChromiumEvent(ChromiumSnapshot(message))
             }
-            return ChromiumEvent(ChromiumSnapshot(message))
+            let largest = PasskeyRequest.largest
+            // A passkey question with many saved passkeys is longer than any other text.
+            #expect(event(ChromiumMessage.passkey, text: largest).string("text", limit: largest)?.utf8.count == largest)
+            #expect(event(ChromiumMessage.passkey, text: largest + 1).string("text", limit: .max) == nil)
+            #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text).string("text", limit: .max) != nil)
+            #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text + 1).string("text", limit: .max) == nil)
+            #expect(event(ChromiumMessage.copyImage, picture: 64).picture?.count == 64)
+            #expect(event(ChromiumMessage.drag, picture: 64).picture?.count == 64)
+            #expect(event(ChromiumMessage.menu, picture: 64).picture == nil)
         }
-        let largest = PasskeyRequest.largest
-        // A passkey question with many saved passkeys is longer than any other text.
-        #expect(event(ChromiumMessage.passkey, text: largest).string("text", limit: largest)?.utf8.count == largest)
-        #expect(event(ChromiumMessage.passkey, text: largest + 1).string("text", limit: .max) == nil)
-        #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text).string("text", limit: .max) != nil)
-        #expect(event(ChromiumMessage.menu, text: ChromiumMessage.text + 1).string("text", limit: .max) == nil)
-        #expect(event(ChromiumMessage.copyImage, picture: 64).picture?.count == 64)
-        #expect(event(ChromiumMessage.drag, picture: 64).picture?.count == 64)
-        #expect(event(ChromiumMessage.menu, picture: 64).picture == nil)
-    }
+    #endif
 
     /// Another app names the files it promised, so only its own new files may be read.
     @Test func `Promised files count only inside their folder`() throws {
@@ -92,59 +97,62 @@ import XPC
         #expect(await !edits.allowsPicture(view))
     }
 
-    /// A receipt may ask to print once by itself.
-    ///
-    /// Repeating it needs a click, and the page sees no Plume channel. A page counts as hidden until its window is on
-    /// screen, so a request made before that waits instead of getting lost.
-    @Test(arguments: [true, false]) func websitePrintRequest(shown: Bool) async throws {
-        let button = PagePrintButton()
-        let configuration = WKWebViewConfiguration()
-        button.install(in: configuration.userContentController)
-        let rect = NSRect(x: 0, y: 0, width: 320, height: 240)
-        let view = WKWebView(frame: rect, configuration: configuration)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        // Other tests open windows at the same time, and a covered page counts as hidden.
-        window.level = .floating
-        if shown { window.orderFrontRegardless() }
-        button.attach(view)
-        defer {
-            button.detach()
-            window.close()
-        }
-        var requests = 0
-        var early = false
-        button.requested = { [weak view] in
-            requests += 1
-            if view?.isLoading != false { early = true }
-        }
-        // plume-allow: JavaScript in an offline page asks for the print panel.
-        let html = "<p>Receipt</p><script>print(); print()</script><iframe srcdoc='<script>print()</script>'></iframe>"
-        view.loadHTMLString(html, baseURL: nil)
-        let deadline = ContinuousClock.now + .seconds(6)
-        while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(!view.isLoading)
-        if !shown { #expect(requests == 0, "A hidden page must not open the panel") }
-        button.finished()
-        if !shown {
+    #if os(macOS)
+        /// A receipt may ask to print once by itself.
+        ///
+        /// Repeating it needs a click, and the page sees no Plume channel. A page counts as hidden until its window is on
+        /// screen, so a request made before that waits instead of getting lost.
+        @Test(arguments: [true, false]) func websitePrintRequest(shown: Bool) async throws {
+            let button = PagePrintButton()
+            let configuration = WKWebViewConfiguration()
+            button.install(in: configuration.userContentController)
+            let rect = NSRect(x: 0, y: 0, width: 320, height: 240)
+            let view = WKWebView(frame: rect, configuration: configuration)
+            let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            // Other tests open windows at the same time, and a covered page counts as hidden.
+            window.level = .floating
+            if shown { window.orderFrontRegardless() }
+            button.attach(view)
+            defer {
+                button.detach()
+                window.close()
+            }
+            var requests = 0
+            var early = false
+            button.requested = { [weak view] in
+                requests += 1
+                if view?.isLoading != false { early = true }
+            }
+            // plume-allow: JavaScript in an offline page asks for the print panel.
+            let html =
+                "<p>Receipt</p><script>print(); print()</script><iframe srcdoc='<script>print()</script>'></iframe>"
+            view.loadHTMLString(html, baseURL: nil)
+            let deadline = ContinuousClock.now + .seconds(6)
+            while view.isLoading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(!view.isLoading)
+            if !shown { #expect(requests == 0, "A hidden page must not open the panel") }
+            button.finished()
+            if !shown {
+                try await Task.sleep(for: .milliseconds(200))
+                #expect(requests == 0, "A hidden page must not open the panel")
+                window.orderFrontRegardless()
+            }
+            while requests == 0 && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(requests == 1)
+            // The request can arrive just after loading ends, before this test calls finished, and is allowed then.
+            #expect(!early, "A page still loading must not open the panel")
+            // plume-allow: JavaScript checks what a website can see of the print function.
+            let shape = "print(); print.name + typeof print + typeof window.webkit"
+            #expect(try await view.evaluateJavaScript(shape) as? String == "printfunctionundefined")
             try await Task.sleep(for: .milliseconds(200))
-            #expect(requests == 0, "A hidden page must not open the panel")
-            window.orderFrontRegardless()
+            #expect(requests == 1)
+            button.committed()
+            button.finished()
+            #expect(requests == 1)
         }
-        while requests == 0 && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        #expect(requests == 1)
-        // The request can arrive just after loading ends, before this test calls finished, and is allowed then.
-        #expect(!early, "A page still loading must not open the panel")
-        // plume-allow: JavaScript checks what a website can see of the print function.
-        let shape = "print(); print.name + typeof print + typeof window.webkit"
-        #expect(try await view.evaluateJavaScript(shape) as? String == "printfunctionundefined")
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(requests == 1)
-        button.committed()
-        button.finished()
-        #expect(requests == 1)
-    }
+    #endif
 
     @Test(arguments: [
         ("<div><template shadowrootmode=open>Article</template></div>", true),
@@ -216,55 +224,59 @@ import XPC
         #expect(await !edits.allowsPicture(view, sidebar: true))
     }
 
-    @Test(arguments: [false, true])
-    func `A temporary card contains actual freshly rendered pixels only for a safe page`(sensitive: Bool) async throws {
-        let address = try #require(AddressInput.destination("picture.example/"))
-        let html = """
-            <!doctype html><meta name="color-scheme" content="light dark">
-            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-            <style>html { background: #f000f0; }</style>
-            <header><form role="search"><input name="search_query" type="text" autocomplete="off" placeholder="Search"></form></header>
-            <nav><input type=checkbox><div contenteditable=false>Menu</div></nav>
-            <video muted controls></video><input type=range>
-            <iframe srcdoc="Offline"></iframe>
-            \(sensitive ? "<input type=password>" : "<article>Offline sample</article>")
-            """
-        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
-        defer { engine.close() }
-        engine.offlinePictureFixture = true
-        engine.status.allowsTabPicture = true
-        var ready = false
-        let view = try #require(engine.open { ready = $0 } as? WKWebView)
-        let frame = CGRect(x: 0, y: 0, width: 500, height: 320)
-        view.frame = frame
-        let host = NSView(frame: frame)
-        host.addSubview(view)
-        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = host
-        let deadline = ContinuousClock.now + .seconds(8)
-        while !ready, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(ready)
-        try #require(engine.status.secureSite == "picture.example")
-        // The selected view is about to be detached, as when switching tabs.
-        let live = await engine.status.tabPicture?(true)
-        view.removeFromSuperview()
-        let detached = await engine.status.tabPicture?(true)
-        if sensitive || ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 27 {
-            #expect(live == nil && detached == nil)
-        } else {
-            for image in [live, detached] {
-                let picture = try #require(image)
-                #expect(picture.size.width <= 360)
-                let data = try #require(picture.tiffRepresentation)
-                let bitmap = try #require(NSBitmapImageRep(data: data))
-                let color = try #require(
-                    bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
-                #expect(color.redComponent > 0.75 && color.greenComponent < 0.4 && color.blueComponent > 0.75)
+    #if os(macOS)
+        @Test(arguments: [false, true])
+        func `A temporary card contains actual freshly rendered pixels only for a safe page`(sensitive: Bool)
+            async throws
+        {
+            let address = try #require(AddressInput.destination("picture.example/"))
+            let html = """
+                <!doctype html><meta name="color-scheme" content="light dark">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+                <style>html { background: #f000f0; }</style>
+                <header><form role="search"><input name="search_query" type="text" autocomplete="off" placeholder="Search"></form></header>
+                <nav><input type=checkbox><div contenteditable=false>Menu</div></nav>
+                <video muted controls></video><input type=range>
+                <iframe srcdoc="Offline"></iframe>
+                \(sensitive ? "<input type=password>" : "<article>Offline sample</article>")
+                """
+            let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: html)
+            defer { engine.close() }
+            engine.offlinePictureFixture = true
+            engine.status.allowsTabPicture = true
+            var ready = false
+            let view = try #require(engine.open { ready = $0 } as? WKWebView)
+            let frame = CGRect(x: 0, y: 0, width: 500, height: 320)
+            view.frame = frame
+            let host = NSView(frame: frame)
+            host.addSubview(view)
+            let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.contentView = host
+            let deadline = ContinuousClock.now + .seconds(8)
+            while !ready, .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(ready)
+            try #require(engine.status.secureSite == "picture.example")
+            // The selected view is about to be detached, as when switching tabs.
+            let live = await engine.status.tabPicture?(true)
+            view.removeFromSuperview()
+            let detached = await engine.status.tabPicture?(true)
+            if sensitive || ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 27 {
+                #expect(live == nil && detached == nil)
+            } else {
+                for image in [live, detached] {
+                    let picture = try #require(image)
+                    #expect(picture.size.width <= 360)
+                    let data = try #require(picture.tiffRepresentation)
+                    let bitmap = try #require(NSBitmapImageRep(data: data))
+                    let color = try #require(
+                        bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+                    #expect(color.redComponent > 0.75 && color.greenComponent < 0.4 && color.blueComponent > 0.75)
+                }
             }
+            engine.offlinePictureFixture = false
+            #expect(await engine.status.tabPicture?(true) == nil)
         }
-        engine.offlinePictureFixture = false
-        #expect(await engine.status.tabPicture?(true) == nil)
-    }
+    #endif
 
     @Test(arguments: ["login", "SIGN-IN", "oauth", "password", "checkout", "payment", "%73ignin"])
     func `Common credential and payment paths are excluded`(path: String) throws {
@@ -272,47 +284,50 @@ import XPC
         #expect(WebKitPage.signInAddress(url))
     }
 
-    @Test func `A file request requires the original secure main document and stops before redirects`() async throws {
-        let address = try #require(AddressInput.destination("birds.example/"))
-        let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: "<body>Test</body>")
-        defer { engine.close() }
-        let page = engine.status
-        page.scripts = ScriptPolicy()
-        var ready = false
-        let view = try #require(engine.open { ready = $0 } as? WKWebView)
-        let limit = ContinuousClock.now + .seconds(8)
-        while !ready, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(ready)
-        let (main, embedded) = try await DocumentFrames.capture(in: view)
-        try #require(main.securityOrigin.host == embedded.securityOrigin.host)
-        page.canAnswer = { true }
-        #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
-        page.location = .web(address, secure: true)
-        let site = try #require(engine.uploadSite(view, frame: main, directories: false))
-        #expect(site == "birds.example")
-        #expect(engine.uploadSite(view, frame: main, directories: true) == nil)
-        #expect(engine.uploadSite(view, frame: embedded, directories: false) == nil)
-        page.location = .web(try #require(AddressInput.destination("birds.example/other")), secure: true)
-        #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
-        page.location = .web(address, secure: true)
-        let selected = URL.temporaryDirectory.appending(path: "chosen")
-        var released = [URL]()
-        var stopped = false
-        page.releaseFile = { released.append($0) }
-        page.pickFiles = { [weak engine] _, _, _ in
-            engine?.webView(view, didStartProvisionalNavigation: nil)
-            stopped = Task.isCancelled
-            return [selected]
+    #if os(macOS)
+        @Test func `A file request requires the original secure main document and stops before redirects`() async throws
+        {
+            let address = try #require(AddressInput.destination("birds.example/"))
+            let engine = WebKitPage(restoration: PageRestoration(address: address), simulated: "<body>Test</body>")
+            defer { engine.close() }
+            let page = engine.status
+            page.scripts = ScriptPolicy()
+            var ready = false
+            let view = try #require(engine.open { ready = $0 } as? WKWebView)
+            let limit = ContinuousClock.now + .seconds(8)
+            while !ready, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(ready)
+            let (main, embedded) = try await DocumentFrames.capture(in: view)
+            try #require(main.securityOrigin.host == embedded.securityOrigin.host)
+            page.canAnswer = { true }
+            #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
+            page.location = .web(address, secure: true)
+            let site = try #require(engine.uploadSite(view, frame: main, directories: false))
+            #expect(site == "birds.example")
+            #expect(engine.uploadSite(view, frame: main, directories: true) == nil)
+            #expect(engine.uploadSite(view, frame: embedded, directories: false) == nil)
+            page.location = .web(try #require(AddressInput.destination("birds.example/other")), secure: true)
+            #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
+            page.location = .web(address, secure: true)
+            let selected = URL.temporaryDirectory.appending(path: "chosen")
+            var released = [URL]()
+            var stopped = false
+            page.releaseFile = { released.append($0) }
+            page.pickFiles = { [weak engine] _, _, _ in
+                engine?.webView(view, didStartProvisionalNavigation: nil)
+                stopped = Task.isCancelled
+                return [selected]
+            }
+            let window = NSWindow()
+            let result: [URL]? = await withCheckedContinuation { reply in
+                page.selectFiles(in: window, site: site, multiple: false) { reply.resume(returning: $0) }
+            }
+            #expect(stopped)
+            #expect(result == nil)
+            #expect(released == [selected])
+            #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
         }
-        let window = NSWindow()
-        let result: [URL]? = await withCheckedContinuation { reply in
-            page.selectFiles(in: window, site: site, multiple: false) { reply.resume(returning: $0) }
-        }
-        #expect(stopped)
-        #expect(result == nil)
-        #expect(released == [selected])
-        #expect(engine.uploadSite(view, frame: main, directories: false) == nil)
-    }
+    #endif
 
     @Test(arguments: ["alert", "confirm", "prompt"])
     func `WebKit receives the answer and a repeated question is declined`(kind: String) async throws {

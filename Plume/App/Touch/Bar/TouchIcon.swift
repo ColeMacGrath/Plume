@@ -9,8 +9,15 @@ struct TouchIcon: View {
 
     var body: some View {
         let record = tab.record
-        TabIcon(
-            badge: tab.badge, site: record?.address?.authority, pinTitle: record?.pinTitle, artwork: record?.artwork,
-            side: side)
+        if record?.localFile == true {
+            Image(systemName: "doc.richtext").resizable().scaledToFit().padding(side / 8).frame(
+                width: side, height: side
+            )
+            .accessibilityHidden(true)
+        } else {
+            TabIcon(
+                badge: tab.badge, site: record?.address?.authority, pinTitle: record?.pinTitle,
+                artwork: record?.artwork, side: side)
+        }
     }
 }

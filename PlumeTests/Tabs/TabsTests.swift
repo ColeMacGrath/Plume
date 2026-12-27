@@ -1,168 +1,175 @@
-import AppKit
 import CoreGraphics
 import Foundation
 import Testing
 @testable import Plume
 
+#if os(macOS)
+    import AppKit
+#endif
+
 /// Verifies the lifetime and persistence of one window without external websites.
 @MainActor struct TabsTests {
-    /// Only the chosen ordinary window can exchange a verified, unedited destination.
-    @Test(arguments: EngineKind.allCases, [false, true])
-    func switchSelectedEngine(from original: EngineKind, changedWhileLoading: Bool) async throws {
-        let storage = WebKitStorage()
-        let choice = storage.engines
-        let address = try #require(AddressInput.destination("https://herons.example/nest#notes"))
-        var requests: [PageRestoration] = []
-        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { request in
-            requests.append(request)
-            let engine = FakePage()
-            engine.status.engine = request.engine ?? original
-            engine.status.privacyStore = storage
-            let page = BrowserModel(engine: engine, restoration: request)
-            _ = page.open()
-            engine.report?(true)
-            return page
-        }
-        await tabs.restore(UUID())
-        defer { tabs.shutdown() }
-        try #require(tabs.visitFromStart(address))
-        let id = tabs.session.selection
-        let page = try #require(tabs.current as? BrowserModel)
-        page.navigation.location = .web(address, secure: true)
-        choice.standard = original.other
-        choice.set(original, for: address.authority)
-        await page.followDefault(choice) { true }
-        choice.set(nil, for: address.authority)
-        await page.followDefault(choice) { false }
-        await page.followDefault(WebKitStorage().engines) { true }
-        page.navigation.location = .web(address, secure: false)
-        await page.followDefault(choice) { true }
-        page.navigation.location = .web(address, secure: true)
-        page.navigation.microphone = true
-        await page.followDefault(choice) { true }
-        page.navigation.microphone = false
-        page.draft = "unsent"
-        await page.followDefault(choice) { true }
-        page.draft = ""
-        page.navigation.progress = 0.5
-        await page.followDefault(choice) { true }
-        page.navigation.progress = 0.9
-        page.navigation.progress = nil
-        #expect(requests.count == 1)
-        #expect(tabs.current as? BrowserModel === page)
-        if changedWhileLoading {
-            page.perform(.reload)
-            page.perform(.reload)
-            let limit = ContinuousClock.now + .seconds(1)
-            while tabs.current as? BrowserModel === page, .now < limit {
-                try await Task.sleep(for: .milliseconds(10))
+    #if !PLUME_STORE
+        /// Only the chosen ordinary window can exchange a verified, unedited destination.
+        @Test(arguments: EngineKind.allCases, [false, true])
+        func switchSelectedEngine(from original: EngineKind, changedWhileLoading: Bool) async throws {
+            let storage = WebKitStorage()
+            let choice = storage.engines
+            let address = try #require(AddressInput.destination("https://herons.example/nest#notes"))
+            var requests: [PageRestoration] = []
+            let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { request in
+                requests.append(request)
+                let engine = FakePage()
+                engine.status.engine = request.engine ?? original
+                engine.status.privacyStore = storage
+                let page = BrowserModel(engine: engine, restoration: request)
+                _ = page.open()
+                engine.report?(true)
+                return page
             }
-        } else {
+            await tabs.restore(UUID())
+            defer { tabs.shutdown() }
+            try #require(tabs.visitFromStart(address))
+            let id = tabs.session.selection
+            let page = try #require(tabs.current as? BrowserModel)
+            page.navigation.location = .web(address, secure: true)
+            choice.standard = original.other
+            choice.set(original, for: address.authority)
             await page.followDefault(choice) { true }
+            choice.set(nil, for: address.authority)
+            await page.followDefault(choice) { false }
+            await page.followDefault(WebKitStorage().engines) { true }
+            page.navigation.location = .web(address, secure: false)
+            await page.followDefault(choice) { true }
+            page.navigation.location = .web(address, secure: true)
+            page.navigation.microphone = true
+            await page.followDefault(choice) { true }
+            page.navigation.microphone = false
+            page.draft = "unsent"
+            await page.followDefault(choice) { true }
+            page.draft = ""
+            page.navigation.progress = 0.5
+            await page.followDefault(choice) { true }
+            page.navigation.progress = 0.9
+            page.navigation.progress = nil
+            #expect(requests.count == 1)
+            #expect(tabs.current as? BrowserModel === page)
+            if changedWhileLoading {
+                page.perform(.reload)
+                page.perform(.reload)
+                let limit = ContinuousClock.now + .seconds(1)
+                while tabs.current as? BrowserModel === page, .now < limit {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+            } else {
+                await page.followDefault(choice) { true }
+            }
+            #expect(requests.count == 2)
+            #expect(requests.last?.address == address)
+            #expect(requests.last?.engine == original.other)
+            #expect(tabs.session.selection == id)
+            #expect(tabs.current?.navigation.engine == original.other)
+            #expect(page.phase == .loading)
+            #expect(page.navigation.location == .empty)
         }
-        #expect(requests.count == 2)
-        #expect(requests.last?.address == address)
-        #expect(requests.last?.engine == original.other)
-        #expect(tabs.session.selection == id)
-        #expect(tabs.current?.navigation.engine == original.other)
-        #expect(page.phase == .loading)
-        #expect(page.navigation.location == .empty)
-    }
 
-    /// A deferred choice cannot override a later decision or escape its own tab.
-    @Test(arguments: [
-        "site", "reversed", "space", "selection", "capture", "draft", "insecure", "callback", "navigation",
-    ])
-    func deferredEngineSafety(_ change: String) async throws {
-        let storage = WebKitStorage()
-        let other = WebKitStorage()
-        let choice = storage.engines
-        let address = try #require(AddressInput.destination("herons.example"))
-        let engine = FakePage()
-        let page = BrowserModel(engine: engine)
-        defer { page.close() }
-        _ = page.open()
-        engine.perform(.visit(address))
-        let navigation = page.navigation
-        navigation.privacyStore = storage
-        navigation.location = .web(address, secure: true)
-        navigation.replacePage = { _ in Issue.record("Unexpected engine switch") }
-        navigation.progress = 0.6
-        choice.standard = .chromium
-        await page.followDefault(choice) { change != "selection" || navigation.isLoading }
-        navigation.progress = nil
-        switch change {
-        case "site": choice.set(.webKit, for: address.authority)
-        case "reversed": choice.standard = .webKit
-        case "space":
-            other.engines.standard = .chromium
-            navigation.privacyStore = other
-        case "selection": break
-        case "capture": navigation.microphone = true
-        case "draft": page.draft = "unsent"
-        case "insecure": navigation.location = .web(address, secure: false)
-        case "callback": navigation.finishAuthentication = { _ in false }
-        case "navigation":
-            navigation.progress = 0.2
-            navigation.progress = nil
-        default: Issue.record("Unknown scenario")
-        }
-        page.perform(.reload)
-        // A normal FakePage reload restores the original history entry without transport evidence.
-        #expect(navigation.location == .web(address, secure: false))
-    }
-
-    /// Replacing an address before its page appears starts the same tab over, and nothing else may use that path.
-    @Test(arguments: ["first", "ready", "preview", "passive", "callback", "failed", "other"])
-    func `An opening tab takes a new address only from its own visible window`(_ change: String) async throws {
-        let first = try #require(AddressInput.destination("birds.example"))
-        let next = try #require(AddressInput.destination("https://shore.example/path"))
-        var loads: [WebAddress?] = []
-        var engines: [FakePage] = []
-        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
-            loads.append(request.address)
+        /// A deferred choice cannot override a later decision or escape its own tab.
+        @Test(arguments: [
+            "site", "reversed", "space", "selection", "capture", "draft", "insecure", "callback", "navigation",
+        ])
+        func deferredEngineSafety(_ change: String) async throws {
+            let storage = WebKitStorage()
+            let other = WebKitStorage()
+            let choice = storage.engines
+            let address = try #require(AddressInput.destination("herons.example"))
             let engine = FakePage()
-            engines.append(engine)
-            return BrowserModel(engine: engine, restoration: request)
+            let page = BrowserModel(engine: engine)
+            defer { page.close() }
+            _ = page.open()
+            engine.perform(.visit(address))
+            let navigation = page.navigation
+            navigation.privacyStore = storage
+            navigation.location = .web(address, secure: true)
+            navigation.replacePage = { _ in Issue.record("Unexpected engine switch") }
+            navigation.progress = 0.6
+            choice.standard = .chromium
+            await page.followDefault(choice) { change != "selection" || navigation.isLoading }
+            navigation.progress = nil
+            switch change {
+            case "site": choice.set(.webKit, for: address.authority)
+            case "reversed": choice.standard = .webKit
+            case "space":
+                other.engines.standard = .chromium
+                navigation.privacyStore = other
+            case "selection": break
+            case "capture": navigation.microphone = true
+            case "draft": page.draft = "unsent"
+            case "insecure": navigation.location = .web(address, secure: false)
+            case "callback": navigation.finishAuthentication = { _ in false }
+            case "navigation":
+                navigation.progress = 0.2
+                navigation.progress = nil
+            default: Issue.record("Unknown scenario")
+            }
+            page.perform(.reload)
+            // A normal FakePage reload restores the original history entry without transport evidence.
+            #expect(navigation.location == .web(address, secure: false))
         }
-        defer { tabs.shutdown() }
-        await tabs.restore(UUID())
-        try #require(tabs.visitFromStart(first))
-        let id = try #require(tabs.selected?.id)
-        let page = try #require(tabs.current as? BrowserModel)
-        _ = page.open()
-        try #require(page.phase == .loading)
-        switch change {
-        case "ready": engines[0].report?(true)
-        case "preview": page.navigation.previewOnly = true
-        case "passive": page.navigation.passive = true
-        case "callback":
-            let request = "https://birds.example/authorize?response_type=code&state=sample_state_12345"
-            let redirect = "&redirect_uri=sample-app%3A%2F%2Fauth%2Fcallback"
-            let address = try #require(URL(string: request + redirect).flatMap(WebAddress.init))
-            page.navigation.externalCallback = ExternalAppCallback(address)
-            try #require(page.navigation.externalCallback != nil)
-        case "failed": engines[0].report?(false)
-        case "other": tabs.add()
-        default: break
+    #endif
+
+    #if os(macOS)
+        /// Replacing an address before its page appears starts the same tab over, and nothing else may use that path.
+        @Test(arguments: ["first", "ready", "preview", "passive", "callback", "failed", "other"])
+        func `An opening tab takes a new address only from its own visible window`(_ change: String) async throws {
+            let first = try #require(AddressInput.destination("birds.example"))
+            let next = try #require(AddressInput.destination("https://shore.example/path"))
+            var loads: [WebAddress?] = []
+            var engines: [FakePage] = []
+            let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+                loads.append(request.address)
+                let engine = FakePage()
+                engines.append(engine)
+                return BrowserModel(engine: engine, restoration: request)
+            }
+            defer { tabs.shutdown() }
+            await tabs.restore(UUID())
+            try #require(tabs.visitFromStart(first))
+            let id = try #require(tabs.selected?.id)
+            let page = try #require(tabs.current as? BrowserModel)
+            _ = page.open()
+            try #require(page.phase == .loading)
+            switch change {
+            case "ready": engines[0].report?(true)
+            case "preview": page.navigation.previewOnly = true
+            case "passive": page.navigation.passive = true
+            case "callback":
+                let request = "https://birds.example/authorize?response_type=code&state=sample_state_12345"
+                let redirect = "&redirect_uri=sample-app%3A%2F%2Fauth%2Fcallback"
+                let address = try #require(URL(string: request + redirect).flatMap(WebAddress.init))
+                page.navigation.externalCallback = ExternalAppCallback(address)
+                try #require(page.navigation.externalCallback != nil)
+            case "failed": engines[0].report?(false)
+            case "other": tabs.add()
+            default: break
+            }
+            let accepted = page.submit(next.url.absoluteString)
+            if change == "first" {
+                #expect(accepted)
+                #expect(loads == [first, next])
+                #expect(tabs.selected?.id == id && tabs.session.tabs.count == 1)
+                let current = try #require(tabs.current as? BrowserModel)
+                #expect(current !== page && current.phase == .loading)
+                _ = current.open()
+                #expect(current.openingAddress == next)
+                // The closed page can’t replace the tab again.
+                #expect(!page.submit(first.url.absoluteString))
+                #expect(loads.count == 2)
+            } else {
+                #expect(accepted == (change == "ready"))
+                #expect(!loads.contains(next))
+            }
         }
-        let accepted = page.submit(next.url.absoluteString)
-        if change == "first" {
-            #expect(accepted)
-            #expect(loads == [first, next])
-            #expect(tabs.selected?.id == id && tabs.session.tabs.count == 1)
-            let current = try #require(tabs.current as? BrowserModel)
-            #expect(current !== page && current.phase == .loading)
-            _ = current.open()
-            #expect(current.openingAddress == next)
-            // The closed page can’t replace the tab again.
-            #expect(!page.submit(first.url.absoluteString))
-            #expect(loads.count == 2)
-        } else {
-            #expect(accepted == (change == "ready"))
-            #expect(!loads.contains(next))
-        }
-    }
+    #endif
 
     @Test func `Show Start Page reuses a blank while an uncommitted document stays open`() async throws {
         let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
@@ -212,32 +219,34 @@ import Testing
     }
 
     /// A first failure keeps the original HTTPS request in memory until explicit retry.
-    @Test(arguments: [PageFailure.unreachable, .terminated, .unavailable, .certificate])
-    func chromiumRetryFromShelf(reason: PageFailure) async throws {
-        var loads: [PageRestoration] = []
-        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
-            loads.append(request)
-            return FakeTabPage()
-        }
-        defer { tabs.shutdown() }
-        await tabs.restore(UUID())
-        let address = try #require(AddressInput.destination("https://coast.example/path"))
-        try #require(tabs.visitFromStart(address))
-        let page = try #require(tabs.current?.navigation)
-        page.engine = .chromium
-        page.failure = reason
-        page.retryAddress = address
-        #expect(loads.count == 1)
-        tabs.retrySelected()
-        if reason == .certificate {
+    #if !PLUME_STORE
+        @Test(arguments: [PageFailure.unreachable, .terminated, .unavailable, .certificate])
+        func chromiumRetryFromShelf(reason: PageFailure) async throws {
+            var loads: [PageRestoration] = []
+            let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+                loads.append(request)
+                return FakeTabPage()
+            }
+            defer { tabs.shutdown() }
+            await tabs.restore(UUID())
+            let address = try #require(AddressInput.destination("https://coast.example/path"))
+            try #require(tabs.visitFromStart(address))
+            let page = try #require(tabs.current?.navigation)
+            page.engine = .chromium
+            page.failure = reason
+            page.retryAddress = address
             #expect(loads.count == 1)
-        } else {
-            #expect(loads.count == 2)
-            #expect(loads.last?.address == address && loads.last?.engine == .chromium)
-            #expect(tabs.current?.navigation.recordInitialVisit == true)
+            tabs.retrySelected()
+            if reason == .certificate {
+                #expect(loads.count == 1)
+            } else {
+                #expect(loads.count == 2)
+                #expect(loads.last?.address == address && loads.last?.engine == .chromium)
+                #expect(tabs.current?.navigation.recordInitialVisit == true)
+            }
+            #expect(tabs.selected?.address == nil)
         }
-        #expect(tabs.selected?.address == nil)
-    }
+    #endif
 
     @Test func pinHomeSurvivesNavigation() async throws {
         let store = FakeTabStore()
@@ -337,7 +346,7 @@ import Testing
         page.navigation.tabPicture = { inspectComponents in
             #expect(inspectComponents)
             requests += 1
-            return NSImage(size: NSSize(width: 32, height: 24))
+            return .fixture
         }
         let id = page.navigation.searchIdentity
         let result = await tabs.picture(tab, token: id)
@@ -360,7 +369,7 @@ import Testing
         page.navigation.finishAuthentication = nil
         page.navigation.tabPicture = { [weak page] _ in
             page?.navigation.replacedDocument()
-            return NSImage(size: NSSize(width: 32, height: 24))
+            return .fixture
         }
         #expect(await tabs.picture(tab, token: id) == nil)
         page.navigation.location = .web(site, secure: false)
@@ -380,7 +389,7 @@ import Testing
         tabs.select(preview.id)
         let page = try #require(tabs.current)
         page.navigation.location = .web(site, secure: true)
-        page.navigation.tabPicture = { _ in NSImage(size: CGSize(width: 32, height: 24)) }
+        page.navigation.tabPicture = { _ in .fixture }
         tabs.select(second.id)
         let hover = try #require(tabs.hoverTab(preview.id))
         let token = try #require(tabs.pictureToken(hover))

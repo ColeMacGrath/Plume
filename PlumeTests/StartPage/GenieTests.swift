@@ -1,6 +1,9 @@
-import AppKit
 import Testing
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Checks geometry, interruptions and the lifetime of a page picture.
 @MainActor struct GenieTests {

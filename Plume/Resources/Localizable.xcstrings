@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "WebGL, WebAssembly and calls stay off in local files." : {
+      "comment" : "Shown in the App Store version below Allow JavaScript for a file on this device.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebGL, WebAssembly y las llamadas siguen desactivados en los archivos locales."
+          }
+        }
+      }
+    },
     "“%@” on" : {
       "comment" : "Switch that turns a Chrome extension on.",
       "localizations" : {

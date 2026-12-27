@@ -1,6 +1,9 @@
-import AppKit
 import Testing
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Checks the browser picker and the selected page's response to its completion.
 @MainActor struct UploadPickerTests {

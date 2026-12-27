@@ -17,7 +17,7 @@ import XCUIAutomation
         let row = app.buttons["libraryDestination"].firstMatch
         try #require(row.waitForExistence(timeout: 4))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Archive, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         row.click()
         #expect(field.waitForNonExistence(timeout: 5))
         #expect(app.staticTexts["Saved page"].firstMatch.waitForExistence(timeout: 5))
@@ -57,7 +57,7 @@ import XCUIAutomation
         app.buttons["Save"].firstMatch.click()
         let item = app.buttons["libraryDestination"].firstMatch
         try #require(item.waitForExistence(timeout: 4))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         item.click()
         #expect(search.waitForNonExistence(timeout: 4))
         #expect(app.staticTexts["Saved page"].firstMatch.waitForExistence(timeout: 5))
@@ -77,6 +77,6 @@ import XCUIAutomation
         let shot = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(shot))
         Attachment.record(shot.image, named: "History, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 }

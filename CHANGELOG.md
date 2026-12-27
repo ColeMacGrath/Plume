@@ -5,6 +5,14 @@ What changed for the person using Plume, newest first.
 ## Unreleased
 
 - Plume now has a version for iPhone, iPhone Duo, iPad and Mac, made for the App Store. The direct download for the Mac stays as it is, with every feature.
+- The App Store version can run JavaScript in an HTML file from your device after you allow it, as the direct download does. WebGL, WebAssembly and calls stay off there.
+- On iPhone and iPad, the file symbol in the address now opens File permissions for an HTML file, and the address shows the file’s name.
+- In the App Store version on the Mac, Settings → Privacy → Sites lists the HTML files and projects you chose to remember, so you can remove them.
+- On iPhone and iPad, closing the last private tab now ends private browsing.
+- On iPhone and iPad, words in the cards grow with the largest text sizes.
+- On iPhone and iPad, removing a space no longer fails when its pages have only just closed.
+- On the Mac, the question about iCloud sync at the first start no longer closes and opens itself without end.
+- On the Mac, VoiceOver names the zoom buttons in the site settings again.
 - On iPhone and iPad, hold the address to copy it. If you copied a website, the same menu opens it. Pin is now in More.
 - On iPhone and iPad, pinning a site you reached from a pinned one now keeps both. The start page also shows the pinned site’s own icon while its tab is somewhere else.
 - On iPhone and iPad, hold the address or Tabs, slide to Close tab and keep dragging to close all tabs at once. Your pinned sites stay.

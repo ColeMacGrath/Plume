@@ -58,7 +58,9 @@ import WebKit
         injected.localSession = originalSession
         replace(injected)
         replace(PageRestoration(address: WebAddress(first.plain), httpVisit: second, engine: .webKit))
-        replace(PageRestoration(address: WebAddress(second.plain), httpVisit: second, engine: .chromium))
+        #if !PLUME_STORE
+            replace(PageRestoration(address: WebAddress(second.plain), httpVisit: second, engine: .chromium))
+        #endif
         try #require(tabs.current?.navigation === model.navigation)
         let next = try await confirm(second)
         let active = try #require(tabs.current?.navigation)
@@ -107,9 +109,13 @@ import WebKit
             page.failure = .proxyBlocked
             #expect(page.currentHTTPVisit == nil && page.routerReview == nil)
         }
+        // No server receives a fragment, so the review leaves it out.
+        let fragment = try #require(AddressInput.destination("10.0.0.1#secret")?.routerReview)
+        #expect(fragment.plain.fragment() == nil && fragment.secure.fragment() == nil)
+        #expect(HTTPDestination.same(fragment.secure, root))
         for text in [
             "https://birds.example/", "https://10.0.0.1:8443/", "10.0.0.1/token", "10.0.0.1?utm_source=one",
-            "10.0.0.1#secret", "127.0.0.1", "172.32.0.1", "http://10.0.0.1", "https://10.0.0.01/",
+            "127.0.0.1", "172.32.0.1", "http://10.0.0.1", "https://10.0.0.01/",
         ] {
             #expect(AddressInput.destination(text)?.routerReview == nil)
         }
@@ -202,13 +208,13 @@ import WebKit
         request = URLRequest(url: destination)
         request.httpMethod = "POST"
         #expect(origin.localLink(request) == nil)
-        let external = try #require(AddressInput.destination("http://birds.example")?.upgrade)
+        let external = try #require(AddressInput.destination("http://birds.local")?.upgrade)
         #expect(external.localLink(URLRequest(url: destination)) == nil)
         #expect(!external.initialRequest(continuing: true).httpShouldHandleCookies)
     }
 
     @Test func localResourceRulesMatchOnlyTheApprovedEndpoint() async throws {
-        let ordinary = try #require(AddressInput.destination("http://birds.example/")?.upgrade)
+        let ordinary = try #require(AddressInput.destination("http://birds.local/")?.upgrade)
         #expect(StarterRules.routerSource(for: ordinary) == nil)
         for suffix in ["", ":8080"] {
             let host = "10.20.30.40" + suffix
@@ -252,7 +258,7 @@ import WebKit
         ] {
             #expect(!visit.containsRouterURL(URL(string: other)))
         }
-        let ordinary = try #require(AddressInput.destination("http://birds.example")?.upgrade)
+        let ordinary = try #require(AddressInput.destination("http://birds.local")?.upgrade)
         #expect(!ordinary.allowsRouterNavigation(URLRequest(url: ordinary.plain)))
     }
 
@@ -286,10 +292,11 @@ import WebKit
             "", "https://10.0.0.1", "*.example", "birds.example/a", "birds.example?token=one",
             "user@example.org", "birds.example#start", "10.0.0.01", "10.0.0.1:0", "10.0.0.1:65536",
             "10.0.0.1:080", "birds.example%2Fevil", "bird s", "birds.example\n", "//birds.example",
+            "birds.example", "http://birds.example/", "birds.example:8080", "203.0.113.7", "127.example.com",
         ] {
             #expect(HTTPDestination.exception(text) == nil)
         }
-        #expect(HTTPDestination.exception("  BIRDS.example ") == "birds.example:80")
+        #expect(HTTPDestination.exception("  BIRDS.local ") == "birds.local:80")
         #expect(HTTPDestination.exception("http://[::1]:8080/") == "[::1]:8080")
         let site = try #require(HTTPDestination.exception("http://10.0.0.1/"))
         let offer = try #require(AddressInput.destination("http://10.0.0.1/panel")?.upgrade)
@@ -346,15 +353,15 @@ import WebKit
     }
 
     @Test func `A cleartext offer is tied to the exact failed upgrade and an unmodified GET`() throws {
-        let input = try #require(AddressInput.destination("http://birds.example:80/nest"))
+        let input = try #require(AddressInput.destination("http://birds.local:80/nest"))
         let offer = try #require(input.upgrade)
-        #expect(offer.site == "birds.example:80")
-        #expect(input.url.absoluteString == "https://birds.example/nest")
+        #expect(offer.site == "birds.local:80")
+        #expect(input.url.absoluteString == "https://birds.local/nest")
         let failure = URLError(.cannotConnectToHost, userInfo: [NSURLErrorFailingURLErrorKey: input.url])
         #expect(offer.permits(failure))
         #expect(!offer.permits(URLError(.timedOut)))
         #expect(WebAddress(input.url)?.upgrade == nil)
-        let other = try #require(URL(string: "https://birds.example/other"))
+        let other = try #require(URL(string: "https://birds.local/other"))
         #expect(!offer.permits(URLError(.timedOut, userInfo: [NSURLErrorFailingURLErrorKey: other])))
         #expect(offer.matches(URLRequest(url: offer.plain)))
         for name in ["Authorization", "Cookie", "Referer", "Proxy-Authorization"] {
@@ -368,14 +375,14 @@ import WebKit
         request.httpBody = nil
         request.httpMethod = "POST"
         #expect(!offer.matches(request))
-        #expect(AddressInput.destination("http://birds.example/nest?code=sample")?.upgrade == nil)
-        #expect(AddressInput.destination("http://birds.example/nest#private")?.upgrade == nil)
+        #expect(AddressInput.destination("http://birds.local/nest?code=sample")?.upgrade == nil)
+        #expect(AddressInput.destination("http://birds.local/nest#private")?.upgrade == nil)
     }
 
     @Test(arguments: [
         ("localhost:8080", true), ("127.0.0.1:5173", true), ("[::1]:9090", true),
-        ("localhost", false), ("localhost:443", false), ("localhost.example:8080", false),
-        ("127.0.0.2:8080", false), ("birds.example:8080", false),
+        ("localhost", false), ("localhost:443", false), ("localhost.local:8080", false),
+        ("birds:8080", false), ("birds.local:8080", false),
     ])
     func `Only explicitly typed local ports qualify for a protocol mismatch`(authority: String, allowed: Bool) throws {
         let address = try #require(AddressInput.destination("http://" + authority))
@@ -400,7 +407,7 @@ import WebKit
         }
     }
 
-    @Test(arguments: ["http://localhost:8080/nest", "http://birds.example/nest"])
+    @Test(arguments: ["http://localhost:8080/nest", "http://birds.local/nest"])
     func `A certificate failure in any branch prevents the HTTP warning`(target: String) throws {
         let address = try #require(AddressInput.destination(target))
         let offer = try #require(address.upgrade)
@@ -429,6 +436,68 @@ import WebKit
         #expect(offer.permits(failure([refused, mismatch])))
         #expect(offer.permits(failure([refused])))
         #expect(!offer.permits(failure(Array(repeating: refused, count: 9))))
+    }
+
+    /// Unencrypted pages open only from this device or its own network.
+    ///
+    /// A public name must not look like a local one.
+    @Test(arguments: [
+        ("10.1.2.3", true), ("172.16.0.1", true), ("172.31.255.254", true), ("192.168.1.1:8080", true),
+        ("[fc00::1]", true), ("[fdff::1]:8080", true), ("[::1]", true), ("localhost", true), ("127.0.0.1", true),
+        ("router.local", true), ("ROUTER.LOCAL", true), ("router", true),
+        ("birds.example", false), ("8.8.8.8", false), ("172.15.0.1", false), ("172.32.0.1", false),
+        ("192.169.1.1", false), ("127.0.0.2", false), ("[fe80::1]", false), ("[2001:db8::1]", false),
+        ("[::ffff:8.8.8.8]", false), ("127.example.com", false), ("192.168.1.1.example.com", false),
+        ("router.local.example.com", false), ("notlocal", true), ("example.notlocal", false),
+        // One number or a short form is a whole public address, not the name of a device.
+        ("134744072", false), ("0x08080808", false), ("8.8", false), ("010.0.0.1", false), ("router.", false),
+    ])
+    func `Only a device on the person’s own network can offer an unencrypted visit`(host: String, local: Bool) throws {
+        let text = "http://" + host + "/"
+        #expect((AddressInput.destination(text)?.upgrade != nil) == local)
+        #expect((HTTPDestination.exception(text) != nil) == local)
+        if let url = URL(string: text) { #expect(HTTPDestination.isLocal(url) == local) }
+        // A website’s link never offers more than a typed address.
+        if !local, let url = URL(string: text) { #expect(WebAddress.submitted(url)?.upgrade == nil) }
+    }
+
+    @Test func `A typed router address with a fragment gets an offer without it`() throws {
+        let address = try #require(AddressInput.destination("192.168.8.1/#/login"))
+        let offer = try #require(address.upgrade)
+        #expect(offer.isRouter && offer.plain.absoluteString == "http" + "://192.168.8.1/")
+        #expect(offer.secure.absoluteString == "https://192.168.8.1/")
+        // WebKit names the failed address with or without what was typed.
+        for failed in [address.url, offer.secure] {
+            for code in [URLError.Code.cannotConnectToHost, .timedOut] {
+                #expect(offer.permits(URLError(code, userInfo: [NSURLErrorFailingURLErrorKey: failed])))
+            }
+            let trust = URLError(.serverCertificateUntrusted, userInfo: [NSURLErrorFailingURLErrorKey: failed])
+            #expect(!offer.permits(trust))
+        }
+    }
+
+    @Test func `A form in a private visit posts only to the same device and port`() throws {
+        let visit = try #require(AddressInput.destination("http://192.168.8.1:8080/")?.upgrade)
+        func request(_ text: String, _ method: String = "POST") throws -> URLRequest {
+            var request = URLRequest(url: try #require(URL(string: text)))
+            request.httpMethod = method
+            request.httpBody = Data([1])
+            return request
+        }
+        #expect(visit.allowsRouterNavigation(try request("http://192.168.8.1:8080/login"), form: true))
+        #expect(!visit.allowsRouterNavigation(try request("http://192.168.8.1:8080/login")))
+        #expect(!visit.allowsRouterNavigation(try request("http://192.168.8.1:8080/login", "PUT"), form: true))
+        for other in [
+            "http://192.168.8.1/login", "http://192.168.8.1:8081/login", "http://192.168.8.2:8080/login",
+            "https://192.168.8.1:8080/login", "http://birds.example:8080/login",
+        ] {
+            #expect(!visit.allowsRouterNavigation(try request(other), form: true))
+        }
+        var signed = try request("http://192.168.8.1:8080/login")
+        signed.setValue("sample", forHTTPHeaderField: "Authorization")
+        #expect(!visit.allowsRouterNavigation(signed, form: true))
+        let named = try #require(AddressInput.destination("http://router.local/")?.upgrade)
+        #expect(!named.allowsRouterNavigation(try request("http://router.local/"), form: true))
     }
 
     /// A choice saved with another spelling of the same address keeps working.
@@ -470,6 +539,14 @@ import WebKit
         for address in ["https://doubleclick.net.birds.example/x", "https://birds.example/doubleclick.net/"] {
             #expect(!filters.contains { address.firstMatch(of: $0) != nil })
         }
+    }
+
+    /// An exception saved before public names were refused doesn’t break the list, and opens nothing.
+    @Test func `A saved public exception still loads but no longer opens a page`() async throws {
+        let list = HTTPExceptions(read: { ["birds.example:80", "router.local:80"] })
+        await list.prepare()
+        #expect(!list.failed && list.allows("router.local:80"))
+        #expect(AddressInput.destination("http://birds.example/")?.upgrade == nil)
     }
 
     @Test func `Exceptions are local, exact, revocable and fail closed`() async {

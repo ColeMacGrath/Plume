@@ -30,6 +30,7 @@ Some features work differently instead:
 - Search suggestions ask once, the first time the person types. [Guideline 5.1.2](https://developer.apple.com/app-store/review/guidelines/#data-use-and-sharing) asks for permission before what someone types goes to another company.
 - iPhone and iPad save downloads in Plume's own folder in Files.
 - iPhone and iPad give websites no notifications. Service workers, which some sites use to work offline, stay off until Apple grants the default browser entitlement.
+- JavaScript in a local HTML file runs in Lockdown Mode after the person allows it, without WebGL, WebAssembly or calls. The rules permit it: Plume only shows a document the person opened, with WebKit's own JavaScript (guideline 2.5.6). It adds nothing to the app (2.5.2) and offers no mini apps (4.7).
 - A link to another app names the kind of link, because iOS doesn't tell which app would open.
 - Finding text on a page uses the system's own bar.
 - If the direct version saved proxy rules, the store version for the Mac asks before it browses without them. `SavedRulesQuestion` does this.

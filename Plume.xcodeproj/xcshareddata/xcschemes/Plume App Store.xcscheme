@@ -30,6 +30,27 @@
       systemAttachmentLifetime = "keepNever"
       userAttachmentLifetime = "keepAlways">
       <Testables>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "504C554D4500000000000036"
+               BuildableName = "PlumeStoreTests.xctest"
+               BlueprintName = "PlumeStoreTests"
+               ReferencedContainer = "container:Plume.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "504C554D4500000000000037"
+               BuildableName = "PlumeStoreUITests.xctest"
+               BlueprintName = "PlumeStoreUITests"
+               ReferencedContainer = "container:Plume.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

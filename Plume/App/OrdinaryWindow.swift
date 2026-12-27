@@ -24,13 +24,7 @@ struct OrdinaryWindow: View {
         #if DEBUG
             .task {
                 guard CommandLine.arguments.contains("-uitest-local-html") else { return }
-                let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".html")
-                do {
-                    try "<!doctype html><h1>Offline</h1><button onclick=\"this.innerText='Ready'\">Run example</button>"
-                    .write(to: url, atomically: true, encoding: .utf8)
-                    exampleFile = url
-                    links.receive(url)
-                } catch { links.rejected = true }
+                exampleFile = links.receiveExample()
             }
             .onDisappear {
                 if let exampleFile { try? FileManager.default.removeItem(at: exampleFile) }

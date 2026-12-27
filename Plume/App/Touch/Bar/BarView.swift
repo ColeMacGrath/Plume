@@ -5,6 +5,11 @@ struct BarView: View {
     /// The window.
     let stage: Stage
 
+    /// Like the system’s own bars, the buttons stop growing here.
+    ///
+    /// They would cover the page.
+    static let largest = DynamicTypeSize.xxxLarge
+
     private var spacing: CGFloat {
         guard stage.isStripOpen || stage.flying != nil else { return Feel.restSpacing }
         return stage.window.rail == nil ? Feel.openSpacing : Feel.railSpacing
@@ -13,21 +18,27 @@ struct BarView: View {
     var body: some View {
         GlassEffectContainer(spacing: spacing) {
             ZStack {
-                StripPanel(stage: stage)
-                NavigationDrop(stage: stage, control: .back, symbol: "chevron.backward", title: "Back")
-                NavigationDrop(stage: stage, control: .forward, symbol: "chevron.forward", title: "Forward")
-                SpacesDrop(stage: stage)
-                TabsDrop(stage: stage)
+                Group {
+                    StripPanel(stage: stage)
+                    NavigationDrop(stage: stage, control: .back, symbol: "chevron.backward", title: "Back")
+                    NavigationDrop(stage: stage, control: .forward, symbol: "chevron.forward", title: "Forward")
+                    SpacesDrop(stage: stage)
+                    TabsDrop(stage: stage)
+                }
+                .dynamicTypeSize(...Self.largest)
+                // It limits its own words. A card inside it scrolls, so its text can grow all the way.
                 MainDrop(stage: stage)
-                StripKey(stage: stage)
-                FlyingDrop(flight: stage.flying)
-                CarryDrop(stage: stage)
+                Group {
+                    StripKey(stage: stage)
+                    FlyingDrop(flight: stage.flying)
+                    CarryDrop(stage: stage)
+                }
+                .dynamicTypeSize(...Self.largest)
             }
         }
         .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.geometry)
         .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.label)
         .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.browser.space.id)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .sensoryFeedback(.selection, trigger: stage.ticks)
         .sensoryFeedback(.impact(weight: .medium), trigger: stage.thuds)
     }

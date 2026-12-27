@@ -10,7 +10,9 @@ struct CardView: View {
     var body: some View {
         Group {
             switch card {
-            case .search: SearchCard(stage: stage)
+            case .search:
+                // Its field has one line beside the keyboard, so it stops growing like the bar.
+                SearchCard(stage: stage).dynamicTypeSize(...BarView.largest)
             case .site: FittedCard(stage: stage) { SiteCard(stage: stage) }
             case .more: FittedCard(stage: stage) { MoreCard(stage: stage) }
             case .question: FittedCard(stage: stage) { AskedQuestion(stage: stage) }

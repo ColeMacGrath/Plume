@@ -12,7 +12,7 @@ struct SyncView: View {
 
     var body: some View {
         Section {
-            HStack {
+            HStack(spacing: 8) {
                 Image(systemName: "icloud").foregroundStyle(.tint).accessibilityHidden(true)
                 Toggle("Sync with iCloud", isOn: Binding(get: { model.enabled }, set: { model.enable($0) }))
                     .toggleStyle(.switch).disabled(!model.available).accessibilityIdentifier("cloudSwitch")

@@ -25,34 +25,40 @@ import Testing
         #expect(AppLink(URL(string: text)) == nil)
     }
 
-    /// A site could offer both an app and a link to it, so only an app that someone put in place may answer.
-    @Test(arguments: [
-        ("/Applications/Example.app", true), ("/Applications/Suite/Example.app", true),
-        ("/System/Applications/Mail.app", true), ("/Users/\(NSUserName())/Applications/Example.app", true),
-        ("/Users/\(NSUserName())/Downloads/Example.app", false), ("/Volumes/Example/Example.app", false),
-        ("/Applications/../Volumes/Example.app", false), ("/private/tmp/Example.app", false),
-    ])
-    func `Only an installed app can open a link`(path: String, accepted: Bool) {
-        #expect(AppHandler.installed(URL(filePath: path, directoryHint: .isDirectory)) == accepted)
-    }
+    #if os(macOS)
+        /// A site could offer both an app and a link to it, so only an app that someone put in place may answer.
+        @Test(arguments: [
+            ("/Applications/Example.app", true), ("/Applications/Suite/Example.app", true),
+            ("/System/Applications/Mail.app", true), ("/Users/\(NSUserName())/Applications/Example.app", true),
+            ("/Users/\(NSUserName())/Downloads/Example.app", false), ("/Volumes/Example/Example.app", false),
+            ("/Applications/../Volumes/Example.app", false), ("/private/tmp/Example.app", false),
+        ])
+        func `Only an installed app can open a link`(path: String, accepted: Bool) {
+            #expect(AppHandler.installed(URL(filePath: path, directoryHint: .isDirectory)) == accepted)
+        }
+    #endif
 
     @Test func `An oversized link is excluded`() throws {
         let url = try #require(URL(string: "claude://x?" + String(repeating: "a", count: WebAddress.limit)))
         #expect(AppLink(url) == nil)
     }
 
-    @Test func `Plume never offers itself as the handler`() async {
-        #expect(await AppHandler.identify(Bundle.main.bundleURL) == nil)
-    }
+    #if os(macOS)
+        @Test func `Plume never offers itself as the handler`() async {
+            #expect(await AppHandler.identify(Bundle.main.bundleURL) == nil)
+        }
+    #endif
 
-    @Test func `An Apple app is identified by its platform signature`() async throws {
-        let mail = URL(filePath: "/System/Applications/Mail.app", directoryHint: .isDirectory)
-        try #require(FileManager.default.fileExists(atPath: mail.path(percentEncoded: false)))
-        let handler = try #require(await AppHandler.identify(mail))
-        #expect(handler.team == "Apple")
-        #expect(handler.identifier == "com.apple.mail")
-        #expect(!handler.name.isEmpty && handler.name.utf8.count <= 192)
-    }
+    #if os(macOS)
+        @Test func `An Apple app is identified by its platform signature`() async throws {
+            let mail = URL(filePath: "/System/Applications/Mail.app", directoryHint: .isDirectory)
+            try #require(FileManager.default.fileExists(atPath: mail.path(percentEncoded: false)))
+            let handler = try #require(await AppHandler.identify(mail))
+            #expect(handler.team == "Apple")
+            #expect(handler.identifier == "com.apple.mail")
+            #expect(!handler.name.isEmpty && handler.name.utf8.count <= 192)
+        }
+    #endif
 
     @Test func `A fresh click skips the pause and a held request waits for Review`() throws {
         let panels = PagePanels()

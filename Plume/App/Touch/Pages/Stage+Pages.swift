@@ -283,6 +283,8 @@ extension Stage {
     func go(to address: WebAddress) {
         let point = isMac ? macFrame(of: .search).center : frame(.main).center
         closeCard()
+        // A file keeps its tab. The website opens beside it.
+        guard browser.tab.file == nil else { return newTab(address, from: point) }
         navigate(from: point) { [self] tab in
             if !tab.open(address) { say(String(localized: "This page can’t leave now")) }
         }

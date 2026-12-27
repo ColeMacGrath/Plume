@@ -4,316 +4,328 @@ import XCUIAutomation
 
 /// Verifies that a local document reaches the window and closes from the keyboard.
 @MainActor struct BrowserUITests {
-    /// Checks one-use consent and cancellation in an isolated, simulated session.
-    @Test(arguments: Appearance.allCases)
-    func assistantConsent(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-assistant", "YES"]
-        if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
-        app.launch()
-        defer { app.terminate() }
-        let allow = app.buttons["allowAssistant"]
-        try #require(allow.waitForExistence(timeout: 10))
-        try #require(app.displaysAuthority("birds.example"))
-        #expect(!app.webViews.firstMatch.exists)
-        let restore = try app.sizeDocumentForAudit(narrow: appearance == .dark)
-        defer { restore() }
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Assistant \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadText($0) }
-        if appearance == .light {
-            allow.click()
-            try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
-        } else {
-            app.typeKey(.escape, modifierFlags: [])
+    #if PLUME_STORE
+        /// Whether to repeat a test in Chromium.
+        ///
+        /// The App Store version only has WebKit.
+        nonisolated private static let chromiumToo = [false]
+    #else
+        /// Whether to repeat a test in Chromium.
+        nonisolated private static let chromiumToo = [true, false]
+    #endif
+
+    #if !PLUME_STORE
+        /// Checks one-use consent and cancellation in an isolated, simulated session.
+        @Test(arguments: Appearance.allCases)
+        func assistantConsent(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-assistant", "YES"]
+            if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
+            app.launch()
+            defer { app.terminate() }
+            let allow = app.buttons["allowAssistant"]
+            try #require(allow.waitForExistence(timeout: 10))
+            try #require(app.displaysAuthority("birds.example"))
             #expect(!app.webViews.firstMatch.exists)
+            let restore = try app.sizeDocumentForAudit(narrow: appearance == .dark)
+            defer { restore() }
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Assistant \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            if appearance == .light {
+                allow.click()
+                try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+            } else {
+                app.typeKey(.escape, modifierFlags: [])
+                #expect(!app.webViews.firstMatch.exists)
+            }
+            #expect(allow.waitForNonExistence(timeout: 3))
+            #expect(app.buttons["endSession"].isEnabled)
         }
-        #expect(allow.waitForNonExistence(timeout: 3))
-        #expect(app.buttons["endSession"].isEnabled)
-    }
 
-    /// Automatic mode must leave a visible way to revoke access and restore manual consent.
-    @Test(arguments: Appearance.allCases)
-    func automaticBrowsing(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-assistant", "YES"]
-        if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)", "-uitest-still", "YES"] }
-        app.launch()
-        defer { app.terminate() }
-        let toggle = app.checkBoxes["automaticBrowsing"]
-        try #require(toggle.waitForExistence(timeout: 10))
-        let restore = try app.sizeDocumentForAudit(narrow: appearance == .dark)
-        defer { restore() }
-        // The contrast audit samples the screen. Leave the center clear for system dialogs.
-        let window = app.windows.firstMatch
-        let original = window.frame.minX
-        func move(to x: CGFloat) {
-            let distance = x - window.frame.minX
-            guard abs(distance) > 2 else { return }
-            let handle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0))
-                .withOffset(CGVector(dx: 0, dy: 8))
-            handle.click(forDuration: 0.2, thenDragTo: handle.withOffset(CGVector(dx: distance, dy: 0)))
-        }
-        if let screen = NSScreen.main?.visibleFrame, screen.width > window.frame.width * 1.5,
-            screen.contains(CGPoint(x: window.frame.midX, y: screen.midY))
-        {
-            move(to: screen.minX + 24)
-        }
-        defer { if window.exists { move(to: original) } }
-        let scripts = app.checkBoxes["sessionScripts"]
-        #expect(!scripts.exists)
-        toggle.click()
-        try #require(scripts.waitForExistence(timeout: 3))
-        #expect(scripts.value as? Int == 1)
-        scripts.click()
-        #expect(scripts.value as? Int == 0)
-        scripts.click()
-        #expect(scripts.value as? Int == 1)
-        app.buttons["allowAssistant"].click()
-        let manual = app.buttons["manualAssistant"]
-        try #require(manual.waitForExistence(timeout: 5))
-        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
-        #expect(app.buttons["endSession"].isHittable)
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Assistant auto \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        manual.click()
-        #expect(manual.waitForNonExistence(timeout: 3))
-        #expect(app.buttons["endSession"].isHittable)
-    }
-
-    /// Submits an offline form using real Chromium in each appearance.
-    @Test(arguments: Appearance.allCases)
-    func chromiumFixture(appearance: Appearance) async throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "http://127.0.0.1:18081/fixture"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        for _ in 0..<100 where page.value as? String != "Tidal pools" {
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        try #require(page.value as? String == "Tidal pools")
-        page.click()
-        app.typeText("tide\n")
-        for _ in 0..<100 where page.value as? String != "Form received" {
-            try await Task.sleep(for: .milliseconds(100))
-        }
-        try #require(page.value as? String == "Form received")
-        let window = app.windows.firstMatch
-        let inset = page.frame.minX - window.frame.minX
-        #expect(inset > 150)
-        var rendered = false
-        for _ in 0..<12 {
-            let shot = page.screenshot()
-            if let pixels = NSBitmapImageRep(data: shot.pngRepresentation),
-                let color = pixels.colorAt(x: 12, y: 50)?.usingColorSpace(.sRGB),
-                color.greenComponent > color.redComponent + 0.2
+        /// Automatic mode must leave a visible way to revoke access and restore manual consent.
+        @Test(arguments: Appearance.allCases)
+        func automaticBrowsing(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-assistant", "YES"]
+            if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)", "-uitest-still", "YES"] }
+            app.launch()
+            defer { app.terminate() }
+            let toggle = app.checkBoxes["automaticBrowsing"]
+            try #require(toggle.waitForExistence(timeout: 10))
+            let restore = try app.sizeDocumentForAudit(narrow: appearance == .dark)
+            defer { restore() }
+            // The contrast audit samples the screen. Leave the center clear for system dialogs.
+            let window = app.windows.firstMatch
+            let original = window.frame.minX
+            func move(to x: CGFloat) {
+                let distance = x - window.frame.minX
+                guard abs(distance) > 2 else { return }
+                let handle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0))
+                    .withOffset(CGVector(dx: 0, dy: 8))
+                handle.click(forDuration: 0.2, thenDragTo: handle.withOffset(CGVector(dx: distance, dy: 0)))
+            }
+            if let screen = NSScreen.main?.visibleFrame, screen.width > window.frame.width * 1.5,
+                screen.contains(CGPoint(x: window.frame.midX, y: screen.midY))
             {
-                rendered = true
-                break
+                move(to: screen.minX + 24)
             }
-            try await Task.sleep(for: .milliseconds(100))
+            defer { if window.exists { move(to: original) } }
+            let scripts = app.checkBoxes["sessionScripts"]
+            #expect(!scripts.exists)
+            toggle.click()
+            try #require(scripts.waitForExistence(timeout: 3))
+            #expect(scripts.value as? Int == 1)
+            scripts.click()
+            #expect(scripts.value as? Int == 0)
+            scripts.click()
+            #expect(scripts.value as? Int == 1)
+            app.buttons["allowAssistant"].click()
+            let manual = app.buttons["manualAssistant"]
+            try #require(manual.waitForExistence(timeout: 5))
+            try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+            #expect(app.buttons["endSession"].isHittable)
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Assistant auto \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            manual.click()
+            #expect(manual.waitForNonExistence(timeout: 3))
+            #expect(app.buttons["endSession"].isHittable)
         }
-        #expect(rendered)
-        // The fixture draws a 32 CSS pixel green border. Check the actual pixels after each command.
-        func waitForBand(_ width: CGFloat) async throws -> Bool {
-            for _ in 0..<15 {
-                if let bitmap = NSBitmapImageRep(data: page.screenshot().pngRepresentation) {
-                    let ratio = CGFloat(bitmap.pixelsWide) / page.frame.width
-                    let end = (0..<min(256, bitmap.pixelsWide)).first { x in
-                        guard let pixel = bitmap.colorAt(x: x, y: Int(50 * ratio))?.usingColorSpace(.sRGB) else {
-                            return true
-                        }
-                        return pixel.greenComponent < pixel.redComponent + 0.2
-                    }
-                    if let end, abs(CGFloat(end) / ratio - width) < 1.4 { return true }
+
+        /// Submits an offline form using real Chromium in each appearance.
+        @Test(arguments: Appearance.allCases)
+        func chromiumFixture(appearance: Appearance) async throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "http://127.0.0.1:18081/fixture"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            for _ in 0..<100 where page.value as? String != "Tidal pools" {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            try #require(page.value as? String == "Tidal pools")
+            page.click()
+            app.typeText("tide\n")
+            for _ in 0..<100 where page.value as? String != "Form received" {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            try #require(page.value as? String == "Form received")
+            let window = app.windows.firstMatch
+            let inset = page.frame.minX - window.frame.minX
+            #expect(inset > 150)
+            var rendered = false
+            for _ in 0..<12 {
+                let shot = page.screenshot()
+                if let pixels = NSBitmapImageRep(data: shot.pngRepresentation),
+                    let color = pixels.colorAt(x: 12, y: 50)?.usingColorSpace(.sRGB),
+                    color.greenComponent > color.redComponent + 0.2
+                {
+                    rendered = true
+                    break
                 }
-                try await Task.sleep(for: .milliseconds(80))
+                try await Task.sleep(for: .milliseconds(100))
             }
-            return false
+            #expect(rendered)
+            // The fixture draws a 32 CSS pixel green border. Check the actual pixels after each command.
+            func waitForBand(_ width: CGFloat) async throws -> Bool {
+                for _ in 0..<15 {
+                    if let bitmap = NSBitmapImageRep(data: page.screenshot().pngRepresentation) {
+                        let ratio = CGFloat(bitmap.pixelsWide) / page.frame.width
+                        let end = (0..<min(256, bitmap.pixelsWide)).first { x in
+                            guard let pixel = bitmap.colorAt(x: x, y: Int(50 * ratio))?.usingColorSpace(.sRGB) else {
+                                return true
+                            }
+                            return pixel.greenComponent < pixel.redComponent + 0.2
+                        }
+                        if let end, abs(CGFloat(end) / ratio - width) < 1.4 { return true }
+                    }
+                    try await Task.sleep(for: .milliseconds(80))
+                }
+                return false
+            }
+            if appearance == .light {
+                try #require(try await waitForBand(32))
+                app.typeKey("=", modifierFlags: [.command, .shift])
+                try #require(try await waitForBand(35.2))
+                app.typeKey("=", modifierFlags: .command)
+                try #require(try await waitForBand(40))
+                app.typeKey("-", modifierFlags: .command)
+                try #require(try await waitForBand(35.2))
+                app.typeKey("0", modifierFlags: .command)
+                #expect(try await waitForBand(32))
+            }
+            Attachment.record(window.screenshot().image, named: "Chromium \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
         }
-        if appearance == .light {
-            try #require(try await waitForBand(32))
-            app.typeKey("=", modifierFlags: [.command, .shift])
-            try #require(try await waitForBand(35.2))
-            app.typeKey("=", modifierFlags: .command)
-            try #require(try await waitForBand(40))
-            app.typeKey("-", modifierFlags: .command)
-            try #require(try await waitForBand(35.2))
-            app.typeKey("0", modifierFlags: .command)
-            #expect(try await waitForBand(32))
-        }
-        Attachment.record(window.screenshot().image, named: "Chromium \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-    }
 
-    /// Another app finds a Chromium page's parts by name and kind, and can press one.
-    @Test(arguments: Appearance.allCases)
-    func chromiumReading(appearance: Appearance) async throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "reading"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        // The notice leaves after a few seconds. The pointer keeps it still, so the audit never samples a fading one.
-        let notice = app.buttons["Dismiss"].firstMatch
-        try #require(notice.waitForExistence(timeout: 5))
-        notice.hover()
-        let book = page.buttons["Book"]
-        try #require(book.waitForExistence(timeout: 15))
-        #expect(page.links["Heron walks"].exists)
-        #expect(page.staticTexts["Leaves at nine"].exists)
-        #expect(page.textFields["Name on the ticket"].value as? String == "Ada")
-        #expect(!page.buttons["Sold out"].isEnabled)
-        #expect(page.staticTexts["Harbour map"].waitForExistence(timeout: 5))
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium reading \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        book.click()
-        for _ in 0..<50 where page.value as? String != "Pressed near" {
-            try await Task.sleep(for: .milliseconds(100))
+        /// Another app finds a Chromium page's parts by name and kind, and can press one.
+        @Test(arguments: Appearance.allCases)
+        func chromiumReading(appearance: Appearance) async throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "reading"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            // The notice leaves after a few seconds. The pointer keeps it still, so the audit never samples a fading one.
+            let notice = app.buttons["Dismiss"].firstMatch
+            try #require(notice.waitForExistence(timeout: 5))
+            notice.hover()
+            let book = page.buttons["Book"]
+            try #require(book.waitForExistence(timeout: 15))
+            #expect(page.links["Heron walks"].exists)
+            #expect(page.staticTexts["Leaves at nine"].exists)
+            #expect(page.textFields["Name on the ticket"].value as? String == "Ada")
+            #expect(!page.buttons["Sold out"].isEnabled)
+            #expect(page.staticTexts["Harbour map"].waitForExistence(timeout: 5))
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium reading \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            book.click()
+            for _ in 0..<50 where page.value as? String != "Pressed near" {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            #expect(page.value as? String == "Pressed near")
         }
-        #expect(page.value as? String == "Pressed near")
-    }
 
-    /// A Chromium page with unsent work stays until the person agrees to leave it.
-    @Test func chromiumLeaveWarning() async throws {
-        let app = XCUIApplication.freshPlume(in: .light)
-        app.launchArguments += ["-uitest-chromium", "unsent"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        func waitForTitle(_ title: String) async throws {
-            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
-            try #require(page.value as? String == title)
+        /// A Chromium page with unsent work stays until the person agrees to leave it.
+        @Test func chromiumLeaveWarning() async throws {
+            let app = XCUIApplication.freshPlume(in: .light)
+            app.launchArguments += ["-uitest-chromium", "unsent"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            func waitForTitle(_ title: String) async throws {
+                for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+                try #require(page.value as? String == title)
+            }
+            try await waitForTitle("Untouched")
+            page.click()
+            try await waitForTitle("Unsent draft")
+            app.typeKey("r", modifierFlags: .command)
+            let stay = app.buttons["Stay"]
+            try #require(stay.waitForExistence(timeout: 5))
+            stay.click()
+            try #require(stay.waitForNonExistence(timeout: 5))
+            try await waitForTitle("Unsent draft")
+            app.typeKey("r", modifierFlags: .command)
+            let leave = app.buttons["Leave page"]
+            try #require(leave.waitUntilReady(timeout: 5))
+            leave.click()
+            try await waitForTitle("Untouched")
         }
-        try await waitForTitle("Untouched")
-        page.click()
-        try await waitForTitle("Unsent draft")
-        app.typeKey("r", modifierFlags: .command)
-        let stay = app.buttons["Stay"]
-        try #require(stay.waitForExistence(timeout: 5))
-        stay.click()
-        try #require(stay.waitForNonExistence(timeout: 5))
-        try await waitForTitle("Unsent draft")
-        app.typeKey("r", modifierFlags: .command)
-        let leave = app.buttons["Leave page"]
-        try #require(leave.waitUntilReady(timeout: 5))
-        leave.click()
-        try await waitForTitle("Untouched")
-    }
 
-    /// A real pointer drags a card inside a page, and lets go where the page refuses it and where it takes it.
-    @Test(arguments: Appearance.allCases)
-    func chromiumDrag(appearance: Appearance) async throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "drag"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        func waitForTitle(_ title: String) async throws {
-            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
-            try #require(page.value as? String == title)
+        /// A real pointer drags a card inside a page, and lets go where the page refuses it and where it takes it.
+        @Test(arguments: Appearance.allCases)
+        func chromiumDrag(appearance: Appearance) async throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "drag"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            func waitForTitle(_ title: String) async throws {
+                for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+                try #require(page.value as? String == title)
+            }
+            try await waitForTitle("Ready")
+            let corner = page.coordinate(withNormalizedOffset: .zero)
+            let card = corner.withOffset(CGVector(dx: 100, dy: 60))
+            let outside = corner.withOffset(CGVector(dx: 400, dy: 450))
+            card.click(forDuration: 0.2, thenDragTo: outside, withVelocity: .default, thenHoldForDuration: 0.3)
+            try await waitForTitle("Returned")
+            let tray = corner.withOffset(CGVector(dx: 100, dy: 260))
+            card.click(forDuration: 0.2, thenDragTo: tray, withVelocity: .default, thenHoldForDuration: 0.3)
+            try await waitForTitle("Dropped heron")
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium drag \(appearance)")
         }
-        try await waitForTitle("Ready")
-        let corner = page.coordinate(withNormalizedOffset: .zero)
-        let card = corner.withOffset(CGVector(dx: 100, dy: 60))
-        let outside = corner.withOffset(CGVector(dx: 400, dy: 450))
-        card.click(forDuration: 0.2, thenDragTo: outside, withVelocity: .default, thenHoldForDuration: 0.3)
-        try await waitForTitle("Returned")
-        let tray = corner.withOffset(CGVector(dx: 100, dy: 260))
-        card.click(forDuration: 0.2, thenDragTo: tray, withVelocity: .default, thenHoldForDuration: 0.3)
-        try await waitForTitle("Dropped heron")
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium drag \(appearance)")
-    }
 
-    /// A website's Print button and Command-P both open the Mac's print panel over a Chromium page.
-    ///
-    /// macOS may ask about local devices while the panel looks for printers. Never send keys that could answer it.
-    @Test(arguments: Appearance.allCases)
-    func chromiumPrint(appearance: Appearance) async throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "print"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        for _ in 0..<100 where page.value as? String != "Ticket" { try await Task.sleep(for: .milliseconds(100)) }
-        let sheet = app.windows.firstMatch.sheets.firstMatch
-        page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
-        #expect(sheet.waitForExistence(timeout: 10))
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium print \(appearance)")
-        sheet.buttons["Cancel"].click()
-        #expect(sheet.waitForNonExistence(timeout: 5))
-        app.typeKey("p", modifierFlags: .command)
-        #expect(sheet.waitForExistence(timeout: 10))
-        sheet.buttons["Cancel"].click()
-        #expect(sheet.waitForNonExistence(timeout: 5))
-        #expect(!app.staticTexts["Couldn’t finish printing or saving. Check the page and try again."].exists)
-    }
+        /// A website's Print button and Command-P both open the Mac's print panel over a Chromium page.
+        ///
+        /// macOS may ask about local devices while the panel looks for printers. Never send keys that could answer it.
+        @Test(arguments: Appearance.allCases)
+        func chromiumPrint(appearance: Appearance) async throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "print"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            for _ in 0..<100 where page.value as? String != "Ticket" { try await Task.sleep(for: .milliseconds(100)) }
+            let sheet = app.windows.firstMatch.sheets.firstMatch
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            #expect(sheet.waitForExistence(timeout: 10))
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium print \(appearance)")
+            sheet.buttons["Cancel"].click()
+            #expect(sheet.waitForNonExistence(timeout: 5))
+            app.typeKey("p", modifierFlags: .command)
+            #expect(sheet.waitForExistence(timeout: 10))
+            sheet.buttons["Cancel"].click()
+            #expect(sheet.waitForNonExistence(timeout: 5))
+            #expect(!app.staticTexts["Couldn’t finish printing or saving. Check the page and try again."].exists)
+        }
 
-    /// A Chromium page answers the keyboard before anyone clicks it.
-    @Test func chromiumKeyboard() async throws {
-        let app = XCUIApplication.freshPlume(in: .light)
-        app.launchArguments += ["-uitest-chromium", "spelling"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        for _ in 0..<100 where page.value as? String != "Ready" { try await Task.sleep(for: .milliseconds(100)) }
-        for _ in 0..<5 where page.value as? String != "Heard" {
-            app.typeKey(.pageDown, modifierFlags: [])
-            try await Task.sleep(for: .milliseconds(500))
+        /// A Chromium page answers the keyboard before anyone clicks it.
+        @Test func chromiumKeyboard() async throws {
+            let app = XCUIApplication.freshPlume(in: .light)
+            app.launchArguments += ["-uitest-chromium", "spelling"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            for _ in 0..<100 where page.value as? String != "Ready" { try await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<5 where page.value as? String != "Heard" {
+                app.typeKey(.pageDown, modifierFlags: [])
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            #expect(page.value as? String == "Heard")
         }
-        #expect(page.value as? String == "Heard")
-    }
 
-    /// Typing marks a misspelled word, and its menu corrects it.
-    ///
-    /// An ordinary spot offers navigation instead.
-    @Test(arguments: Appearance.allCases)
-    func chromiumMenu(appearance: Appearance) async throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "spelling"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        func waitForTitle(_ title: String) async throws {
-            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
-            try #require(page.value as? String == title)
+        /// Typing marks a misspelled word, and its menu corrects it.
+        ///
+        /// An ordinary spot offers navigation instead.
+        @Test(arguments: Appearance.allCases)
+        func chromiumMenu(appearance: Appearance) async throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "spelling"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            func waitForTitle(_ title: String) async throws {
+                for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+                try #require(page.value as? String == title)
+            }
+            try await waitForTitle("Ready")
+            let corner = page.coordinate(withNormalizedOffset: .zero)
+            let word = corner.withOffset(CGVector(dx: 60, dy: 36))
+            // Chromium ignores a press that comes right after a page loads, so press until the field has the keyboard.
+            for _ in 0..<5 where page.value as? String != "Focused" {
+                word.click()
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            try await waitForTitle("Focused")
+            app.enter("Recieve it")
+            let fix = app.menuItems["Receive"].firstMatch
+            // The Mac checks a word shortly after it is typed.
+            for _ in 0..<5 where !fix.exists {
+                try await Task.sleep(for: .seconds(1))
+                word.rightClick()
+                if !fix.waitForExistence(timeout: 2) { app.typeKey(.escape, modifierFlags: []) }
+            }
+            try #require(fix.exists)
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium menu \(appearance)")
+            fix.click()
+            try await waitForTitle("Receive it")
+            corner.withOffset(CGVector(dx: 300, dy: 400)).rightClick()
+            let reload = app.menuItems.matching(NSPredicate(format: "title == 'Reload'")).firstMatch
+            #expect(reload.waitForExistence(timeout: 5))
+            app.typeKey(.escape, modifierFlags: [])
         }
-        try await waitForTitle("Ready")
-        let corner = page.coordinate(withNormalizedOffset: .zero)
-        let word = corner.withOffset(CGVector(dx: 60, dy: 36))
-        // Chromium ignores a press that comes right after a page loads, so press until the field has the keyboard.
-        for _ in 0..<5 where page.value as? String != "Focused" {
-            word.click()
-            try await Task.sleep(for: .milliseconds(500))
-        }
-        try await waitForTitle("Focused")
-        app.enter("Recieve it")
-        let fix = app.menuItems["Receive"].firstMatch
-        // The Mac checks a word shortly after it is typed.
-        for _ in 0..<5 where !fix.exists {
-            try await Task.sleep(for: .seconds(1))
-            word.rightClick()
-            if !fix.waitForExistence(timeout: 2) { app.typeKey(.escape, modifierFlags: []) }
-        }
-        try #require(fix.exists)
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium menu \(appearance)")
-        fix.click()
-        try await waitForTitle("Receive it")
-        corner.withOffset(CGVector(dx: 300, dy: 400)).rightClick()
-        let reload = app.menuItems.matching(NSPredicate(format: "title == 'Reload'")).firstMatch
-        #expect(reload.waitForExistence(timeout: 5))
-        app.typeKey(.escape, modifierFlags: [])
-    }
+    #endif
 
     /// Signs in on a made-up page, saves the login, then fills it with the keyboard.
-    @Test(arguments: Appearance.allCases, [true, false])
+    @Test(arguments: Appearance.allCases, chromiumToo)
     func savedLogin(appearance: Appearance, chromium: Bool) async throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += chromium ? ["-uitest-chromium", "login"] : ["-uitest-login"]
@@ -355,8 +367,7 @@ import XCUIAutomation
         let save = app.buttons["saveLogin"].firstMatch
         try #require(save.waitUntilReady(timeout: 8))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Save login \(appearance) \(chromium)")
-        // The page's stripes are there to show the glass, so measured contrast says nothing about real sites.
-        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         save.click()
         #expect(save.waitForNonExistence(timeout: 5))
 
@@ -385,7 +396,7 @@ import XCUIAutomation
     }
 
     /// Creates a passkey on a made-up page, then signs in from the name field and from a card.
-    @Test(arguments: Appearance.allCases, [true, false])
+    @Test(arguments: Appearance.allCases, chromiumToo)
     func passkey(appearance: Appearance, chromium: Bool) async throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += chromium ? ["-uitest-chromium", "passkey"] : ["-uitest-passkey"]
@@ -405,8 +416,7 @@ import XCUIAutomation
         let create = app.buttons["Create Passkey"].firstMatch
         try #require(create.waitUntilReady(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Passkey \(appearance) \(chromium)")
-        // The audit misreads text over live glass. Measure contrast on the attached screenshots instead.
-        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         create.click()
         try await waitForTitle("Created")
 
@@ -450,124 +460,128 @@ import XCUIAutomation
         #expect(settings.staticTexts["No saved logins in this space."].waitForExistence(timeout: 4))
     }
 
-    /// A refused request for protected playback offers WebKit quietly, and only a click switches the tab.
-    @Test(arguments: Appearance.allCases, ["Not Now", "playbackOnce", "playbackAlways"])
-    func protectedPlayback(appearance: Appearance, choice: String) async throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "playback"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        let card = app.buttons["playbackOnce"].firstMatch
-        try #require(card.waitUntilReady(timeout: 15))
-        // A heading isn't among the static texts, so look at everything on the card.
-        let title = NSPredicate(format: "label == 'Try this page in WebKit?'")
-        let texts = app.groups["Protected playback"].firstMatch.descendants(matching: .any)
-        #expect(texts.matching(title).firstMatch.exists)
-        // The page stays usable underneath, and nothing moves by itself.
-        #expect(page.exists && page.isHittable)
-        if choice == "Not Now" {
-            // Leave no button highlighted by the last test's pointer.
-            page.hover()
-            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Protected playback \(appearance)")
-            // The audit misreads text over live glass. Measure contrast on the attached screenshots instead.
-            try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
+    #if !PLUME_STORE
+        /// A refused request for protected playback offers WebKit quietly, and only a click switches the tab.
+        @Test(arguments: Appearance.allCases, ["Not Now", "playbackOnce", "playbackAlways"])
+        func protectedPlayback(appearance: Appearance, choice: String) async throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "playback"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            let card = app.buttons["playbackOnce"].firstMatch
+            try #require(card.waitUntilReady(timeout: 15))
+            // A heading isn't among the static texts, so look at everything on the card.
+            let title = NSPredicate(format: "label == 'Try this page in WebKit?'")
+            let texts = app.groups["Protected playback"].firstMatch.descendants(matching: .any)
+            #expect(texts.matching(title).firstMatch.exists)
+            // The page stays usable underneath, and nothing moves by itself.
+            #expect(page.exists && page.isHittable)
+            if choice == "Not Now" {
+                // Leave no button highlighted by the last test's pointer.
+                page.hover()
+                Attachment.record(app.windows.firstMatch.screenshot().image, named: "Protected playback \(appearance)")
+                try app.performAccessibilityAuditAtAnyScale()
+            }
+            app.buttons[choice].firstMatch.click()
+            #expect(card.waitForNonExistence(timeout: 5))
+            if choice == "Not Now" {
+                #expect(page.exists)
+            } else {
+                #expect(page.waitForNonExistence(timeout: 8))
+                #expect(app.webViews.firstMatch.waitForExistence(timeout: 5))
+            }
         }
-        app.buttons[choice].firstMatch.click()
-        #expect(card.waitForNonExistence(timeout: 5))
-        if choice == "Not Now" {
-            #expect(page.exists)
-        } else {
-            #expect(page.waitForNonExistence(timeout: 8))
-            #expect(app.webViews.firstMatch.waitForExistence(timeout: 5))
-        }
-    }
 
-    /// Longer words in the smallest window must leave every choice on screen.
-    @Test(arguments: Appearance.allCases)
-    func protectedPlaybackInSpanish(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "playback", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
-        app.launch()
-        defer { app.terminate() }
-        let once = app.buttons["playbackOnce"].firstMatch
-        try #require(once.waitUntilReady(timeout: 15))
-        let restoreSize = try app.sizeDocumentForAudit(narrow: true)
-        defer { restoreSize() }
-        let window = app.windows.firstMatch.frame
-        let dismiss = app.buttons["Ahora no"].firstMatch
-        for button in [dismiss, once, app.buttons["playbackAlways"].firstMatch] {
-            #expect(button.isHittable && window.contains(button.frame))
+        /// Longer words in the smallest window must leave every choice on screen.
+        @Test(arguments: Appearance.allCases)
+        func protectedPlaybackInSpanish(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "playback", "-AppleLanguages", "(es)", "-AppleLocale", "es_MX"]
+            app.launch()
+            defer { app.terminate() }
+            let once = app.buttons["playbackOnce"].firstMatch
+            try #require(once.waitUntilReady(timeout: 15))
+            let restoreSize = try app.sizeDocumentForAudit(narrow: true)
+            defer { restoreSize() }
+            let window = app.windows.firstMatch.frame
+            let dismiss = app.buttons["Ahora no"].firstMatch
+            for button in [dismiss, once, app.buttons["playbackAlways"].firstMatch] {
+                #expect(button.isHittable && window.contains(button.frame))
+            }
+            Attachment.record(
+                app.windows.firstMatch.screenshot().image, named: "Protected playback Spanish \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale { issue in
+                // The question covers this line of the website, so its picture shows the question instead of the line.
+                issue.auditType == .contrast && issue.element?.value as? String == "Tidal pools, episode 3"
+            }
+            dismiss.click()
+            #expect(once.waitForNonExistence(timeout: 5))
         }
-        Attachment.record(
-            app.windows.firstMatch.screenshot().image, named: "Protected playback Spanish \(appearance)")
-        try app.performAccessibilityAudit(for: .all.subtracting(.contrast)) { app.isSystemContainer($0) }
-        dismiss.click()
-        #expect(once.waitForNonExistence(timeout: 5))
-    }
 
-    /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
-    @Test(arguments: Appearance.allCases)
-    func chromiumFullScreen(appearance: Appearance) async throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-chromium", "fullscreen"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        func waitForTitle(_ title: String) async throws {
-            for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
-            try #require(page.value as? String == title)
+        /// Expands a real Chromium page, then returns with Escape and with Plume's own button.
+        @Test(arguments: Appearance.allCases)
+        func chromiumFullScreen(appearance: Appearance) async throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-chromium", "fullscreen"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            func waitForTitle(_ title: String) async throws {
+                for _ in 0..<100 where page.value as? String != title { try await Task.sleep(for: .milliseconds(100)) }
+                try #require(page.value as? String == title)
+            }
+            // Chromium rejects the request the page makes on load.
+            try await waitForTitle("Refused without a click")
+            let small = page.frame
+            let exit = app.buttons["Exit full screen (Esc)"]
+            #expect(!exit.exists)
+            page.click()
+            try #require(exit.waitForExistence(timeout: 8))
+            try await waitForTitle("Expanded")
+            #expect(page.frame.width > small.width && page.frame.height > small.height)
+            let site = app.staticTexts["fullScreenSite"]
+            #expect(site.value as? String == "plume-call.invalid" || site.label == "plume-call.invalid")
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium full screen \(appearance)")
+            if appearance == .dark {
+                // The page also tries to cancel Escape.
+                app.typeKey(.escape, modifierFlags: [])
+            } else {
+                exit.click()
+            }
+            try #require(exit.waitForNonExistence(timeout: 8))
+            try await waitForTitle("Returned")
+            try #require(app.buttons["Hide Sidebar"].waitForExistence(timeout: 5))
+            #expect(abs(page.frame.width - small.width) < 2 && abs(page.frame.height - small.height) < 2)
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium returned \(appearance)")
         }
-        // Chromium rejects the request the page makes on load.
-        try await waitForTitle("Refused without a click")
-        let small = page.frame
-        let exit = app.buttons["Exit full screen (Esc)"]
-        #expect(!exit.exists)
-        page.click()
-        try #require(exit.waitForExistence(timeout: 8))
-        try await waitForTitle("Expanded")
-        #expect(page.frame.width > small.width && page.frame.height > small.height)
-        let site = app.staticTexts["fullScreenSite"]
-        #expect(site.value as? String == "plume-call.invalid" || site.label == "plume-call.invalid")
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium full screen \(appearance)")
-        if appearance == .dark {
-            // The page also tries to cancel Escape.
-            app.typeKey(.escape, modifierFlags: [])
-        } else {
-            exit.click()
-        }
-        try #require(exit.waitForNonExistence(timeout: 8))
-        try await waitForTitle("Returned")
-        try #require(app.buttons["Hide Sidebar"].waitForExistence(timeout: 5))
-        #expect(abs(page.frame.width - small.width) < 2 && abs(page.frame.height - small.height) < 2)
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Chromium returned \(appearance)")
-    }
 
-    /// Changes the space preference with the synthetic upload page in the foreground.
-    @Test func currentTabEngine() throws {
-        let app = XCUIApplication.freshPlume(in: .light)
-        app.launchArguments += ["-uitest-upload", "-uitest-engine-switch"]
-        app.launch()
-        defer { app.terminate() }
-        try #require(app.webViews.firstMatch.staticTexts["Offline file test"].waitForExistence(timeout: 8))
-        app.menuBars.menuBarItems["Window"].click()
-        let privacy = app.menuItems["Proxy & Kill Switch"].firstMatch
-        try #require(privacy.waitForExistence(timeout: 4))
-        privacy.click()
-        let settings = app.windows["Privacy"]
-        try #require(settings.waitForExistence(timeout: 6))
-        try #require(settings.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 5))
-        settings.descendants(matching: .any)["Browser"].firstMatch.click()
-        let chromium = settings.descendants(matching: .any)["Chromium"].firstMatch
-        try #require(chromium.waitForExistence(timeout: 4))
-        Attachment.record(settings.screenshot().image, named: "Space engine selection")
-        chromium.click()
-        let surface = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(surface.waitForExistence(timeout: 10))
-        #expect(!app.webViews.firstMatch.exists)
-    }
+        /// Changes the space preference with the synthetic upload page in the foreground.
+        @Test func currentTabEngine() throws {
+            let app = XCUIApplication.freshPlume(in: .light)
+            app.launchArguments += ["-uitest-upload", "-uitest-engine-switch"]
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.webViews.firstMatch.staticTexts["Offline file test"].waitForExistence(timeout: 8))
+            app.menuBars.menuBarItems["Window"].click()
+            let privacy = app.menuItems["Proxy & Kill Switch"].firstMatch
+            try #require(privacy.waitForExistence(timeout: 4))
+            privacy.click()
+            let settings = app.windows["Privacy"]
+            try #require(settings.waitForExistence(timeout: 6))
+            try #require(settings.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 5))
+            settings.descendants(matching: .any)["Browser"].firstMatch.click()
+            let chromium = settings.descendants(matching: .any)["Chromium"].firstMatch
+            try #require(chromium.waitForExistence(timeout: 4))
+            Attachment.record(settings.screenshot().image, named: "Space engine selection")
+            chromium.click()
+            let surface = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(surface.waitForExistence(timeout: 10))
+            #expect(!app.webViews.firstMatch.exists)
+        }
+    #endif
 
     @Test(arguments: Appearance.allCases)
     func `Clicks preserve a pending split and a sidebar drop pairs a pin`(
@@ -601,7 +615,7 @@ import XCUIAutomation
         app.buttons["swapSides"].click()
         #expect(leading.isSelected)
         #expect(app.buttons["tab-4"].isSelected)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.buttons["ungroupTabs"].click()
         #expect(leading.waitForNonExistence(timeout: 5))
         #expect(app.buttons["tab-7"].exists)
@@ -655,7 +669,7 @@ import XCUIAutomation
         #expect(window.frame.contains(title.frame))
         #expect(window.frame.contains(lastHeading.frame))
         Attachment.record(window.screenshot().image, named: "Resized split, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("1", modifierFlags: [.control, .command])
         #expect(added.isSelected)
         app.typeKey("k", modifierFlags: [.option, .command])
@@ -674,7 +688,7 @@ import XCUIAutomation
         try #require(app.webViews.firstMatch.waitForExistence(timeout: 8))
         #expect(!app.buttons["New tab"].exists)
         #expect(app.buttons["Cancel"].isEnabled)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(app.windows.firstMatch.waitForNonExistence(timeout: 5))
     }
@@ -692,10 +706,7 @@ import XCUIAutomation
     ///
     /// As with the other sign-in question, one parent mismatch names no element. Findings about a real one still fail.
     private func auditLocalSignIn(_ app: XCUIApplication) throws {
-        try app.performAccessibilityAudit { issue in
-            app.isSystemContainer(issue)
-                || (issue.auditType == .parentChild && issue.element == nil)
-        }
+        try app.performAccessibilityAuditAtAnyScale { $0.auditType == .parentChild && $0.element == nil }
     }
 
     @Test(arguments: Appearance.allCases)
@@ -807,7 +818,7 @@ import XCUIAutomation
         try #require(field.value as? String == "Flight feathers")
         try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Find match, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(field.waitForNonExistence(timeout: 4))
         app.typeKey("f", modifierFlags: .command)
@@ -828,7 +839,7 @@ import XCUIAutomation
         #expect(progress.frame.midY < window.minY + window.height / 3)
         #expect(progress.frame.width > window.width * 0.9)
         #expect(!app.staticTexts["Opening page…"].exists)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     @Test func localServiceLink() throws {
@@ -874,7 +885,7 @@ import XCUIAutomation
         #expect(!visit.exists)
         review.click()
         try #require(visit.waitUntilReady(timeout: 4))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(review.waitForExistence(timeout: 4))
         #expect(!visit.exists)
@@ -923,7 +934,7 @@ import XCUIAutomation
         try #require(once.waitUntilReady(timeout: 5))
         #expect(remember.isHittable)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Router \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         once.click()
         try #require(loaded.waitForExistence(timeout: 5))
         app.typeKey("h", modifierFlags: [.control, .command])
@@ -958,7 +969,7 @@ import XCUIAutomation
                 || heading.value as? String == "This connection would be public")
         #expect(app.buttons["visitHTTPOnce"].isHittable)
         #expect(app.buttons["allowHTTPInSpace"].isHittable)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(heading.waitForNonExistence(timeout: 4))
         #expect(!app.webViews.firstMatch.exists)
@@ -979,7 +990,7 @@ import XCUIAutomation
         #expect(body.frame.maxY <= ok.frame.minY)
         #expect(ok.isHittable)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Long website message, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("o", modifierFlags: [.shift, .command])
         #expect(body.waitForNonExistence(timeout: 3))
     }
@@ -1033,7 +1044,7 @@ import XCUIAutomation
         #expect(appearance.matches(image, sampleLeadingPadding: true))
         #expect(appearance.matches(page.screenshot(), sampleLeadingPadding: true))
         Attachment.record(image.image, named: "File selected, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     private final class VideoResource {}
@@ -1077,7 +1088,7 @@ import XCUIAutomation
         let origin = page.frame.origin
         let reveal = page.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: bounds.midX - origin.x, dy: bounds.minY - origin.y + 3))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         #expect(exit.exists)
         app.webViews.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
         try #require(exit.waitForNonExistence(timeout: 7))
@@ -1138,7 +1149,7 @@ import XCUIAutomation
         let full = window.screenshot()
         #expect(try clipWidth(full) > inline)
         Attachment.record(full.image, named: "Video, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         if appearance == .dark {
             window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
             try #require(exit.waitForNonExistence(timeout: 7))
@@ -1181,7 +1192,7 @@ import XCUIAutomation
             let picture = app.windows.firstMatch.screenshot()
             Attachment.record(picture.image, named: "Recovery-\(reason), \(appearance)")
             #expect(appearance.matches(picture))
-            try app.performAccessibilityAudit { app.isSystemContainer($0) }
+            try app.performAccessibilityAuditAtAnyScale()
             if reason == "certificate" {
                 #expect(!app.buttons["reviewRouterHTTP"].exists)
                 #expect(!app.buttons["Try again"].exists)
@@ -1209,7 +1220,7 @@ import XCUIAutomation
         let alert = window.screenshot()
         Attachment.record(alert.image, named: "Website alert, \(appearance)")
         #expect(appearance.matches(alert))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("o", modifierFlags: [.command, .shift])
         try #require(app.buttons["OK"].waitForNonExistence(timeout: 5))
         let field = app.webViews.firstMatch.textViews.firstMatch
@@ -1228,7 +1239,7 @@ import XCUIAutomation
         let leave = window.screenshot()
         Attachment.record(leave.image, named: "Leave form, \(appearance)")
         #expect(appearance.matches(leave))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(stay.waitForNonExistence(timeout: 5))
         #expect((field.value as? String)?.contains("flying") == true)
@@ -1248,8 +1259,8 @@ import XCUIAutomation
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Opposite page, \(appearance)")
         let message = app.staticTexts["Your draft is ready."].firstMatch
         let contrast = try #require(message.screenshot().textContrast)
-        #expect(contrast >= 4.5)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        #expect(contrast >= XCUIScreenshot.readableContrast)
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     @Test(arguments: Appearance.allCases)
@@ -1263,7 +1274,7 @@ import XCUIAutomation
         #expect(app.staticTexts["Example (com.example.sample)"].exists)
         #expect(app.buttons["Cancel"].isHittable)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "App return, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(open.waitForNonExistence(timeout: 4))
         #expect(app.webViews.firstMatch.textViews.firstMatch.waitForExistence(timeout: 4))
@@ -1280,14 +1291,14 @@ import XCUIAutomation
         #expect(app.staticTexts["com.example.notes · EXAMPLE123"].exists)
         #expect(app.buttons["Cancel"].isHittable)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Open app, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(open.waitForNonExistence(timeout: 4))
         let review = app.buttons["reviewApp"]
         try #require(review.waitForExistence(timeout: 4))
         #expect(app.staticTexts["Request to open “Notes Example” paused"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Paused app, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(review.waitForNonExistence(timeout: 4))
         #expect(app.webViews.firstMatch.textViews.firstMatch.waitForExistence(timeout: 4))
@@ -1309,13 +1320,13 @@ import XCUIAutomation
         let picture = app.windows.firstMatch.screenshot()
         Attachment.record(picture.image, named: "Failure, \(appearance)")
         #expect(appearance.matches(picture))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         retry.click()
         try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
         #expect(!failure.exists)
         #expect(!retry.exists)
         #expect(app.windows.count == 1)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     @Test(arguments: Appearance.allCases)
@@ -1329,7 +1340,7 @@ import XCUIAutomation
         let picture = window.screenshot()
         Attachment.record(picture.image, named: "Page, \(appearance)")
         #expect(appearance.matches(picture))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("w", modifierFlags: .command)
         #expect(window.waitForNonExistence(timeout: 5))
     }
@@ -1384,7 +1395,7 @@ import XCUIAutomation
             field.typeKey(.escape, modifierFlags: [])
             try #require(host.waitForExistence(timeout: 4))
         }
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.menuBars.menuBarItems["View"].click()
         app.menuItems["Show Icons Only"].firstMatch.click()
         let tile = app.buttons["railAddress"]
@@ -1423,7 +1434,7 @@ import XCUIAutomation
         Attachment.record(picture.image, named: "Navigation, \(appearance)")
         #expect(appearance.matches(picture))
         try #require(shows("Not secure"))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.leftArrow, modifierFlags: [.option, .command])
         try #require(shows("one.example"))
         app.typeKey(.rightArrow, modifierFlags: [.option, .command])

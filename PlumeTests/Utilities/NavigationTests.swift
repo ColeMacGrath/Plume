@@ -1,10 +1,13 @@
-import AppKit
 import Foundation
 import PDFKit
 import Testing
 import WebKit
 
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Tests the boundary between navigation requests and committed content.
 ///
@@ -48,39 +51,41 @@ import WebKit
         #expect(view.title == "Offline marsh")
     }
 
-    @Test func `A paginated thirty thousand point page keeps its last line`() async throws {
-        let source = try #require(AddressInput.destination("shore.example"))
-        let body = (0..<60).map { "<section style='height:500px'>Marker\($0)End</section>" }.joined()
-        let engine = WebKitPage(
-            restoration: PageRestoration(address: source),
-            simulated: "<!doctype html><body style='margin:0'>" + body + "</body>")
-        defer { engine.close() }
-        var ready = false
-        let view = try #require(engine.open { ready = $0 } as? WKWebView)
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 640, height: 480), styleMask: .borderless,
-            backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = view
-        defer { window.close() }
-        let limit = ContinuousClock.now + .seconds(10)
-        while !ready && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(ready)
-        view.layoutSubtreeIfNeeded()
-        let file = URL.temporaryDirectory.appending(path: UUID().uuidString + ".pdf")
-        defer { try? FileManager.default.removeItem(at: file) }
-        let operation = try #require(PagePrinting.operation(view, file: file))
-        try #require(operation.printInfo.jobDisposition == .save && !operation.showsPrintPanel)
-        operation.showsProgressPanel = false
-        try #require(await PagePrinting.save(operation, in: window))
-        let pdf = try #require(PDFDocument(url: file))
-        #expect(pdf.pageCount > 1)
-        if pdf.string?.contains("Marker59End") != true {
-            Attachment.record(try Data(contentsOf: file), named: "Synthetic pagination.pdf")
+    #if os(macOS)
+        @Test func `A paginated thirty thousand point page keeps its last line`() async throws {
+            let source = try #require(AddressInput.destination("shore.example"))
+            let body = (0..<60).map { "<section style='height:500px'>Marker\($0)End</section>" }.joined()
+            let engine = WebKitPage(
+                restoration: PageRestoration(address: source),
+                simulated: "<!doctype html><body style='margin:0'>" + body + "</body>")
+            defer { engine.close() }
+            var ready = false
+            let view = try #require(engine.open { ready = $0 } as? WKWebView)
+            let window = NSWindow(
+                contentRect: CGRect(x: 0, y: 0, width: 640, height: 480), styleMask: .borderless,
+                backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            defer { window.close() }
+            let limit = ContinuousClock.now + .seconds(10)
+            while !ready && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(ready)
+            view.layoutSubtreeIfNeeded()
+            let file = URL.temporaryDirectory.appending(path: UUID().uuidString + ".pdf")
+            defer { try? FileManager.default.removeItem(at: file) }
+            let operation = try #require(PagePrinting.operation(view, file: file))
+            try #require(operation.printInfo.jobDisposition == .save && !operation.showsPrintPanel)
+            operation.showsProgressPanel = false
+            try #require(await PagePrinting.save(operation, in: window))
+            let pdf = try #require(PDFDocument(url: file))
+            #expect(pdf.pageCount > 1)
+            if pdf.string?.contains("Marker59End") != true {
+                Attachment.record(try Data(contentsOf: file), named: "Synthetic pagination.pdf")
+            }
+            let text = try #require(pdf.string)
+            for index in 0..<60 { #expect(text.contains("Marker\(index)End")) }
         }
-        let text = try #require(pdf.string)
-        for index in 0..<60 { #expect(text.contains("Marker\(index)End")) }
-    }
+    #endif
 
     private final class LeaveDecision: NSObject, WKNavigationDelegate {
         let engine: WebKitPage
@@ -379,7 +384,12 @@ import WebKit
         let deadline = ContinuousClock.now + .seconds(10)
         while !loaded && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
         try #require(loaded)
-        #expect(view.allowsBackForwardNavigationGestures)
+        #if os(macOS)
+            #expect(view.allowsBackForwardNavigationGestures)
+        #else
+            // The app draws its own swipe, which follows the finger with the page’s picture.
+            #expect(!view.allowsBackForwardNavigationGestures)
+        #endif
         #expect(view.configuration.defaultWebpagePreferences.preferredHTTPSNavigationPolicy == .errorOnFailure)
         let url = try #require(URL(string: "https://current.example/"))
         let other = try #require(URL(string: "https://next.example/"))

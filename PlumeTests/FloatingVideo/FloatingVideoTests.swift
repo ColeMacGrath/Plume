@@ -1,6 +1,9 @@
-import AppKit
 import Testing
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Checks compact placement and lifetime without using a media site.
 @MainActor struct FloatingVideoTests {

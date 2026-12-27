@@ -56,6 +56,29 @@ import SwiftUI
             rejected = true
         }
     }
+
+    #if DEBUG
+        /// Opens a small file with a script, as if another app had sent it.
+        ///
+        /// - Returns: The folder of the file, which the caller removes when its window closes.
+        @discardableResult func receiveExample() -> URL? {
+            let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let url = folder.appending(path: "Example.html")
+            let page = """
+                <!doctype html><meta name=viewport content="width=device-width"><h1>Offline</h1>\
+                <button onclick="this.innerText='Ready'">Run example</button>
+                """
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                try page.write(to: url, atomically: true, encoding: .utf8)
+                receive(url)
+                return folder
+            } catch {
+                rejected = true
+                return nil
+            }
+        }
+    #endif
 }
 
 /// Routes checked web links only to an ordinary browser scene.

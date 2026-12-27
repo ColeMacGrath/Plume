@@ -4,7 +4,7 @@ Share saved destinations between personal Macs using the same iCloud account.
 
 ## Overview
 
-Sync with iCloud starts on in builds that are provisioned for it. The first window says so once, before anything leaves the device. ``SyncNotice`` offers OK and Turn off, and only a button answers it. Change the choice later in Settings → General. Someone who had already chosen isn’t asked again. Sync now asks for an immediate comparison. The date updates only after a successful comparison and local save. Only Plume can turn the switch on. If its saved position was changed by something else, sync stays off until you choose again. Turning the switch off stops future transfers on that Mac and leaves the existing copies in place.
+Sync with iCloud starts on in builds that are provisioned for it. The first window says so once, before anything leaves the device. ``SyncNotice`` offers OK and Turn off, and only a button answers it. The first window in front claims it and keeps it until the answer, because on the Mac the notice makes its own window inactive. Change the choice later in Settings → General. Someone who had already chosen isn’t asked again. Sync now asks for an immediate comparison. The date updates only after a successful comparison and local save. Only Plume can turn the switch on. If its saved position was changed by something else, sync stays off until you choose again. Turning the switch off stops future transfers on that Mac and leaves the existing copies in place.
 
 ### Moving from a test build
 

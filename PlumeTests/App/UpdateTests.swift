@@ -249,9 +249,11 @@ struct UpdateTests {
 
     @MainActor @Test func `Every space shares one release check`() async throws {
         let root = WindowSessions(key: nil, store: FakeTabStore())
-        let child = WindowSessions(
-            key: nil, store: FakeTabStore(), secondary: UUID(), proxy: root.proxy)
-        child.updates = root.updates
+        let studio = SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1))
+        await root.directory.load()
+        #expect(await root.directory.save(root.directory.listings + [studio], removing: nil))
+        let child = try #require(root.directory.select(studio.id, in: UUID()))
+        #expect(child !== root && child.proxy === root.proxy)
         #expect(child.updates === root.updates)
         #expect(!root.updates.ready && !root.updates.critical && root.updates.missingSystem == nil)
     }

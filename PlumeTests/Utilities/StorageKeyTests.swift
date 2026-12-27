@@ -82,7 +82,11 @@ struct StorageKeyTests {
         try await store.save(session, for: window)
         try await store.append([entry], to: .history, in: space)
         let backup = try await store.exportBackup(windows: [window], initial: space)
-        try BackupCommand.write(backup, to: root.appending(path: "Plume.backup"))
+        #if os(macOS)
+            try BackupCommand.write(backup, to: root.appending(path: "Plume.backup"))
+        #else
+            try backup.write(to: root.appending(path: "Plume.backup"))
+        #endif
         let files = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
         #expect(files.contains(file))
         #expect(files.contains { $0.lastPathComponent.hasSuffix("-wal") })

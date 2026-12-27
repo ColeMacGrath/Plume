@@ -1384,11 +1384,12 @@ import Observation
     private func remove(_ id: UUID) {
         files.removeValue(forKey: id)?.close()
         iconWrites.removeValue(forKey: id)?.cancel()
-        session.tabs.removeAll { $0.id == id }
+        // One change to a local copy. Looking at each tab through the observed list made this slow with many tabs.
+        var rows = session.tabs
+        rows.removeAll { $0.id == id }
+        for child in rows.indices where rows[child].parent == id { rows[child].parent = nil }
+        session.tabs = rows
         labels.removeValue(forKey: id)?.clear()
-        for child in session.tabs.indices where session.tabs[child].parent == id {
-            session.tabs[child].parent = nil
-        }
     }
 
     /// Toggles the selected page's exemption from automatic sleep.
@@ -1541,6 +1542,17 @@ import Observation
         } else {
             save()
         }
+    }
+
+    /// Closes many tabs and writes the list once, so a full window closes without a pause.
+    ///
+    /// - Parameter ids: The tabs to close. The selected one stays, because closing it would wake another.
+    func closeAll(_ ids: [UUID]) {
+        guard ready else { return }
+        savesLater = true
+        for id in ids where id != session.selection { close(id) }
+        savesLater = false
+        save()
     }
 
     /// Restores one closed destination without recovering a document or an edit.
@@ -1781,8 +1793,13 @@ import Observation
         return tab.id
     }
 
+    /// Whether one write at the end covers every change of a group.
+    @ObservationIgnored private var savesLater = false
+
     private func save(retrying savedWindow: UUID? = nil) {
-        guard let store, let window = savedWindow ?? window, !unreadable || session.tabs.isEmpty else { return }
+        guard !savesLater, let store, let window = savedWindow ?? window, !unreadable || session.tabs.isEmpty else {
+            return
+        }
         hasUnsavedChanges = true
         let previous = write?.task
         previous?.cancel()

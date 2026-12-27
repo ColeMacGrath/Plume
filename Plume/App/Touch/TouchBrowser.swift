@@ -210,10 +210,27 @@ import SwiftUI
     /// - Returns: The same object for as long as the tab is in use.
     func handle(_ id: UUID) -> TouchTab {
         if let known = handles[id], known.model === tabs { return known }
-        if handles.count > 200 { handles = handles.filter { item in item.value.record != nil } }
+        if handles.count >= handleLimit { forgetHandles() }
         let fresh = TouchTab(id: id, model: tabs)
         handles[id] = fresh
         return fresh
+    }
+
+    /// How many handles may exist before the ones of closed tabs go.
+    @ObservationIgnored private var handleLimit = 200
+
+    /// Drops the handles of closed tabs.
+    ///
+    /// The limit then grows with the open tabs, so a full space doesn’t look through its list for every single tab.
+    private func forgetHandles() {
+        var open: [ObjectIdentifier: Set<UUID>] = [:]
+        handles = handles.filter { id, tab in
+            let list = ObjectIdentifier(tab.model)
+            let ids = open[list] ?? Set(tab.model.session.tabs.map(\.id))
+            open[list] = ids
+            return ids.contains(id)
+        }
+        handleLimit = max(200, handles.count * 2)
     }
 
     /// The tab on screen.
@@ -276,13 +293,14 @@ import SwiftUI
     /// - Parameter tab: A tab of the space on screen.
     func close(_ tab: TouchTab) {
         guard tab.model === tabs, tab.record != nil else { return }
+        // Nothing private stays behind when its last tab is gone. The list itself never gets empty: it would only
+        // start over with a new tab.
+        if space.isPrivate, tabs.session.tabs.allSatisfy({ $0.id == tab.id }) { return endPrivate() }
         let split = pair.flatMap { $0.contains(tab) ? $0 : nil }
         let partner = split.flatMap { pair in pair.side(of: tab).map { (tab: pair[$0.other], side: $0) } }
         let wasBlank = tab.isBlank
         let wasCurrent = tab === self.tab
         tabs.close(tab.id)
-        // Nothing private stays behind when its last tab is gone.
-        if space.isPrivate, tabs.session.tabs.isEmpty { return endPrivate() }
         fill(tabs)
         closed =
             wasBlank || space.isPrivate
@@ -298,7 +316,7 @@ import SwiftUI
         // The start page comes first, so no sleeping tab wakes up on the way.
         tabs.showStartPage()
         let selection = tab
-        for tab in old where tab !== selection { tabs.close(tab.id) }
+        tabs.closeAll(old.map(\.id))
         // A full space had no room for the start page before.
         if !selection.isBlank { tabs.close(selection.id) }
         fill(tabs)

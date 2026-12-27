@@ -1,95 +1,104 @@
-import AppKit
 import Foundation
 import Testing
 import WebKit
 
 @testable import Plume
 
+#if os(macOS)
+    import AppKit
+#endif
+
 /// Checks recovery without connecting to a server or trusting a test certificate.
 struct PageFailureTests {
-    @MainActor @Test func `Website full screen requires a native host and a current HTTPS document`() throws {
-        let engine = WebKitPage()
-        defer { engine.close() }
-        let page = engine.status
-        page.makeFullScreenNotice = { _, _, _ in NSView() }
-        let view = try #require(engine.open { _ in } as? WKWebView)
-        #expect(view.configuration.preferences.isElementFullscreenEnabled)
-        let url = try #require(URL(string: "https://gallery.example:8443/photo?title=other.example"))
-        #expect(page.fullScreenSite(at: url) == nil)
-        page.location = .local
-        #expect(page.fullScreenSite(at: url) == nil)
-        let plain = try #require(URL(string: "http://gallery.example/"))
-        page.location = .committed(plain, trusted: false, encrypted: false)
-        try #require(page.location != .empty)
-        #expect(page.fullScreenSite(at: plain) == nil)
-        page.location = .committed(url, trusted: true, encrypted: true)
-        #expect(page.fullScreenSite(at: url) == "gallery.example:8443")
-        #expect(page.fullScreenSite(at: nil) == nil)
-        #expect(page.fullScreenSite(at: URL(string: "https://other.example/")) == nil)
-        #expect(page.fullScreenSite(at: URL(string: "https://gallery.example:8443/other")) == nil)
-        page.progress = 0.1
-        #expect(page.fullScreenSite(at: url) == nil)
-        page.progress = nil
-        page.failure = .certificate
-        #expect(page.fullScreenSite(at: url) == nil)
-        page.failure = nil
-        page.panels.ask(site: "gallery.example:8443", kind: .leave, message: "") { _ in }
-        #expect(page.fullScreenSite(at: url) == nil)
-        page.dismissPanels()
-        #expect(page.fullScreenSite(at: url) == "gallery.example:8443")
-    }
+    #if os(macOS)
+        @MainActor @Test func `Website full screen requires a native host and a current HTTPS document`() throws {
+            let engine = WebKitPage()
+            defer { engine.close() }
+            let page = engine.status
+            page.makeFullScreenNotice = { _, _, _ in NSView() }
+            let view = try #require(engine.open { _ in } as? WKWebView)
+            #expect(view.configuration.preferences.isElementFullscreenEnabled)
+            let url = try #require(URL(string: "https://gallery.example:8443/photo?title=other.example"))
+            #expect(page.fullScreenSite(at: url) == nil)
+            page.location = .local
+            #expect(page.fullScreenSite(at: url) == nil)
+            let plain = try #require(URL(string: "http://gallery.example/"))
+            page.location = .committed(plain, trusted: false, encrypted: false)
+            try #require(page.location != .empty)
+            #expect(page.fullScreenSite(at: plain) == nil)
+            page.location = .committed(url, trusted: true, encrypted: true)
+            #expect(page.fullScreenSite(at: url) == "gallery.example:8443")
+            #expect(page.fullScreenSite(at: nil) == nil)
+            #expect(page.fullScreenSite(at: URL(string: "https://other.example/")) == nil)
+            #expect(page.fullScreenSite(at: URL(string: "https://gallery.example:8443/other")) == nil)
+            page.progress = 0.1
+            #expect(page.fullScreenSite(at: url) == nil)
+            page.progress = nil
+            page.failure = .certificate
+            #expect(page.fullScreenSite(at: url) == nil)
+            page.failure = nil
+            page.panels.ask(site: "gallery.example:8443", kind: .leave, message: "") { _ in }
+            #expect(page.fullScreenSite(at: url) == nil)
+            page.dismissPanels()
+            #expect(page.fullScreenSite(at: url) == "gallery.example:8443")
+        }
+    #endif
 
-    @MainActor @Test func `A file picker and website full screen exclude each other`() async throws {
-        let page = PageNavigation()
-        let window = NSWindow()
-        let url = try #require(URL(string: "https://gallery.example/"))
-        page.location = .committed(url, trusted: true, encrypted: true)
-        let site = try #require(page.secureSite)
-        page.canAnswer = { true }
-        var calls = 0
-        page.pickFiles = { [weak page] _, _, _ in
-            calls += 1
-            #expect(page?.fullScreenSite(at: url) == nil)
-            return nil
-        }
-        try #require(page.fullScreenSite(at: url) == site)
-        await withCheckedContinuation { done in
-            page.selectFiles(in: window, site: site, multiple: false) { files in
-                #expect(files == nil)
-                done.resume()
+    #if os(macOS)
+        @MainActor @Test func `A file picker and website full screen exclude each other`() async throws {
+            let page = PageNavigation()
+            let window = NSWindow()
+            let url = try #require(URL(string: "https://gallery.example/"))
+            page.location = .committed(url, trusted: true, encrypted: true)
+            let site = try #require(page.secureSite)
+            page.canAnswer = { true }
+            var calls = 0
+            page.pickFiles = { [weak page] _, _, _ in
+                calls += 1
+                #expect(page?.fullScreenSite(at: url) == nil)
+                return nil
             }
-        }
-        #expect(calls == 1)
-        #expect(page.fullScreenSite(at: url) == site)
-        page.exitWebsite = {}
-        await withCheckedContinuation { done in
-            page.selectFiles(in: window, site: site, multiple: false) { files in
-                #expect(files == nil)
-                done.resume()
+            try #require(page.fullScreenSite(at: url) == site)
+            await withCheckedContinuation { done in
+                page.selectFiles(in: window, site: site, multiple: false) { files in
+                    #expect(files == nil)
+                    done.resume()
+                }
             }
+            #expect(calls == 1)
+            #expect(page.fullScreenSite(at: url) == site)
+            page.exitWebsite = {}
+            await withCheckedContinuation { done in
+                page.selectFiles(in: window, site: site, multiple: false) { files in
+                    #expect(files == nil)
+                    done.resume()
+                }
+            }
+            #expect(calls == 1)
         }
-        #expect(calls == 1)
-    }
+    #endif
 
-    @MainActor @Test(arguments: [true, false])
-    func `Both closing and losing a web process dismiss its native exit control`(crash: Bool) throws {
-        let engine = WebKitPage()
-        defer { engine.close() }
-        let view = try #require(engine.open { _ in } as? WKWebView)
-        let count = view.subviews.compactMap { $0 as? NSButton }.count
-        engine.showExit(true, on: view)
-        try #require(view.subviews.compactMap { $0 as? NSButton }.count == count + 1)
-        var exits = 0
-        engine.status.exitWebsite = { exits += 1 }
-        if crash {
-            engine.webViewWebContentProcessDidTerminate(view)
-        } else {
-            engine.close()
+    #if os(macOS)
+        @MainActor @Test(arguments: [true, false])
+        func `Both closing and losing a web process dismiss its native exit control`(crash: Bool) throws {
+            let engine = WebKitPage()
+            defer { engine.close() }
+            let view = try #require(engine.open { _ in } as? WKWebView)
+            let count = view.subviews.compactMap { $0 as? NSButton }.count
+            engine.showExit(true, on: view)
+            try #require(view.subviews.compactMap { $0 as? NSButton }.count == count + 1)
+            var exits = 0
+            engine.status.exitWebsite = { exits += 1 }
+            if crash {
+                engine.webViewWebContentProcessDidTerminate(view)
+            } else {
+                engine.close()
+            }
+            #expect(exits == 1)
+            #expect(engine.status.exitWebsite == nil)
+            #expect(view.subviews.compactMap { $0 as? NSButton }.count == count)
         }
-        #expect(exits == 1)
-        #expect(engine.status.exitWebsite == nil)
-        #expect(view.subviews.compactMap { $0 as? NSButton }.count == count)
-    }
+    #endif
 
     @MainActor @Test(arguments: [DeviceRequest.Resource.camera, .microphone, .both, .location])
     func `A grant cannot lose its native indicator to website full screen`(resource: DeviceRequest.Resource) throws {
@@ -200,18 +209,20 @@ struct PageFailureTests {
         #expect(second !== view)
     }
 
-    @MainActor @Test func `Only the presenting view gets one native exit control`() throws {
-        let engine = WebKitPage()
-        defer { engine.close() }
-        let view = try #require(engine.open { _ in } as? WKWebView)
-        #expect(!view.configuration.preferences.isElementFullscreenEnabled)
-        let count = view.subviews.compactMap { $0 as? NSButton }.count
-        engine.showExit(true, on: view)
-        engine.showExit(true, on: view)
-        #expect(view.subviews.compactMap { $0 as? NSButton }.count == count + 1)
-        engine.showExit(false, on: view)
-        #expect(view.subviews.compactMap { $0 as? NSButton }.count == count)
-    }
+    #if os(macOS)
+        @MainActor @Test func `Only the presenting view gets one native exit control`() throws {
+            let engine = WebKitPage()
+            defer { engine.close() }
+            let view = try #require(engine.open { _ in } as? WKWebView)
+            #expect(!view.configuration.preferences.isElementFullscreenEnabled)
+            let count = view.subviews.compactMap { $0 as? NSButton }.count
+            engine.showExit(true, on: view)
+            engine.showExit(true, on: view)
+            #expect(view.subviews.compactMap { $0 as? NSButton }.count == count + 1)
+            engine.showExit(false, on: view)
+            #expect(view.subviews.compactMap { $0 as? NSButton }.count == count)
+        }
+    #endif
 
     @MainActor @Test(arguments: [true, false])
     func `Only provisional failures can return to the previous document`(early: Bool) async throws {

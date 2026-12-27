@@ -18,7 +18,9 @@ def misplaced(src, rel):
     if top == "PlumeUITests" and p:
         flow = stem.removesuffix("UITests")
         ok = len(p) == 1 and (flow == stem or flow in (*flows(src), "App"))
-        return None if ok else "UI tests sit directly in PlumeUITests, named <Flow>UITests.swift"
+        # The touch interface isn't a flow. Its tests are only for iPhone and iPad.
+        ok = ok or len(p) == 2 and p[0] == "Touch" and stem.startswith("Touch")
+        return None if ok else "UI tests sit directly in PlumeUITests, named <Flow>UITests.swift, or in Touch, named Touch…"
     if top == "Lab":
         root = rel in ("Lab/LabApp.swift", "Lab/LabView.swift", "Lab/Lab.entitlements")
         preview = len(p) == 2 and p[0] in ("Shelf", "Surfaces") and p[1].endswith(".swift")

@@ -1,9 +1,12 @@
-import AppKit
 import Foundation
 import Testing
 import WebKit
 
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Checks the return of a sign-in to an app on this Mac, with made-up requests and no listening program.
 @Suite(.serialized)
@@ -188,28 +191,30 @@ import WebKit
         #expect(page.signInReturn == (signIn ? .delivered : nil))
     }
 
-    /// The kill switch leaves this Mac’s own addresses alone.
-    ///
-    /// A space that sends them through its proxy too can’t reach the app.
-    @Test(arguments: [false, true])
-    func `A space that proxies local addresses keeps the answer from the app`(proxied: Bool) async throws {
-        let page = try waitingPage()
-        let endpoint = ProxyEndpoint(name: "Offline", scheme: .http, host: "127.0.0.1", port: 9)
-        var rules = ProxyConfigurationSet()
-        let space = UUID()
-        rules.manualKillSwitch = !proxied
-        rules.endpoints = [endpoint]
-        rules.spaces[space] = SpaceProxyConfig(
-            mode: .allTraffic, defaultEndpointID: endpoint.id, bypassLocalhost: !proxied)
-        page.proxySpaceID = space
-        let controller = ProxyController(initial: rules)
-        page.proxyController = controller
-        if !proxied { page.handOver = { _, _ in .accepted(next: nil) } }
-        #expect(page.returnToLocalApp(try #require(URL(string: Self.returned)), open: nil))
-        page.panels.finish(try #require(page.panels.question), value: "")
-        try await wait { page.signInReturn != nil }
-        #expect(page.signInReturn == (proxied ? .blocked : .delivered))
-    }
+    #if !PLUME_STORE
+        /// The kill switch leaves this Mac’s own addresses alone.
+        ///
+        /// A space that sends them through its proxy too can’t reach the app.
+        @Test(arguments: [false, true])
+        func `A space that proxies local addresses keeps the answer from the app`(proxied: Bool) async throws {
+            let page = try waitingPage()
+            let endpoint = ProxyEndpoint(name: "Offline", scheme: .http, host: "127.0.0.1", port: 9)
+            var rules = ProxyConfigurationSet()
+            let space = UUID()
+            rules.manualKillSwitch = !proxied
+            rules.endpoints = [endpoint]
+            rules.spaces[space] = SpaceProxyConfig(
+                mode: .allTraffic, defaultEndpointID: endpoint.id, bypassLocalhost: !proxied)
+            page.proxySpaceID = space
+            let controller = ProxyController(initial: rules)
+            page.proxyController = controller
+            if !proxied { page.handOver = { _, _ in .accepted(next: nil) } }
+            #expect(page.returnToLocalApp(try #require(URL(string: Self.returned)), open: nil))
+            page.panels.finish(try #require(page.panels.question), value: "")
+            try await wait { page.signInReturn != nil }
+            #expect(page.signInReturn == (proxied ? .blocked : .delivered))
+        }
+    #endif
 
     @Test func `A closed or replaced page drops an approved answer that is still on its way`() async throws {
         let page = try waitingPage()
@@ -275,34 +280,36 @@ import WebKit
         #expect(engine.status.signInReturn == .delivered && sent == 1)
     }
 
-    /// Chromium reports the stopped address first, then an aborted load for it.
-    @Test(arguments: [false, true])
-    func `Chromium asks about the blocked local address and ignores its aborted load`(waiting: Bool) async throws {
-        let start = try #require(WebAddress(try Self.request()))
-        let request = PageRestoration(address: start, engine: .chromium)
-        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
-        let model = BrowserModel(engine: engine, restoration: request)
-        defer { model.close() }
-        // The view stays outside a window, so the engine never starts and nothing leaves this Mac.
-        _ = model.open()
-        if waiting { model.navigation.loopback = LoopbackReturn(start.url) }
-        func receive(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
-            var message = XPCDictionary()
-            fill(&message)
-            engine.receive(operation, ChromiumEvent(ChromiumSnapshot(message)))
+    #if !PLUME_STORE
+        /// Chromium reports the stopped address first, then an aborted load for it.
+        @Test(arguments: [false, true])
+        func `Chromium asks about the blocked local address and ignores its aborted load`(waiting: Bool) async throws {
+            let start = try #require(WebAddress(try Self.request()))
+            let request = PageRestoration(address: start, engine: .chromium)
+            let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+            let model = BrowserModel(engine: engine, restoration: request)
+            defer { model.close() }
+            // The view stays outside a window, so the engine never starts and nothing leaves this Mac.
+            _ = model.open()
+            if waiting { model.navigation.loopback = LoopbackReturn(start.url) }
+            func receive(_ operation: String, _ fill: (inout XPCDictionary) -> Void) {
+                var message = XPCDictionary()
+                fill(&message)
+                engine.receive(operation, ChromiumEvent(ChromiumSnapshot(message)))
+            }
+            receive("blocked") {
+                $0["reason"] = "insecure"
+                $0["url"] = Self.returned
+            }
+            #expect((model.navigation.panels.question?.kind == .localApp) == waiting)
+            guard waiting else { return }
+            receive(ChromiumMessage.failure) {
+                $0["code"] = Int64(-3)
+                $0["url"] = start.url.absoluteString
+            }
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(model.navigation.panels.question?.kind == .localApp)
+            #expect(model.phase == .loading && model.navigation.failure == nil)
         }
-        receive("blocked") {
-            $0["reason"] = "insecure"
-            $0["url"] = Self.returned
-        }
-        #expect((model.navigation.panels.question?.kind == .localApp) == waiting)
-        guard waiting else { return }
-        receive(ChromiumMessage.failure) {
-            $0["code"] = Int64(-3)
-            $0["url"] = start.url.absoluteString
-        }
-        try await Task.sleep(for: .milliseconds(400))
-        #expect(model.navigation.panels.question?.kind == .localApp)
-        #expect(model.phase == .loading && model.navigation.failure == nil)
-    }
+    #endif
 }

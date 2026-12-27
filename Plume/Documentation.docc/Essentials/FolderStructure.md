@@ -37,6 +37,7 @@ Plume/                          the app
 └── Documentation.docc/         this catalog: Essentials, and one article per flow in Flows
 PlumeTests/<Flow>/              unit tests, in the same order as the app
 PlumeUITests/                   UI tests, one <Flow>UITests.swift per flow
+PlumeUITests/Touch/             UI tests of the iPhone and iPad interface
 ```
 
 Use these names exactly, with the space in `Sub Views` and `General Views`. Quote the paths in shell commands.

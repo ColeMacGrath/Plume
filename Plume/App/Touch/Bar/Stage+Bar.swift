@@ -22,6 +22,7 @@ extension Stage {
         if browser.closed != nil { return Label(symbol: "arrow.uturn.backward", text: String(localized: "Undo close")) }
         if isPullArmed { return Label(symbol: pullChoice.symbol, text: pullChoice.title) }
         if tab.isBlank { return Label(symbol: "magnifyingglass", text: String(localized: "Search")) }
+        if tab.record?.localFile == true { return Label(symbol: "doc.richtext", text: tab.title) }
         if tab.failed, tab.page?.failure != .callEnded {
             return Label(symbol: "exclamationmark", text: String(localized: "Can’t open this site"))
         }

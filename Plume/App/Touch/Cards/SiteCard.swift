@@ -18,6 +18,8 @@ struct SiteCard: View {
             .onDisappear { page.showingScripts = false }
             // Its own Done button ends the card.
             .onChange(of: page.showingScripts) { _, isShown in if !isShown { stage.closeCard() } }
+        } else if let file = tab.file {
+            FileCard(file: file, stage: stage)
         } else {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {

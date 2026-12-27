@@ -4,14 +4,6 @@ import XCUIAutomation
 
 /// Exercises pinning and reopening an offline page from the keyboard.
 @MainActor struct TabsUITests {
-    // SwiftUI localizes the US backslash shortcut to Ç on Spanish ISO.
-    // Read the layout without activating a text field or changing the input source.
-    private var overviewKey: String {
-        let client = NSTextView(frame: .zero)
-        let input = NSTextInputContext(client: client)
-        return input.selectedKeyboardInputSource == "com.apple.keylayout.Spanish-ISO" ? "ç" : "\\"
-    }
-
     @Test(arguments: Appearance.allCases)
     func editPin(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance, article: false)
@@ -34,7 +26,7 @@ import XCUIAutomation
         name.click()
         name.typeText("Atlas")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Pin editor \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.return, modifierFlags: [])
         try #require(name.waitForNonExistence(timeout: 4))
         #expect(row.label.contains("Atlas") && shelf.label == "Atlas")
@@ -114,7 +106,7 @@ import XCUIAutomation
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6)).hover()
         try await Task.sleep(for: .milliseconds(400))
         #expect(try !hasPicture(window.screenshot(), color: .mail))
-        app.typeKey(overviewKey, modifierFlags: [.command, .shift])
+        app.showAllTabs()
         let card = app.buttons["overview-card-1"]
         let selectedCard = app.buttons["overview-card-2"]
         try #require(card.waitForExistence(timeout: 4))
@@ -128,7 +120,7 @@ import XCUIAutomation
         app.typeKey(.escape, modifierFlags: [])
         try #require(card.waitForNonExistence(timeout: 4))
         #expect(try !hasPicture(window.screenshot(), color: .mail))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     private enum PictureColor { case mail, calendar }
@@ -199,7 +191,7 @@ import XCUIAutomation
         try #require(overview.waitForExistence(timeout: 4) && overview.isEnabled)
         Attachment.record(overview.screenshot().image, named: "Localized All tabs shortcut, \(appearance)")
         app.typeKey(.escape, modifierFlags: [])
-        app.typeKey(overviewKey, modifierFlags: [.command, .shift])
+        app.showAllTabs()
         let selected = app.buttons["overview-card-1"]
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "All tabs shortcut, \(appearance)")
         try #require(selected.waitForExistence(timeout: 4))
@@ -209,14 +201,14 @@ import XCUIAutomation
         for closed in ["Mail", "Calendar", "Music", "Maps", "Stays", "Trains"] {
             #expect(!labels.contains { $0.contains(closed) })
         }
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.rightArrow, modifierFlags: [])
         app.typeKey(.return, modifierFlags: [])
         try #require(selected.waitForNonExistence(timeout: 4))
         #expect(app.buttons["tab-8"].isSelected)
         app.typeKey("n", modifierFlags: [.command, .shift])
         try #require(app.descendants(matching: .any)["privateWindow"].firstMatch.waitForExistence(timeout: 5))
-        app.typeKey(overviewKey, modifierFlags: [.command, .shift])
+        app.showAllTabs()
         let card = app.buttons["private-card-1"]
         try #require(card.waitForExistence(timeout: 4))
         #expect(!card.label.contains("tidewater"))
@@ -299,7 +291,7 @@ import XCUIAutomation
         #expect(abs(wide.width - fixed.width - 248) < 2)
         #expect(abs(wide.width - window.frame.width) < 2)
         Attachment.record(window.screenshot().image, named: "Hidden, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         let start = ContinuousClock.now
         edge.hover()
         try #require(address.waitForExistence(timeout: 4))
@@ -308,7 +300,7 @@ import XCUIAutomation
         #expect(article.exists)
         Attachment.record(String(describing: start.duration(to: .now)), named: "Hover including automation")
         Attachment.record(window.screenshot().image, named: "Floating, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         center.hover()
         try #require(address.waitForNonExistence(timeout: 4))
         #expect(viewport.frame == wide)
@@ -380,7 +372,7 @@ import XCUIAutomation
         center.hover()
         try #require(app.helpTags.firstMatch.waitForNonExistence(timeout: 3))
         Attachment.record(window.screenshot().image, named: "Rail, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         // The address opens the full panel over the page. Its button goes back to the icons.
         tile.click()
         try #require(address.waitForExistence(timeout: 4))
@@ -447,7 +439,7 @@ import XCUIAutomation
         #expect(settles(at: 210))
         #expect(address.exists)
         Attachment.record(window.screenshot().image, named: "Narrow sidebar")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         pull(to: 5)
         #expect(settles(at: 0))
         // At the window's edge the pointer opens the sidebar over the page, with an edge of its own.
@@ -508,7 +500,7 @@ import XCUIAutomation
         #expect(stay.frame.minX < window.frame.minX + 340)
         #expect(stay.frame.maxX < app.buttons["Leave page"].frame.minX)
         Attachment.record(window.screenshot().image, named: "Question, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(stay.waitForNonExistence(timeout: 5))
         #expect(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 4))
@@ -532,9 +524,7 @@ import XCUIAutomation
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Sign in, \(appearance)")
         // While a field here has the keyboard, the audit reports one parent mismatch that names no element.
         // Every finding about a real element still fails.
-        try app.performAccessibilityAudit { issue in
-            app.isSystemContainer(issue) || (issue.auditType == .parentChild && issue.element == nil)
-        }
+        try app.performAccessibilityAuditAtAnyScale { $0.auditType == .parentChild && $0.element == nil }
         app.typeKey(.return, modifierFlags: [])
         #expect(password.waitForNonExistence(timeout: 5))
     }
@@ -563,7 +553,7 @@ import XCUIAutomation
         #expect(choice.frame == frame)
         #expect(site.exists)
         Attachment.record(window.screenshot().image, named: "Question, hidden")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(choice.waitForNonExistence(timeout: 5))
         #expect(!app.staticTexts["Camera on"].exists)
@@ -726,7 +716,7 @@ import XCUIAutomation
             appearance.matches(
                 window.scrollViews.containing(.webView, identifier: nil).firstMatch.screenshot(),
                 sampleLeadingPadding: true))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         let source = app.buttons["tab-8"]
         try #require(source.label.contains("How sea stars heal"))
         let from = source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -894,7 +884,7 @@ import XCUIAutomation
         try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         try #require(heading.waitForExistence(timeout: 8))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Awake, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     @Test(arguments: Appearance.allCases)
@@ -920,7 +910,7 @@ import XCUIAutomation
         let picture = app.windows.firstMatch.screenshot()
         Attachment.record(picture.image, named: "Closed pin, \(appearance)")
         #expect(appearance.matches(picture))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("t", modifierFlags: [.shift, .command])
         try #require(page.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
         #expect(app.offersTabCommand("Unpin tab"))
@@ -930,10 +920,10 @@ import XCUIAutomation
         app.typeKey("9", modifierFlags: [.control, .command])
         let first = app.buttons["tab-1"]
         try #require(first.waitForExistence(timeout: 5))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         first.click()
         try #require(app.offersTabCommand("Unpin tab", timeout: 5))
         #expect(app.windows.count == 1)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 }

@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import plistlib
 from pathlib import Path
 import runpy
 import shutil
@@ -20,8 +21,9 @@ sys.path.insert(0, str(HERE))
 from checks import results, selected
 from instruments import record
 from layout import misplaced, order_problems
-from policy import APP_COPYRIGHT, plain, privacy, scope
+from policy import APP_COPYRIGHT, plain, privacy, scope, static_checks
 from project import build, save
+from store import inspect, leftovers, private_names
 
 cli = runpy.run_path(str(HERE / "plume"))
 
@@ -107,10 +109,102 @@ class Rules(unittest.TestCase):
             self.assertFalse(order_problems(folder, [file]))
 
     def test_lab_has_no_network_entitlements(self):
-        import plistlib
         permissions = plistlib.loads((HERE.parent / "Lab/Lab.entitlements").read_bytes())
         self.assertIs(permissions["com.apple.security.app-sandbox"], True)
         self.assertFalse(any(k.startswith("com.apple.security.network.") for k in permissions))
+
+    def test_touch_folders_hold_only_the_touch_interface(self):
+        for name in ("Plume/App/Touch/Stage.swift", "Plume/App/Touch/Bar/BarGeometry.swift",
+                     "Plume/General Views/Touch/Dial.swift", "PlumeImageHelper/ImageHelperExtension.swift",
+                     "PlumeImageService/Service.swift", "PlumeTests/App/Touch/StageTests.swift",
+                     "PlumeTests/Downloads/Touch/FilesFolderTests.swift", "PlumeUITests/Touch/TouchBarUITests.swift",
+                     "PlumeUITests/AppUITests.swift"):
+            with self.subTest(path=name):
+                self.assertIsNone(misplaced(HERE.parent, name))
+        for name in ("Plume/App/Extra/Stage.swift", "Plume/App/Touch/Bar/Deep/Drop.swift",
+                     "Plume/General Views/Touch/Deep/Dial.swift", "PlumeImageHelper/Other.swift",
+                     "PlumeUITests/Touch/TabsUITests.swift", "PlumeUITests/Touch/Bar/TouchBarUITests.swift",
+                     "PlumeUITests/Tabs/TabsUITests.swift", "PlumeTests/Elsewhere/Touch/StageTests.swift"):
+            with self.subTest(path=name):
+                self.assertIsNotNone(misplaced(HERE.parent, name))
+        with tempfile.TemporaryDirectory() as tmp:
+            file = "Plume/App/Touch/Bar/Drop.swift"
+            (Path(tmp) / file).parent.mkdir(parents=True)
+            (Path(tmp) / file).write_text("struct Drop: View {}\nstruct Extra: View {}")
+            self.assertTrue(order_problems(Path(tmp), [file]))
+
+    def test_store_names_every_trace_of_the_direct_download(self):
+        private = private_names(HERE.parent)
+        self.assertGreater(len(private), 3)
+        for word in ("Chromium Embedded Framework", "PlumeEngine", "/libcef.dylib", "cef_initialize",
+                     "https://safebrowsing.googleapis.com/v5", "BrowserUpdates", "UpdateFolder", "appcast.xml",
+                     "KeychainProxyCredentials", "LocalProxyStore", "https://api.github.com/repos",
+                     sorted(private)[0], sorted(private)[0] + ":"):
+            with self.subTest(word=word):
+                self.assertTrue(leftovers(["Plume", word], private))
+        self.assertFalse(leftovers(["Plume", "WKWebView", "Your saved proxy rules", "Reload"], private))
+
+    def store_app(self, root, mobile, words="Plume", links="/System/Library/Frameworks/WebKit.framework/WebKit",
+                  manifest=True, protects=True, framework=False):
+        app = root / "Plume.app"
+        contents = app if mobile else app / "Contents"
+        contents.mkdir(parents=True)
+        (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Plume"}))
+        if manifest:
+            (contents / "PrivacyInfo.xcprivacy").touch()
+        if framework:
+            (contents / "Frameworks/Extra.framework").mkdir(parents=True)
+        if mobile:
+            (contents / "Extensions").mkdir()
+            (contents / "Extensions/Plume.appexpt").write_bytes(
+                plistlib.dumps({"pictures": {"EXRequiresEnhancedSecurity": protects}}))
+        answers = [words.encode(), links.encode()]
+        with mock.patch("store.subprocess.check_output", side_effect=answers):
+            inspect(app, {"_private"})
+
+    def test_store_refuses_an_app_with_parts_that_do_not_belong(self):
+        for mobile in (False, True):
+            broken = [dict(words="_private"), dict(words="Chromium Embedded"), dict(manifest=False),
+                      dict(framework=True), dict(links="/System/Library/PrivateFrameworks/Secret.framework/Secret")]
+            for change in ({}, *broken, *([dict(protects=False)] if mobile else [])):
+                with self.subTest(mobile=mobile, change=change), tempfile.TemporaryDirectory() as tmp:
+                    if change:
+                        self.assertRaises(ValueError, self.store_app, Path(tmp), mobile, **change)
+                    else:
+                        self.store_app(Path(tmp), mobile)
+
+    def test_store_apps_are_built_for_changes_to_the_app_only(self):
+        import checks
+        for name, builds in (("Plume/Tabs/Models/TabsModel.swift", True), ("AgentTools/README.md", False)):
+            with self.subTest(path=name), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.multiple(checks, identity=lambda: {"tree": "t"}, changed=lambda: [name],
+                                        static_checks=mock.DEFAULT, build=mock.DEFAULT, run=mock.DEFAULT,
+                                        output=lambda *_: "{}", results=lambda *_: 1, check_store=mock.DEFAULT,
+                                        snapshot=lambda _: contextlib.nullcontext(Path(tmp) / "source"),
+                                        subprocess=mock.DEFAULT) as fake, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                for product in ("Plume Debug", "Plume Engine"):
+                    archive = Path(tmp) / "derived/Build/Products/Debug" / (product + ".doccarchive")
+                    archive.mkdir(parents=True)
+                    (archive / "metadata.json").touch()
+                checks.check(Path(tmp), ["One", "Two"] if builds else [], [])
+                self.assertEqual(fake["check_store"].called, builds)
+
+    def test_only_iphone_and_ipad_may_leave_out_the_sandbox_key(self):
+        hardened, sandbox = "com.apple.security.hardened-process", "com.apple.security.app-sandbox"
+        for name, rights, passes in (("PlumeMobile", {hardened: True}, True), ("PlumeMobile", {}, False),
+                                     ("Plume", {hardened: True}, False),
+                                     ("Plume", {hardened: True, sandbox: True}, True)):
+            with self.subTest(file=name, rights=rights), tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch("policy.validate_layout"):
+                src = Path(tmp)
+                (src / "Plume").mkdir()
+                shutil.copy(HERE.parent / "Plume.xcconfig", src)
+                (src / f"Plume/{name}.entitlements").write_bytes(plistlib.dumps(rights))
+                if passes:
+                    static_checks(src, [])
+                else:
+                    self.assertRaises(ValueError, static_checks, src, [])
 
     def test_risk(self):
         for name in ["Plume/Tabs/Models/Data/Tab.swift", "Plume.xcconfig", "Plume/App/MainWindow.swift",

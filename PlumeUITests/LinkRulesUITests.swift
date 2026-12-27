@@ -18,7 +18,7 @@ import XCUIAutomation
         discover.click()
         #expect(empty.waitForExistence(timeout: 3))
         #expect(app.staticTexts["journal.example"].exists)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     @Test(arguments: Appearance.allCases)
@@ -34,7 +34,7 @@ import XCUIAutomation
         app.buttons["Add rule"].click()
         let added = app.staticTexts["notes.example"]
         try #require(added.waitForExistence(timeout: 4))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.buttons.matching(identifier: "removeRule").element(boundBy: 2).click()
         #expect(added.waitForNonExistence(timeout: 4))
     }

@@ -53,12 +53,6 @@ final class DocumentSurface: WKWebView, TouchPage {
 
     override var canBecomeFirstResponder: Bool { !shielded && super.canBecomeFirstResponder }
 
-    /// The part of the left side that something covers.
-    var leadingInset: CGFloat {
-        get { obscuredContentInsets.left }
-        set { if newValue != obscuredContentInsets.left { obscuredContentInsets.left = newValue } }
-    }
-
     // MARK: Touch interface
 
     private lazy var scroll: PageScroll = {
@@ -124,24 +118,32 @@ final class DocumentSurface: WKWebView, TouchPage {
     }
 
     /// Whether the page stands at its beginning.
-    private var isAtTop: Bool { Self.isAtTop(scrollView) }
+    private var isAtTop: Bool { scrollView.isAtTop }
 
-    private static func isAtTop(_ view: UIScrollView) -> Bool {
-        view.contentOffset.y <= 1 - view.adjustedContentInset.top
-    }
-
-    /// Whether nothing under a finger can scroll up any more.
-    ///
-    /// WebKit gives each scrolling part of a page, such as a list of messages, its own scroll view.
-    func isAtTop(under point: CGPoint) -> Bool {
-        var view = hitTest(convert(point, from: nil), with: nil)
-        while let part = view, part !== self {
-            if let part = part as? UIScrollView, !Self.isAtTop(part) { return false }
-            view = part.superview
-        }
-        return isAtTop
-    }
+    func isAtTop(under point: CGPoint) -> Bool { isScrolledToTop(under: point) }
 
     /// Opens the system’s own search in the page.
     func find() { findInteraction?.presentFindNavigator(showingReplace: false) }
+}
+
+extension UIScrollView {
+    /// Whether it stands at its beginning.
+    fileprivate var isAtTop: Bool { contentOffset.y <= 1 - adjustedContentInset.top }
+}
+
+extension WKWebView {
+    /// Whether nothing under a finger can scroll up any more.
+    ///
+    /// WebKit gives each scrolling part of a page, such as a list of messages, its own scroll view.
+    ///
+    /// - Parameter point: The finger, in the window.
+    /// - Returns: False if a list inside the page can still scroll up.
+    func isScrolledToTop(under point: CGPoint) -> Bool {
+        var view = hitTest(convert(point, from: nil), with: nil)
+        while let part = view, part !== self {
+            if let part = part as? UIScrollView, !part.isAtTop { return false }
+            view = part.superview
+        }
+        return scrollView.isAtTop
+    }
 }

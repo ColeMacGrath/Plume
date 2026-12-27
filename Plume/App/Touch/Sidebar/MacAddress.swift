@@ -26,7 +26,8 @@ struct MacAddress: View {
                         Text("Search or URL").font(.subheadline).foregroundStyle(.secondary)
                     } else {
                         Text(tab.title).font(.subheadline.weight(.medium))
-                        Text(tab.host).font(.caption.weight(.medium)).foregroundStyle(.secondary).truncationMode(.head)
+                        Text(tab.file == nil ? tab.host : String(localized: "Local HTML"))
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary).truncationMode(.head)
                     }
                 }
                 .lineLimit(1)

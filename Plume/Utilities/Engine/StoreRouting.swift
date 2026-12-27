@@ -45,7 +45,7 @@
             ///
             /// - Parameter defaults: Where that version keeps its sealed rules.
             init(defaults: UserDefaults = .standard) {
-                choice = SealedSwitch(key: "store.direct", safe: false, defaults: defaults)
+                choice = SealedSwitch(key: "store.direct", safe: false, defaults: defaults, hadPlainValue: false)
                 let key = "proxy.policy.v1"
                 // Rules that were there and are gone count too, because something outside Plume removed them.
                 let saved = defaults.object(forKey: key) != nil || (try? DecisionReceipt.exists(key)) != false

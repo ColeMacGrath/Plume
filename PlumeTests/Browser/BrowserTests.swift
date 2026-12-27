@@ -1,6 +1,10 @@
-import AppKit
+import Foundation
 import Testing
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Checks the window's presentation independently of WebKit.
 @MainActor struct BrowserTests {
@@ -179,38 +183,42 @@ import Testing
         #expect(SiteZoom(space: space, defaults: defaults).percent(for: "birds.example") == 100)
     }
 
-    @Test func `Find coalesces edits and forgets pending matches on dismissal`() async throws {
-        let page = PageNavigation()
-        let find = FindModel()
-        var calls: [String] = []
-        var replies: [(Bool) -> Void] = []
-        page.find = { phrase, backwards, reply in
-            calls.append((backwards ? "-" : "+") + phrase)
-            replies.append(reply)
+    #if os(macOS)
+        @Test func `Find coalesces edits and forgets pending matches on dismissal`() async throws {
+            let page = PageNavigation()
+            let find = FindModel()
+            var calls: [String] = []
+            var replies: [(Bool) -> Void] = []
+            page.find = { phrase, backwards, reply in
+                calls.append((backwards ? "-" : "+") + phrase)
+                replies.append(reply)
+            }
+            find.show()
+            await find.submit(on: page)
+            #expect(calls.isEmpty)
+            find.text = "old"
+            find.move(backwards: false)
+            await find.submit(on: page)
+            find.text = "new"
+            find.move(backwards: true)
+            await find.submit(on: page)
+            try #require(calls == ["+old"])
+            replies.removeFirst()(true)
+            #expect(find.matched == nil)
+            try #require(calls == ["+old", "-new"])
+            find.dismiss(on: page)
+            replies.removeFirst()(true)
+            #expect(calls.last == "+")
+            #expect(find.text.isEmpty && !find.visible && find.matched == nil)
         }
-        find.show()
-        await find.submit(on: page)
-        #expect(calls.isEmpty)
-        find.text = "old"
-        find.move(backwards: false)
-        await find.submit(on: page)
-        find.text = "new"
-        find.move(backwards: true)
-        await find.submit(on: page)
-        try #require(calls == ["+old"])
-        replies.removeFirst()(true)
-        #expect(find.matched == nil)
-        try #require(calls == ["+old", "-new"])
-        find.dismiss(on: page)
-        replies.removeFirst()(true)
-        #expect(calls.last == "+")
-        #expect(find.text.isEmpty && !find.visible && find.matched == nil)
-    }
+    #endif
 
-    @Test(arguments: PageFailure.allCases)
-    func `Each failure has an offline gallery entry`(reason: PageFailure) {
-        #expect(SampleScreen(rawValue: reason.rawValue) != nil)
-    }
+    #if os(macOS)
+        @Test(arguments: PageFailure.allCases)
+        func `Each failure has an offline gallery entry`(reason: PageFailure) {
+            #expect(SampleScreen(rawValue: reason.rawValue) != nil)
+        }
+    #endif
 
     @Test func `A certificate error never resubmits a stored request and Back clears the failure`() throws {
         let browser = FakePage.website()
@@ -240,7 +248,7 @@ import Testing
     }
 
     @Test func `Leaving a stalled wake releases the picture even on return`() async throws {
-        let state = PageRestoration(address: nil, picture: NSImage())
+        let state = PageRestoration(address: nil, picture: .fixture)
         let model = TabsModel(store: nil) { _ in BrowserModel(engine: FakePage(), restoration: state) }
         defer { model.shutdown() }
         await model.restore(UUID())
@@ -296,5 +304,24 @@ import Testing
         #expect(engine.report == nil)
         #expect(model.phase == .loading)
         #expect(view !== model.open())
+    }
+
+    /// Turning a checked address back into text once lost the scheme, and with it the question.
+    @Test func `A typed HTTP address of a device asks before anything loads`() throws {
+        let engine = FakePage()
+        let model = BrowserModel(engine: engine)
+        _ = model.open()
+        engine.report?(true)
+        let router = try #require(AddressInput.destination("http://192.168.8.1/"))
+        #expect(model.submit(router))
+        #expect(model.navigation.httpOffer != nil && model.navigation.failure == .unreachable)
+        #expect(model.navigation.location == .empty)
+        // An ordinary site opens at once and never gets that question.
+        let site = FakePage()
+        let other = BrowserModel(engine: site)
+        _ = other.open()
+        site.report?(true)
+        #expect(other.submit(try #require(AddressInput.destination("birds.example"))))
+        #expect(other.navigation.httpOffer == nil && other.navigation.location != .empty)
     }
 }

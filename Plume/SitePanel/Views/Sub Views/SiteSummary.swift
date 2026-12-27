@@ -57,7 +57,8 @@ struct SiteSummary: View {
                     }
                     Spacer()
                     Button("Zoom Out", systemImage: "minus") { zoom(-1) }
-                        .labelStyle(ZoomSymbol()).disabled(page.zoom == SiteZoom.levels.first)
+                        .labelStyle(ZoomSymbol()).accessibilityLabel("Zoom Out").disabled(
+                            page.zoom == SiteZoom.levels.first)
                     Button {
                         zoom(0)
                     } label: {
@@ -65,7 +66,8 @@ struct SiteSummary: View {
                     }
                     .help("Actual Size")
                     Button("Zoom In", systemImage: "plus") { zoom(1) }
-                        .labelStyle(ZoomSymbol()).disabled(page.zoom == SiteZoom.levels.last)
+                        .labelStyle(ZoomSymbol()).accessibilityLabel("Zoom In").disabled(
+                            page.zoom == SiteZoom.levels.last)
                 }
                 .controlSize(Theme.panelControl)
                 if let permissions {
@@ -131,6 +133,8 @@ struct SiteSummary: View {
 }
 
 /// Gives the flat minus the height of a line of text, so its button is as tall as the ones beside it.
+///
+/// VoiceOver gets no title from this style, so each button names itself.
 private struct ZoomSymbol: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         ZStack {

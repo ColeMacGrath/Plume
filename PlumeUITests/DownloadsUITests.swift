@@ -4,26 +4,28 @@ import XCUIAutomation
 
 /// Verifies the current space’s download summary without contacting a server.
 @MainActor struct DownloadsUITests {
-    /// A focused Chromium document must not consume Escape intended for Downloads.
-    @Test func chromiumDismissal() async throws {
-        let app = XCUIApplication.freshPlume(in: .light)
-        app.launchArguments += ["-uitest-chromium", "http://127.0.0.1:18081/fixture", "-uitest-transfers", "YES"]
-        app.launch()
-        defer { app.terminate() }
-        let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-        try #require(page.waitForExistence(timeout: 15))
-        for _ in 0..<100 where page.value as? String != "Tidal pools" {
-            try await Task.sleep(for: .milliseconds(100))
+    #if !PLUME_STORE
+        /// A focused Chromium document must not consume Escape intended for Downloads.
+        @Test func chromiumDismissal() async throws {
+            let app = XCUIApplication.freshPlume(in: .light)
+            app.launchArguments += ["-uitest-chromium", "http://127.0.0.1:18081/fixture", "-uitest-transfers", "YES"]
+            app.launch()
+            defer { app.terminate() }
+            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+            try #require(page.waitForExistence(timeout: 15))
+            for _ in 0..<100 where page.value as? String != "Tidal pools" {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            try #require(page.value as? String == "Tidal pools")
+            page.click()
+            app.buttons["Downloads"].firstMatch.click()
+            let summary = app.buttons["Show all downloads"].firstMatch
+            try #require(summary.waitForExistence(timeout: 4))
+            app.typeKey(.escape, modifierFlags: [])
+            #expect(summary.waitForNonExistence(timeout: 4))
+            #expect(page.value as? String == "Tidal pools")
         }
-        try #require(page.value as? String == "Tidal pools")
-        page.click()
-        app.buttons["Downloads"].firstMatch.click()
-        let summary = app.buttons["Show all downloads"].firstMatch
-        try #require(summary.waitForExistence(timeout: 4))
-        app.typeKey(.escape, modifierFlags: [])
-        #expect(summary.waitForNonExistence(timeout: 4))
-        #expect(page.value as? String == "Tidal pools")
-    }
+    #endif
 
     @Test(arguments: Appearance.allCases)
     func `Pause and resume a transfer and refuse an absent saved file`(appearance: Appearance) throws {
@@ -95,7 +97,7 @@ import XCUIAutomation
         #expect(saved.staticTexts["File missing or no longer verified."].waitForExistence(timeout: 4))
         app.separateWindowsForAudit()
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Downloads window, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         saved.buttons["Remove from List"].click()
         try #require(saved.waitForNonExistence(timeout: 4))
         app.typeKey("q", modifierFlags: .command)
@@ -168,7 +170,7 @@ import XCUIAutomation
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Empty downloads, \(appearance)")
         app.separateWindowsForAudit()
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Downloads window, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(empty.waitForNonExistence(timeout: 5))
         #expect(article.exists)

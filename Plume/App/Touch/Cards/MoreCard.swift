@@ -4,6 +4,8 @@ import SwiftUI
 struct MoreCard: View {
     /// The window.
     let stage: Stage
+    @ScaledMetric(relativeTo: .caption) private var column = 92
+    @Environment(\.dynamicTypeSize) private var size
 
     private enum Entry: Hashable, CaseIterable {
         case endCall, showCalls, pin, split, find, size, downloads, history, bookmarks, bookmark, print, site, layout,
@@ -33,15 +35,15 @@ struct MoreCard: View {
     private var hiddenCalls: [PageNavigation] { stage.browser.tabs.calls.filter(\.hidesCall) }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 4)], spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: column), spacing: 4)], spacing: 8) {
             ForEach(entries, id: \.self) { entry in
                 Button {
                     choose(entry)
                 } label: {
                     VStack(spacing: 8) {
                         Image(systemName: symbol(entry)).font(.title2).frame(height: 28)
-                        Text(title(entry)).font(.caption).lineLimit(2).multilineTextAlignment(.center)
-                            .minimumScaleFactor(0.8)
+                        Text(title(entry)).font(.caption).lineLimit(size.isAccessibilitySize ? nil : 2)
+                            .multilineTextAlignment(.center).minimumScaleFactor(0.8)
                     }
                     .frame(maxWidth: .infinity, minHeight: 78)
                     .contentShape(.rect)

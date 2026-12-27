@@ -38,8 +38,11 @@ final class TouchTab: Identifiable {
     /// The state of the page.
     var page: PageNavigation? { browser?.navigation }
 
+    /// The HTML file from this device, only while the tab is on screen.
+    var file: LocalHTMLPage? { model.session.selection == id ? model.localPage : nil }
+
     /// Whether the tab shows the start page.
-    var isBlank: Bool { browser == nil && record?.address == nil && model.localPage == nil }
+    var isBlank: Bool { browser == nil && record?.address == nil && record?.localFile != true }
 
     /// Whether Plume explains a problem instead of the page.
     var failed: Bool { browser.map { $0.phase == .failed || $0.navigation.failure != nil } ?? false }
@@ -82,7 +85,7 @@ final class TouchTab: Identifiable {
     /// - Parameter point: The finger, in the window.
     /// - Returns: True when nothing under the finger can scroll up.
     func isAtTop(under point: CGPoint) -> Bool {
-        isBlank || failed || document?.isAtTop(under: point) != false
+        isBlank || failed || (file?.isAtTop(under: point) ?? document?.isAtTop(under: point)) != false
     }
 
     /// Stops loading.
@@ -104,6 +107,7 @@ final class TouchTab: Identifiable {
 
     /// Loads the page again, or repeats the request that failed.
     func reload() {
+        if let file { return file.reload() }
         guard let browser else { return }
         if browser.phase == .failed {
             if model.session.selection == id { model.retrySelected() }

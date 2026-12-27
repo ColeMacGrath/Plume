@@ -1,0 +1,117 @@
+import CoreGraphics
+import Testing
+import XCUIAutomation
+
+/// The round buttons at the bottom, their strips and the cards they grow into.
+@MainActor @Suite(.serialized, .endsPlume) struct TouchBarUITests {
+    @Test func `A typed address opens in the same tab`() async throws {
+        let app = try XCUIApplication.touchPlume()
+        app.siteButton("Search").tap()
+        let field = app.textFields["Search or enter address"].firstMatch
+        try #require(field.waitForExistence(timeout: 5))
+        // The keyboard never covers the field.
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.waitForExistence(timeout: 5) { #expect(field.frame.maxY <= keyboard.frame.minY + 1) }
+        field.typeText("birds.example\n")
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
+        #expect(app.staticTexts["Flight feathers"].firstMatch.waitForExistence(timeout: 8))
+        #expect(app.tabCount == 1)
+    }
+
+    @Test func `The address strip adds, closes and brings back a tab`() async throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        try app.choose("New tab", from: app.siteButton("birds.example"))
+        #expect(app.waitForTabs(2))
+        if app.textFields["Search or enter address"].firstMatch.waitForExistence(timeout: 3) {
+            app.buttons["Close"].firstMatch.tap()
+        }
+        try app.choose("Close tab", from: app.tabsButton)
+        #expect(app.waitForTabs(1))
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
+        try app.choose("Close tab", from: app.siteButton("birds.example"))
+        let undo = app.buttons["Undo close"].firstMatch
+        try #require(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
+    }
+
+    @Test func `Copy address says so and offers the visit from then on`() async throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        try app.choose("Copy address", from: app.siteButton("birds.example"))
+        #expect(app.buttons["Copied"].firstMatch.waitForExistence(timeout: 4))
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
+        app.siteButton("birds.example").press(forDuration: 0.6)
+        #expect(app.buttons["Visit copied site"].firstMatch.waitForExistence(timeout: 5))
+        for title in ["Reload", "Share", "Copy address", "New tab", "More", "Close tab"] {
+            #expect(app.buttons[title].firstMatch.exists, "No \(title)")
+        }
+    }
+
+    @Test func `Close all tabs asks first`() async throws {
+        let app = try XCUIApplication.touchPlume(["birds.example", "nests.example", "shore.example"])
+        #expect(app.waitForTabs(3))
+        /// Pulls Close tab on, past the item, until it means every tab.
+        func pull() throws {
+            let site = app.siteButton("shore.example")
+            site.press(forDuration: 0.6)
+            let close = app.buttons["Close tab"].firstMatch
+            try #require(close.waitForExistence(timeout: 5))
+            let item = close.frame, button = site.frame
+            // Beside the buttons of an open iPhone Duo the items stand in a column, and the pull goes sideways.
+            let isColumn = abs(app.buttons["Share"].firstMatch.frame.midX - item.midX) < 4
+            site.tap()
+            #expect(close.waitForNonExistence(timeout: 5))
+            // A straight way from the button through the item and on.
+            let x = min(max(item.midX, button.minX + 12), button.maxX - 12)
+            let from = CGVector(dx: x - button.minX, dy: button.height / 2)
+            let way = CGVector(dx: item.midX - x, dy: item.midY - button.midY)
+            let start = site.coordinate(withNormalizedOffset: .zero).withOffset(from)
+            let side: CGFloat = item.midX > app.windowSize.width / 2 ? -230 : 230
+            let far = start.withOffset(
+                isColumn
+                    ? CGVector(dx: way.dx + side, dy: way.dy)
+                    : CGVector(dx: way.dx * 2, dy: way.dy > 0 ? 230 : -230))
+            start.press(forDuration: 0.6, thenDragTo: far, withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        try pull()
+        let question = app.alerts["Close all tabs?"]
+        try #require(question.waitForExistence(timeout: 5))
+        question.buttons["Cancel"].tap()
+        #expect(app.waitForTabs(3))
+        try pull()
+        try #require(question.waitForExistence(timeout: 5))
+        question.buttons["Close all tabs"].tap()
+        #expect(app.waitForTabs(1))
+    }
+
+    @Test func `All tabs opens and closes a page from its card`() async throws {
+        let app = try XCUIApplication.touchPlume(["birds.example", "nests.example"])
+        app.tabsButton.tap()
+        let done = app.buttons["Done"].firstMatch
+        try #require(done.waitForExistence(timeout: 5))
+        // The first one has not loaded yet, so it is named after its address.
+        let card = app.buttons["Birds"].firstMatch
+        #expect(card.exists && app.buttons["Flight feathers"].firstMatch.exists)
+        #expect(app.buttons["Close Birds"].firstMatch.exists)
+        try app.auditTouchScreen(bar: ["nests.example"])
+        // Its middle. The button that closes it stands in the corner.
+        card.tap()
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
+        #expect(app.tabCount == 2)
+    }
+
+    @Test func `More opens every screen and pins the site`() async throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        try app.openMore(over: "birds.example")
+        try app.auditTouchScreen(bar: ["birds.example"])
+        app.buttons["Pin"].firstMatch.tap()
+        #expect(app.buttons["Pinned"].firstMatch.waitForExistence(timeout: 5))
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 8))
+        try app.openMore(over: "birds.example")
+        #expect(app.buttons["Unpin"].firstMatch.exists)
+        app.buttons["Text size"].firstMatch.tap()
+        #expect(app.buttons["Zoom In"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Zoom In"].firstMatch.tap()
+        #expect(app.buttons["110%"].firstMatch.waitForExistence(timeout: 5))
+    }
+}

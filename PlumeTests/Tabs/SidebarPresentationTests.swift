@@ -1,6 +1,10 @@
-import AppKit
 import Testing
+import WebKit
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Verifies that the overlay cannot appear after cancellation or replace verified site information.
 @MainActor struct SidebarPresentationTests {
@@ -10,7 +14,12 @@ import Testing
         let host = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 600, height: 400), styleMask: .borderless,
             backing: .buffered, defer: false)
-        let view = ChromiumView()
+        #if !PLUME_STORE
+            let view = ChromiumView()
+        #else
+            let view = try #require(
+                WebKitStorage().makeView(configuration: WKWebViewConfiguration()) as? any ShieldedPage)
+        #endif
         let page = PageNavigation()
         let overview = TabOverview()
         let pinch = PagePinchSession()

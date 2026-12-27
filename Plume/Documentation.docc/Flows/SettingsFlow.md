@@ -55,6 +55,8 @@ iOS lists a browser in its settings only when the app carries Apple’s default 
 
 Each HTML or HTM file opens as an isolated document. Use File permissions in the sidebar to allow JavaScript, internet access or related files separately. The project picker accepts a folder containing this file. Allow Once is temporary. Remember File applies to one document. Remember Project also covers future HTML files and subfolders. Granting both internet and folder access can expose private files. Review or revoke a remembered grant in Privacy. Private windows cannot remember it. Command-R reloads the file and Command-W closes its tab. The viewer accepts regular files up to 32 MiB. Downloads, device requests, uploads and automatic top-level web navigation stay unavailable. A direct HTTPS link needs internet permission and a script-free page. It opens as an ordinary tab.
 
+The App Store version allows JavaScript the same way, in Lockdown Mode for that one document. WebGL, WebAssembly and calls stay off there, and File permissions says so. <doc:Security> has the reason. On iPhone and iPad, tap the file symbol in the address, or More → Site, to find File permissions and the folder picker. They allow a file once only, because there is no list there to take a remembered choice back.
+
 ### Autoplay
 
 Use the address lock to allow playback on a trusted site. Settings → Privacy lists the current space’s autoplay exceptions. Remove a site there to require user action again on future loads and already open WebKit documents where the live policy update is available. A playing video may continue. If the page needs a reload, save your edits first.

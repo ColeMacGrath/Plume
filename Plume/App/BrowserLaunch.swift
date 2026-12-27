@@ -33,12 +33,17 @@ import Observation
             registry.configurePreferences(preferences)
             sessions = registry
             if CommandLine.arguments.contains("-uitest-sync") {
-                if CommandLine.arguments.contains("-uitest-sync-legacy"),
+                let asks = CommandLine.arguments.contains("-uitest-sync-notice")
+                if asks || CommandLine.arguments.contains("-uitest-sync-legacy"),
                     let fixture = UserDefaults(suiteName: "PlumeSyncFixture")
                 {
                     fixture.removePersistentDomain(forName: "PlumeSyncFixture")
                     fixture.set(Data([1]), forKey: SyncEnvironment.legacyKey)
                     fixture.set(true, forKey: "sync.enabled")
+                    // The answer of an earlier run is still in the Keychain.
+                    let choice = SealedSwitch(
+                        key: SyncEnvironment.production.consentKey, safe: false, defaults: fixture)
+                    if asks { try? choice.forget() } else { choice.write(false) }
                     var synced = false
                     sync = SyncModel(defaults: fixture) {
                         if synced { throw SyncIssue.missing }

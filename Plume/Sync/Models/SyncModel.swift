@@ -13,6 +13,8 @@ import Observation
     ///
     /// Nothing leaves the device before that.
     private(set) var needsNotice: Bool
+    /// The window that shows the notice, until a person answers there.
+    private(set) var noticeWindow: UUID?
     /// The time of the last acknowledged and locally applied merge.
     private(set) var last: Date?
     /// Whether a transfer is running.
@@ -89,6 +91,21 @@ import Observation
             pending?.cancel()
             operation?.cancel()
         }
+    }
+
+    /// Lets the first window in front show the notice.
+    ///
+    /// - Parameter window: The window that came to the front.
+    func claimNotice(for window: UUID) {
+        guard needsNotice, noticeWindow == nil else { return }
+        noticeWindow = window
+    }
+
+    /// Frees the notice for another window.
+    ///
+    /// - Parameter window: The window that closed, or left the screen of an iPhone or iPad.
+    func releaseNotice(from window: UUID) {
+        if noticeWindow == window { noticeWindow = nil }
     }
 
     /// Starts the first transfer once the person knows that sync is on.

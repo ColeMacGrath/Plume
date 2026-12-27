@@ -14,7 +14,7 @@ import XCUIAutomation
         let authority = String(repeating: "subdomain.", count: 16) + "birds.example"
         #expect(app.displaysAuthority(authority))
         #expect(app.staticTexts["watcherCount"].exists)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(allow.waitForNonExistence(timeout: 3))
         #expect(!app.buttons["stopAlerts"].exists)
@@ -31,7 +31,7 @@ import XCUIAutomation
         allow.click()
         let stop = app.buttons["stopAlerts"]
         try #require(stop.waitForExistence(timeout: 5))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         stop.click()
         #expect(allow.waitForExistence(timeout: 3))
     }

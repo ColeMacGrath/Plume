@@ -435,7 +435,9 @@ import Testing
         page.camera = true
         page.microphone = true
         #expect(page.permissionIcons(remembered: false) == 3)
-        #expect((0...3).map { ChromeButtons.room(beside: $0) } == [1, 0, 0, 0])
+        #if !PLUME_STORE
+            #expect((0...3).map { ChromeButtons.room(beside: $0) } == [1, 0, 0, 0])
+        #endif
         withExtendedLifetime(rules) {}
     }
 }
