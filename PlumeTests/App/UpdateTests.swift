@@ -33,6 +33,18 @@ struct UpdateTests {
             #expect(verified == (version == "0.1.1000" ? candidate : nil))
             #expect(try verify(ed, ml, body) == nil)
         }
+        for (version, name) in [
+            ("0.0.1", "0.0.1.0"), ("0.0.1", "0.0.1.1000"), ("0.0.1", "0.0.1"), ("0.0.1", "0.0.2.1"),
+            ("0.0.1", "0.0.10.1"), ("0.0.1", "0.0.1.01"), ("0.0.1", "0.0.1.1.1"), ("0.0.1", "0.0.1."),
+            ("0.0.1", "0.0.1.1 extra"), ("0.0.1", "0.0.1.٣"), ("0.0.1.1", "0.0.1.1"), (nil, "0.0.1.1"),
+        ] {
+            var candidate = release
+            candidate.version = version
+            candidate.release = name
+            let body = try JSONEncoder().encode(candidate)
+            let verified = try verify(classical.signature(for: body), quantum.signature(for: body), body)
+            #expect(verified == (["0.0.1.0", "0.0.1.1000"].contains(name) ? candidate : nil), "\(name)")
+        }
         for invalid in [
             String(repeating: "a", count: 40), String(repeating: "x", count: 64),
             release.revision.uppercased(), release.revision + "0",

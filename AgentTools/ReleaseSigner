@@ -48,8 +48,9 @@ import Foundation
                 release.revision == env["GITHUB_SHA"], String(release.build) == env["BUILD"],
                 let bundle = Bundle(url: app), bundle.bundleIdentifier == "com.moisesCordova.Plume",
                 bundle.infoDictionary?["CFBundleVersion"] as? String == String(release.build),
-                let version = release.version, version == env["VERSION"],
+                let version = release.version, let full = release.release, full == env["VERSION"],
                 bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version,
+                bundle.infoDictionary?["PlumeRelease"] as? String == full,
                 try release.matches(assets.appending(path: "Plume.zip")) else { throw Failure.invalid }
             return
         }
@@ -69,7 +70,8 @@ import Foundation
             return
         }
         guard CommandLine.arguments[1] == "sign", CommandLine.arguments.count == 4, let build = Int(env["BUILD"] ?? ""),
-            let revision = env["GITHUB_SHA"], let version = env["VERSION"] else { throw Failure.invalid }
+            let revision = env["GITHUB_SHA"], let release = env["VERSION"], let last = release.lastIndex(of: ".")
+        else { throw Failure.invalid }
         let archive = path.appending(path: "Plume.zip")
         let file = try FileHandle(forReadingFrom: archive)
         defer { try? file.close() }
@@ -81,7 +83,8 @@ import Foundation
         }
         let advisory = try Advisory(URL(filePath: CommandLine.arguments[3]))
         var manifest = UpdateManifest(product: "Plume-macOS-arm64-stable-v1", build: build,
-            bytes: size, digest: Data(hash.finalize()), revision: revision, version: version)
+            bytes: size, digest: Data(hash.finalize()), revision: revision,
+            version: String(release[..<last]), release: release)
         let issued = Int(Date.now.timeIntervalSince1970)
         manifest.issued = issued
         manifest.expires = issued + lifetime

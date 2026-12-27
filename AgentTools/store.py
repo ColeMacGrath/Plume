@@ -38,6 +38,9 @@ def inspect(app, private):
     words = subprocess.check_output(["xcrun", "strings", "-a", str(binary)]).decode(errors="replace").splitlines()
     found = leftovers(words, private)
     require(not found, f"{app.name} carries parts that the App Store doesn't allow: {', '.join(found[:12])}")
+    # The fourth number counts Chromium updates, so it belongs only to the direct download.
+    require(re.fullmatch(r"\d+\.\d+\.\d+", info.get("CFBundleShortVersionString", "")) and "PlumeRelease" not in info,
+            f"{app.name} needs a version of three numbers.")
     linked = subprocess.check_output(["xcrun", "otool", "-L", str(binary)]).decode()
     require("PrivateFrameworks" not in linked, f"{app.name} links a private framework.")
     require(not any(contents.rglob("*.framework")), f"{app.name} embeds a framework.")

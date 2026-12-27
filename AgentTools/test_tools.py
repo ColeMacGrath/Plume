@@ -146,11 +146,12 @@ class Rules(unittest.TestCase):
         self.assertFalse(leftovers(["Plume", "WKWebView", "Your saved proxy rules", "Reload"], private))
 
     def store_app(self, root, mobile, words="Plume", links="/System/Library/Frameworks/WebKit.framework/WebKit",
-                  manifest=True, protects=True, framework=False):
+                  manifest=True, protects=True, framework=False, version="0.0.1", extra={}):
         app = root / "Plume.app"
         contents = app if mobile else app / "Contents"
         contents.mkdir(parents=True)
-        (contents / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Plume"}))
+        (contents / "Info.plist").write_bytes(plistlib.dumps(
+            {"CFBundleExecutable": "Plume", "CFBundleShortVersionString": version, **extra}))
         if manifest:
             (contents / "PrivacyInfo.xcprivacy").touch()
         if framework:
@@ -166,7 +167,8 @@ class Rules(unittest.TestCase):
     def test_store_refuses_an_app_with_parts_that_do_not_belong(self):
         for mobile in (False, True):
             broken = [dict(words="_private"), dict(words="Chromium Embedded"), dict(manifest=False),
-                      dict(framework=True), dict(links="/System/Library/PrivateFrameworks/Secret.framework/Secret")]
+                      dict(framework=True), dict(version="0.0.1.3"), dict(extra={"PlumeRelease": "0.0.1.3"}),
+                      dict(links="/System/Library/PrivateFrameworks/Secret.framework/Secret")]
             for change in ({}, *broken, *([dict(protects=False)] if mobile else [])):
                 with self.subTest(mobile=mobile, change=change), tempfile.TemporaryDirectory() as tmp:
                     if change:

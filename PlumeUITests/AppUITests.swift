@@ -97,7 +97,7 @@ struct AppUITests {
             defer { app.terminate() }
             let panel = try openAbout(app)
             try #require(panel.progressIndicators.firstMatch.waitForExistence(timeout: 4))
-            #expect(panel.staticTexts["Versión 0.1.1000 · Compilación 1234"].exists)
+            #expect(panel.staticTexts["Versión 0.0.1.1000 · Compilación 1234"].exists)
             Attachment.record(panel.screenshot().image, named: "Downloading")
             try app.performAccessibilityAuditAtAnyScale()
         }
@@ -110,7 +110,7 @@ struct AppUITests {
             let panel = try openAbout(app)
             let quit = panel.buttons["Quit to Update"]
             try #require(quit.waitForExistence(timeout: 4))
-            #expect(panel.staticTexts["Version 0.1.1000 · Build 1234"].exists)
+            #expect(panel.staticTexts["Version 0.0.1.1000 · Build 1234"].exists)
             #expect(
                 panel.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Build 1234 didn’t install'")).count
                     == 1)

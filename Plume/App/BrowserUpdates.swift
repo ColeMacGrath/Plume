@@ -193,7 +193,8 @@ nonisolated enum UpdateTransport {
             let ready = CommandLine.arguments.contains("-uitest-update-ready")
             if ready || CommandLine.arguments.contains("-uitest-update-progress") {
                 var sample = UpdateManifest(
-                    product: "offline", build: 1234, bytes: 100, digest: Data(), revision: "", version: "0.1.1000")
+                    product: "offline", build: 1234, bytes: 100, digest: Data(), revision: "", version: "0.0.1",
+                    release: "0.0.1.1000")
                 if CommandLine.arguments.contains("-uitest-update-notices") {
                     let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
                     sample.systems = [String(major): "\(major).99"]

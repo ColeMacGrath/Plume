@@ -83,7 +83,7 @@ plutil -insert CFBundleExecutable -string Installer "$info"
 plutil -insert CFBundleIdentifier -string com.moisesCordova.Plume.Installer "$info"
 plutil -insert CFBundlePackageType -string APPL "$info"
 plutil -insert CFBundleVersion -string "$BUILD" "$info"
-plutil -insert CFBundleShortVersionString -string "$VERSION" "$info"
+plutil -insert CFBundleShortVersionString -string "${VERSION%.*}" "$info"
 plutil -insert LSMinimumSystemVersion -string 26.0 "$info"
 plutil -insert LSBackgroundOnly -bool true "$info"
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$helper"
@@ -100,7 +100,8 @@ codesign --force --preserve-metadata=requirements --entitlements "$work/producti
 /usr/bin/python3 -IB AgentTools/cloud_release.py verify "$work" "$app"
 codesign --verify --deep --strict --all-architectures "$app"
 [[ "$(plutil -extract CFBundleVersion raw "$app/Contents/Info.plist")" == "$BUILD" ]] || exit 1
-[[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$VERSION" ]] || exit 1
+[[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "${VERSION%.*}" ]] || exit 1
+[[ "$(plutil -extract PlumeRelease raw "$app/Contents/Info.plist")" == "$VERSION" ]] || exit 1
 for arch in arm64 arm64e; do
     codesign -d --arch "$arch" --entitlements - --xml "$app" > "$work/entitlements"
     [[ "$(plutil -extract com\\.apple\\.security\\.app-sandbox raw "$work/entitlements")" == true ]] || exit 1

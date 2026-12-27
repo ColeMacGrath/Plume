@@ -39,8 +39,9 @@ PY
         [[ "$IDENTITY" =~ ^[0-9A-F]{40}$ && "$TEAM" =~ ^[A-Z0-9]{10}$ && "$BUILD" =~ ^[0-9]+$ ]] || exit 1
         echo "Verifying and signing pinned runtime."
         /usr/bin/python3 -IB PlumeEngine/runtime.py install --identity "$IDENTITY" --release
-        [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]] || exit 1
-        signing+=("MARKETING_VERSION=$VERSION" "CODE_SIGN_IDENTITY=$IDENTITY" "DEVELOPMENT_TEAM=$TEAM" "CURRENT_PROJECT_VERSION=$BUILD"
+        [[ "$VERSION" =~ ^[0-9]+([.][0-9]+){3}$ ]] || exit 1
+        # Apple's version field takes three numbers. The fourth, for Chromium updates, has its own field.
+        signing+=("MARKETING_VERSION=${VERSION%.*}" "PLUME_RELEASE=$VERSION" "CODE_SIGN_IDENTITY=$IDENTITY" "DEVELOPMENT_TEAM=$TEAM" "CURRENT_PROJECT_VERSION=$BUILD"
                   'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) PLUME_CLOUD'
                   CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO OTHER_CODE_SIGN_FLAGS=--timestamp)
         configs=(Release)

@@ -4,7 +4,7 @@ One target for iPhone, iPad and Mac, what it leaves out and how the code stays a
 
 ## Overview
 
-Plume comes in two versions from one code base. The direct download for the Mac keeps every feature. The `Plume App Store` target builds one app for iPhone, iPad and Mac with only what App Review allows. Both use the same bundle identifier, so one App Store record covers every system. Each release needs one upload for iOS and one for macOS.
+Plume comes in two versions from one code base. The direct download for the Mac keeps every feature. The `Plume App Store` target builds one app for iPhone, iPad and Mac with only what App Review allows. Both use the same bundle identifier, so one App Store record covers every system. Each release needs one upload for iOS and one for macOS. The version is `MARKETING_VERSION` in `Plume.xcconfig`, always with three numbers. Only the direct download adds a fourth one, for Chromium updates. See <doc:Repository#Versions>.
 
 The iPhone and iPad app needs iOS 27. The parts for an open iPhone Duo need iOS 27.1 and are guarded with availability checks. The Mac app needs macOS 26, like the direct one. <doc:TouchInterface> describes the iPhone and iPad interface.
 

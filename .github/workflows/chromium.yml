@@ -189,7 +189,7 @@ jobs:
         run: |
           [[ "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]
           [[ "$BUILD" =~ ^[0-9]+$ ]]
-          [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+([.][0-9]+){3}$ ]]
           [[ "$ENGINE" =~ ^[a-z0-9.+-]+$ ]]
           tags=$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[].name')
           while read -r tag; do

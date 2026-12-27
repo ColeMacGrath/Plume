@@ -15,7 +15,10 @@ struct AboutWindow: View {
         let proxy: ProxyController
     #endif
 
-    private let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
+    // The direct download adds a number for Chromium updates. Other builds have only the version of Plume itself.
+    private let version =
+        Bundle.main.infoDictionary?["PlumeRelease"] as? String
+        ?? Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     private let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"
     private let copyright = Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String ?? ""
 
