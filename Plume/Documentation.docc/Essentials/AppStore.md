@@ -6,7 +6,9 @@ One target for iPhone, iPad and Mac, what it leaves out and how the code stays a
 
 Plume comes in two versions from one code base. The direct download for the Mac keeps every feature. The `Plume App Store` target builds one app for iPhone, iPad and Mac with only what App Review allows. Both use the same bundle identifier, so one App Store record covers every system. Each release needs one upload for iOS and one for macOS. The version is `MARKETING_VERSION` in `Plume.xcconfig`, always with three numbers. Only the direct download adds a fourth one, for Chromium updates. See <doc:Repository#Versions>.
 
-The iPhone and iPad app needs iOS 27. The parts for an open iPhone Duo need iOS 27.1 and are guarded with availability checks. The Mac app needs macOS 26, like the direct one. <doc:TouchInterface> describes the iPhone and iPad interface.
+The app needs iOS 27 on iPhone and iPadOS 27 on iPad. The parts for an open iPhone Duo need iOS 27.1 and are guarded with availability checks. The Mac app needs macOS 26, like the direct one. <doc:TouchInterface> describes the iPhone and iPad interface.
+
+For every change, use <doc:Testing#Platform-coverage> to choose where to run tests. Both Mac builds use the Mac interface. The iPad sidebar is part of the touch interface, so a Mac test cannot cover it.
 
 ### What it leaves out
 
@@ -78,7 +80,7 @@ The store target is built for size with `-Osize`. Measured on 26 December 2026 w
 
 These steps need the owner's account and are never automated:
 
-1. Turn on the abilities that Apple approved, as described below. iOS doesn’t list Plume as a browser before that.
+1. Turn on the abilities that Apple approved, as described above. iOS doesn’t list Plume as a browser before that.
 2. Deploy the CloudKit schema to production. Sync starts on, and without the schema every synchronization fails. See <doc:SyncFlow>.
 3. Publish the website and check that the four addresses of ``WebsitePage`` open. Settings already links to them. Enter the privacy policy and support addresses in the App Store listing too. See <doc:SettingsFlow>.
 4. Check calls, video, website icons, passkeys and VoiceOver on a real iPhone. The simulator can't show them truthfully.

@@ -4,20 +4,42 @@ How to verify Plume with isolated profiles and offline fixtures.
 
 ## Overview
 
+### Platform coverage
+
+Check every change against the table before choosing tests. Follow the behavior from its owning flow to each interface. Check <doc:AppStore> for intentional differences and <doc:TouchInterface> for the layouts. A shared tab change, for example, can affect every row even if no view file changed.
+
+| Destination | Scheme | What to exercise when affected |
+|---|---|---|
+| Direct Mac, macOS 26+ | `Plume` | Mac windows, keyboard and pointer. For browser changes cover WebKit and Chromium where supported. |
+| Mac App Store, macOS 26+ | `Plume App Store` | Repeat the Mac workflow with WebKit. Check that excluded features leave no controls or code behind. |
+| iPhone, iOS 27+ | `Plume App Store` | Try the compact layout with touch and the software keyboard. Check rotation and safe areas. |
+| iPhone Duo | `Plume App Store` | Check closed and open (iOS 27.1+). Change posture during the action and verify selection and focus survive. Check the fold gap for split pages. |
+| iPad, iPadOS 27+ | `Plume App Store` | Try both bar and sidebar styles. Resize from narrow to wide and check touch, pointer and hardware keyboard. |
+
+For shared logic, run the same offline regression on each affected destination. For interface changes, exercise the relevant interactions in the table and compare captures on each affected layout. For a direct-only feature such as Chromium, test its behavior in the direct app and verify its exclusion from the store builds. For changes to saved or synced records, check that another supported build can read the same offline fixture without losing fields it doesn't use.
+
+`AgentTools/plume check` runs selected tests with the direct Mac scheme. Its unsigned Release checks inspect one macOS and one iOS App Store product. They cannot exercise a device layout. In Xcode select `Plume App Store`, choose each affected destination and run the relevant cases from `PlumeStoreTests` and `PlumeStoreUITests` in the Test navigator. These targets share test files with the direct app. Check `PlumeStoreTests.xcconfig` and confirm the intended cases actually ran.
+
+Record the scheme, OS, device or simulator, layout, cases and outcome for each applicable row. Give a concrete reason for each exclusion. Keep blocked checks separate from exclusions and report them with `NOT FINISHED:`. For example, a simulator run cannot establish real-device call or passkey behavior.
+
+### Engine changes
+
 For engine changes, switch the space default while the selected page is loading. Check that it stays in place until Reload and then switches once in the same tab. Repeat in both directions with a site rule, a changed selection and a device grant to verify they block replacement. Run the Browser UI tests for the current tab and the Chromium fixture. Measure the rendered border after Command-plus, equals, minus and reset. Check an off-center target after repeated pinch gestures and scroll in both engines. Verify a new gesture on a magnified document keeps its own starting point. At normal size, pinch inward in each engine. Keep moving after the grid covers the page and lift past halfway. All Tabs should stay open. Repeat with a reversal or a window switch and check that the grid closes without zooming the page. Run the Chromium shutdown case without another app or test host using the same service. The quit case asks the engine to save and exit through the same call the app makes when quitting. It must disconnect on its own before the wait ends, and the next page must start a fresh engine. To check a real quit, open the offline Chromium fixture, quit Plume and read launchd’s log for the engine service. The engine must exit before the host, never during teardown of process-scoped services. For site rules, run EngineRulesTests, ChromiumTests and the SitePanelUITests engine rule case in both appearances. Cover a parent domain with a more specific subdomain rule, a port, an IP address, malformed and credential-bearing input, the 256-rule limit, a record moved to another space and an earlier digest rule that lists itself once its site opens.
 
 For a proxy restart, run ProxyKillSwitchTests, TabsTests and the SitePanelUITests proxy cases. The start-page test blocks real WebKit and Chromium preflights using a simulated endpoint and uses local content after manual or automatic retry. For a separate transport check, route a reserved test host through a loopback HTTP CONNECT fixture. Stop the listener, verify the local block, then restart it. Check both a site rule and All Traffic in two fresh views sharing a nonpersistent store. Require a tunnel at the fixture for each load, with failover disabled.
 
 For a change of proxy rules, run ProxyRouteTests, ProxyRuleTests, ProxyChangeTests and ProxyKillSwitchTests. They compare the rule engine with WebKit’s settings, its content rules and Chromium’s script, and check older or deleted rules, waiting changes and path rules in the real engine. Run suites that open Chromium one after another, because they share one engine. The test app can’t accept connections. To see which server macOS picks, or whether a WebSocket survives a change, use a small program outside the sandbox with a proxy on 127.0.0.1 and a reserved host.
 
+### Test suites
+
 A feature is finished when its tests would notice it breaking. Plume has two kinds, both written with **Swift Testing**:
 
 | | Unit tests | UI tests |
 |---|---|---|
-| Folder | `PlumeTests/<Flow>/` | `PlumeUITests/<Flow>UITests.swift` |
+| Folder | `PlumeTests/<Flow>/` | `PlumeUITests/<Flow>UITests.swift` on Mac, `PlumeUITests/Touch/` on iPhone and iPad |
 | Test | Models, data, services, rules, and WebKit behavior | What a person does: click, type, use the keyboard, see the result |
 | Uses | `@testable import Plume`, the flow's fakes | `XCUIAutomation`, the running app |
-| Run with | `AgentTools/plume check --unit SuiteName` | Add `--ui SuiteName` to the same command |
+| Direct Mac command | `AgentTools/plume check --unit SuiteName` | Add `--ui SuiteName` to the same command |
 
 Apple now supports UI tests in Swift Testing: `@MainActor` suites with `@Test`, `#expect` and `XCUIApplication`. Don't write new `XCTestCase`
 classes. The one exception is performance tests that need `measure`, such as `XCTApplicationLaunchMetric`: those stay in XCTest.

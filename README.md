@@ -335,12 +335,12 @@ Choosing a team in Signing & Capabilities also writes it into `Plume.xcodeproj`.
 | Scheme | Use it for |
 |---|---|
 | **Plume** | The browser. It builds and embeds the Chromium service and its helpers |
-| **Plume App Store** | The version for iPhone, iPad and the Mac App Store |
+| **Plume App Store** | The version for iPhone, iPhone Duo, iPad and the Mac App Store |
 | **Lab** | Trying shelf and glass designs offline, without Chromium |
 
 Choose **Product → Build Documentation** in Xcode for the full catalog, or read it here: [Plume](Plume/Documentation.docc/Plume.md) and [the Chromium engine](PlumeEngine/PlumeEngine.docc/PlumeEngine.md).
 
-To change something, start with [AGENTS.md](AGENTS.md) and the [maintenance commands](AgentTools/README.md). They work the same for a person and for a coding assistant. Use a Git clone, because a ZIP lacks the index the tools check. Read the scripts, then turn on the local checks once:
+To change something, start with [AGENTS.md](AGENTS.md) and the [maintenance commands](AgentTools/README.md). Use the [platform checklist](Plume/Documentation.docc/Essentials/Testing.md#platform-coverage) to test each change on every affected Mac build and device layout. Use a Git clone, because a ZIP lacks the index the tools check. Read the scripts, then turn on the local checks once:
 
 ```bash
 AgentTools/plume install
