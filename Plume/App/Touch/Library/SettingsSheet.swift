@@ -68,6 +68,7 @@ struct SettingsSheet: View {
                     LabeledContent(
                         "Version",
                         value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                    WebsiteLinks(open: open)
                 }
             }
             .navigationTitle("Settings")
@@ -78,5 +79,13 @@ struct SettingsSheet: View {
                 }
             }
         }
+    }
+
+    /// Closes Settings and shows the page, unless the space has no room for another tab.
+    private func open(_ address: WebAddress) -> Bool {
+        guard stage.canVisit else { return false }
+        dismiss()
+        stage.visit(address)
+        return true
     }
 }

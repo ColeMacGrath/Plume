@@ -8719,6 +8719,17 @@
         }
       }
     },
+    "Privacy Policy" : {
+      "comment" : "Link in Settings to the page on Plume’s website about what it does with a person’s data.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Política de privacidad"
+          }
+        }
+      }
+    },
     "Private" : {
       "comment" : "Private window label",
       "localizations" : {
@@ -11708,6 +11719,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sugerencia"
+          }
+        }
+      }
+    },
+    "Support" : {
+      "comment" : "Link in Settings to the page on Plume’s website where people get help. A noun, not a command.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayuda"
           }
         }
       }

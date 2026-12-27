@@ -132,6 +132,7 @@ struct PlumeApp: App {
                 }
             } trailing: {
                 DownloadSettings(location: .shared)
+                Section { WebsiteLinks { launch.sessions?.directory.openPage($0) ?? false } }
             }
         }
         .windowResizability(.contentSize)

@@ -6,7 +6,7 @@ Manage Plume in one native Mac Settings window.
 
 Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
 
-- **General** has the default browser, optional <doc:SyncFlow>, suggestions, search providers and shortcuts, Start Page shelf sizing and magnification, when to archive sleeping tabs and, last, download location and optional PDF opening. Suggestions and changing the default browser are available in Release. VoiceOver presents the search engine choices as radio buttons that share the selection shown in the pop-up menu. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
+- **General** has the default browser, optional <doc:SyncFlow>, suggestions, search providers and shortcuts, Start Page shelf sizing and magnification, when to archive sleeping tabs, download location and optional PDF opening and, last, links to Plume’s privacy policy and support page. Suggestions and changing the default browser are available in Release. VoiceOver presents the search engine choices as radio buttons that share the selection shown in the pop-up menu. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
 - **Spaces** manages names, colors, ordering and removal. Removing a space also deletes its saved logins and passkeys, and the question says so. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
@@ -26,6 +26,14 @@ Match each connected row to the Plume process ID in the temporary window. Treat 
 ### Adding preferences
 
 Put every new browser preference in this window. Start with the most closely related pane and keep the native toolbar stable. Use the shared theme, platform controls and a visible space label for scoped changes. Route other flows through the app and use the same model or preference key for every entrance. Show the same value in a contextual control. Open a space’s sensitive controls only when selected. Exercise direct menu routes, reopening, keyboard navigation and both appearances. Check that switching spaces clears drafts and stale permission decisions.
+
+### Privacy policy and support
+
+``WebsiteLinks`` ends General on the Mac and Settings on iPhone and iPad, where it follows the version number. App Review [guideline 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) asks for a privacy policy that is easy to find in the app. The direct Mac version shares the same links.
+
+``WebsitePage`` is the only place with the addresses. They lead to the Spanish pages when Plume appears in Spanish and to the English ones otherwise. They are fixed HTTPS addresses without a query, so opening one tells the website nothing about the person or the app beyond an ordinary visit. Nothing is contacted before the click.
+
+A link opens in a new tab of the last ordinary window. On iPhone and iPad it closes Settings and uses the tab on screen if that one is empty. In private browsing the page opens there too. When no window can take a tab, such as with only a private window on the Mac or in a full space, the system opens the link in the default browser.
 
 ### Shortcuts
 

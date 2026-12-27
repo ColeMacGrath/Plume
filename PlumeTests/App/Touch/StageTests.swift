@@ -40,6 +40,28 @@ import Testing
         return try #require(stage.stripGeometry).slots[index]
     }
 
+    // MARK: Pages from the app’s own screens
+
+    @Test func `A page from Settings uses an empty tab and leaves a website alone`() async throws {
+        try await open()
+        let policy = try #require(WebsitePage.privacy.address()), help = try #require(WebsitePage.support.address())
+        try #require(stage.canVisit)
+        stage.visit(policy)
+        #expect(browser.list.count == 1 && !browser.tab.isBlank)
+        browser.tab.page?.location = .web(policy, secure: true)
+        let first = browser.tab
+        stage.visit(help)
+        #expect(browser.list.count == 2 && browser.tab !== first)
+        #expect(first.record?.address?.url == policy.url)
+    }
+
+    @Test func `A full space leaves a page from Settings to the system`() async throws {
+        try await open(["birds.example"])
+        let address = try #require(WebsitePage.support.address())
+        while browser.tabs.session.tabs.count < 1000 { try #require(browser.tabs.openTab(address, selecting: false)) }
+        #expect(!stage.canVisit)
+    }
+
     // MARK: Taps, holds and slides
 
     @Test func `A tap opens the search and a second touch closes it`() async throws {

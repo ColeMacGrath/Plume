@@ -96,12 +96,22 @@ import Observation
         #if !PLUME_STORE
             /// Opens the Chrome Web Store in a new tab of the last ordinary window.
             func openChromeStore() {
-                guard let target = settingsTarget, let address = URL(string: "https://chromewebstore.google.com/"),
-                    target.tabs.openTab(WebAddress(address), selecting: true)
-                else { return }
-                target.window.makeKeyAndOrderFront(nil)
+                guard let address = URL(string: "https://chromewebstore.google.com/").flatMap(WebAddress.init) else {
+                    return
+                }
+                openPage(address)
             }
         #endif
+
+        /// Opens an address chosen in the central Settings window in a new tab of the last ordinary window.
+        ///
+        /// - Parameter address: The page to show.
+        /// - Returns: False without a usable ordinary window, or when its space is full.
+        @discardableResult func openPage(_ address: WebAddress) -> Bool {
+            guard let target = settingsTarget, target.tabs.openTab(address, selecting: true) else { return false }
+            target.window.makeKeyAndOrderFront(nil)
+            return true
+        }
 
         /// The ordinary window that Settings may open a tab in now.
         ///

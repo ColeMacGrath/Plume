@@ -53,6 +53,23 @@ import XCUIAutomation
         #expect(done.waitForNonExistence(timeout: 5))
     }
 
+    /// Every address shows Plume’s own article here, so the test never contacts the website.
+    @Test(arguments: [("en", ["Privacy Policy", "Support"]), ("es", ["Política de privacidad", "Ayuda"])])
+    func `Settings opens the policy and support in a tab`(language: String, titles: [String]) async throws {
+        let app = XCUIApplication.startTouch(
+            ["birds.example"], options: ["-uitest-sheet", "settings", "-AppleLanguages", "(\(language))"])
+        let policy = app.links["website-privacy"].firstMatch, help = app.links["website-support"].firstMatch
+        for _ in 0..<8 where !help.isHittable { app.swipeUp() }
+        try #require(policy.isHittable && help.isHittable)
+        #expect([policy.label, help.label] == titles)
+        #expect(min(policy.frame.height, help.frame.height) >= 44)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Settings links \(language).png")
+        policy.tap()
+        #expect(app.siteButton("colemacgrath.github.io").waitForExistence(timeout: 10))
+        #expect(!policy.exists)
+        Attachment.record(app.screenshot().pngRepresentation, named: "Policy tab \(language).png")
+    }
+
     /// Starts Plume with one screen open.
     private func open(_ screen: String, options: [String]) async throws -> XCUIApplication {
         // The bar lies behind the screen, so only the screen’s own button counts here.

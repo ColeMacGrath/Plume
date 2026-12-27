@@ -100,6 +100,37 @@ import XCUIAutomation
         try app.performAccessibilityAuditAtAnyScale { issue in issue.element.map { $0.frame.maxY < top } ?? false }
     }
 
+    /// The page is Plume’s own offline article here, so the test never contacts the website.
+    @Test(arguments: Appearance.allCases)
+    func `The links to the policy and to support open in a tab`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["com_apple_SwiftUI_Settings_window"]
+        try #require(settings.waitForExistence(timeout: 5))
+        let policy = settings.links["website-privacy"].firstMatch, help = settings.links["website-support"].firstMatch
+        try #require(policy.waitForExistence(timeout: 5))
+        for _ in 0..<12 where !settings.frame.contains(help.frame) {
+            settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -200)
+        }
+        try #require(settings.frame.contains(policy.frame) && settings.frame.contains(help.frame))
+        #expect(policy.label == (appearance == .dark ? "Política de privacidad" : "Privacy Policy"))
+        #expect(help.label == (appearance == .dark ? "Ayuda" : "Support"))
+        #expect(policy.frame.maxY <= help.frame.minY)
+        Attachment.record(settings.screenshot().image, named: "Website links \(appearance)")
+        // Sections above have their own tests.
+        let top = policy.frame.minY - 16
+        try app.performAccessibilityAuditAtAnyScale { issue in issue.element.map { $0.frame.maxY < top } ?? false }
+        policy.click()
+        try #require(app.buttons["tab-2"].waitForExistence(timeout: 5))
+        #expect(app.buttons["tab-2"].isSelected)
+        #expect(app.displaysAuthority("colemacgrath.github.io"))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Policy tab \(appearance)")
+    }
+
     @Test(arguments: Appearance.allCases)
     func `Standard menus expose the browser commands`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

@@ -154,6 +154,8 @@ For ordinary pages, verify the single isolated edit observer runs from document 
 
 Open Settings with Command-comma. Verify that the six toolbar choices share a window, the last pane returns and the Window and Library commands select the intended pane. Check the space label after changing ordinary profiles. Confirm that private pages never supply an extension host. Review the active keyboard selection, reduced transparency, high contrast, long names and Spanish labels.
 
+For the links to the privacy policy and support, run SettingsTests and the SettingsUITests case that opens them, and StageTests and TouchScreensUITests on iPhone and iPad. They check both languages, a full space and a missing window, and answer every address with the offline article. Open the real pages by hand before a release.
+
 ### Deep checks
 
 For memory safety and concurrency changes, run the affected offline suites separately with `-enableAddressSanitizer YES` and `-enableThreadSanitizer YES` as appropriate. Inspect failures and leaks. Record results alongside the regular tests.

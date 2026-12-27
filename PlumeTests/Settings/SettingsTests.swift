@@ -77,6 +77,37 @@ import Testing
         }
     #endif
 
+    @Test(
+        arguments: [
+            ("en", ""), ("en-GB", ""), ("es", "es/"), ("es-419", "es/"), ("es-MX", "es/"), ("est", ""), ("fr", ""),
+            ("Base", ""), ("", ""), (nil, ""),
+        ] as [(String?, String)])
+    func `Plume’s website opens in the app’s language`(language: String?, folder: String) throws {
+        let addresses = try WebsitePage.allCases.map { try #require($0.address(in: language)).url.absoluteString }
+        #expect(
+            addresses == ["privacy", "support"].map { "https://colemacgrath.github.io/Plume/\(folder)\($0)/" })
+    }
+
+    @Test func `The links to Plume’s website have Spanish words and carry nothing about the person`() throws {
+        let path = try #require(Bundle.main.path(forResource: "es", ofType: "lproj"))
+        let spanish = try #require(Bundle(path: path))
+        let titles = ["Privacy Policy", "Support"].map { spanish.localizedString(forKey: $0, value: nil, table: nil) }
+        #expect(titles == ["Política de privacidad", "Ayuda"])
+        for page in WebsitePage.allCases {
+            let address = try #require(page.address())
+            #expect(address.authority == "colemacgrath.github.io" && address.url.scheme == "https")
+            #expect(address.url.query() == nil && address.url.fragment() == nil)
+        }
+    }
+
+    #if os(macOS)
+        /// The link then goes to the system instead of doing nothing.
+        @Test func `Settings can’t open a page without an ordinary window`() throws {
+            let address = try #require(WebsitePage.privacy.address())
+            #expect(!WindowSessions().directory.openPage(address))
+        }
+    #endif
+
     @Test func `Only a known pane can be restored and resetting shortcuts preserves it`() throws {
         let suite = "PlumeSettings-" + UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

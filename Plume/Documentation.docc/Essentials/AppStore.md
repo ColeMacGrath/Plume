@@ -60,5 +60,5 @@ These steps need the owner's account and are never automated:
 
 1. Request the [default browser entitlement](https://developer.apple.com/documentation/xcode/preparing-your-app-to-be-the-default-browser) for iOS. iOS doesn’t list Plume as a browser before that. Then add `com.apple.developer.web-browser` to `PlumeMobile.entitlements` and `PlumeCloudMobile.entitlements`, and `PLUME_WEB_BROWSER` to both lines of compilation conditions in `PlumeStore.xcconfig`.
 2. Deploy the CloudKit schema to production. Sync starts on, and without the schema every synchronization fails. See <doc:SyncFlow>.
-3. Supply the privacy policy address for the listing and the app.
+3. Publish the website and check that the four addresses of ``WebsitePage`` open. Settings already links to them. Enter the privacy policy and support addresses in the App Store listing too. See <doc:SettingsFlow>.
 4. Check calls, video, website icons, passkeys and VoiceOver on a real iPhone. The simulator can't show them truthfully.

@@ -290,6 +290,18 @@ extension Stage {
         }
     }
 
+    /// Whether ``visit(_:)`` has a tab for a page: an empty one on screen, or room for another.
+    var canVisit: Bool { browser.tabs.ready && (browser.tab.isBlank || browser.tabs.session.tabs.count < 1000) }
+
+    /// Opens a page from one of the app’s own screens.
+    ///
+    /// A website on screen keeps its tab.
+    ///
+    /// - Parameter address: The destination.
+    func visit(_ address: WebAddress) {
+        if browser.tab.isBlank { go(to: address) } else { newTab(address, from: lastTap) }
+    }
+
     // MARK: Pull the page down
 
     /// Follows a finger on the page.
