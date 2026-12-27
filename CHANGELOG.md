@@ -4,7 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
-- Plume now counts from 0.0.1. The direct download adds a last number for Chromium updates, such as 0.0.1.12. The App Store version has only the first three.
+- Plume now counts from 0.0.1. The direct download adds a last number that starts at 0 and goes up with each Chromium update: 0.0.1.0, then 0.0.1.1. The App Store version has only the first three.
 - Plume has a new icon: a feather braided from three strands of colored glass. It’s the same on iPhone, iPad and Mac, with its own dark, clear and tinted versions.
 - Plume now has a version for iPhone, iPhone Duo, iPad and Mac, made for the App Store. The direct download for the Mac stays as it is, with every feature.
 - The App Store version can run JavaScript in an HTML file from your device after you allow it, as the direct download does. WebGL, WebAssembly and calls stay off there.

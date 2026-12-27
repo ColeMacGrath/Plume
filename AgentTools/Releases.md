@@ -26,7 +26,7 @@ MARKETING_VERSION in Plume.xcconfig is the version of Plume itself and always ha
 
 Only GitHub releases have a fourth number, which counts Chromium updates since that version. The workflow adds it and never writes it into the project. It starts at zero, so the first release of 0.0.1 is 0.0.1.0. The workflow compares the pinned CEF version with the last immutable release and adds one for a new engine. The number has no limit, so 0.0.1.99 becomes 0.0.1.100. Raising the version to 0.0.2 starts again at 0.0.2.0, including when the engine changes in the same push. Other pushes keep the published version and get a higher internal build number. A failed attempt never uses up a number.
 
-| Where | Value for the twelfth Chromium update of 0.0.1 |
+| Where | Example: 0.0.1 after twelve Chromium updates |
 |---|---|
 | Plume.xcconfig and the App Store | 0.0.1 |
 | Title of the GitHub release, About and update notices in the direct download | 0.0.1.12 |
