@@ -497,6 +497,59 @@ import Testing
         #expect(merged.collection.profiles[0].bookmarks.count == 2)
     }
 
+    /// A space with saved windows whose identity matches its encrypted storage, as in a release build.
+    private func space(_ store: LocalStorage, _ id: UUID, windows: [UUID], key: String) -> WindowSessions {
+        UserDefaults.standard.set(windows.map(\.uuidString), forKey: key)
+        return WindowSessions(key: key, store: store, secondary: id)
+    }
+
+    private func forgetCheckpoint(_ key: String) {
+        UserDefaults.standard.removeObject(forKey: SyncEnvironment.production.checkpointKey)
+        try? DecisionReceipt.remove(SyncEnvironment.production.checkpointKey)
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+
+    /// Looking at a space without opening a page once kept sync from ever reaching iCloud.
+    ///
+    /// One test covers all steps, because every sync of this process shares one checkpoint.
+    @Test func `Saved windows take part in sync, with tabs or without`() async throws {
+        let id = UUID(), key = "test-sync-" + UUID().uuidString
+        forgetCheckpoint(key)
+        defer { forgetCheckpoint(key) }
+        let store = LocalStorage(temporary: true, initialSpace: id)
+        let untouched = UUID(), used = UUID(), cloud = Replica()
+        let root = space(store, id, windows: [used, untouched], key: key)
+        try await root.directory.synchronize(using: cloud, environment: .production)
+        #expect(cloud.writes == 1)
+
+        // Another device adds a pin while a closed window here still has an open page.
+        let page = Tab(address: AddressInput.destination("nests.example"))
+        try await root.windowStore.save(TabSession(tabs: [page], selection: page.id), for: used)
+        var saved = try SyncCheckpoint.decode(try #require(cloud.payload), account: cloud.owner)
+        var other = saved.collection
+        other.profiles[0].pins = [.init(id: UUID(), address: "https://tides.example/")]
+        saved = SyncCheckpoint(account: saved.account, revision: saved.revision + 1, collection: other)
+        cloud.payload = try JSONEncoder().encode(saved)
+        try await root.directory.synchronize(using: cloud, environment: .production)
+        let merged = try #require(await root.windowStore.load(used))
+        #expect(merged.tabs.map { $0.address?.authority } == ["tides.example", "nests.example"])
+        #expect(merged.tabs.map(\.pinned) == [true, false] && merged.selection == page.id)
+
+        // Tabs that disappeared from storage are no reason to delete the pins of every device.
+        try await root.windowStore.save(TabSession(tabs: [], selection: nil), for: used)
+        let writes = cloud.writes
+        await #expect(throws: SyncIssue.invalid) {
+            try await root.directory.synchronize(using: cloud, environment: .production)
+        }
+        #expect(cloud.writes == writes)
+
+        // The pause ends with the next saved page, so a person who removed the last pin is not stuck.
+        try await root.windowStore.save(TabSession(tabs: [page], selection: page.id), for: used)
+        try await root.directory.synchronize(using: cloud, environment: .production)
+        let last = try SyncCheckpoint.decode(try #require(cloud.payload), account: cloud.owner)
+        #expect(last.collection.profiles[0].pins.isEmpty)
+    }
+
     @Test func mergeCost() throws {
         var local = sample
         local.profiles[0].bookmarks = (0..<1000).map {

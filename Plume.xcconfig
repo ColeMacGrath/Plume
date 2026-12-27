@@ -12,7 +12,7 @@ PLUME_ICON_NAME = Plume
 PLUME_ICON_NAME[config=Debug] = Debug
 // The version of Plume itself, always three numbers. The App Store shows it as it is.
 MARKETING_VERSION = 0.0.1
-CURRENT_PROJECT_VERSION = 1
+CURRENT_PROJECT_VERSION = 2
 // The version About shows in the direct download. The release workflow adds a fourth number that counts Chromium
 // updates, such as 0.0.1.12. Never write that number here. See AgentTools/Releases.md.
 PLUME_RELEASE = $(MARKETING_VERSION)

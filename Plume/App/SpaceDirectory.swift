@@ -300,6 +300,10 @@ import Observation
             let map = try await windows.sharedPins()
             layout[id] = map
             local.profiles[index].pins = map.keys.sorted().flatMap { map[$0] ?? [] }
+            let known = history.previous?.collection.profiles.first { $0.id == local.profiles[index].id }
+            if local.profiles[index].pins.isEmpty, known?.pins.isEmpty == false, try await windows.lacksSavedTabs() {
+                throw SyncIssue.invalid
+            }
         }
         let state = try await SyncCheckpoint.exchange(
             local: local, previous: history.previous, service: service, boundAccount: history.account)

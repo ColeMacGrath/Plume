@@ -482,10 +482,21 @@ final class WindowSessions: NSObject {
             result[id] = Self.destinations(model.session)
         }
         for id in available {
-            guard let saved = try await windowStore.load(id), available.contains(id) else { throw SyncIssue.busy }
-            result[id] = Self.destinations(saved)
+            let saved = try await windowStore.load(id)
+            guard available.contains(id) else { throw SyncIssue.busy }
+            // A window that only ever showed the start page was never saved, so it has no pins.
+            result[id] = saved.map(Self.destinations) ?? []
         }
         return result
+    }
+
+    /// Whether this space remembers closed windows while no window has saved tabs.
+    ///
+    /// Sync must not take pins that were lost for pins that a person removed.
+    func lacksSavedTabs() async throws -> Bool {
+        guard !available.isEmpty else { return false }
+        for id in Array(live.keys) + available where try await windowStore.load(id) != nil { return false }
+        return true
     }
 
     private static func destinations(_ session: TabSession) -> [SyncCollection.Pin] {
@@ -532,23 +543,11 @@ final class WindowSessions: NSObject {
                 guard Self.destinations(saved) == old, live[window] == nil, closing[window] == nil,
                     available.contains(window) || previous[window] == nil
                 else { throw SyncIssue.busy }
-                let untouched = saved.tabs.filter { $0.pinned && !managed.contains($0.id) }
-                let previousTabs = Dictionary(uniqueKeysWithValues: saved.tabs.map { ($0.id, $0) })
-                let closed =
-                    additions.map { pin in
-                        if var old = previousTabs[pin.id], old.address == pin.address {
-                            old.customName = pin.customName
-                            if old.artwork != pin.artwork { old.artwork = pin.artwork }
-                            return old
-                        }
-                        return pin
-                    } + untouched
-                guard closed.count <= 1000, Set(closed.map(\.id)).count == closed.count,
-                    saved.tabs.allSatisfy({ $0.state == .closed })
-                else { throw SyncIssue.busy }
-                try await windowStore.save(TabSession(tabs: closed, selection: nil), for: window)
+                // On iPhone and iPad a closed window keeps its open tabs, so they stay beside the new pins.
+                let next = try saved.receiving(additions, replacing: managed)
+                try await windowStore.save(next, for: window)
                 guard live[window] == nil else { throw SyncIssue.busy }
-                if closed.isEmpty {
+                if next.tabs.isEmpty {
                     available.removeAll { $0 == window }
                 } else if !available.contains(window) {
                     available.append(window)

@@ -230,6 +230,54 @@ nonisolated struct TabSession: Sendable, Equatable {
         return Self(tabs: retained, selection: chosen?.id)
     }
 
+    /// Installs closed pins without replacing or waking a tab that is open.
+    ///
+    /// - Parameters:
+    ///   - incoming: The validated replacement in sidebar order.
+    ///   - managed: Existing pin identities eligible for synchronization.
+    /// - Returns: The new order with the same selection.
+    /// - Throws: A conflicting change or size error.
+    func receiving(_ incoming: [Tab], replacing managed: Set<UUID>) throws -> Self {
+        guard incoming.allSatisfy({ $0.pinned && $0.state == .closed && $0.address?.url.scheme == "https" }) else {
+            throw LocalStorage.Failure.invalid
+        }
+        let existing = tabs.filter { managed.contains($0.id) }
+        let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+        let requested = Set(incoming.map(\.id))
+        guard requested.count == incoming.count, existing.allSatisfy(\.pinned) else {
+            throw LocalStorage.Failure.invalid
+        }
+        var rest = tabs.filter { !managed.contains($0.id) }
+        guard !rest.contains(where: { requested.contains($0.id) }) else { throw LocalStorage.Failure.invalid }
+        var pins: [Tab] = []
+        for pin in incoming {
+            if var tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
+                if tab.savedAddress != pin.address {
+                    // Another device changed the address. The page that is open here stays where it is.
+                    if tab.savedAddress?.authority != pin.address?.authority { tab.pinTitle = nil }
+                    tab.pinHome = tab.address == pin.address ? nil : pin.address
+                    tab.pinIcon = nil
+                }
+                tab.customName = pin.customName
+                if tab.artwork != pin.artwork { tab.artwork = pin.artwork }
+                pins.append(tab)
+            } else {
+                pins.append(pin)
+            }
+        }
+        for var tab in existing where !requested.contains(tab.id) && tab.state != .closed {
+            tab.pinned = false
+            tab.pinHome = nil
+            tab.pinTitle = nil
+            tab.pinIcon = nil
+            tab.customName = nil
+            tab.artwork = nil
+            rest.append(tab)
+        }
+        guard pins.count + rest.count <= 1000 else { throw LocalStorage.Failure.invalid }
+        return Self(tabs: pins + rest, selection: selection)
+    }
+
     /// Creates a session containing one new tab.
     static var initial: Self {
         let tab = Tab()

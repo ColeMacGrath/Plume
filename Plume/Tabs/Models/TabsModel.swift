@@ -1840,52 +1840,20 @@ import Observation
     ///   - incoming: The validated replacement in sidebar order.
     /// - Throws: A conflicting change, private window or size error.
     func applyPins(managed: Set<UUID>, incoming: [Tab]) throws {
-        guard ready, !isPrivate, !unreadable, !storageFailed, !draggingRow,
-            incoming.allSatisfy({ $0.pinned && $0.state == .closed && $0.address?.url.scheme == "https" })
-        else { throw LocalStorage.Failure.invalid }
-        let existing = session.tabs.filter { managed.contains($0.id) }
-        let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
-        let requested = Set(incoming.map(\.id))
-        guard requested.count == incoming.count, existing.allSatisfy(\.pinned) else {
-            throw LocalStorage.Failure.invalid
-        }
-        var rest = session.tabs.filter { !managed.contains($0.id) }
-        guard !rest.contains(where: { requested.contains($0.id) }) else { throw LocalStorage.Failure.invalid }
-        var pins: [Tab] = []
-        for pin in incoming {
-            if var tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
-                if tab.savedAddress != pin.address {
-                    // Another Mac changed the address. The page that is open here stays where it is.
-                    if tab.savedAddress?.authority != pin.address?.authority { tab.pinTitle = nil }
-                    tab.pinHome = tab.address == pin.address ? nil : pin.address
-                    tab.pinIcon = nil
-                    iconWrites.removeValue(forKey: tab.id)?.cancel()
-                }
-                tab.customName = pin.customName
-                if tab.artwork != pin.artwork { tab.artwork = pin.artwork }
-                pins.append(tab)
+        guard ready, !isPrivate, !unreadable, !storageFailed, !draggingRow else { throw LocalStorage.Failure.invalid }
+        let next = try session.receiving(incoming, replacing: managed)
+        let addresses = Dictionary(uniqueKeysWithValues: incoming.map { ($0.id, $0.address) })
+        for tab in session.tabs where managed.contains(tab.id) {
+            if tab.state == .closed {
+                guard tab.address != addresses[tab.id] ?? nil else { continue }
+                labels.removeValue(forKey: tab.id)?.clear()
             } else {
-                pins.append(pin)
+                guard let address = addresses[tab.id], tab.savedAddress != address else { continue }
             }
-        }
-        for var tab in existing where !requested.contains(tab.id) && tab.state != .closed {
-            tab.pinned = false
-            tab.pinHome = nil
-            tab.pinTitle = nil
-            tab.pinIcon = nil
-            tab.customName = nil
-            tab.artwork = nil
-            rest.append(tab)
-        }
-        guard pins.count + rest.count <= 1000 else { throw LocalStorage.Failure.invalid }
-        let replacements = Dictionary(uniqueKeysWithValues: pins.map { ($0.id, $0) })
-        for tab in existing where tab.state == .closed && tab.address != replacements[tab.id]?.address {
-            labels.removeValue(forKey: tab.id)?.clear()
             iconWrites.removeValue(forKey: tab.id)?.cancel()
         }
-        let ordered = pins + rest
-        if session.tabs != ordered {
-            session.tabs = ordered
+        if session.tabs != next.tabs {
+            session.tabs = next.tabs
             save()
         }
     }
