@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- On iPhone and iPad, switching spaces no longer leaves a white shape over the emoji on the Spaces button.
 - Plume now counts from 0.0.1. The direct download adds a last number that starts at 0 and goes up with each Chromium update: 0.0.1.0, then 0.0.1.1. The App Store version has only the first three.
 - Settings now links to Plume’s privacy policy and support page, in English or Spanish. They’re at the end of General on the Mac and at the end of Settings on iPhone and iPad.
 - Ready for when Apple approves them, and off until then: Add to Home Screen when you share a page on iPhone and iPad, and a button in the site information on the Mac that opens a page in the installed app of that website.

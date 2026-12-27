@@ -4,6 +4,44 @@ import XCUIAutomation
 
 /// The round buttons at the bottom, their strips and the cards they grow into.
 @MainActor @Suite(.serialized, .endsPlume) struct TouchBarUITests {
+    @Test func spaceEmojiKeepsItsColor() async throws {
+        let app = try XCUIApplication.touchPlume(options: ["-uitest-emoji-spaces"])
+        let button = app.buttons["Spaces"].firstMatch
+        try #require(button.waitForExistence(timeout: 8))
+
+        // The mask can cover the face while its rim and accessibility value stay correct.
+        func yellowPixels() throws -> Int {
+            let shot = button.screenshot()
+            Attachment.record(shot.pngRepresentation, named: "Spaces.png")
+            let pixels = try #require(shot.pixels)
+            var count = 0
+            for y in (pixels.height * 2 / 5)..<(pixels.height * 3 / 5) {
+                for x in (pixels.width * 2 / 5)..<(pixels.width * 3 / 5) {
+                    let color = pixels[x, y]
+                    if color.red - color.blue > 0.3 && color.green > color.blue { count += 1 }
+                }
+            }
+            return count
+        }
+
+        let original = try yellowPixels()
+        try #require(original > 0)
+        for _ in 0..<2 {
+            try app.choose("🏦 Work", from: button)
+            try app.choose("👱 Personal", from: button)
+        }
+        try app.openMore(over: "Search")
+        app.buttons["Settings"].firstMatch.tap()
+        let done = app.buttons["Done"].firstMatch
+        try #require(done.waitForExistence(timeout: 8))
+        done.tap()
+        try #require(done.waitForNonExistence(timeout: 5))
+        // The glass continues moving briefly after the sheet leaves the accessibility tree.
+        try await Task.sleep(for: .seconds(1))
+        #expect(button.value as? String == "👱 Personal")
+        #expect(try yellowPixels() > original / 2)
+    }
+
     @Test func `A typed address opens in the same tab`() async throws {
         let app = try XCUIApplication.touchPlume()
         app.siteButton("Search").tap()

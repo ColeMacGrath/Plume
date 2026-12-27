@@ -10,6 +10,8 @@ struct SpacesDrop: View {
         let isVisible = stage.isVisible(.spaces)
         GlassDrop(frame: stage.frame(.spaces), tint: stage.tint(.spaces, in: scheme)) {
             SpaceMark(space: stage.browser.space)
+                // Draw the color glyph as one image so animated glass can't leave a mask over it.
+                .drawingGroup()
                 .opacity(isVisible ? 1 : 0)
                 .barTouch(.spaces, stage: stage)
         }

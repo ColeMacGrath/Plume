@@ -193,7 +193,10 @@ import Observation
         busy = true
         defer { busy = false }
         #if DEBUG
-            if CommandLine.arguments.contains("-preview-spaces") {
+            if CommandLine.arguments.contains("-uitest-emoji-spaces") {
+                listings[0].name = "👱 Personal"
+                listings.append(SpaceListing(SpaceDetails(id: UUID(), name: "🏦 Work", position: 1, tint: .iris)))
+            } else if CommandLine.arguments.contains("-preview-spaces") {
                 listings.append(SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1, tint: .iris)))
                 listings.append(SpaceListing(SpaceDetails(id: UUID(), name: "Reading", position: 2, tint: .amber)))
             }
