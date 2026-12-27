@@ -12,7 +12,7 @@ Use the linked flow articles for implementation details and supported interactio
 - Private windows allow JavaScript and explicit downloads. Forget the browsing session when the window closes. Keep the files the user chose to download and their quarantine.
 
 **The app**
-- Name: Plume. Icon: orange light behind a pane of dark glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
+- Name: Plume. Icon: a feather braided from three strands of colored glass, as a layered Liquid Glass icon (`Plume/Resources/Plume.icon`).
 - WebKit by default with Chromium available per tab, site or space. Native interface: no web view for any of it, and no web view inside another.
 - Two versions from one code base. The direct download needs an Apple silicon Mac with macOS 26 or newer and has every feature. The App Store version covers iPhone and iPad with iOS 27, and the Mac, without what App Review refuses. See <doc:AppStore> and <doc:TouchInterface>.
 - Apple's Enhanced Security hardening is on.

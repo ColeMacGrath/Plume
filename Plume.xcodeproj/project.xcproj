@@ -167,7 +167,7 @@
         { "path": "<PRODUCTS>/PlumeUITests.xctest", "id": "504C554D450000000000000D", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/PlumeStoreTests.xctest", "id": "504C554D4500000000000034", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/PlumeStoreUITests.xctest", "id": "504C554D4500000000000035", "type": "wrapper.cfbundle", "index": false },
-        { "path": "<PRODUCTS>/Debug.icon", "type": "folder.iconcomposer.icon", "index": false, "target-membership": [ "Plume/resources" ] },
+        { "path": "<PRODUCTS>/Debug.icon", "type": "folder.iconcomposer.icon", "index": false, "target-membership": [ "Plume/resources", "Plume App Store/resources" ] },
         { "path": "<PRODUCTS>/Lab.icon", "type": "folder.iconcomposer.icon", "index": false, "target-membership": [ "Lab/resources" ] },
         { "path": "<PRODUCTS>/Plume Lab.app", "id": "504C554D450000000000000E", "type": "wrapper.application", "index": false },
         {
@@ -290,6 +290,25 @@
         { "target": "PlumeImageHelper", "platforms": [ "ios" ] },
       ],
       "build-phases": [
+        {
+          "kind": "script",
+          "name": "Label Debug Icon",
+          "input-paths": [
+            "$(SRCROOT)/AgentTools/label_icon.py",
+            "$(SRCROOT)/Plume/Resources/Plume.icon",
+          ],
+          "output-paths": [
+            "$(BUILT_PRODUCTS_DIR)/Debug.icon",
+          ],
+          "shell": "/bin/zsh",
+          "script": [
+            "set -euo pipefail",
+            "# Only Debug builds carry a label. Release uses Plume.icon itself.",
+            "[[ \"${CONFIGURATION}\" == Debug ]] || exit 0",
+            "/usr/bin/python3 -IB \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_INPUT_FILE_1}\" \"${SCRIPT_OUTPUT_FILE_0}\" Debug",
+            "",
+          ],
+        },
         "compile-sources",
         "frameworks",
         "resources",
@@ -307,6 +326,7 @@
       ],
       "build-settings": {
         "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 Moisés Córdova. MIT License.",
+        "USE_RECURSIVE_SCRIPT_INPUTS_IN_SCRIPT_PHASES": "YES",
       },
     }, {
       "name": "PlumeImageHelper",

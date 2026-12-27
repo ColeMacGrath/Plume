@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Copy an Icon Composer file and add a short label in its top right corner.
+"""Copy an Icon Composer file and add a short label in its bottom right corner.
 
     AgentTools/label_icon.py SOURCE.icon DESTINATION.icon LABEL
 
@@ -20,8 +20,12 @@ from pathlib import Path
 FONT = Path("/System/Library/Fonts/Supplemental/Arial Rounded Bold.ttf")
 CANVAS = 1024
 LAYER = "label"
-# The badge stays inside the rounded corner that macOS cuts from the canvas.
-MARGIN, HEIGHT, LETTERS, PADDING = 64, 232, 150, 76
+# The badge stays inside the rounded corner that macOS cuts from the canvas. The feather leaves this corner empty, so
+# its tip and most of its quill stay visible even beside a long label.
+MARGIN, HEIGHT, LETTERS, PADDING = 72, 184, 118, 56
+TOP = CANVAS - MARGIN - HEIGHT
+# Icon Composer allows this many groups, and the label is one of them.
+GROUPS = 4
 
 
 def fail(message):
@@ -154,12 +158,12 @@ def artwork(text):
         fail(f"the label {text!r} is too long for an icon")
     right, radius = CANVAS - MARGIN, HEIGHT / 2
     left = right - width - 2 * PADDING
-    badge = (f"M{left + radius:.1f} {MARGIN}H{right - radius:.1f}"
-             f"A{radius} {radius} 0 0 1 {right - radius:.1f} {MARGIN + HEIGHT}H{left + radius:.1f}"
-             f"A{radius} {radius} 0 0 1 {left + radius:.1f} {MARGIN}Z")
+    badge = (f"M{left + radius:.1f} {TOP}H{right - radius:.1f}"
+             f"A{radius} {radius} 0 0 1 {right - radius:.1f} {TOP + HEIGHT}H{left + radius:.1f}"
+             f"A{radius} {radius} 0 0 1 {left + radius:.1f} {TOP}Z")
     # Center the letters with the tails below their line, as in "g", so none touches the edge.
     tail = min(font.bottom(letter) for letter in text) * scale
-    x, baseline, letters = left + PADDING, MARGIN + (HEIGHT + LETTERS + tail) / 2, ""
+    x, baseline, letters = left + PADDING, TOP + (HEIGHT + LETTERS + tail) / 2, ""
     for letter in text:
         for contour in font.outline(letter):
             letters += trace(contour, lambda point: f"{x + point[0] * scale:.1f} {baseline - point[1] * scale:.1f}")
@@ -180,6 +184,8 @@ def main(arguments):
     if source.suffix != ".icon" or destination.suffix != ".icon" or source.resolve() == destination.resolve():
         fail("the source and the destination must be two Icon Composer files")
     icon = json.loads((source / "icon.json").read_text())
+    if len(icon["groups"]) >= GROUPS:
+        fail(f"the label needs one of the {GROUPS} groups an icon can have, so the source can use {GROUPS - 1}")
     badge, letters = artwork(text)
     # Groups are listed from front to back.
     icon["groups"].insert(0, {

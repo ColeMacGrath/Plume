@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Plume has a new icon: a feather braided from three strands of colored glass. It’s the same on iPhone, iPad and Mac, with its own dark, clear and tinted versions.
 - Plume now has a version for iPhone, iPhone Duo, iPad and Mac, made for the App Store. The direct download for the Mac stays as it is, with every feature.
 - The App Store version can run JavaScript in an HTML file from your device after you allow it, as the direct download does. WebGL, WebAssembly and calls stay off there.
 - On iPhone and iPad, the file symbol in the address now opens File permissions for an HTML file, and the address shows the file’s name.

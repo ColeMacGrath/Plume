@@ -6,6 +6,7 @@ import json
 import os
 import plistlib
 from pathlib import Path
+import re
 import runpy
 import shutil
 import subprocess
@@ -362,6 +363,16 @@ class Rules(unittest.TestCase):
                 self.assertEqual(ET.parse(target / "Assets" / layer["image-name"]).getroot().tag,
                                  "{http://www.w3.org/2000/svg}svg")
             self.assertEqual([p.name for p in Path(temp).iterdir()], ["Lab.icon"])
+            # The label sits in the bottom right corner, clear of the feather's tip.
+            badge = (target / "Assets/label-badge.svg").read_text()
+            self.assertGreater(min(float(y) for y in re.findall(r"[M ](\d+)(?=[HZ])", badge)), 512)
+            # One icon serves the Mac, iPhone and iPad.
+            self.assertEqual(before["supported-platforms"], {"squares": "shared"})
+            full = Path(temp) / "Full.icon"
+            shutil.copytree(source, full)
+            crowded = dict(before, groups=before["groups"] + before["groups"][:1])
+            (full / "icon.json").write_text(json.dumps(crowded))
+            self.assertNotEqual(label(full, target, "Lab").returncode, 0)
             self.assertNotEqual(label(source, source, "Lab").returncode, 0)
             self.assertNotEqual(label(source, target, "L" * 40).returncode, 0)
 
