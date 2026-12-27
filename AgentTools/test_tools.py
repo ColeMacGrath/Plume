@@ -146,7 +146,7 @@ class Rules(unittest.TestCase):
         self.assertFalse(leftovers(["Plume", "WKWebView", "Your saved proxy rules", "Reload"], private))
 
     def store_app(self, root, mobile, words="Plume", links="/System/Library/Frameworks/WebKit.framework/WebKit",
-                  manifest=True, protects=True, framework=False, version="0.0.1", extra={}):
+                  manifest=True, protects=True, framework=False, version="0.0.1", extra={}, name="Plume Images"):
         app = root / "Plume.app"
         contents = app if mobile else app / "Contents"
         contents.mkdir(parents=True)
@@ -160,6 +160,9 @@ class Rules(unittest.TestCase):
             (contents / "Extensions").mkdir()
             (contents / "Extensions/Plume.appexpt").write_bytes(
                 plistlib.dumps({"pictures": {"EXRequiresEnhancedSecurity": protects}}))
+            (contents / "Extensions/Images.appex").mkdir()
+            (contents / "Extensions/Images.appex/Info.plist").write_bytes(
+                plistlib.dumps({"CFBundleDisplayName": name} if name else {}))
         answers = [words.encode(), links.encode()]
         with mock.patch("store.subprocess.check_output", side_effect=answers):
             inspect(app, {"_private"})
@@ -169,7 +172,7 @@ class Rules(unittest.TestCase):
             broken = [dict(words="_private"), dict(words="Chromium Embedded"), dict(manifest=False),
                       dict(framework=True), dict(version="0.0.1.3"), dict(extra={"PlumeRelease": "0.0.1.3"}),
                       dict(links="/System/Library/PrivateFrameworks/Secret.framework/Secret")]
-            for change in ({}, *broken, *([dict(protects=False)] if mobile else [])):
+            for change in ({}, *broken, *([dict(protects=False), dict(name=None)] if mobile else [])):
                 with self.subTest(mobile=mobile, change=change), tempfile.TemporaryDirectory() as tmp:
                     if change:
                         self.assertRaises(ValueError, self.store_app, Path(tmp), mobile, **change)

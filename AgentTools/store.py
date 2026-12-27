@@ -45,6 +45,10 @@ def inspect(app, private):
     require("PrivateFrameworks" not in linked, f"{app.name} links a private framework.")
     require(not any(contents.rglob("*.framework")), f"{app.name} embeds a framework.")
     require(any(contents.rglob("PrivacyInfo.xcprivacy")), f"{app.name} has no privacy manifest.")
+    # App Store Connect refuses an upload with an unnamed extension, although Xcode builds it without a warning.
+    for part in contents.rglob("*.appex"):
+        named = plistlib.loads((part / "Info.plist").read_bytes()).get("CFBundleDisplayName")
+        require(named, f"{part.name} has no display name.")
     if contents == app:
         points = plistlib.loads((app / "Extensions/Plume.appexpt").read_bytes())
         require(all(point.get("EXRequiresEnhancedSecurity") is True

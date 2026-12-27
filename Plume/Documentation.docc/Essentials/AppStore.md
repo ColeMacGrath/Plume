@@ -68,7 +68,7 @@ A runtime check would leave unused code in the app, so each target compiles only
 
 Prefer a whole file over a condition. `EXCLUDED_SOURCE_FILE_NAMES` in `PlumeStore.xcconfig` names the files the store target leaves out, in groups with the reason. `Plume.xcconfig` leaves the `Touch` folders and the privacy manifest out of the direct app. A new file in `Touch` can't share its name with an excluded Mac file, because the lists match by name.
 
-`AgentTools/store.py` checks the result. It builds both store apps in Release without signing, stops on any warning, and then reads the finished programs. It fails if it finds Chromium, the updater, the assistant, proxies, a private switch from `PrivateWebKit.swift`, a private framework or an embedded one. It also checks the privacy manifest and the protection of the picture helper. `AgentTools/plume check` runs it for every runtime change.
+`AgentTools/store.py` checks the result. It builds both store apps in Release without signing, stops on any warning, and then reads the finished programs. It fails if it finds Chromium, the updater, the assistant, proxies, a private switch from `PrivateWebKit.swift`, a private framework or an embedded one. It also checks the privacy manifest and the protection of the picture helper. The helper needs a display name too, because App Store Connect refuses an upload without one, and Xcode builds it without a warning. `AgentTools/plume check` runs it for every runtime change.
 
 ### Size
 
