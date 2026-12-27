@@ -56,6 +56,31 @@ import Testing
         #expect(browser.list.count == 2)
     }
 
+    /// An iPad can show several windows, and a closed one keeps its tabs.
+    @Test func `Windows share their pins and keep their own tabs`() async throws {
+        let first = try await open(["birds.example", "nests.example"])
+        first.tabs.togglePin(first.list[0].id)
+        let second = try await open()
+        func pins(_ browser: TouchBrowser) -> [String?] {
+            browser.tabs.session.tabs.filter(\.pinned).map { $0.savedAddress?.authority }
+        }
+        #expect(pins(second) == ["birds.example"] && second.tabs.session.tabs.first?.state == .closed)
+        #expect(!second.tabs.session.tabs.contains { $0.address?.authority == "nests.example" })
+        try add("eggs.example", to: second)
+        second.tabs.togglePin(second.tab.id)
+        #expect(pins(first) == ["birds.example", "eggs.example"])
+        // The first window closes, the pin goes, and the window comes back with its tabs and without the pin.
+        let id = try #require(first.tabs.session.tabs.first { $0.pinned }?.id)
+        first.close()
+        await root.finishClosing()
+        second.tabs.togglePin(id)
+        let again = TouchBrowser(root)
+        _ = await again.open(nil, last: nil)
+        #expect(pins(again) == ["eggs.example"])
+        #expect(again.tabs.session.tabs.contains { $0.address?.authority == "nests.example" })
+        #expect(again.tabs.session.tabs.first { $0.id == id }?.pinned == false)
+    }
+
     @Test func `Close all tabs keeps every pin and wakes no sleeping tab`() async throws {
         let browser = try await open(["birds.example", "nests.example", "eggs.example"])
         let pins = browser.list.prefix(2)

@@ -10,7 +10,7 @@ Plume has its own look, but it behaves like a Mac app. Read the matching page of
 ### Windows
 
 - Real system windows and their real red, yellow and green buttons, even though the content is custom. Moving, resizing, tiling, zooming, full screen,
-  Mission Control, several displays and several Plume windows all work.
+  Mission Control, several displays and several Plume windows all work. No window is the main one: each has the pins, history and sync of its space.
 - Size, place and open tabs come back after quitting. If the display is gone, the window comes back where it can be seen.
 - Command-comma opens one native Settings window at the last pane. Every new browser preference belongs there. Menu and sidebar shortcuts select the same controls. See <doc:SettingsFlow>.
 

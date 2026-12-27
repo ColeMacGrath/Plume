@@ -716,40 +716,52 @@ import Observation
     /// - Parameters:
     ///   - id: The window whose tabs should be loaded.
     ///   - fresh: Keep only closed pins when opening an ordinary browser window.
-    func restore(_ id: UUID, fresh: Bool = false) async {
+    ///   - share: Receives the saved session and returns the closed pins of the space, or `nil` to keep this window’s own.
+    func restore(
+        _ id: UUID, fresh: Bool = false, share: ((TabSession?) async -> [Tab]?)? = nil
+    ) async {
         guard !ready, window == nil else { return }
         window = id
         #if !PLUME_STORE
             if !isPrivate { ChromeTabs.shared.register(self, id: extensionWindow) }
         #endif
+        var saved: TabSession?
         do {
-            let saved = try await store?.load(id)
-            guard !Task.isCancelled, window == id else { return }
-            if var saved {
-                saved.tabs = saved.tabs.filter(\.pinned) + saved.tabs.filter { !$0.pinned }
-                session = saved
-                if fresh {
-                    let pins = closedPins()
-                    session = pins.isEmpty ? .initial : TabSession(tabs: pins, selection: nil)
-                    if session != saved { save() }
-                }
-                for tab in session.tabs where tab.pinned {
-                    if let data = tab.pinIcon { decoration(for: tab.id).display(data.base64EncodedString()) }
-                }
-            }
+            saved = try await store?.load(id)
         } catch {
             guard !Task.isCancelled, window == id else { return }
             storageFailed = true
             unreadable = true
         }
+        guard !Task.isCancelled, window == id else { return }
+        let pins = await share?(saved)
+        guard !Task.isCancelled, window == id else { return }
+        if saved != nil || pins?.isEmpty == false {
+            var next = saved ?? (fresh ? TabSession(tabs: [], selection: nil) : .initial)
+            next.tabs = next.tabs.filter(\.pinned) + next.tabs.filter { !$0.pinned }
+            let ordered = next
+            if fresh { next = TabSession(tabs: next.closedPins, selection: nil) }
+            if let pins { (next, unshownPins) = next.mirroring(pins) }
+            session = next.tabs.isEmpty ? .initial : next
+            if saved == nil || session != ordered { save() }
+            for tab in session.tabs where tab.pinned {
+                if let data = tab.pinIcon { decoration(for: tab.id).display(data.base64EncodedString()) }
+            }
+        }
         #if DEBUG
-            if CommandLine.arguments.contains("-uitest-start") {
+            // Only the first window makes the sample pins. The next ones receive them like any other pin.
+            let samples = ["-uitest-start", "-uitest-sidebar"].first(where: CommandLine.arguments.contains)
+            let isFirst = pins?.isEmpty != false
+            if isFirst, samples == "-uitest-start" {
                 populateShelf()
-            } else if CommandLine.arguments.contains("-uitest-sidebar") {
+            } else if isFirst, samples != nil {
                 populateSidebar(many: CommandLine.arguments.contains("-uitest-many-tabs"))
             }
         #endif
         ready = true
+        #if DEBUG
+            if isFirst, samples != nil { pinsChanged?() }
+        #endif
         if let selected { activate(selected) }
     }
 
@@ -1142,8 +1154,8 @@ import Observation
             }
             guard self.session.tabs[index].address != address else { return }
             let prior = self.session.tabs[index].address
+            let home = self.session.tabs[index].savedAddress
             if self.session.tabs[index].pinned {
-                let home = self.session.tabs[index].savedAddress
                 self.session.tabs[index].pinHome = home == address ? nil : home
             }
             if prior?.authority != address?.authority || prior?.url.scheme != address?.url.scheme {
@@ -1154,6 +1166,8 @@ import Observation
             self.followHome(of: self.session.tabs[index])
             if id != self.session.selection { self.schedule(id) }
             self.save()
+            // An empty tab that was pinned first learns its address here.
+            if self.session.tabs[index].pinned, self.session.tabs[index].savedAddress != home { self.pinsChanged?() }
         }
         return page
     }
@@ -1197,6 +1211,7 @@ import Observation
             else { return }
             session.tabs[index].pinIcon = bytes
             save()
+            pinIconChanged?()
         }
     }
 
@@ -1353,13 +1368,7 @@ import Observation
         if newlyPinned, let site = tab.address?.authority {
             tab.pinTitle = Tab.cleanPinTitle(PageDecoration.caption(title: labels[id]?.title, site: site))
         }
-        if !pinned {
-            tab.pinIcon = nil
-            tab.pinHome = nil
-            tab.pinTitle = nil
-            tab.customName = nil
-            tab.artwork = nil
-        }
+        if !pinned { tab.unpin() }
         tab.parent = nil
         let offset: Int
         if let target {
@@ -1622,7 +1631,7 @@ import Observation
             }
             session = TabSession(tabs: rows + [blank], selection: blank.id)
             if CommandLine.arguments.contains("-uitest-closed-pins") {
-                session = TabSession(tabs: closedPins(), selection: nil)
+                session = TabSession(tabs: session.closedPins, selection: nil)
             }
         }
 
@@ -1832,30 +1841,47 @@ import Observation
 
     /// Signals a deliberate pin edit to the ordinary window registry.
     @ObservationIgnored var pinsChanged: (() -> Void)?
+    /// Signals that a pin learned its site’s icon, which stays on this device.
+    @ObservationIgnored var pinIconChanged: (() -> Void)?
 
-    /// Installs closed pins without replacing, waking or navigating a live page.
+    /// Pins of the space that this full window has no room for.
     ///
-    /// - Parameters:
-    ///   - managed: Existing pin identities eligible for synchronization.
-    ///   - incoming: The validated replacement in sidebar order.
-    /// - Throws: A conflicting change, private window or size error.
-    func applyPins(managed: Set<UUID>, incoming: [Tab]) throws {
-        guard ready, !isPrivate, !unreadable, !storageFailed, !draggingRow else { throw LocalStorage.Failure.invalid }
-        let next = try session.receiving(incoming, replacing: managed)
-        let addresses = Dictionary(uniqueKeysWithValues: incoming.map { ($0.id, $0.address) })
-        for tab in session.tabs where managed.contains(tab.id) {
-            if tab.state == .closed {
-                guard tab.address != addresses[tab.id] ?? nil else { continue }
-                labels.removeValue(forKey: tab.id)?.clear()
-            } else {
-                guard let address = addresses[tab.id], tab.savedAddress != address else { continue }
-            }
+    /// They still belong to the space, so nothing here may remove them.
+    @ObservationIgnored private(set) var unshownPins: [Tab] = []
+
+    /// The closed pins that the other windows of this space should show.
+    var sharedPins: [Tab] { session.closedPins + unshownPins }
+
+    /// Shows the pins of the space without replacing, waking or navigating a live page.
+    ///
+    /// - Parameter pins: Every closed pin of the space in sidebar order.
+    /// - Returns: False when the window can’t take them, such as a private one, or a pin isn’t a secure address.
+    @discardableResult func showPins(_ pins: [Tab]) -> Bool {
+        guard ready, !isPrivate, pins.allSatisfy({ $0.isShared && $0.state == .closed }) else { return false }
+        let before = Dictionary(uniqueKeysWithValues: session.tabs.map { ($0.id, $0) })
+        let (next, left) = session.mirroring(pins)
+        unshownPins = left
+        // Two pictures count as the same when only the sharper copy on this device differs.
+        let isSharper = next.tabs.contains { $0.artwork?.detail != before[$0.id]?.artwork?.detail }
+        guard next != session || isSharper else { return true }
+        let after = Dictionary(uniqueKeysWithValues: next.tabs.map { ($0.id, $0) })
+        for tab in session.tabs where tab.pinned {
+            let now = after[tab.id]
+            guard now?.pinned != true || now?.savedAddress != tab.savedAddress else { continue }
             iconWrites.removeValue(forKey: tab.id)?.cancel()
+            homeIcons[tab.id] = nil
+            if tab.state == .closed { labels[tab.id]?.clear() }
+            if now == nil { labels[tab.id] = nil }
         }
-        if session.tabs != next.tabs {
-            session.tabs = next.tabs
-            save()
+        session = next
+        for tab in next.tabs where tab.pinned && tab.pinIcon != before[tab.id]?.pinIcon {
+            homeIcons[tab.id] = nil
+            followHome(of: tab)
+            guard pages[tab.id] == nil, let data = tab.pinIcon else { continue }
+            decoration(for: tab.id).display(data.base64EncodedString())
         }
+        if session.tabs.isEmpty { add() } else { save() }
+        return true
     }
 
     /// Saves only the closed HTTPS pins from an ordinary window.
@@ -1863,23 +1889,11 @@ import Observation
     /// - Returns: Whether the window has a pin snapshot to publish after a successful write.
     func retainPinsOnClose() -> Bool {
         guard ready, !unreadable, !isPrivate else { return false }
-        let pins = closedPins()
+        let pins = sharedPins
         guard !pins.isEmpty else { return false }
         session = TabSession(tabs: pins, selection: nil)
         save()
         return true
-    }
-
-    private func closedPins() -> [Tab] {
-        session.tabs.compactMap { tab -> Tab? in
-            guard tab.pinned, !tab.transient, let address = tab.savedAddress,
-                address.url.scheme == "https"
-            else { return nil }
-            return Tab(
-                id: tab.id, address: address, pinned: true, pinTitle: tab.pinTitle,
-                customName: tab.customName, artwork: tab.artwork, pinIcon: tab.pinIcon, state: .closed
-            )
-        }
     }
 
     /// Deletes a window session when no durable pins remain.
@@ -1930,6 +1944,7 @@ import Observation
         labels.removeAll()
         sleeping.removeAll()
         pictures.removeAll()
+        unshownPins.removeAll()
         current = nil
         if store == nil { session = .initial }
         #if !PLUME_STORE

@@ -606,6 +606,44 @@ import XCUIAutomation
         try #require(app.wait(for: .notRunning, timeout: 8))
     }
 
+    /// A second window once opened without the pins and icons of the first.
+    @Test(arguments: Appearance.allCases)
+    func `Every window shows and changes the same pins`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-session", UUID().uuidString]
+        app.launch()
+        defer { app.terminate() }
+        let search = app.textFields["startSearch"].firstMatch
+        try #require(search.waitForExistence(timeout: 8))
+        search.click()
+        search.typeText("tidewater.example")
+        search.typeKey(.return, modifierFlags: [])
+        try #require(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 8))
+        app.typeKey("p", modifierFlags: [.option, .command])
+        try #require(app.offersTabCommand("Unpin tab"))
+        app.typeKey("n", modifierFlags: .command)
+        // The new window is in front and shows the pin closed, on its start page and in its sidebar.
+        let pin = app.buttons["shelf-1"].firstMatch
+        try #require(pin.waitForExistence(timeout: 8))
+        #expect(app.windows.count == 2)
+        #expect(pin.label == "Winter in the tide pools" && pin.value as? String == "Closed")
+        let front = app.windows.containing(.button, identifier: "shelf-1").firstMatch
+        try #require(front.buttons["tab-1"].waitForExistence(timeout: 5))
+        Attachment.record(front.screenshot().image, named: "Second window \(appearance)")
+        // Its own page opens here, while the other window keeps the one it had.
+        // A lone pin reports the whole shelf as its frame, whose center is above the icon.
+        pin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).click()
+        try #require(app.webViews.element(boundBy: 1).waitForExistence(timeout: 8))
+        #expect(app.webViews.count == 2)
+        // Unpinning in this window leaves both pages open as ordinary tabs, so no window has a pin.
+        app.typeKey("p", modifierFlags: [.option, .command])
+        try #require(app.offersTabCommand("Pin tab"))
+        app.typeKey("w", modifierFlags: [.shift, .command])
+        #expect(app.windows.element(boundBy: 1).waitForNonExistence(timeout: 5))
+        #expect(app.webViews.firstMatch.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 5))
+        #expect(app.offersTabCommand("Pin tab"))
+    }
+
     @Test func backgroundLinks() throws {
         let app = XCUIApplication.freshPlume()
         app.launchArguments += ["-uitest-upload", "YES"]

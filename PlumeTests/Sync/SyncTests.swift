@@ -193,7 +193,7 @@ import Testing
             defer { tabs.shutdown() }
             let address = try #require(AddressInput.destination("birds.example"))
             let item = Tab(address: address, pinned: true, pinTitle: "Birds", state: .closed)
-            try tabs.applyPins(managed: [], incoming: [item])
+            #expect(tabs.showPins([item]))
             #expect(tabs.customize(item, name: " Garden ", artwork: icon))
             #expect(!tabs.customize(item, name: "Overwrite", artwork: nil))
             #expect(tabs.retainPinsOnClose())
@@ -212,7 +212,7 @@ import Testing
             let exported = try #require(try SavedTabs.restore(backup).tabs.first)
             #expect(exported.customName == nil && exported.artwork == nil)
             tabs.select(item.id)
-            try tabs.applyPins(managed: [item.id], incoming: [item])
+            #expect(tabs.showPins([item]))
             #expect(tabs.selected?.pinCaption == "Birds" && tabs.selected?.artwork == nil)
             #expect(tabs.selected?.state == .open)
         }
@@ -228,12 +228,12 @@ import Testing
         let initial = tabs.selected?.id
         let address = try #require(AddressInput.destination("birds.example"))
         let item = Tab(address: address, pinned: true, state: .closed)
-        #expect(throws: (any Error).self) { try secret.applyPins(managed: [], incoming: [item]) }
+        #expect(!secret.showPins([item]))
         #expect(!secret.customize(item, name: "Temporary", artwork: nil))
-        try tabs.applyPins(managed: [], incoming: [item])
+        #expect(tabs.showPins([item]))
         #expect(tabs.session.tabs.first == item)
         #expect(tabs.selected?.id == initial)
-        try tabs.applyPins(managed: [item.id], incoming: [])
+        #expect(tabs.showPins([]))
         #expect(tabs.pinCount == 0)
         #expect(tabs.selected?.id == initial)
     }
@@ -548,6 +548,62 @@ import Testing
         try await root.directory.synchronize(using: cloud, environment: .production)
         let last = try SyncCheckpoint.decode(try #require(cloud.payload), account: cloud.owner)
         #expect(last.collection.profiles[0].pins.isEmpty)
+        forgetCheckpoint(key)
+        try await checkOpenWindows()
+    }
+
+    /// Every open window sends and receives the same pins, and iCloud gets each of them once.
+    private func checkOpenWindows() async throws {
+        let id = UUID(), key = "test-sync-" + UUID().uuidString
+        defer { forgetCheckpoint(key) }
+        let store = LocalStorage(temporary: true, initialSpace: id)
+        let cloud = Replica(), root = space(store, id, windows: [], key: key)
+        var windows: [TabsModel] = []
+        defer { for tabs in windows { tabs.shutdown() } }
+        for _ in 0..<3 {
+            let tabs = TabsModel(store: root.windowStore, usesStartPage: true) { _ in FakeTabPage() }
+            await root.restore(tabs, as: root.attach(nil, tabs: tabs), fresh: true)
+            windows.append(tabs)
+        }
+        func sync() async throws { try await root.directory.synchronize(using: cloud, environment: .production) }
+        func sites() -> [[String?]] {
+            windows.map { $0.session.tabs.filter(\.pinned).map { $0.savedAddress?.authority } }
+        }
+        let birds = try #require(AddressInput.destination("birds.example"))
+        try #require(windows[1].visitFromStart(birds))
+        windows[1].current?.navigation.location = .web(birds, secure: true)
+        windows[1].togglePin()
+        let own = try #require(windows[1].selected?.id)
+        // This one never leaves the device, but every window here shows it.
+        let login = try #require(AddressInput.destination("nests.example/login"))
+        try #require(windows[0].visitFromStart(login))
+        windows[0].current?.navigation.location = .web(login, secure: true)
+        windows[0].togglePin()
+        try await sync()
+        var saved = try SyncCheckpoint.decode(try #require(cloud.payload), account: cloud.owner)
+        try #require(saved.collection.profiles[0].pins.map(\.id) == [own])
+
+        // Another device adds a pin and renames the first one.
+        var other = saved.collection
+        other.profiles[0].pins[0].customName = "Birds at home"
+        other.profiles[0].pins.append(.init(id: UUID(), address: "https://tides.example/"))
+        other.version = 2
+        saved = SyncCheckpoint(account: saved.account, revision: saved.revision + 1, collection: other)
+        cloud.payload = try JSONEncoder().encode(saved)
+        try await sync()
+        #expect(sites() == Array(repeating: ["birds.example", "tides.example", "nests.example"], count: 3))
+        #expect(windows.allSatisfy { $0.session.tabs.first { $0.id == own }?.customName == "Birds at home" })
+        #expect(windows[1].selected?.id == own && windows[1].selected?.state == .open)
+
+        // Removing it in a window that didn’t make it removes it everywhere.
+        windows[2].togglePin(own)
+        let writes = cloud.writes
+        try await sync()
+        #expect(cloud.writes == writes + 1)
+        saved = try SyncCheckpoint.decode(try #require(cloud.payload), account: cloud.owner)
+        #expect(saved.collection.profiles[0].pins.map(\.address) == ["https://tides.example/"])
+        #expect(sites() == Array(repeating: ["tides.example", "nests.example"], count: 3))
+        #expect(windows[1].selected?.id == own && windows[1].selected?.pinned == false)
     }
 
     @Test func mergeCost() throws {

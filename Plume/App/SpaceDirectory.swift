@@ -291,7 +291,7 @@ import Observation
         let history = try await database.syncHistory(for: environment)
         let metadata = try await database.sharedItems(initial: initial)
         var local = SyncCollection(profiles: metadata, routes: routes)
-        var layout = [UUID: [UUID: [SyncCollection.Pin]]]()
+        var pins = [UUID: [SyncCollection.Pin]]()
         for index in local.profiles.indices {
             let id = local.profiles[index].local(initial, position: index).id
             if id != initial, cached[id] == nil,
@@ -300,9 +300,9 @@ import Observation
                 continue
             }
             guard let windows = registry(id) else { throw SyncIssue.busy }
-            let map = try await windows.sharedPins()
-            layout[id] = map
-            local.profiles[index].pins = map.keys.sorted().flatMap { map[$0] ?? [] }
+            let own = try await windows.syncedPins()
+            pins[id] = own
+            local.profiles[index].pins = own
             let known = history.previous?.collection.profiles.first { $0.id == local.profiles[index].id }
             if local.profiles[index].pins.isEmpty, known?.pins.isEmpty == false, try await windows.lacksSavedTabs() {
                 throw SyncIssue.invalid
@@ -333,9 +333,9 @@ import Observation
             listings = proposed
             for (index, profile) in next.profiles.enumerated() {
                 let id = proposed[index].id
-                if layout[id] == nil && profile.pins.isEmpty { continue }
+                if pins[id] == nil && profile.pins.isEmpty { continue }
                 guard let windows = registry(id) else { throw SyncIssue.busy }
-                try await windows.receivePins(profile.pins, replacing: layout[id] ?? [:])
+                try await windows.receivePins(profile.pins, replacing: pins[id] ?? [])
             }
             if routes != next.routes {
                 guard links.rows == original, !links.busy else { throw SyncIssue.busy }

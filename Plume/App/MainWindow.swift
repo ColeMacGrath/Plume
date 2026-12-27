@@ -209,7 +209,7 @@ struct MainWindow: View {
             await next.finishClosing()
             guard !Task.isCancelled, tabs === target, sessions === next else { return }
             let window = next.attach(nil, tabs: target)
-            await target.restore(window, fresh: target.usesStartPage)
+            await next.restore(target, as: window, fresh: target.usesStartPage)
         }
     }
 
@@ -1631,7 +1631,7 @@ struct MainWindow: View {
         guard !Task.isCancelled else { return }
         let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
         windowID = id.uuidString
-        await tabs.restore(id, fresh: tabs.usesStartPage)
+        await sessions.restore(tabs, as: id, fresh: tabs.usesStartPage)
         await directory?.load()
         #if DEBUG
             if CommandLine.arguments.contains("-preview-floating"), let page = tabs.current?.navigation,

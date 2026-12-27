@@ -77,6 +77,10 @@ If the encrypted storage can't be opened or written, `StorageNotice` says so. Pl
 
 Several links can arrive together. Plume shows the last one. The others become sleeping tabs that load once they are opened, so their addresses are saved and cost no web process.
 
+### Several windows on iPad
+
+Open another one with Window → New Window in the menu bar, or hold Plume in the Dock. Every window shows the pins of its space, and a change in one appears in the others. A closed window keeps its other tabs for the next one that opens. See <doc:TabsFlow#Several-windows>.
+
 ### Moving to a new device
 
 The storage key never leaves its device, so the sealed files are kept out of the device’s backup. A new iPhone would receive files that nobody can open. Plume starts empty there. With <doc:SyncFlow> on, the synchronized items return. Saved downloads are ordinary files and stay in the backup.

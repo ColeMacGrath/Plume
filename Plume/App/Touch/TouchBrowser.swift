@@ -82,7 +82,7 @@ import SwiftUI
         guard !Task.isCancelled else { return nil }
         let owner = tabs
         let window = root.attach(id, tabs: owner)
-        await owner.restore(window)
+        await root.restore(owner, as: window)
         fill(owner)
         await root.directory.load()
         refresh()
@@ -143,7 +143,7 @@ import SwiftUI
         opening = Task { [tabs] in
             await next.finishClosing()
             guard !Task.isCancelled else { return }
-            await tabs.restore(next.attach(nil, tabs: tabs))
+            await next.restore(tabs, as: next.attach(nil, tabs: tabs))
             fill(tabs)
         }
     }

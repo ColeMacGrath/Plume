@@ -144,6 +144,8 @@ An offscreen browser window test resizes a simulated document 60 times, verifies
 
 Open Plume Debug with `-uitest-resize` to load a simulated article with 8,000 decorative tiles. Drag the lower-right corner. The visible scroll area should follow the top, trailing and bottom edges. The web document itself extends below the window. Enter and exit full screen and check that the smaller size returns. The attachment includes the gesture and automation overhead. For Spanish, launch Debug with `-AppleLanguages (es) -AppleLocale es_MX -uitest-permission`. Escape must deny the simulated request. The fake page holds its label in a document view so a disabled field style never compounds the browser’s dimming. After a location reset, retry opens a new document and must ask again. Deny that new request before checking the page content.
 
+For pins in several windows run SharedPinsTests, TabsTests, SyncTests and the `TabsUITests` case with two windows, and TouchBrowserTests on iPad. SharedPinsTests opens windows through ``WindowSessions/restore(_:as:fresh:)`` like the app. It covers changes from any window, a full window, a crash, a window that closes too early, lists from older versions and failed reads. By hand, open three windows, change the order of the pins in one, close them in any order and start again.
+
 ### UI tests
 
 - Cover essential browser actions. For example, open a site, switch tabs, close a tab, use Command-T, go back.

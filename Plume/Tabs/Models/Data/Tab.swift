@@ -13,7 +13,9 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
         case closed
     }
 
-    /// A stable identifier scoped to one window.
+    /// A stable identifier within one window.
+    ///
+    /// The windows of a space use the same one for a shared pin.
     var id = UUID()
     /// The last committed website, or nil for a new tab or local content.
     var address: WebAddress?
@@ -88,6 +90,47 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
 
     /// A redrawn icon for this ordinary HTTPS pin, absent for transient destinations.
     var pinIcon: Data?
+
+    /// Whether every ordinary window of the space shows this pin.
+    ///
+    /// Only a secure address does. Anything else stays in its window and ends with it.
+    var isShared: Bool { pinned && !transient && savedAddress?.url.scheme == "https" }
+
+    /// Whether the person gave this pin its own name or picture.
+    private var isCustom: Bool { customName != nil || artwork != nil }
+
+    /// Joins this pin with one for the same address from another window.
+    ///
+    /// Every device keeps the same one of the two. Otherwise two devices could each remove the other’s through iCloud.
+    ///
+    /// - Parameter other: A closed pin of another window.
+    /// - Returns: The pin to keep, or `nil` when both were changed by hand in different ways.
+    func joined(with other: Self) -> Self? {
+        guard address == other.address else { return nil }
+        let isFirst: Bool
+        if isCustom == other.isCustom {
+            guard customName == other.customName, artwork == other.artwork else { return nil }
+            isFirst = id.uuidString < other.id.uuidString
+        } else {
+            isFirst = isCustom
+        }
+        var kept = isFirst ? self : other
+        let gone = isFirst ? other : self
+        kept.pinTitle = kept.pinTitle ?? gone.pinTitle
+        kept.pinIcon = kept.pinIcon ?? gone.pinIcon
+        return kept
+    }
+
+    /// Turns a pin into an ordinary tab that stays on its page.
+    mutating func unpin() {
+        pinned = false
+        pinHome = nil
+        pinTitle = nil
+        pinIcon = nil
+        customName = nil
+        artwork = nil
+    }
+
     /// Whether automatic sleep is disabled.
     var keepAwake = false
     /// The current lifetime of this tab.
@@ -230,52 +273,91 @@ nonisolated struct TabSession: Sendable, Equatable {
         return Self(tabs: retained, selection: chosen?.id)
     }
 
-    /// Installs closed pins without replacing or waking a tab that is open.
+    /// The most tabs that one window holds and storage accepts.
+    static let limit = 1000
+
+    /// The shared pins as a closed window keeps them, in sidebar order.
+    var closedPins: [Tab] {
+        tabs.filter(\.isShared).map { tab in
+            Tab(
+                id: tab.id, address: tab.savedAddress, pinned: true, pinTitle: tab.pinTitle,
+                customName: tab.customName, artwork: tab.artwork, pinIcon: tab.pinIcon, state: .closed)
+        }
+    }
+
+    /// Shows the pins of the space in this window without opening, waking or moving a page.
     ///
-    /// - Parameters:
-    ///   - incoming: The validated replacement in sidebar order.
-    ///   - managed: Existing pin identities eligible for synchronization.
-    /// - Returns: The new order with the same selection.
-    /// - Throws: A conflicting change or size error.
-    func receiving(_ incoming: [Tab], replacing managed: Set<UUID>) throws -> Self {
-        guard incoming.allSatisfy({ $0.pinned && $0.state == .closed && $0.address?.url.scheme == "https" }) else {
-            throw LocalStorage.Failure.invalid
-        }
-        let existing = tabs.filter { managed.contains($0.id) }
-        let byID = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
-        let requested = Set(incoming.map(\.id))
-        guard requested.count == incoming.count, existing.allSatisfy(\.pinned) else {
-            throw LocalStorage.Failure.invalid
-        }
-        var rest = tabs.filter { !managed.contains($0.id) }
-        guard !rest.contains(where: { requested.contains($0.id) }) else { throw LocalStorage.Failure.invalid }
-        var pins: [Tab] = []
-        for pin in incoming {
-            if var tab = byID[pin.id], tab.state != .closed || tab.savedAddress == pin.address {
-                if tab.savedAddress != pin.address {
-                    // Another device changed the address. The page that is open here stays where it is.
-                    if tab.savedAddress?.authority != pin.address?.authority { tab.pinTitle = nil }
-                    tab.pinHome = tab.address == pin.address ? nil : pin.address
-                    tab.pinIcon = nil
-                }
-                tab.customName = pin.customName
-                if tab.artwork != pin.artwork { tab.artwork = pin.artwork }
-                pins.append(tab)
+    /// Whether a pin is open belongs to each window. An open pin that is gone from the list stays as an ordinary tab.
+    ///
+    /// - Parameter pins: The closed pins of the space in sidebar order.
+    /// - Returns: The new list with the same selection, and the pins that a full window has no room for.
+    func mirroring(_ pins: [Tab]) -> (session: Self, left: [Tab]) {
+        let mine = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        let shared = Set(pins.map(\.id))
+        var others: [Tab] = []
+        var released: [Tab] = []
+        var gone = Set<UUID>()
+        for var tab in tabs where !shared.contains(tab.id) {
+            if !tab.isShared {
+                others.append(tab)
+            } else if tab.state == .closed {
+                gone.insert(tab.id)
             } else {
-                pins.append(pin)
+                tab.unpin()
+                released.append(tab)
             }
         }
-        for var tab in existing where !requested.contains(tab.id) && tab.state != .closed {
-            tab.pinned = false
-            tab.pinHome = nil
-            tab.pinTitle = nil
-            tab.pinIcon = nil
-            tab.customName = nil
-            tab.artwork = nil
-            rest.append(tab)
+        others += released
+        if !gone.isEmpty {
+            for index in others.indices where others[index].parent.map(gone.contains) == true {
+                others[index].parent = nil
+            }
         }
-        guard pins.count + rest.count <= 1000 else { throw LocalStorage.Failure.invalid }
-        return Self(tabs: pins + rest, selection: selection)
+        var room = Self.limit - others.count - shared.intersection(mine.keys).count
+        var shown: [Tab] = []
+        var left: [Tab] = []
+        for pin in pins {
+            guard let own = mine[pin.id] else {
+                if room > 0 { shown.append(pin) } else { left.append(pin) }
+                room -= 1
+                continue
+            }
+            var tab = pin
+            tab.keepAwake = own.keepAwake
+            tab.inactiveSince = own.inactiveSince
+            if own.state != .closed {
+                tab.address = own.address
+                tab.pinHome = own.address == pin.address ? nil : pin.address
+                tab.state = own.state
+            }
+            shown.append(tab)
+        }
+        return (Self(tabs: shown + others, selection: selection), left)
+    }
+
+    /// Joins the pins of windows that each kept their own list.
+    ///
+    /// The same address pinned in two windows becomes one pin. Two pins for one address in the same window stay.
+    ///
+    /// - Parameter windows: The saved windows of one space, starting with the one whose order counts.
+    /// - Returns: Closed pins in sidebar order.
+    /// - Throws: ``LocalStorage/Failure/invalid`` when they don’t fit in one window.
+    static func merging(_ windows: [Self]) throws -> [Tab] {
+        var pins: [Tab] = []
+        for window in windows {
+            var earlier = Array(pins.indices)
+            for pin in window.closedPins where !pins.contains(where: { $0.id == pin.id }) {
+                if let match = earlier.firstIndex(where: { pins[$0].joined(with: pin) != nil }),
+                    let kept = pins[earlier[match]].joined(with: pin)
+                {
+                    pins[earlier.remove(at: match)] = kept
+                } else {
+                    pins.append(pin)
+                }
+            }
+        }
+        guard pins.count <= limit else { throw LocalStorage.Failure.invalid }
+        return pins
     }
 
     /// Creates a session containing one new tab.
