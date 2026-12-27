@@ -1,0 +1,17 @@
+@layer components {
+  /* All sizes inside a device follow its points. This screen has 402 by 874, like an iPhone. */
+  .phone {
+    --pt: calc(var(--phone) / 402);
+    position: relative;
+    width: var(--phone);
+    aspect-ratio: 402 / 874;
+    border-radius: calc(58 * var(--pt));
+    corner-shape: squircle;
+    background: #05080a;
+    box-shadow: 0 0 0 calc(9 * var(--pt)) #05080a, 0 0 0 calc(10.5 * var(--pt)) #59666c, 0 0 0 calc(13 * var(--pt)) #aab4b8, 0 0 0 calc(14 * var(--pt)) #4d595e,
+      0 calc(60 * var(--pt)) calc(90 * var(--pt)) calc(-30 * var(--pt)) #0d222999;
+  }
+
+  .phone .screen { inset: 0; border-radius: inherit; }
+  @supports (corner-shape: squircle) { .phone { border-radius: calc(78 * var(--pt)); } }
+}

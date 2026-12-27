@@ -1,0 +1,61 @@
+@layer scenes {
+  /* The colors can be animated because the browser knows that they are colors. */
+  @property --sky-top { syntax: "<color>"; inherits: true; initial-value: #b9b4f2; }
+  @property --sky-middle { syntax: "<color>"; inherits: true; initial-value: #ddd3fa; }
+  @property --sky-low { syntax: "<color>"; inherits: true; initial-value: #f9d9e4; }
+
+  :root, .dawn { --sky-top: light-dark(#b9b4f2, #0e0d26); --sky-middle: light-dark(#ddd3fa, #251f4b); --sky-low: light-dark(#f9d9e4, #5a3259); }
+  :root:has(:is([data-moment="night"], [data-moment="page-night"]):first-child) { --sky-top: #071016; --sky-middle: #0c1c24; --sky-low: #17303a; color-scheme: dark; }
+
+  :root:has([data-moment="page-day"]) { --sky-top: light-dark(#9ccbe0, #0b1a2e); --sky-middle: light-dark(#dcecec, #1c3350); --sky-low: light-dark(#ffd9b0, #6b3d2c); }
+  :root:has([data-moment="page-dusk"]) { --sky-top: light-dark(#9db7dc, #0a1330); --sky-middle: light-dark(#e2cfe0, #2c2350); --sky-low: light-dark(#ffb48a, #8a3b3a); }
+  :root:has([data-moment="page-light"]) { --sky-top: light-dark(#c3c1f5, #100f2b); --sky-middle: light-dark(#ecdcf6, #332a5c); --sky-low: light-dark(#ffd9d2, #7a4258); }
+
+  /* What everyone sees first, and all that is needed without WebGL. The same sky as in light/moments.js. */
+  .sky { position: absolute; z-index: -1; inset: 0; overflow: clip; }
+
+  /*
+   * It stands still while the page scrolls. Safari on iPhone cuts fixed elements off at its glass bars, but not
+   * sticky ones, so --under lets the sky go on behind them.
+   */
+  .window { --under: 0px; position: sticky; top: 0; height: 100lvh; }
+  @media (max-aspect-ratio: 95/100) and (pointer: coarse) { .window { --under: 9rem; } }
+
+  .window::after { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--under)) 0; background: linear-gradient(var(--sky-top), var(--sky-middle) 50%, var(--sky-low)); }
+
+  /* The feather from the icon as a picture, until the live one stands in the same place. */
+  .window img { position: absolute; left: calc(50% + 33lvh); top: 50%; width: 98lvh; height: auto; translate: -50% -50%; }
+  .window:has(.ready) img { opacity: 0; transition: opacity 0.2s 0.5s; }
+  @media (max-aspect-ratio: 95/100) { .window img { left: calc(50% + 1lvh); top: 27%; width: 43lvh; } }
+
+  /* The other pages: smaller, and where light/moments.js puts the live one. */
+  .inner .window img { left: calc(50% + 44lvh); top: 42%; width: 82lvh; }
+  .inner:has([data-moment="page-day"]) .window img { --turn: 0.5rad; }
+  .inner:has([data-moment="page-dusk"]) .window img { --turn: -0.2rad; }
+  .inner:has([data-moment="page-night"]) .window img { --turn: 0.12rad; }
+  .inner .window img { rotate: var(--turn, 0rad); }
+  .inner:has([data-moment="page-light"]) .window img { left: calc(50% + 40lvh); width: 46lvh; }
+  @media (max-aspect-ratio: 95/100) {
+    .inner .window img { left: calc(50% + 4lvh); top: 24%; width: 42lvh; }
+    .inner:has([data-moment="page-light"]) .window img { left: 50%; width: 24lvh; }
+  }
+
+  .light { position: absolute; left: 0; top: calc(-1 * var(--under)); width: 100%; height: calc(100% + 2 * var(--under)); opacity: 0; transition: opacity 0.7s; }
+  .light.ready { opacity: 1; }
+
+  /* Words arrive and leave with the scroll. Without this feature they simply stand there. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      :root:has([data-moment="morning"]) { animation: to-morning linear both; animation-timeline: scroll(root); }
+      .copy > * { animation: arrive linear both, leave linear both; animation-timeline: view(block), view(block 4.5rem 0rem); animation-range: entry 35% entry 105%, exit 0% exit 90%; }
+      /* A device is solid. It only moves, and never lets the sky shine through. */
+      .show { animation: rise linear both; animation-timeline: view(block); animation-range: entry 0% entry 100%; }
+      .moment:first-of-type .copy > * { animation-name: none, leave; }
+    }
+  }
+
+  @keyframes to-morning { to { --sky-top: light-dark(#bfdce6, #08181f); --sky-middle: light-dark(#e3eff0, #12303a); --sky-low: light-dark(#ffe2cb, #5a3022); } }
+  @keyframes arrive { from { opacity: 0; transform: translateY(4rem); } }
+  @keyframes rise { from { transform: translateY(6rem); } }
+  @keyframes leave { to { opacity: 0; transform: translateY(-3rem); } }
+}

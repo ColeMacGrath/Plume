@@ -1,0 +1,31 @@
+@layer layout {
+  /* Assisted scroll, on the home page only. The browser does it, so it feels like any other scrolling on this device. */
+  html:has(.arc) { scroll-snap-type: y proximity; }
+
+  /* Strict only where a whole section fits. The size is in em, so larger text turns it off too. */
+  @media (min-height: 40em) { html:has(.arc) { scroll-snap-type: y mandatory; } }
+
+  @media (prefers-reduced-motion: reduce) { html:has(.arc) { scroll-snap-type: none; } }
+
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+  .moment {
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-height: 100svh;
+    padding: 6rem var(--gutter) 3rem;
+    scroll-snap-align: start;
+  }
+
+  .copy { display: grid; justify-items: start; gap: 1.5rem; max-width: min(46vw, 46rem); }
+  .copy > p { max-width: 30rem; color: var(--quiet); font-size: clamp(1.0625rem, 1.35vw, 1.3125rem); }
+  .copy > .small { font-size: 0.875rem; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin-top: 0.5rem; }
+
+  /* Upright windows: the picture above, the words below it. light/journey.js uses the same limit. */
+  @media (max-aspect-ratio: 95/100) {
+    .moment { align-items: end; padding: 5.5rem var(--gutter) max(2.5rem, env(safe-area-inset-bottom)); }
+    .copy { max-width: 38rem; gap: 1.125rem; }
+  }
+}

@@ -1,0 +1,13 @@
+@layer scenes {
+  .morning { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2rem; }
+  .morning .show { justify-self: center; --phone: min(34vw, calc((100svh - 7.5rem) * 0.445)); margin-top: 2.5rem; }
+
+  @media (max-aspect-ratio: 95/100) {
+    /* Words, device, controls: what a thumb needs is at the bottom. The second stop shows the whole phone. */
+    .morning { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 1.125rem; padding-bottom: 1.25rem; }
+    .morning .copy { display: contents; }
+    .morning .show { order: 1; --phone: min(76vw, 25rem, max(14rem, calc((100svh - 11.5rem) * 0.46))); margin: 0.75rem 0; }
+    .morning .tries { order: 2; scroll-snap-align: end; scroll-margin-bottom: 1.25rem; }
+    .morning .more { display: none; }
+  }
+}

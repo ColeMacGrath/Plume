@@ -1,0 +1,141 @@
+@layer components {
+  .skip {
+    position: fixed;
+    z-index: 3;
+    top: 0.75rem;
+    left: var(--gutter);
+    padding: 0.75rem 1.25rem;
+    border-radius: 99rem;
+    background: var(--action);
+    color: #fff;
+    translate: 0 -200%;
+    opacity: 0;
+  }
+
+  .skip:focus { translate: 0 0; opacity: 1; }
+
+  .top {
+    position: fixed;
+    z-index: 2;
+    inset: max(1rem, env(safe-area-inset-top)) var(--gutter) auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    pointer-events: none;
+  }
+
+  .top > * { pointer-events: auto; }
+
+  .mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 2.75rem;
+    font: 600 1.1875rem/1 var(--display);
+    letter-spacing: -0.03em;
+    text-decoration: none;
+  }
+
+  .mark img { display: block; width: 2.125rem; height: 2.125rem; }
+
+  /* One piece of glass. A bright rim and what is behind it, softened. */
+  .glass {
+    border-radius: 99rem;
+    background: light-dark(#ffffff70, #11171e8c);
+    -webkit-backdrop-filter: blur(1.25rem) saturate(1.5);
+    backdrop-filter: blur(1.25rem) saturate(1.5);
+    box-shadow: inset 0 0 0 1px light-dark(#ffffff8c, #ffffff1f), inset 0 1px 0 light-dark(#ffffff, #ffffff4d),
+      0 0.5rem 2rem -0.75rem #0d222940;
+  }
+
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .glass { background: light-dark(#f6f9f9, #11171e); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+
+  .pages { display: flex; padding: 0.25rem; margin: 0; list-style: none; }
+
+  .pages a {
+    display: grid;
+    place-items: center;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border-radius: 99rem;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    text-decoration: none;
+    transition: background 0.2s;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  .pages svg { display: none; width: 1.375rem; }
+  .pages span { transition: opacity 0.16s, translate 0.45s var(--bounce); }
+
+  .pages a[aria-current] { background: light-dark(#0d22291a, #ffffff26); }
+  @media (hover: hover) { .pages a:hover { background: light-dark(#0d22291a, #ffffff26); } }
+
+  /*
+   * The chosen page leaves the bar as a drop of colored glass, like the app's strip. ui/liquid-menu.js draws it.
+   * It lies behind the bar, so the bar's own glass softens the place where they meet.
+   */
+  .top nav { position: relative; }
+  .drop { position: absolute; z-index: -1; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; visibility: hidden; color: #fff; filter: drop-shadow(0 0.375rem 0.75rem #0d222947); }
+  .drop.out { visibility: visible; }
+  .drop path.shape { cursor: pointer; pointer-events: auto; }
+  .drop .word { font: 600 0.8125rem/1 var(--text); text-anchor: middle; fill: currentColor; pointer-events: none; }
+  .drop .icon { pointer-events: none; }
+  .pages.liquid a.chosen { background: none; }
+  .pages.liquid a.chosen span { opacity: 0; translate: 0 0.5rem; }
+  .pages.liquid, .pages.liquid a { touch-action: none; }
+
+  .menu { display: none; }
+
+  /* Small windows keep one button. The list grows out of it. */
+  @media (max-width: 52rem) {
+    .menu {
+      display: grid;
+      place-items: center;
+      width: 2.75rem;
+      height: 2.75rem;
+      padding: 0;
+      border: 0;
+      color: inherit;
+      anchor-name: --menu;
+      cursor: pointer;
+    }
+
+    .menu { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+    .menu svg { width: 1.25rem; }
+    .pages { padding: 0.5rem; }
+
+    .pages:not(:popover-open) { display: none; }
+
+    .pages:popover-open {
+      position: fixed;
+      inset: 4.5rem var(--gutter) auto auto;
+      flex-direction: column;
+      width: 14rem;
+      border: 0;
+      border-radius: var(--radius);
+      color: var(--ink);
+      transform-origin: 90% 0;
+      animation: grow 0.55s var(--bounce);
+    }
+
+    .pages:popover-open a { grid-template-columns: 1.375rem auto; justify-content: start; gap: 0.875rem; min-height: 3rem; }
+    .pages:popover-open svg { display: block; }
+    /* The drop leaves to the left here, so the whole row empties. */
+    .pages.liquid:popover-open a.chosen > * { opacity: 0; translate: -0.75rem 0; }
+    .pages svg { transition: opacity 0.16s, translate 0.45s var(--bounce); }
+  }
+
+  /* On wide windows the list is a plain part of the page, not a popover. */
+  @media (min-width: 52.01rem) {
+    .pages { position: static; inset: auto; width: auto; height: auto; border: 0; color: inherit; overflow: visible; }
+  }
+
+  @keyframes grow { from { opacity: 0; scale: 0.6 0.4; } }
+  @media (prefers-reduced-motion: reduce) { .pages:popover-open { animation: none; } .pages span, .pages svg { transition: none; } }
+}

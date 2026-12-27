@@ -1,0 +1,26 @@
+@layer scenes {
+  .day { grid-template-columns: minmax(0, 1fr) auto; gap: 2.5rem; }
+  .day .copy { max-width: 26rem; }
+  .day h2 { font-size: clamp(2.25rem, min(4.3vw, 9vh), 4.5rem); }
+  .dusk h2 { font-size: clamp(2.25rem, min(4.8vw, 9vh), 4.75rem); }
+  .day .show { justify-self: end; margin-right: 2.5rem; --mac: min(58vw, calc((100svh - 9rem) * 1.55)); }
+
+  .dusk { grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr); gap: 2rem; }
+  .dusk .cards { max-width: 27rem; justify-self: end; margin-right: 2.5rem; }
+
+  @media (max-aspect-ratio: 95/100) {
+    .day { grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 1.125rem; padding-bottom: 1.25rem; }
+    .day .copy { display: contents; }
+    .day .show { order: 1; margin: 0; justify-self: center; --mac: min(calc(100vw - 2 * var(--gutter)), 46rem); }
+    /* A smaller window, so its words stay readable. */
+    .day .mac { --wide: 720; aspect-ratio: 720 / 700; }
+    .day .tries { order: 2; }
+    .day .more { order: 3; justify-self: start; }
+
+    .dusk { grid-template-columns: minmax(0, 1fr); align-content: space-between; }
+    .dusk .cards { max-width: none; margin: 0; justify-self: stretch; }
+    .dusk .card { padding: 1.25rem 1.5rem; border-radius: 1.75rem; }
+    .dusk .card h3 { font-size: 1.375rem; }
+  }
+  @media (min-width: 40rem) and (max-aspect-ratio: 95/100) { .dusk .cards { grid-template-columns: 1fr 1fr; } }
+}

@@ -1,0 +1,17 @@
+@layer scenes {
+  .noon { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: 2rem; }
+  .noon .copy { max-width: 26rem; }
+  .noon .show { justify-self: end; margin-right: 2.5rem; --duo: min(57vw, calc((100svh - 11rem) * 1.395)); }
+  .noon .button { border: 0; font: 600 1rem var(--text); cursor: pointer; }
+  #unfold[aria-pressed="false"] .when-open, #unfold[aria-pressed="true"] .when-closed { display: none; }
+
+  @media (max-aspect-ratio: 95/100) {
+    .noon { grid-template-columns: auto minmax(0, 1fr); align-content: space-between; justify-items: start; gap: 1.125rem 0.75rem; padding-bottom: 1.25rem; }
+    .noon .copy { display: contents; }
+    .noon .copy > :is(h2, p), .noon .show { grid-column: 1 / -1; max-width: 38rem; }
+    /* Closed, it may be larger, because only its right half is there. */
+    .noon .show { order: 1; --duo: min(91vw, 48rem, calc((100svh - 23rem) * 1)); --closed-shift: -25%; --closed-scale: 1.4; margin: calc(var(--duo) * 0.15) 0; justify-self: center; }
+    .noon .button { order: 2; }
+    .noon .tries { order: 3; width: calc(100% + var(--gutter)); margin-inline: 0; padding-inline: 0 var(--gutter); scroll-snap-align: end; scroll-margin-bottom: 1.25rem; }
+  }
+}

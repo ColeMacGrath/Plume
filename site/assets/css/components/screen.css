@@ -1,0 +1,31 @@
+@layer components {
+  /* Without scripts or WebGL a device can't work. Its words stay, and nothing pretends to answer. */
+  .still .show, .still .tries, .still #unfold { display: none; }
+  @media (scripting: none) { .show, .tries, #unfold { display: none; } }
+
+  /* The live screen of a device. The glass lies below, words and symbols above it. */
+  .screen { position: absolute; overflow: hidden; corner-shape: squircle; background: #0e3f47; }
+  .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.35s; }
+  .live .screen canvas { opacity: 1; }
+  .ink-layer { cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  .ink-layer.own { cursor: grab; }
+  .ink-layer.own:active { cursor: grabbing; }
+
+  /* The ghost finger. It only shows where a touch is, and never takes one. */
+  .ghost {
+    position: absolute;
+    width: calc(46 * var(--pt));
+    aspect-ratio: 1;
+    border-radius: 50%;
+    translate: -50% -50%;
+    background: radial-gradient(#ffffff8c, #ffffff59 60%, #ffffff33);
+    box-shadow: 0 0 0 1px #0d222933, 0 calc(4 * var(--pt)) calc(14 * var(--pt)) #0d22294d;
+    opacity: 0;
+    scale: 1.5;
+    transition: opacity 0.22s, scale 0.35s var(--settle);
+    pointer-events: none;
+  }
+
+  .ghost.pressing { opacity: 1; scale: 1; }
+  @media (prefers-reduced-motion: reduce) { .ghost { transition: none; } }
+}

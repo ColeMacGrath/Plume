@@ -1,0 +1,28 @@
+@layer components {
+  /* The gestures to watch. The pressed one plays now. */
+  .tries { display: flex; flex-wrap: wrap; gap: 0.5rem; max-width: 32rem; }
+
+  .tries button {
+    min-height: 2.75rem;
+    padding: 0 1.125rem;
+    border: 0;
+    border-radius: 99rem;
+    background: light-dark(#ffffff8c, #ffffff1a);
+    box-shadow: inset 0 0 0 1px light-dark(#ffffffb3, #ffffff26);
+    color: var(--ink);
+    font: 500 0.9375rem/1.2 var(--text);
+    cursor: pointer;
+    transition: background 0.25s, color 0.25s, scale 0.5s var(--bounce);
+  }
+
+  .tries button:active { scale: 0.94; }
+  .tries button[aria-pressed="true"] { background: var(--ink); color: light-dark(#fff, #0d2229); }
+  @media (hover: hover) { .tries button:not([aria-pressed="true"]):hover { background: light-dark(#ffffffd9, #ffffff33); } }
+  @media (prefers-reduced-motion: reduce) { .tries button { transition: none; } }
+
+  @media (max-aspect-ratio: 95/100) {
+    /* One line that scrolls sideways, so the device keeps its room. */
+    .tries { flex-wrap: nowrap; width: calc(100% + 2 * var(--gutter)); max-width: none; margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); overflow-x: auto; scrollbar-width: none; }
+    .tries button { flex: none; }
+  }
+}

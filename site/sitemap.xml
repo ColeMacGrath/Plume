@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/features/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/features/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/features/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/versions/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/versions/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/versions/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/security/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/security/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/security/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/privacy/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/support/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/support/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/support/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/es/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/es/features/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/features/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/features/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/es/versions/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/versions/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/versions/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/es/security/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/security/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/security/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/es/privacy/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/privacy/"/>
+  </url>
+  <url>
+    <loc>https://colemacgrath.github.io/Plume/es/support/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://colemacgrath.github.io/Plume/support/"/>
+    <xhtml:link rel="alternate" hreflang="es" href="https://colemacgrath.github.io/Plume/es/support/"/>
+  </url>
+</urlset>

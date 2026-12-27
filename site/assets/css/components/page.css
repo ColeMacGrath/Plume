@@ -1,0 +1,118 @@
+@layer components {
+  .tongue { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; margin-left: auto; font-size: 0.8125rem; font-weight: 600; text-decoration: none; }
+
+  /* The end of every page. On the home page it lies in the last sky, elsewhere on the sheet. */
+  .end { position: relative; display: grid; gap: 1rem; padding: 2.5rem var(--gutter) max(2rem, env(safe-area-inset-bottom)); color: var(--quiet); font-size: 0.9375rem; scroll-snap-align: end; }
+  .end ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin: 0; padding: 0; list-style: none; }
+  .end a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--ink); font-weight: 500; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 0.3em; }
+  .end .small { font-size: 0.8125rem; }
+
+  /* Pages to read: a little sky, then a calm sheet that slides over it. */
+  .inner { --sheet: light-dark(#f8fafa, #0d161c); --line: light-dark(#0d22291f, #ffffff24); }
+  .inner .opening { min-height: min(82svh, 46rem); padding-bottom: 5rem; }
+  .inner .opening h1 { font-size: clamp(2.5rem, min(5.4vw, 10vh), 5rem); }
+  .inner .opening .small a { color: inherit; }
+  /* Words pass under the header here, so the name gets its own piece of glass. */
+  .inner .mark { margin-left: -0.375rem; padding: 0 1rem 0 0.375rem; border-radius: 99rem; background: color-mix(in srgb, var(--sheet) 45%, transparent); -webkit-backdrop-filter: blur(1.25rem) saturate(1.5); backdrop-filter: blur(1.25rem) saturate(1.5); }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .inner .mark { background: var(--sheet); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  .inner .tries button:not([aria-pressed="true"]) { background: light-dark(#0d222912, #ffffff1f); box-shadow: none; }
+
+  .sheet, .inner .end { background: var(--sheet); }
+  .sheet { position: relative; padding: clamp(3rem, 7vw, 6rem) var(--gutter) 2rem; border-radius: 2.5rem 2.5rem 0 0; box-shadow: 0 -1px 0 light-dark(#ffffff, #ffffff2e), 0 -2rem 4rem -2rem #0d222933; scroll-margin-top: 4rem; }
+  @supports (corner-shape: squircle) { .sheet { corner-shape: squircle; border-radius: 3.5rem 3.5rem 0 0; } }
+
+  .part { max-width: 76rem; margin: 0 auto clamp(4rem, 9vw, 7.5rem); }
+  .part > h2, .part .copy > h2, .speed h2 { font-size: clamp(1.875rem, 3.6vw, 3.25rem); letter-spacing: -0.04em; line-height: 1.02; }
+  .part > h2 { margin-bottom: 2rem; }
+  .part p { color: var(--quiet); }
+  .part .tag { color: var(--ink); font-size: 0.8125rem; font-weight: 600; }
+
+  .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr)); gap: 0 3rem; margin: 0; padding: 0; list-style: none; }
+  .list li { display: grid; align-content: start; gap: 0.375rem; padding: 1.375rem 0; border-top: 1px solid var(--line); }
+  .list h3 { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
+
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 2.5rem 4rem; }
+  .two > div { display: grid; align-content: start; justify-items: start; gap: 0.875rem; }
+  .two h2 { font-size: clamp(1.625rem, 2.6vw, 2.25rem); letter-spacing: -0.035em; }
+
+  .play { display: grid; align-items: center; gap: 3rem; }
+  .play .copy { max-width: 32rem; }
+  .play.touch { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .play.touch .show { justify-self: center; --phone: min(34vw, 21rem, calc((100svh - 8rem) * 0.445)); }
+  .play.desk .copy { max-width: 40rem; }
+  .play.desk .show { --mac: min(calc(100vw - 2 * var(--gutter)), 76rem, calc((100svh - 7rem) * 1.5)); justify-self: center; }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1.25rem 2rem; margin: 0.5rem 0 0; }
+  .steps dt { font-weight: 600; }
+  .steps dd { margin: 0.125rem 0 0; color: var(--quiet); font-size: 0.9375rem; }
+
+  .speed { display: grid; grid-template-columns: auto minmax(0, 34rem); align-items: center; justify-content: start; gap: 2rem clamp(2rem, 6vw, 5rem); }
+  .speed .number { color: light-dark(#d3235f, #ff8a5c); font: 600 clamp(5rem, 14vw, 11rem) / 0.85 var(--display); letter-spacing: -0.065em; }
+  .speed > div { display: grid; gap: 0.875rem; }
+  .part .small { font-size: 0.875rem; }
+
+  .next { display: grid; justify-items: start; gap: 0.75rem; }
+  .next > h2 { margin: 0; }
+  .next p { max-width: 36rem; }
+
+  /* The comparison. On small windows each row becomes a short list with its own labels. */
+  .compare { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
+  .compare :is(th, td) { padding: 0.9375rem 1.25rem 0.9375rem 0; border-top: 1px solid var(--line); vertical-align: top; }
+  .compare thead :is(th, td) { padding-top: 0; border-top: 0; font-size: 0.9375rem; }
+  .compare tbody th { font-weight: 500; }
+  .compare td { color: var(--quiet); }
+  .yes { color: light-dark(#056169, #6fd3cf); font-weight: 600; }
+
+  .answers { max-width: 52rem; border-bottom: 1px solid var(--line); }
+  .answers details { border-top: 1px solid var(--line); }
+  .answers summary { position: relative; padding: 1.125rem 3rem 1.125rem 0; font-size: 1.125rem; font-weight: 600; cursor: pointer; list-style: none; }
+  .answers summary::-webkit-details-marker { display: none; }
+  .answers summary::after { content: ""; position: absolute; right: 0.75rem; top: 1.625rem; width: 0.625rem; height: 0.625rem; border: solid currentColor; border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate 0.4s var(--bounce); }
+  .answers [open] summary::after { rotate: 225deg; }
+  .answers details p { max-width: 42rem; padding-bottom: 1.375rem; }
+  .answers a, .read a { color: light-dark(#056169, #6fd3cf); text-underline-offset: 0.2em; }
+
+  .read { display: grid; grid-template-columns: 15rem minmax(0, 42rem); gap: 4rem; max-width: 76rem; margin: 0 auto 4rem; }
+  .index { position: sticky; top: 6rem; align-self: start; }
+  .index ol { margin: 0; padding: 0; list-style: none; }
+  .index a { display: flex; align-items: center; min-height: 2.25rem; color: var(--quiet); font-size: 0.9375rem; text-decoration: none; }
+  @media (hover: hover) { .index a:hover { color: var(--ink); text-decoration: underline; } }
+  .read section { scroll-margin-top: 6rem; }
+  .read section + section { margin-top: 3rem; }
+  .read h2 { margin-bottom: 1rem; font-size: clamp(1.5rem, 2.4vw, 2rem); letter-spacing: -0.03em; line-height: 1.1; }
+  .read p + p, .read ul + p, .read p + ul { margin-top: 1rem; }
+  .read ul { display: grid; gap: 0.625rem; margin-bottom: 0; padding-left: 1.25rem; }
+
+  @media (max-width: 52rem) {
+    .play.touch, .read, .speed { grid-template-columns: minmax(0, 1fr); }
+    .play .copy { display: contents; }
+    .play .show { order: 1; }
+    .play .tries { order: 2; }
+    .play .steps { order: 3; }
+    .play .tag { order: 4; }
+    .play { gap: 1.25rem; }
+    .play.touch .show { --phone: min(74vw, 22rem); margin: 1.25rem 0; }
+    .play.desk .mac { --wide: 720; aspect-ratio: 720 / 700; }
+    .index { position: static; }
+    .index ol { columns: 2; }
+
+    .compare, .compare tbody, .compare tr, .compare tbody th, .compare td { display: block; }
+    .compare thead { display: none; }
+    .compare tr { padding: 0.875rem 0; border-top: 1px solid var(--line); }
+    .compare tbody :is(th, td) { padding: 0.1875rem 0; border: 0; }
+    .compare tbody th { font-weight: 600; }
+    .compare td { display: flex; justify-content: space-between; gap: 1rem; text-align: right; font-size: 0.9375rem; }
+    .compare td::before { content: attr(data-in); flex: none; max-width: 55%; text-align: left; }
+  }
+
+  /* The policy on paper. */
+  @media print {
+    :root { color-scheme: light !important; }
+    .top, .sky, .index, .skip, .end ul { display: none; }
+    .inner .opening { min-height: 0; padding: 0 0 1.5rem; }
+    .sheet { padding: 0; border-radius: 0; box-shadow: none; }
+    .sheet, .inner .end { background: none; }
+    .read { display: block; }
+    .copy > * { animation: none !important; }
+    .read h2 { break-after: avoid; }
+  }
+}

@@ -1,0 +1,23 @@
+@layer scenes {
+  /* The night is dark for everyone, also in light mode. */
+  .night { color-scheme: dark; color: var(--ink); grid-template-rows: 1fr auto; }
+  /* Without the live light the sky can't darken, so the section brings its own night. */
+  body:not(:has(.light.ready)) .night { background: linear-gradient(#071016, #0c1c24 50%, #17303a); }
+  .night .facts { max-width: 72rem; padding-right: 3rem; }
+  .night .button { background: #fff; color: #0d2229; box-shadow: none; }
+  @media (hover: hover) { .night .button:hover { background: #ffe9d2; } }
+
+  @media (max-aspect-ratio: 95/100) {
+    .night { align-content: end; grid-template-rows: auto auto; gap: 1.75rem; }
+    .night .facts { padding: 0; }
+  }
+
+  /* On a phone the three titles are enough. The pages behind the two links tell the rest. */
+  @media (max-width: 40rem) {
+    .night .facts { grid-template-columns: minmax(0, 1fr); gap: 0.875rem; }
+    .night .facts li { display: grid; grid-template-columns: 1.5rem 1fr; align-items: center; column-gap: 0.875rem; }
+    .night .facts svg { width: 1.5rem; margin: 0; }
+    .night .facts h3 { margin: 0; }
+    .night .facts p { display: none; }
+  }
+}

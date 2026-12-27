@@ -1,0 +1,75 @@
+@layer components {
+  /*
+   * An iPhone Duo, 968 by 694 points when open. The right half stays, the left one swings around the middle.
+   * demo/foldable.js sets --open from 0 to 1.
+   */
+  .duo {
+    --pt: calc(var(--duo) / 968);
+    --open: 0;
+    --round: calc(46 * var(--pt));
+    --metal: 0 0 0 calc(1.5 * var(--pt)) #59666c, 0 0 0 calc(3.5 * var(--pt)) #aab4b8, 0 0 0 calc(4.5 * var(--pt)) #4d595e;
+    position: relative;
+    width: var(--duo);
+    aspect-ratio: 968 / 694;
+    perspective: calc(2600 * var(--pt));
+    transform-origin: 75% 50%;
+    /* Closed, it may be larger and stand in the middle of a narrow window. */
+    transform: translateX(calc((1 - var(--open)) * var(--closed-shift, 0%))) scale(calc(1 + (1 - var(--open)) * (var(--closed-scale, 1) - 1)));
+  }
+
+  .duo .half, .duo .leaf { position: absolute; left: 50%; top: 0; width: 50%; height: 100%; }
+
+  .duo .half {
+    transition: border-radius 0.2s;
+    border-radius: calc(8 * var(--pt)) var(--round) var(--round) calc(8 * var(--pt));
+    background: #05080a;
+    box-shadow: var(--metal), 0 calc(50 * var(--pt)) calc(80 * var(--pt)) calc(-30 * var(--pt)) #0d222999;
+  }
+
+  /* Closed: the outer screen on the front of the leaf. */
+  .duo .screen {
+    left: calc(493 * var(--pt));
+    top: calc(8 * var(--pt));
+    width: calc(466 * var(--pt));
+    height: calc(678 * var(--pt));
+    border-radius: calc(14 * var(--pt)) calc(39 * var(--pt)) calc(39 * var(--pt)) calc(14 * var(--pt));
+  }
+
+  .duo.open .screen { left: calc(8.5 * var(--pt)); top: calc(12.5 * var(--pt)); width: calc(951 * var(--pt)); height: calc(669 * var(--pt)); border-radius: calc(36 * var(--pt)); }
+
+  /* The body of the left half, once it lies flat. */
+  .duo.open:not(.folding)::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 50%;
+    height: 100%;
+    border-radius: var(--round) 0 0 var(--round);
+    background: #05080a;
+    box-shadow: var(--metal), 0 calc(50 * var(--pt)) calc(80 * var(--pt)) calc(-30 * var(--pt)) #0d222999;
+  }
+
+  /* The fold catches a little light. */
+  .duo.open:not(.folding) .screen::after {
+    content: "";
+    position: absolute;
+    inset: 0 calc(50% - 7 * var(--pt));
+    background: linear-gradient(90deg, #0000, #0000000d 45%, #ffffff12 55%, #0000);
+    pointer-events: none;
+  }
+
+  .duo.open:not(.folding) .half { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .duo.folding .screen { clip-path: inset(0 0 0 50%); }
+  .duo .leaf { visibility: hidden; transform-style: preserve-3d; transform-origin: 0 50%; transform: rotateY(calc(var(--open) * -180deg)); }
+  .duo.folding .leaf { visibility: visible; }
+  .leaf > * { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; background: #05080a; box-shadow: var(--metal); }
+  .leaf .front { border-radius: calc(8 * var(--pt)) var(--round) var(--round) calc(8 * var(--pt)); }
+  .leaf .back { border-radius: var(--round) calc(8 * var(--pt)) calc(8 * var(--pt)) var(--round); transform: rotateY(180deg); }
+  .leaf canvas { position: absolute; corner-shape: squircle; }
+  .leaf .front canvas { left: calc(9 * var(--pt)); top: calc(8 * var(--pt)); width: calc(466 * var(--pt)); height: calc(678 * var(--pt)); border-radius: calc(14 * var(--pt)) calc(39 * var(--pt)) calc(39 * var(--pt)) calc(14 * var(--pt)); }
+  .leaf .back canvas { left: calc(8.5 * var(--pt)); top: calc(12.5 * var(--pt)); width: calc(475.5 * var(--pt)); height: calc(669 * var(--pt)); border-radius: calc(36 * var(--pt)) 0 0 calc(36 * var(--pt)); }
+
+  /* The leaf darkens while it turns away from the light. */
+  .leaf > ::after, .leaf > *::after { content: ""; position: absolute; inset: 0; background: #000; opacity: calc(var(--open) * (1 - var(--open)) * 2.2); }
+}

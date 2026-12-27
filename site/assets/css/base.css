@@ -1,0 +1,54 @@
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html {
+    background: var(--sky-top);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    position: relative;
+    margin: 0;
+    color: var(--ink);
+    font: 400 1.0625rem/1.5 var(--text);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  h1, h2 {
+    margin: 0;
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: clamp(2.5rem, min(6vw, 10.5vh), 5.75rem);
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    text-wrap: balance;
+  }
+
+  p { margin: 0; text-wrap: pretty; }
+  a { color: inherit; }
+  svg { display: block; }
+
+  :focus-visible {
+    outline: 3px solid light-dark(#056169, #ffb45c);
+    outline-offset: 4px;
+    border-radius: 0.5rem;
+  }
+
+  ::selection { background: #ffb45c; color: #0d2229; }
+
+  .unseen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* Pages open into each other where the browser can do it. */
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+  }
+}

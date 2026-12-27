@@ -1,0 +1,31 @@
+/* The order of the layers. A later layer wins, however specific an earlier rule is. */
+@layer tokens, base, layout, components, scenes;
+
+@layer tokens {
+  @font-face {
+    font-family: "Plume Display";
+    src: url("../fonts/display.woff2") format("woff2");
+    font-weight: 500 700;
+    font-display: swap;
+  }
+
+  :root {
+    color-scheme: light dark;
+
+    /* Plume's own colors, as in the app. */
+    --ink: light-dark(#0d2229, #ffffff);
+    --quiet: light-dark(#3a4d55, #c9d3d8);
+    --action: #056169;
+    --night: #071016;
+
+    --display: "Plume Display", "Helvetica Neue", system-ui, sans-serif;
+    --text: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+    --gutter: max(1.25rem, 5vw);
+    --radius: 1.375rem;
+
+    /* The springs of the app: a drop with a small bounce, and a calm one. */
+    --bounce: linear(0, 0.013, 0.05, 0.106 5.4%, 0.32 11.4%, 0.66 19%, 0.84 24%, 0.967 29.6%, 1.03 34.7%, 1.046 39.8%, 1.04 46%, 1.012 57%, 0.999 68%, 1);
+    --settle: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
