@@ -70,7 +70,7 @@ While the sidebar is hidden, every call shows its devices, its verified site and
 
 ### Hide and reveal
 
-Choose Hide Sidebar in View, click the sidebar symbol or press Command-S. The document fills the window. Pause at the left edge to bring the sidebar over the page. Moving away closes it unless you are editing the address or using the list from the keyboard. Choose Show Sidebar to bring back the last visible size. The panel over the page is always full, but it never decides the size that stays. Its sidebar button returns to icons if you had icons.
+Choose Hide Sidebar in View, click the sidebar symbol or press Command-S. The document fills the window. Pause at the left edge to bring the sidebar over the page. Moving away closes it unless you are editing the address, using the list from the keyboard or interacting with a tab card, site information or <doc:DownloadsFlow>. Choose Show Sidebar to bring back the last visible size. The panel over the page is always full, but it never decides the size that stays. Its sidebar button returns to icons if you had icons.
 
 Command-L opens the field and Control-Command-9 opens the tab list even when the sidebar is hidden. The temporary panel follows the focused window. Each new window starts with the size you chose last.
 

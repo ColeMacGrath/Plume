@@ -6,7 +6,9 @@ Save linked and generated files. Open a verified downloaded PDF from Downloads o
 
 The window registry owns one ``DownloadsModel`` for the initial ordinary space. The sidebar button appears when the list has entries, including previous receipts, paused attempts and failures. The sidebar button opens a native popover with the five newest downloads, transfer controls and a Show all downloads button beside the title. That button opens the full ordinary window or the current private window’s sheet. The popover fits up to two rows as their contents change. Scroll to reach older entries while the title and overall progress stay visible. Opening either list loads saved receipts before showing them. Window → Downloads opens the ordinary list even when empty. Opening the popover moves keyboard input away from the page, including either side of a split. Press Escape to dismiss the popover or the full window. A ring and the popover’s progress indicator show average progress for running transfers, counting unknown lengths as zero. A stationary Download started notice appears at the lower leading corner of the active window, even with the sidebar hidden. Downloads starting together share a single notice. It disappears after 1.6 seconds even while transfers continue. The notice and accessibility announcement work with Reduce Motion. Completed files go to the Downloads folder unless you choose another place, as described in Choosing a folder below.
 
-Done or Escape closes the list, including when there are no downloads to clear. Closing the list leaves its transfers running.
+On Mac, pause at the left edge to reveal a hidden sidebar, then click Downloads. The sidebar stays open as you move the pointer into the list. Dismiss the list with Escape or click outside it. If the pointer is back over the sidebar, it stays visible until you move away.
+
+Done or Escape closes the full list, including when there are no downloads to clear. Closing the list leaves its transfers running.
 
 ### Completed files
 

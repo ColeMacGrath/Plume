@@ -19,6 +19,8 @@ struct SidebarPresentation: Equatable {
     private(set) var focused = false
     /// Whether a tab’s card beside the panel is keeping it open.
     private(set) var held = false
+    /// Whether the Downloads popover is anchored to the floating panel.
+    private(set) var downloadsOpen = false
     /// Whether the pointer is in the area that will contain the panel.
     private(set) var inside = false
 
@@ -148,14 +150,14 @@ struct SidebarPresentation: Equatable {
         if waiting { inside = true }
     }
 
-    /// Keeps the panel open while travelling between controls.
+    /// Tracks the pointer even while a popover keeps the panel open.
     ///
     /// - Parameter entered: Whether the pointer is within the full temporary panel.
     mutating func panel(_ entered: Bool) {
         inside = entered
         if !entered {
             waiting = false
-            if !focused, !held { floating = false }
+            hideIfIdle()
         }
     }
 
@@ -164,7 +166,19 @@ struct SidebarPresentation: Equatable {
     /// - Parameter value: Whether the card is on screen.
     mutating func hold(_ value: Bool) {
         held = value && floating
-        if !held, !inside, !focused { floating = false }
+        hideIfIdle()
+    }
+
+    /// Keeps the floating panel in place while the pointer moves into Downloads.
+    ///
+    /// - Parameter open: Whether the sidebar button is presenting its popover.
+    mutating func showDownloads(_ open: Bool) {
+        downloadsOpen = open && floating
+        hideIfIdle()
+    }
+
+    private mutating func hideIfIdle() {
+        if !inside, !focused, !held, !downloadsOpen { floating = false }
     }
 
     /// Completes a pause only if the pointer stayed in the edge.
@@ -181,13 +195,14 @@ struct SidebarPresentation: Equatable {
         floating = true
     }
 
-    /// Keeps address and tab selection accessible without a pointer.
+    /// Reveals the panel for keyboard input and respects open cards and popovers when focus leaves.
     ///
     /// - Parameter editing: Whether a sidebar control has keyboard focus.
     mutating func focus(_ editing: Bool) {
         focused = editing
         waiting = false
-        if temporary { floating = editing || (inside && floating) }
+        if temporary && editing { floating = true }
+        hideIfIdle()
     }
 
     /// Discards temporary presentation when the window stops receiving input.
@@ -196,6 +211,7 @@ struct SidebarPresentation: Equatable {
         waiting = false
         focused = false
         held = false
+        downloadsOpen = false
         inside = false
     }
 }

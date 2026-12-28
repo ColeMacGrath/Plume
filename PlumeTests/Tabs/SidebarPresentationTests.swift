@@ -8,6 +8,38 @@ import WebKit
 
 /// Verifies that the overlay cannot appear after cancellation or replace verified site information.
 @MainActor struct SidebarPresentationTests {
+    /// Downloads keeps its own hold across pointer, keyboard and tab card transitions.
+    @Test func downloadsHold() {
+        var sidebar = SidebarPresentation(fixed: false)
+        sidebar.edge(true)
+        sidebar.reveal()
+        sidebar.showDownloads(true)
+        sidebar.hold(true)
+        sidebar.panel(false)
+        sidebar.focus(false)
+        sidebar.hold(false)
+        #expect(sidebar.floating)
+        sidebar.showDownloads(false)
+        #expect(!sidebar.visible)
+
+        sidebar.choose(.rail)
+        sidebar.peek()
+        sidebar.showDownloads(true)
+        sidebar.focus(true)
+        sidebar.panel(false)
+        sidebar.showDownloads(false)
+        #expect(sidebar.floating)
+        sidebar.focus(false)
+        #expect(sidebar.visible && !sidebar.expanded)
+        sidebar.peek()
+        sidebar.showDownloads(true)
+        sidebar.reset()
+        #expect(!sidebar.downloadsOpen && !sidebar.floating)
+        sidebar.choose(.full)
+        sidebar.showDownloads(true)
+        #expect(sidebar.expanded && !sidebar.downloadsOpen)
+    }
+
     /// Once the grid covers a document, movement and release still belong to its original pinch.
     @Test(arguments: ["release", "cancel", "resign"])
     func pinchThroughCover(ending: String) throws {

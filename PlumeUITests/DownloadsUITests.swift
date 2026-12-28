@@ -4,6 +4,37 @@ import XCUIAutomation
 
 /// Verifies the current space’s download summary without contacting a server.
 @MainActor struct DownloadsUITests {
+    /// Moving outside the temporary sidebar to pause a transfer keeps the popover usable.
+    @Test(arguments: Appearance.allCases)
+    func floatingDownloads(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-hidden", "YES", "-uitest-transfers", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 10))
+        let window = app.windows.firstMatch
+        let center = window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6))
+        center.hover()
+        let address = app.textFields["address"]
+        try #require(address.waitForNonExistence(timeout: 4))
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 9, dy: 0)).hover()
+        let downloads = app.buttons["Downloads"].firstMatch
+        try #require(downloads.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        downloads.click()
+        let pause = app.buttons["Pause"].firstMatch
+        try #require(pause.waitForExistence(timeout: 4))
+        pause.hover()
+        try #require(address.exists && pause.isHittable)
+        Attachment.record(app.screenshot().image, named: "Floating downloads, \(appearance)")
+        pause.click()
+        try #require(pause.waitForNonExistence(timeout: 4))
+        #expect(app.buttons.matching(identifier: "Resume").count == 2)
+        app.typeKey(.escape, modifierFlags: [])
+        center.hover()
+        #expect(address.waitForNonExistence(timeout: 4))
+    }
+
     #if !PLUME_STORE
         /// A focused Chromium document must not consume Escape intended for Downloads.
         @Test func chromiumDismissal() async throws {

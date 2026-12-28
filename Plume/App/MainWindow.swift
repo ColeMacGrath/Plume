@@ -735,12 +735,13 @@ struct MainWindow: View {
         }
     }
 
-    @ViewBuilder private var transfers: some View {
-        if let privateDownloads {
-            DownloadButton(model: privateDownloads, prepare: relinquishPageInput) { showingDownloads = true }
-        } else {
-            DownloadButton(model: sessions.downloads, prepare: relinquishPageInput)
-        }
+    private var transfers: some View {
+        DownloadButton(
+            model: privateDownloads ?? sessions.downloads, prepare: relinquishPageInput,
+            onOpen: { open in
+                if sidebar.floating { sidebar.showDownloads(open) }
+            },
+            present: isPrivate ? { showingDownloads = true } : nil)
     }
 
     private func isRemembered(_ page: PageNavigation) -> Bool {
@@ -1509,7 +1510,7 @@ struct MainWindow: View {
             #endif
             .onChange(of: active, initial: true) {
                 if active { directory?.focused = sessions }
-                if !active && !asking && page?.showingScripts != true { sidebar.reset() }
+                if !active && !asking && page?.showingScripts != true && !sidebar.downloadsOpen { sidebar.reset() }
             }
             .onChange(of: page?.showingScripts == true) { _, showing in
                 if sidebar.temporary { sidebar.focus(showing) }

@@ -1,11 +1,13 @@
 import SwiftUI
 
-/// A sidebar button whose ring follows the active transfers without a separate timer.
+/// A sidebar button that reports when its download summary needs to stay on screen.
 struct DownloadButton: View {
     /// The active window’s download list.
     let model: DownloadsModel
     /// Releases page focus so Escape dismisses the popover instead of reaching the site.
     var prepare: () -> Bool = { true }
+    /// Tells the window when the popover opens or loses its anchor.
+    var onOpen: (Bool) -> Void = { _ in }
     /// Opens a private sheet instead of the shared ordinary window when provided.
     var present: (() -> Void)?
     @Environment(\.openWindow) private var openWindow
@@ -47,6 +49,13 @@ struct DownloadButton: View {
                 showing = false
                 if let present { present() } else { openWindow(id: "downloads") }
             }
+        }
+        .onChange(of: showing) { onOpen(showing) }
+        .onDisappear {
+            // Removing the last entry can take the button away before the popover dismisses.
+            guard showing else { return }
+            showing = false
+            onOpen(false)
         }
     }
 }
