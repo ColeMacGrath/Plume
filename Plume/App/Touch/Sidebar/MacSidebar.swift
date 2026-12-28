@@ -6,6 +6,9 @@ struct MacSidebar: View {
     let stage: Stage
     @Environment(\.colorScheme) private var scheme
 
+    @FocusState private var browsing: Bool
+    @State private var position = ScrollPosition(idType: UUID.self)
+
     var body: some View {
         let space = stage.browser.space, window = stage.window, width = Stage.sidebarWidth,
             isShown = stage.isSidebarShown
@@ -27,8 +30,28 @@ struct MacSidebar: View {
                 VStack(spacing: 2) {
                     ForEach(others) { MacRow(tab: $0, stage: stage) }
                 }
+                .scrollTargetLayout()
             }
+            .scrollPosition($position)
             .scrollBounceBehavior(.basedOnSize)
+            .focusable(isShown && stage.card == nil)
+            .focused($browsing)
+            .onChange(of: stage.tabFocusRequest) {
+                browsing = true
+                if let id = tabs.session.selection { position.scrollTo(id: id) }
+            }
+            .onKeyPress(keys: [.upArrow, .downArrow, .escape]) { press in
+                guard browsing, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+                    stage.commandTarget != nil
+                else { return .ignored }
+                if press.key == .escape {
+                    browsing = false
+                } else {
+                    tabs.advance(by: press.key == .upArrow ? -1 : 1)
+                    if let id = tabs.session.selection { position.scrollTo(id: id) }
+                }
+                return .handled
+            }
             footer
         }
         .padding(.horizontal, 10)
@@ -77,9 +100,7 @@ struct MacSidebar: View {
     private var footer: some View {
         HStack(spacing: 0) {
             PlacedButton(stage: stage) {
-                // The house button only shows the shelf. This one is ready for an address, like the Mac’s command bar.
-                stage.newTab(from: $0)
-                if stage.browser.tab.isBlank { stage.open(.search) }
+                stage.newSearch(from: $0)
             } label: {
                 Label("New tab", systemImage: "plus").font(.subheadline).padding(.horizontal, 10).frame(
                     maxWidth: .infinity, minHeight: 44, alignment: .leading

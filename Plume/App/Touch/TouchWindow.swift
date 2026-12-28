@@ -1,5 +1,10 @@
 import SwiftUI
 
+extension FocusedValues {
+    /// SwiftUI’s dismissal action from the browser window that owns the menu.
+    @Entry var dismissBrowserWindow: DismissWindowAction?
+}
+
 /// One window: a first picture at once, then the space with its tabs.
 struct TouchWindow: View {
     /// What opens the storage.
@@ -7,6 +12,7 @@ struct TouchWindow: View {
     @SceneStorage("windowID") private var windowID: String?
     @SceneStorage("spaceID") private var spaceID: String?
     @Environment(\.scenePhase) private var phase
+    @Environment(\.dismissWindow) private var dismissWindow
     @Environment(HomeActions.self) private var actions: HomeActions?
     @State private var restored = false
     @State private var stage: Stage?
@@ -15,6 +21,7 @@ struct TouchWindow: View {
     var body: some View {
         ZStack {
             if let stage {
+                WindowShortcuts(stage: stage)
                 StageView(stage: stage)
                     .modifier(StageSheets(stage: stage, sync: launch.sync))
                     .modifier(PageQuestions(stage: stage))
@@ -31,6 +38,7 @@ struct TouchWindow: View {
                 FirstPicture()
             }
         }
+        .focusedSceneValue(\.dismissBrowserWindow, dismissWindow)
         .environment(links)
         .onOpenURL { links.receive($0) }
         .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { links.continueBrowsing($0) }

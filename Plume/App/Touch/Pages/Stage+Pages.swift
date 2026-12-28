@@ -59,6 +59,13 @@ extension Stage {
         if !isAdded { say(String(localized: "This space is full")) }
     }
 
+    /// Shows the start page with the address field ready for typing.
+    /// - Parameter point: Where the page opens.
+    func newSearch(from point: CGPoint) {
+        newTab(from: point)
+        if browser.tab.isBlank { open(.search) }
+    }
+
     /// Opens a private start page from either strip, closing the grid if necessary.
     /// - Parameter point: Where the private page opens.
     func newPrivateTab(from point: CGPoint) {

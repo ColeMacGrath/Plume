@@ -1690,6 +1690,19 @@
         }
       }
     },
+    "Browser Settings…" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustes del navegador…"
+          }
+        }
+      }
+    },
     "Browsing paused" : {
       "localizations" : {
         "es" : {
@@ -5707,6 +5720,19 @@
         }
       }
     },
+    "Last tab" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última pestaña"
+          }
+        }
+      }
+    },
     "Layout" : {
       "comment" : "Settings heading for the touch or Mac style.",
       "localizations" : {
@@ -6832,6 +6858,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Espacio siguiente"
+          }
+        }
+      }
+    },
+    "Next tab" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pestaña siguiente"
           }
         }
       }
@@ -8816,6 +8855,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Espacio anterior"
+          }
+        }
+      }
+    },
+    "Previous tab" : {
+      "comment" : "Keyboard menu command on iPad.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pestaña anterior"
           }
         }
       }

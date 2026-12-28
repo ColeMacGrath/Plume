@@ -6,13 +6,16 @@ struct SettingsSheet: View {
     let stage: Stage
     /// The state of iCloud sync.
     let sync: SyncModel
+    /// Settings pages opened directly from the menu bar.
+    @State var path: [SettingsPage]
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
     @AppStorage("googlePhraseSuggestions") private var suggests: Bool?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
                 Section { SplitGapToggle() }
                 if stage.canUseMac || stage.window.rail != nil {
@@ -36,6 +39,7 @@ struct SettingsSheet: View {
                 #endif
                 SyncView(model: sync)
                 SearchSettings()
+                if supportsMultipleWindows { ShortcutSettings(model: stage.settings) }
                 Section {
                     Toggle(
                         "Google suggestions",
@@ -50,7 +54,7 @@ struct SettingsSheet: View {
                     )
                 }
                 Section {
-                    NavigationLink("Site permissions") { SitePermissions(sessions: stage.browser.sessions) }
+                    NavigationLink("Site permissions", value: SettingsPage.permissions)
                 } header: {
                     Text("Privacy")
                 }
@@ -59,7 +63,7 @@ struct SettingsSheet: View {
                     space: stage.browser.space.isPrivate ? nil : stage.browser.sessions.hardening?.scope,
                     name: stage.browser.space.name)
                 Section {
-                    NavigationLink("Link rules") { LinkRulesList(sessions: stage.browser.root) }
+                    NavigationLink("Link rules", value: SettingsPage.links)
                 } footer: {
                     Text("Links without a rule open in a new tab in the current space.")
                 }
@@ -73,6 +77,12 @@ struct SettingsSheet: View {
                         "Version",
                         value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
                     WebsiteLinks(open: open)
+                }
+            }
+            .navigationDestination(for: SettingsPage.self) { page in
+                switch page {
+                case .permissions: SitePermissions(sessions: stage.browser.sessions)
+                case .links: LinkRulesList(sessions: stage.browser.root)
                 }
             }
             .navigationTitle("Settings")

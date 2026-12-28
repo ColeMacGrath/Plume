@@ -247,5 +247,34 @@ import XCUIAutomation
         #expect(show.waitForExistence(timeout: 5))
         show.tap()
         #expect(hide.waitForExistence(timeout: 5))
+        // New tabs appear first. Select the older page, close it and keep this window.
+        app.typeKey("2", modifierFlags: .command)
+        let birds = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "birds.example")).firstMatch
+        try #require(birds.waitForExistence(timeout: 5))
+        app.typeKey("w", modifierFlags: .command)
+        let nests = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "nests.example")).firstMatch
+        try #require(nests.waitForExistence(timeout: 5))
+        #expect(hide.exists && !birds.exists)
+        app.webViews.firstMatch.tap()
+        app.typeKey("f", modifierFlags: .command)
+        #expect(app.searchFields.firstMatch.waitForExistence(timeout: 5))
+        app.terminate()
+        try await checkShortcutSettings()
+    }
+
+    private func checkShortcutSettings() async throws {
+        let app = try await open("settings", options: [])
+        let close = app.buttons["close"].firstMatch
+        // The form creates shortcut rows as they scroll into view.
+        for _ in 0..<4 where !close.isHittable { app.swipeUp(velocity: .slow) }
+        try #require(close.waitForExistence(timeout: 5))
+        #expect(close.label == "Close tab, ⌥⌘K")
+        close.tap()
+        let alternate = app.buttons["⌃⌘K"].firstMatch
+        try #require(alternate.waitForExistence(timeout: 5))
+        alternate.tap()
+        try #require(close.wait(for: \.label, toEqual: "Close tab, ⌃⌘K", timeout: 5))
+        app.buttons["Restore Standard Shortcuts"].firstMatch.tap()
+        #expect(close.wait(for: \.label, toEqual: "Close tab, ⌥⌘K", timeout: 5))
     }
 }

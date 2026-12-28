@@ -1495,16 +1495,20 @@ import Observation
         return true
     }
 
+    /// Command-W reaches the window only on the last empty start page, ignoring closed pins.
+    var closeShortcutTargetsWindow: Bool {
+        guard ready else { return false }
+        guard let tab = selected else { return true }
+        return tab.address == nil && !tab.transient && !tab.localFile && (!usesStartPage || current == nil)
+            && !session.tabs.contains { $0.id != tab.id && $0.state != .closed }
+    }
+
     /// Closes one open tab, leaving the last empty start page for the window to handle.
     ///
     /// - Returns: True if the command was handled here. Otherwise the window can close normally.
     func closeForShortcut() -> Bool {
-        guard ready else { return true }
-        guard let tab = selected,
-            tab.address != nil || tab.transient || (usesStartPage && current != nil)
-                || session.tabs.contains(where: { $0.id != tab.id && $0.state != .closed })
-        else { return false }
-        close(tab.id)
+        guard !closeShortcutTargetsWindow else { return false }
+        if ready { closeSelected() }
         return true
     }
 

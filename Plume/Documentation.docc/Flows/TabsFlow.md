@@ -98,7 +98,9 @@ Release saves ordinary tabs through ``LocalTabStore``, the tab interface of the 
 
 ### Recent tabs
 
-Hold Control and press Tab to move through this window's recently selected tabs. Add Shift to reverse. Release Control to select or press Escape to cancel. The order stays fixed throughout the gesture. Restored tabs without a recent visit follow in sidebar order. An ordinary card uses the same temporary picture rules as All Tabs and sidebar hover. Private cards show only a mask and position.
+On iPad, Control-Tab selects the next open tab in display order immediately. Control-Shift-Tab goes back. Both wrap at the ends and skip closed pins. See <doc:TouchInterface#The-iPad-menu-bar>.
+
+On Mac, hold Control and press Tab to move through this window's recently selected tabs. Add Shift to reverse. Release Control to select or press Escape to cancel. The order stays fixed throughout the gesture. Restored tabs without a recent visit follow in sidebar order. An ordinary card uses the same temporary picture rules as All Tabs and sidebar hover. Private cards show only a mask and position.
 
 ### Archive sleeping tabs
 

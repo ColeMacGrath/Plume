@@ -43,11 +43,13 @@ A link opens in a new tab of the last ordinary window. On iPhone and iPad it clo
 
 ### Shortcuts
 
-Choose between two assignments each for History, Bookmarks, Focus tabs, Show or hide sidebar, Pin tab and Close tab. Restore Standard Shortcuts resets just those six. Changes apply to all windows. ``SettingsModel`` reads only recognized action identifiers from preferences. Debug keeps the choices in memory.
+On iPad, open Plume → Browser Settings… in the menu bar and scroll to Keyboard shortcuts. The system Settings item opens iPadOS Settings. Site permissions and Library → Link rules open the corresponding pages in the same Plume settings sheet. See <doc:TouchInterface#The-iPad-menu-bar>.
+
+On Mac and iPad, choose between two assignments each for History, Bookmarks, Focus tabs, Show or hide sidebar, Pin tab and Close tab. Restore Standard Shortcuts resets just those six. Changes apply to all windows. ``SettingsModel`` reads only recognized action identifiers from preferences. Debug keeps the choices in memory.
 
 The archive interval uses a compact picker with radio choices for assistive activation here and in Library. The two controls share one preference. Shortcut buttons expose the selected binding and present the same native menu for keyboard, pointer and assistive activation.
 
-### Keys and focus
+### Keys and focus on Mac
 
 Command-S toggles the sidebar. To use Control-Command-S instead, choose it under Show or hide sidebar. It returns to the last visible size, full or icons only. View → Show Icons Only changes between those two. Shift-Command-S always means Save Full Page as PDF in an eligible window.
 

@@ -99,6 +99,16 @@ Several links can arrive together. Plume shows the last one. The others become s
 
 Open another one with Window → New Window in the menu bar, or hold Plume in the Dock. Every window shows the pins of its space, and a change in one appears in the others. A closed window keeps its other tabs for the next one that opens. See <doc:TabsFlow#Several-windows>.
 
+### The iPad menu bar
+
+Use the menu bar in either layout. File opens tabs and Downloads. Shift-Command-N opens a private tab in this window. Command-T opens a start page ready for typing. Command-L edits the current address. Command-W closes a tab. On the last empty start page it closes the window. Shift-Command-W closes the whole window. Option-Command-K closes a tab and keeps the window open. Shift-Command-T reopens a closed ordinary tab.
+
+Page has navigation and site settings. Command-F uses the system’s Find controls in the focused document. View has zoom, Layout and the sidebar toggle. In a wide window, choose the sidebar in Layout and use Control-Command-9 to focus its list. Use the arrow keys to select a tab and Escape to leave the list. In the touch layout, Shift-Command-Backslash opens or closes All tabs.
+
+Tabs → Switch to tab lists open pages in this window. Use Command-1 through Command-8 for the first eight and Command-9 for the last. Control-Tab and Control-Shift-Tab move forward and back. Control-Command-2 starts or leaves a split and Control-Command-1 switches sides. Spaces cycles through ordinary spaces. Library opens history, bookmarks, link rules and the archive in ordinary browsing.
+
+The menus follow the active window. A locked private session publishes no tab titles or actions. Sheets and questions take precedence over browser shortcuts. See <doc:SettingsFlow#Shortcuts> for the shortcuts you can change.
+
 ### Moving to a new device
 
 The storage key never leaves its device, so the sealed files are kept out of the device’s backup. A new iPhone would receive files that nobody can open. Plume starts empty there. With <doc:SyncFlow> on, the synchronized items return. Saved downloads are ordinary files and stay in the backup.

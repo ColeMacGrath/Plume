@@ -40,6 +40,43 @@ import Testing
         return try #require(stage.stripGeometry).slots[index]
     }
 
+    /// Tab commands wrap in display order and stay out of other presentations.
+    @Test func menuCommands() async throws {
+        #expect(stage.commandTarget == nil)
+        try await open(["birds.example", "nests.example"])
+        let last = browser.tab
+        try #require(stage.commandTarget === stage)
+        stage.cycleTab(1)
+        #expect(browser.tab !== last)
+        stage.cycleTab(-1)
+        #expect(browser.tab === last)
+        #expect(!browser.tabs.closeShortcutTargetsWindow)
+        stage.sheet = .settings
+        #expect(stage.commandTarget == nil)
+        stage.sheet = nil
+        stage.card = .question
+        #expect(stage.commandTarget == nil)
+        stage.card = nil
+        stage.isGridShown = true
+        #expect(stage.commandTarget == nil)
+        stage.isGridShown = false
+        stage.isClosingAll = true
+        #expect(stage.commandTarget == nil)
+        stage.isClosingAll = false
+        #expect(stage.commandTarget === stage)
+    }
+
+    /// The window shortcut fallback applies only to a final empty Start page.
+    @Test func closeTabOrWindow() async throws {
+        try await open()
+        #expect(browser.tabs.closeShortcutTargetsWindow)
+        let address = try #require(AddressInput.destination("birds.example"))
+        try #require(browser.tabs.visitFromStart(address))
+        #expect(!browser.tabs.closeShortcutTargetsWindow)
+        try #require(browser.addTab())
+        #expect(!browser.tabs.closeShortcutTargetsWindow)
+    }
+
     @Test func homeScreenMenu() throws {
         let items = try #require(
             Bundle.main.object(forInfoDictionaryKey: "UIApplicationShortcutItems") as? [[String: String]])
@@ -66,6 +103,10 @@ import Testing
         let limit = ContinuousClock.now + .seconds(3)
         while !browser.tabs.ready, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
         try #require(browser.tabs.ready && browser.tab.isBlank)
+        stage.privateLocked = true
+        #expect(stage.commandTarget == nil)
+        stage.privateLocked = false
+        #expect(stage.commandTarget === stage)
         stage.perform(.bookmarks)
         #expect(stage.sheet == .bookmarks && browser.tab === first && browser.secret != nil)
         stage.perform(.downloads)

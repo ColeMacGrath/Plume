@@ -42,6 +42,10 @@ import SwiftUI
     var reduceMotion = false
     /// Whether the sidebar of the Mac style is on screen.
     var isSidebarShown = true
+    /// Each request moves keyboard focus to the sidebar, even if it was hidden.
+    var tabFocusRequest = 0
+    /// Private tabs must remain inaccessible until the owner unlocks them.
+    var privateLocked = false
 
     // MARK: The finger
 
@@ -307,10 +311,16 @@ import SwiftUI
 /// What the main button grows into.
 enum StageCard: Hashable { case search, site, more, question, layout, size, pin(UUID) }
 
+/// Settings destinations that can also open directly from the iPad menu bar.
+enum SettingsPage: Hashable {
+    /// Space permissions or the rules for incoming links.
+    case permissions, links
+}
+
 /// A page of the app that needs the whole screen.
 enum StageSheet: Identifiable, Hashable {
     /// The pages.
-    case downloads, history, bookmarks, archive, spaces, settings, share(URL)
+    case downloads, history, bookmarks, archive, spaces, settings, setting(SettingsPage), share(URL)
 
     /// The page itself.
     var id: Self { self }

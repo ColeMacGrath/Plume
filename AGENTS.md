@@ -13,6 +13,8 @@ Plume is a personal browser for Mac, iPhone, iPhone Duo and iPad. The direct dow
 
 For every feature, fix or update, decide before editing which [destinations](Plume/Documentation.docc/Essentials/Testing.md#platform-coverage) it affects. Consider both Mac builds separately, iPhone, iPhone Duo closed and open, and iPad. Trace shared models, settings, storage, sync, resources and build settings through their callers. Assume shared behavior applies everywhere until the target configuration or feature scope shows otherwise.
 
+Keep [commands and settings consistent](Plume/Documentation.docc/Essentials/Maintenance.md#share-commands-and-settings) across platforms. When adding or changing a menu, toolbar action, keyboard shortcut or preference, match its behavior on Mac and iPad in both layouts, and on iPhone and iPhone Duo wherever it applies. Reuse SwiftUI commands, settings and action logic. Document any platform differences and why they are needed.
+
 Run the relevant checks on each affected destination. `AgentTools/plume check` builds and inspects unsigned App Store releases for runtime changes. Run App Store behavior tests separately with the `Plume App Store` scheme. Record results, justified exclusions and blocked checks in `review.json` under `tests` and summarize them at handoff. A missing device is a blocker for a required check. For documentation alone, verify platform claims against the project and time the documentation checks.
 
 ## Four requirements for every change

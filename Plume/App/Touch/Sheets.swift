@@ -16,7 +16,8 @@ struct StageSheets: ViewModifier {
                 case .bookmarks: library(.bookmarks)
                 case .archive: library(.archive)
                 case .spaces: SpacesSheet(stage: stage)
-                case .settings: SettingsSheet(stage: stage, sync: sync)
+                case .settings: SettingsSheet(stage: stage, sync: sync, path: [])
+                case .setting(let page): SettingsSheet(stage: stage, sync: sync, path: [page])
                 case .share(let url):
                     ShareSheet(url: url, page: page(at: url)).presentationDetents([.medium, .large])
                 }

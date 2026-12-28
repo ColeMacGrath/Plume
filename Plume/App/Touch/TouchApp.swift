@@ -5,10 +5,17 @@ import SwiftUI
     @UIApplicationDelegateAdaptor(HomeActionDelegate.self) private var homeActions
     @State private var launch = TouchLaunch()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     var body: some Scene {
         WindowGroup {
             TouchWindow(launch: launch)
+        }
+        .commands {
+            if supportsMultipleWindows {
+                SidebarCommands(preferences: launch.settings)
+                ReadingCommands()
+            }
         }
         .onChange(of: phase) { _, phase in
             switch phase {

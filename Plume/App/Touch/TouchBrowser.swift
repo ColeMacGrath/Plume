@@ -353,6 +353,12 @@ import SwiftUI
         }
     }
 
+    /// Closes a restored destination again, leaving a start page if it was the last tab.
+    func redoClose() {
+        tabs.redoClose()
+        fill(tabs)
+    }
+
     /// Lets go of the closed tab.
     func forgetClosed() { closed = nil }
 

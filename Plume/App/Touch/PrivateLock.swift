@@ -6,8 +6,6 @@ struct PrivateLock: ViewModifier {
     /// The window.
     let stage: Stage
     @Environment(\.scenePhase) private var phase
-    /// Whether private tabs wait for their owner.
-    @State private var isLocked = false
     @State private var authentication: LAContext?
     /// The question comes by itself once.
     ///
@@ -17,14 +15,15 @@ struct PrivateLock: ViewModifier {
     func body(content: Content) -> some View {
         let browser = stage.browser, isPrivate = browser.space.isPrivate
         content
+            .focusedSceneValue(phase == .active && !(isPrivate && stage.privateLocked) ? stage : nil)
             .overlay {
                 // The system takes its picture for the app switcher while Plume is inactive.
-                if isPrivate, isLocked || phase != .active { cover }
+                if isPrivate, stage.privateLocked || phase != .active { cover }
             }
             .onChange(of: phase) {
                 guard phase == .background, browser.secret != nil else { return }
                 cancelUnlock()
-                isLocked = true
+                stage.privateLocked = true
                 hasAsked = false
                 if isPrivate { stage.sheet = nil }
             }
@@ -32,16 +31,16 @@ struct PrivateLock: ViewModifier {
                 // An ordinary Home Screen action can arrive while iOS is asking to show private tabs.
                 if !showingPrivate { cancelUnlock() }
             }
-            .onChange(of: browser.secret == nil) { _, isGone in if isGone { isLocked = false } }
-            .task(id: isPrivate && isLocked && phase == .active) {
-                if isPrivate, isLocked, phase == .active, !hasAsked { await unlock() }
+            .onChange(of: browser.secret == nil) { _, isGone in if isGone { stage.privateLocked = false } }
+            .task(id: isPrivate && stage.privateLocked && phase == .active) {
+                if isPrivate, stage.privateLocked, phase == .active, !hasAsked { await unlock() }
             }
     }
 
     private var cover: some View {
         ZStack {
             Rectangle().fill(.black).ignoresSafeArea()
-            if isLocked {
+            if stage.privateLocked {
                 ScenePage(scene: .lock, title: "Private browsing is locked", backdrop: .black) {
                     Button("Unlock") { Task { await unlock() } }.prominent().rehearses()
                     Button("Back to other tabs") { stage.browser.leavePrivate() }
@@ -61,7 +60,7 @@ struct PrivateLock: ViewModifier {
     }
 
     private func unlock() async {
-        guard stage.browser.space.isPrivate, isLocked, authentication == nil else { return }
+        guard stage.browser.space.isPrivate, stage.privateLocked, authentication == nil else { return }
         let context = LAContext()
         authentication = context
         hasAsked = true
@@ -71,11 +70,11 @@ struct PrivateLock: ViewModifier {
             guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason),
                 authentication === context, stage.browser.space.isPrivate
             else { return }
-            isLocked = false
+            stage.privateLocked = false
         } catch LAError.passcodeNotSet {
             guard authentication === context, stage.browser.space.isPrivate else { return }
             // A device without a passcode has nobody to ask for.
-            isLocked = false
+            stage.privateLocked = false
         } catch {
             // It stays locked, and the button asks again.
         }

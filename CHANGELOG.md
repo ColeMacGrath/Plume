@@ -5,6 +5,7 @@ What changed for the person using Plume, newest first.
 ## Unreleased
 
 - In WebKit, typing in a search field no longer triggers a warning when you leave the page. Other unsent edits still get a warning.
+- On iPad, use the menu bar and Mac keyboard shortcuts to navigate pages, switch tabs and spaces, manage bookmarks and more. Change six shortcuts in Settings.
 - On Mac, the sidebar stays open when you move the pointer into Downloads after revealing it at the left edge.
 - Pinned site images now have rounded corners on the start page.
 - Hold the Plume icon on iPhone or iPad to open a private or ordinary tab, bookmarks or downloads.
