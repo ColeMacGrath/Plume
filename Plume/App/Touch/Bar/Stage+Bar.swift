@@ -71,7 +71,7 @@ extension Stage {
             away = geometry.away(control)
         if isPill {
             let pill = geometry.pill(width: labelWidth * 0.87 + 34)
-            return control == .main ? pill : DropFrame(pill.center.x, pill.center.y, 16, 16)
+            return control == .main ? pill : DropFrame(pill.center.x, pill.center.y, 0, 0)
         }
         if let card {
             return control == .main
@@ -80,7 +80,7 @@ extension Stage {
         if isGridShown, control == .back || control == .forward {
             // Out of use, they wait behind the middle button, wherever that is.
             let middle = isPlus ? plusCenter(geometry) : main.center
-            return DropFrame(middle.x, middle.y, 20, 20)
+            return DropFrame(middle.x, middle.y, 0, 0)
         }
         var frame = rest
         if control == .main, isPlus {

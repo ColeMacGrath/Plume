@@ -8,7 +8,9 @@ struct MainDrop: View {
 
     var body: some View {
         let frame = stage.frame(.main), isCard = stage.card != nil, label = stage.label
-        GlassDrop(frame: frame, tint: isCard ? stage.readableTint(scheme) : stage.glassTint(scheme)) {
+        GlassDrop(
+            frame: frame, tint: isCard ? stage.readableTint(scheme) : stage.glassTint(scheme), part: .main
+        ) {
             ZStack {
                 MainLabel(label: label, isPill: stage.isPill)
                     .opacity(isCard || stage.isPlus || !stage.browser.tabs.ready ? 0 : 1)

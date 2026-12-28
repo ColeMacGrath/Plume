@@ -17,8 +17,8 @@ struct NavigationDrop: View {
     var body: some View {
         let isVisible = stage.isVisible(control)
         GlassDrop(
-            frame: stage.frame(control), tint: stage.tint(control, in: scheme),
-            hasGlass: isVisible || !stage.isGridShown
+            frame: stage.frame(control), tint: stage.tint(control, in: scheme).opacity(isVisible ? 1 : 0),
+            hasGlass: isVisible || !stage.isGridShown, part: control == .back ? .back : .forward
         ) {
             Image(systemName: symbol)
                 .font(.title3.weight(.medium))

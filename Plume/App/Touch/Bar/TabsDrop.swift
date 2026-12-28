@@ -9,7 +9,7 @@ struct TabsDrop: View {
     var body: some View {
         let isVisible = stage.isVisible(.tabs), isDone = stage.isGridOpen && stage.mode != .lift,
             count = stage.browser.list.count
-        GlassDrop(frame: stage.frame(.tabs), tint: stage.tint(.tabs, in: scheme)) {
+        GlassDrop(frame: stage.frame(.tabs), tint: stage.tint(.tabs, in: scheme), part: .tabs) {
             ZStack {
                 Image(systemName: "checkmark")
                     .font(.title3.weight(.semibold))

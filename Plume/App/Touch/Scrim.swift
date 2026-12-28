@@ -8,10 +8,7 @@ struct Scrim: View {
     let stage: Stage
 
     var body: some View {
-        Color.black
-            .opacity(stage.card != nil ? 0.22 : stage.isStripOpen ? 0.12 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        Shade(stage: stage)
         // Only there while it does something, so it never stands between a page and VoiceOver.
         if stage.card != nil || stage.strip?.isSticky == true {
             Button {

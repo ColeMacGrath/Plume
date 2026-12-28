@@ -4,6 +4,8 @@ import SwiftUI
 struct StripIcon: View {
     /// The action.
     let item: StripItem
+    /// Whether it stands on colored glass, where a red symbol could not be read.
+    var isOnColor = false
 
     var body: some View {
         if let tab = item.tab {
@@ -13,7 +15,7 @@ struct StripIcon: View {
         } else {
             Image(systemName: item.symbol)
                 .font(.title3.weight(.medium))
-                .foregroundStyle(item.isDestructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                .foregroundStyle(item.isDestructive && !isOnColor ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         }
     }
 }

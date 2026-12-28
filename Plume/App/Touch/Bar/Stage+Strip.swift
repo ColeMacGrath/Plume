@@ -25,7 +25,8 @@ extension Stage {
         guard !items.isEmpty else { return }
         if control == .main, !isGridOpen { checkClipboard() }
         hover = nil
-        strip = Strip(control: control, items: items, isFar: opensFar(control), isSticky: sticky)
+        strip = Strip(
+            control: control, items: items, color: browser.space.color, isFar: opensFar(control), isSticky: sticky)
         thuds += 1
         Task {
             await nextFrame()
@@ -39,15 +40,36 @@ extension Stage {
     private func opensFar(_ control: BarControl) -> Bool { control == .main && geometry.opensFar }
 
     /// Takes the strip back into its button.
-    func closeStrip() {
-        guard strip != nil else { return }
-        strip?.isSticky = false
+    ///
+    /// A strip that is already on its way keeps going. A second animation would have nothing to move, so it would
+    /// end at once and the strip would vanish.
+    ///
+    /// - Parameter landing: The button that the chosen item flies to.
+    func closeStrip(landing: BarControl? = nil) {
+        guard let strip, isStripOpen || !strip.isClosing else { return }
         animate(Feel.drop) {
+            self.strip?.isSticky = false
+            self.strip?.isClosing = true
+            self.strip?.landing = landing
             isStripOpen = false
             hover = nil
         } done: { [self] in
-            if !isStripOpen { strip = nil }
+            // A quick finger can open the next strip meanwhile. Only the one that closed goes.
+            guard self.strip?.isClosing == true else { return }
+            // A tab that was carried back can open it again.
+            if isStripOpen { self.strip?.isClosing = false } else { self.strip = nil }
         }
+    }
+
+    /// The color of strip glass that isn’t under a finger.
+    ///
+    /// On its way into the button it loses its color, so what waits there can’t be seen.
+    ///
+    /// - Parameter scheme: The appearance of the window.
+    /// - Returns: A color for the glass.
+    func stripTint(_ scheme: ColorScheme) -> Color {
+        let tint = readableTint(scheme, of: strip?.color)
+        return isStripOpen ? tint : tint.opacity(0)
     }
 
     /// Finds the item under the finger.
@@ -133,7 +155,7 @@ extension Stage {
             over = button
             // Back and Forward have no items. The strip that is open stays.
             if !items.isEmpty, strip?.control != button {
-                strip = Strip(control: button, items: items, isFar: opensFar(button))
+                strip = Strip(control: button, items: items, color: browser.space.color, isFar: opensFar(button))
             }
             if !items.isEmpty { isStripOpen = true }
         }
@@ -191,7 +213,7 @@ extension Stage {
         return geometry.key(for: index, width: min(max(words, 68), 168), isFurther: isFurther)
     }
 
-    /// Lets go of an item: the drop flies home and the action starts where it popped.
+    /// Lets go of an item: it flies home and the action starts where it popped.
     ///
     /// - Parameters:
     ///   - index: The item.
@@ -200,33 +222,26 @@ extension Stage {
         guard let strip, strip.items.indices.contains(index), let key = keyFrame(for: index, isFurther: isFurther)
         else { return }
         let item = isFurther ? strip.items[index].further ?? strip.items[index] : strip.items[index]
-        closeStrip()
+        closeStrip(landing: landing(of: item, from: strip.control))
         thuds += 1
-        fly(item, from: key, to: strip.control)
         perform(item.action, at: key.center)
     }
 
-    private func fly(_ item: StripItem, from key: DropFrame, to control: BarControl) {
-        guard !reduceMotion else { return }
-        let landing: BarControl =
-            switch item.action {
-            case .newTab, .privateTab, .close, .closeAll, .tab: .tabs
-            case .space: .spaces
-            default: control
-            }
-        let flight = Flight(
-            frame: DropFrame(key.center.x, key.center.y, 56, 56), symbol: item.symbol,
-            color: item.isDestructive ? .red : browser.space.color)
-        flying = flight
-        Task {
-            await nextFrame()
-            guard flying?.id == flight.id else { return }
-            let home = geometry.rest(landing).center
-            animate(.spring(response: 0.46, dampingFraction: 0.86)) {
-                flying?.frame = DropFrame(home.x, home.y, 22, 22)
-            } done: { [self] in
-                if flying?.id == flight.id { flying = nil }
-            }
+    /// The button that an item flies to once it was chosen.
+    ///
+    /// More has none. The main button becomes the card, so there is nowhere to land.
+    ///
+    /// - Parameters:
+    ///   - item: What was let go.
+    ///   - control: The button of its strip.
+    /// - Returns: `nil` when the item goes back in with the others.
+    func landing(of item: StripItem, from control: BarControl) -> BarControl? {
+        guard !reduceMotion else { return nil }
+        return switch item.action {
+        case .newTab, .privateTab, .close, .closeAll, .tab: .tabs
+        case .space: .spaces
+        case .more: nil
+        case .reload, .share, .copy, .visit: control
         }
     }
 

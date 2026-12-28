@@ -47,6 +47,19 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 
 `Feel` holds every distance, time and spring of these movements.
 
+### Glass without flashes
+
+Pieces in one `GlassEffectContainer` share their colors. A piece that comes, goes or changes its tint in one frame makes the others flash. These rules keep the bar still:
+
+- The glass of the strip and of the key never leaves the bar. While closed it waits in its button, without a size or a color.
+- `TintedGlass` animates the tint like a size. The color takes 0.28 seconds and the movement keeps its spring, because every frame of the color builds the glass again.
+- `BarPart` gives each piece a slightly different shade, so two pieces never share exactly the same tint.
+- A chosen item keeps the color of the space it was opened in and flies to the button it belongs to. More has no such button, because the main button becomes the card.
+- A strip closes once. A second animation would have nothing to move and would end the first one.
+- `Shade` darkens the page in a view of its own, so other changes can’t cut its fade short.
+
+After a change here, film the screen and look at single frames, in both appearances. A flash lasts one or two of them.
+
 ### Touches and the page
 
 The page always gets its touch first. Plume follows along with simultaneous gestures and takes nothing from a website.

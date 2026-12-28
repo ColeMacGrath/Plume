@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The floating glass: buttons, strip, popped item and the drop that flies home.
+/// The floating glass: buttons, strip and the item that pops out and flies home.
 struct BarView: View {
     /// The window.
     let stage: Stage
@@ -11,7 +11,8 @@ struct BarView: View {
     static let largest = DynamicTypeSize.xxxLarge
 
     private var spacing: CGFloat {
-        guard stage.isStripOpen || stage.flying != nil else { return Feel.restSpacing }
+        // Until the strip is all the way in. A change on the way would tear its glass apart in one frame.
+        guard stage.strip != nil else { return Feel.restSpacing }
         return stage.window.rail == nil ? Feel.openSpacing : Feel.railSpacing
     }
 
@@ -30,11 +31,13 @@ struct BarView: View {
                 MainDrop(stage: stage)
                 Group {
                     StripKey(stage: stage)
-                    FlyingDrop(flight: stage.flying)
                     CarryDrop(stage: stage)
                 }
                 .dynamicTypeSize(...Self.largest)
             }
+            // By default, glass that comes or goes takes its shape from the glass beside it, and a whole card
+            // flashed in the color of a small drop. Pieces still flow together while they move.
+            .glassEffectTransition(.materialize)
         }
         .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.geometry)
         .animation(stage.reduceMotion ? Feel.calm : Feel.drop, value: stage.label)
@@ -61,8 +64,13 @@ extension Stage {
     }
 
     /// Plume's own glass tone, for places where a page behind would get in the way of reading.
-    func readableTint(_ scheme: ColorScheme) -> Color {
+    ///
+    /// - Parameters:
+    ///   - scheme: The appearance of the window.
+    ///   - color: The color of a space. Without one it is the space on the screen.
+    /// - Returns: A color for the glass.
+    func readableTint(_ scheme: ColorScheme, of color: Color? = nil) -> Color {
         let base = scheme == .dark ? Self.night : Color(red: 0.965, green: 0.976, blue: 0.976)
-        return base.mix(with: browser.space.color, by: 0.12).opacity(0.66)
+        return base.mix(with: color ?? browser.space.color, by: 0.12).opacity(0.66)
     }
 }

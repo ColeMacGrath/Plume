@@ -67,6 +67,10 @@ enum Feel {
     static let key = Animation.spring(response: 0.26, dampingFraction: 0.72)
     /// Something that hangs on the finger.
     static let follow = Animation.interactiveSpring(response: 0.16, dampingFraction: 0.86)
+    /// The color of glass that moves.
+    ///
+    /// A spring would go on for twice as long with nothing left to see.
+    static let tint = Animation.easeOut(duration: 0.28)
     /// A page that travels.
     static let page = Animation.spring(response: 0.44, dampingFraction: 0.86)
     /// The circle that opens the next page.

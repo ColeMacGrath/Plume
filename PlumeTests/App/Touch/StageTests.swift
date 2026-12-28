@@ -188,6 +188,57 @@ import Testing
         #expect(!stage.isGridOpen && !browser.space.isPrivate && browser.tab.isBlank && browser.list.count == 2)
     }
 
+    // MARK: The way back in
+
+    /// The bar takes the color of the next space at once.
+    ///
+    /// The strip keeps its own. Without that its glass flashed on the way home.
+    @Test func `An open strip keeps the color of its space`() async throws {
+        try await open()
+        let old = browser.space.color
+        stage.openStrip(.spaces, sticky: true)
+        browser.select(try #require(browser.spaces.first { $0.isPrivate }).id)
+        try #require(browser.space.isPrivate && browser.space.color != old)
+        let strip = try #require(stage.strip)
+        #expect(strip.color == old && strip.items.allSatisfy { strip.glass(of: $0) == old })
+        #expect(StripItem(action: .close, title: "", symbol: "").isDestructive)
+        #expect(strip.glass(of: StripItem(action: .close, title: "", symbol: "")) == .red)
+    }
+
+    /// More becomes the card, so its key has no button to fly to.
+    @Test(
+        arguments: [
+            (.reload, .main), (.newTab, .tabs), (.close, .tabs), (.more, nil),
+        ] as [(StripItem.Action, BarControl?)])
+    func `Every item knows where it lands`(action: StripItem.Action, landing: BarControl?) async throws {
+        try await open(["birds.example"])
+        let item = try #require(stage.items(for: .main).first { $0.action == action })
+        #expect(stage.landing(of: item, from: .main) == nil)
+        stage.reduceMotion = false
+        #expect(stage.landing(of: item, from: .main) == landing)
+    }
+
+    @Test func `A closed strip is gone and the next one starts fresh`() async throws {
+        try await open(["birds.example"])
+        for _ in 0..<2 {
+            stage.openStrip(.main, sticky: true)
+            try await outOfItsButton()
+            #expect(stage.strip?.isClosing == false && stage.strip?.landing == nil)
+            stage.closeStrip(landing: .tabs)
+            stage.closeStrip()
+            #expect(!stage.isStripOpen && stage.hover == nil)
+            let limit = ContinuousClock.now + .seconds(3)
+            while stage.strip != nil, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(stage.strip == nil)
+        }
+    }
+
+    private func outOfItsButton() async throws {
+        let limit = ContinuousClock.now + .seconds(3)
+        while !stage.isStripOpen, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(stage.isStripOpen)
+    }
+
     // MARK: Close all tabs
 
     @Test func `Dragging Close tab on asks about all tabs, and only a yes closes them`() async throws {

@@ -108,10 +108,26 @@ import SwiftUI
         let control: BarControl
         /// What can be chosen.
         var items: [StripItem]
+        /// The color of the space it was opened in.
+        ///
+        /// Choosing another space changes the bar, and the item that was chosen keeps its color.
+        let color: Color
         /// Stands over the end of the address without buttons, under the other thumb.
         var isFar = false
         /// Stays open after a hold without a choice, to be used with taps.
         var isSticky = false
+        /// Whether it is on its way back into its button.
+        var isClosing = false
+        /// The button that the chosen item flies to.
+        ///
+        /// Without one, the item goes back in with the others.
+        var landing: BarControl?
+
+        /// The glass of an item that popped out.
+        ///
+        /// - Parameter item: The item.
+        /// - Returns: Red for what closes something, otherwise the color of the space.
+        func glass(of item: StripItem) -> Color { item.isDestructive ? .red : color }
     }
 
     /// The strip on screen, also while it closes.
@@ -128,22 +144,6 @@ import SwiftUI
     var hasCopiedSite = false
     /// Looks at the clipboard once.
     @ObservationIgnored var clipboardCheck: Task<Void, Never>?
-    /// The drop that was let go.
-    ///
-    /// It flies back into the bar.
-    var flying: Flight?
-
-    /// A drop on its way home.
-    struct Flight: Equatable {
-        /// Tells one from the next.
-        let id = UUID()
-        /// Where it is.
-        var frame: DropFrame
-        /// Its picture, by its system name.
-        let symbol: String
-        /// The color of the space.
-        let color: Color
-    }
 
     // MARK: The bar
 

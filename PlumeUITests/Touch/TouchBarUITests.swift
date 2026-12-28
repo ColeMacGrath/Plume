@@ -43,6 +43,37 @@ import XCUIAutomation
         #expect(try yellowPixels() > original / 2)
     }
 
+    /// Glass that goes back into a button once left its icons, a dot or a strange color on it.
+    @Test func `A closed strip leaves nothing on the bar`() async throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        let site = app.siteButton("birds.example"), spaces = app.buttons["Spaces"].firstMatch
+        try #require(app.staticTexts["Flight feathers"].firstMatch.waitForExistence(timeout: 8))
+        try await Task.sleep(for: .seconds(1))
+
+        func pictures() throws -> [Pixels] {
+            try [site, spaces, app.tabsButton].map { button in
+                let shot = button.screenshot()
+                Attachment.record(shot.pngRepresentation, named: "Button.png")
+                return try #require(shot.pixels)
+            }
+        }
+
+        let before = try pictures()
+        try app.choose("Personal", from: spaces)
+        try await Task.sleep(for: .seconds(1.5))
+        try app.choose("Reload", from: site)
+        try #require(app.buttons["Reload"].firstMatch.waitForNonExistence(timeout: 5))
+        try await Task.sleep(for: .seconds(2))
+        for (old, new) in zip(before, try pictures()) {
+            try #require(old.width == new.width && old.height == new.height)
+            var changed = 0
+            for y in 0..<old.height {
+                for x in 0..<old.width where abs(old[x, y].green - new[x, y].green) > 0.15 { changed += 1 }
+            }
+            #expect(changed < old.width * old.height / 100, "\(changed) of \(old.width * old.height) pixels changed")
+        }
+    }
+
     @Test func `A typed address opens in the same tab`() async throws {
         let app = try XCUIApplication.touchPlume()
         app.siteButton("Search").tap()
