@@ -2,8 +2,7 @@ import SwiftUI
 
 /// The picture of a pinned site on the start page, the same on every device.
 ///
-/// A site’s own image shows as it is, without a tile around it. A site without one shows its letter in the color of the
-/// text around it.
+/// Only the displayed image has rounded corners. The sidebar and sync keep the original artwork.
 struct PinPicture: View {
     /// A single, sanitized shelf item.
     let pin: ShelfPin
@@ -19,6 +18,7 @@ struct PinPicture: View {
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
+                    .clipShape(.rect(cornerRadius: (side - 2 * inset) * 0.225, style: .continuous))
                     .padding(inset)
             } else if let example = pin.example {
                 Image(systemName: example.symbol)

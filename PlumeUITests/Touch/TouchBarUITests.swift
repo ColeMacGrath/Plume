@@ -211,6 +211,27 @@ import XCUIAutomation
         #expect(app.tabCount == 2)
     }
 
+    @Test func shelfPinOpensItsTab() throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        try app.openMore(over: "birds.example")
+        app.buttons["Pin"].firstMatch.tap()
+        try #require(app.buttons["Pinned"].firstMatch.waitForExistence(timeout: 5))
+        let address = app.siteButton("birds.example")
+        try #require(address.waitForExistence(timeout: 8))
+        try app.choose("New tab", from: address)
+        try #require(app.waitForTabs(2))
+        if app.textFields["Search or enter address"].firstMatch.waitForExistence(timeout: 3) {
+            app.buttons["Close"].firstMatch.tap()
+        }
+        let pin = app.buttons["Flight feathers"].firstMatch
+        try #require(pin.waitForExistence(timeout: 5))
+        #expect(pin.value as? String == "Open")
+        #expect(pin.frame.width >= 44 && pin.frame.height >= 44)
+        pin.tap()
+        #expect(address.waitForExistence(timeout: 8))
+        #expect(app.tabCount == 2)
+    }
+
     @Test func `More opens every screen and pins the site`() async throws {
         let app = try XCUIApplication.touchPlume(["birds.example"])
         try app.openMore(over: "birds.example")

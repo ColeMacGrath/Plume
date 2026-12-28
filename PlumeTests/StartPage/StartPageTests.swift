@@ -6,6 +6,73 @@ import Testing
 
 /// Checks the row's hit boundaries, space limits and untrusted display data.
 struct StartPageTests {
+    /// Read alpha from a known RGBA layout, independent of the renderer's native pixel format.
+    private func alpha(_ image: CGImage) throws -> [UInt8] {
+        let bitmap = unsafe CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let context = try #require(bitmap)
+        context.setBlendMode(.copy)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let bytes = try #require(context.makeImage()?.dataProvider?.data) as Data
+        return stride(from: 3, to: bytes.count, by: 4).map { bytes[$0] }
+    }
+
+    @MainActor @Test(arguments: [62, 70], [112, 192])
+    func `Only the displayed shelf image has rounded corners`(side: Int, pixels: Int) throws {
+        let bitmap = unsafe CGContext(
+            data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let context = try #require(bitmap)
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: pixels, height: pixels))
+        let image = try #require(context.makeImage())
+        let pin = ShelfPin(id: UUID(), title: nil, site: "birds.example", image: image, open: true)
+        let inset = ShelfTuning.compact.imageInset(for: Double(side))
+        let renderer = ImageRenderer(content: PinPicture(pin: pin, side: CGFloat(side), inset: inset))
+        renderer.scale = 2
+        let result = try #require(renderer.cgImage)
+        let mask = try alpha(result)
+        let edge = Int(inset * 2) + 1
+        #expect(result.width == side * 2 && result.height == side * 2)
+        for x in [edge, result.width - edge - 1] {
+            for y in [edge, result.height - edge - 1] {
+                #expect(mask[y * result.width + x] == 0)
+            }
+            #expect(mask[side * result.width + x] == 255)
+        }
+        #expect(pin.image === image)
+        #expect(try alpha(image).allSatisfy { $0 == 255 })
+    }
+
+    @MainActor @Test func `A wide icon keeps its proportions and transparent center`() throws {
+        let bitmap = unsafe CGContext(
+            data: nil, width: 100, height: 50, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let context = try #require(bitmap)
+        context.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
+        context.clear(CGRect(x: 40, y: 15, width: 20, height: 20))
+        let image = try #require(context.makeImage())
+        let pin = ShelfPin(id: UUID(), title: nil, site: "birds.example", image: image, open: true)
+        let renderer = ImageRenderer(content: PinPicture(pin: pin, side: 70))
+        renderer.scale = 2
+        let result = try #require(renderer.cgImage)
+        let mask = try alpha(result)
+        #expect(mask[70 * result.width + 70] == 0)
+        #expect(mask[70 * result.width + 40] == 255)
+        #expect(mask[30 * result.width + 70] == 0)
+        #expect(mask[46 * result.width + 21] == 0)
+    }
+
+    @MainActor @Test func `A missing picture still draws the site initial`() throws {
+        let pin = ShelfPin(id: UUID(), title: nil, site: "birds.example", image: nil, open: false)
+        let renderer = ImageRenderer(content: PinPicture(pin: pin, side: 62))
+        let image = try #require(renderer.cgImage)
+        let mask = try alpha(image)
+        #expect(pin.initial == "B" && mask.contains { $0 > 0 })
+        #expect(mask.first == 0)
+    }
+
     @Test func `The compact plate fits one full target per pin without changing the hover curve`() {
         for count in 1...8 {
             let layout = ShelfLayout(count: count, pointer: 400, growth: 0, width: 800, tuning: .compact)

@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Pinned site images now have rounded corners on the start page.
 - Hold the Plume icon on iPhone or iPad to open a private or ordinary tab, bookmarks or downloads.
 - On iPhone and iPad, drag farther on New tab in the address bar or hold the plus in All tabs and slide up to open a private tab.
 - Private browsing now starts with hardened WebKit isolation. In Settings you can also turn it on for one space or all websites on iPhone, iPad and Mac from macOS 26.4.
