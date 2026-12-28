@@ -49,6 +49,8 @@ Measure a Release build on the test system. If a target needs to change, present
 
 The shelf never wakes a tab to load an icon. Compare launch with zero and eight stored icons, then a large pinned session. Count actual requests on a repeat navigation, with a different path, in a second space and after clearing. Measure save latency with a full pin image budget. The ordinary space reuses up to 64 small rasters within 746,496 bytes of decoded pixels, enough for 14 full 112 × 112 RGBA icons. Thumbnail decode and pin encoding run outside the main actor. The figures below predate these changes.
 
+Custom pins have their own window budget. Compare restoring ten losslessly compressed custom pictures with ten older 112 × 112 pictures. Check the first usable frame with thumbnails, then completion of the larger pictures. Each 192 × 192 raster has 147,456 bytes of pixels. Measure the helper’s peak memory and confirm that an unchanged sync reuses matching local pictures without decoding them again. Check a busy photograph that falls back to 112 × 112 and a full window that cannot keep another picture.
+
 An empty ordinary window checks for an existing extension controller without opening the website store. Compare empty launches with time to the first protected document, which may now pay setup costs. Keep blocking rules in place before navigation.
 
 An empty tab needs no web view or inactivity task. Confirm that the date updates on activation and that the shelf decodes at most eight visible icons. Compare the first launch after switching builds separately from warm launches. Use the App Launch instrument for the interval from process start to a usable page.

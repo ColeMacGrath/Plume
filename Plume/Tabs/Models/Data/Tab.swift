@@ -109,13 +109,14 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
         guard address == other.address else { return nil }
         let isFirst: Bool
         if isCustom == other.isCustom {
-            guard customName == other.customName, artwork == other.artwork else { return nil }
+            guard customName == other.customName, PinArtwork.sameChoice(artwork, other.artwork) else { return nil }
             isFirst = id.uuidString < other.id.uuidString
         } else {
             isFirst = isCustom
         }
         var kept = isFirst ? self : other
         let gone = isFirst ? other : self
+        kept.artwork = kept.artwork?.preferringDetail(from: gone.artwork)
         kept.pinTitle = kept.pinTitle ?? gone.pinTitle
         kept.pinIcon = kept.pinIcon ?? gone.pinIcon
         return kept
@@ -323,6 +324,7 @@ nonisolated struct TabSession: Sendable, Equatable {
                 continue
             }
             var tab = pin
+            tab.artwork = pin.artwork?.preferringDetail(from: own.artwork)
             tab.keepAwake = own.keepAwake
             tab.inactiveSince = own.inactiveSince
             if own.state != .closed {

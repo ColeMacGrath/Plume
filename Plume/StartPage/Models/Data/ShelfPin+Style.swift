@@ -39,7 +39,7 @@ extension ShelfPin {
     /// - Returns: A representative color, or nil if the raster has no visible sample.
     static func dominantColor(_ image: CGImage) -> Color? {
         let side = 16
-        guard IsolatedImage.fitsIcon(image), let space = CGColorSpace(name: CGColorSpace.sRGB) else {
+        guard fits(image), let space = CGColorSpace(name: CGColorSpace.sRGB) else {
             return nil
         }
         let bitmap = unsafe CGContext(

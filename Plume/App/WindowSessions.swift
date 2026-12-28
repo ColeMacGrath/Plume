@@ -698,7 +698,7 @@ final class WindowSessions: NSObject {
             }
             tab.customName = pin.customName
             // The same picture may be sharper here.
-            if tab.artwork != pin.artwork { tab.artwork = pin.artwork }
+            tab.artwork = pin.artwork?.preferringDetail(from: tab.artwork)
             return tab
         }
         next += local
@@ -726,6 +726,9 @@ final class WindowSessions: NSObject {
             let (next, left) = session.mirroring(pins)
             guard left.isEmpty else { throw SyncIssue.full }
             guard isSettled, live.isEmpty else { throw SyncIssue.busy }
+            // A window at its image limit would discard the same detail on every sync.
+            guard next != session, SavedTabs(next, includingIcons: true) != SavedTabs(session, includingIcons: true)
+            else { continue }
             try await windowStore.save(next, for: id)
             guard isSettled, live.isEmpty else { throw SyncIssue.busy }
             if next.tabs.isEmpty {

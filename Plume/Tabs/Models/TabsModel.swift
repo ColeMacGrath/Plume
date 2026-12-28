@@ -7,6 +7,7 @@ import Observation
     /// The ordered tab list and selected identity.
     private(set) var session = TabSession.initial
     @ObservationIgnored private var iconWrites: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var loadingPictures: Task<Void, Never>?
     #if os(macOS)
         @ObservationIgnored private var settingsPages: [UUID: ExtensionOptions] = [:]
     #endif
@@ -763,6 +764,29 @@ import Observation
             if isFirst, samples != nil { pinsChanged?() }
         #endif
         if let selected { activate(selected) }
+        loadPictures()
+    }
+
+    // Show thumbnails immediately. Never let a late reply replace a subsequent edit or wake a page.
+    private func loadPictures() {
+        loadingPictures?.cancel()
+        guard let id = window else { return }
+        let pins = session.tabs.filter {
+            $0.pinned && $0.artwork?.packed != nil && $0.artwork?.image.width != IsolatedImage.pinSide
+        }
+        guard !pins.isEmpty else { return }
+        loadingPictures = Task { [weak self] in
+            for pin in pins {
+                guard !Task.isCancelled else { return }
+                guard let image = pin.artwork, let expanded = await image.expanded() else { continue }
+                guard !Task.isCancelled, let self, window == id else { return }
+                guard let index = session.tabs.firstIndex(where: { $0.id == pin.id }),
+                    session.tabs[index].pinned, session.tabs[index].savedAddress == pin.savedAddress,
+                    session.tabs[index].artwork == image
+                else { continue }
+                session.tabs[index].artwork = expanded
+            }
+        }
     }
 
     /// Adds an article tab and makes it current.
@@ -1307,8 +1331,7 @@ import Observation
         else { return false }
         var tab = session.tabs[index]
         guard tab.pinned, !tab.transient, tab.savedAddress == original.savedAddress,
-            tab.customName == original.customName, tab.artwork == original.artwork,
-            tab.artwork?.detail == original.artwork?.detail
+            tab.customName == original.customName, tab.artwork == original.artwork
         else { return false }
         tab.customName = Tab.cleanPinTitle(name)
         tab.artwork = artwork
@@ -1326,7 +1349,7 @@ import Observation
                 tab.pinHome = tab.address == address ? nil : address
             }
         }
-        guard tab != session.tabs[index] || artwork?.detail != original.artwork?.detail else { return true }
+        guard tab != session.tabs[index] else { return true }
         session.tabs[index] = tab
         save()
         pinsChanged?()
@@ -1676,6 +1699,11 @@ import Observation
             await timers[id]?.value
         }
 
+        /// Waits for any pictures already being restored without opening a pin.
+        func waitForPictures() async {
+            await loadingPictures?.value
+        }
+
         /// Creates a tab control preview without opening a page or database.
         ///
         /// - Parameters:
@@ -1861,9 +1889,7 @@ import Observation
         let before = Dictionary(uniqueKeysWithValues: session.tabs.map { ($0.id, $0) })
         let (next, left) = session.mirroring(pins)
         unshownPins = left
-        // Two pictures count as the same when only the sharper copy on this device differs.
-        let isSharper = next.tabs.contains { $0.artwork?.detail != before[$0.id]?.artwork?.detail }
-        guard next != session || isSharper else { return true }
+        guard next != session else { return true }
         let after = Dictionary(uniqueKeysWithValues: next.tabs.map { ($0.id, $0) })
         for tab in session.tabs where tab.pinned {
             let now = after[tab.id]
@@ -1874,6 +1900,7 @@ import Observation
             if now == nil { labels[tab.id] = nil }
         }
         session = next
+        loadPictures()
         for tab in next.tabs where tab.pinned && tab.pinIcon != before[tab.id]?.pinIcon {
             homeIcons[tab.id] = nil
             followHome(of: tab)
@@ -1941,6 +1968,8 @@ import Observation
         files.removeAll()
         for task in iconWrites.values { task.cancel() }
         iconWrites.removeAll()
+        loadingPictures?.cancel()
+        loadingPictures = nil
         labels.removeAll()
         sleeping.removeAll()
         pictures.removeAll()

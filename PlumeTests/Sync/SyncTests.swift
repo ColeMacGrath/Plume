@@ -155,7 +155,9 @@ import Testing
             let rep = try #require(NSBitmapImageRep(data: tiff))
             let png = try #require(rep.representation(using: .png, properties: [:]))
             let icon = try #require(await PinArtwork.thumbnail(png))
-            #expect(icon.image.width == 112 && icon.image.height == 112)
+            #expect(icon.image.width == 192 && icon.image.height == 192)
+            let packed = try #require(icon.packed)
+            #expect(packed.count <= 50_176 && icon.detail == nil)
             let compact = try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(icon))
             #expect(compact.image.width == 32 && compact.image.height == 32)
             #expect(compact.restoringDetail(Data([1])).image.width == 32)
@@ -178,6 +180,7 @@ import Testing
             let result = try await SyncCheckpoint.exchange(local: first, previous: a, service: cloud)
             let pin = result.collection.profiles[0].pins[0]
             #expect(pin.customName == "Garden" && pin.artwork == icon)
+            #expect(result.collection.version == 3 && pin.artwork?.image.width == 192)
             #expect(b.collection == result.collection)
             var reset = result.collection
             reset.profiles[0].pins[0].customName = nil
@@ -199,14 +202,18 @@ import Testing
             #expect(tabs.retainPinsOnClose())
             let data = try JSONEncoder().encode(SavedTabs(tabs.session, includingIcons: true))
             let saved = try #require(try SavedTabs.restore(data).tabs.first)
-            #expect(saved.artwork?.image.width == 112)
+            #expect(saved.artwork?.packed == packed)
+            #expect(await saved.artwork?.expanded()?.image.width == 192)
             let many = (0..<12).map { _ in
                 Tab(address: address, pinned: true, artwork: icon, state: .closed)
             }
             let session = TabSession(tabs: many, selection: nil)
             let restored = try SavedTabs.restore(JSONEncoder().encode(SavedTabs(session, includingIcons: true)))
             #expect(
-                restored.tabs.compactMap { $0.artwork?.image.width } == Array(repeating: 112, count: 10) + [32, 32])
+                restored.tabs.compactMap { $0.artwork?.resolution } == Array(repeating: 192, count: 10) + [32, 32])
+            for tab in restored.tabs.prefix(10) {
+                #expect(await tab.artwork?.expanded()?.image.width == 192)
+            }
             #expect(saved.pinCaption == "Garden" && saved.artwork == icon && saved.state == .closed)
             let backup = try JSONEncoder().encode(SavedTabs(tabs.session))
             let exported = try #require(try SavedTabs.restore(backup).tabs.first)
@@ -217,6 +224,177 @@ import Testing
             #expect(tabs.selected?.state == .open)
         }
     #endif
+
+    /// An older device's 32-pixel pin, with no file or website access.
+    private func compactIcon() throws -> PinArtwork {
+        try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(Data(repeating: 255, count: 32 * 32 * 4)))
+    }
+
+    @Test func `A large custom pin survives compression and replaces the same older picture`() async throws {
+        let cloud = Replica()
+        let compact = try compactIcon()
+        let pixels = Data(repeating: 255, count: 192 * 192 * 4)
+        let packed = try (pixels as NSData).compressed(using: .lzfse) as Data
+        let large = try #require(compact.restoring(detail: nil, packed: packed))
+        let ready = try #require(await large.expanded())
+        let legacy = compact.restoringDetail(Data(repeating: 255, count: 112 * 112 * 4))
+        var local = sample
+        local.profiles[0].pins[0].artwork = legacy
+        let original = try await SyncCheckpoint.exchange(local: local, previous: nil, service: cloud)
+        local.profiles[0].pins[0].artwork = ready
+        let uploaded = try await SyncCheckpoint.exchange(local: local, previous: original, service: cloud)
+        let received = try await SyncCheckpoint.exchange(
+            local: original.collection, previous: original, service: cloud)
+        let image = try #require(received.collection.profiles[0].pins[0].artwork)
+        #expect(image.image.width == 192 && image.packed == packed)
+        #expect(received.revision == uploaded.revision && cloud.writes == 2)
+        #expect(image.preferringDetail(from: legacy) == ready)
+        #expect(legacy.preferringDetail(from: image) == ready)
+
+        // Small compressed inputs must not buy an unbounded number of decoded images.
+        var crowded = received.collection
+        crowded.profiles[0].pins = (0..<11).map {
+            .init(id: UUID(), address: "https://birds.example/\($0)", artwork: ready)
+        }
+        #expect(throws: SyncIssue.invalid) { try crowded.validate(stored: true) }
+        let capped = try await SyncCheckpoint.exchange(local: crowded, previous: nil, service: Replica())
+        #expect(capped.collection.profiles[0].pins.compactMap { $0.artwork?.packed }.count == 10)
+        #expect(capped.collection.profiles[0].pins.last?.artwork?.resolution == 32)
+
+        var invalid = received.collection
+        invalid.profiles[0].pins[0].artwork = compact.restoring(detail: nil, packed: Data([1]))
+        cloud.payload = try SyncCheckpoint(
+            account: received.account, revision: received.revision + 1, collection: invalid
+        ).encoded()
+        await #expect(throws: SyncIssue.invalid) {
+            try await SyncCheckpoint.exchange(local: local, previous: received, service: cloud)
+        }
+        #expect(cloud.writes == 2)
+    }
+
+    @Test("A synced pin gains the original pixels without opening its page") func sharperPins() async throws {
+        let cloud = Replica()
+        let compact = try compactIcon()
+        let pixels = Data(repeating: 255, count: 112 * 112 * 4)
+        var local = sample
+        local.profiles[0].pins[0].artwork = compact
+        let old = try await SyncCheckpoint.exchange(local: local, previous: nil, service: cloud)
+
+        // Only the original device still has the detail. A new sync should repair the old record.
+        local.profiles[0].pins[0].artwork = compact.restoringDetail(pixels)
+        let upgraded = try await SyncCheckpoint.exchange(local: local, previous: old, service: cloud)
+        #expect(upgraded.revision == old.revision + 1)
+        #expect(old.collection.version == 2 && upgraded.collection.version == 3)
+        let received = try await SyncCheckpoint.exchange(local: old.collection, previous: old, service: cloud)
+        let pin = received.collection.profiles[0].pins[0]
+        #expect(pin.artwork?.detail == pixels)
+        #expect(pin.artwork?.image.width == 112)
+        #expect(cloud.writes == 2)
+
+        let tabs = TabsModel(store: FakeTabStore(), usesStartPage: true) { _ in FakeTabPage() }
+        await tabs.restore(UUID())
+        defer { tabs.shutdown() }
+        let address = try #require(Tab.pinDestination(pin.address))
+        var item = Tab(id: pin.id, address: address, pinned: true, artwork: compact, state: .closed)
+        #expect(tabs.showPins([item]))
+        item.artwork = pin.artwork
+        #expect(tabs.showPins([item]))
+        let restored = try SavedTabs.restore(JSONEncoder().encode(SavedTabs(tabs.session, includingIcons: true)))
+        #expect(restored.tabs.first?.state == .closed)
+        #expect(restored.tabs.first?.artwork?.image.width == 112)
+        item.artwork = compact
+        let coast = try #require(Tab.pinDestination("coast.example"))
+        item.address = coast
+        #expect(tabs.showPins([item]))
+        #expect(tabs.session.tabs.first?.artwork?.detail == pixels)
+        item.artwork = try JSONDecoder().decode(PinArtwork.self, from: JSONEncoder().encode(Data(count: 32 * 32 * 4)))
+        #expect(tabs.showPins([item]))
+        #expect(tabs.session.tabs.first?.artwork?.image.width == 32)
+
+        // A higher revision cannot downgrade the format. The same revision cannot change the picture.
+        let current = cloud.payload
+        cloud.payload = try SyncCheckpoint(
+            account: old.account, revision: upgraded.revision + 1, collection: old.collection
+        ).encoded()
+        await #expect(throws: SyncIssue.invalid) {
+            try await SyncCheckpoint.exchange(local: local, previous: upgraded, service: cloud)
+        }
+        var changed = old.collection
+        changed.version = 3
+        cloud.payload = try SyncCheckpoint(
+            account: old.account, revision: upgraded.revision, collection: changed
+        )
+        .encoded()
+        await #expect(throws: SyncIssue.invalid) {
+            try await SyncCheckpoint.exchange(local: local, previous: upgraded, service: cloud)
+        }
+        cloud.payload = current
+
+        // An older device has no display plane and may edit the name or clear the image.
+        var edited = old.collection
+        edited.profiles[0].pins[0].customName = "Coast"
+        let renamed = try await SyncCheckpoint.exchange(local: edited, previous: old, service: cloud)
+        #expect(renamed.collection.profiles[0].pins[0].artwork?.detail == pixels)
+        #expect(renamed.collection.profiles[0].pins[0].customName == "Coast")
+        edited.profiles[0].pins[0].artwork = nil
+        let reset = try await SyncCheckpoint.exchange(local: edited, previous: old, service: cloud)
+        #expect(reset.collection.profiles[0].pins[0].artwork == nil)
+    }
+
+    @Test func `An existing window accepts sharper pixels only for its matching pin`() async throws {
+        let id = UUID(), window = UUID(), key = "test-icons-" + UUID().uuidString
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let store = LocalStorage(temporary: true, initialSpace: id)
+        let root = space(store, id, windows: [window], key: key)
+        let address = try #require(Tab.pinDestination("birds.example"))
+        let compact = try compactIcon()
+        let first = Tab(address: address, pinned: true, artwork: compact, state: .closed)
+        let second = Tab(address: address, pinned: true, artwork: compact, state: .closed)
+        try await root.windowStore.save(TabSession(tabs: [first, second], selection: nil), for: window)
+        let old = try await root.syncedPins()
+        var pins = old
+        pins[0].artwork = compact.restoringDetail(Data(repeating: 255, count: 112 * 112 * 4))
+        try await root.receivePins(pins, replacing: old)
+        let result = try #require(await root.windowStore.load(window))
+        #expect(result.tabs.map { $0.artwork?.image.width } == [112, 32])
+        #expect(result.selection == nil)
+        await #expect(throws: SyncIssue.busy) { try await root.receivePins([], replacing: old) }
+    }
+
+    @Test func `Large collections keep every pin and fit detail without repeat uploads`() async throws {
+        let cloud = Replica()
+        let sharp = try compactIcon().restoringDetail(Data(repeating: 255, count: 112 * 112 * 4))
+        var local = sample
+        local.profiles[0].pins = (0..<12).map {
+            .init(id: UUID(), address: "https://birds.example/\($0)", artwork: sharp)
+        }
+        let saved = try await SyncCheckpoint.exchange(local: local, previous: nil, service: cloud)
+        let bytes = try #require(cloud.payload)
+        #expect(bytes.count <= SyncCollection.limit)
+        let received = try SyncCheckpoint.decode(bytes, account: cloud.owner)
+        #expect(received.collection == saved.collection)
+        let pins = received.collection.profiles[0].pins
+        #expect(pins.map(\.id) == local.profiles[0].pins.map(\.id))
+        #expect(pins.map { $0.artwork?.image.width } == Array(repeating: 112, count: 10) + [32, 32])
+        let again = try await SyncCheckpoint.exchange(local: local, previous: saved, service: cloud)
+        #expect(again.revision == saved.revision && cloud.writes == 1)
+    }
+
+    @Test func `Sync rejects incomplete detail and detail without a thumbnail`() throws {
+        let compact = try compactIcon()
+        #expect(compact.restoring(detail: nil, packed: Data()) == nil)
+        #expect(compact.restoring(detail: nil, packed: Data(count: 50_177)) == nil)
+        #expect(compact.restoring(detail: Data(count: 50_176), packed: Data([1])) == nil)
+        for image in [compact, nil] {
+            var pin = sample.profiles[0].pins[0]
+            pin.artwork = image
+            let data = try JSONEncoder().encode(pin)
+            var fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
+            fields["artworkDetail"] = Data(count: image == nil ? 112 * 112 * 4 : 1).base64EncodedString()
+            let invalid = try JSONEncoder().encode(fields)
+            #expect(throws: SyncIssue.invalid) { try JSONDecoder().decode(SyncCollection.Pin.self, from: invalid) }
+        }
+    }
 
     @Test func closedPins() async throws {
         let store = FakeTabStore()

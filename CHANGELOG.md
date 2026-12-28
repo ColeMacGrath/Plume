@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Custom pin icons stay sharper after syncing with iCloud, even when you magnify the shelf. Update all devices and sync the Mac with the sharpest copy.
 - Every window now works like the first one. Your pinned sites, their icons and iCloud sync are the same in all of them, and a change in one window appears in the others at once. Pins from separate windows are joined the first time you start this version.
 - Meet Vane, a little feather that explains what happened when a page can’t open, a connection isn’t safe or a list is empty. The headings are friendlier, and the safest choice is now the highlighted button.
 - When a website has no page at an address and sends nothing at all, Plume now says so and offers to go back or open the start of that site, instead of leaving you with a blank page. A site’s own “not found” page stays as it is.

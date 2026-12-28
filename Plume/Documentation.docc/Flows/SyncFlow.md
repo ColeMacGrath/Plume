@@ -1,6 +1,6 @@
 # Sync with iCloud
 
-Share saved destinations between personal Macs using the same iCloud account.
+Share saved destinations across your Mac, iPhone and iPad using the same iCloud account.
 
 ## Overview
 
@@ -18,9 +18,11 @@ Plume also remembers in the Keychain which copy it compared last. If Plume’s p
 
 Space names, order and colors, eligible HTTPS pins, bookmarks including folders, and exact domains routed to ordinary spaces can travel. Saved URLs can contain private paths, queries or fragments. Common sign-in and payment routes are excluded from pins. A pin that Edit Pin moves to one of them stays on this Mac and goes away on the others. Received pins appear closed in every open window of their space. Opening one uses the receiving Mac’s own website session. A pin is sent once, however many windows show it.
 
-Update both Macs before customizing a pin. The first sync with a custom name or image upgrades the encrypted collection to version 2. Older apps pause sync to avoid losing customizations. The CloudKit record type and field stay the same.
+Update all devices before customizing a pin. A custom name or thumbnail requires version 2 of the encrypted collection. The first sync with additional image detail upgrades it to version 3. Older apps pause sync until updated. Plume refuses a return to an earlier format even if the revision increases. The CloudKit record type and field stay the same.
 
-The saved address and any name or thumbnail explicitly chosen in Edit Pin travel together. When another Mac changes the address of a pin that is open here, the open page stays and the pin uses the new address the next time it opens. The original image file, automatic site icons and automatic titles stay local. If no name was chosen, a new Mac derives a stable name from the original website, even while you browse elsewhere in that tab. Navigating inside an open pin does not rewrite it. History, archived and unpinned tabs, page previews, private windows, browser-app destinations, script settings, HTTP exceptions, autoplay choices, permission grants, extensions and cookies stay local.
+The saved address and any name or picture explicitly chosen in Edit Pin travel together. Plume sends a 32 × 32 thumbnail and, when space allows, the same 112 × 112 or 192 × 192 pixels the original device displays. Sync the device with the sharp copy to update pins that already have the smaller thumbnail. To add detail beyond the best remaining copy, choose the original image again on a Mac.
+
+A matching thumbnail alone never replaces a sharper copy. Changing or clearing the picture takes precedence over adding detail to the old picture. When another Mac changes the address of a pin that is open here, the open page stays and the pin uses the new address the next time it opens. The original image file, automatic site icons and automatic titles stay local. If no name was chosen, a new Mac derives a stable name from the original website, even while you browse elsewhere in that tab. Navigating inside an open pin does not rewrite it. History, archived and unpinned tabs, page previews, private windows, browser-app destinations, script settings, HTTP exceptions, autoplay choices, permission grants, extensions and cookies stay local.
 
 ### Offline changes
 
@@ -30,7 +32,7 @@ Plume compares each copy with the last locally accepted collection. It keeps ind
 
 The private database stores one encrypted field. Apple handles device trust and key recovery through iCloud Keychain. Keep access to the original account. A changed account, missing previously acknowledged record, older revision or unsupported format stops the exchange. The local comparison copy is encrypted using the ordinary database key. No passwords or key material move through Plume’s own exchange.
 
-The encoded collection must fit in 750,000 bytes. There is no partial cloud upload for a larger library. Changes coalesce for three seconds. Activation schedules a comparison. There is no continuous polling or background notification subscription.
+The encoded collection must fit in 750,000 bytes. All saved items and compact thumbnails come first. Plume considers pictures in space and pin order, keeping up to ten display copies that fit. If the items and thumbnails alone are too large, nothing uploads. Changes coalesce for three seconds. Activation schedules a comparison. There is no continuous polling or background notification subscription.
 
 ### Build and check
 

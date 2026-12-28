@@ -10,7 +10,7 @@ Right-click an ordinary HTTPS pin, in the sidebar or on the start page, and choo
 
 The page of an open pin can move on to another site. The start page keeps showing the name and icon of the pinned one. On iPhone and iPad, pinning that other site makes the open page a second pin, and the first returns to its place as a closed pin (``TabsModel/pinAnotherSite(_:)``).
 
-Eligible HTTPS pins can arrive closed through <doc:SyncFlow>.
+Eligible HTTPS pins can arrive closed through <doc:SyncFlow>. An existing pin can receive a sharper copy of the chosen image without opening its page or changing the selection.
 
 A bell marks a tab with active alerts. The tab itself carries the spoken state so the icon adds no extra stop. See <doc:SiteNotificationsFlow>.
 

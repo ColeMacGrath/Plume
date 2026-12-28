@@ -71,6 +71,71 @@ import Testing
 
     // MARK: Windows that are open
 
+    @Test(arguments: [112, 192])
+    func restoreCustomPictures(side: Int) async throws {
+        let icon = try #require(await FakeSite.artwork(1))
+        let thumbnail = try #require(icon.compact)
+        let picture = side == 192 ? icon : thumbnail.restoringDetail(Data(repeating: 255, count: 112 * 112 * 4))
+        let pins = try (0..<10).map { index in
+            var tab = try pin("site\(index).example")
+            tab.artwork = picture
+            return tab
+        }
+        let start = ContinuousClock.now
+        _ = try await save([pins])
+        let saved = ContinuousClock.now
+        let tabs = await open()
+        let ready = ContinuousClock.now
+        await tabs.waitForPictures()
+        let end = ContinuousClock.now
+        Attachment.record(
+            "Save \(saved - start), restore \(ready - saved), finish pictures \(end - ready)",
+            named: "Ten \(side) pixel icons")
+        #expect(tabs.session.tabs.compactMap { $0.artwork?.image.width } == Array(repeating: side, count: 10))
+        #expect(tabs.current == nil)
+    }
+
+    @Test func sharperSharedPins() async throws {
+        let first = await open(), second = await open()
+        let id = try visit("birds.example", in: first)
+        first.togglePin()
+        let current = try #require(first.session.tabs.first { $0.id == id })
+        let data = try JSONEncoder().encode(Data(repeating: 255, count: 32 * 32 * 4))
+        let compact = try JSONDecoder().decode(PinArtwork.self, from: data)
+        #expect(first.customize(current, name: "Birds", artwork: compact))
+        let old = try await registry.syncedPins()
+        var incoming = old
+        let index = try #require(incoming.firstIndex { $0.id == id })
+        incoming[index].artwork = compact.restoringDetail(Data(repeating: 255, count: 112 * 112 * 4))
+        try await registry.receivePins(incoming, replacing: old)
+        let third = await open()
+        for window in [first, second, third] {
+            #expect(window.session.tabs.first { $0.id == id }?.artwork?.image.width == 112)
+        }
+        #expect(first.selected?.id == id && second.current == nil && third.current == nil)
+        let upgraded = try await registry.syncedPins()
+        try await registry.receivePins(old, replacing: upgraded)
+        #expect(first.session.tabs.first { $0.id == id }?.artwork?.image.width == 112)
+
+        let pixels = Data(repeating: 255, count: 192 * 192 * 4)
+        let packed = try (pixels as NSData).compressed(using: .lzfse) as Data
+        incoming[index].artwork = compact.restoring(detail: nil, packed: packed)
+        try await registry.receivePins(incoming, replacing: upgraded)
+        for window in [first, second, third] {
+            await window.waitForPictures()
+            #expect(window.session.tabs.first { $0.id == id }?.artwork?.image.width == 192)
+        }
+        await relaunch()
+        let reopened = await open()
+        await reopened.waitForPictures()
+        #expect(reopened.session.tabs.first { $0.id == id }?.artwork?.image.width == 192)
+        #expect(reopened.current == nil)
+        var renamed = incoming
+        renamed[index].customName = "Birdwatching"
+        try await registry.receivePins(renamed, replacing: incoming)
+        #expect(reopened.session.tabs.first { $0.id == id }?.artwork?.image.width == 192)
+    }
+
     @Test func `A new window shows every pin of the first one, closed and on the start page`() async throws {
         let first = await open()
         let birds = try visit("birds.example", in: first)
