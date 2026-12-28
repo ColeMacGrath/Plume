@@ -1,5 +1,7 @@
 import CoreGraphics
+import Foundation
 import Testing
+import Vision
 import XCUIAutomation
 
 /// The full screens, private browsing, and the style of the Mac on iPad.
@@ -16,6 +18,106 @@ import XCUIAutomation
     /// The largest size a person can choose in the system’s settings.
     private static let largest = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
 
+    /// Uses a fresh simulator with one Plume Debug icon, never a personal Home Screen.
+    @Test func homeScreenActions() async throws {
+        let app = try XCUIApplication.touchPlume()
+        app.terminate()
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func visibleIcon() async throws -> XCUICoordinate? {
+            // After unfolding, SpringBoard can still report coordinates from the cover display.
+            // Look for the visible label in this disposable simulator, without saving the image.
+            let window = home.windows.firstMatch
+            let image = window.screenshot().pngRepresentation
+            let words = try await RecognizeTextRequest().perform(on: image)
+            guard let label = words.first(where: { $0.topCandidates(1).first?.string == "Plume Debug" }) else {
+                return nil
+            }
+            let box = label.boundingBox.cgRect
+            let point = CGVector(dx: box.midX, dy: 1 - box.maxY)
+            return window.coordinate(withNormalizedOffset: point).withOffset(CGVector(dx: 0, dy: -28))
+        }
+        func choose(_ name: String) async throws {
+            XCUIDevice.shared.press(.home)
+            // Wait for iPad to finish shrinking the window. On Duo the button can leave the app in front.
+            if app.state == .runningForeground, !app.wait(for: .runningBackground, timeout: 3),
+                app.state == .runningForeground
+            {
+                let window = app.windows.firstMatch
+                let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.997))
+                let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                edge.press(forDuration: 0.05, thenDragTo: middle, withVelocity: 2200, thenHoldForDuration: 0)
+            }
+            try #require(home.wait(for: .runningForeground, timeout: 5))
+            // SpringBoard can report foreground during the transition from the app switcher.
+            // Wait for an icon before measuring the label on the active display.
+            try #require(home.icons.firstMatch.waitForExistence(timeout: 5))
+            var target = try await visibleIcon()
+            // Termination can leave the simulator in the App Library or on the first of two pages.
+            if target == nil {
+                home.swipeRight()
+                target = try await visibleIcon()
+            }
+            for _ in 0..<2 where target == nil {
+                home.swipeLeft()
+                target = try await visibleIcon()
+            }
+            let icon = try #require(target)
+            icon.press(forDuration: 0.8)
+            let item = home.descendants(matching: .any)[name].firstMatch
+            try #require(item.waitForExistence(timeout: 5))
+            item.tap()
+            try #require(app.wait(for: .runningForeground, timeout: 10))
+        }
+        try await choose("New Private Tab")
+        let spaces = app.buttons.matching(NSPredicate(format: "label == 'Spaces' AND value == 'Private'")).firstMatch
+        try #require(spaces.waitForExistence(timeout: 10))
+        try #require(app.siteButton("Search").waitForExistence(timeout: 5))
+        try await choose("Show Bookmarks")
+        try #require(app.navigationBars["Bookmarks"].waitForExistence(timeout: 8))
+        try #require(app.buttons["Done"].firstMatch.isHittable)
+        app.buttons["Done"].firstMatch.tap()
+        #expect(!spaces.exists)
+        try await choose("Show Downloads")
+        try #require(app.navigationBars["Downloads"].waitForExistence(timeout: 8))
+        app.buttons["Done"].firstMatch.tap()
+        try await choose("New Tab")
+        try #require(app.siteButton("Search").waitForExistence(timeout: 5))
+        #expect(!spaces.exists)
+    }
+
+    @Test func hardenedBrowsing() async throws {
+        let app = XCUIApplication.startTouch(options: ["-uitest-sheet", "settings"])
+        try #require(app.buttons["Done"].firstMatch.waitForExistence(timeout: 10))
+        let all = app.switches["hardenAll"].firstMatch
+        let space = app.switches["hardenSpace"].firstMatch
+        let privateTabs = app.switches["hardenPrivate"].firstMatch
+        for _ in 0..<5 where !privateTabs.isHittable { app.swipeUp() }
+        try #require(privateTabs.waitForExistence(timeout: 5))
+        // Bring the entire section above the bottom edge, including its explanation.
+        let height = app.windowSize.height
+        if privateTabs.frame.maxY > height - 100 {
+            let x = app.windowSize.width / 2
+            app.drag(from: CGPoint(x: x, y: height * 0.6), to: CGPoint(x: x, y: height * 0.3), velocity: .slow)
+        }
+        #expect(all.value as? String == "0" && space.value as? String == "0")
+        #expect(privateTabs.value as? String == "1")
+        Attachment.record(app.screenshot().pngRepresentation, named: "Hardened browsing.png")
+        all.switches.firstMatch.tap()
+        #expect(all.value as? String == "1" && space.value as? String == "1")
+        #expect(!space.isEnabled && !privateTabs.isEnabled)
+        all.switches.firstMatch.tap()
+        #expect(all.value as? String == "0" && space.value as? String == "0")
+        #expect(space.isEnabled && privateTabs.isEnabled)
+        var unsure: [String: CGFloat] = [:]
+        try app.auditTouchScreen(known: Self.gray) { unsure[$0] = $1.height }
+        // The system's inline navigation title has a fixed size. Verify the whole title in the picture.
+        if unsure["Settings"] != nil, app.navigationBars.staticTexts["Settings"].firstMatch.exists {
+            #expect(app.navigationBars.staticTexts["Settings"].firstMatch.showsWholeLabel)
+            unsure.removeValue(forKey: "Settings")
+        }
+        try await checkGrowth(unsure, screen: "settings")
+    }
+
     @Test(arguments: screens) func `Every screen passes the accessibility audit`(screen: String) async throws {
         let app = try await open(screen, options: [])
         var unsure: [String: CGFloat] = [:]
@@ -27,7 +129,12 @@ import XCUIAutomation
         }
         app.buttons["Done"].firstMatch.tap()
         #expect(app.tabsButton.waitForExistence(timeout: 5))
-        guard !unsure.isEmpty else { return }
+        try await checkGrowth(unsure, screen: screen)
+    }
+
+    private func checkGrowth(_ sizes: [String: CGFloat], screen: String) async throws {
+        guard !sizes.isEmpty else { return }
+        var unsure = sizes
         let large = try await open(screen, options: Self.largest)
         for step in 0..<14 where !unsure.isEmpty {
             if step > 0 { large.swipeUp(velocity: .slow) }

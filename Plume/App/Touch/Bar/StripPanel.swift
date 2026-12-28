@@ -19,7 +19,7 @@ struct StripPanel: View {
                         StripIcon(item: item)
                             .frame(width: isFlat ? geometry.step : 56, height: isFlat ? 56 : geometry.step)
                             .overlay(alignment: geometry.outwardEdge) {
-                                if item.closesAll { MoreMark(outward: geometry.outward).padding(5) }
+                                if item.hasFurtherAction { MoreMark(outward: geometry.outward).padding(5) }
                             }
                             .contentShape(.rect)
                             .opacity(stage.hover == index ? 0 : 1)

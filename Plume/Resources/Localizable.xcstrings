@@ -5175,6 +5175,17 @@
         }
       }
     },
+    "In %@" : {
+      "comment" : "Hardened browsing in the named ordinary space.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En %@"
+          }
+        }
+      }
+    },
     "In Claude Desktop → Settings → Developer → Edit Config, merge this entry into mcpServers. Quit and reopen Claude. The local Code tab can also use it." : {
       "comment" : "Local MCP assistant controls and setup.",
       "localizations" : {
@@ -6722,6 +6733,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nuevo espacio"
+          }
+        }
+      }
+    },
+    "New private tab" : {
+      "comment" : "Open a blank tab in private browsing from the address bar or the tab overview.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva pestaña privada"
           }
         }
       }
@@ -8387,6 +8409,17 @@
         }
       }
     },
+    "Plume couldn’t save this choice. Hardened browsing stays on for now." : {
+      "comment" : "When the hardening preference cannot be verified.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plume no pudo guardar esta opción. La navegación reforzada sigue activa por ahora."
+          }
+        }
+      }
+    },
     "Plume couldn’t save this login. Nothing was stored." : {
       "comment" : "Saving a login failed.",
       "localizations" : {
@@ -8847,6 +8880,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Privada"
+          }
+        }
+      }
+    },
+    "Private browsing" : {
+      "comment" : "Use hardened browsing in every private session.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Navegación privada"
           }
         }
       }
@@ -14094,6 +14138,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "WebKit"
+          }
+        }
+      }
+    },
+    "WebKit isolates pages and runs JavaScript more slowly. Site choices still apply. Reload open pages to use changes." : {
+      "comment" : "How hardened browsing affects open pages and sites.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebKit aísla las páginas y ejecuta JavaScript más despacio. Se respetan las opciones de cada sitio. Recarga las páginas abiertas para aplicar los cambios."
           }
         }
       }

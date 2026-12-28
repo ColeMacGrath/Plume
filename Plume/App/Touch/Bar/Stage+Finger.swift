@@ -44,7 +44,7 @@ extension Stage {
         if wasPill { keepsBar = true; scrollRun = 0; setBarHidden(false) }
         guard canOpenStrip(control) else { return }
         // The answer is there before the hold ends.
-        if control == .main { checkClipboard() }
+        if control == .main, !isGridOpen { checkClipboard() }
         holding = Task {
             try? await Task.sleep(for: Feel.hold)
             if !Task.isCancelled, touch?.mode == .waiting, touch?.start == point { openStrip() }
@@ -54,7 +54,8 @@ extension Stage {
     private func canOpenStrip(_ control: BarControl) -> Bool {
         switch control {
         case .spaces: true
-        case .main, .tabs: !isGridOpen
+        case .main: !isGridOpen || isPlus
+        case .tabs: !isGridOpen
         case .back, .forward: false
         }
     }

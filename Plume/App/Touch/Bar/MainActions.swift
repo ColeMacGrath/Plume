@@ -6,8 +6,10 @@ struct MainActions: View {
     let stage: Stage
 
     var body: some View {
-        Button("Site settings") { stage.open(.site) }
-        Button("All tabs") { stage.openGrid() }
+        if !stage.isPlus {
+            Button("Site settings") { stage.open(.site) }
+            Button("All tabs") { stage.openGrid() }
+        }
         ForEach(stage.items(for: .main)) { item in
             Button(item.title) { stage.perform(item.action, at: stage.frame(.main).center) }
             if let further = item.further {

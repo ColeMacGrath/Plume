@@ -89,7 +89,7 @@ extension Stage {
 
     /// The tab that comes out of a strip: the popped one, or the page itself from the strip of its address.
     ///
-    /// Close tab keeps Close all tabs behind it, so nothing comes out there.
+    /// New tab and Close tab reserve the longer drag for their own actions.
     private var liftable: TouchTab? {
         guard let hover, let strip, strip.items.indices.contains(hover) else { return nil }
         let tab: TouchTab
@@ -97,7 +97,7 @@ extension Stage {
         case .tab(let id):
             guard let found = browser.list.first(where: { $0.id == id }) else { return nil }
             tab = found
-        case .close, .closeAll: return nil
+        case .newTab, .privateTab, .close, .closeAll: return nil
         default:
             guard strip.control == .main else { return nil }
             tab = browser.tab

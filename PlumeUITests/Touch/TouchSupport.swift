@@ -129,14 +129,20 @@ extension XCUIApplication {
         // While the audit asks, the text can already be larger, so its ordinary size comes first.
         var sizes: [String: CGSize] = [:]
         if unsure != nil {
-            for text in staticTexts.allElementsBoundByIndex where text.isHittable && text.label.count > 1 {
-                sizes[text.label] = sizes[text.label] ?? text.frame.size
+            let bounds = windows.firstMatch.frame
+            for text in staticTexts.allElementsBoundByIndex {
+                // Offscreen rows can have no activation point on the open Duo.
+                let frame = text.frame
+                guard !frame.isEmpty, frame.intersects(bounds), text.isHittable, text.label.count > 1 else { continue }
+                sizes[text.label] = sizes[text.label] ?? frame.size
             }
         }
         try performAccessibilityAuditAtAnyScale(for: types, known: known) { issue in
             guard let element = issue.element else {
-                // Any text could be the one that doesn’t grow, so all of it gets measured.
-                guard issue.auditType == .dynamicType, let unsure else { return false }
+                // Without a name, check every visible label at the largest text size.
+                guard [.dynamicType, .textClipped].contains(issue.auditType), let unsure, !sizes.isEmpty else {
+                    return false
+                }
                 for (label, size) in sizes { unsure(label, size) }
                 return true
             }

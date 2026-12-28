@@ -15,6 +15,12 @@ Press Command-Comma to return to the last pane. Release remembers only the pane 
 
 Under **Privacy → HTTP exceptions**, enter a device on your own network with an optional port and choose **Add HTTP Exception…**. Confirm the exact destination and space. The list stays on this Mac. Remove an entry to ask again. A private IP may identify a different device on another network. See <doc:Security>.
 
+### Hardened browsing
+
+On Mac from macOS 26.4, open Settings → Privacy → Browser. On iPhone and iPad, open Settings and scroll to Hardened browsing below Privacy. **All websites** covers every WebKit space and private session. Turning it off restores the separate choices below it. **In** followed by the space’s name covers that ordinary space across windows. Switch spaces to change another one. **Private browsing** covers each private session and starts on. The other two switches start off.
+
+These defaults stay on this device. Reload open pages for changes to take effect. A temporary site choice wins over the default. See <doc:SitePanelFlow> for its lifetime and the cost of isolation.
+
 ### Local assistants
 
 In **General**, **Allow MCP assistants** starts off. ``AssistantSettings`` enables local launches without starting a listener. **Set Up…** shows ``AssistantSetup`` for this build. Copying places a path that may include your user name on the pasteboard. Plume never edits another app’s configuration. Merge entries with existing servers and restart your client.

@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 import XCUIAutomation
 
@@ -83,6 +84,47 @@ import XCUIAutomation
         for title in ["Reload", "Share", "Copy address", "New tab", "More", "Close tab"] {
             #expect(app.buttons[title].firstMatch.exists, "No \(title)")
         }
+    }
+
+    @Test func privateTabFromAddress() throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        let site = app.siteButton("birds.example")
+        site.press(forDuration: 0.6)
+        let item = app.buttons["New tab"].firstMatch
+        try #require(item.waitForExistence(timeout: 5))
+        let slot = item.frame, button = site.frame
+        let column = abs(app.buttons["Share"].firstMatch.frame.midX - slot.midX) < 4
+        Attachment.record(app.screenshot().pngRepresentation, named: "Address strip.png")
+        site.tap()
+        try #require(item.waitForNonExistence(timeout: 5))
+        let x = min(max(slot.midX, button.minX + 12), button.maxX - 12)
+        // Cross the second threshold at New tab. A shallower diagonal goes through Close tab or More.
+        let side: CGFloat = slot.midX > app.windowSize.width / 2 ? -74 : 74
+        let end = column ? CGPoint(x: slot.midX + side, y: slot.midY) : CGPoint(x: slot.midX, y: button.midY - 210)
+        app.drag(from: CGPoint(x: x, y: button.midY), to: end, hold: 0.6, velocity: .slow)
+        try checkPrivate(app)
+    }
+
+    @Test func privateTabFromGrid() throws {
+        let app = try XCUIApplication.touchPlume(["birds.example"])
+        app.tabsButton.tap()
+        let plus = app.buttons["New tab"].firstMatch
+        try #require(plus.waitForExistence(timeout: 5))
+        let button = plus.frame
+        app.drag(
+            from: CGPoint(x: button.midX, y: button.midY), to: CGPoint(x: button.midX, y: button.midY - 96),
+            hold: 0.6, velocity: .slow)
+        try checkPrivate(app)
+    }
+
+    private func checkPrivate(_ app: XCUIApplication) throws {
+        let spaces = app.buttons.matching(NSPredicate(format: "label == 'Spaces' AND value == 'Private'")).firstMatch
+        try #require(spaces.waitForExistence(timeout: 6))
+        try #require(app.siteButton("Search").waitForExistence(timeout: 5))
+        #expect(app.waitForTabs(1))
+        Attachment.record(app.screenshot().pngRepresentation, named: "Private start.png")
+        try app.choose("Personal", from: spaces)
+        #expect(app.siteButton("birds.example").waitForExistence(timeout: 6))
     }
 
     @Test func `Close all tabs asks first`() async throws {

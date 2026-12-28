@@ -59,6 +59,15 @@ extension Stage {
         if !isAdded { say(String(localized: "This space is full")) }
     }
 
+    /// Opens a private start page from either strip, closing the grid if necessary.
+    /// - Parameter point: Where the private page opens.
+    func newPrivateTab(from point: CGPoint) {
+        guard browser.tabs.ready else { return }
+        change(from: point) {
+            if !browser.newPrivateTab() { say(String(localized: "This space is full")) }
+        }
+    }
+
     /// Opens a pinned site from the start page.
     ///
     /// - Parameters:

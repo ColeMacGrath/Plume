@@ -4,6 +4,41 @@ import XCUIAutomation
 
 /// Exercises the menu bar and keyboard preferences with an offline article.
 @MainActor struct SettingsUITests {
+    @Test(arguments: Appearance.allCases)
+    func hardenedBrowsing(appearance: Appearance) throws {
+        guard #available(macOS 26.4, *) else { return }
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
+        app.typeKey(",", modifierFlags: .command)
+        let window = app.windows["com_apple_SwiftUI_Settings_window"]
+        try #require(window.waitForExistence(timeout: 5))
+        window.toolbars.firstMatch.buttons["Privacy"].click()
+        let controls = window.descendants(matching: .any)
+        let all = controls["hardenAll"].firstMatch, space = controls["hardenSpace"].firstMatch
+        let privateTabs = controls["hardenPrivate"].firstMatch
+        try #require(privateTabs.waitForExistence(timeout: 5))
+        #expect(all.value as? Int == 0 && space.value as? Int == 0)
+        #expect(privateTabs.value as? Int == 1)
+        space.click()
+        privateTabs.click()
+        all.click()
+        #expect(!space.isEnabled && !privateTabs.isEnabled)
+        #expect(privateTabs.value as? Int == 1)
+        all.click()
+        #expect(space.value as? Int == 1 && privateTabs.value as? Int == 0)
+        app.separateWindowsForAudit()
+        Attachment.record(window.screenshot().image, named: "Hardening \(appearance)")
+        let scroll = window.scrollViews.firstMatch
+        // macOS samples the desktop for text below the window. Audit each section while it is visible.
+        try app.performAccessibilityAuditAtAnyScale { app.isClipped($0, in: scroll) }
+        #if !PLUME_STORE
+            scroll.scroll(byDeltaX: 0, deltaY: -300)
+            try app.performAccessibilityAuditAtAnyScale { app.isClipped($0, in: scroll) }
+        #endif
+    }
+
     #if !PLUME_STORE
         /// Exercises opt-in, the copy preview and keyboard dismissal without touching the clipboard.
         @Test(arguments: Appearance.allCases)

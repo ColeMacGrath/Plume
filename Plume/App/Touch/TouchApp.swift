@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Plume on iPhone and iPad.
 @main struct TouchApp: App {
+    @UIApplicationDelegateAdaptor(HomeActionDelegate.self) private var homeActions
     @State private var launch = TouchLaunch()
     @Environment(\.scenePhase) private var phase
 

@@ -25,6 +25,78 @@
         }
       }
     },
+    "New Private Tab" : {
+      "comment" : "Home Screen quick action on the app icon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Private Tab"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva pestaña privada"
+          }
+        }
+      }
+    },
+    "New Tab" : {
+      "comment" : "Home Screen quick action on the app icon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Tab"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva pestaña"
+          }
+        }
+      }
+    },
+    "Show Bookmarks" : {
+      "comment" : "Home Screen quick action on the app icon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Bookmarks"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar marcadores"
+          }
+        }
+      }
+    },
+    "Show Downloads" : {
+      "comment" : "Home Screen quick action on the app icon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Downloads"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar descargas"
+          }
+        }
+      }
+    },
     "NSCameraUsageDescription" : {
       "comment" : "System permission prompt, separate from the site decision.",
       "extractionState" : "manual",

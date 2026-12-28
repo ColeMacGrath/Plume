@@ -4,6 +4,9 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Hold the Plume icon on iPhone or iPad to open a private or ordinary tab, bookmarks or downloads.
+- On iPhone and iPad, drag farther on New tab in the address bar or hold the plus in All tabs and slide up to open a private tab.
+- Private browsing now starts with hardened WebKit isolation. In Settings you can also turn it on for one space or all websites on iPhone, iPad and Mac from macOS 26.4.
 - Custom pin icons stay sharper after syncing with iCloud, even when you magnify the shelf. Update all devices and sync the Mac with the sharpest copy.
 - Every window now works like the first one. Your pinned sites, their icons and iCloud sync are the same in all of them, and a change in one window appears in the others at once. Pins from separate windows are joined the first time you start this version.
 - Meet Vane, a little feather that explains what happened when a page can’t open, a connection isn’t safe or a list is empty. The headings are friendlier, and the safest choice is now the highlighted button.

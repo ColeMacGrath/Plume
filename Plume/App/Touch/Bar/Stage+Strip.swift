@@ -4,7 +4,11 @@ import SwiftUI
 extension Stage {
     /// Where the open strip stands.
     var stripGeometry: StripGeometry? {
-        strip.map { StripGeometry(count: $0.items.count, control: $0.control, bar: geometry, isFar: $0.isFar) }
+        strip.map {
+            StripGeometry(
+                count: $0.items.count, control: $0.control, bar: geometry, isFar: $0.isFar,
+                plus: $0.items.first?.action == .privateTab ? plusCenter(geometry) : nil)
+        }
     }
 
     /// Opens the strip of the button under the finger.
@@ -19,7 +23,7 @@ extension Stage {
     func openStrip(_ control: BarControl, sticky: Bool) {
         let items = items(for: control)
         guard !items.isEmpty else { return }
-        if control == .main { checkClipboard() }
+        if control == .main, !isGridOpen { checkClipboard() }
         hover = nil
         strip = Strip(control: control, items: items, isFar: opensFar(control), isSticky: sticky)
         thuds += 1
@@ -146,7 +150,7 @@ extension Stage {
         let wasFurther = hover != nil && isFurther
         if wasFurther, geometry.isFurther(point, already: true) { return hover }
         let item = geometry.item(at: point, current: hover)
-        let hasMore = item.map { strip.items[$0].closesAll } == true
+        let hasMore = item.map { strip.items[$0].hasFurtherAction } == true
         setHover(item, isFurther: hasMore && geometry.isFurther(point, already: false))
         return item
     }
@@ -206,7 +210,7 @@ extension Stage {
         guard !reduceMotion else { return }
         let landing: BarControl =
             switch item.action {
-            case .newTab, .close, .closeAll, .tab: .tabs
+            case .newTab, .privateTab, .close, .closeAll, .tab: .tabs
             case .space: .spaces
             default: control
             }
@@ -237,6 +241,7 @@ extension Stage {
         case .reload: reload(from: point)
         case .share: share(tab)
         case .newTab: newTab(from: point)
+        case .privateTab: newPrivateTab(from: point)
         case .copy: copyAddress(of: tab)
         case .visit: visitCopiedSite()
         case .more: open(.more)
@@ -280,6 +285,7 @@ extension Stage {
     func items(for control: BarControl) -> [StripItem] {
         switch control {
         case .main:
+            if isPlus { return [.privateTab] }
             // Only what works now. An item that can do nothing would only take room.
             let tab = browser.tab, hasPage = tab.record?.address != nil
             var items: [StripItem] = []

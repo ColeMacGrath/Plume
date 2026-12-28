@@ -166,12 +166,27 @@ import SwiftUI
         page?.revokeLocation()
     }
 
+    /// Opens a blank private tab without changing the ordinary tab list.
+    ///
+    /// The first private session creates its own start page during restoration.
+    /// - Returns: False if the window is busy or the private session has no room.
+    func newPrivateTab() -> Bool {
+        guard tabs.ready else { return false }
+        if let secret {
+            guard secret.tabs.canShowStartPage else { return false }
+            if !space.isPrivate { openPrivate() }
+            return secret.tabs.showStartPage()
+        }
+        openPrivate()
+        return true
+    }
+
     private func openPrivate() {
         leave()
         closed = nil
         kept[space.id] = (sessions, tabs)
         ordinary = space.id
-        let session = secret ?? PrivateSession(proxy: root.proxy)
+        let session = secret ?? PrivateSession(proxy: root.proxy, hardening: root.preferences?.privateHardening)
         if secret == nil {
             secret = session
             root.watch(session.downloads)

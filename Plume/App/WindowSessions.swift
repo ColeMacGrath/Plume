@@ -55,11 +55,19 @@ final class WindowSessions: NSObject {
     /// The app preferences shared with other ordinary registries.
     private(set) var preferences: SettingsModel?
 
+    /// The hardening choices shared by the settings and documents of this registry.
+    private(set) var hardening: Hardening?
+
     /// Connects ordinary services to the app preferences before opening a document.
     /// - Parameter preferences: The shared settings for ordinary browser windows.
     func configurePreferences(_ preferences: SettingsModel) {
         self.preferences = preferences
         space.configureTrackingDefault(preferences.trackingDefault)
+        if #available(macOS 26.4, *), hardening == nil {
+            let defaults = preferences.hardening(for: space.identifier)
+            hardening = defaults
+            space.configureHardening(defaults)
+        }
     }
 
     /// Session choices shared only by windows using the initial space.

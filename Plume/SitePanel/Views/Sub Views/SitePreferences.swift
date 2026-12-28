@@ -4,6 +4,10 @@ import SwiftUI
 struct SitePreferences: View {
     /// The selected subsection, including requests from the Window menu.
     @Binding var section: PrivacySection
+    /// The global and private defaults shared by all windows.
+    let privateHardening: Hardening
+    /// The active ordinary registry’s choice, if available.
+    let spaceHardening: HardeningChoice?
     /// The ordinary space’s device choices.
     let model: SitePanelModel
     /// The same list that site controls and the HTTP warning consult.
@@ -60,6 +64,12 @@ struct SitePreferences: View {
                 VStack(alignment: .leading, spacing: Theme.gap) {
                     switch section {
                     case .browser:
+                        if #available(macOS 26.4, *) {
+                            GroupBox {
+                                HardeningSettings(preferences: privateHardening, space: spaceHardening, name: spaceName)
+                                    .padding(Theme.inset)
+                            }
+                        }
                         #if !PLUME_STORE
                             if let engines {
                                 GroupBox {

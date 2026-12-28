@@ -231,6 +231,21 @@ import Testing
 
     // MARK: Private browsing
 
+    @Test func `A private shortcut opens a blank tab beside an earlier private page`() async throws {
+        let browser = try await open(["birds.example"])
+        let ordinary = browser.tab
+        try #require(browser.newPrivateTab())
+        try await settle { browser.tabs.ready }
+        #expect(browser.list.count == 1 && browser.tab.isBlank)
+        let previous = try add("nests.example", to: browser)
+        browser.leavePrivate()
+        try #require(browser.newPrivateTab())
+        #expect(browser.space.isPrivate && browser.tab.isBlank)
+        #expect(browser.list.count == 2 && browser.list.contains { $0 === previous })
+        browser.endPrivate()
+        #expect(browser.tab === ordinary)
+    }
+
     @Test func `Closing the last private tab ends private browsing`() async throws {
         let browser = try await open(["birds.example"])
         let ordinary = browser.space.id, secret = try #require(browser.spaces.last).id

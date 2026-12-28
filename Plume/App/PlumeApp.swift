@@ -209,6 +209,7 @@ struct PlumeApp: App {
                 #if PLUME_STORE
                     SitePreferences(
                         section: $preferences.privacySection,
+                        privateHardening: preferences.privateHardening, spaceHardening: current.hardening?.scope,
                         model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
                         spaceID: profile.id, logins: current.space.logins, work: current.space.work,
                         spaceName: profile.name, htmlPermissions: current.space.proxyBridge?.htmlPermissions
@@ -217,6 +218,7 @@ struct PlumeApp: App {
                 #else
                     SitePreferences(
                         section: $preferences.privacySection,
+                        privateHardening: preferences.privateHardening, spaceHardening: current.hardening?.scope,
                         model: current.permissions, exceptions: current.httpExceptions, rules: current.scripts,
                         proxy: sessions.proxy, spaceID: profile.id, engines: current.space.engines,
                         logins: current.space.logins, work: current.space.work, colors: current.space.colors,

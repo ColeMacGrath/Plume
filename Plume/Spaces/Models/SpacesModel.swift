@@ -14,6 +14,12 @@ import Observation
         }
     #endif
 
+    /// Sets the WebKit defaults for this space before its first navigation.
+    /// - Parameter defaults: The global and space-specific choices.
+    func configureHardening(_ defaults: Hardening) {
+        (storage as? WebKitStorage)?.protection.useHardening(defaults)
+    }
+
     /// Connects an ordinary registry to the app-wide tracking default before its first document.
     /// - Parameter preference: The setting for regular HTTPS browsing only.
     func configureTrackingDefault(_ preference: TrackingDefault) {

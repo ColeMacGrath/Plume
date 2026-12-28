@@ -54,6 +54,10 @@ struct SettingsSheet: View {
                 } header: {
                     Text("Privacy")
                 }
+                HardeningSettings(
+                    preferences: stage.settings.privateHardening,
+                    space: stage.browser.space.isPrivate ? nil : stage.browser.sessions.hardening?.scope,
+                    name: stage.browser.space.name)
                 Section {
                     NavigationLink("Link rules") { LinkRulesList(sessions: stage.browser.root) }
                 } footer: {

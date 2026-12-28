@@ -7,6 +7,8 @@ struct TouchWindow: View {
     @SceneStorage("windowID") private var windowID: String?
     @SceneStorage("spaceID") private var spaceID: String?
     @Environment(\.scenePhase) private var phase
+    @Environment(HomeActions.self) private var actions: HomeActions?
+    @State private var restored = false
     @State private var stage: Stage?
     @State private var links = IncomingLinks()
 
@@ -39,6 +41,7 @@ struct TouchWindow: View {
             stage = Stage(browser, settings: launch.settings)
             let id = await browser.open(windowID.flatMap(UUID.init), last: spaceID.flatMap(UUID.init))
             if let id { windowID = id.uuidString }
+            restored = true
             #if DEBUG
                 // A test opens its own offline pages: -uitest-open <address>, as often as needed.
                 let words = CommandLine.arguments
@@ -57,6 +60,15 @@ struct TouchWindow: View {
             #endif
         }
         .modifier(IncomingPages(stage: stage, links: links))
+        .onChange(of: homeAction, initial: true) {
+            guard homeAction != nil, let stage, let action = actions?.take() else { return }
+            stage.perform(action)
+        }
+    }
+
+    private var homeAction: HomeAction? {
+        guard restored, phase == .active, stage?.browser.tabs.ready == true, links.pending.isEmpty else { return nil }
+        return actions?.pending
     }
 }
 

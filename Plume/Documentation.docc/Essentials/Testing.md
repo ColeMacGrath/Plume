@@ -247,6 +247,14 @@ Run Plume on My Mac and choose Debug → Test Screens. Select a state, switch ap
 
 Open every menu with the offline article. Switch the pin shortcut, reset it and verify protected keys with the document focused. Check tab undo, redo, a changed destination and an unsent address. Repeat in both appearances and with an alternate keyboard layout.
 
+### Private tabs and hardened browsing
+
+Hold the Home Screen icon with Plume closed and with a window in the background. Choose each command. On iPad check that only one scene responds. Check that returning to private browsing still requires the device owner after leaving the app.
+
+Exercise New tab in the address strip, then drag it farther and reverse. Continue past the split threshold and check that the private tab opens alone. Test a tap, hold, drag and cancellation on the plus in All tabs. Return to an earlier private session with a page open, check the lock after backgrounding and verify that the ordinary tab is unchanged. Check both directions of the strip on iPhone Duo and the sidebar space menu on iPad.
+
+Run HardeningTests and PrivateSessionTests on both Mac schemes and the touch destinations. Change one space, a private session and All websites in turn. Check that a separate space keeps its choice, stale history fails, site exceptions remain temporary and a changed or removed sealed value cannot turn protection off. Verify the old Mac fallback separately.
+
 ### Private window boundaries
 
 A disappearing file during enumeration restarts the entire Debug sandbox audit up to twice. A missing root, repeated disappearance, unreadable file or marker fails the audit. A fixture deliberately splits the marker across two reads in UTF-8 and both UTF-16 byte orders.

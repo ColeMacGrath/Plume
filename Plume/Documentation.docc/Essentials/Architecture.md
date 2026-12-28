@@ -36,7 +36,7 @@ The App Store version is a second target over the same folders. <doc:AppStore> s
 ### SwiftUI first
 
 Build new controls and screens in SwiftUI. Use AppKit only for required Mac behavior, better accessibility or a measured performance advantage.
-Keep each bridge small and document why it exists. Do not use UIKit.
+Keep each bridge small and document why it exists. On touch devices the browser interface stays in SwiftUI. The page host uses UIKit for WebKit. The Home Screen receiver uses UIKit only for the scene callbacks described in <doc:TouchInterface>.
 
 Keep the native hosts for browser pages, Peek and extension dashboards. Keep AppKit for window management, traffic lights,
 floating video placement, printing and file dialogs. SwiftUI owns the surrounding controls and reflects the engine’s observable state.

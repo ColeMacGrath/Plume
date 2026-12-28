@@ -29,12 +29,12 @@ struct StripGeometry: Equatable {
     private let sides: ClosedRange<CGFloat>
 
     /// A far strip belongs to the address and stands over its other end, for the other hand.
-    init(count: Int, control: BarControl, bar: BarGeometry, isFar: Bool = false) {
+    init(count: Int, control: BarControl, bar: BarGeometry, isFar: Bool = false, plus: CGPoint? = nil) {
         let distance: CGFloat = 86, address = bar.rest(.main)
         // The full address of a closed iPhone Duo has room for a strip above it, like on any iPhone.
-        let isAbove = control == .main && bar.isAddressFull
+        let isAbove = plus != nil || control == .main && bar.isAddressFull
         if isAbove {
-            anchor = address.center
+            anchor = plus ?? address.center
             outward = CGVector(dx: 0, dy: -1)
         } else if isFar {
             let out: CGFloat = -bar.outward.dx, end = address.center.x - out * (address.size.width / 2 - 28)
@@ -57,7 +57,9 @@ struct StripGeometry: Equatable {
         var low: CGFloat = 12, high = (flat ? bar.size.width : bar.size.height) - 12
         if !flat { low = max(low, bar.insets.top + 6) }
         // Beside the round buttons, not over them.
-        if isAbove { low = address.center.x - address.size.width / 2; high = address.center.x + address.size.width / 2 }
+        if isAbove, plus == nil {
+            low = address.center.x - address.size.width / 2; high = address.center.x + address.size.width / 2
+        }
         // The address lies beside the strips. The items start above it, so holding still never lands on one.
         if !flat { high = address.center.y - address.size.height / 2 - 12 }
         reach = !flat && control == .main ? abs(anchor.x - address.center.x) + address.size.width / 2 + 60 : 246
@@ -135,7 +137,9 @@ struct StripGeometry: Equatable {
 /// One action in a strip.
 struct StripItem: Identifiable, Equatable {
     /// Everything a strip can do.
-    enum Action: Hashable { case reload, share, copy, visit, newTab, more, close, closeAll, space(UUID), tab(UUID) }
+    enum Action: Hashable {
+        case reload, share, copy, visit, newTab, privateTab, more, close, closeAll, space(UUID), tab(UUID)
+    }
 
     /// What it does.
     let action: Action
@@ -154,8 +158,16 @@ struct StripItem: Identifiable, Equatable {
 
     /// The action itself.
     var id: Action { action }
+    /// A blank page in the window’s private session.
+    static let privateTab = StripItem(
+        action: .privateTab, title: String(localized: "New private tab"), symbol: "theatermasks.fill")
+
+    /// Whether a longer drag reveals another action.
+    var hasFurtherAction: Bool { action == .newTab || closesAll }
+
     /// What stands behind it, for a finger that drags on.
     var further: StripItem? {
+        if action == .newTab { return .privateTab }
         guard closesAll else { return nil }
         return StripItem(action: .closeAll, title: String(localized: "Close all tabs"), symbol: "xmark.square")
     }

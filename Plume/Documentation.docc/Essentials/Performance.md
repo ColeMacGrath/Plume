@@ -107,7 +107,7 @@ Populate a disposable encrypted library with 100,000 synthetic visits. Query rar
 
 ### Hardened browsing
 
-Measure a saved JavaScript-heavy document with normal and hardened process settings. Include time to content, CPU, process memory and changes of origin. Hardened mode disables just-in-time compilation. No budget is set yet, because the result depends mostly on the page. It is off unless a person chooses it for a site.
+Measure a saved JavaScript-heavy document with normal and hardened process settings. Include time to content, CPU, process memory and changes of origin. Hardened mode disables just-in-time compilation. No budget is set yet, because the result depends mostly on the page. It starts on for private browsing. Measure ordinary browsing separately with each default in <doc:SettingsFlow>.
 
 ### Local page search
 

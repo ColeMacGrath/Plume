@@ -20,6 +20,8 @@ On first launch, ``BrowserLaunch`` waits for the restore record before creating 
 
 Ordinary Debug browsing uses temporary stores per space. Each ``PrivateSession`` has a separate in-memory session and no tab store. Keep tab state, pictures and interaction history inside the originating space. See <doc:TabsFlow>.
 
+Windows of the same ordinary space share its hardened browsing choice. Each private window uses the private default and has its own temporary website exceptions. See <doc:SettingsFlow>.
+
 ### Local metadata
 
 The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order, tint and exact authorities for script restrictions and local autoplay choices. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists both in the encrypted space metadata. Autoplay grants stay out of exported backups. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.

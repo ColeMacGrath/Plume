@@ -81,7 +81,13 @@ This leaves WebKit’s own protections in place. The choice covers all pages on 
 
 ### Fingerprint protection
 
-Plume asks WebKit to limit cross-site fingerprinting by default. An unavailable control shows a warning. A session choice affects future loads from that exact authority and cannot remove a protection the system already provided. Reload to apply changes. Hardened browsing on macOS 26.4 and later uses a separate process with interpreted JavaScript. It can be slower on demanding sites. System Lockdown Mode takes precedence.
+Plume asks WebKit to limit cross-site fingerprinting by default. An unavailable control shows a warning. A session choice affects future loads from that exact authority and cannot remove a protection the system already provided. Reload to apply changes.
+
+### Hardened browsing
+
+In Privacy and security, the Hardened browsing switch shows the choice for the loaded website. Change it and reload to override the default for this exact HTTPS host and port in this space or private session. Changing tracking or fingerprint protection alone never fixes the hardening choice in place. Forgetting a site or clearing its store removes the override.
+
+Both Mac builds from macOS 26.4, iPhone and iPad use WebKit’s separate process with interpreted JavaScript. Demanding pages can be slower. System Lockdown Mode takes precedence. Chromium pages do not use this WebKit mode. See <doc:SettingsFlow> for the three defaults.
 
 ### Connection and site details
 

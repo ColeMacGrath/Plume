@@ -8,7 +8,7 @@ struct PrivateLock: ViewModifier {
     @Environment(\.scenePhase) private var phase
     /// Whether private tabs wait for their owner.
     @State private var isLocked = false
-    @State private var isAsking = false
+    @State private var authentication: LAContext?
     /// The question comes by itself once.
     ///
     /// After a no, the button asks again.
@@ -23,9 +23,14 @@ struct PrivateLock: ViewModifier {
             }
             .onChange(of: phase) {
                 guard phase == .background, browser.secret != nil else { return }
+                cancelUnlock()
                 isLocked = true
                 hasAsked = false
                 if isPrivate { stage.sheet = nil }
+            }
+            .onChange(of: isPrivate) { _, showingPrivate in
+                // An ordinary Home Screen action can arrive while iOS is asking to show private tabs.
+                if !showingPrivate { cancelUnlock() }
             }
             .onChange(of: browser.secret == nil) { _, isGone in if isGone { isLocked = false } }
             .task(id: isPrivate && isLocked && phase == .active) {
@@ -50,17 +55,25 @@ struct PrivateLock: ViewModifier {
         .accessibilityAddTraits(.isModal)
     }
 
+    private func cancelUnlock() {
+        authentication?.invalidate()
+        authentication = nil
+    }
+
     private func unlock() async {
-        guard !isAsking else { return }
-        isAsking = true
+        guard stage.browser.space.isPrivate, isLocked, authentication == nil else { return }
+        let context = LAContext()
+        authentication = context
         hasAsked = true
-        defer { isAsking = false }
+        defer { if authentication === context { authentication = nil } }
         let reason = String(localized: "Show your private tabs")
         do {
-            if try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) {
-                isLocked = false
-            }
+            guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason),
+                authentication === context, stage.browser.space.isPrivate
+            else { return }
+            isLocked = false
         } catch LAError.passcodeNotSet {
+            guard authentication === context, stage.browser.space.isPrivate else { return }
             // A device without a passcode has nobody to ask for.
             isLocked = false
         } catch {

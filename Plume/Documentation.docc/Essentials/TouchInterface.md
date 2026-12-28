@@ -26,6 +26,7 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - The Spaces button draws its mark as one image before the glass moves. This keeps a color emoji together when you switch spaces or return from Settings.
 - The strip of the site has Reload, Share, Copy address, New tab, More and Close tab. Only what works now is there, so the start page has just New tab and More. Pin is in More. When the clipboard probably holds a website, Visit copied site joins them in the middle. Seven items stand 48 points apart instead of 56, so the strip keeps its size. In the sidebar style, holding the address shows both.
 - Share hands iOS the address, and the page itself for Add to Home Screen when it is secure, loaded and not private. This needs Apple’s permission. See <doc:AppStore>.
+- Hold the address, slide to New tab and follow its little arrow farther for New private tab. Slide back to return to New tab. In All tabs, tap the plus for a regular start page in this space, or hold it and slide up to the masks for a private one. Both buttons offer New private tab to VoiceOver. New tab and Close tab keep the longer drag for their second action, so start a split from another item.
 - The strip of Tabs shows the last five tabs, then Close tab for the one on screen. With two or more to close, both strips hide Close all tabs behind Close tab: drag it on the way it popped, and drag back to return. A small arrow marks it. Closing all asks first. In the iPad's sidebar it is in the menu of a tab. Open pinned sites close too, but their pins stay, and in private browsing it ends the private session.
 - Back and Forward appear beside them only when there is a page to go to.
 - The bar shrinks to the address while the page scrolls down.
@@ -34,7 +35,7 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - In all tabs, holding a card and dropping it on another opens both in split view. Two pages in split view share one card, and holding it offers to separate them. Cards close with their button. Swiping them away is gone, because the drag now belongs to split view.
 - Pulling the page down reloads it. Pulling down to the left closes the tab, to the right opens a new one.
 - A tap on a pinned site opens it. Holding it edits or moves it.
-- Private browsing is the last item in Spaces, always dark, with its own temporary data. It asks for Face ID after the app was left.
+- Private browsing is the last item in Spaces, always dark, with its own temporary data. A shortcut opens a blank page without replacing earlier private pages. Returning to a locked session still requires authentication. See <doc:SettingsFlow> for hardened browsing.
 - iPad offers this style and one with a sidebar like the Mac's. The sidebar needs a window at least 744 points wide.
 - Two pages stand one above the other in windows under 560 points, and in upright ones under 700. That covers an upright iPhone, an open iPhone Duo held upright and an upright iPad with its sidebar. Otherwise they stand side by side. A partly folded iPhone Duo always divides them at its fold.
 - A tab from the strip, a tab from the sidebar or a pinned site can be dragged onto the page. Guides show both halves as this window would divide them. So can the page itself: hold its address and carry it past the strip. A closed site opens there, and a half without a site shows the start page until one is chosen. Choosing a pinned site that already stands in the split opens it a second time as an ordinary tab. On the shelf, a split begins at the outer fifth of the page, because letting go in the middle removes the site.
@@ -66,6 +67,12 @@ The sidebar draws the Mac’s own ``TabTile`` and ``TabLabel``, and the shelf dr
 ### Questions
 
 A question grows out of the site button and stays until it has an answer. It uses the same views as the Mac, with the same half second before anyone can agree. Websites can also ask for motion and orientation on these devices. ``SitePanelModel`` keeps one such request waiting while another question is open, because maps ask for motion and location at once.
+
+### Home Screen quick actions
+
+Hold the app icon to open a new private tab, start an ordinary tab, show bookmarks or show downloads. The last three use the window’s ordinary space. The menu has fixed titles and system symbols in every session. It never names a page or transfer.
+
+SwiftUI manages the scene. A small UIKit delegate receives only the selected item type from iOS at launch or on return. Only the receiving window consumes it, after restoration and activation. Unknown actions never open anything. The private lock still covers an existing session.
 
 ### Leaving the app
 

@@ -40,6 +40,43 @@ import Testing
         return try #require(stage.stripGeometry).slots[index]
     }
 
+    @Test func homeScreenMenu() throws {
+        let items = try #require(
+            Bundle.main.object(forInfoDictionaryKey: "UIApplicationShortcutItems") as? [[String: String]])
+        let types = items.compactMap { $0["UIApplicationShortcutItemType"] }
+        #expect(types == HomeAction.allCases.map(\.rawValue))
+        let window = HomeActions(), other = HomeActions()
+        for item in items {
+            let type = try #require(item["UIApplicationShortcutItemType"])
+            #expect(item["UIApplicationShortcutItemIconSymbolName"]?.isEmpty == false)
+            #expect(item["UIApplicationShortcutItemTitle"]?.isEmpty == false)
+            #expect(window.receive(type))
+            #expect(!window.receive("https://birds.example"))
+            #expect(other.take() == nil)
+            #expect(window.take()?.rawValue == type)
+            #expect(window.take() == nil)
+        }
+    }
+
+    @Test func homeScreenDestinations() async throws {
+        try await open(["birds.example"])
+        let first = browser.tab
+        stage.perform(.privateTab)
+        try #require(browser.space.isPrivate)
+        let limit = ContinuousClock.now + .seconds(3)
+        while !browser.tabs.ready, .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(browser.tabs.ready && browser.tab.isBlank)
+        stage.perform(.bookmarks)
+        #expect(stage.sheet == .bookmarks && browser.tab === first && browser.secret != nil)
+        stage.perform(.downloads)
+        #expect(stage.sheet == .downloads && browser.tab === first)
+        stage.perform(.newTab)
+        #expect(stage.sheet == nil && browser.tab.isBlank && !browser.space.isPrivate)
+        stage.ask(true)
+        stage.perform(.privateTab)
+        #expect(stage.card == .question && !browser.space.isPrivate)
+    }
+
     // MARK: Pages from the app’s own screens
 
     @Test func `A page from Settings uses an empty tab and leaves a website alone`() async throws {
@@ -108,6 +145,47 @@ import Testing
         #expect(stage.label.text == String(localized: "Undo close"))
         stage.tap(.main)
         #expect(browser.list.count == 2)
+    }
+
+    @Test func `New tab leads to private browsing beyond the split threshold and can be pulled back`() async throws {
+        try await open(["birds.example"])
+        let start = middle(.main), ordinary = browser.tab
+        move(.main, to: start)
+        stage.openStrip()
+        let item = try slot(.newTab)
+        let far = CGPoint(x: item.x, y: start.y - Feel.carryStart - 30)
+        move(.main, to: item)
+        move(.main, to: far)
+        try #require(stage.isFurther && stage.carry == nil)
+        move(.main, to: item)
+        #expect(!stage.isFurther && stage.hover != nil)
+        move(.main, to: far)
+        stage.fingerUp(.main, held: 1)
+        #expect(browser.space.isPrivate && browser.tabs.isPrivate && !stage.isClosingAll)
+        browser.endPrivate()
+        #expect(browser.tab === ordinary && browser.list.count == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func `The plus offers a private tab and pulling back cancels`(cancel: Bool) async throws {
+        try await open(["birds.example"])
+        stage.openGrid()
+        let start = stage.frame(.main).center
+        stage.fingerMoved(.main, start: start, to: start, velocity: .zero)
+        stage.openStrip()
+        let item = try slot(.privateTab)
+        stage.fingerMoved(.main, start: start, to: item, velocity: .zero)
+        if cancel { stage.fingerMoved(.main, start: start, to: start, velocity: .zero) }
+        stage.fingerUp(.main, held: 1)
+        #expect(browser.space.isPrivate == !cancel)
+        #expect(stage.isGridOpen == cancel)
+    }
+
+    @Test func `Tapping the plus still opens an ordinary start page`() async throws {
+        try await open(["birds.example"])
+        stage.openGrid()
+        stage.tap(.main)
+        #expect(!stage.isGridOpen && !browser.space.isPrivate && browser.tab.isBlank && browser.list.count == 2)
     }
 
     // MARK: Close all tabs

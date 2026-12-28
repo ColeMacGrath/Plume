@@ -18,7 +18,9 @@ import WebKit
     }
 
     private func browse(_ marker: String) async throws {
-        let privateWindow = PrivateSession(offlineDocument: "<!doctype html><title>\(marker)</title><p>\(marker)</p>")
+        let privateWindow = PrivateSession(
+            hardening: SettingsModel().privateHardening,
+            offlineDocument: "<!doctype html><title>\(marker)</title><p>\(marker)</p>")
         let tabs = privateWindow.tabs
         defer { tabs.shutdown() }
         await tabs.restore(UUID())
@@ -38,6 +40,7 @@ import WebKit
         #expect(!tabs.hasPendingWrite)
         #expect(page.scripts === privateWindow.scripts)
         #expect(page.runningScripts)
+        if #available(macOS 26.4, *) { #expect(page.activeProtection.hardened) }
         #expect(privateWindow.scripts.allows(address.authority))
         privateWindow.scripts.set(address.authority, allow: false)
         await privateWindow.scripts.flush()

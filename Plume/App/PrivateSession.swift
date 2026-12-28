@@ -14,9 +14,13 @@ final class PrivateSession {
     ///
     /// - Parameters:
     ///   - proxy: Shared proxy controller enforcing global rules and manual kill switch.
+    ///   - hardening: Global and private defaults without access to ordinary sites.
     ///   - offlineDocument: Synthetic page used only in a Debug build.
-    init(proxy: ProxyController? = nil, offlineDocument: String? = nil) {
+    init(proxy: ProxyController? = nil, hardening: Hardening? = nil, offlineDocument: String? = nil) {
         let storage = WebKitStorage()
+        if #available(macOS 26.4, *) {
+            storage.protection.useHardening(hardening ?? SettingsModel().privateHardening)
+        }
         if let proxy {
             storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
         }

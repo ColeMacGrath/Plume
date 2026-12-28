@@ -103,7 +103,10 @@ extension Stage {
         return frame
     }
 
-    private func plusCenter(_ geometry: BarGeometry) -> CGPoint {
+    /// The same anchor for the plus button and its strip, even while the glass leans toward a finger.
+    /// - Parameter geometry: The resting bar for this window.
+    /// - Returns: The center of the plus in stage coordinates.
+    func plusCenter(_ geometry: BarGeometry) -> CGPoint {
         let main = geometry.rest(.main), side = (main.size.width - 56) / 2
         let x: CGFloat =
             if geometry.rail == nil {

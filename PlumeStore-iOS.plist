@@ -18,6 +18,41 @@
     <true/>
     <key>LSSupportsOpeningDocumentsInPlace</key>
     <true/>
+    <key>UIApplicationShortcutItems</key>
+    <array>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.privateTab</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>New Private Tab</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>theatermasks.fill</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.newTab</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>New Tab</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>plus.square</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.bookmarks</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>Show Bookmarks</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>book</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.downloads</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>Show Downloads</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>arrow.down.circle</string>
+        </dict>
+    </array>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

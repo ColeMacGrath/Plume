@@ -100,6 +100,32 @@ import SwiftUI
         }
     #endif
 
+    // The installation key is prepared after Settings itself is created.
+    @ObservationIgnored private lazy var allSites = HardeningChoice(
+        key: "hardening.all", initial: false, defaults: defaults)
+
+    /// Every private window shares only these defaults, never its website choices.
+    @ObservationIgnored private(set) lazy var privateHardening = Hardening(
+        all: allSites, scope: HardeningChoice(key: "hardening.private", initial: true, defaults: defaults))
+
+    /// Creates the defaults for a newly opened ordinary registry.
+    /// - Parameter id: Its local website data identifier, or nil when storage is unavailable.
+    /// - Returns: The shared global choice and a switch owned by the registry.
+    func hardening(for id: UUID?) -> Hardening {
+        guard let id else {
+            return Hardening(all: allSites, scope: HardeningChoice(key: "temporary", initial: true, defaults: nil))
+        }
+        return Hardening(
+            all: allSites,
+            scope: HardeningChoice(key: "hardening." + id.uuidString, initial: false, defaults: defaults))
+    }
+
+    /// Removes the sealed choice when the directory deletes the space and its receipts.
+    /// - Parameter id: The retired local space.
+    func forgetHardening(for id: UUID) {
+        ProtectedPreference.clear("hardening." + id.uuidString, in: defaults)
+    }
+
     /// The single live ordinary tracking default, passed to ordinary profile registries.
     let trackingDefault: TrackingDefault
 

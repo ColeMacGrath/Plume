@@ -384,6 +384,7 @@ import Observation
                 #if os(macOS)
                     LoginVault.forget(removed)
                 #endif
+                root?.preferences?.forgetHardening(for: removed)
                 // Receipts hold no choice of their own, so one that stays is only clutter.
                 do { try DecisionReceipt.forget(space: removed) } catch { failed = true }
                 #if os(macOS)
