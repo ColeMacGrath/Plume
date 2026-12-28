@@ -1,13 +1,13 @@
 # ``Plume``
 
-A native macOS browser with WebKit and Chromium.
+A native browser for Mac, iPhone and iPad.
 
 ## Overview
 
-Plume uses WebKit by default. WebKit receives patches through macOS. Chromium is available per tab, site or space and updates through the pinned CEF runtime.
-Everything around the website is native SwiftUI and AppKit. It runs on Apple silicon Macs with macOS 26 or newer and is not for the App Store.
+Plume uses WebKit by default. WebKit receives patches through the system. In the direct Mac version Chromium is available per tab, site or space and updates through the pinned CEF runtime.
+Everything around the website is native. The direct version runs on Apple silicon Macs with macOS 26 or newer. A second version for the App Store covers iPhone, iPad and Mac without Chromium. See <doc:AppStore>. Unless an article says otherwise, it describes the direct Mac version.
 
-For a new fix or feature, start with <doc:Maintenance>. Read the remaining articles in this order. <doc:Choices>, <doc:Architecture>, <doc:FolderStructure>, <doc:Code>, <doc:Documenting>, <doc:Testing>, <doc:Security>, <doc:xcode-security-settings>, <doc:Performance>, <doc:Look>, <doc:MacApp>, <doc:Repository>.
+For a new fix or feature, start with <doc:Maintenance>. Read the remaining articles in this order. <doc:Choices>, <doc:Architecture>, <doc:FolderStructure>, <doc:Code>, <doc:Documenting>, <doc:Testing>, <doc:Security>, <doc:xcode-security-settings>, <doc:Performance>, <doc:Look>, <doc:MacApp>, <doc:AppStore>, <doc:TouchInterface>, <doc:Repository>.
 
 ## Topics
 
@@ -43,4 +43,6 @@ For a new fix or feature, start with <doc:Maintenance>. Read the remaining artic
 - <doc:Performance>
 - <doc:Look>
 - <doc:MacApp>
+- <doc:AppStore>
+- <doc:TouchInterface>
 - <doc:Repository>

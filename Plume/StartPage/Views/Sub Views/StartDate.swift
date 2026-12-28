@@ -7,7 +7,6 @@ struct StartDate: View {
 
     var body: some View {
         Text(today, format: .dateTime.weekday(.wide).day().month(.wide))
-            .font(Theme.date)
             .accessibilityIdentifier("startDate")
             .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
                 today = .now

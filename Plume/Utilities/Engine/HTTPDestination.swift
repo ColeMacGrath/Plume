@@ -16,7 +16,10 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
     /// Only a directly entered private literal may run an interactive, isolated document.
     let isRouter: Bool
 
-    /// Derives a visit candidate only for a checked explicit link after optional tracking removal.
+    /// Derives a visit candidate only for a device on the person’s own network or this device.
+    ///
+    /// Public sites never get one, so an unencrypted page can’t open from the internet. A private address loses its
+    /// fragment, which a server never receives and an altered page could read.
     ///
     /// - Parameters:
     ///   - original: The supplied HTTP URL.
@@ -30,11 +33,13 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
             parts.scheme == "https", parts.encodedHost?.lowercased() == source.encodedHost?.lowercased(),
             parts.port == (original.port == 80 ? nil : original.port),
             parts.percentEncodedPath == source.percentEncodedPath,
-            parts.query == nil, parts.fragment == nil
+            parts.query == nil, Self.isLocal(original)
         else { return nil }
         let isRouter = Self.privateIPv4(original)
         self.isRouter = isRouter
-        guard !isRouter || (typed && source.query == nil && source.fragment == nil) else { return nil }
+        guard isRouter ? typed && source.query == nil : parts.fragment == nil else { return nil }
+        parts.fragment = nil
+        guard let secure = parts.url else { return nil }
         parts.scheme = "http"
         guard let url = parts.url, let address = WebAddress(url) else { return nil }
         localDevelopment =
@@ -44,8 +49,34 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
                     && ["localhost", "127.0.0.1", "[::1]"].contains(parts.encodedHost?.lowercased() ?? "")))
         direct = isRouter && explicitHTTP
         plain = url
-        secure = upgraded.url
+        self.secure = secure
         site = address.authority + (url.port == nil ? ":80" : "")
+    }
+
+    /// Recognizes an address that can only belong to this device or its own network, without resolving a name.
+    ///
+    /// The system refuses unencrypted pages from any other name.
+    ///
+    /// - Parameter url: A previously validated web address.
+    /// - Returns: True for private and loopback literals, `.local` names and names without a dot.
+    static func isLocal(_ url: URL) -> Bool {
+        guard WebAddress(url) != nil, let name = url.host()?.lowercased() else { return false }
+        let host = name.trimmingCharacters(in: ["[", "]"])
+        if let address = IPRange.parseIPv6(host) {
+            // Loopback, or a unique local address (fc00::/7).
+            return address.high == 0 && address.low == 1 || address.high >> 57 == 0b111_1110
+        }
+        return privateIPv4(url) || host == "127.0.0.1" || host.hasSuffix(".local") || !host.contains(".")
+    }
+
+    /// Removes the part of a private address that no server receives.
+    ///
+    /// - Parameter url: The address of a load.
+    /// - Returns: The address without a fragment for a private IPv4 literal, or the same address.
+    static func requested(_ url: URL) -> URL {
+        guard privateIPv4(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        parts.fragment = nil
+        return parts.url ?? url
     }
 
     /// Recognizes only canonical RFC 1918 IPv4 literals, without resolving a hostname.
@@ -76,11 +107,14 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
 
     /// Checks a subsequent main-frame request after the initial credential-free GET.
     ///
-    /// - Parameter request: A link, script navigation or redirect in the temporary page.
-    /// - Returns: Whether this GET can stay within the same private origin.
-    func allowsRouterNavigation(_ request: URLRequest) -> Bool {
-        containsRouterURL(request.url) && request.httpMethod == "GET"
-            && request.httpBody == nil && request.httpBodyStream == nil
+    /// - Parameters:
+    ///   - request: A link, script navigation, form or redirect in the temporary page.
+    ///   - form: Whether the displayed page itself submits a form, such as a router’s sign-in.
+    /// - Returns: Whether this request can stay within the same private origin.
+    func allowsRouterNavigation(_ request: URLRequest, form: Bool = false) -> Bool {
+        containsRouterURL(request.url)
+            && (form && request.httpMethod == "POST"
+                || request.httpMethod == "GET" && request.httpBody == nil && request.httpBodyStream == nil)
             && request.value(forHTTPHeaderField: "Authorization") == nil
             && request.value(forHTTPHeaderField: "Proxy-Authorization") == nil
     }
@@ -104,7 +138,8 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
     /// - Parameter error: The pre-commit network error from WebKit.
     /// - Returns: True for a refused connection or timeout, or a local protocol mismatch without trust evidence.
     func permits(_ error: any Error) -> Bool {
-        guard let issue = error as? URLError, let failed = issue.failingURL, Self.same(failed, secure),
+        guard let issue = error as? URLError, let failed = issue.failingURL,
+            Self.same(Self.requested(failed), secure),
             issue.code == .cannotConnectToHost || issue.code == .timedOut
                 || (localDevelopment && issue.code == .secureConnectionFailed)
         else { return false }
@@ -182,7 +217,7 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
     /// Normalizes Settings input without contacting the host or treating it as a search.
     ///
     /// - Parameter input: One ASCII host with an optional port and HTTP scheme.
-    /// - Returns: The exact host and port or nil for a path, credentials or ambiguous input.
+    /// - Returns: The exact host and port or nil for a public site, a path, credentials or ambiguous input.
     static func exception(_ input: String) -> String? {
         guard input.utf8.count <= 272, input.utf8.allSatisfy({ (32...126).contains($0) }) else { return nil }
         let text = input.trimmingCharacters(in: .whitespaces)
@@ -191,7 +226,7 @@ nonisolated struct HTTPDestination: Sendable, Equatable {
         let candidate = text.lowercased().hasPrefix(prefix) ? text : prefix + text
         guard let url = URL(string: candidate, encodingInvalidCharacters: false),
             let address = WebAddress(url), url.query() == nil, url.fragment() == nil,
-            url.path().isEmpty || url.path() == "/"
+            url.path().isEmpty || url.path() == "/", isLocal(url)
         else { return nil }
         let site = address.authority + (url.port == nil ? ":80" : "")
         return valid(site) ? site : nil

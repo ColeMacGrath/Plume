@@ -9,14 +9,18 @@ import WebKit
         let bundle = try #require(Bundle.main.bundleIdentifier)
         let root = URL.homeDirectory.standardizedFileURL
         try #require(bundle.hasSuffix(".debug"))
-        try #require(root.pathComponents.suffix(4) == ["Library", "Containers", bundle, "Data"])
+        #if os(macOS)
+            try #require(root.pathComponents.suffix(4) == ["Library", "Containers", bundle, "Data"])
+        #endif
         let marker = UUID().uuidString.lowercased()
         try await browse(marker)
         try await Self.search(root, for: marker)
     }
 
     private func browse(_ marker: String) async throws {
-        let privateWindow = PrivateSession(offlineDocument: "<!doctype html><title>\(marker)</title><p>\(marker)</p>")
+        let privateWindow = PrivateSession(
+            hardening: SettingsModel().privateHardening,
+            offlineDocument: "<!doctype html><title>\(marker)</title><p>\(marker)</p>")
         let tabs = privateWindow.tabs
         defer { tabs.shutdown() }
         await tabs.restore(UUID())
@@ -28,7 +32,7 @@ import WebKit
         view.frame = CGRect(x: 0, y: 0, width: 640, height: 480)
         let limit = ContinuousClock.now + .seconds(10)
         while browser.phase == .loading && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
-        try #require(browser.phase == .ready)
+        try #require(browser.phase == .ready, "\(String(describing: page.failure))")
         try #require(tabs.selected?.address == address)
         #expect(!view.configuration.websiteDataStore.isPersistent)
         #expect(view.configuration.webExtensionController == nil)
@@ -36,6 +40,7 @@ import WebKit
         #expect(!tabs.hasPendingWrite)
         #expect(page.scripts === privateWindow.scripts)
         #expect(page.runningScripts)
+        if #available(macOS 26.4, *) { #expect(page.activeProtection.hardened) }
         #expect(privateWindow.scripts.allows(address.authority))
         privateWindow.scripts.set(address.authority, allow: false)
         await privateWindow.scripts.flush()
@@ -49,7 +54,9 @@ import WebKit
         #expect(privateWindow.downloads.privateWindow)
         #expect(privateWindow.downloads.archive == nil)
         #expect(privateWindow.downloads !== separate.downloads)
-        #expect(page.pickFiles == nil)
+        #if os(macOS)
+            #expect(page.pickFiles == nil)
+        #endif
         let commands = WindowCommands(tabs: tabs, library: nil, space: nil)
         #expect(commands.service == nil)
         tabs.togglePin()

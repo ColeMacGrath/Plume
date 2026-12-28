@@ -68,7 +68,7 @@ inline constexpr char kPopup[] = "popup";          // show, x, y, width, height,
 inline constexpr char kFullScreen[] = "fullScreen";  // value
 inline constexpr char kState[] = "state";          // url, secure, secureCall, title, loading, back, forward, progress
 inline constexpr char kSecurity[] = "security";    // url, secure
-inline constexpr char kFailure[] = "failure";      // code, url
+inline constexpr char kFailure[] = "failure";      // code, url, status (an HTTP answer without content)
 inline constexpr char kBlocked[] = "blocked";      // url, reason
 inline constexpr char kCursor[] = "cursor";        // type
 inline constexpr char kUnusedKey[] = "unusedKey";  // id of a key message the page did nothing with
@@ -84,6 +84,9 @@ inline constexpr char kCertificate[] = "certificate";
 // A login field in the main document. Plume sends find, collect, asks and fill. The engine sends found, gone, typed
 // and answer. A password travels only after the person submits it or picks it, and is never kept or logged.
 inline constexpr char kLogin[] = "login";  // kind, id, name, password, origin; reply: kind, x, y, width, height, named, secret, value
+// Whether the main document stands at its top at x and y, asked once while two fingers pull it down. Plume sends id, x and
+// y. The engine answers with id and value.
+inline constexpr char kPull[] = "pull";
 // A passkey call from the main document. The engine sends id, text, url and clicked. Plume answers with id and text.
 inline constexpr char kPasskey[] = "passkey";
 // A main document that starts or stops needing the Mac's position. The engine sends id, url, value and precise. Plume

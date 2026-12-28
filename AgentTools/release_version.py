@@ -9,34 +9,39 @@ from chromium import versions
 from runtime import manifest
 
 
-def numbers(value):
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", value):
-        raise ValueError("Expected a three-part release number")
+def numbers(value, *counts):
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*))*", value) or value.count(".") + 1 not in counts:
+        raise ValueError("Expected a release number with " + " or ".join(map(str, counts)) + " parts")
     return tuple(map(int, value.split(".")))
 
 
 def next_version(base, engine, build, releases):
-    major, minor, patch = numbers(base)
+    """Add the number of Chromium updates since this version of Plume to its three numbers."""
+    version = numbers(base, 3)
     chrome, cef = versions(engine)
-    if patch or build <= 1 or not isinstance(releases, list):
-        raise ValueError("Set a new release line with a zero patch and an increasing build")
+    if build <= 1 or not isinstance(releases, list):
+        raise ValueError("Expected an increasing build and the release history")
     if not releases:
-        return base
+        return base + ".0"
     previous, = releases
     name = re.fullmatch(r"Plume ([0-9.]+) \(build ([1-9][0-9]*)\)", previous["name"])
     if (not name or previous["immutable"] is not True or previous["tag_name"] != "build-" + name[2]
             or int(name[2]) >= build):
         raise ValueError("Previous release is mutable, malformed or newer than the proposed build")
-    prior = numbers(name[1])
+    prior = numbers(name[1], 3, 4)
+    # Up to 0.1.x the third number counted Chromium updates. Only from there may the version start again lower.
+    old_scheme = len(prior) == 3
+    if old_scheme and prior[:2] != (0, 1):
+        raise ValueError("Only 0.1 was published with three numbers")
     previous_engine, = [line[4:] for line in previous["body"].splitlines() if line.startswith("CEF ")]
     old_chrome, old_cef = versions(previous_engine)
-    if (major, minor) < prior[:2] or chrome < old_chrome or cef < old_cef:
-        raise ValueError("Release line or engine would roll back")
+    if (not old_scheme and version < prior[:3]) or chrome < old_chrome or cef < old_cef:
+        raise ValueError("Version or engine would roll back")
     if engine != previous_engine and cef == old_cef:
         raise ValueError("Ambiguous CEF rebuild")
-    if (major, minor) > prior[:2]:
-        return base
-    return f"{major}.{minor}.{prior[2] + int(engine != previous_engine)}"
+    if old_scheme or version > prior[:3]:
+        return base + ".0"
+    return f"{base}.{prior[3] + int(engine != previous_engine)}"
 
 
 if __name__ == "__main__":

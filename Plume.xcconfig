@@ -8,9 +8,14 @@ PLUME_BUNDLE_ID = com.moisesCordova.Plume
 PLUME_BUNDLE_SUFFIX[config=Debug] = .debug
 PLUME_APP_NAME = Plume
 PLUME_APP_NAME[config=Debug] = Plume Debug
-// Start each release line at patch zero. Published engine updates advance the patch.
-MARKETING_VERSION = 0.1.0
-CURRENT_PROJECT_VERSION = 1
+PLUME_ICON_NAME = Plume
+PLUME_ICON_NAME[config=Debug] = Debug
+// The version of Plume itself, always three numbers. The App Store shows it as it is.
+MARKETING_VERSION = 0.0.1
+CURRENT_PROJECT_VERSION = 3
+// The version About shows in the direct download. The release workflow adds a fourth number that counts Chromium
+// updates, such as 0.0.1.12. Never write that number here. See AgentTools/Releases.md.
+PLUME_RELEASE = $(MARKETING_VERSION)
 
 // MARK: Platform
 
@@ -41,6 +46,19 @@ CODE_SIGN_STYLE = Automatic
 PLUME_ENTITLEMENTS = Plume/Plume.entitlements
 CODE_SIGN_IDENTITY = Apple Development
 
+// MARK: Abilities that Apple approves for one team
+
+// Signing fails with an ability that Apple hasn't approved, so both start off. Once a request is approved, turn the
+// ability on for Plume's identifier in the developer account and set it to YES for Release in Local.xcconfig.
+// Steps: Plume/Documentation.docc/Essentials/AppStore.md
+PLUME_DEFAULT_BROWSER = NO
+PLUME_UNIVERSAL_LINKS = NO
+// The simulator needs no approval, so everything can be tried there.
+PLUME_DEFAULT_BROWSER[sdk=iphonesimulator*] = YES
+// Each ability has its own copy of the entitlement files. Only the ability differs, and test_tools.py compares them.
+PLUME_MAC_ENTITLEMENTS = Plume/$(PLUME_ENTITLEMENTS:base)$(PLUME_LINKS_FILE_$(PLUME_UNIVERSAL_LINKS)).entitlements
+PLUME_LINKS_FILE_YES = Links
+
 // MARK: Swift
 
 SWIFT_VERSION = 6.0
@@ -50,7 +68,10 @@ SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
 SWIFT_STRICT_MEMORY_SAFETY = YES
 SWIFT_TREAT_WARNINGS_AS_ERRORS = YES
 GCC_TREAT_WARNINGS_AS_ERRORS = YES
-SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG $(inherited)
+// Debug always compiles both abilities, so their tests run before the approval too.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(PLUME_LINKS_CONDITION_$(PLUME_UNIVERSAL_LINKS)) $(inherited)
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG $(PLUME_LINKS_CONDITION_YES) $(inherited)
+PLUME_LINKS_CONDITION_YES = PLUME_UNIVERSAL_LINKS
 SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
 SWIFT_COMPILATION_MODE[config=Release] = wholemodule
 
@@ -70,8 +91,16 @@ DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
 DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym
 ENABLE_NS_ASSERTIONS[config=Release] = NO
 
+// The iPhone and iPad interface belongs to the App Store target.
+PLUME_TOUCH = */Touch/* */Touch/*/* */Touch?Views/*
+// Only the App Store asks for a privacy manifest.
+PLUME_STORE_ONLY = $(PLUME_TOUCH) PrivacyInfo.xcprivacy
+// A Release build leaves out an ability that is still off.
+PLUME_NOT_APPROVED = $(PLUME_LINKS_SOURCES_$(PLUME_UNIVERSAL_LINKS))
+PLUME_LINKS_SOURCES_NO = UniversalLinks.swift SiteAppModel.swift OpenInApp.swift
+EXCLUDED_SOURCE_FILE_NAMES = $(PLUME_STORE_ONLY)
 // Fakes and sample data never ship.
-EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/*
+EXCLUDED_SOURCE_FILE_NAMES[config=Release] = */Fakes/* */Fixtures/* Debug.icon $(PLUME_NOT_APPROVED) $(PLUME_STORE_ONLY)
 
 // MARK: Text and documentation
 

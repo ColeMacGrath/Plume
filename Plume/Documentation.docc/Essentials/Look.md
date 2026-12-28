@@ -42,9 +42,10 @@ In code these live only in `General Views/Theme.swift`.
 
 ### Surfaces
 
-Compare the sidebar and start page against the same synthetic backgrounds. Check primary and secondary text, closed pins and the search field separately. Aim for at least 4.5:1 contrast for ordinary text in both appearances. With increased contrast, secondary text uses full ink. Mark a main action with `prominent()`. It uses Plume’s own color, because white on the Mac’s accent color can fall to 3:1. Check the solid search field independently of the surrounding glass.
+Compare the sidebar and start page against the same synthetic backgrounds. Check primary and secondary text, closed pins and the search field separately. Aim for at least 4.5:1 contrast for ordinary text in both appearances. With increased contrast, secondary text uses full ink. Mark a main action with `prominent()`. It uses Plume’s own color, because white on the Mac’s accent color can fall to 3:1. The Mac removes that color in an inactive window, so the label gives up its white there and is dimmed like the label of any other glass button. Check the solid search field independently of the surrounding glass.
 
-- **Settings.** Use a stable, labeled Mac toolbar, the shared coast artwork on General, grouped controls and a glass space label where permissions depend on the profile. Keep that label opaque with reduced transparency or increased contrast.
+- **Settings.** Use a stable, labeled Mac toolbar, the feather of the app icon beside Plume’s name on General, grouped controls and a glass space label where permissions depend on the profile. Keep that label opaque with reduced transparency or increased contrast.
+- **Default pages.** Vane, a small feather with a face, appears only where something happened or there is nothing to show: a failed page, a warning, a finished sign-in, locked private tabs, an empty library. Settings and About use the feather of the app icon, without a face. Drawings use the paints in ``SketchPaint``, one idea each, and never repeat the words below them. A playful heading is fine for a harmless problem if the next sentence names it plainly. Warnings about safety keep a plain heading.
 - **Sidebar header.** Keep the space name. The selected row always shows its close button. Tiles and icons use the close badge. Pinning belongs in the row menu and Tabs menu. Keep awake stays in Tabs.
 - **Sidebar footer.** Show New tab without the shortcut hint. Keep split actions in the Tabs menu, tab menus and group headers. Leave the Downloads button out until the list has an entry. On arrival, show a brief stationary notice at the lower leading corner of the active window, regardless of sidebar visibility.
 - **Icons only.** Back and Forward share the line under the window buttons. The bottom pairs Hide Sidebar with New tab. Downloads joins the space’s initial while it has entries, with the same progress ring. A warning that needs words becomes one symbol that opens the full panel.
@@ -70,9 +71,15 @@ A standard question has up to 352 points for its content and margins. Website me
 
 `Plume/Resources/Plume.icon` is the only copy the app uses. Open it with Icon Composer, which comes with Xcode.
 
-- Two shapes: the light, and a pane of glass over its right half. Every version keeps both, in the same place.
-- Default and dark use color. Clear and tinted both come from the version Icon Composer calls mono, with its own grays: the light goes from white to 86%, the
-  pane from 72% to 50%, and the pane is less see-through (40% instead of 60%). Without them the pane almost disappears.
+- One feather, braided from three strands of glass that meet in the quill: ocean at the back, violet, then ember in front. The strands cross without mixing, like spaces. Every version keeps all three in the same place.
+- Each strand has its own group, because glass bends only what lies in the groups behind it. Ocean is solid and the two in front are partly see-through, so their edges carry the reflections. macOS 26 shows the strands through each other without bending them.
+- Use at most three groups. Icon Composer allows four, and the label on developer apps needs the last one.
+- Leave the bottom right corner empty. The label goes there, clear of the feather’s tip.
+- Default sits on a light background and dark on indigo. Clear and tinted both come from the version Icon Composer calls mono, with its own grays: ember is the brightest and ocean the darkest. Without them the strands run together.
+- The file is marked for iPhone, iPad and Mac, because the App Store version uses it too.
+- Everything a person can meet carries this exact icon. That includes the Chromium engine and its helpers, which macOS lists in notifications, privacy prompts and Activity Monitor. Those targets share the file and set `ASSETCATALOG_COMPILER_APPICON_NAME` to `Plume`.
+- Plume Debug shows the same icon with “Debug” in the bottom right corner, so nobody mistakes it for the Release app. That holds for the direct download and for the App Store version on iPhone, iPad and Mac. Release never carries a label.
+- An app only for developers shows its target name there. The Label App Icon build phase runs `AgentTools/label_icon.py` on `Plume.icon`, so a new icon carries over on the next build. Don’t draw or commit a labelled copy. Another app needs the same phase, its generated `<PRODUCTS>/<target>.icon` in its resources and `ASSETCATALOG_COMPILER_APPICON_NAME` set to `$(TARGET_NAME)`.
 - After a change, look at all six versions in the drawing styles of macOS 26 and 27, down to 16 points.
 
 ### Motion
@@ -91,6 +98,10 @@ A standard question has up to 352 points for its content and margins. Website me
 ### Reading decisions
 
 The requester and embedding site each have their own line. Long requesting domains wrap inside the question without adding visible hyphens. VoiceOver receives the original host. Tab alert questions also wrap the full authority in the shared heading and use stable-width digits for their budget. Put the safest response first with preferred initial focus. The control for revoking access stays beside the indicators or wraps below them. When New tab needs more room in another language, its visible shortcut yields to the full label. The keyboard shortcut remains active.
+
+### Fingers
+
+The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
 
 ### Always check
 

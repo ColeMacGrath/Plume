@@ -8,7 +8,9 @@ publisher lists one). Nothing is unpacked before every hash matches. The framewo
 are signed with the engine's team for library validation. Installed files are read-only.
 The Embed Chromium Runtime build phase copies the framework into the engine app inside PlumeEngine.xpc.
 The scheme's ensure command checks the layout against PlumeEngine/Runtime.xcfilelist. Only an explicit
-install can rewrite that list.
+install can rewrite that list. It also writes a missing Local.xcconfig, adds full Release signing there when this
+Mac has a provisioning profile for the browser, and once a week it looks for a newer
+reviewed pin on the main branch. That check never stops a build and never changes a tracked file.
 
     PlumeEngine/runtime.py install [--identity SHA1] [--release]
     PlumeEngine/runtime.py check
@@ -27,13 +29,17 @@ import unicodedata
 import json
 import lzma
 import os
+import plistlib
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
+import time
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 REPOSITORY = Path(__file__).resolve().parents[1]
@@ -44,12 +50,65 @@ HEADER = REPOSITORY / "CEF" / "include" / "cef_version.h"
 ENGINE_DATA = Path.home() / "Library" / "Application Support" / "Plume Engine"
 RUNTIME = ENGINE_DATA / "Runtime"
 FRAMEWORK = "Chromium Embedded Framework.framework"
+VERSION = r"[0-9]+\.[0-9]+\.[0-9]+\+g[0-9a-f]{7,12}\+chromium-[0-9]+(?:\.[0-9]+){3}"
+PUBLISHER = "https://cef-builds.spotifycdn.com/"
+REVIEWED = "https://raw.githubusercontent.com/ColeMacGrath/Plume/main/PlumeEngine/Runtime.json"
+DAY = 24 * 60 * 60
+BUNDLE = "com.moisesCordova.Plume"
+RELEASE_SIGNING = """// This Mac has Plume's provisioning profile, so Release uses its app identifier and iCloud container.
+PLUME_ENTITLEMENTS[config=Release] = Plume/PlumeCloud.entitlements
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Release] = PLUME_CLOUD $(inherited)
+"""
 SKIPPED_IN_TREE = "_metadata"  # Chromium writes its rule indexes here when it loads an extension.
+
+
+class Failure(SystemExit):
+    """An error already printed for the build log, which a dialog can repeat."""
+
+    def __init__(self, message):
+        super().__init__(1)
+        self.message = message
 
 
 def fail(message):
     print(f"runtime: {message}", file=sys.stderr)
-    sys.exit(1)
+    raise Failure(message)
+
+
+def dialog(text, *options):
+    """Start a native dialog without waiting for it. The text is an argument, never part of the script."""
+    script = ["on run argv", f'display dialog (item 1 of argv) with title "Plume" {" ".join(options)}', "end run"]
+    command = ["/usr/bin/osascript"]
+    for line in script:
+        command += ["-e", line]
+    return subprocess.Popen(command + [text], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+
+
+def ask(text, agree, refuse, seconds):
+    """Return the chosen button, "" when time runs out, or None when there is no screen or the person cancels."""
+    question = dialog(text, f'buttons {{"{refuse}", "{agree}"}} default button "{agree}"',
+                      f"with icon note giving up after {seconds}")
+    try:
+        answer, _ = question.communicate(timeout=seconds + 30)
+    except subprocess.TimeoutExpired:
+        question.kill()
+        return None
+    if question.returncode != 0:
+        return None
+    found = re.match(r"button returned:(.*?), gave up:(true|false)", answer)
+    return found.group(1) if found else None
+
+
+@contextlib.contextmanager
+def progress(text):
+    """Show what the build is waiting for. Hiding the dialog doesn't stop the work."""
+    notice = dialog(text, 'buttons {"Hide"} default button "Hide" with icon note giving up after 3600')
+    try:
+        yield
+    finally:
+        notice.terminate()
+        notice.communicate()
 
 
 def manifest():
@@ -66,7 +125,8 @@ def download(url, destination, size):
         fail(f"refusing a download that isn't HTTPS: {url}")
     subprocess.run(
         ["/usr/bin/curl", "-q", "--fail", "--silent", "--show-error", "--location", "--proto", "=https",
-         "--max-redirs", "3", "--max-time", "300", "--proto-redir", "=https", "--tlsv1.2", "--retry", "3", "--retry-all-errors", "--max-filesize", str(size),
+         "--max-redirs", "3", "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "60",
+         "--max-time", "3600", "--proto-redir", "=https", "--tlsv1.2", "--retry", "3", "--retry-all-errors", "--max-filesize", str(size),
          "--output", str(destination), url],
         check=True)
 
@@ -184,8 +244,9 @@ def team():
     fail("no DEVELOPMENT_TEAM in Local.xcconfig; pass --identity")
 
 
-def identity_for(team_id):
-    """The keychain's Apple Development identity for `team_id`, as a SHA-1."""
+def identities():
+    """Every valid Apple Development identity in the keychain, as pairs of SHA-1 and team."""
+    found_identities = []
     listing = subprocess.run(["/usr/bin/security", "find-identity", "-v", "-p", "codesigning"],
                              check=True, capture_output=True, text=True).stdout
     for line in listing.splitlines():
@@ -200,8 +261,17 @@ def identity_for(team_id):
             certificate = block[block.index("-----BEGIN"):]
             subject = subprocess.run(["/usr/bin/openssl", "x509", "-noout", "-subject"], input=certificate,
                                      check=True, capture_output=True, text=True).stdout
-            if f"OU={team_id}" in subject.replace(" = ", "="):
-                return found.group(1)
+            unit = re.search(r"\bOU=([A-Z0-9]{10})\b", subject.replace(" = ", "="))
+            if unit:
+                found_identities.append((found.group(1), unit.group(1)))
+    return found_identities
+
+
+def identity_for(team_id):
+    """The keychain's Apple Development identity for `team_id`, as a SHA-1."""
+    for identity, unit in identities():
+        if unit == team_id:
+            return identity
     fail(f"no Apple Development identity for team {team_id} in the keychain")
 
 
@@ -232,8 +302,11 @@ def file_list(framework):
     return "\n".join(lines) + "\n"
 
 
-def verify_sources(archive, cef):
-    """Check every vendored source against the verified archive, allowing two EOF cleanups."""
+def verify_sources(archive, cef, *, newer=False):
+    """Check every vendored source against the verified archive, allowing two EOF cleanups.
+
+    A newer reviewed build differs in its version header alone. Anything else needs a new checkout first.
+    """
     root = REPOSITORY / "CEF"
     remaining = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()}
     prefix = cef["file"].removesuffix(".tar.xz") + "/"
@@ -247,7 +320,7 @@ def verify_sources(archive, cef):
             original = bundle.extractfile(member).read()
             if name in ("libcef_dll/wrapper/libcef_dll_dylib.cc", "libcef_dll/wrapper/libcef_dll_wrapper.cc"):
                 original = original.rstrip(b"\n") + b"\n"
-            if (root / name).read_bytes() != original:
+            if (root / name).read_bytes() != original and not (newer and name == "include/cef_version.h"):
                 fail(f"vendored file differs from CEF: {name}")
             remaining.remove(name)
     if remaining:
@@ -275,13 +348,17 @@ def audit():
         verify_sources(package, cef)
 
 
-def install(identity, release, *, fresh=False):
-    data = manifest()
+def install(identity, release, *, fresh=False, newer=None):
+    data = newer or manifest()
     cef = data["cef"]
     target = RUNTIME / cef["version"]
     identity = identity or identity_for(team())
     RUNTIME.mkdir(parents=True, exist_ok=True)
     os.chmod(ENGINE_DATA, 0o700)
+    # A build that was killed can't clean up. Unpacking takes about a minute, so an old folder is abandoned.
+    for leftover in RUNTIME.glob(".staging-*"):
+        if not leftover.is_symlink() and time.time() - leftover.stat().st_mtime > 60 * 60:
+            remove_tree(leftover)
     with tempfile.TemporaryDirectory(prefix="plume-runtime-") as scratch:
         scratch = Path(scratch)
         archive = scratch / "download" / "cef.tar.xz"
@@ -289,7 +366,7 @@ def install(identity, release, *, fresh=False):
         print(f"Downloading CEF {cef['version']}")
         download(cef["url"], archive, cef["bytes"])
         verify(archive, cef)
-        verify_sources(archive, cef)
+        verify_sources(archive, cef, newer=newer is not None)
 
         staging = Path(tempfile.mkdtemp(prefix=".staging-", dir=RUNTIME))
         try:
@@ -349,7 +426,7 @@ def ensure():
     """Build pre-action for a trusted checkout. Never repair or overwrite an existing install silently."""
     data = manifest()
     version = data["cef"]["version"]
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\+g[0-9a-f]{7,12}\+chromium-[0-9]+(?:\.[0-9]+){3}", version):
+    if not re.fullmatch(VERSION, version):
         fail("invalid CEF version")
     target = RUNTIME / version
     if not (REPOSITORY / "Local.xcconfig").exists():
@@ -369,6 +446,153 @@ def ensure():
     requirement = f"anchor apple generic and certificate leaf[subject.OU] = \"{personal}\""
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement,
                     str(target / FRAMEWORK)], check=True)
+
+
+def prepare_signing():
+    """Write a missing Local.xcconfig from the team chosen in Xcode, or the keychain's only one after a yes."""
+    local = REPOSITORY / "Local.xcconfig"
+    if local.exists() or local.is_symlink() or os.environ.get("GITHUB_ACTIONS") == "true":
+        return
+    chosen = os.environ.get("DEVELOPMENT_TEAM", "")
+    if not re.fullmatch(r"[A-Z0-9]{10}", chosen):
+        teams = sorted({unit for _, unit in identities()})
+        if not teams:
+            fail("this Mac has no Apple Development certificate. In Xcode, open Settings, Accounts, add your Apple "
+                 "Account, choose Manage Certificates and add Apple Development. Then press Run again")
+        if len(teams) > 1:
+            fail("this Mac has certificates for several teams. Choose your personal team for the Plume target under "
+                 "Signing & Capabilities, then press Run again")
+        chosen = teams[0]
+        if ask(f"Plume needs your team to sign this build. Use {chosen}, the only team with a certificate on this "
+               "Mac? It is saved in Local.xcconfig, which Git ignores.", "Use This Team", "Cancel", 120) \
+                != "Use This Team":
+            fail("no signing team was chosen. Create Local.xcconfig with your DEVELOPMENT_TEAM, or press Run again")
+    identity_for(chosen)
+    with open(local, "x") as output:
+        output.write(f"// Personal signing for this Mac. Git ignores this file.\nDEVELOPMENT_TEAM = {chosen}\n")
+    print("Saved your signing team in Local.xcconfig")
+
+
+def provisioned(team_id, bundle):
+    """Whether Xcode has a current development profile here for the team's own browser and its iCloud container."""
+    folders = [Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles",
+               Path.home() / "Library/MobileDevice/Provisioning Profiles"]
+    for path in sorted(path for folder in folders for path in folder.glob("*.provisionprofile")):
+        reply = subprocess.run(["/usr/bin/security", "cms", "-D", "-i", str(path)], capture_output=True)
+        try:
+            profile = plistlib.loads(reply.stdout)
+            grants = profile["Entitlements"]
+            if ("OSX" in profile["Platform"] and not profile.get("ProvisionsAllDevices")
+                    and profile["ExpirationDate"].replace(tzinfo=timezone.utc) > datetime.now(timezone.utc)
+                    and grants["com.apple.application-identifier"] == f"{team_id}.{bundle}"
+                    and f"iCloud.{BUNDLE}" in grants["com.apple.developer.icloud-container-identifiers"]):
+                return True
+        except (plistlib.InvalidFileException, ValueError, KeyError, TypeError, AttributeError):
+            continue  # An unreadable or unrelated profile proves nothing.
+    return False
+
+
+def prepare_release():
+    """Give local Release builds the browser's app identifier when this Mac can sign for it.
+
+    Without the identifier, macOS keeps such a build from the key to its own data and never hands it an app's sign-in.
+    Nobody else can sign with it, so the project's default stays without it. A choice already in the file wins.
+    """
+    local = REPOSITORY / "Local.xcconfig"
+    if os.environ.get("GITHUB_ACTIONS") == "true" or local.is_symlink() or not local.is_file():
+        return
+    text = local.read_text()
+    if re.search(r"^\s*(PLUME_ENTITLEMENTS|PLUME_BUNDLE_ID)\b", text, re.MULTILINE) or not provisioned(team(), BUNDLE):
+        return
+    with open(local, "a") as output:
+        output.write(("" if text.endswith("\n") else "\n") + RELEASE_SIGNING)
+    print("Release builds now use Plume's app identifier and iCloud container")
+
+
+def order(version):
+    """The numbers that order two CEF builds, without the commit."""
+    return tuple(int(part) for part in re.findall(r"[0-9]+", re.sub(r"\+g[0-9a-f]+", "", version)))
+
+
+def reviewed(current):
+    """The newer pin on the main branch, or None. Only the publisher's own archive on the same track counts."""
+    reply = subprocess.run(
+        ["/usr/bin/curl", "-q", "--fail", "--silent", "--proto", "=https", "--tlsv1.2", "--connect-timeout", "4",
+         "--max-time", "8", "--max-filesize", "65536", REVIEWED], check=True, capture_output=True).stdout
+    data = json.loads(reply)
+    cef = data["cef"]
+    version, size = cef["version"], cef["bytes"]
+    if not re.fullmatch(VERSION, version) or type(size) is not int or not 0 < size <= 512 << 20:
+        raise ValueError("malformed pin")
+    file = f"cef_binary_{version}_macosarm64_minimal.tar.xz"
+    if cef["file"] != file or cef["url"] != PUBLISHER + file.replace("+", "%2B"):
+        raise ValueError("unexpected archive")
+    if data["cef_track"] != current["cef_track"] or order(version) <= order(current["cef"]["version"]):
+        return None
+    return {"cef": {key: cef[key] for key in ("version", "file", "url", "bytes", "sha256")}}
+
+
+def look_for_update():
+    """Once a week, offer the build that main already reviewed. Never stop or change the current build."""
+    stamp = RUNTIME / ".last-check"
+    if os.environ.get("GITHUB_ACTIONS") == "true" or stamp.is_symlink():
+        return
+    if stamp.exists() and 0 <= time.time() - stamp.stat().st_mtime < 7 * DAY:
+        return
+    # Without an answer, look again tomorrow. Only a finished check waits a week.
+    stamp.touch()
+    os.utime(stamp, (time.time() - 6 * DAY,) * 2)
+    data = reviewed(manifest())
+    if data is None:
+        os.utime(stamp)
+        print("Chromium is the newest reviewed version")
+        return
+    version = data["cef"]["version"]
+    target = RUNTIME / version
+    if not target.exists() and not target.is_symlink():
+        size = round(data["cef"]["bytes"] / 1_000_000)
+        answer = ask(f"A newer reviewed Chromium is ready: {version}. Download {size} MB now? This build keeps its "
+                     "current version. The download starts by itself in 30 seconds.", "Download", "Not Now", 30)
+        if answer not in ("Download", ""):
+            os.utime(stamp)
+            return
+        with progress(f"Downloading Chromium {version}. Your build continues when it finishes."):
+            install(None, False, fresh=True, newer=data)
+    os.utime(stamp)
+    dialog(f"Chromium {version} is ready. Pull the latest main to build with it.",
+           'buttons {"OK"} default button "OK" with icon note giving up after 60')
+
+
+def build():
+    """Prepare a checkout for Run: signing, the pinned runtime, then the weekly look for a newer one."""
+    # Stopping the build in Xcode ends this script. Exit normally, so partial files and dialogs go too.
+    for stop in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(stop, lambda *_: sys.exit(1))
+    try:
+        prepare_signing()
+        prepare_release()
+        data = manifest()
+        hosted = os.environ.get("GITHUB_ACTIONS") == "true"
+        if hosted or (RUNTIME / data["cef"]["version"]).exists():
+            ensure()
+        else:
+            size = round(data["cef"]["bytes"] / 1_000_000)
+            with progress(f"Downloading and checking Chromium ({size} MB) for the first build of this version. "
+                          "Xcode continues by itself when it finishes."):
+                ensure()
+    except (OSError, subprocess.CalledProcessError, Failure) as error:
+        message = getattr(error, "message", None) or \
+            "Chromium setup failed. Check the network, pinned files and personal signing identity."
+        if os.environ.get("GITHUB_ACTIONS") != "true":
+            dialog(f"Plume can’t build yet: {message}.".replace("..", "."),
+                   'buttons {"OK"} default button "OK" with icon caution giving up after 300')
+        if isinstance(error, Failure):
+            raise
+        fail(message)
+    try:
+        look_for_update()
+    except (OSError, subprocess.SubprocessError, Failure, ValueError, KeyError, TypeError):
+        print("Couldn't check for a newer Chromium. Building with the installed one.")
 
 
 def remove():
@@ -391,10 +615,7 @@ def main(arguments):
             fail("usage: runtime.py install [--identity SHA1] [--release]")
         install(identity, release)
     elif command == "ensure" and not rest:
-        try:
-            ensure()
-        except (OSError, subprocess.CalledProcessError):
-            fail("Chromium setup failed. Check the network, pinned files and personal signing identity.")
+        build()
     elif command == "audit":
         audit()
     elif command == "check":

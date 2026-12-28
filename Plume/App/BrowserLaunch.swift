@@ -3,15 +3,8 @@ import Observation
 
 /// Starts ordinary sessions once, after SwiftUI has entered its event loop.
 @Observable final class BrowserLaunch: NSObject, NSApplicationDelegate {
-    /// How the browser obtained its ordinary window identifiers.
-    enum Registration {
-        /// Both preferences survived a previous launch.
-        case persisted
-        /// A new installation or a recovered import needs a later acknowledgement.
-        case pending
-        /// Storage could not be verified. Keep the registry untouched.
-        case unavailable
-    }
+    /// The state of the saved window identifiers, shared with iPhone and iPad.
+    typealias Registration = WindowSessions.Registration
 
     /// An offline control until ordinary storage and a signed Release service are ready.
     private(set) var sync = SyncModel()
@@ -40,12 +33,17 @@ import Observation
             registry.configurePreferences(preferences)
             sessions = registry
             if CommandLine.arguments.contains("-uitest-sync") {
-                if CommandLine.arguments.contains("-uitest-sync-legacy"),
+                let asks = CommandLine.arguments.contains("-uitest-sync-notice")
+                if asks || CommandLine.arguments.contains("-uitest-sync-legacy"),
                     let fixture = UserDefaults(suiteName: "PlumeSyncFixture")
                 {
                     fixture.removePersistentDomain(forName: "PlumeSyncFixture")
                     fixture.set(Data([1]), forKey: SyncEnvironment.legacyKey)
                     fixture.set(true, forKey: "sync.enabled")
+                    // The answer of an earlier run is still in the Keychain.
+                    let choice = SealedSwitch(
+                        key: SyncEnvironment.production.consentKey, safe: false, defaults: fixture)
+                    if asks { try? choice.forget() } else { choice.write(false) }
                     var synced = false
                     sync = SyncModel(defaults: fixture) {
                         if synced { throw SyncIssue.missing }
@@ -61,7 +59,9 @@ import Observation
     #if !DEBUG
         private func start(_ registry: WindowSessions) {
             authentication.register(registry)
-            registry.updates.check(registry.proxy)
+            #if !PLUME_STORE
+                registry.updates.check(registry.proxy)
+            #endif
             #if PLUME_CLOUD
                 guard let database = registry.store as? LocalStorage, let environment = SyncEnvironment.signed else {
                     return
@@ -85,7 +85,9 @@ import Observation
 
         func applicationDidBecomeActive(_ notification: Notification) {
             sync.changed()
-            if let sessions { sessions.updates.check(sessions.proxy) }
+            #if !PLUME_STORE
+                if let sessions { sessions.updates.check(sessions.proxy) }
+            #endif
         }
 
         func applicationDidFinishLaunching(_ notification: Notification) {

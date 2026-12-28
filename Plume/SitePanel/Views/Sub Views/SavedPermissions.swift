@@ -20,6 +20,9 @@ struct SavedPermissions: View {
                         case .microphone: Text("Microphone")
                         case .location: Text("Location")
                         case .both: Text("Camera and microphone")
+                        #if os(iOS)
+                            case .motion: Text("Motion and orientation")
+                        #endif
                         }
                         if request.resource == .location, let duration = model.locationDuration(for: request.site) {
                             switch duration {
@@ -40,7 +43,7 @@ struct SavedPermissions: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && os(macOS)
     #Preview {
         let example = SitePanelView.preview(denied: true)
         SavedPermissions(model: example.model, entries: example.model.history["birds.example"] ?? [])

@@ -8,6 +8,17 @@ nonisolated struct LinkRule: Codable, Identifiable, Equatable, Sendable {
         case space(UUID)
         /// The application identity selected on the local device.
         case browser(LinkBrowser)
+
+        /// The words for this destination.
+        ///
+        /// - Parameter space: Finds the name of a space that still exists.
+        /// - Returns: The name of the space or the app, or a note that the space is gone.
+        func name(space: (UUID) -> String?) -> String {
+            switch self {
+            case .space(let id): space(id) ?? String(localized: "Unavailable space")
+            case .browser(let app): app.name
+            }
+        }
     }
 
     /// The normalized domain shown in the editor.

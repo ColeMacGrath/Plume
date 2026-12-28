@@ -10,10 +10,14 @@ final class BrowserAuthentication: NSObject, ASWebAuthenticationSessionWebBrowse
 
     /// Registers this instance with the system after launch.
     ///
-    /// - Parameter sessions: The ordinary profile for requests that permit shared cookies.
-    func register(_ sessions: WindowSessions) {
+    /// - Parameters:
+    ///   - sessions: The ordinary profile for requests that permit shared cookies.
+    ///   - manager: The system’s source of requests, or nil to receive none from other apps.
+    func register(
+        _ sessions: WindowSessions, manager: ASWebAuthenticationSessionWebBrowserSessionManager? = .shared
+    ) {
         self.sessions = sessions
-        ASWebAuthenticationSessionWebBrowserSessionManager.shared.sessionHandler = self
+        manager?.sessionHandler = self
     }
 
     /// Delivers a system request to the main thread in order with cancellation.
@@ -24,7 +28,7 @@ final class BrowserAuthentication: NSObject, ASWebAuthenticationSessionWebBrowse
         performSelector(onMainThread: #selector(start(_:)), with: request, waitUntilDone: false)
     }
 
-    /// Cancels only the window associated with the supplied system identity.
+    /// Closes only the window associated with the supplied system identity, and confirms it to the system.
     ///
     /// - Parameter request: The request withdrawn by its app.
     nonisolated func cancel(_ request: ASWebAuthenticationSessionRequest!) {
@@ -55,6 +59,8 @@ final class BrowserAuthentication: NSObject, ASWebAuthenticationSessionWebBrowse
         let browser = BrowserModel(engine: space.page(restoring: restoration), restoration: restoration)
         page = browser
         browser.navigation.scripts = ephemeral ? ScriptPolicy() : sessions.scripts
+        // Xcode and other developer tools race this system callback against a local port of their own.
+        browser.navigation.loopback = LoopbackReturn(request.url)
         let id = request.uuid
         browser.navigation.finishAuthentication = { [weak self] url in
             guard let self, let request = pending, request.uuid == id, callback.matchesURL(url) else { return false }
@@ -101,8 +107,8 @@ final class BrowserAuthentication: NSObject, ASWebAuthenticationSessionWebBrowse
 
     @objc private func withdraw(_ request: ASWebAuthenticationSessionRequest) {
         guard pending?.uuid == request.uuid else { return }
-        pending = nil
-        dismiss()
+        // The system keeps every later sign-in waiting until the browser confirms the end of this one.
+        cancelCurrent()
     }
 
     func windowWillClose(_ notification: Notification) {

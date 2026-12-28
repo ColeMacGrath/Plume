@@ -55,7 +55,7 @@ struct StartPageView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
                     .truncationMode(.tail)
-                StartDate()
+                StartDate().font(Theme.date)
             }
             .padding(.bottom, Theme.searchGap)
             HStack(spacing: Theme.group) {

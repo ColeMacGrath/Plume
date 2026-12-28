@@ -52,7 +52,7 @@ struct ProxyKillSwitchTests {
         let controller = ProxyController(initial: configuration)
         let storage = WebKitStorage()
         storage.proxy = WebKitProxyBridge(controller: controller, spaceID: UUID())
-        let offer = try #require(AddressInput.destination("http://blocked-by-panic.invalid/")?.upgrade)
+        let offer = try #require(AddressInput.destination("http://blocked-by-panic.local/")?.upgrade)
         let address = try #require(WebAddress(offer.plain))
         let page = WebKitPage(
             storage: storage, restoration: PageRestoration(address: address, httpVisit: offer, engine: .webKit))

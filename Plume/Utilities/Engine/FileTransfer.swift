@@ -231,8 +231,12 @@ final class WebTransfer: NSObject, FileTransfer, WKDownloadDelegate {
         } else {
             download = await view.startDownload(using: URLRequest(url: source.url))
         }
+        // WebKit reports no request for a continued download. Its data comes only from this transfer’s own checked GET.
+        let isKnown =
+            data != nil && download.originalRequest == nil
+            || TransferPolicy.address(download.originalRequest) == source
         guard !Task.isCancelled, version == routing?.revision, permitted(source.url),
-            owner != nil, download.webView === view, TransferPolicy.address(download.originalRequest) == source
+            owner != nil, download.webView === view, isKnown
         else {
             _ = await download.cancel()
             return false

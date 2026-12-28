@@ -14,7 +14,7 @@ struct DownloadRow: View {
             if let file = item.receipt, !item.unfinished {
                 SavedDownload(
                     file: file,
-                    status: status,
+                    status: item.phase.status,
                     downloadAgainFailed: item.downloadAgainFailed,
                     downloadAgain: item.canDownloadAgain ? { await item.downloadAgain() } : nil,
                     remove: item.canRemove ? remove : nil
@@ -34,7 +34,7 @@ struct DownloadRow: View {
                             .font(Theme.host)
                             .foregroundStyle(theme.ink)
                             .lineLimit(1).truncationMode(.head)
-                        if let status { Text(status).foregroundStyle(theme.muted) }
+                        if let status = item.phase.status { Text(status).foregroundStyle(theme.muted) }
                         if let rate = item.bytesPerSecond {
                             Text("\(rate.formatted(.byteCount(style: .file)))/s")
                                 .font(Theme.body.monospacedDigit().weight(.semibold))
@@ -57,20 +57,6 @@ struct DownloadRow: View {
         .background(theme.field.opacity(0.55), in: RoundedRectangle(cornerRadius: Theme.group))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("downloadRow")
-    }
-
-    private var status: LocalizedStringKey? {
-        switch item.phase {
-        case .running, .saved: nil
-        case .pausing: "Pausing…"
-        case .restarting: "Restarting…"
-        case .checking: "Checking file"
-        case .cancelling: "Cancelling…"
-        case .cancelled: "Cancelled"
-        case .paused: "Paused"
-        case .failed: "Failed"
-        case .previewFailed: "Preview unavailable"
-        }
     }
 
     private var actions: some View {

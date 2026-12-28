@@ -20,38 +20,23 @@ struct PinTile: View {
         Button {
             select(pin.id)
         } label: {
-            Group {
-                if let image = pin.image {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .padding(tuning.imageInset(for: side))
-                } else if let example = pin.example {
-                    Image(systemName: example.symbol)
-                        .foregroundStyle(pin.color)
-                } else {
-                    Text(verbatim: pin.initial).lineLimit(1)
-                        .foregroundStyle(theme.ink)
+            PinPicture(pin: pin, side: side, inset: tuning.imageInset(for: side))
+                .foregroundStyle(theme.ink)
+                .padding(Theme.compact)
+                .overlay {
+                    RoundedRectangle(cornerRadius: Theme.cardRadius)
+                        .strokeBorder(focused ? theme.ink : .clear, lineWidth: Theme.hair)
+                        .padding(Theme.compact)
                 }
-            }
-            .font(.system(size: 25 * side / ShelfTuning.compact.rest, weight: .semibold, design: .rounded))
-            .frame(width: side, height: side)
-            .padding(Theme.compact)
-            .overlay {
-                RoundedRectangle(cornerRadius: Theme.cardRadius)
-                    .strokeBorder(focused ? theme.ink : .clear, lineWidth: Theme.hair)
-                    .padding(Theme.compact)
-            }
-            .frame(height: tuning.plateHeight)
-            .overlay(alignment: .bottom) {
-                if pin.open {
-                    Circle().fill(theme.ink).frame(width: Theme.status, height: Theme.status)
-                        .padding(.bottom, Theme.hair)
+                .frame(height: tuning.plateHeight)
+                .overlay(alignment: .bottom) {
+                    if pin.open {
+                        Circle().fill(theme.ink).frame(width: Theme.status, height: Theme.status)
+                            .padding(.bottom, Theme.hair)
+                    }
                 }
-            }
-            .padding(.horizontal, max(0, hitMargin - Theme.compact))
-            .contentShape(Rectangle())
+                .padding(.horizontal, max(0, hitMargin - Theme.compact))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: pin.name))

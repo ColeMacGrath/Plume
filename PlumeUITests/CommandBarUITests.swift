@@ -16,10 +16,10 @@ import XCUIAutomation
         app.typeKey("t", modifierFlags: .command)
         let field = app.textFields["commandSearch"]
         try #require(field.waitForExistence(timeout: 4))
-        app.typeText("sea star")
+        app.enter("sea star")
         #expect(field.value as? String == "sea star")
         #expect(!start.exists)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("t", modifierFlags: .command)
         try #require(start.waitForExistence(timeout: 4))
         #expect(!field.exists)
@@ -52,7 +52,7 @@ import XCUIAutomation
         #expect(field.value as? String == "example")
         #expect(matches.element(boundBy: 4).isSelected)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Search sources, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(field.waitForNonExistence(timeout: 4))
     }
@@ -78,7 +78,7 @@ import XCUIAutomation
         app.typeText("anemones")
         try #require(app.buttons["textMatch"].firstMatch.waitForExistence(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Command window, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.return, modifierFlags: [])
         try #require(scope.waitForNonExistence(timeout: 4))
         #expect(app.buttons["tab-7"].isSelected)
@@ -115,7 +115,7 @@ import XCUIAutomation
         #expect(bookmark.isSelected)
         #expect(field.value as? String == "chart")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Saved command match, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("t", modifierFlags: .command)
         try #require(field.waitForNonExistence(timeout: 4))
         #expect(app.staticTexts["maps.example"].firstMatch.exists)
@@ -131,14 +131,23 @@ import XCUIAutomation
         app.typeKey("t", modifierFlags: .command)
         let field = app.textFields["commandSearch"]
         try #require(field.waitForExistence(timeout: 5))
-        app.typeText("sea star")
+        app.enter("sea star")
         #expect(field.value as? String == "sea star")
         #expect(!app.buttons["tab-7"].exists)
         let setting = app.descendants(matching: .any)["suggestions"]
+        #if PLUME_STORE
+            // The App Store version asks before the first phrase leaves this Mac.
+            let allow = app.buttons["allowSuggestions"].firstMatch
+            try #require(allow.waitForExistence(timeout: 3))
+            #expect(app.buttons["refuseSuggestions"].firstMatch.exists && !setting.exists)
+            try app.performAccessibilityAuditAtAnyScale()
+            allow.click()
+            #expect(allow.waitForNonExistence(timeout: 3))
+        #endif
         try #require(setting.waitForExistence(timeout: 3))
         setting.click()
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Command window, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         field.click()
         app.typeKey(.downArrow, modifierFlags: [])
         #expect(field.value as? String == "sea star")

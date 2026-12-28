@@ -28,6 +28,16 @@
                         exit: ShelfExit())
                 } else if screen == .upgrade, let offer = page.httpOffer {
                     HTTPWarning(page: page, cancel: { blank = true }, offer: offer)
+                } else if screen == .drawings {
+                    SceneGallery()
+                } else if let result = SignInReturn(screen) {
+                    SignInReturnPage(result: result)
+                } else if screen == .file {
+                    ScenePage(scene: .file, title: "Couldn’t open this HTML file") { EmptyView() }
+                } else if screen == .notFound {
+                    RecoveryPage(
+                        reason: .notFound, retry: { restored = true }, back: { restored = true },
+                        home: AddressInput.destination("birds.example"), openHome: { _ in restored = true })
                 } else if let reason = PageFailure(rawValue: screen.rawValue) {
                     RecoveryPage(reason: reason, retry: { restored = true }, newTab: { blank = true })
                 } else if screen == .previous {
@@ -38,13 +48,13 @@
                     LoadingPage(status: page)
                 } else {
                     if screen == .camera {
-                        Coast()
-                            .scaleEffect(3, anchor: .topLeading)
+                        // A busy picture behind the glass, like the page of a real website.
+                        SceneDrawing(scene: .offline)
+                            .scaleEffect(2, anchor: .topLeading)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                             .clipped()
-                            .allowsHitTesting(false)
                     } else {
-                        Coast().opacity(0.35)
+                        SceneDrawing(scene: .offline).frame(maxWidth: VaneScene.space.width).opacity(0.35)
                     }
                     VStack(spacing: Theme.space) {
                         SiteIdentity(location: page.location)
@@ -107,7 +117,7 @@
             case .upgrade:
                 page.failure = .unreachable
                 // plume-allow: Reserved offline name for a native warning with no networking.
-                page.httpOffer = AddressInput.destination("http://archive.example")?.upgrade
+                page.httpOffer = AddressInput.destination("http://archive.local")?.upgrade
                 page.httpExceptions = HTTPExceptions()
                 page.replacePage = { _ in restored = true }
             case .leave: page.panels.ask(site: site, kind: .leave, message: "") { _ in }
@@ -163,4 +173,19 @@
     }
     #Preview("Blank") { SampleDocument(screen: .empty) }
     #Preview("Offline") { SampleDocument(screen: .offline) }
+
+    private extension SignInReturn {
+        /// Finds the result that an example shows.
+        ///
+        /// - Parameter screen: The example.
+        init?(_ screen: SampleScreen) {
+            switch screen {
+            case .sent: self = .delivered
+            case .declined: self = .declined
+            case .unanswered: self = .unanswered
+            case .returnBlocked: self = .blocked
+            default: return nil
+            }
+        }
+    }
 #endif

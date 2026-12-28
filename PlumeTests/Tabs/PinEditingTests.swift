@@ -7,7 +7,7 @@ import Testing
     private func window(_ pins: [Tab], store: (any TabStore)? = FakeTabStore()) async throws -> TabsModel {
         let tabs = TabsModel(store: store, usesStartPage: true) { _ in FakeTabPage() }
         await tabs.restore(UUID())
-        if store != nil { try tabs.applyPins(managed: [], incoming: pins) }
+        if store != nil { #expect(tabs.showPins(pins)) }
         return tabs
     }
 
@@ -49,10 +49,10 @@ import Testing
         defer { tabs.shutdown() }
         tabs.select(pin.id)
         let incoming = Tab(id: pin.id, address: garden, pinned: true, state: .closed)
-        try tabs.applyPins(managed: [pin.id], incoming: [incoming])
+        #expect(tabs.showPins([incoming]))
         #expect(tabs.selected?.id == pin.id && tabs.selected?.state == .open)
         #expect(tabs.selected?.address == birds && tabs.selected?.savedAddress == garden)
-        try tabs.applyPins(managed: [pin.id], incoming: [pin])
+        #expect(tabs.showPins([pin]))
         #expect(tabs.selected?.savedAddress == birds && tabs.selected?.pinHome == nil)
     }
 
@@ -68,9 +68,7 @@ import Testing
             Tab(id: pin.id, address: plain, pinned: true, state: .closed),
             Tab(id: pin.id, pinned: true, state: .closed),
         ] {
-            #expect(throws: LocalStorage.Failure.self) {
-                try tabs.applyPins(managed: [pin.id], incoming: [incoming])
-            }
+            #expect(!tabs.showPins([incoming]))
             #expect(tabs.session == before)
         }
         let open = try #require(tabs.selected)

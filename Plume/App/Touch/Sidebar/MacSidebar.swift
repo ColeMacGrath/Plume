@@ -1,0 +1,98 @@
+import SwiftUI
+
+/// The sidebar of Plume for Mac, with rows tall enough for a finger.
+struct MacSidebar: View {
+    /// The window.
+    let stage: Stage
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let space = stage.browser.space, window = stage.window, width = Stage.sidebarWidth,
+            isShown = stage.isSidebarShown
+        let tabs = stage.browser.tabs
+        let pins = tabs.session.tabs.prefix(while: \.pinned).map { stage.browser.handle($0.id) }
+        // The house button leads to the start page, so it has no row, as on the Mac.
+        let others = stage.browser.list.filter { !$0.isPinned && !$0.isBlank }
+        VStack(spacing: 8) {
+            header
+            MacAddress(stage: stage)
+            SpaceMenu(stage: stage)
+            if !pins.isEmpty {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
+                    ForEach(pins) { MacPin(tab: $0, stage: stage) }
+                }
+            }
+            Divider().padding(.horizontal, 8)
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(others) { MacRow(tab: $0, stage: stage) }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            footer
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, max(window.insets.top, 10))
+        .padding(.bottom, max(window.insets.bottom, 10))
+        .frame(width: width, height: window.size.height)
+        .background {
+            Rectangle()
+                .fill(.clear)
+                .glassEffect(.regular.tint(stage.readableTint(scheme)), in: .rect)
+                .background {
+                    SpaceBackdrop(color: space.color)
+                }
+        }
+        .overlay(alignment: .trailing) { Rectangle().fill(.separator).frame(width: 1) }
+        .position(x: isShown ? width / 2 : -width / 2 - 8, y: window.size.height / 2)
+        .accessibilityHidden(!isShown || stage.card != nil)
+    }
+
+    private var header: some View {
+        HStack(spacing: 0) {
+            MacButton("Hide sidebar", symbol: "sidebar.left") {
+                stage.animate(Feel.page) { stage.isSidebarShown = false }
+            }
+            Spacer()
+            PlacedButton(stage: stage) {
+                stage.goBack(from: $0)
+            } label: {
+                MacSymbol(symbol: "arrow.backward")
+            }
+            .disabled(!stage.browser.tab.canGoBack)
+            .accessibilityLabel("Back")
+            PlacedButton(stage: stage) {
+                stage.goForward(from: $0)
+            } label: {
+                MacSymbol(symbol: "arrow.forward")
+            }
+            .disabled(!stage.browser.tab.canGoForward)
+            .accessibilityLabel("Forward")
+        }
+        // A window that doesn't fill the screen has its own buttons in this corner.
+        // Off screen it needs no room, and the system would push the row back into the window to make some.
+        .containerCornerOffset(stage.isSidebarShown ? .leading : [], sizeToFit: true)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 0) {
+            PlacedButton(stage: stage) {
+                // The house button only shows the shelf. This one is ready for an address, like the Mac’s command bar.
+                stage.newTab(from: $0)
+                if stage.browser.tab.isBlank { stage.open(.search) }
+            } label: {
+                Label("New tab", systemImage: "plus").font(.subheadline).padding(.horizontal, 10).frame(
+                    maxWidth: .infinity, minHeight: 44, alignment: .leading
+                ).contentShape(.rect)
+            }
+            PlacedButton(stage: stage) {
+                stage.newTab(from: $0)
+            } label: {
+                MacSymbol(symbol: "house")
+            }
+            .disabled(stage.browser.tab.isBlank)
+            .accessibilityLabel("Show Start Page")
+            MacButton("Settings", symbol: "gearshape") { stage.sheet = .settings }
+        }
+    }
+}

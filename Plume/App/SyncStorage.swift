@@ -42,14 +42,14 @@ extension LocalStorage {
         let plain = try cipher().open(data, for: key, limit: SyncCollection.limit)
         let state = try JSONDecoder().decode(SyncCheckpoint.self, from: plain)
         guard state.revision > 0, !state.account.isEmpty else { throw SyncIssue.invalid }
-        try state.collection.validate()
+        try state.collection.validate(stored: true)
         return state
     }
 
     /// Saves the acknowledged baseline under the existing device-local storage key.
     func acknowledge(_ state: SyncCheckpoint, in environment: SyncEnvironment) throws {
         let key = environment.checkpointKey
-        let data = try JSONEncoder().encode(state)
+        let data = try state.encoded()
         guard data.count <= SyncCollection.limit else { throw SyncIssue.full }
         let bytes = try cipher().seal(data, for: key)
         try Task.checkCancellation()

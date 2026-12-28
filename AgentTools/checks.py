@@ -9,6 +9,7 @@ import time
 
 from project import build, changed, identity, output, read, require, run, save, snapshot
 from policy import scope, static_checks
+from store import check_store
 
 
 def selected(unit, ui, impact):
@@ -78,6 +79,8 @@ def check(folder, unit, ui):
             for product in ("Plume Debug", "Plume Engine"):
                 catalog = derived / "Build/Products/Debug" / (product + ".doccarchive")
                 require((catalog / "metadata.json").is_file(), f"{product} documentation archive missing.")
+        if impact["runtime"]:
+            check_store(src, src.parent / "store", artifacts)
     require(stamp == identity(), "Inputs changed. Repeat checks.")
     elapsed = round(time.monotonic() - start, 2)
     save(folder / "checks.json", dict(stamp=stamp, impact=impact, tests=choices, passed=count,

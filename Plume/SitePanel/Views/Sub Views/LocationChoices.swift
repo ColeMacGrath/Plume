@@ -63,7 +63,7 @@ struct LocationChoices: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && os(macOS)
     #Preview {
         let example = SitePanelView.preview()
         if let site = example.page.secureSite,

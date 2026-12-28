@@ -50,10 +50,14 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     let digest: Data
     /// Full SHA-256 Git object ID of the Plume source revision.
     let revision: String
-    /// Signed display version, absent in early feeds.
+    /// Signed version of Plume itself, always three numbers and absent in early feeds.
     ///
-    /// Build remains the only ordering key.
+    /// Build remains the only ordering key. Apple’s version field takes no fourth number.
     var version: String?
+    /// The same version with a fourth number that counts Chromium updates, absent in feeds before it existed.
+    ///
+    /// Only for display. The installer compares ``version``.
+    var release: String?
 
     /// Optional, reviewed CEF decisions covered by both existing signatures.
     ///
@@ -144,9 +148,15 @@ nonisolated struct UpdateManifest: Codable, Equatable {
     }
 
     private var validVersion: Bool {
-        guard let version else { return true }
-        let components = version.split(separator: ".", omittingEmptySubsequences: false)
-        return components.count == 3
+        guard let version else { return release == nil }
+        guard Self.numbers(version, count: 3) else { return false }
+        guard let release else { return true }
+        return release.hasPrefix(version + ".") && Self.numbers(release, count: 4)
+    }
+
+    private static func numbers(_ text: String, count: Int) -> Bool {
+        let components = text.split(separator: ".", omittingEmptySubsequences: false)
+        return components.count == count
             && components.allSatisfy {
                 !$0.isEmpty && ($0 == "0" || $0.first != "0") && $0.allSatisfy { $0.isASCII && $0.isNumber }
             }

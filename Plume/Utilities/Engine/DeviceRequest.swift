@@ -14,6 +14,10 @@ struct DeviceRequest: Hashable {
         case screen
         /// Geographic position.
         case location
+        #if os(iOS)
+            /// How the device moves and which way it points.
+            case motion
+        #endif
 
         /// Maps only the exact device combinations offered by the signed engine.
         ///
@@ -39,6 +43,14 @@ struct DeviceRequest: Hashable {
     let embedded: Bool
     /// The resource requested by this frame.
     private(set) var resource: Resource
+
+    /// Whether the answer starts a camera, microphone or screen stream that Plume can end.
+    var usesCapture: Bool {
+        switch resource {
+        case .camera, .microphone, .both, .screen: true
+        default: false
+        }
+    }
 
     /// Individual permissions that must all agree for this request.
     var capabilities: [Self] {
@@ -73,7 +85,7 @@ struct DeviceRequest: Hashable {
     ///
     /// - Parameter address: A checked HTTPS address.
     /// - Returns: Its ASCII authority without an explicit default port.
-    static func authority(_ address: WebAddress) -> String {
+    nonisolated static func authority(_ address: WebAddress) -> String {
         address.url.port == 443 ? String(address.authority.dropLast(4)) : address.authority
     }
 }

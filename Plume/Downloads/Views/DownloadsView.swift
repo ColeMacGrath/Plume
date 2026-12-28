@@ -41,11 +41,7 @@ struct DownloadsView: View {
                 Label("Some completed files couldn’t be listed.", systemImage: "exclamationmark.triangle")
             }
             if model.items.isEmpty && model.previous.isEmpty {
-                VStack(spacing: Theme.gap) {
-                    Image(systemName: "tray").font(.largeTitle).accessibilityHidden(true)
-                    Text("No downloads yet.").font(Theme.title).multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                SceneMessage("No downloads yet.", scene: .downloads)
             } else {
                 ScrollView {
                     LazyVStack(spacing: Theme.gap) {

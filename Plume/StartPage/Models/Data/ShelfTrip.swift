@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import SwiftUI
 
 /// A return path from one pin to the tab that displayed its shelf.
@@ -14,7 +14,7 @@ struct ShelfTrip {
     /// One reversible movement, absent while reading.
     var flight: GenieFlight?
     /// A guarded preview held only during movement.
-    var picture: NSImage?
+    var picture: PlatformImage?
 
     /// Starts a journey or skips movement if reduced motion is enabled.
     ///

@@ -19,21 +19,31 @@ struct BrowsingNotice: ViewModifier {
     private var message: String? {
         guard let page, case .web(let address, _) = page.location else { return nil }
         switch page.systemDenial {
-        case .microphone:
-            return String(
-                localized:
-                    "macOS blocked the microphone. In System Settings → Privacy & Security → Microphone, allow Plume, then retry the call."
-            )
-        case .camera:
-            return String(
-                localized:
-                    "macOS blocked the camera. In System Settings → Privacy & Security → Camera, allow Plume, then retry the call."
-            )
-        case .location:
-            return String(
-                localized:
-                    "macOS blocked your location. In System Settings → Privacy & Security → Location Services, allow Plume, then reload the page."
-            )
+        #if os(macOS)
+            case .microphone:
+                return String(
+                    localized:
+                        "macOS blocked the microphone. In System Settings → Privacy & Security → Microphone, allow Plume, then retry the call."
+                )
+            case .camera:
+                return String(
+                    localized:
+                        "macOS blocked the camera. In System Settings → Privacy & Security → Camera, allow Plume, then retry the call."
+                )
+            case .location:
+                return String(
+                    localized:
+                        "macOS blocked your location. In System Settings → Privacy & Security → Location Services, allow Plume, then reload the page."
+                )
+        #else
+            case .microphone:
+                return String(
+                    localized: "The microphone is off for Plume. Turn it on in Settings, then retry the call.")
+            case .camera:
+                return String(localized: "The camera is off for Plume. Turn it on in Settings, then retry the call.")
+            case .location:
+                return String(localized: "Location is off for Plume. Turn it on in Settings, then reload the page.")
+        #endif
         default: break
         }
         if address.url.scheme == "http" {
@@ -41,11 +51,15 @@ struct BrowsingNotice: ViewModifier {
             guard page.httpExceptions?.allows(site) == true else { return nil }
             return String(localized: "Unencrypted HTTP connection to \(site).")
         }
-        guard safeBrowsing && page.engine == .chromium && !page.threatChecked && !page.checkingThreat else {
+        #if PLUME_STORE
             return nil
-        }
-        return String(
-            localized: "Safe Browsing unavailable. Plume can’t check this page for phishing or malware right now.")
+        #else
+            guard safeBrowsing && page.engine == .chromium && !page.threatChecked && !page.checkingThreat else {
+                return nil
+            }
+            return String(
+                localized: "Safe Browsing unavailable. Plume can’t check this page for phishing or malware right now.")
+        #endif
     }
 
     private var symbol: String {
@@ -93,8 +107,10 @@ struct BrowsingNotice: ViewModifier {
                 }
             }
         }
-        .onChange(of: safeBrowsing) { if !safeBrowsing { outageShown = false } }
-        .onChange(of: page?.threatChecked) { if page?.threatChecked == true { outageShown = false } }
+        #if !PLUME_STORE
+            .onChange(of: safeBrowsing) { if !safeBrowsing { outageShown = false } }
+            .onChange(of: page?.threatChecked) { if page?.threatChecked == true { outageShown = false } }
+        #endif
         .onChange(of: current) { showing = false }
         .onChange(of: visible ? notice : nil, initial: true) {
             guard visible, notice != nil, let page else { showing = false; return }
@@ -102,13 +118,16 @@ struct BrowsingNotice: ViewModifier {
                 showing = true
                 return
             }
-            if page.engine == .chromium {
-                guard !outageShown else { return }
-                outageShown = true
-            } else {
-                guard previous != current else { return }
-                previous = current
-            }
+            #if !PLUME_STORE
+                if page.engine == .chromium {
+                    guard !outageShown else { return }
+                    outageShown = true
+                    showing = true
+                    return
+                }
+            #endif
+            guard previous != current else { return }
+            previous = current
             showing = true
         }
     }

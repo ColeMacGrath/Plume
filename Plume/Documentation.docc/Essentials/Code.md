@@ -56,6 +56,10 @@ Read `swiftui-specialist` with the references for what you write. The points tha
 - `body` has no side effects and does no slow work.
 - Every view has a preview with fakes: normal, empty, very long, and error.
 
+### Two targets
+
+The App Store target compiles the same files with its own conditions. Leave out a whole file where possible, use `#if` only between complete members, and never inside a list of arguments. A runtime check isn’t enough, because the code would still be in the app. <doc:AppStore> has the conditions and the lists. Build for a real device too. The simulator offers functions that iOS doesn’t have.
+
 ### Memory
 
 - A web view, a window or an observer that outlives its purpose is a bug. Closures that live long capture `[weak self]`, or the task is cancelled.

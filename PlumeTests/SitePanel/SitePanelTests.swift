@@ -1,7 +1,10 @@
-import AppKit
 import AVFoundation
 import Testing
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Exercises permission lifetimes without hardware or remote content.
 @MainActor struct SitePanelTests {
@@ -81,23 +84,25 @@ import Testing
         #expect(answers == [false])
     }
 
-    /// A macOS prompt belongs to another process, so Plume isn't active when its answer arrives.
-    @Test(arguments: [true, false])
-    func `A macOS approval waits for the window to become key again`(returns: Bool) async throws {
-        let request = try setup(.microphone)
-        let page = page
-        let window = NSWindow()
-        let allowed = await page.authorizeHardware(request) { _ in
-            page.canAnswer = { false }
-            Task {
-                try? await Task.sleep(for: .milliseconds(120))
-                if returns { page.canAnswer = { true } } else { page.replacedDocument() }
-                NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+    #if os(macOS)
+        /// A macOS prompt belongs to another process, so Plume isn't active when its answer arrives.
+        @Test(arguments: [true, false])
+        func `A macOS approval waits for the window to become key again`(returns: Bool) async throws {
+            let request = try setup(.microphone)
+            let page = page
+            let window = NSWindow()
+            let allowed = await page.authorizeHardware(request) { _ in
+                page.canAnswer = { false }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(120))
+                    if returns { page.canAnswer = { true } } else { page.replacedDocument() }
+                    NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
+                }
+                return true
             }
-            return true
+            #expect(allowed == returns)
         }
-        #expect(allowed == returns)
-    }
+    #endif
 
     @Test(arguments: [true, false])
     func `Decisions stay in one space until reset`(allow: Bool) throws {

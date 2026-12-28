@@ -252,7 +252,7 @@ extension LocalStorage {
     /// - Throws: A validation or storage error without replacing any existing records.
     func restoreBackup(_ data: Data) throws -> (windows: [UUID], initial: UUID?) {
         let contents = try LocalBackup.open(data, using: keys)
-        let backup = try BackupCommand.freshProfiles(from: contents)
+        let backup = try LocalBackup.freshProfiles(from: contents)
         let context = try context()
         guard try context.fetchCount(FetchDescriptor<RestoreRegistration>()) == 0,
             try context.fetchCount(FetchDescriptor<TabArchive>()) == 0,
@@ -289,5 +289,38 @@ extension LocalStorage {
         try Task.checkCancellation()
         if context.hasChanges { try context.save() }
         return (windows, profile)
+    }
+}
+
+extension LocalBackup {
+    /// Assigns new WebKit identities so a file cannot choose an existing cookie store.
+    ///
+    /// - Parameter data: The bounded local file.
+    /// - Returns: A snapshot with consistent, freshly generated profile references.
+    /// - Throws: A validation or decoding error.
+    nonisolated static func freshProfiles(from data: Data) throws -> LocalBackup {
+        guard data.count <= LocalBackup.limit else { throw LocalStorage.Failure.invalid }
+        var backup = try JSONDecoder().decode(LocalBackup.self, from: data)
+        try backup.validate()
+        var mapping: [UUID: UUID] = [:]
+        backup.spaces = backup.spaces.map { space in
+            let id = UUID()
+            mapping[space.id] = id
+            return SpaceDetails(
+                id: id, name: space.name, position: space.position, tint: space.tint,
+                blockedScripts: space.blockedScripts)
+        }
+        backup.initial = backup.initial.flatMap { mapping[$0] }
+        for index in backup.windows.indices {
+            if let owner = backup.windows[index].owner {
+                guard let fresh = mapping[owner] else { throw LocalStorage.Failure.invalid }
+                backup.windows[index].owner = fresh
+            }
+        }
+        backup.groups = try backup.groups.map { group in
+            guard let id = mapping[group.space] else { throw LocalStorage.Failure.invalid }
+            return LocalBackup.Group(space: id, collection: group.collection, entries: group.entries)
+        }
+        return backup
     }
 }

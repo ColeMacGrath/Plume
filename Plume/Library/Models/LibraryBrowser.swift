@@ -121,6 +121,23 @@ import Observation
         loading = false
     }
 
+    #if os(iOS)
+        /// Adds the next matches below the ones on screen, for a list that scrolls on.
+        func extend() async {
+            guard more, !loading else { return }
+            let generation = revision, start = items.count
+            do {
+                let result = try await store.page(search, in: collection, space: space, offset: start, limit: count + 1)
+                guard !Task.isCancelled, generation == revision, items.count == start else { return }
+                items += result.prefix(count)
+                more = result.count > count
+            } catch {
+                guard !Task.isCancelled, generation == revision else { return }
+                more = false
+            }
+        }
+    #endif
+
     /// Commits the exact confirmed operation and refreshes results.
     ///
     /// - Parameters:

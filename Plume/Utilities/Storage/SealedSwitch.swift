@@ -12,8 +12,22 @@ struct SealedSwitch {
     let defaults: UserDefaults
     /// Sets the receipts of one test apart from the others.
     var scope = ""
+    /// Whether an earlier version kept this position as a plain value, which then counts once.
+    ///
+    /// Turn it off for a switch that was sealed from its first version. A plain value there comes from outside Plume.
+    var hadPlainValue = true
 
     private var receipt: String { "switch." + key + scope }
+
+    /// Whether nobody ever chose a position here.
+    ///
+    /// A choice that was deleted outside Plume left its receipt, so it still counts as one.
+    var isUndecided: Bool {
+        guard defaults.data(forKey: "protected." + key) == nil,
+            !hadPlainValue || defaults.object(forKey: key) == nil
+        else { return false }
+        do { return try !DecisionReceipt.exists(receipt) } catch { return false }
+    }
 
     /// Reads the saved position.
     ///
@@ -26,9 +40,9 @@ struct SealedSwitch {
                 guard try DecisionReceipt.matches(bytes, key: receipt) else { return safe }
                 return ProtectedPreference.read(key, in: defaults) ?? safe
             }
-            guard try !DecisionReceipt.exists(receipt), let earlier = defaults.object(forKey: key) as? Bool else {
-                return safe
-            }
+            guard hadPlainValue, try !DecisionReceipt.exists(receipt),
+                let earlier = defaults.object(forKey: key) as? Bool
+            else { return safe }
             write(earlier)
             return earlier
         } catch {
@@ -48,4 +62,15 @@ struct SealedSwitch {
             ProtectedPreference.clear(key, in: defaults)
         }
     }
+
+    #if DEBUG
+        /// Returns to a new installation, where nobody has chosen yet.
+        ///
+        /// - Throws: When the Keychain keeps the receipt.
+        func forget() throws {
+            ProtectedPreference.clear(key, in: defaults)
+            defaults.removeObject(forKey: key)
+            try DecisionReceipt.remove(receipt)
+        }
+    #endif
 }

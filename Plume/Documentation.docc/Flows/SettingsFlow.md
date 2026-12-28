@@ -6,14 +6,20 @@ Manage Plume in one native Mac Settings window.
 
 Press Command-Comma to return to the last pane. Release remembers only the pane name for navigation. Debug keeps the selection in memory.
 
-- **General** has the default browser, optional <doc:SyncFlow>, suggestions, search providers and shortcuts, Start Page shelf sizing and magnification, when to archive sleeping tabs and, last, download location and optional PDF opening. Suggestions and changing the default browser are available in Release. VoiceOver presents the search engine choices as radio buttons that share the selection shown in the pop-up menu. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
+- **General** has the default browser, optional <doc:SyncFlow>, suggestions, search providers and shortcuts, Start Page shelf sizing and magnification, when to archive sleeping tabs, download location and optional PDF opening and, last, links to Plume’s privacy policy and support page. Suggestions and changing the default browser are available in Release. VoiceOver presents the search engine choices as radio buttons that share the selection shown in the pop-up menu. The archive interval applies to all ordinary spaces. Shelf choices apply to all windows and Release remembers them locally. Extra tracking protection is an optional ordinary HTTPS default for new navigations. Private windows retain their existing default and per-site choices continue to apply.
 - **Spaces** manages names, colors, ordering and removal. Removing a space also deletes its saved logins and passkeys, and the question says so. Use the sidebar to switch the active space. See <doc:SpacesFlow>.
 - **Extensions** reviews access in the named ordinary space. Window → Extensions and the puzzle piece open this pane. A provider’s own options still open in an isolated, full-size tab. See <doc:ExtensionsFlow>.
 - **Links** shares its rules with Library → Link rules. See <doc:LinkRulesFlow>.
 - **Privacy** manages proxy servers, per-space routing modes, global and space kill-switch rules, and the manual panic kill switch via ``ProxyPreferences``, alongside HTTP exceptions, autoplay grants, and location lookup. Window → Proxy & Kill Switch and Window → Location Access open this pane. Test shows TCP latency to the proxy. A listening port can still reject a CONNECT tunnel or credentials. The active blocked tab checks again after short delays of 1, 3, 10 and 30 seconds. Returning to the tab or testing the proxy in Settings can restart recovery later. A site’s lock keeps per-page controls attached to the verified document. See <doc:SitePanelFlow>.
 - **Shortcuts** changes the keyboard commands listed below.
 
-Under **Privacy → HTTP exceptions**, enter a host or HTTP address with an optional port and choose **Add HTTP Exception…**. Confirm the exact destination and space. The list stays on this Mac. Remove an entry to ask again. A private IP may identify a different device on another network. See <doc:Security>.
+Under **Privacy → HTTP exceptions**, enter a device on your own network with an optional port and choose **Add HTTP Exception…**. Confirm the exact destination and space. The list stays on this Mac. Remove an entry to ask again. A private IP may identify a different device on another network. See <doc:Security>.
+
+### Hardened browsing
+
+On Mac from macOS 26.4, open Settings → Privacy → Browser. On iPhone and iPad, open Settings and scroll to Hardened browsing below Privacy. **All websites** covers every WebKit space and private session. Turning it off restores the separate choices below it. **In** followed by the space’s name covers that ordinary space across windows. Switch spaces to change another one. **Private browsing** covers each private session and starts on. The other two switches start off.
+
+These defaults stay on this device. Reload open pages for changes to take effect. A temporary site choice wins over the default. See <doc:SitePanelFlow> for its lifetime and the cost of isolation.
 
 ### Local assistants
 
@@ -26,6 +32,14 @@ Match each connected row to the Plume process ID in the temporary window. Treat 
 ### Adding preferences
 
 Put every new browser preference in this window. Start with the most closely related pane and keep the native toolbar stable. Use the shared theme, platform controls and a visible space label for scoped changes. Route other flows through the app and use the same model or preference key for every entrance. Show the same value in a contextual control. Open a space’s sensitive controls only when selected. Exercise direct menu routes, reopening, keyboard navigation and both appearances. Check that switching spaces clears drafts and stale permission decisions.
+
+### Privacy policy and support
+
+``WebsiteLinks`` ends General on the Mac and Settings on iPhone and iPad, where it follows the version number. App Review [guideline 5.1.1](https://developer.apple.com/app-store/review/guidelines/#data-collection-and-storage) asks for a privacy policy that is easy to find in the app. The direct Mac version shares the same links.
+
+``WebsitePage`` is the only place with the addresses. They lead to the Spanish pages when Plume appears in Spanish and to the English ones otherwise. They are fixed HTTPS addresses without a query, so opening one tells the website nothing about the person or the app beyond an ordinary visit. Nothing is contacted before the click.
+
+A link opens in a new tab of the last ordinary window. On iPhone and iPad it closes Settings and uses the tab on screen if that one is empty. In private browsing the page opens there too. When no window can take a tab, such as with only a private window on the Mac or in a full space, the system opens the link in the default browser.
 
 ### Shortcuts
 
@@ -49,9 +63,13 @@ Use Shift-Command-T for Undo Close Tab. Edit also offers Redo Close Tab. The sel
 
 Release registers as a viewer for HTML and handles HTTP and HTTPS. Make Default in Settings asks only for the URL schemes. It leaves file associations to macOS. Plume checks the app currently assigned to HTTPS and HTTP and asks macOS only for missing assignments. Cancellation stops further requests. If one scheme still points elsewhere, review System Settings. Debug has no registered web schemes or sign-in service.
 
+iOS lists a browser in its settings only when the app carries Apple’s default browser entitlement. Until it is granted, the iPhone and iPad version leaves this row out instead of offering something that can’t work. The `PLUME_DEFAULT_BROWSER` switch brings it back. See <doc:AppStore>.
+
 ### Local HTML
 
 Each HTML or HTM file opens as an isolated document. Use File permissions in the sidebar to allow JavaScript, internet access or related files separately. The project picker accepts a folder containing this file. Allow Once is temporary. Remember File applies to one document. Remember Project also covers future HTML files and subfolders. Granting both internet and folder access can expose private files. Review or revoke a remembered grant in Privacy. Private windows cannot remember it. Command-R reloads the file and Command-W closes its tab. The viewer accepts regular files up to 32 MiB. Downloads, device requests, uploads and automatic top-level web navigation stay unavailable. A direct HTTPS link needs internet permission and a script-free page. It opens as an ordinary tab.
+
+The App Store version allows JavaScript the same way, in Lockdown Mode for that one document. WebGL, WebAssembly and calls stay off there, and File permissions says so. <doc:Security> has the reason. On iPhone and iPad, tap the file symbol in the address, or More → Site, to find File permissions and the folder picker. They allow a file once only, because there is no list there to take a remembered choice back.
 
 ### Autoplay
 

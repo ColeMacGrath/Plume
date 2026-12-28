@@ -4,10 +4,14 @@ import XPC
 
 /// Constrains both sides of each image request independently of the decoder.
 nonisolated enum IsolatedImage: String {
-    case pin, icon, preview
+    case pin, packedPin, icon, preview
 
     /// Two pixels per point at the default shelf’s 56-point peak.
     static let iconSide = 112
+    /// Covers the largest 88-point shelf picture at 2× without enlarging website icons.
+    static let pinSide = 192
+    /// A compressed custom picture takes at most one older display plane.
+    static let pinBudget = iconSide * iconSide * 4
 
     /// Checks the display budget before caching, saving or sampling a raster.
     /// - Parameter image: An already decoded picture.
@@ -19,6 +23,7 @@ nonisolated enum IsolatedImage: String {
     private var limit: Int {
         switch self {
         case .pin: 8 * 1024 * 1024
+        case .packedPin: Self.pinBudget
         case .icon: 49_152
         case .preview: 524_288
         }
@@ -28,14 +33,9 @@ nonisolated enum IsolatedImage: String {
     /// - Parameter data: Compressed bytes without paths or browser context.
     /// - Returns: Dimensions and RGBA data, or nil if the service fails or exceeds the deadline.
     @concurrent func decode(_ data: Data) async -> (width: Int, height: Int, bytes: Data)? {
-        guard !Task.isCancelled, (1...limit).contains(data.count),
-            let host = Bundle.main.bundleIdentifier
-        else { return nil }
-        let name = host + ".Images"
-        guard
-            let session = try? XPCSession(
-                xpcService: name, requirement: .isFromSameTeam(andMatchesSigningIdentifier: name))
-        else { return nil }
+        guard !Task.isCancelled, (1...limit).contains(data.count), let session = await Self.session() else {
+            return nil
+        }
         defer { session.cancel(reason: "Finished") }
         let deadline = Task {
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
@@ -70,9 +70,20 @@ nonisolated enum IsolatedImage: String {
         }
     }
 
+    #if os(macOS)
+        private static func session() async -> XPCSession? {
+            guard let host = Bundle.main.bundleIdentifier else { return nil }
+            let name = host + ".Images"
+            return try? XPCSession(
+                xpcService: name, requirement: .isFromSameTeam(andMatchesSigningIdentifier: name))
+        }
+    #else
+        private static func session() async -> XPCSession? { await ImageHelper.shared.session() }
+    #endif
+
     private func valid(_ length: Int) -> Bool {
         switch self {
-        case .pin: length == Self.iconSide
+        case .pin, .packedPin: length == Self.pinSide
         case .icon: (1...Self.iconSide).contains(length)
         case .preview: (1...360).contains(length)
         }

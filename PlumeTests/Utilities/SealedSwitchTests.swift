@@ -56,17 +56,19 @@ import Testing
         #expect(saved.read())
     }
 
-    @Test func `Encrypted address lookups start off and tell the engine about a change`() throws {
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        var used: [Bool] = []
-        let saved = SealedSwitch(key: "fixture.dns", safe: false, defaults: defaults, scope: suite)
-        let lookups = SecureDNS(saved: saved) { used.append($0) }
-        #expect(!lookups.enabled && used.isEmpty)
-        lookups.enabled = true
-        lookups.enabled = true
-        #expect(used == [true] && SecureDNS(saved: saved) { _ in }.enabled)
-        lookups.enabled = false
-        #expect(used == [true, false] && !SecureDNS(saved: saved) { _ in }.enabled)
-    }
+    #if !PLUME_STORE
+        @Test func `Encrypted address lookups start off and tell the engine about a change`() throws {
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            var used: [Bool] = []
+            let saved = SealedSwitch(key: "fixture.dns", safe: false, defaults: defaults, scope: suite)
+            let lookups = SecureDNS(saved: saved) { used.append($0) }
+            #expect(!lookups.enabled && used.isEmpty)
+            lookups.enabled = true
+            lookups.enabled = true
+            #expect(used == [true] && SecureDNS(saved: saved) { _ in }.enabled)
+            lookups.enabled = false
+            #expect(used == [true, false] && !SecureDNS(saved: saved) { _ in }.enabled)
+        }
+    #endif
 }

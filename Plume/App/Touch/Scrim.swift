@@ -1,0 +1,23 @@
+import SwiftUI
+
+/// Darkens the page a little behind an open strip or card.
+///
+/// A tap on it closes them.
+struct Scrim: View {
+    /// The window.
+    let stage: Stage
+
+    var body: some View {
+        Shade(stage: stage)
+        // Only there while it does something, so it never stands between a page and VoiceOver.
+        if stage.card != nil || stage.strip?.isSticky == true {
+            Button {
+                stage.closeCard(); stage.closeStrip()
+            } label: {
+                Color.clear.contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+        }
+    }
+}

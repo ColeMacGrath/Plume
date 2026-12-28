@@ -44,17 +44,13 @@ struct LibraryView: View {
             if full { Text("Close a tab to open another page.") }
             ZStack {
                 if model.failed {
-                    ContentUnavailableView {
-                        Label("Library unavailable", systemImage: "exclamationmark.triangle")
-                            .lineLimit(nil)
-                    } actions: {
-                        Button("Try again") { model.restart() }
+                    SceneMessage("Library unavailable", scene: .unavailable) {
+                        Button("Try again") { model.restart() }.rehearses()
                     }
                 } else if model.loading {
                     Text("Searching…")
                 } else if model.items.isEmpty {
-                    ContentUnavailableView("No entries here", systemImage: "books.vertical")
-                        .lineLimit(nil)
+                    SceneMessage("No entries here", scene: .library)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {

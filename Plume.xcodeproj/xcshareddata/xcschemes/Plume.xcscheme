@@ -9,8 +9,8 @@
          <ExecutionAction
             ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
             <ActionContent
-               title = "Verify the pinned Chromium runtime"
-               scriptText = "set -eu&#10;exec /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=&quot;$HOME&quot; TMPDIR=&quot;$TMPDIR&quot; DEVELOPMENT_TEAM=&quot;${DEVELOPMENT_TEAM:-}&quot; GITHUB_ACTIONS=&quot;${GITHUB_ACTIONS:-}&quot; /usr/bin/python3 -IB &quot;$SRCROOT/PlumeEngine/runtime.py&quot; ensure&#10;">
+               title = "Download or verify Chromium"
+               scriptText = "set -eu&#10;# Xcode also runs this before a clean, which needs no Chromium.&#10;if [ &quot;${ACTION:-}&quot; = clean ]; then exit 0; fi&#10;exec /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=&quot;$HOME&quot; TMPDIR=&quot;$TMPDIR&quot; DEVELOPMENT_TEAM=&quot;${DEVELOPMENT_TEAM:-}&quot; GITHUB_ACTIONS=&quot;${GITHUB_ACTIONS:-}&quot; /usr/bin/python3 -IB &quot;$SRCROOT/PlumeEngine/runtime.py&quot; ensure&#10;">
                <EnvironmentBuildable>
                   <BuildableReference
                      BuildableIdentifier = "primary"

@@ -33,6 +33,18 @@ struct UpdateTests {
             #expect(verified == (version == "0.1.1000" ? candidate : nil))
             #expect(try verify(ed, ml, body) == nil)
         }
+        for (version, name) in [
+            ("0.0.1", "0.0.1.0"), ("0.0.1", "0.0.1.1000"), ("0.0.1", "0.0.1"), ("0.0.1", "0.0.2.1"),
+            ("0.0.1", "0.0.10.1"), ("0.0.1", "0.0.1.01"), ("0.0.1", "0.0.1.1.1"), ("0.0.1", "0.0.1."),
+            ("0.0.1", "0.0.1.1 extra"), ("0.0.1", "0.0.1.٣"), ("0.0.1.1", "0.0.1.1"), (nil, "0.0.1.1"),
+        ] {
+            var candidate = release
+            candidate.version = version
+            candidate.release = name
+            let body = try JSONEncoder().encode(candidate)
+            let verified = try verify(classical.signature(for: body), quantum.signature(for: body), body)
+            #expect(verified == (["0.0.1.0", "0.0.1.1000"].contains(name) ? candidate : nil), "\(name)")
+        }
         for invalid in [
             String(repeating: "a", count: 40), String(repeating: "x", count: 64),
             release.revision.uppercased(), release.revision + "0",
@@ -249,8 +261,11 @@ struct UpdateTests {
 
     @MainActor @Test func `Every space shares one release check`() async throws {
         let root = WindowSessions(key: nil, store: FakeTabStore())
-        let child = WindowSessions(
-            key: nil, store: FakeTabStore(), secondary: UUID(), proxy: root.proxy, updates: root.updates)
+        let studio = SpaceListing(SpaceDetails(id: UUID(), name: "Studio", position: 1))
+        await root.directory.load()
+        #expect(await root.directory.save(root.directory.listings + [studio], removing: nil))
+        let child = try #require(root.directory.select(studio.id, in: UUID()))
+        #expect(child !== root && child.proxy === root.proxy)
         #expect(child.updates === root.updates)
         #expect(!root.updates.ready && !root.updates.critical && root.updates.missingSystem == nil)
     }

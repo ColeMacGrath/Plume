@@ -183,6 +183,14 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             self?.typedLogin = true
         }
         page.onLogin = { [weak self] kind in self?.askLogin(kind) }
+        page.onPull = { [weak self] point, question in
+            guard let self, created, committed != nil, !assistant else { return }
+            ChromiumEngine.shared.send(ChromiumMessage.pull, page: identifier) {
+                $0["id"] = Int64(question)
+                $0["x"] = Double(point.x)
+                $0["y"] = Double(point.y)
+            }
+        }
         if !assistant {
             status.login.fill = { [weak self] name, password, origin in
                 let filled = await self?.requestLogin("fill") {
@@ -568,7 +576,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             address.upgrade != nil || address.canReviewRouter
         else { return }
         upgrade = address.upgrade
-        secureAttempt = address.url
+        secureAttempt = HTTPDestination.requested(address.url)
     }
 
     /// Whether the engine has this page and it follows the space’s script rules.
@@ -769,6 +777,9 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             opened = true
             forgetLogins()
         case ChromiumMessage.login: login(message)
+        case ChromiumMessage.pull:
+            guard let question = message.integer("id", in: 1...Int64(Int32.max)) else { return }
+            status.pull.answer(message.flag("value") == true, to: Int(question))
         case ChromiumMessage.passkey: passkey(message)
         case ChromiumMessage.location: location(message)
         case ChromiumMessage.playback: status.playback.refuse()
@@ -1275,6 +1286,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         // An aborted first request can be followed immediately by a replacement.
         // Ignore cancelled subrequests and never resubmit anything automatically.
         if code == -3 {
+            // Plume itself stopped a redirect to ask about an app that waits for it.
+            guard status.panels.question?.kind != .localApp else { return }
             guard committed == nil, let url, let original = pendingAddress?.url else { return }
             // Chromium adds a slash to a host-only submission, including before a query.
             if url != original {
@@ -1297,6 +1310,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             return
         }
         var reason = Self.reason(code)
+        // The process that reports this is trusted with the address, but a page without a checked server gets no link.
+        let missingSite =
+            code == -379 && message.integer("status", in: 100...599) == 404 && !assistant && !status.previewOnly
+                && status.finishAuthentication == nil && status.externalCallback == nil
+            ? url.flatMap(PageFailure.start(of:)) : nil
+        if missingSite != nil { reason = .notFound }
         let proxyDecision: ProxyDecision? =
             if let controller = storage?.proxy?.controller {
                 if controller.lockedOut {
@@ -1325,12 +1344,13 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         var offer: HTTPDestination?
         var review: HTTPDestination?
         if !proxyFailure, proxyDecision?.isFailClosed != true, let url, let secureAttempt,
-            HTTPDestination.same(url, secureAttempt), !status.passive, !status.previewOnly,
+            HTTPDestination.same(HTTPDestination.requested(url), secureAttempt), !status.passive, !status.previewOnly,
             status.finishAuthentication == nil, status.externalCallback == nil, status.replacePage != nil
         {
             if upgrade?.secure == secureAttempt, Self.permitsHTTP(code) { offer = upgrade }
             if reason == .certificate || (upgrade == nil && Self.permitsHTTP(code)),
-                Self.connection(code) != .client, pendingAddress?.url == secureAttempt
+                Self.connection(code) != .client,
+                pendingAddress.map({ HTTPDestination.requested($0.url) }) == secureAttempt
             {
                 review = pendingAddress?.routerReview
             }
@@ -1355,6 +1375,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         } else {
             status.offerRouterReview(review, failed: url)
         }
+        status.missingSite = missingSite
+        status.missingHTTPS =
+            !proxyFailure && reason == .unreachable && Self.permitsHTTP(code)
+            && pendingAddress?.askedForHTTP == true && url == pendingAddress?.url
+        // Another try keeps the explanation if it fails again. A public site never carries an HTTP offer.
+        if status.missingHTTPS, status.retryAddress != nil { status.retryAddress = pendingAddress }
         pendingAddress = nil
     }
 
@@ -1362,6 +1388,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard let reason = message.string("reason", limit: 32) else { return }
         switch reason {
         case "insecure":
+            // An app on this Mac may be waiting for the end of its sign-in. It can’t answer over HTTPS.
+            if let url = message.url(), !assistant, !status.previewOnly,
+                status.returnToLocalApp(url, open: { [weak self] in self?.visit($0) })
+            {
+                return
+            }
             // A plain HTTP link: try it over HTTPS first, as WebKit pages do.
             if let url = message.url(), let address = WebAddress.submitted(url, typed: false),
                 status.failure == nil, isolatedVisit == nil

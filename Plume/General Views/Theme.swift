@@ -103,8 +103,13 @@ struct Theme {
     static let messageHeight: CGFloat = 104
     /// Limits the expanded site controls while leaving them scrollable on small screens.
     static let siteDetailsHeight: CGFloat = 720
-    /// Compact heading for a question beside its verified origin.
-    static let questionTitle = Font.system(size: 15, weight: .semibold)
+    #if os(macOS)
+        /// Compact heading for a question beside its verified origin.
+        static let questionTitle = Font.system(size: 15, weight: .semibold)
+    #else
+        /// Compact heading for a question beside its verified origin.
+        static let questionTitle = Font.subheadline.weight(.semibold)
+    #endif
     /// Radius of a native question or command palette.
     static let cardRadius: CGFloat = 22
     /// Maximum height of the compact tab picker.
@@ -129,9 +134,13 @@ struct Theme {
     static let recovery: CGFloat = 360
     /// Size of a sidebar preview image above the hovered page.
     static let tabPreview = CGSize(width: 260, height: 156)
-    /// The browser illustration’s native artboard.
-    static let coast = CGSize(width: 256, height: 138)
-    /// A warm disk behind the folded wing.
+    /// Width of the drawing in an empty list or panel.
+    static let sceneMessage: CGFloat = 260
+    /// Tracking of the heading below a drawing.
+    static let sceneTracking: CGFloat = -0.6
+    /// Height of the banner in Settings.
+    static let banner: CGFloat = 138
+    /// The warm light of drawings and the About window.
     static let sun = Color(.sRGB, red: 1, green: 0.68, blue: 0.35)
     /// Size of a recovery symbol plate.
     static let emblem: CGFloat = 68
@@ -173,18 +182,60 @@ struct Theme {
     static let margin: CGFloat = 20
     /// Outer margin of a presentation.
     static let outer: CGFloat = 24
-    /// Standard control and reading text.
-    static let body = Font.system(size: 14)
-    /// The host of a web request.
-    static let host = Font.system(size: 14, weight: .semibold, design: .monospaced)
-    /// The name of a space.
-    static let heading = Font.system(size: 22, weight: .bold)
-    /// The name of a space above the sidebar’s tabs.
-    static let spaceName = Font.system(size: 13, weight: .semibold)
-    /// The verified host under a page’s title.
-    static let siteHost = Font.system(size: 12, weight: .medium)
-    /// The title of a question.
-    static let title = Font.system(size: 18, weight: .semibold)
+    #if os(macOS)
+        /// Standard control and reading text.
+        static let body = Font.system(size: 14)
+        /// The host of a web request.
+        static let host = Font.system(size: 14, weight: .semibold, design: .monospaced)
+        /// The name of a space.
+        static let heading = Font.system(size: 22, weight: .bold)
+        /// The name of a space above the sidebar’s tabs.
+        static let spaceName = Font.system(size: 13, weight: .semibold)
+        /// The verified host under a page’s title.
+        static let siteHost = Font.system(size: 12, weight: .medium)
+        /// The title of a question.
+        static let title = Font.system(size: 18, weight: .semibold)
+        /// The heading below a drawing.
+        static let sceneHeading = Font.system(size: 30, weight: .bold)
+        /// An explanation under a control.
+        static let note = Font.callout
+        /// A plain line of status between the controls of a panel.
+        static let statusLine = Font.body
+        /// The size of the controls in a compact panel.
+        static let panelControl = ControlSize.small
+        /// The size of the answers to a question.
+        static let answerControl = ControlSize.regular
+        /// The words of the answers to a question.
+        static let answer = Font.callout
+    #else
+        // Text on iPhone and iPad follows the size that the person chose for every app.
+        /// Standard control and reading text.
+        static let body = Font.subheadline
+        /// The host of a web request.
+        static let host = Font.subheadline.monospaced().weight(.semibold)
+        /// The name of a space.
+        static let heading = Font.title2.bold()
+        /// The name of a space above the sidebar’s tabs.
+        static let spaceName = Font.footnote.weight(.semibold)
+        /// The verified host under a page’s title.
+        static let siteHost = Font.caption.weight(.medium)
+        /// The title of a question.
+        static let title = Font.headline
+        /// The heading below a drawing.
+        static let sceneHeading = Font.title.bold()
+        /// An explanation under a control.
+        static let note = Font.footnote
+        /// A plain line of status between the controls of a panel.
+        static let statusLine = Font.subheadline
+        /// The size of the controls in a compact panel.
+        ///
+        /// Small ones are hard to hit with a finger.
+        static let panelControl = ControlSize.regular
+        /// The size of the answers to a question.
+        static let answerControl = ControlSize.large
+        /// The words of the answers to a question.
+        static let answer = Font.body
+    #endif
     /// The name on the start page.
     static let name = Font.system(size: 62, weight: .bold)
     /// The date on the start page.
@@ -208,9 +259,18 @@ struct Theme {
     /// Duration of the shelf expansion in seconds.
     static let genie = 0.52
     /// A neutral page while web content loads.
-    static let page = Color(nsColor: .textBackgroundColor)
+    static let page = system(.page)
     /// Window background when there is no document.
-    static let canvas = Color(nsColor: .windowBackgroundColor)
+    static let canvas = system(.canvas)
+
+    private enum Backdrop { case page, canvas }
+    private static func system(_ backdrop: Backdrop) -> Color {
+        #if os(macOS)
+            Color(nsColor: backdrop == .page ? .textBackgroundColor : .windowBackgroundColor)
+        #else
+            Color(uiColor: backdrop == .page ? .systemBackground : .secondarySystemBackground)
+        #endif
+    }
     /// Time the page stays covered after a question closes, so the closing click can’t reach it.
     static let shieldDelay = Duration.milliseconds(180)
     /// Time a question must be readable before a button can agree to it.
@@ -267,6 +327,16 @@ struct Theme {
             ? Color(.sRGB, red: 1, green: 0.55, blue: 0.51)
             : Color(.sRGB, red: 0.72, green: 0.07, blue: 0.09)
     }
+    /// The front of a letter, page or file in a drawing.
+    var paper: Color { Color(rgb: dark ? 0x33414b : 0xffffff) }
+    /// A fold of drawn paper turned away from the light.
+    var paperShade: Color { Color(rgb: dark ? 0x28343d : 0xedf3f4) }
+    /// The outline of drawn paper.
+    var paperEdge: Color { Color(rgb: dark ? 0x566772 : 0xc9d6da) }
+    /// Pencil lines in a drawing.
+    var pencil: Color { Color(rgb: dark ? 0x8b9ca6 : 0x8fa3aa) }
+    /// Metal parts of a drawing.
+    var metal: Color { Color(rgb: dark ? 0xc3d0d6 : 0x40545c) }
     /// A gentle veil over the document behind a question.
     var shade: Color { Color.black.opacity(dark ? 0.38 : 0.20) }
     /// Soft shadow around native questions.

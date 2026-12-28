@@ -18,11 +18,16 @@ struct AddressBar<Actions: View>: View {
     var editRequest = 0
     /// Returns to the originating shelf only at the beginning of page history.
     var returnToShelf: (() -> Void)?
+    /// Follows a drag of the page out of its address, with nil once the drag ended without a place.
+    var carry: ((CGPoint?, _ ended: Bool) -> Void)?
     /// Optional extension actions supplied by the window for this space.
     @ViewBuilder let actions: () -> Actions
     @State private var selection: TextSelection?
     @State private var originalAddress: String?
     @State private var rejected = false
+    /// Stays set until the click that ends a drag is over, so that click doesn’t edit the address.
+    @State private var carried = false
+    @GestureState private var carrying = false
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
     @FocusState private var editing: Bool
@@ -43,39 +48,55 @@ struct AddressBar<Actions: View>: View {
         return address.authority
     }
 
-    private var proxyBadgeSymbol: String {
-        if case .blocked = model.navigation.proxyDecision { return "shield.slash.fill" }
-        return "network.badge.shield.half.filled"
-    }
-
-    private var proxyBadgeColor: Color {
-        if case .blocked = model.navigation.proxyDecision {
-            return theme.dark
-                ? Color(.sRGB, red: 1.0, green: 0.48, blue: 0.48)
-                : Color(.sRGB, red: 0.68, green: 0.08, blue: 0.08)
+    #if !PLUME_STORE
+        private var proxyBadgeSymbol: String {
+            if case .blocked = model.navigation.proxyDecision { return "shield.slash.fill" }
+            return "network.badge.shield.half.filled"
         }
-        return theme.accent
-    }
 
-    private var proxyBadgeLabel: LocalizedStringResource {
-        if case .blocked = model.navigation.proxyDecision { return "Blocked by Proxy Kill Switch" }
-        return "Proxied · Kill switch armed"
-    }
-
-    private var proxyBadgeHelp: String {
-        switch model.navigation.proxyDecision {
-        case .proxy(let endpoint, _):
-            return String(localized: "Proxied via \(endpoint.name) (\(endpoint.displayAddress)) · Fail-closed")
-        case .blocked:
-            return String(localized: "Blocked by Proxy Kill Switch")
-        case .localIntercept(let endpoint):
-            return String(localized: "Local intercept via \(endpoint.name)")
-        case .direct:
-            return String(localized: "Direct connection")
+        private var proxyBadgeColor: Color {
+            if case .blocked = model.navigation.proxyDecision {
+                return theme.dark
+                    ? Color(.sRGB, red: 1.0, green: 0.48, blue: 0.48)
+                    : Color(.sRGB, red: 0.68, green: 0.08, blue: 0.08)
+            }
+            return theme.accent
         }
+
+        private var proxyBadgeLabel: LocalizedStringResource {
+            if case .blocked = model.navigation.proxyDecision { return "Blocked by Proxy Kill Switch" }
+            return "Proxied · Kill switch armed"
+        }
+
+        private var proxyBadgeHelp: String {
+            switch model.navigation.proxyDecision {
+            case .proxy(let endpoint, _):
+                return String(localized: "Proxied via \(endpoint.name) (\(endpoint.displayAddress)) · Fail-closed")
+            case .blocked:
+                return String(localized: "Blocked by Proxy Kill Switch")
+            case .localIntercept(let endpoint):
+                return String(localized: "Local intercept via \(endpoint.name)")
+            case .direct:
+                return String(localized: "Direct connection")
+            }
+        }
+    #endif
+
+    /// Lifts the page out of its address, for a split.
+    ///
+    /// Nothing leaves the app, unlike with a system drag.
+    private var lift: some Gesture {
+        DragGesture(minimumDistance: Theme.gap, coordinateSpace: .global)
+            .updating($carrying) { _, state, _ in state = true }
+            .onChanged { sample in
+                carried = true
+                carry?(sample.location, false)
+            }
+            .onEnded { carry?($0.location, true) }
     }
 
     private func editAddress() {
+        guard !carried else { return }
         rejected = false
         if case .web(let address, _) = model.navigation.location {
             originalAddress = address.url.absoluteString
@@ -220,25 +241,27 @@ struct AddressBar<Actions: View>: View {
                         .foregroundStyle(theme.muted)
                         .help(Text(verbatim: host))
                 }
-                if showingSite, model.navigation.proxyDecision.isFailClosed {
-                    Button {
-                        if model.navigation.siteDetailsSite != nil {
-                            model.navigation.showingScripts.toggle()
-                        } else {
-                            model.navigation.openProxySettings?()
+                #if !PLUME_STORE
+                    if showingSite, model.navigation.proxyDecision.isFailClosed {
+                        Button {
+                            if model.navigation.siteDetailsSite != nil {
+                                model.navigation.showingScripts.toggle()
+                            } else {
+                                model.navigation.openProxySettings?()
+                            }
+                        } label: {
+                            Label(
+                                proxyBadgeLabel,
+                                systemImage: proxyBadgeSymbol
+                            )
+                            .foregroundStyle(proxyBadgeColor)
                         }
-                    } label: {
-                        Label(
-                            proxyBadgeLabel,
-                            systemImage: proxyBadgeSymbol
-                        )
-                        .foregroundStyle(proxyBadgeColor)
+                        .accessibilityIdentifier("proxyStatusBadge")
+                        .disabled(!ready)
+                        .help(Text(verbatim: proxyBadgeHelp))
+                        .transition(.opacity)
                     }
-                    .accessibilityIdentifier("proxyStatusBadge")
-                    .disabled(!ready)
-                    .help(Text(verbatim: proxyBadgeHelp))
-                    .transition(.opacity)
-                }
+                #endif
                 // A narrow card gives its room to the host. Sharing stays in the File menu.
                 if sharing, !narrow, showingSite, !model.navigation.isLoading, model.navigation.failure == nil,
                     let link = PageOutput.link(model.navigation.location)
@@ -265,6 +288,12 @@ struct AddressBar<Actions: View>: View {
             }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
+            .simultaneousGesture(lift, including: showingSite && carry != nil ? .all : .subviews)
+            .onChange(of: carrying) {
+                guard !carrying else { return }
+                carry?(nil, true)
+                Task { carried = false }
+            }
 
             if model.phase != .failed && model.navigation.location != .empty && !showingSite {
                 SiteIdentity(location: model.navigation.location)

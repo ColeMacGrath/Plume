@@ -4,6 +4,57 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- Hold the Plume icon on iPhone or iPad to open a private or ordinary tab, bookmarks or downloads.
+- On iPhone and iPad, drag farther on New tab in the address bar or hold the plus in All tabs and slide up to open a private tab.
+- Private browsing now starts with hardened WebKit isolation. In Settings you can also turn it on for one space or all websites on iPhone, iPad and Mac from macOS 26.4.
+- Custom pin icons stay sharper after syncing with iCloud, even when you magnify the shelf. Update all devices and sync the Mac with the sharpest copy.
+- Every window now works like the first one. Your pinned sites, their icons and iCloud sync are the same in all of them, and a change in one window appears in the others at once. Pins from separate windows are joined the first time you start this version.
+- Meet Vane, a little feather that explains what happened when a page can’t open, a connection isn’t safe or a list is empty. The headings are friendlier, and the safest choice is now the highlighted button.
+- When a website has no page at an address and sends nothing at all, Plume now says so and offers to go back or open the start of that site, instead of leaving you with a blank page. A site’s own “not found” page stays as it is.
+- If you type `http://` for a public website and it doesn’t answer over a secure connection, Plume now says that this is the reason.
+- Settings on the Mac opens with the feather from Plume’s icon.
+- On iPhone and iPad, the buttons of Plume’s own pages stay clear of the bar, even with the largest text.
+- On the Mac, the main button of a question or page no longer loses its label while its window is behind others.
+- On iPhone and iPad, the item you choose from a strip now shrinks and fades into its button. A white dot no longer appears when you switch spaces, and the glass no longer flashes when a card such as More opens.
+- On iPhone and iPad, switching spaces no longer leaves a white shape over the emoji on the Spaces button.
+- Plume now counts from 0.0.1. The direct download adds a last number that starts at 0 and goes up with each Chromium update: 0.0.1.0, then 0.0.1.1. The App Store version has only the first three.
+- Settings now links to Plume’s privacy policy and support page, in English or Spanish. They’re at the end of General on the Mac and at the end of Settings on iPhone and iPad.
+- Ready for when Apple approves them, and off until then: Add to Home Screen when you share a page on iPhone and iPad, and a button in the site information on the Mac that opens a page in the installed app of that website.
+- Sync with iCloud no longer stops with “Couldn’t sync” after you opened a space or window without visiting a page. It also accepts new pins for a space that still has open tabs on your iPhone or iPad.
+- Plume has a new icon: a feather braided from three strands of colored glass. It’s the same on iPhone, iPad and Mac, with its own dark, clear and tinted versions.
+- Plume now has a version for iPhone, iPhone Duo, iPad and Mac, made for the App Store. The direct download for the Mac stays as it is, with every feature.
+- The App Store version can run JavaScript in an HTML file from your device after you allow it, as the direct download does. WebGL, WebAssembly and calls stay off there.
+- On iPhone and iPad, the file symbol in the address now opens File permissions for an HTML file, and the address shows the file’s name.
+- In the App Store version on the Mac, Settings → Privacy → Sites lists the HTML files and projects you chose to remember, so you can remove them.
+- On iPhone and iPad, closing the last private tab now ends private browsing.
+- On iPhone and iPad, words in the cards grow with the largest text sizes.
+- On iPhone and iPad, removing a space no longer fails when its pages have only just closed.
+- On the Mac, the question about iCloud sync at the first start no longer closes and opens itself without end.
+- On the Mac, VoiceOver names the zoom buttons in the site settings again.
+- On iPhone and iPad, hold the address to copy it. If you copied a website, the same menu opens it. Pin is now in More.
+- On iPhone and iPad, pinning a site you reached from a pinned one now keeps both. The start page also shows the pinned site’s own icon while its tab is somewhere else.
+- On iPhone and iPad, hold the address or Tabs, slide to Close tab and keep dragging to close all tabs at once. Your pinned sites stay.
+- Pull a page down with two fingers from its top to load it again. On iPhone and iPad, scrolling back up inside a box on the page no longer reloads it.
+- Drag a closed pinned site over the page to open it in split view, then add another one to the other side.
+- Rest the pointer on the middle of the split separator to hide the gap or leave split view. On iPhone and iPad, hold it. Settings has the same choice.
+- Sync with iCloud now starts on. Plume tells you before anything is sent, and you can turn it off there or in Settings.
+- On iPhone and iPad, drag a pinned site or a tab from the sidebar onto the page for split view. Guides show where it will open, upright, sideways and on a folded iPhone Duo.
+- Drag the address over the page to open split view on Mac and iPad. On iPhone and iPad, hold the address and keep moving up.
+- In all tabs, drop one tab on another to open both in split view. They then share one card, and its menu separates them. On iPhone and iPad, close a card with its button instead of swiping it.
+- Choose a pinned site twice for split view and it opens on both sides.
+- On iPad with the Mac style, tabs, pinned sites and the address can be dragged from the sidebar into split view, and holding the address can close the tab. Closed pinned sites no longer offer to close.
+- On iPad, pages no longer reach behind the window buttons or the button for the sidebar.
+- On iPhone and iPad, site icons on the start page appear as they are, without a frame around them.
+- On iPad with the Mac style, closed pinned sites are gray, the start page has a house button instead of a tab, and the sidebar button stays clear of the window buttons.
+- Maps and other sites that show where you are now move to your place after you allow it. Some copied a detail that Plume didn’t supply and stopped.
+- Router pages open from addresses such as 192.168.1.1/#/login, and their sign-in forms work after you agree to an unencrypted visit.
+- Unencrypted visits are only for devices on your own network. Plume no longer offers them for public sites, which macOS refused to open anyway.
+- Resume now continues a paused download in WebKit tabs instead of failing at once.
+- Put the floating controls of a call away with the new button or a sideways swipe. The call goes on, and its tab in the sidebar can still end it.
+- A site that sends you to another app after you click a link now asks before it opens that app. This needs macOS 27.
+- Signing in to developer tools such as the Claude agent in Xcode now finishes. Plume asks before it sends the answer to an app that waits on this Mac, in both engines.
+- After an app ends its own sign-in, the next one opens again without restarting the Mac’s sign-in service.
+- Notifications and system settings show Plume’s icon for the Chromium engine instead of an empty one.
 - Clicking or typing in a Chromium page no longer closes every Chromium tab when the page has just added an empty frame, as meeting sites do.
 - Google Meet and similar sites keep the microphone and camera after you allow them, instead of asking again on every click.
 - Changing the microphone or camera during a WebKit call no longer stops the call.

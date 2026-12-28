@@ -20,86 +20,97 @@ import WebKit
         return view.configuration.websiteDataStore
     }
 
-    @Test func `A covered page refuses focus without disabling it after dismissal`() throws {
-        let storage = WebKitStorage()
-        let view = try #require(storage.makeView(configuration: WKWebViewConfiguration()))
-        let page = try #require(view as? any ShieldedPage)
-        let original = view.acceptsFirstResponder
-        page.shielded = true
-        #expect(!view.acceptsFirstResponder)
-        page.shielded = false
-        #expect(view.acceptsFirstResponder == original)
-    }
+    #if os(macOS)
+        @Test func `A covered page refuses focus without disabling it after dismissal`() throws {
+            let storage = WebKitStorage()
+            let view = try #require(storage.makeView(configuration: WKWebViewConfiguration()))
+            let page = try #require(view as? any ShieldedPage)
+            let original = view.acceptsFirstResponder
+            page.shielded = true
+            #expect(!view.acceptsFirstResponder)
+            page.shielded = false
+            #expect(view.acceptsFirstResponder == original)
+        }
+    #endif
 
-    @Test func `A page takes the keyboard only while nothing else has it`() throws {
-        let web = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
-        let pages: [any ShieldedPage] = [try #require(web as? any ShieldedPage), ChromiumView()]
-        for page in pages {
+    #if os(macOS)
+        @Test func `A page takes the keyboard only while nothing else has it`() throws {
+            let web = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
+            #if !PLUME_STORE
+                let pages: [any ShieldedPage] = [try #require(web as? any ShieldedPage), ChromiumView()]
+            #else
+                let pages: [any ShieldedPage] = [try #require(web as? any ShieldedPage)]
+            #endif
+            for page in pages {
+                let window = NSWindow(
+                    contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
+                    defer: false)
+                window.isReleasedWhenClosed = false
+                defer { window.close() }
+                let content = try #require(window.contentView)
+                let field = NSTextField(string: "Draft")
+                page.frame = content.bounds
+                content.addSubview(page)
+                content.addSubview(field)
+                window.makeFirstResponder(field)
+                let editor = window.firstResponder
+                page.takeFreeInput()
+                #expect(window.firstResponder === editor)
+                window.makeFirstResponder(nil)
+                page.shielded = true
+                page.takeFreeInput()
+                #expect(window.firstResponder === window)
+                page.shielded = false
+                page.isHidden = true
+                page.takeFreeInput()
+                #expect(window.firstResponder === window)
+                page.isHidden = false
+                page.takeFreeInput()
+                #expect(window.firstResponder === page)
+                // A question that covers the page takes the keyboard away from it.
+                page.shielded = true
+                #expect(window.firstResponder === window)
+            }
+        }
+    #endif
+
+    #if os(macOS)
+        /// A meeting site can mute with Command-D in WebKit too.
+        ///
+        /// Protected keys never reach the page.
+        @Test func `A page sees ordinary shortcuts before the menus`() async throws {
+            let view = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
                 defer: false)
             window.isReleasedWhenClosed = false
             defer { window.close() }
-            let content = try #require(window.contentView)
-            let field = NSTextField(string: "Draft")
-            page.frame = content.bounds
-            content.addSubview(page)
-            content.addSubview(field)
-            window.makeFirstResponder(field)
-            let editor = window.firstResponder
-            page.takeFreeInput()
-            #expect(window.firstResponder === editor)
-            window.makeFirstResponder(nil)
-            page.shielded = true
-            page.takeFreeInput()
-            #expect(window.firstResponder === window)
-            page.shielded = false
-            page.isHidden = true
-            page.takeFreeInput()
-            #expect(window.firstResponder === window)
-            page.isHidden = false
-            page.takeFreeInput()
-            #expect(window.firstResponder === page)
-            // A question that covers the page takes the keyboard away from it.
-            page.shielded = true
-            #expect(window.firstResponder === window)
+            view.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
+            window.contentView?.addSubview(view)
+            window.makeFirstResponder(view)
+            view.loadHTMLString(
+                "<script>window.seen = ''; onkeydown = e => { seen += e.key; e.preventDefault() }</script>",
+                baseURL: nil)
+            for _ in 0..<500 where view.isLoading { try await Task.sleep(for: .milliseconds(10)) }
+            func press(_ key: String, _ code: UInt16) throws -> Bool {
+                let event = try #require(
+                    NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
+                        windowNumber: window.windowNumber, context: nil, characters: key,
+                        charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+                return view.performKeyEquivalent(with: event)
+            }
+            #expect(try press("d", 2))
+            #expect(try press("l", 37))
+            #expect(try press("f", 3))
+            var seen: String?
+            for _ in 0..<200 where seen != "df" {
+                seen = try await view.callAsyncJavaScript("return seen", contentWorld: .page) as? String
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(seen == "df")
         }
-    }
-
-    /// A meeting site can mute with Command-D in WebKit too.
-    ///
-    /// Protected keys never reach the page.
-    @Test func `A page sees ordinary shortcuts before the menus`() async throws {
-        let view = try #require(WebKitStorage().makeView(configuration: WKWebViewConfiguration()))
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: .titled, backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        defer { window.close() }
-        view.frame = NSRect(x: 0, y: 0, width: 300, height: 200)
-        window.contentView?.addSubview(view)
-        window.makeFirstResponder(view)
-        view.loadHTMLString(
-            "<script>window.seen = ''; onkeydown = e => { seen += e.key; e.preventDefault() }</script>", baseURL: nil)
-        for _ in 0..<500 where view.isLoading { try await Task.sleep(for: .milliseconds(10)) }
-        func press(_ key: String, _ code: UInt16) throws -> Bool {
-            let event = try #require(
-                NSEvent.keyEvent(
-                    with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
-                    windowNumber: window.windowNumber, context: nil, characters: key,
-                    charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
-            return view.performKeyEquivalent(with: event)
-        }
-        #expect(try press("d", 2))
-        #expect(try press("l", 37))
-        #expect(try press("f", 3))
-        var seen: String?
-        for _ in 0..<200 where seen != "df" {
-            seen = try await view.callAsyncJavaScript("return seen", contentWorld: .page) as? String
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(seen == "df")
-    }
+    #endif
 
     @Test func `Zero cannot select a WebKit profile`() throws {
         let zero = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000000"))
@@ -120,6 +131,8 @@ import WebKit
         let others = unused.compactMap { WebKitStorage(identifier: $0) }
         defer { withExtendedLifetime(others) {} }
         #expect(others.count == 99)
+        // WebKit crashes when this list is the first thing a process asks of it. Plume itself never asks.
+        _ = WKWebsiteDataStore.nonPersistent()
         #expect(!((await WKWebsiteDataStore.allDataStoreIdentifiers).contains(id)))
         try await withCleanup([id]) {
             #expect(try data(selected).identifier == id)
@@ -216,17 +229,31 @@ import WebKit
         let lowered = DocumentProtection(extraTracking: false, fingerprinting: false)
         for name in [site, other] {
             storage.links.toggle(name)
-            storage.colors.set(name, adapt: false)
+            #if !PLUME_STORE
+                storage.colors.set(name, adapt: false)
+            #endif
             storage.protection.set(name, to: lowered)
-            storage.work?.allow(.account, on: name)
+            #if os(macOS)
+                storage.work?.allow(.account, on: name)
+            #endif
         }
-        #expect(!storage.links.cleans(site) && !storage.colors.adapts(site))
+        #if !PLUME_STORE
+            #expect(!storage.links.cleans(site) && !storage.colors.adapts(site))
+        #else
+            #expect(!storage.links.cleans(site))
+        #endif
         #expect(storage.protection.rules(site) == lowered)
         #expect(storage.forgetChoices(for: site))
-        #expect(storage.links.cleans(site) && storage.colors.adapts(site))
-        #expect(!storage.links.cleans(other) && !storage.colors.adapts(other))
+        #if !PLUME_STORE
+            #expect(storage.links.cleans(site) && storage.colors.adapts(site))
+            #expect(!storage.links.cleans(other) && !storage.colors.adapts(other))
+        #else
+            #expect(storage.links.cleans(site) && !storage.links.cleans(other))
+        #endif
         #expect(storage.protection.rules(site) == DocumentProtection() && storage.protection.rules(other) == lowered)
-        #expect(storage.work?.knows(site) != true)
+        #if os(macOS)
+            #expect(storage.work?.knows(site) != true)
+        #endif
         // Forgetting twice changes nothing.
         #expect(storage.forgetChoices(for: site) && storage.links.cleans(site))
     }

@@ -27,10 +27,21 @@ nonisolated struct HTMLGrant: Codable, Identifiable, Sendable {
     private let folderBookmark: Data?
     private let folderPath: String?
 
+    #if os(macOS)
+        private static let creation: URL.BookmarkCreationOptions = [
+            .withSecurityScope, .securityScopeAllowOnlyReadAccess,
+        ]
+        private static let resolution: URL.BookmarkResolutionOptions = [
+            .withSecurityScope, .withoutUI, .withoutMounting,
+        ]
+    #else
+        // A bookmark carries its own access here, without an option for it.
+        private static let creation: URL.BookmarkCreationOptions = []
+        private static let resolution: URL.BookmarkResolutionOptions = [.withoutUI, .withoutMounting]
+    #endif
+
     private static func bookmark(_ url: URL) throws -> Data {
-        try url.bookmarkData(
-            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
-            includingResourceValuesForKeys: nil, relativeTo: nil)
+        try url.bookmarkData(options: creation, includingResourceValuesForKeys: nil, relativeTo: nil)
     }
 
     /// Captures only the explicitly approved targets.
@@ -56,9 +67,7 @@ nonisolated struct HTMLGrant: Codable, Identifiable, Sendable {
     private func resolve(_ data: Data, path: String) throws -> URL {
         var stale = false
         let url = try URL(
-            resolvingBookmarkData: data,
-            options: [.withSecurityScope, .withoutUI, .withoutMounting], relativeTo: nil,
-            bookmarkDataIsStale: &stale)
+            resolvingBookmarkData: data, options: Self.resolution, relativeTo: nil, bookmarkDataIsStale: &stale)
         guard !stale, url.isFileURL, url.standardizedFileURL.path(percentEncoded: false) == path,
             url.resolvingSymlinksInPath().path(percentEncoded: false) == path
         else { throw CocoaError(.fileReadNoPermission) }

@@ -21,7 +21,7 @@ import XCUIAutomation
             NSPredicate(format: "label == %@", "Studio")
         ).firstMatch
         try #require(item.waitForExistence(timeout: 5))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         item.click()
         try #require(item.waitForNonExistence(timeout: 4))
         try #require(field.waitForNonExistence(timeout: 4))
@@ -46,12 +46,12 @@ import XCUIAutomation
         try #require(home.waitForExistence(timeout: 4))
         #expect(choices.matching(NSPredicate(format: "label == %@", "Studio")).firstMatch.isSelected)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space chooser, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         home.click()
         try #require(home.waitForNonExistence(timeout: 4))
         #expect(menu.value as? String == "Personal")
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Space dots, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     @Test(arguments: Appearance.allCases)
@@ -87,7 +87,7 @@ import XCUIAutomation
         app.menuItems["Downloads"].firstMatch.click()
         let done = app.buttons["Done"].firstMatch
         try #require(done.waitForExistence(timeout: 4))
-        #expect(app.staticTexts["No downloads yet."].firstMatch.exists)
+        #expect(app.staticTexts["No downloads yet."].exists)
         done.click()
         try #require(done.waitForNonExistence(timeout: 4))
         app.typeKey("s", modifierFlags: .command)
@@ -109,7 +109,7 @@ import XCUIAutomation
         app.typeKey(.escape, modifierFlags: [])
         // Its backdrop fades out, and the audit would find it halfway.
         try #require(window.textFields["commandSearch"].waitForNonExistence(timeout: 4))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadDate($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("w", modifierFlags: .command)
         // Close Tab returns to the empty private start page. Close Window ends the session.
         try #require(window.webViews.firstMatch.waitForNonExistence(timeout: 5))

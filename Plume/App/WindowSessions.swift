@@ -1,7 +1,22 @@
-import AppKit
+#if os(macOS)
+    import AppKit
+#endif
+import Foundation
 
-/// Coordinates ordinary window identities and waits for local saves before quitting.
+/// Coordinates the ordinary windows of one space and waits for local saves before quitting.
+///
+/// The windows share their pins, history, bookmarks, permissions and downloads. Each keeps its own open tabs.
 final class WindowSessions: NSObject {
+    /// How the browser obtained its ordinary window identifiers.
+    enum Registration {
+        /// Both preferences survived a previous launch.
+        case persisted
+        /// A new installation or a recovered import needs a later acknowledgement.
+        case pending
+        /// Storage could not be verified. Keep the registry untouched.
+        case unavailable
+    }
+
     /// Receives pin changes from ordinary tabs in any profile.
     var pinUpdate: (() -> Void)?
     private let key: String?
@@ -9,7 +24,7 @@ final class WindowSessions: NSObject {
     let store: any TabStore
     /// Per-space lookup shared by all ordinary windows of the initial session.
     lazy var directory = SpaceDirectory(root: self)
-    #if DEBUG
+    #if DEBUG && os(macOS)
         /// The nonrestoring queue for the offline mini-window preview.
         lazy var mini = MiniLinks()
     #endif
@@ -20,8 +35,12 @@ final class WindowSessions: NSObject {
     /// Shared proxy rules, per-space routing, and hard kill switch across all windows.
     let proxy: ProxyController
 
-    /// The one release check of this process, shared by the windows of every space.
-    let updates: BrowserUpdates
+    #if !PLUME_STORE
+        /// The one release check of this process, shared by the windows of every space.
+        ///
+        /// ``SpaceDirectory`` hands the first registry’s check to every other space before anything reads it.
+        lazy var updates = BrowserUpdates()
+    #endif
     /// The tab storage namespace for this particular registry.
     private(set) lazy var windowStore: any TabStore = {
         if let secondary, let database = store as? LocalStorage {
@@ -36,11 +55,19 @@ final class WindowSessions: NSObject {
     /// The app preferences shared with other ordinary registries.
     private(set) var preferences: SettingsModel?
 
+    /// The hardening choices shared by the settings and documents of this registry.
+    private(set) var hardening: Hardening?
+
     /// Connects ordinary services to the app preferences before opening a document.
     /// - Parameter preferences: The shared settings for ordinary browser windows.
     func configurePreferences(_ preferences: SettingsModel) {
         self.preferences = preferences
         space.configureTrackingDefault(preferences.trackingDefault)
+        if #available(macOS 26.4, *), hardening == nil {
+            let defaults = preferences.hardening(for: space.identifier)
+            hardening = defaults
+            space.configureHardening(defaults)
+        }
     }
 
     /// Session choices shared only by windows using the initial space.
@@ -61,9 +88,11 @@ final class WindowSessions: NSObject {
         return DownloadsModel(location: WindowSessions.downloadLocation)
     }()
 
-    /// The person's download folder, absent while UI tests run so fixtures never write there.
+    /// The person's download folder, absent while UI tests run on a Mac so fixtures never write there.
+    ///
+    /// On iPhone and iPad the folder belongs to the app, so tests can use it.
     static var downloadLocation: DownloadLocation? {
-        #if DEBUG
+        #if DEBUG && os(macOS)
             if CommandLine.arguments.contains(where: { $0.hasPrefix("-uitest") }) { return nil }
         #endif
         return .shared
@@ -97,6 +126,17 @@ final class WindowSessions: NSObject {
     private var closing: [UUID: Task<Void, Never>] = [:]
     private var termination: Task<Void, Never>?
     private var preservingWindows = false
+    /// The closed pins that every window shows, known only while a window is open.
+    ///
+    /// Without an open window, storage is the only source.
+    private var pins: [Tab]?
+    /// The saved windows in their order at launch, kept until their pins are known.
+    private var sources: [UUID] = []
+    private var reading: Task<[Tab], any Error>?
+    /// Whether the first saved window has the pins of the whole space.
+    ///
+    /// Before Plume shared pins, each window kept its own.
+    private var sharesPins = false
     private var approvedLoss = Set<String>()
 
     #if DEBUG
@@ -116,7 +156,6 @@ final class WindowSessions: NSObject {
         ) {
             self.permissions = permissions
             self.key = key
-            updates = BrowserUpdates()
             store = FakeTabStore()
             space = SpacesModel(storage: WebKitStorage())
             proxy = ProxyController()
@@ -124,6 +163,24 @@ final class WindowSessions: NSObject {
             self.history = history
             super.init()
             space.configureProxy(proxy, spaceID: space.identifier)
+        }
+    #endif
+
+    #if DEBUG
+        /// Synthetic proxy rules that a UI test asked for.
+        private static var sampleRules: ProxyController? {
+            #if PLUME_STORE
+                return nil
+            #else
+                guard CommandLine.arguments.contains("-uitest-proxy") else { return nil }
+                let server = ProxyEndpoint(name: "Corp Proxy", scheme: .http, host: "127.0.0.1", port: 9090)
+                var sample = ProxyConfigurationSet()
+                sample.endpoints = [server]
+                if let rule = ProxyRule(rawPattern: "corp.example", action: .proxy(server.id)) {
+                    sample.globalRules = [rule]
+                }
+                return ProxyController(initial: sample)
+            #endif
         }
     #endif
 
@@ -144,7 +201,7 @@ final class WindowSessions: NSObject {
         /// Creates an ordinary registry after the startup decision.
         ///
         /// - Parameter registration: The state of the durable identifiers before window creation.
-        convenience init(registration: BrowserLaunch.Registration) {
+        convenience init(registration: Registration) {
             if registration == .unavailable {
                 let unavailable = LocalStorage(
                     keys: LocalStorage.storageKeys,
@@ -167,24 +224,16 @@ final class WindowSessions: NSObject {
     ///   - initial: The website profile registered with this database.
     ///   - secondary: The namespace for additional spaces, absent in the initial registry.
     ///   - proxy: Shared proxy controller reused by secondary spaces.
-    ///   - updates: The first registry’s release check, reused by secondary spaces.
     init(
         key: String?, store: any TabStore, initial: SpacesModel? = nil, secondary: UUID? = nil,
-        proxy: ProxyController? = nil, updates: BrowserUpdates? = nil
+        proxy: ProxyController? = nil
     ) {
         self.secondary = secondary
-        self.updates = updates ?? BrowserUpdates()
         #if DEBUG
             if let proxy {
                 self.proxy = proxy
-            } else if CommandLine.arguments.contains("-uitest-proxy") {
-                let server = ProxyEndpoint(name: "Corp Proxy", scheme: .http, host: "127.0.0.1", port: 9090)
-                var sample = ProxyConfigurationSet()
-                sample.endpoints = [server]
-                if let rule = ProxyRule(rawPattern: "corp.example", action: .proxy(server.id)) {
-                    sample.globalRules = [rule]
-                }
-                self.proxy = ProxyController(initial: sample)
+            } else if let sample = Self.sampleRules {
+                self.proxy = sample
             } else {
                 self.proxy = ProxyController()
             }
@@ -223,13 +272,16 @@ final class WindowSessions: NSObject {
             space = initial ?? Self.regularSpace(key: "initialWebsiteProfile")
             if let proxy {
                 self.proxy = proxy
-            } else if let database = store as? LocalStorage {
-                self.proxy = ProxyController(
-                    store: LocalProxyStore(storage: database),
-                    credentials: KeychainProxyCredentials()
-                )
             } else {
-                self.proxy = ProxyController()
+                #if PLUME_STORE
+                    self.proxy = ProxyController()
+                #else
+                    self.proxy =
+                        (store as? LocalStorage).map {
+                            ProxyController(
+                                store: LocalProxyStore(storage: $0), credentials: KeychainProxyCredentials())
+                        } ?? ProxyController()
+                #endif
             }
             history = (store as? any LibraryStore).flatMap { LibraryModel(space: initial?.identifier, store: $0) }
             if let id = space.identifier, let metadata = store as? LocalStorage {
@@ -263,26 +315,34 @@ final class WindowSessions: NSObject {
         }
         #if !DEBUG
             if let owner = space.identifier, let storage = store as? LocalStorage {
-                space.configureApprovals(storage)
+                #if os(macOS)
+                    space.configureApprovals(storage)
+                #endif
                 downloads.archive = DownloadArchive(storage: storage, space: owner)
             }
-            Task { [proxy = self.proxy] in await proxy.load() }
+            #if !PLUME_STORE
+                Task { [proxy = self.proxy] in await proxy.load() }
+            #endif
         #endif
         guard let key else { return }
         let registry = WindowRegistry(UserDefaults.standard.stringArray(forKey: key) ?? [])
         available = registry.available
+        sharesPins = registry.sharesPins
         pendingDeletion = registry.pendingDeletion
-        let registryStore = windowStore
-        for id in pendingDeletion {
-            closing[id] = Task { [weak self] in
-                do {
-                    try await registryStore.save(TabSession(tabs: [], selection: nil), for: id)
-                    self?.deleted(id)
-                } catch {
-                    // Leave the marker in place for the next launch.
-                }
-                self?.closing[id] = nil
+        for id in pendingDeletion { erase(id) }
+    }
+
+    /// Deletes the saved tabs of a window that never opens again.
+    private func erase(_ id: UUID) {
+        pendingDeletion.insert(id)
+        closing[id] = Task { [weak self, windowStore] in
+            do {
+                try await windowStore.save(TabSession(tabs: [], selection: nil), for: id)
+                self?.deleted(id)
+            } catch {
+                // Leave the marker in place for the next launch.
             }
+            self?.closing[id] = nil
         }
     }
 
@@ -349,7 +409,7 @@ final class WindowSessions: NSObject {
     /// - Parameters:
     ///   - requested: The scene identifier supplied by SwiftUI, if available.
     ///   - tabs: The window's tab list.
-    /// - Returns: The identity used to load and save the window.
+    /// - Returns: The identity for ``restore(_:as:fresh:)``.
     func attach(_ requested: UUID?, tabs: TabsModel) -> UUID {
         if let existing = live.first(where: { $0.value === tabs }) { return existing.key }
         let id: UUID
@@ -358,11 +418,97 @@ final class WindowSessions: NSObject {
         } else {
             id = available.first ?? UUID()
         }
+        if pins == nil, sources.isEmpty { sources = available }
         available.removeAll { $0 == id }
         live[id] = tabs
-        tabs.pinsChanged = { [weak self] in self?.pinUpdate?() }
+        tabs.pinsChanged = { [weak self, weak tabs] in
+            guard let self else { return }
+            if let tabs { sharePins(of: tabs) }
+            pinUpdate?()
+        }
+        tabs.pinIconChanged = { [weak self, weak tabs] in
+            if let tabs { self?.sharePins(of: tabs) }
+        }
         remember()
         return id
+    }
+
+    /// Loads a window’s tabs and gives it the pins that the other windows of this space show.
+    ///
+    /// If storage can’t be read, the window keeps its own pins and warns about it.
+    ///
+    /// - Parameters:
+    ///   - tabs: The window’s tab list, already attached.
+    ///   - id: The identity from ``attach(_:tabs:)``.
+    ///   - fresh: Whether only pins come back.
+    func restore(_ tabs: TabsModel, as id: UUID, fresh: Bool = false) async {
+        await tabs.restore(id, fresh: fresh) { [weak self] own in
+            await self?.join(id, own: own)
+        }
+        guard pins != nil, !sharesPins else { return }
+        // Only a finished write may retire the separate lists of older windows.
+        await tabs.flush()
+        guard live[id] === tabs, tabs.ready, pins != nil, !tabs.storageFailed, !tabs.hasUnsavedChanges else { return }
+        sharesPins = true
+        remember()
+    }
+
+    /// Finds the pins for a window that is opening.
+    private func join(_ id: UUID, own: TabSession?) async -> [Tab]? {
+        var found: [Tab]
+        do {
+            found = try await knownPins(own.map { [id: $0] } ?? [:])
+            guard live[id] != nil else { return nil }
+            if pins == nil {
+                // Windows that opened while storage failed bring the pins they made meanwhile.
+                let early = live.values.filter(\.ready)
+                if !early.isEmpty {
+                    found = try TabSession.merging([TabSession(tabs: found, selection: nil)] + early.map(\.session))
+                }
+                pins = found
+                sources = []
+                for window in early { window.showPins(found) }
+            }
+        } catch {
+            // The window keeps its own pins, and the next one that opens tries again.
+            return nil
+        }
+        return pins
+    }
+
+    /// Reads the pins of this space, once for all windows that open together.
+    ///
+    /// - Parameter known: Sessions that a window has already loaded.
+    /// - Returns: Closed pins in sidebar order.
+    /// - Throws: A storage error, or ``LocalStorage/Failure/invalid`` when older windows have too many pins to join.
+    private func knownPins(_ known: [UUID: TabSession] = [:]) async throws -> [Tab] {
+        if let pins { return pins }
+        let task =
+            reading
+            ?? Task { [windowStore, sharesPins, order = sources.isEmpty ? available : sources] in
+                var windows: [TabSession] = []
+                for id in order {
+                    var session = known[id]
+                    if session == nil { session = try await windowStore.load(id) }
+                    guard let session else { continue }
+                    if sharesPins { return session.closedPins }
+                    windows.append(session)
+                }
+                return try TabSession.merging(windows)
+            }
+        reading = task
+        let result = await task.result
+        if reading == task { reading = nil }
+        // Another window may have finished first, and a person may have changed a pin there.
+        return try pins ?? result.get()
+    }
+
+    /// Shows a window’s pins in the other windows of this space.
+    private func sharePins(of source: TabsModel) {
+        guard pins != nil, live.values.contains(where: { $0 === source }) else { return }
+        let next = source.sharedPins
+        pins = next
+        for tabs in live.values where tabs !== source { tabs.showPins(next) }
     }
 
     /// Forgets the closed tabs of every window in this space after history was deleted.
@@ -376,132 +522,231 @@ final class WindowSessions: NSObject {
     func detach(_ tabs: TabsModel) {
         guard let id = live.first(where: { $0.value === tabs })?.key else { return }
         live[id] = nil
-        if termination == nil && !preservingWindows {
-            savePins(tabs, id: id)
+        if !tabs.ready {
+            putBack(id)
+            remember()
+        } else if termination == nil && !preservingWindows {
+            // The last window keeps the pins. Older copies could bring a removed one back.
+            savePins(tabs, id: id, retiring: live.isEmpty ? available : [])
         }
         tabs.shutdown()
+        forgetPins()
     }
 
-    private func savePins(_ tabs: TabsModel, id: UUID) {
+    /// Keeps the saved tabs of a window that closed before they were loaded.
+    ///
+    /// It returns to its place, because the first saved window counts for the pins.
+    private func putBack(_ id: UUID) {
+        available.insert(id, at: min(sources.firstIndex(of: id) ?? available.count, available.count))
+    }
+
+    /// Leaves storage as the only source of pins once every window is closed.
+    private func forgetPins() {
+        guard live.isEmpty else { return }
+        pins = nil
+        sources = []
+    }
+
+    #if os(iOS)
+        /// Keeps every tab of a window that iPad closed, for the next window that opens.
+        ///
+        /// On iPhone and iPad a closed window is not a decision about its tabs, so nothing is forgotten.
+        ///
+        /// - Parameter tabs: The departing window.
+        func park(_ tabs: TabsModel) {
+            guard let id = live.first(where: { $0.value === tabs })?.key else { return }
+            live[id] = nil
+            defer { forgetPins() }
+            guard tabs.ready else {
+                putBack(id)
+                remember()
+                return tabs.shutdown()
+            }
+            closing[id] = Task { [weak self] in
+                await tabs.flush()
+                // The first saved window counts for the pins, so one without room for all of them goes last.
+                let hasAll = tabs.unshownPins.isEmpty
+                tabs.shutdown()
+                guard let self else { return }
+                available.insert(id, at: hasAll ? 0 : available.count)
+                closing[id] = nil
+                remember()
+            }
+        }
+    #endif
+
+    /// Saves what a closed window keeps.
+    ///
+    /// - Parameters:
+    ///   - tabs: The departing window.
+    ///   - id: Its identity.
+    ///   - copies: Closed windows whose older pins go once this write succeeded.
+    /// - Returns: Whether this window keeps the pins of the space, even if there are none.
+    @discardableResult private func savePins(_ tabs: TabsModel, id: UUID, retiring copies: [UUID] = []) -> Bool {
         pendingDeletion.insert(id)
         remember()
         let retained = tabs.retainPinsOnClose()
         if !retained { tabs.discardWindow() }
+        let isComplete = pins.map { retained || $0.isEmpty } ?? false
+        let copies = isComplete ? copies : []
         closing[id] = Task { [weak self] in
             await tabs.flush()
             if !tabs.storageFailed {
                 if retained { self?.available.insert(id, at: 0) }
+                self?.retire(copies)
                 self?.deleted(id)
             }
             self?.closing[id] = nil
+        }
+        return isComplete
+    }
+
+    /// Erases closed windows that hold nothing except pins another window has saved.
+    private func retire(_ copies: [UUID]) {
+        for id in copies where available.contains(id) {
+            available.removeAll { $0 == id }
+            erase(id)
         }
     }
 
     /// Closes ordinary pages only after the last opportunity to cancel quit.
     func closeForQuit() async {
         preservingWindows = true
+        let copies = available
+        var isComplete = false
         for (id, tabs) in live {
-            savePins(tabs, id: id)
+            if tabs.ready {
+                if savePins(tabs, id: id) { isComplete = true }
+            } else {
+                putBack(id)
+            }
             tabs.shutdown()
         }
         live.removeAll()
+        forgetPins()
         await finishClosing()
+        if isComplete, pendingDeletion.isEmpty {
+            retire(copies)
+            await finishClosing()
+        }
         confirmQuit()
     }
 
     private func remember() {
         if let key {
-            let saved = (Array(live.keys) + available).filter { !pendingDeletion.contains($0) }.map(\.uuidString)
+            // The first window counts for the pins of the next launch.
+            let open = live.keys.filter { live[$0]?.unshownPins.isEmpty == true }
+            let full = live.keys.filter { !open.contains($0) }
+            let saved = (open + full + available).filter { !pendingDeletion.contains($0) }.map(\.uuidString)
             let removed = pendingDeletion.map { "-" + $0.uuidString }
-            UserDefaults.standard.set(saved + removed, forKey: key)
+            UserDefaults.standard.set(saved + removed + (sharesPins ? [WindowRegistry.shared] : []), forKey: key)
         }
     }
 
-    /// Returns pins by ordinary window, avoiding any website load.
-    func sharedPins() async throws -> [UUID: [SyncCollection.Pin]] {
-        guard !preservingWindows, termination == nil, closing.isEmpty, pendingDeletion.isEmpty else {
+    /// Returns the pins of this space that may leave the device, avoiding any website load.
+    ///
+    /// - Returns: The pins in sidebar order, once for all windows.
+    /// - Throws: ``SyncIssue/busy`` while a window opens, closes or can’t save, or a storage error.
+    func syncedPins() async throws -> [SyncCollection.Pin] {
+        guard isSettled else { throw SyncIssue.busy }
+        let known = try await knownPins()
+        guard isSettled else { throw SyncIssue.busy }
+        return known.compactMap(Self.destination)
+    }
+
+    /// Whether every window of this space is loaded, saved and shows the same pins.
+    private var isSettled: Bool {
+        !preservingWindows && termination == nil && closing.isEmpty && pendingDeletion.isEmpty
+            && (live.isEmpty || pins != nil)
+            && live.values.allSatisfy { $0.ready && !$0.isPrivate && !$0.storageFailed }
+    }
+
+    /// Whether this space remembers closed windows while no window has saved tabs.
+    ///
+    /// Sync must not take pins that were lost for pins that a person removed.
+    func lacksSavedTabs() async throws -> Bool {
+        guard !available.isEmpty else { return false }
+        for id in Array(live.keys) + available where try await windowStore.load(id) != nil { return false }
+        return true
+    }
+
+    private static func destination(_ pin: Tab) -> SyncCollection.Pin? {
+        guard pin.isShared, let url = pin.savedAddress?.url, !WebKitPage.signInAddress(url) else { return nil }
+        return SyncCollection.Pin(
+            id: pin.id, address: url.absoluteString, customName: pin.customName, artwork: pin.artwork)
+    }
+
+    /// Shows received pins in every window of this space.
+    ///
+    /// Pins that never leave this device stay after the received ones.
+    ///
+    /// - Parameters:
+    ///   - received: The merged pins in sidebar order.
+    ///   - previous: What ``syncedPins()`` returned before the exchange.
+    /// - Throws: ``SyncIssue/busy`` when something changed meanwhile, ``SyncIssue/invalid`` for an unsafe address,
+    ///   or a storage error.
+    func receivePins(_ received: [SyncCollection.Pin], replacing previous: [SyncCollection.Pin]) async throws {
+        guard try await syncedPins() == previous, !live.values.contains(where: \.draggingRow) else {
             throw SyncIssue.busy
         }
-        var result: [UUID: [SyncCollection.Pin]] = [:]
-        for (id, model) in live {
-            guard model.ready, !model.isPrivate, !model.storageFailed else { throw SyncIssue.busy }
-            result[id] = Self.destinations(model.session)
+        guard received != previous else { return }
+        let known = try await knownPins()
+        let own = Dictionary(uniqueKeysWithValues: known.map { ($0.id, $0) })
+        let local = known.filter { Self.destination($0) == nil }
+        var next = try received.filter { pin in !local.contains { $0.id == pin.id } }.map { pin in
+            guard let url = URL(string: pin.address, encodingInvalidCharacters: false), url.scheme == "https",
+                let address = WebAddress(url)
+            else { throw SyncIssue.invalid }
+            var tab = own[pin.id] ?? Tab(id: pin.id, address: address, pinned: true, state: .closed)
+            if tab.address != address {
+                // The old site’s name and icon say nothing about another one.
+                if tab.address?.authority != address.authority { tab.pinTitle = nil }
+                tab.pinIcon = nil
+                tab.address = address
+            }
+            tab.customName = pin.customName
+            // The same picture may be sharper here.
+            tab.artwork = pin.artwork?.preferringDetail(from: tab.artwork)
+            return tab
         }
+        next += local
+        guard next.count <= TabSession.limit else { throw SyncIssue.full }
+        try Task.checkCancellation()
+        if live.isEmpty { return try await store(next) }
+        guard isSettled else { throw SyncIssue.busy }
+        pins = next
+        let windows = Array(live.values)
+        for tabs in windows { tabs.showPins(next) }
+        for tabs in windows { await tabs.flush() }
+        guard isSettled else { throw SyncIssue.busy }
+    }
+
+    /// Writes the pins of this space while no window is open.
+    ///
+    /// On iPhone and iPad a closed window keeps its open tabs, so they stay beside the pins.
+    private func store(_ pins: [Tab]) async throws {
+        var saved: [(id: UUID, session: TabSession)] = []
         for id in available {
-            guard let saved = try await windowStore.load(id), available.contains(id) else { throw SyncIssue.busy }
-            result[id] = Self.destinations(saved)
+            if let session = try await windowStore.load(id) { saved.append((id, session)) }
         }
-        return result
-    }
-
-    private static func destinations(_ session: TabSession) -> [SyncCollection.Pin] {
-        session.tabs.compactMap { tab in
-            guard tab.pinned, tab.settings == nil, let url = tab.savedAddress?.url,
-                url.scheme == "https", !WebKitPage.signInAddress(url)
-            else { return nil }
-            return SyncCollection.Pin(
-                id: tab.id, address: url.absoluteString, customName: tab.customName, artwork: tab.artwork)
-        }
-    }
-
-    /// Preserves existing window ownership and adds newly received pins to one ordinary window.
-    func receivePins(_ pins: [SyncCollection.Pin], replacing previous: [UUID: [SyncCollection.Pin]]) async throws {
-        guard try await sharedPins() == previous else { throw SyncIssue.busy }
-        let target = live.keys.sorted().first ?? available.first ?? UUID()
-        var owners: [UUID: UUID] = [:]
-        for (window, items) in previous {
-            for item in items { owners[item.id] = window }
-        }
-        let groups = Dictionary(grouping: pins) { owners[$0.id] ?? target }
-        for window in Set(groups.keys).union(previous.keys) {
-            let old = previous[window] ?? []
-            let new = groups[window] ?? []
-            guard new != old else { continue }
-            try Task.checkCancellation()
-            let additions: [Tab] = try new.map {
-                guard let url = URL(string: $0.address, encodingInvalidCharacters: false),
-                    let address = WebAddress(url),
-                    url.scheme == "https"
-                else { throw SyncIssue.invalid }
-                return Tab(
-                    id: $0.id, address: address, pinned: true, customName: $0.customName,
-                    artwork: $0.artwork, state: .closed)
-            }
-            let managed = Set(old.map(\.id))
-            if let model = live[window] {
-                guard Self.destinations(model.session) == old else { throw SyncIssue.busy }
-                try model.applyPins(managed: managed, incoming: additions)
-                await model.flush()
-                guard !model.storageFailed else { throw SyncIssue.busy }
-            } else {
-                let saved = try await windowStore.load(window) ?? TabSession(tabs: [], selection: nil)
-                guard Self.destinations(saved) == old, live[window] == nil, closing[window] == nil,
-                    available.contains(window) || previous[window] == nil
-                else { throw SyncIssue.busy }
-                let untouched = saved.tabs.filter { $0.pinned && !managed.contains($0.id) }
-                let previousTabs = Dictionary(uniqueKeysWithValues: saved.tabs.map { ($0.id, $0) })
-                let closed =
-                    additions.map { pin in
-                        if var old = previousTabs[pin.id], old.address == pin.address {
-                            old.customName = pin.customName
-                            if old.artwork != pin.artwork { old.artwork = pin.artwork }
-                            return old
-                        }
-                        return pin
-                    } + untouched
-                guard closed.count <= 1000, Set(closed.map(\.id)).count == closed.count,
-                    saved.tabs.allSatisfy({ $0.state == .closed })
-                else { throw SyncIssue.busy }
-                try await windowStore.save(TabSession(tabs: closed, selection: nil), for: window)
-                guard live[window] == nil else { throw SyncIssue.busy }
-                if closed.isEmpty {
-                    available.removeAll { $0 == window }
-                } else if !available.contains(window) {
-                    available.append(window)
-                }
-                remember()
+        if saved.isEmpty { saved = [(available.first ?? UUID(), TabSession(tabs: [], selection: nil))] }
+        for (id, session) in saved {
+            let (next, left) = session.mirroring(pins)
+            guard left.isEmpty else { throw SyncIssue.full }
+            guard isSettled, live.isEmpty else { throw SyncIssue.busy }
+            // A window at its image limit would discard the same detail on every sync.
+            guard next != session, SavedTabs(next, includingIcons: true) != SavedTabs(session, includingIcons: true)
+            else { continue }
+            try await windowStore.save(next, for: id)
+            guard isSettled, live.isEmpty else { throw SyncIssue.busy }
+            if next.tabs.isEmpty {
+                available.removeAll { $0 == id }
+            } else if !available.contains(id) {
+                available.append(id)
             }
         }
+        sharesPins = true
+        remember()
     }
 
     /// Retries interrupted tab writes and waits for pending site settings.
@@ -537,6 +782,7 @@ final class WindowSessions: NSObject {
         if retiringWindows == nil { retiringWindows = Array(live.keys) + available + Array(pendingDeletion) }
         for tabs in live.values { tabs.shutdown() }
         live.removeAll()
+        forgetPins()
         permissions.endLocationSessions()
         await permissions.flushLocation()
         await downloads.end()
@@ -549,126 +795,137 @@ final class WindowSessions: NSObject {
         return retiringWindows ?? []
     }
 
-    /// Requests quit again, consenting only to loss of the blocks currently in memory.
-    func quitWithoutSaving() {
-        guard permissions.showingQuitWarning, let scripts else { return }
-        approvedLoss = scripts.unsavedBlocks
-        defer { approvedLoss.removeAll() }
-        NSApplication.shared.terminate(nil)
-    }
-
-    private func confirmTemporaryBlocks() -> Bool {
-        if let window = NSApplication.shared.keyWindow, window.isVisible, let content = window.contentView,
-            live.values.contains(where: { ($0.current as? BrowserModel)?.isPresented(in: content) == true }),
-            !window.isMiniaturized, window.attachedSheet == nil, window.makeFirstResponder(nil)
-        {
-            permissions.showingQuitWarning = true
-            return false
+    #if os(macOS)
+        /// Requests quit again, consenting only to loss of the blocks currently in memory.
+        func quitWithoutSaving() {
+            guard permissions.showingQuitWarning, let scripts else { return }
+            approvedLoss = scripts.unsavedBlocks
+            defer { approvedLoss.removeAll() }
+            NSApplication.shared.terminate(nil)
         }
-        // The user can also quit from the Dock after closing every window.
-        let question = NSAlert()
-        question.messageText = String(localized: "Quit without saving JavaScript blocks?")
-        question.informativeText = String(
-            localized: "Some sites may run JavaScript next time. Cancel to keep the temporary blocks.")
-        question.addButton(withTitle: String(localized: "Cancel"))
-        question.addButton(withTitle: String(localized: "Quit Without Saving"))
-        return question.runModal() == .alertSecondButtonReturn
-    }
 
-    /// Delays termination until outstanding writes finish and asks before losing temporary blocks.
-    ///
-    /// After the last decision, Chromium gets a bounded wait to save its profiles and exit, because
-    /// launchd stops the engine service as soon as Plume exits.
-    ///
-    /// - Parameter sender: The quitting application.
-    /// - Returns: A request to wait for the asynchronous reply.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if termination == nil {
-            let confirmed = approvedLoss
-            let permitted = Dictionary(
-                uniqueKeysWithValues: directory.others.map { (ObjectIdentifier($0), $0.approvedLoss) })
-            termination = Task {
-                guard !directory.busy else {
-                    termination = nil
-                    sender.reply(toApplicationShouldTerminate: false)
-                    return
-                }
-                let extra = directory.others
-                for profile in extra {
-                    await profile.prepareToQuit()
-                    if let scripts = profile.scripts,
-                        !scripts.unsavedBlocks.isSubset(of: permitted[ObjectIdentifier(profile)] ?? []),
-                        !profile.confirmTemporaryBlocks()
-                    {
-                        termination = nil
-                        sender.reply(toApplicationShouldTerminate: false)
-                        return
-                    }
-                }
-                await scripts?.flush()
-                if let scripts, !scripts.unsavedBlocks.isSubset(of: confirmed), !confirmTemporaryBlocks() {
-                    termination = nil
-                    sender.reply(toApplicationShouldTerminate: false)
-                    return
-                }
-                await self.prepareToQuit()
-                if permissions.locationError || extra.contains(where: { $0.permissions.locationError }) {
-                    let warning = NSAlert()
-                    warning.messageText = String(localized: "Location settings unavailable")
-                    warning.informativeText = String(
-                        localized: "Saved location choices may return next time. Cancel to retry before quitting.")
-                    warning.addButton(withTitle: String(localized: "Cancel"))
-                    warning.addButton(withTitle: String(localized: "Quit Without Saving"))
-                    if warning.runModal() != .alertSecondButtonReturn {
-                        permissions.retryLocation()
-                        for profile in extra { profile.permissions.retryLocation() }
-                        termination = nil
-                        sender.reply(toApplicationShouldTerminate: false)
-                        return
-                    }
-                    // The modal run loop may have delivered another navigation.
-                    await self.prepareToQuit()
-                }
-                if downloads.unfinished || extra.contains(where: { $0.downloads.unfinished })
-                    || temporaryLists.values.contains(where: { $0.unfinished })
-                {
-                    let warning = NSAlert()
-                    warning.messageText = String(localized: "Stop unfinished downloads?")
-                    warning.informativeText = String(
-                        localized: "Partial downloads can’t resume after quitting. Saved files stay on disk.")
-                    warning.addButton(withTitle: String(localized: "Cancel"))
-                    warning.addButton(withTitle: String(localized: "Stop and Quit"))
-                    guard warning.runModal() == .alertSecondButtonReturn else {
-                        termination = nil
-                        sender.reply(toApplicationShouldTerminate: false)
-                        return
-                    }
-                }
-                // Every quit decision is final. Take all windows offscreen together before
-                // draining work, without closing individual restorable tabs.
-                sender.hide(nil)
-                for list in Array(temporaryLists.values) { finish(list) }
-                while let task = draining.values.first { await task.value }
-                for profile in extra {
-                    await profile.downloads.end()
-                    await profile.prepareToQuit()
-                    await profile.closeForQuit()
-                }
-                await downloads.end()
-                await self.prepareToQuit()
-                await closeForQuit()
-                // launchd stops the engine when Plume exits, so let Chromium save its cookies first.
-                await ChromiumEngine.shared.finish()
-                await updates.finish()
-                sender.reply(toApplicationShouldTerminate: true)
+        private func confirmTemporaryBlocks() -> Bool {
+            if let window = NSApplication.shared.keyWindow, window.isVisible, let content = window.contentView,
+                live.values.contains(where: { ($0.current as? BrowserModel)?.isPresented(in: content) == true }),
+                !window.isMiniaturized, window.attachedSheet == nil, window.makeFirstResponder(nil)
+            {
+                permissions.showingQuitWarning = true
+                return false
             }
+            // The user can also quit from the Dock after closing every window.
+            let question = NSAlert()
+            question.messageText = String(localized: "Quit without saving JavaScript blocks?")
+            question.informativeText = String(
+                localized: "Some sites may run JavaScript next time. Cancel to keep the temporary blocks.")
+            question.addButton(withTitle: String(localized: "Cancel"))
+            question.addButton(withTitle: String(localized: "Quit Without Saving"))
+            return question.runModal() == .alertSecondButtonReturn
         }
-        return .terminateLater
-    }
+
+        /// Delays termination until outstanding writes finish and asks before losing temporary blocks.
+        ///
+        /// After the last decision, Chromium gets a bounded wait to save its profiles and exit, because
+        /// launchd stops the engine service as soon as Plume exits.
+        ///
+        /// - Parameter sender: The quitting application.
+        /// - Returns: A request to wait for the asynchronous reply.
+        func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+            if termination == nil {
+                let confirmed = approvedLoss
+                let permitted = Dictionary(
+                    uniqueKeysWithValues: directory.others.map { (ObjectIdentifier($0), $0.approvedLoss) })
+                termination = Task {
+                    guard !directory.busy else {
+                        termination = nil
+                        sender.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                    let extra = directory.others
+                    for profile in extra {
+                        await profile.prepareToQuit()
+                        if let scripts = profile.scripts,
+                            !scripts.unsavedBlocks.isSubset(of: permitted[ObjectIdentifier(profile)] ?? []),
+                            !profile.confirmTemporaryBlocks()
+                        {
+                            termination = nil
+                            sender.reply(toApplicationShouldTerminate: false)
+                            return
+                        }
+                    }
+                    await scripts?.flush()
+                    if let scripts, !scripts.unsavedBlocks.isSubset(of: confirmed), !confirmTemporaryBlocks() {
+                        termination = nil
+                        sender.reply(toApplicationShouldTerminate: false)
+                        return
+                    }
+                    await self.prepareToQuit()
+                    if permissions.locationError || extra.contains(where: { $0.permissions.locationError }) {
+                        let warning = NSAlert()
+                        warning.messageText = String(localized: "Location settings unavailable")
+                        warning.informativeText = String(
+                            localized: "Saved location choices may return next time. Cancel to retry before quitting.")
+                        warning.addButton(withTitle: String(localized: "Cancel"))
+                        warning.addButton(withTitle: String(localized: "Quit Without Saving"))
+                        if warning.runModal() != .alertSecondButtonReturn {
+                            permissions.retryLocation()
+                            for profile in extra { profile.permissions.retryLocation() }
+                            termination = nil
+                            sender.reply(toApplicationShouldTerminate: false)
+                            return
+                        }
+                        // The modal run loop may have delivered another navigation.
+                        await self.prepareToQuit()
+                    }
+                    if downloads.unfinished || extra.contains(where: { $0.downloads.unfinished })
+                        || temporaryLists.values.contains(where: { $0.unfinished })
+                    {
+                        let warning = NSAlert()
+                        warning.messageText = String(localized: "Stop unfinished downloads?")
+                        warning.informativeText = String(
+                            localized: "Partial downloads can’t resume after quitting. Saved files stay on disk.")
+                        warning.addButton(withTitle: String(localized: "Cancel"))
+                        warning.addButton(withTitle: String(localized: "Stop and Quit"))
+                        guard warning.runModal() == .alertSecondButtonReturn else {
+                            termination = nil
+                            sender.reply(toApplicationShouldTerminate: false)
+                            return
+                        }
+                    }
+                    // Every quit decision is final. Take all windows offscreen together before
+                    // draining work, without closing individual restorable tabs.
+                    sender.hide(nil)
+                    for list in Array(temporaryLists.values) { finish(list) }
+                    while let task = draining.values.first { await task.value }
+                    for profile in extra {
+                        await profile.downloads.end()
+                        await profile.prepareToQuit()
+                        await profile.closeForQuit()
+                    }
+                    await downloads.end()
+                    await self.prepareToQuit()
+                    await closeForQuit()
+                    #if !PLUME_STORE
+                        // launchd stops the engine when Plume exits, so let Chromium save its cookies first.
+                        await ChromiumEngine.shared.finish()
+                        await updates.finish()
+                    #endif
+                    sender.reply(toApplicationShouldTerminate: true)
+                }
+            }
+            return .terminateLater
+        }
+    #endif
 }
 
 /// The same ordered set of restorable windows for startup and offline backup.
 nonisolated struct WindowRegistry {
+    /// The entry that says the first window has the pins of the whole space.
+    ///
+    /// An older version of Plume ignores and drops it. The windows then join their pins again.
+    static let shared = "shared-pins"
+
+    /// Whether the first window has the pins of the whole space.
+    private(set) var sharesPins = false
     /// Unique live windows in their original order.
     private(set) var available: [UUID] = []
     /// Windows to discard even if a live entry uses another spelling.
@@ -680,7 +937,9 @@ nonisolated struct WindowRegistry {
     init(_ values: [String]) {
         var seen = Set<UUID>()
         for value in values {
-            if value.hasPrefix("-"), let id = UUID(uuidString: String(value.dropFirst())) {
+            if value == Self.shared {
+                sharesPins = true
+            } else if value.hasPrefix("-"), let id = UUID(uuidString: String(value.dropFirst())) {
                 pendingDeletion.insert(id)
             } else if let id = UUID(uuidString: value), seen.insert(id).inserted {
                 available.append(id)

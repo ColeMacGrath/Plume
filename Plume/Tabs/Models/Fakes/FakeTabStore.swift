@@ -8,7 +8,7 @@
         private(set) var saves = 0
 
         private var failedWrites = 0
-        private var failRead = false
+        private var failedReads = 0
         private var failDelete = false
         private let beforeSave: (@MainActor @Sendable () throws -> Void)?
 
@@ -30,13 +30,18 @@
         ///   - read: Whether to fail a read.
         ///   - delete: Whether to fail a deletion.
         func failNext(read: Bool = false, delete: Bool = false) {
-            failRead = read
+            if read { failedReads = 1 }
             failDelete = delete
         }
 
+        /// Fails a sequence of reads without changing the stored data.
+        ///
+        /// - Parameter count: The number of reads to fail.
+        func failReads(_ count: Int) { failedReads = count }
+
         func load(_ window: UUID) throws -> TabSession? {
-            if failRead {
-                failRead = false
+            if failedReads > 0 {
+                failedReads -= 1
                 throw SavedTabs.Failure.invalid
             }
             return try data[window].map(SavedTabs.restore)

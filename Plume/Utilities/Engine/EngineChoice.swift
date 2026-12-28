@@ -2,25 +2,6 @@ import CryptoKit
 import Foundation
 import Observation
 
-/// The browser engine that draws a page.
-nonisolated enum EngineKind: String, CaseIterable, Codable, Sendable {
-    /// Apple's WebKit, inside Plume's own process boundary.
-    case webKit
-    /// Chromium, in Plume's separate engine process with its own extensions.
-    case chromium
-
-    /// The name shown in menus and Settings.
-    var title: LocalizedStringResource {
-        switch self {
-        case .webKit: "WebKit"
-        case .chromium: "Chromium"
-        }
-    }
-
-    /// The other engine, for the swap command.
-    var other: Self { self == .webKit ? .chromium : .webKit }
-}
-
 /// A site that opens in a chosen engine, together with its subdomains.
 nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
     /// The normalized HTTPS authority the rule names, such as `example.com` or `example.com:8443`.
@@ -133,7 +114,7 @@ nonisolated struct EngineRule: Identifiable, Equatable, Sendable {
         // A rule covers every subdomain. A suffix such as co.uk would cover sites that have nothing in common.
         // The system makes an exception for some names below a suffix, such as www, so ask about one nobody uses.
         if let name = URL(string: "https://" + site)?.host(), name.contains("."), !name.contains(":"),
-            name.contains(where: \.isLetter), !PasskeyRequest.registrable(name, "plume-rule." + name)
+            name.contains(where: \.isLetter), !DomainOwner.registrable(name, "plume-rule." + name)
         {
             return nil
         }

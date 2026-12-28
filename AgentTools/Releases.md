@@ -22,9 +22,22 @@ On a main push or manual run, the hosted Apple silicon job verifies the pinned d
 
 ## Version numbers
 
-Set MARKETING_VERSION in Plume.xcconfig to the start of the release line, initially 0.1.0. A higher line such as 0.2.0 resets the patch to zero, including when the engine changes in the same push. Keep the local base at zero until the next line. The workflow compares the pinned CEF version with the last immutable release and increases the patch once for a new engine. For example, 0.1.999 becomes 0.1.1000. Other pushes retain the published version and get a higher internal build number. A failed attempt never consumes a patch number.
+MARKETING_VERSION in Plume.xcconfig is the version of Plume itself and always has three numbers, such as 0.0.1. The App Store uses it as it is. Raise it by hand for an update of Plume.
 
-The release title records the visible version and build. A separate CEF line in the notes records the engine. Missing or inconsistent history, engine rollbacks and older release lines block publication. Run `python3 -IB AgentTools/test_release_version.py` for offline examples.
+Only GitHub releases have a fourth number, which counts Chromium updates since that version. The workflow adds it and never writes it into the project. It starts at zero, so the first release of 0.0.1 is 0.0.1.0. The workflow compares the pinned CEF version with the last immutable release and adds one for a new engine. The number has no limit, so 0.0.1.99 becomes 0.0.1.100. Raising the version to 0.0.2 starts again at 0.0.2.0, including when the engine changes in the same push. Other pushes keep the published version and get a higher internal build number. A failed attempt never uses up a number.
+
+| Where | Example: 0.0.1 after twelve Chromium updates |
+|---|---|
+| Plume.xcconfig and the App Store | 0.0.1 |
+| Title of the GitHub release, About and update notices in the direct download | 0.0.1.12 |
+| `CFBundleShortVersionString` in both apps | 0.0.1, because [Apple requires three numbers](https://developer.apple.com/documentation/bundleresources/information-property-list/cfbundleshortversionstring) |
+| `PlumeRelease` in the direct download | 0.0.1.12 |
+
+The signed feed carries both as `version` and `release`. `AgentTools/store.py` refuses an App Store app with a fourth number.
+
+Releases up to 0.1.x used the third number for Chromium. The first release after one of them may start at a lower version. This exception ends by itself with that release.
+
+The release title records the visible version and build. A separate CEF line in the notes records the engine. Missing or inconsistent history, engine rollbacks and lower versions block publication. Run `python3 -IB AgentTools/test_release_version.py` for offline examples.
 
 ## Test the browser
 
@@ -81,4 +94,4 @@ The signed revision must match the full 64-character SHA-256 commit ID in this r
 
 ### About and normal quit
 
-The release signer includes VERSION in the signed envelope and checks it against the extracted bundle. Early envelopes remain readable without that display field. Build order alone controls replacement. To test the handoff, launch the helper through NSWorkspace from an isolated sandboxed host. It must initialize NSApplication before waiting for the host. Confirm that the host receives the launch reply promptly and that the helper swaps only after exit. A release with an older helper that times out may need a one-time manual installation of a verified fixed release.
+The release signer includes both forms of VERSION in the signed envelope and checks them against the extracted bundle. Early envelopes remain readable without those display fields. Build order alone controls replacement. To test the handoff, launch the helper through NSWorkspace from an isolated sandboxed host. It must initialize NSApplication before waiting for the host. Confirm that the host receives the launch reply promptly and that the helper swaps only after exit. A release with an older helper that times out may need a one-time manual installation of a verified fixed release.

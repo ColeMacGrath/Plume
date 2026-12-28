@@ -23,42 +23,59 @@ struct RecoveryPage: View {
     var connection: ConnectionFailure?
     /// Opens a separate local HTTP warning without retrying or trusting the failed HTTPS connection.
     var reviewHTTP: (() -> Void)?
+    /// Whether a public site asked for over HTTP didn’t answer over HTTPS.
+    var missingHTTPS = false
+    /// The start page of a website that has no page at the requested address.
+    var home: WebAddress?
+    /// Opens the website’s start page in this tab.
+    var openHome: ((WebAddress) -> Void)?
     /// Opens Google’s advice in this space, where its rules and the kill switch apply.
     var openLink: ((WebAddress) -> Void)?
     @Environment(\.plumeTheme) private var theme
     @FocusState private var returning: Bool
 
     private var explanation: LocalizedStringResource {
+        if reason == .notFound, let home {
+            // The name comes from the address that answered over HTTPS, never from the website’s text.
+            return "\(home.authority) answered, but it has no page at this address."
+        }
+        if reason == .unreachable, missingHTTPS {
+            return "This site didn’t answer over HTTPS. Plume opens public sites only over a secure connection."
+        }
         if reason == .certificate { return connection?.detail ?? reason.detail }
         guard reason == .proxyBlocked else { return reason.detail }
-        if proxy == .blocked(.routeChanged) { return "Routing changed. Reload to use the new protection." }
-        if proxy == .blocked(.manualKillSwitch) {
-            return "The manual kill switch is on. Turn it off in Proxy settings before trying again."
-        }
-        if portAnswered {
-            return
-                "The proxy port answered, but the page couldn’t load through it. Check the protocol and sign-in details."
-        }
-        if case .blocked(.proxyUnreachable) = proxy {
-            return "The required proxy isn’t responding. Plume will check again while this tab is active."
-        }
+        #if !PLUME_STORE
+            if proxy == .blocked(.routeChanged) { return "Routing changed. Reload to use the new protection." }
+            if proxy == .blocked(.manualKillSwitch) {
+                return "The manual kill switch is on. Turn it off in Proxy settings before trying again."
+            }
+            if portAnswered {
+                return
+                    "The proxy port answered, but the page couldn’t load through it. Check the protocol and sign-in details."
+            }
+            if case .blocked(.proxyUnreachable) = proxy {
+                return "The required proxy isn’t responding. Plume will check again while this tab is active."
+            }
+        #endif
         return reason.detail
     }
 
     var body: some View {
-        RecoveryLayout(title: reason.title, symbol: reason.symbol) {
+        ScenePage(scene: reason.scene, title: reason.title) {
             Text(explanation)
                 .font(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
-            if reason == .suspectedThreat, openLink != nil {
-                if let advisory = URL(string: "https://developers.google.com/safe-browsing/v4/advisory"),
-                    let threats = URL(
-                        string: "https://developers.google.com/search/docs/monitor-debug/security/malware")
-                {
-                    Link("Advisory provided by Google", destination: advisory)
-                    Link("Learn about unsafe sites", destination: threats)
+            #if !PLUME_STORE
+                if reason == .suspectedThreat, openLink != nil {
+                    if let advisory = URL(string: "https://developers.google.com/safe-browsing/v4/advisory"),
+                        let threats = URL(
+                            string: "https://developers.google.com/search/docs/monitor-debug/security/malware")
+                    {
+                        Link("Advisory provided by Google", destination: advisory)
+                        Link("Learn about unsafe sites", destination: threats)
+                    }
                 }
-            }
+            #endif
             if back != nil, case .web = previous {
                 SiteIdentity(location: previous)
                     .padding(Theme.gap)
@@ -82,32 +99,54 @@ struct RecoveryPage: View {
             })
     }
 
+    /// Whether trying again is the wrong thing to suggest first.
+    private var prefersLeaving: Bool {
+        #if !PLUME_STORE
+            if reason == .suspectedThreat { return true }
+        #endif
+        return reason == .certificate || reason == .notFound || retry == nil
+    }
+
     @ViewBuilder private func actions() -> some View {
         if let back {
-            Button("Return to previous page", action: back)
-                .keyboardShortcut(.cancelAction)
+            BackButton(title: reason == .notFound ? "Go back" : "Return to previous page", isMain: prefersLeaving, back)
                 .focused($returning)
-                .buttonStyle(.glass)
-        }
-        if let retry, reason != .certificate {
-            Button("Try again", action: retry)
-                .keyboardShortcut(.defaultAction)
-                .prominent()
-        } else if back == nil, let newTab {
+        } else if prefersLeaving, let newTab {
             Button("Open new tab", action: newTab)
-                .buttonStyle(.glass)
+                .prominent()
+                .rehearses()
                 .accessibilityIdentifier("recoveryNewTab")
+        }
+        if reason == .notFound {
+            if let home, let openHome {
+                Button("Open \(home.authority)") { openHome(home) }
+                    // The end of a long name says whose website it is.
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .buttonStyle(.glass)
+            }
+        } else if let retry, reason != .certificate {
+            if prefersLeaving {
+                Button("Try again", action: retry).buttonStyle(.glass)
+            } else {
+                Button("Try again", action: retry)
+                    .keyboardShortcut(.defaultAction)
+                    .prominent()
+                    .rehearses()
+            }
         }
         if let reviewHTTP {
             Button("Review HTTP visit…", action: reviewHTTP)
                 .buttonStyle(.glass)
                 .accessibilityIdentifier("reviewRouterHTTP")
         }
-        if reason == .proxyBlocked, let openProxySettings {
-            Button("Proxy settings", action: openProxySettings)
-                .buttonStyle(.glass)
-                .accessibilityIdentifier("recoveryProxySettings")
-        }
+        #if !PLUME_STORE
+            if reason == .proxyBlocked, let openProxySettings {
+                Button("Proxy settings", action: openProxySettings)
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("recoveryProxySettings")
+            }
+        #endif
     }
 }
 
@@ -125,46 +164,64 @@ private extension ConnectionFailure {
 }
 
 extension PageFailure {
-    /// The system image accompanying the explanation.
-    fileprivate var symbol: String {
+    /// The drawing above the explanation.
+    fileprivate var scene: VaneScene {
         switch self {
-        case .offline: "wifi.slash"
-        case .unreachable: "network.slash"
-        case .certificate: "lock.trianglebadge.exclamationmark"
-        case .callEnded: "hand.raised.fill"
-        case .terminated: "arrow.clockwise.circle"
-        case .proxyBlocked: "shield.slash"
-        case .suspectedThreat: "exclamationmark.shield"
-        case .unavailable: "doc.questionmark"
+        case .offline: .offline
+        case .unreachable: .unreachable
+        case .certificate: .certificate
+        case .callEnded: .capture
+        case .terminated: .terminated
+        case .proxyBlocked: .proxy
+        #if !PLUME_STORE
+            case .suspectedThreat: .threat
+        #endif
+        case .notFound: .notFound
+        case .unavailable: .unavailable
         }
     }
 
     /// The short heading read by VoiceOver.
     fileprivate var title: LocalizedStringResource {
         switch self {
-        case .offline: "You’re offline."
-        case .unreachable: "This site couldn’t be reached."
+        case .offline: "Not a breath of wind."
+        case .unreachable: "Returned to sender."
         case .certificate: "The connection isn’t secure."
         case .callEnded: "Capture stopped."
-        case .terminated: "This page stopped responding."
-        case .proxyBlocked: "Blocked by Proxy Kill Switch."
-        case .suspectedThreat: "This site may be dangerous."
-        case .unavailable: "This page couldn’t open."
+        case .terminated: "This page came undone."
+        #if !PLUME_STORE
+            case .proxyBlocked: "Blocked by Proxy Kill Switch."
+        #else
+            case .proxyBlocked: "Waiting for your decision."
+        #endif
+        #if !PLUME_STORE
+            case .suspectedThreat: "This site may be dangerous."
+        #endif
+        case .notFound: "No page by that name."
+        case .unavailable: "Well, that’s a blot."
         }
     }
 
     /// A recovery suggestion independent of website content.
     fileprivate var detail: LocalizedStringResource {
         switch self {
-        case .offline: "Check your internet connection, then try again."
-        case .unreachable: "Try again later or open a new tab."
+        case .offline: "You’re offline. Check your internet connection, then try again."
+        case .unreachable: "This site couldn’t be reached. Try again later or open a new tab."
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .callEnded: "Plume closed this page to stop all capture. Reopen it when you’re ready."
-        case .terminated: "Your other tabs are still open. Reload this page when you’re ready."
-        case .proxyBlocked: "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
-        case .suspectedThreat:
-            "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake."
-        case .unavailable: "Try again in a moment or open a new tab."
+        case .terminated: "It stopped responding. Your other tabs are still open. Reload this page when you’re ready."
+        #if !PLUME_STORE
+            case .proxyBlocked:
+                "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
+        #else
+            case .proxyBlocked: "Pages open after you decide about your saved proxy rules."
+        #endif
+        #if !PLUME_STORE
+            case .suspectedThreat:
+                "Plume stopped this page because it may contain malware or try to steal information. Google may miss threats or flag safe sites by mistake."
+        #endif
+        case .notFound: "The website answered, but it has no page at this address."
+        case .unavailable: "This page couldn’t open. Try again in a moment or open a new tab."
         }
     }
 }
@@ -172,5 +229,6 @@ extension PageFailure {
 #if DEBUG
     #Preview("Offline") { RecoveryPage(reason: .offline, retry: {}) }
     #Preview("Certificate") { RecoveryPage(reason: .certificate, back: {}) }
+    #Preview("Not found") { RecoveryPage(reason: .notFound, back: {}) }
     #Preview("Small") { RecoveryPage(reason: .terminated, retry: {}).frame(width: 480, height: 220) }
 #endif

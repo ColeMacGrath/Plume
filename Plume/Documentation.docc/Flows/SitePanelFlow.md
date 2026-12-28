@@ -49,6 +49,10 @@ Before revisiting a site, choose Settings → Privacy or Window → Location Acc
 
 ``LocalLocationStore`` reads a bounded file on the first request, reset or inspection. Ordinary Release remembers up to 1,024 grants per space. A single task waits for the earliest deadline, including restored sites that have not been visited again. The encrypted record contains dates, durations, a profile identifier and a digest for each site. AES-256-GCM authenticates the file against this installation and space. An older plaintext list authorizes nothing. A new choice is required. A legacy file can remain readable until replaced on the next save. Plume never stores coordinates. Plume’s exported backups omit grants. Quit waits for grant reads and saves, including an expiry during a history write. If storage fails, new grants stop. Retry before quitting, especially after a reset. An earlier choice on disk could otherwise return at launch.
 
+### Motion and orientation
+
+On iPhone and iPad a website can ask how the device moves, as maps do for the compass. The question names the website and Plume remembers the answer in this space until it closes. A map often asks for motion and location at once. The second question then waits for the first answer, and leaving the page refuses both. Macs have no such sensor.
+
 ### Website JavaScript
 
 On a secure website, click the lock or press Option-Command-J. The control beside Reload also opens the panel. Its symbol changes when the page has saved decisions or current device access. Check the site name. Use Shift-Command-J to block or allow JavaScript for future loads of that site in this space. Save your work before reloading with Command-R. You can reload with this panel open. A pending permission question or quit warning still blocks Reload. Open pages keep their existing setting until reloaded. Other windows in this space use the new rule on their next load. Device permissions are separate.
@@ -77,7 +81,13 @@ This leaves WebKit’s own protections in place. The choice covers all pages on 
 
 ### Fingerprint protection
 
-Plume asks WebKit to limit cross-site fingerprinting by default. An unavailable control shows a warning. A session choice affects future loads from that exact authority and cannot remove a protection the system already provided. Reload to apply changes. Hardened browsing on macOS 26.4 and later uses a separate process with interpreted JavaScript. It can be slower on demanding sites. System Lockdown Mode takes precedence.
+Plume asks WebKit to limit cross-site fingerprinting by default. An unavailable control shows a warning. A session choice affects future loads from that exact authority and cannot remove a protection the system already provided. Reload to apply changes.
+
+### Hardened browsing
+
+In Privacy and security, the Hardened browsing switch shows the choice for the loaded website. Change it and reload to override the default for this exact HTTPS host and port in this space or private session. Changing tracking or fingerprint protection alone never fixes the hardening choice in place. Forgetting a site or clearing its store removes the override.
+
+Both Mac builds from macOS 26.4, iPhone and iPad use WebKit’s separate process with interpreted JavaScript. Demanding pages can be slower. System Lockdown Mode takes precedence. Chromium pages do not use this WebKit mode. See <doc:SettingsFlow> for the three defaults.
 
 ### Connection and site details
 
@@ -88,6 +98,14 @@ In an ordinary space, expand HTTP exceptions on a secure page to remove a rememb
 Open the lock in the address bar or press Option-Command-J. While a verified page is loading, the panel opens with connection details expanded. The native popover stays attached to the address, including when the sidebar appears temporarily. The native glass rim and arrow surround a single solid area for the site and controls. This keeps changing page colors away from permission labels. Reduce Transparency or increased contrast restores a solid surface. Click outside or press Escape to dismiss. Plume checks the Mac’s current camera and microphone restrictions when the ordinary popover opens without asking for new access. The site is the committed HTTPS authority. Expand Encrypted connection to inspect the leaf certificate subject and expiration when macOS provides an evaluated chain. A certificate subject is supplied by the certificate and cannot rename the site. The control never initiates a new trust evaluation. Open the lock as soon as the committed page has verified transport, even if it is still loading resources. The site name and available connection details can be inspected while loading. The settings, permission changes, data removal and zoom controls become available once loading ends. A new provisional navigation closes the popover and requires fresh evidence before reopening.
 
 Zoom updates the live page. Reset site permissions revokes the site's device decisions. Forget site clears the displayed WebKit data group, visits, device and location choices, zoom, page color, link cleaning, autoplay, lowered tracking protection, HTTP exceptions and the saved work sign-in for that site. On a Chromium page it also clears the site’s cookies and storage there. Other hosts in the data group may be signed out. Open tabs, bookmarks, saved files, saved logins and blocked JavaScript stay. A failure may leave a partially cleared site.
+
+### Open in the app of a website
+
+On the Mac, the panel offers **Open in** with the name of an installed app when that app belongs to the website on screen, such as a video call service. macOS decides this: the website and the app name each other, and macOS checks both. ``SystemUniversalLinks`` asks once, when the panel opens. Pages load without any extra work, and Plume keeps no list.
+
+The button opens the exact address, including its query, in that app. The page stays in its tab. ``SiteAppModel`` offers nothing on a page without a trusted connection or while a page loads. It finds the app again just before opening and stops if the page or the app changed. Plume never opens an app by itself. Private windows offer the button too, and using it tells the app which page was open.
+
+Apple has to approve this ability first. Until then a Release build doesn't contain it. See <doc:AppStore>.
 
 ### Page colors
 

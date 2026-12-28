@@ -20,6 +20,8 @@ On first launch, ``BrowserLaunch`` waits for the restore record before creating 
 
 Ordinary Debug browsing uses temporary stores per space. Each ``PrivateSession`` has a separate in-memory session and no tab store. Keep tab state, pictures and interaction history inside the originating space. See <doc:TabsFlow>.
 
+Windows of the same ordinary space share its hardened browsing choice. Each private window uses the private default and has its own temporary website exceptions. See <doc:SettingsFlow>.
+
 ### Local metadata
 
 The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order, tint and exact authorities for script restrictions and local autoplay choices. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists both in the encrypted space metadata. Autoplay grants stay out of exported backups. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
@@ -28,7 +30,7 @@ The first ordinary database access registers the existing profile in SwiftData. 
 
 Use Control-Command-M to create, rename, reorder or select a space. Choose one of five accents. The bottom of the sidebar shows the nearby spaces in display order. A filled dot marks the active space, and each button announces its name on focus and shows it in a tooltip. In a large directory use the adjacent arrows or Manage Spaces to reach every profile. With the pointer over the sidebar, swipe horizontally with two fingers. Control-Option-Command with Left or Right cycles in display order. The start page and sidebar fit the name on one line. Long names shrink first and then end with an ellipsis. The full name remains available to accessibility tools. Reveal the sidebar to check the space during compact browsing. Click the space’s name, or its initial with icons only, and ``SpaceChooser`` lists every space in a popover. Manage spaces at its end opens Settings → Spaces. Color alone never identifies a profile.
 
-``SpaceDirectory`` opens secondary registries on demand. Each window retains its separate tab lists. Selecting a different space dismisses the old page’s prompts and revokes its live grants. Returning uses the existing model. A registry saves only its own window IDs. Closing a window keeps each space’s eligible HTTPS pins closed and removes its other tabs. Quitting preserves recoverable lists.
+``SpaceDirectory`` opens secondary registries on demand. Each window retains its separate tab lists, and all windows of a space share its pins. See <doc:TabsFlow#Several-windows>. Selecting a different space dismisses the old page’s prompts and revokes its live grants. Returning uses the existing model. A registry saves only its own window IDs. Closing a window removes its other tabs and leaves each space’s eligible HTTPS pins. The last window saves them closed. Quitting preserves recoverable lists.
 
 ### Removing a profile
 

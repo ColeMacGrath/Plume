@@ -25,6 +25,16 @@ struct StartPageTests {
         #expect(tuning.imageInset(for: 66) == 8.5)
     }
 
+    @Test func `Custom artwork covers the largest shelf at full magnification on Retina`() {
+        let settings = SettingsModel()
+        settings.shelfSize = .large
+        settings.shelfMagnification = .strong
+        let tuning = settings.shelfTuning
+        let side = tuning.largest - 2 * tuning.imageInset(for: tuning.largest)
+        #expect(side == 88)
+        #expect(Double(IsolatedImage.pinSide) >= 2 * side)
+    }
+
     @Test func `Every exact midpoint belongs to the next icon throughout growth`() {
         var tuning = ShelfTuning()
         #expect(tuning.largest == 70)
@@ -158,7 +168,7 @@ struct StartPageTests {
         }
     }
 
-    @Test(arguments: [54, 55, 112, 113])
+    @Test(arguments: [54, 55, 112, 113, 191, 192, 193])
     func `Only thumbnails within the pixel limit reach the shelf`(side: Int) throws {
         // Passing nil asks Core Graphics to own the buffer. No caller memory is borrowed.
         let bitmap = unsafe CGContext(
@@ -167,6 +177,7 @@ struct StartPageTests {
         let context = try #require(bitmap)
         let image = try #require(context.makeImage())
         let pin = ShelfPin(id: UUID(), title: nil, site: "birds.example", image: image, open: true)
-        #expect((pin.image != nil) == (side <= 112))
+        #expect(IsolatedImage.fitsIcon(image) == (side <= 112))
+        #expect((pin.image != nil) == (side <= 112 || side == 192))
     }
 }

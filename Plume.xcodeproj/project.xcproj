@@ -13,9 +13,48 @@
   },
   "files": [
     { "path": "Plume.xcconfig" },
-    { "kind": "folder", "path": "Plume", "target-membership": [ "Plume" ] },
-    { "kind": "folder", "path": "PlumeTests", "target-membership": [ "PlumeTests" ] },
-    { "kind": "folder", "path": "PlumeUITests", "target-membership": [ "PlumeUITests" ] },
+    { "path": "PlumeStore.xcconfig" },
+    { "path": "PlumeStoreTests.xcconfig" },
+    { "path": "PlumeStore-Mac.plist" },
+    { "path": "PlumeStore-iOS.plist" },
+    {
+      "kind": "folder",
+      "path": "Plume",
+      "target-membership": [
+        "Plume",
+        "Plume App Store",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "PlumeEngine",
+          "inclusions": [
+            "Resources/Plume.icon",
+          ],
+        }, {
+          "target": "PlumeEngineHelper",
+          "inclusions": [
+            "Resources/Plume.icon",
+          ],
+        }, {
+          "target": "PlumeEngineHelperGPU",
+          "inclusions": [
+            "Resources/Plume.icon",
+          ],
+        }, {
+          "target": "PlumeEngineHelperRenderer",
+          "inclusions": [
+            "Resources/Plume.icon",
+          ],
+        }, {
+          "target": "PlumeEngineHelperAlerts",
+          "inclusions": [
+            "Resources/Plume.icon",
+          ],
+        },
+      ],
+    },
+    { "kind": "folder", "path": "PlumeTests", "target-membership": [ "PlumeStoreTests", "PlumeTests" ] },
+    { "kind": "folder", "path": "PlumeUITests", "target-membership": [ "PlumeStoreUITests", "PlumeUITests" ] },
     { "kind": "folder", "path": "Lab", "target-membership": [ "Lab" ] },
     {
       "kind": "folder",
@@ -56,7 +95,22 @@
       ],
     },
     { "kind": "folder", "path": "PlumeEngineService", "target-membership": [ "PlumeEngineService" ] },
-    { "kind": "folder", "path": "PlumeImageService", "target-membership": [ "PlumeImageService" ] },
+    {
+      "kind": "folder",
+      "path": "PlumeImageService",
+      "target-membership": [
+        "PlumeImageService",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "PlumeImageHelper",
+          "inclusions": [
+            "Decoder.swift",
+          ],
+        },
+      ],
+    },
+    { "kind": "folder", "path": "PlumeImageHelper", "target-membership": [ "PlumeImageHelper" ] },
     {
       "kind": "folder",
       "path": "PlumeEngineHelper",
@@ -108,8 +162,13 @@
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Plume Debug.app", "id": "504C554D450000000000000B", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/Plume Store Debug.app", "id": "504C554D4500000000000030", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/PlumeTests.xctest", "id": "504C554D450000000000000C", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/PlumeUITests.xctest", "id": "504C554D450000000000000D", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/PlumeStoreTests.xctest", "id": "504C554D4500000000000034", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/PlumeStoreUITests.xctest", "id": "504C554D4500000000000035", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/Debug.icon", "type": "folder.iconcomposer.icon", "index": false, "target-membership": [ "Plume/resources", "Plume App Store/resources" ] },
+        { "path": "<PRODUCTS>/Lab.icon", "type": "folder.iconcomposer.icon", "index": false, "target-membership": [ "Lab/resources" ] },
         { "path": "<PRODUCTS>/Plume Lab.app", "id": "504C554D450000000000000E", "type": "wrapper.application", "index": false },
         {
           "path": "<PRODUCTS>/libCEFWrapper.a",
@@ -126,7 +185,17 @@
         },
         { "path": "<PRODUCTS>/Plume Engine.app", "id": "504C554D4500000000000018", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngineService/copy/Embed Engine", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/PlumeEngine.xpc", "id": "504C554D4500000000000011", "type": "wrapper.xpc-service", "index": false, "target-membership": [ { "build-phase": "Plume/copy/Embed XPC Services", "header-preservation": "remove-on-copy" } ] },
-        { "path": "<PRODUCTS>/PlumeImages.xpc", "id": "504C554D450000000000002A", "type": "wrapper.xpc-service", "index": false, "target-membership": [ { "build-phase": "Plume/copy/Embed XPC Services", "header-preservation": "remove-on-copy" } ] },
+        {
+          "path": "<PRODUCTS>/PlumeImages.xpc",
+          "id": "504C554D450000000000002A",
+          "type": "wrapper.xpc-service",
+          "index": false,
+          "target-membership": [
+            { "build-phase": "Plume/copy/Embed XPC Services", "header-preservation": "remove-on-copy" },
+            { "build-phase": "Plume App Store/copy/Embed XPC Services", "platforms": [ "macos" ], "header-preservation": "remove-on-copy" },
+          ],
+        },
+        { "path": "<PRODUCTS>/PlumeImageHelper.appex", "id": "504C554D4500000000000032", "type": "wrapper.extensionkit-extension", "index": false, "target-membership": [ { "build-phase": "Plume App Store/copy/Embed Image Helper", "platforms": [ "ios" ], "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/libPlumeSandbox.dylib", "id": "504C554D450000000000002C", "type": "compiled.mach-o.dylib", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper.app", "id": "504C554D4500000000000012", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
         { "path": "<PRODUCTS>/Plume Engine Helper (GPU).app", "id": "504C554D4500000000000013", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "PlumeEngine/copy/Embed Helpers", "header-preservation": "remove-on-copy" } ] },
@@ -146,6 +215,25 @@
         "PlumeImageService",
       ],
       "build-phases": [
+        {
+          "kind": "script",
+          "name": "Label Debug Icon",
+          "input-paths": [
+            "$(SRCROOT)/AgentTools/label_icon.py",
+            "$(SRCROOT)/Plume/Resources/Plume.icon",
+          ],
+          "output-paths": [
+            "$(BUILT_PRODUCTS_DIR)/Debug.icon",
+          ],
+          "shell": "/bin/zsh",
+          "script": [
+            "set -euo pipefail",
+            "# Only Debug builds carry a label. Release uses Plume.icon itself.",
+            "[[ \"${CONFIGURATION}\" == Debug ]] || exit 0",
+            "/usr/bin/python3 -IB \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_INPUT_FILE_1}\" \"${SCRIPT_OUTPUT_FILE_0}\" Debug",
+            "",
+          ],
+        },
         "compile-sources",
         "frameworks",
         "resources",
@@ -157,8 +245,8 @@
         },
       ],
       "build-settings": {
-        "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
-        "CODE_SIGN_ENTITLEMENTS": "$(PLUME_ENTITLEMENTS)",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "$(PLUME_ICON_NAME)",
+        "CODE_SIGN_ENTITLEMENTS": "$(PLUME_MAC_ENTITLEMENTS)",
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER": "readwrite",
         "ENABLE_INCOMING_NETWORK_CONNECTIONS": "NO",
@@ -186,6 +274,87 @@
         "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX)",
         "PRODUCT_MODULE_NAME": "Plume",
         "PRODUCT_NAME": "$(PLUME_APP_NAME)",
+        "USE_RECURSIVE_SCRIPT_INPUTS_IN_SCRIPT_PHASES": "YES",
+      },
+    }, {
+      "name": "Plume App Store",
+      "id": "504C554D4500000000000031",
+      "product": "Products/Plume Store Debug.app",
+      "product-type": "application",
+      "specialized-configurations": [
+        { "name": "Debug", "file": "PlumeStore.xcconfig" },
+        { "name": "Release", "file": "PlumeStore.xcconfig" },
+      ],
+      "dependencies": [
+        { "target": "PlumeImageService", "platforms": [ "macos" ] },
+        { "target": "PlumeImageHelper", "platforms": [ "ios" ] },
+      ],
+      "build-phases": [
+        {
+          "kind": "script",
+          "name": "Label Debug Icon",
+          "input-paths": [
+            "$(SRCROOT)/AgentTools/label_icon.py",
+            "$(SRCROOT)/Plume/Resources/Plume.icon",
+          ],
+          "output-paths": [
+            "$(BUILT_PRODUCTS_DIR)/Debug.icon",
+          ],
+          "shell": "/bin/zsh",
+          "script": [
+            "set -euo pipefail",
+            "# Only Debug builds carry a label. Release uses Plume.icon itself.",
+            "[[ \"${CONFIGURATION}\" == Debug ]] || exit 0",
+            "/usr/bin/python3 -IB \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_INPUT_FILE_1}\" \"${SCRIPT_OUTPUT_FILE_0}\" Debug",
+            "",
+          ],
+        },
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "copy",
+          "name": "Embed XPC Services",
+          "bundle-base-path": "build-products-directory",
+          "relative-path": "$(CONTENTS_FOLDER_PATH)/XPCServices",
+        }, {
+          "kind": "copy",
+          "name": "Embed Image Helper",
+          "bundle-base-path": "contents-directory",
+          "relative-path": "Extensions",
+        },
+      ],
+      "build-settings": {
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 Moisés Córdova. MIT License.",
+        "USE_RECURSIVE_SCRIPT_INPUTS_IN_SCRIPT_PHASES": "YES",
+      },
+    }, {
+      "name": "PlumeImageHelper",
+      "id": "504C554D4500000000000033",
+      "product": "Products/PlumeImageHelper.appex",
+      "product-type": "extensionkit-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+      ],
+      "build-settings": {
+        "CODE_SIGN_ENTITLEMENTS": "PlumeImageHelper/PlumeImageHelper.entitlements",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_CFBundleDisplayName": "Plume Images",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "Copyright © 2026 Moisés Córdova. MIT License.",
+        "IPHONEOS_DEPLOYMENT_TARGET": "27.0",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks",
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID)$(PLUME_BUNDLE_SUFFIX).Images",
+        "PRODUCT_NAME": "PlumeImageHelper",
+        "RUN_DOCUMENTATION_COMPILER": "NO",
+        "SDKROOT": "iphoneos",
+        "SKIP_INSTALL": "YES",
+        "SUPPORTED_PLATFORMS": "iphoneos iphonesimulator",
+        "TARGETED_DEVICE_FAMILY": "1,2",
       },
     }, {
       "name": "PlumeTests",
@@ -229,22 +398,91 @@
         "TEST_TARGET_NAME": "Plume",
       },
     }, {
-      "name": "Lab",
-      "id": "504C554D4500000000000007",
-      "product": "Products/Plume Lab.app",
-      "product-type": "application",
+      "name": "PlumeStoreTests",
+      "id": "504C554D4500000000000036",
+      "product": "Products/PlumeStoreTests.xctest",
+      "product-type": "bundle.unit-test",
+      "test-host-target": "Plume App Store",
+      "specialized-configurations": [
+        { "name": "Debug", "file": "PlumeStoreTests.xcconfig" },
+        { "name": "Release", "file": "PlumeStoreTests.xcconfig" },
+      ],
+      "dependencies": [
+        "Plume App Store",
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
       ],
       "build-settings": {
+        "BUNDLE_LOADER": "$(TEST_HOST)",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID).StoreTests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "TEST_HOST": "$(PLUME_STORE_TEST_HOST)",
+      },
+    }, {
+      "name": "PlumeStoreUITests",
+      "id": "504C554D4500000000000037",
+      "product": "Products/PlumeStoreUITests.xctest",
+      "product-type": "bundle.ui-testing",
+      "test-host-target": "Plume App Store",
+      "specialized-configurations": [
+        { "name": "Debug", "file": "PlumeStoreTests.xcconfig" },
+        { "name": "Release", "file": "PlumeStoreTests.xcconfig" },
+      ],
+      "dependencies": [
+        "Plume App Store",
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID).StoreUITests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "TEST_TARGET_NAME": "Plume App Store",
+      },
+    }, {
+      "name": "Lab",
+      "id": "504C554D4500000000000007",
+      "product": "Products/Plume Lab.app",
+      "product-type": "application",
+      "build-phases": [
+        {
+          "kind": "script",
+          "name": "Label App Icon",
+          "input-paths": [
+            "$(SRCROOT)/AgentTools/label_icon.py",
+            "$(SRCROOT)/Plume/Resources/Plume.icon",
+          ],
+          "output-paths": [
+            "$(BUILT_PRODUCTS_DIR)/$(TARGET_NAME).icon",
+          ],
+          "shell": "/bin/zsh",
+          "script": [
+            "set -euo pipefail",
+            "# Plume's own icon with this target's name in the corner, so a new Plume icon carries over by itself.",
+            "/usr/bin/python3 -IB \"${SCRIPT_INPUT_FILE_0}\" \"${SCRIPT_INPUT_FILE_1}\" \"${SCRIPT_OUTPUT_FILE_0}\" \"${TARGET_NAME}\"",
+            "",
+          ],
+        },
+        "compile-sources",
+        "frameworks",
+        "resources",
+      ],
+      "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "$(TARGET_NAME)",
         "CODE_SIGN_ENTITLEMENTS": "Lab/Lab.entitlements",
         "GENERATE_INFOPLIST_FILE": "YES",
         "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.developer-tools",
         "PRODUCT_BUNDLE_IDENTIFIER": "$(PLUME_BUNDLE_ID).Lab",
         "PRODUCT_MODULE_NAME": "Lab",
         "PRODUCT_NAME": "Plume Lab",
+        "USE_RECURSIVE_SCRIPT_INPUTS_IN_SCRIPT_PHASES": "YES",
       },
     }, {
       "name": "CEFWrapper",
@@ -339,6 +577,7 @@
       ],
       "build-settings": {
         "ARCHS": "arm64",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngine/PlumeEngine.entitlements",
@@ -405,9 +644,11 @@
       "build-phases": [
         "compile-sources",
         "frameworks",
+        "resources",
       ],
       "build-settings": {
         "ARCHS": "arm64",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/Helper.entitlements",
@@ -445,9 +686,11 @@
       "build-phases": [
         "compile-sources",
         "frameworks",
+        "resources",
       ],
       "build-settings": {
         "ARCHS": "arm64",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/HelperJIT.entitlements",
@@ -485,9 +728,11 @@
       "build-phases": [
         "compile-sources",
         "frameworks",
+        "resources",
       ],
       "build-settings": {
         "ARCHS": "arm64",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/HelperJIT.entitlements",
@@ -525,9 +770,11 @@
       "build-phases": [
         "compile-sources",
         "frameworks",
+        "resources",
       ],
       "build-settings": {
         "ARCHS": "arm64",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "Plume",
         "CLANG_CXX_LANGUAGE_STANDARD": "c++20",
         "CLANG_ENABLE_OBJC_ARC": "YES",
         "CODE_SIGN_ENTITLEMENTS": "PlumeEngineHelper/Helper.entitlements",

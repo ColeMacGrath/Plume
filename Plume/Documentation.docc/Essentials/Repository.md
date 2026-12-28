@@ -47,6 +47,7 @@ Push ongoing work to a development branch. Merge a pull request into `main` only
 
 ### Versions
 
-- Start a release line at a three-part version such as `0.1.0` in `Plume.xcconfig`. Each approved Chromium update advances the published patch by one. Moving to `0.2.0` resets the patch.
-- A main push with the same engine and release line keeps the published version. Every release increases the internal build number so Plume can install those changes too.
+- `MARKETING_VERSION` in `Plume.xcconfig` is the version of Plume itself and always has three numbers, such as `0.0.1`. The App Store uses it as it is. Raise it by hand for each update of Plume.
+- Only a GitHub release has a fourth number. The workflow adds it, starts at `0.0.1.0` and raises it by one for each approved Chromium update, without a limit. A new version such as `0.0.2` starts again at `0.0.2.0`. Never write the fourth number in the project.
+- A main push with the same engine and version keeps the published version. Every release increases the internal build number so Plume can install those changes too.
 - `CHANGELOG.md` has one plain line for each visible change.

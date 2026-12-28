@@ -5,77 +5,144 @@ import XCUIAutomation
 /// What a person sees when Plume opens, and the window commands every Mac app has.
 @MainActor
 struct AppUITests {
-    @Test(arguments: Appearance.allCases)
-    func about(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance, article: false)
-        app.launchArguments += ["-uitest-updates", "YES"]
-        app.launch()
-        defer { app.terminate() }
-        let panel = try openAbout(app)
-        Attachment.record(panel.screenshot().image, named: "About \(appearance)")
-        try #require(panel.staticTexts["about-version"].waitForExistence(timeout: 2))
-        #expect(panel.staticTexts["about-status"].exists)
-        try #require(panel.buttons["Try Again"].waitForExistence(timeout: 3))
-        panel.buttons["Try Again"].click()
-        try #require(panel.buttons["Check for Updates"].waitForExistence(timeout: 3))
-        Attachment.record(panel.screenshot().image, named: "Current \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        app.typeKey("w", modifierFlags: .command)
-        #expect(panel.staticTexts["about-version"].waitForNonExistence(timeout: 3))
-        #expect(app.windows.count == 0)
-    }
+    #if PLUME_STORE
+        /// The App Store updates this version, so About only says which one it is.
+        @Test(arguments: Appearance.allCases)
+        func `About names the version and offers no update`(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance, article: false)
+            app.launch()
+            defer { app.terminate() }
+            let panel = try openAbout(app)
+            Attachment.record(panel.screenshot().image, named: "Store About \(appearance)")
+            #expect(panel.staticTexts["about-version"].waitForExistence(timeout: 3))
+            #expect(!panel.staticTexts["about-status"].exists)
+            #expect(!panel.buttons["Check for Updates"].exists)
+            try app.performAccessibilityAuditAtAnyScale()
+            app.typeKey("w", modifierFlags: .command)
+            #expect(app.windows.firstMatch.waitForNonExistence(timeout: 3))
+        }
 
-    @Test func aboutDownload() throws {
-        let app = XCUIApplication.freshPlume(in: .dark, article: false)
-        app.launchArguments += ["-uitest-update-progress", "YES", "-AppleLanguages", "(es)", "-AppleLocale", "es_ES"]
-        app.launch()
-        defer { app.terminate() }
-        let panel = try openAbout(app)
-        try #require(panel.progressIndicators.firstMatch.waitForExistence(timeout: 4))
-        #expect(panel.staticTexts["Versión 0.1.1000 · Compilación 1234"].exists)
-        Attachment.record(panel.screenshot().image, named: "Downloading")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-    }
+        /// Names of what this version leaves out.
+        ///
+        /// App Review refuses hidden or missing features that the app talks about.
+        private func absent(from words: [String], at place: String) {
+            let forbidden = [
+                "chrom", "proxy", "kill switch", "interruptor", "mcp", "assistant", "asistente", "update", "actualiza",
+            ]
+            for word in Set(words) where forbidden.contains(where: word.lowercased().contains) {
+                Issue.record("\(place) says “\(word)”")
+            }
+        }
 
-    @Test func aboutReady() throws {
-        let app = XCUIApplication.freshPlume(in: .light, article: false)
-        app.launchArguments += ["-uitest-update-ready", "YES"]
-        app.launch()
-        defer { if app.state != .notRunning { app.terminate() } }
-        let panel = try openAbout(app)
-        let quit = panel.buttons["Quit to Update"]
-        try #require(quit.waitForExistence(timeout: 4))
-        #expect(panel.staticTexts["Version 0.1.1000 · Build 1234"].exists)
-        #expect(
-            panel.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Build 1234 didn’t install'")).count == 1)
-        Attachment.record(panel.screenshot().image, named: "Ready")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        quit.click()
-        #expect(app.wait(for: .notRunning, timeout: 8))
-    }
+        @Test(arguments: ["en", "es"])
+        func `No menu or setting names what this version leaves out`(language: String) throws {
+            let app = XCUIApplication.freshPlume()
+            app.launchArguments += ["-AppleLanguages", "(\(language))"]
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.webViews.firstMatch.waitForExistence(timeout: 10))
+            // The first one is Apple’s. The Debug menu isn’t in the app that people get.
+            for menu in app.menuBars.menuBarItems.allElementsBoundByIndex.dropFirst() where menu.title != "Debug" {
+                menu.click()
+                // Lines between groups have no title. macOS shows one where two meet.
+                let items = menu.menus.firstMatch.children(matching: .menuItem).allElementsBoundByIndex
+                    .map(\.title).filter { !$0.isEmpty }
+                Attachment.record(menu.menus.firstMatch.screenshot().image, named: "Store menu \(menu.title)")
+                app.typeKey(.escape, modifierFlags: [])
+                #expect(!items.isEmpty, "\(menu.title) is empty")
+                absent(from: items, at: menu.title)
+            }
+            app.typeKey(",", modifierFlags: .command)
+            let settings = app.windows["com_apple_SwiftUI_Settings_window"]
+            try #require(settings.waitForExistence(timeout: 5))
+            let panes = settings.toolbars.firstMatch.buttons.allElementsBoundByIndex.map(\.label).filter { !$0.isEmpty }
+            #expect(panes.count >= 6)
+            for pane in panes {
+                settings.toolbars.firstMatch.buttons[pane].click()
+                try #require(app.windows[pane].waitForExistence(timeout: 4))
+                let texts = settings.staticTexts.allElementsBoundByIndex.map { $0.value as? String ?? $0.label }
+                let controls = settings.buttons.allElementsBoundByIndex.map(\.label)
+                let switches = settings.checkBoxes.allElementsBoundByIndex.map(\.label)
+                absent(from: texts + controls + switches, at: pane)
+                Attachment.record(settings.screenshot().image, named: "Store \(pane), \(language)")
+            }
+        }
+    #else
+        @Test(arguments: Appearance.allCases)
+        func about(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance, article: false)
+            app.launchArguments += ["-uitest-updates", "YES"]
+            app.launch()
+            defer { app.terminate() }
+            let panel = try openAbout(app)
+            Attachment.record(panel.screenshot().image, named: "About \(appearance)")
+            try #require(panel.staticTexts["about-version"].waitForExistence(timeout: 2))
+            #expect(panel.staticTexts["about-status"].exists)
+            try #require(panel.buttons["Try Again"].waitForExistence(timeout: 3))
+            panel.buttons["Try Again"].click()
+            try #require(panel.buttons["Check for Updates"].waitForExistence(timeout: 3))
+            Attachment.record(panel.screenshot().image, named: "Current \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            app.typeKey("w", modifierFlags: .command)
+            #expect(panel.staticTexts["about-version"].waitForNonExistence(timeout: 3))
+            #expect(app.windows.count == 0)
+        }
 
-    /// The sidebar’s sign leads to About, which also says what this Mac lacks.
-    @Test(arguments: Appearance.allCases)
-    func updateNotices(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance, article: false)
-        app.launchArguments += ["-uitest-update-ready", "YES", "-uitest-update-notices", "YES"]
-        app.launch()
-        defer { if app.state != .notRunning { app.terminate() } }
-        let panel = try openAbout(app)
-        #expect(panel.descendants(matching: .any)["about-system"].waitForExistence(timeout: 4))
-        #expect(panel.descendants(matching: .any)["about-outdated"].exists)
-        #expect(panel.buttons["Open Software Update…"].exists)
-        Attachment.record(panel.screenshot().image, named: "Notices")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isMisreadText($0) }
-        app.typeKey("w", modifierFlags: .command)
-        app.typeKey("n", modifierFlags: .command)
-        let sign = app.buttons["updateSign"]
-        try #require(sign.waitForExistence(timeout: 8))
-        #expect(sign.label == "Update ready")
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Sidebar")
-        sign.click()
-        #expect(app.buttons["Quit to Update"].waitForExistence(timeout: 4))
-    }
+        @Test func aboutDownload() throws {
+            let app = XCUIApplication.freshPlume(in: .dark, article: false)
+            app.launchArguments += [
+                "-uitest-update-progress", "YES", "-AppleLanguages", "(es)", "-AppleLocale", "es_ES",
+            ]
+            app.launch()
+            defer { app.terminate() }
+            let panel = try openAbout(app)
+            try #require(panel.progressIndicators.firstMatch.waitForExistence(timeout: 4))
+            #expect(panel.staticTexts["Versión 0.0.1.1000 · Compilación 1234"].exists)
+            Attachment.record(panel.screenshot().image, named: "Downloading")
+            try app.performAccessibilityAuditAtAnyScale()
+        }
+
+        @Test func aboutReady() throws {
+            let app = XCUIApplication.freshPlume(in: .light, article: false)
+            app.launchArguments += ["-uitest-update-ready", "YES"]
+            app.launch()
+            defer { if app.state != .notRunning { app.terminate() } }
+            let panel = try openAbout(app)
+            let quit = panel.buttons["Quit to Update"]
+            try #require(quit.waitForExistence(timeout: 4))
+            #expect(panel.staticTexts["Version 0.0.1.1000 · Build 1234"].exists)
+            #expect(
+                panel.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Build 1234 didn’t install'")).count
+                    == 1)
+            Attachment.record(panel.screenshot().image, named: "Ready")
+            try app.performAccessibilityAuditAtAnyScale()
+            quit.click()
+            #expect(app.wait(for: .notRunning, timeout: 8))
+        }
+
+        /// The sidebar’s sign leads to About, which also says what this Mac lacks.
+        @Test(arguments: Appearance.allCases)
+        func updateNotices(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance, article: false)
+            app.launchArguments += ["-uitest-update-ready", "YES", "-uitest-update-notices", "YES"]
+            app.launch()
+            defer { if app.state != .notRunning { app.terminate() } }
+            let panel = try openAbout(app)
+            #expect(panel.descendants(matching: .any)["about-system"].waitForExistence(timeout: 4))
+            #expect(panel.descendants(matching: .any)["about-outdated"].exists)
+            #expect(panel.buttons["Open Software Update…"].exists)
+            Attachment.record(panel.screenshot().image, named: "Notices")
+            try app.performAccessibilityAuditAtAnyScale()
+            app.typeKey("w", modifierFlags: .command)
+            app.typeKey("n", modifierFlags: .command)
+            let sign = app.buttons["updateSign"]
+            try #require(sign.waitForExistence(timeout: 8))
+            #expect(sign.label == "Update ready")
+            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Sidebar")
+            sign.click()
+            #expect(app.buttons["Quit to Update"].waitForExistence(timeout: 4))
+        }
+    #endif
 
     private func openAbout(_ app: XCUIApplication) throws -> XCUIElement {
         try #require(app.windows.firstMatch.waitForExistence(timeout: 8))
@@ -139,7 +206,7 @@ struct AppUITests {
         file.click()
         try #require(ready.waitForExistence(timeout: 4))
         Attachment.record(window.screenshot().image, named: "Local HTML \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("r", modifierFlags: .command)
         try #require(button.waitForExistence(timeout: 5))
         app.typeKey("w", modifierFlags: .command)
@@ -177,7 +244,7 @@ struct AppUITests {
         let screenshot = window.screenshot()
         Attachment.record(screenshot.image, named: "Window, \(appearance)")
         #expect(appearance.matches(screenshot))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
     }
 
     @Test(arguments: Appearance.allCases)
@@ -234,7 +301,7 @@ struct AppUITests {
         while window.frame.size != smaller.size && .now < exit { try await Task.sleep(for: .milliseconds(50)) }
         #expect(window.frame.size == smaller.size)
         #expect(heading.exists)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         // macOS can remember the last size even for a fresh Debug launch.
         resize(by: CGVector(dx: initial.width - smaller.width, dy: initial.height - smaller.height))
         #expect(abs(viewport.frame.maxY - window.frame.maxY) < 2)
@@ -252,7 +319,7 @@ struct AppUITests {
         #expect(!app.staticTexts["Saved page"].exists)
         try #require(app.staticTexts["calls.example"].exists)
         try #require(app.staticTexts["Integrado en birds.example"].exists)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         #expect(grant.frame == first)
         let window = app.windows.firstMatch
         Attachment.record(window.screenshot().image, named: "Spanish device question")
@@ -266,5 +333,81 @@ struct AppUITests {
         #expect(app.staticTexts.matching(identifier: "Sin acceso").count == 2)
         #expect(!app.staticTexts["Cámara activa"].exists)
         #expect(!app.staticTexts["Micrófono activo"].exists)
+    }
+    /// The audit's measurement must not depend on the Mac that runs it, and must still catch faint text.
+    @Test(arguments: [1, 2, 3])
+    func `Text contrast is judged the same at every display scale`(scale: Int) throws {
+        for (letters, back, readable) in [
+            (0.0, 1.0, true), (0.35, 1.0, true), (0.6, 1.0, false),
+            (1.0, 0.1, true), (0.7, 0.1, true), (0.35, 0.1, false),
+        ] {
+            let picture = try #require(label(letters: letters, back: back, outside: back, scale: scale))
+            let contrast = try #require(Pixels(picture)?.textContrast)
+            #expect((contrast >= XCUIScreenshot.readableContrast) == readable, "\(letters) on \(back): \(contrast)")
+        }
+        // Small words that fill their own box, as under a page's title. Without high DPI, the soft edges of their
+        // letters cover more than what lies behind them, which once made 5 to 1 look like 4.4 to 1.
+        for (letters, readable) in [(0.68, true), (0.6, false)] {
+            let picture = try #require(label(letters: letters, back: 0.24, outside: 0.24, scale: scale, isTight: true))
+            let contrast = try #require(Pixels(picture)?.textContrast)
+            #expect((contrast >= XCUIScreenshot.readableContrast) == readable, "Tight \(letters): \(contrast)")
+        }
+        // Words at the lower edge count, not only the pale symbol above them.
+        for (letters, readable) in [(0.1, true), (0.75, false)] {
+            let picture = try #require(caption(letters: letters, scale: scale))
+            let contrast = try #require(Pixels(picture)?.textContrast)
+            #expect((contrast >= XCUIScreenshot.readableContrast) == readable, "Caption \(letters): \(contrast)")
+        }
+        // What shows at a round button's corners doesn't make its faint label readable.
+        let button = try #require(label(letters: 1, back: 0.8, outside: 0, scale: scale))
+        #expect(try #require(Pixels(button)?.textContrast) < XCUIScreenshot.readableContrast)
+    }
+
+    /// Draws a small label in a capsule, as a display with this scale would show it.
+    private func label(letters: Double, back: Double, outside: Double, scale: Int, isTight: Bool = false) -> CGImage? {
+        let size = isTight ? CGSize(width: 64, height: 16) : CGSize(width: 150, height: 20)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = unsafe CGContext(
+                data: nil, width: Int(size.width) * scale, height: Int(size.height) * scale, bitsPerComponent: 8,
+                bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        let box = CGRect(origin: .zero, size: size)
+        context.setFillColor(CGColor(srgbRed: outside, green: outside, blue: outside, alpha: 1))
+        context.fill(box)
+        context.setFillColor(CGColor(srgbRed: back, green: back, blue: back, alpha: 1))
+        context.addPath(unsafe CGPath(roundedRect: box, cornerWidth: 8, cornerHeight: 8, transform: nil))
+        context.fillPath()
+        let ink = NSColor(srgbRed: letters, green: letters, blue: letters, alpha: 1)
+        let font = isTight ? NSFont.systemFont(ofSize: 12, weight: .medium) : NSFont.systemFont(ofSize: 11)
+        let text = NSAttributedString(
+            string: isTight ? "Not secure" : "Available in Release",
+            attributes: [.font: font, .foregroundColor: ink])
+        context.textPosition = isTight ? CGPoint(x: 0, y: 4) : CGPoint(x: 14, y: 6)
+        CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        return context.makeImage()
+    }
+
+    /// Draws a pale symbol with words below it that reach the edge of their box.
+    private func caption(letters: Double, scale: Int) -> CGImage? {
+        let size = CGSize(width: 206, height: 85)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+            let context = unsafe CGContext(
+                data: nil, width: Int(size.width) * scale, height: Int(size.height) * scale, bitsPerComponent: 8,
+                bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
+        context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(origin: .zero, size: size))
+        context.setFillColor(CGColor(srgbRed: 0.78, green: 0.78, blue: 0.78, alpha: 1))
+        context.fill(CGRect(x: 88, y: 48, width: 30, height: 32))
+        let ink = NSColor(srgbRed: letters, green: letters, blue: letters, alpha: 1)
+        let text = NSAttributedString(
+            string: "Nothing was sent to the app",
+            attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .semibold), .foregroundColor: ink])
+        context.textPosition = CGPoint(x: 1, y: 4)
+        CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        return context.makeImage()
     }
 }

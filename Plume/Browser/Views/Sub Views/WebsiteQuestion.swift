@@ -23,17 +23,24 @@ struct WebsiteQuestion: View {
 
     /// The fields a login card shows, or nil for any other question.
     private var filling: (name: Bool, password: Bool)? {
-        if case .fill(let name, let password) = item.kind { (name, password) } else { nil }
+        #if os(macOS)
+            if case .fill(let name, let password) = item.kind { return (name, password) }
+        #endif
+        return nil
     }
 
     var body: some View {
-        if case .passkey(let prompt) = item.kind {
-            PasskeyQuestion(item: item, prompt: prompt, panels: panels)
-        } else if case .work(let request) = item.kind {
-            WorkQuestion(item: item, request: request, panels: panels)
-        } else {
+        #if os(macOS)
+            if case .passkey(let prompt) = item.kind {
+                PasskeyQuestion(item: item, prompt: prompt, panels: panels)
+            } else if case .work(let request) = item.kind {
+                WorkQuestion(item: item, request: request, panels: panels)
+            } else {
+                question
+            }
+        #else
             question
-        }
+        #endif
     }
 
     private var question: some View {
@@ -52,6 +59,10 @@ struct WebsiteQuestion: View {
                 } else if item.kind == .externalApp {
                     QuestionHeading(
                         title: "Return to app?", symbol: "app.badge.checkmark", site: item.site, compact: true)
+                } else if item.kind == .localApp {
+                    QuestionHeading(
+                        title: "Finish signing in to an app?", symbol: "app.badge.checkmark", site: item.site,
+                        compact: true)
                 } else if case .appLink(let app) = item.kind {
                     QuestionHeading(
                         title: "Open “\(app)”?", symbol: "arrow.up.forward.app", site: item.site, compact: true)
@@ -80,7 +91,11 @@ struct WebsiteQuestion: View {
                 } else if item.kind == .generatedDownload {
                     Text("Only save this file if you requested it. It won’t open automatically.")
                 } else {
-                    if item.kind == .externalApp {
+                    if item.kind == .localApp {
+                        Text("An app on this Mac waits for the answer here. Continue only if you started signing in.")
+                            .font(Theme.body.weight(.medium))
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if item.kind == .externalApp {
                         Text("Continue only if you started signing in to this app.")
                             .font(Theme.body.weight(.medium))
                     } else if opensApp {
@@ -134,6 +149,11 @@ struct WebsiteQuestion: View {
                                 name.isEmpty && password.isEmpty || (name + password).contains(where: \.isNewline)
                             )
                             .agrees()
+                    } else if item.kind == .localApp {
+                        Button("Cancel") { panels.finish(item, value: nil) }
+                            .keyboardShortcut(.cancelAction)
+                            .focused($refusing)
+                        Button("Continue") { panels.finish(item, value: "") }.agrees()
                     } else if item.kind == .externalApp || item.kind == .generatedDownload || opensApp {
                         Button("Cancel") { panels.finish(item, value: nil) }
                             .keyboardShortcut(.cancelAction)
@@ -160,7 +180,7 @@ struct WebsiteQuestion: View {
             }
             .defaultFocus($refusing, item.kind != .alert && retrying == nil && filling == nil)
             .buttonStyle(.glass)
-            .controlSize(.regular)
+            .controlSize(Theme.answerControl)
         }
     }
 }
@@ -182,16 +202,22 @@ struct WebsiteQuestion: View {
                 site: "notes.example", kind: .appLink("Notes Example"), message: "com.example.notes · ABCDE12345"),
             panels: PagePanels())
     }
+    #Preview("Local app") {
+        WebsiteQuestion(
+            item: PageQuestion(site: "auth.example", kind: .localApp, message: "localhost:54545"), panels: PagePanels())
+    }
     #Preview("Sign in") {
         WebsiteQuestion(
             item: PageQuestion(site: "archive.example", kind: .signIn(retry: false), message: ""),
             panels: PagePanels())
     }
-    #Preview("Fill") {
-        WebsiteQuestion(
-            item: PageQuestion(site: "birds.example", kind: .fill(name: true, password: true), message: ""),
-            panels: PagePanels())
-    }
+    #if os(macOS)
+        #Preview("Fill") {
+            WebsiteQuestion(
+                item: PageQuestion(site: "birds.example", kind: .fill(name: true, password: true), message: ""),
+                panels: PagePanels())
+        }
+    #endif
     #Preview("Leave") {
         WebsiteQuestion(item: PageQuestion(site: "birds.example", kind: .leave, message: ""), panels: PagePanels())
     }

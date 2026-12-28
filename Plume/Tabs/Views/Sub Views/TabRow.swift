@@ -55,13 +55,15 @@ struct TabRow: View {
             ?? badge.title ?? fallback
         let name = name(for: tab.state, caption: caption)
         let left = model.leftSide(of: tab.id)
+        // A pin in a split opens its site again, so it can still go to the page.
+        let movable = left == nil || model.canRepeat(tab.id)
         let call = model.call(in: tab.id)
         let compact = style != .row
         let stack =
             style == .rail ? AnyLayout(VStackLayout(spacing: Theme.compact)) : AnyLayout(HStackLayout(spacing: 0))
         stack {
             Button {
-                model.select(tab.id)
+                model.choose(tab.id)
                 leave()
             } label: {
                 if compact {
@@ -91,7 +93,7 @@ struct TabRow: View {
                 DragGesture(minimumDistance: Theme.gap, coordinateSpace: .global)
                     .updating($dragging) { _, state, _ in state = true }
                     .onChanged { sample in
-                        guard left == nil else { return }
+                        guard movable else { return }
                         model.lifted = LiftedTab(
                             id: tab.id, caption: caption, site: tab.address?.authority, point: sample.location)
                         model.dragRow(tab, at: sample.location)
@@ -129,6 +131,7 @@ struct TabRow: View {
                     if call.cameraPaused {
                         Button("Turn camera on", systemImage: "video.fill") { call.resumeCapture?(.camera) }
                     }
+                    if call.hidesCall { Button("Show call controls", systemImage: "eye") { call.hidesCall = false } }
                     Button("End call", systemImage: "phone.down.fill") { call.endCall() }
                 }
                 if !closed { Button("Close tab") { model.close(tab.id) } }
@@ -168,7 +171,7 @@ struct TabRow: View {
         }
         .background {
             // Only the two sides under the badge reach out, so the pointer is never over two tabs at once.
-            RowTracking(hovering: $hovering)
+            HoverTracking(hovering: $hovering)
                 .padding(.leading, compact ? -badgeReach.width : 0)
                 .padding(.top, compact ? -badgeReach.height : 0)
                 .accessibilityHidden(true)
@@ -186,7 +189,7 @@ struct TabRow: View {
         .anchorPreference(key: TabHover.Target.self, value: .bounds) { bounds in
             hovering && !model.isPrivate && !dragging && !selected ? TabHover.Row(id: tab.id, bounds: bounds) : nil
         }
-        .opacity(dragging && left == nil ? 0.4 : 1)
+        .opacity(dragging && movable ? 0.4 : 1)
         .transition(.opacity)
     }
 
@@ -198,31 +201,6 @@ struct TabRow: View {
 
     private func cancelGuide() {
         model.endRowDrag(original.id)
-    }
-}
-
-// SwiftUI hover events can miss rows inside the focusable, draggable scroll view.
-// Track only visible bounds and never intercept a click or move.
-private struct RowTracking: NSViewRepresentable {
-    @Binding var hovering: Bool
-
-    func makeNSView(context: Context) -> Surface {
-        let view = Surface()
-        view.addTrackingArea(
-            NSTrackingArea(
-                rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: view,
-                userInfo: nil))
-        return view
-    }
-
-    func updateNSView(_ view: Surface, context: Context) { view.hovering = $hovering }
-
-    final class Surface: NSView {
-        var hovering: Binding<Bool>?
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func mouseEntered(with event: NSEvent) { hovering?.wrappedValue = true }
-        override func mouseExited(with event: NSEvent) { hovering?.wrappedValue = false }
     }
 }
 

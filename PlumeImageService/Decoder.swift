@@ -1,28 +1,24 @@
+import Compression
 import CoreGraphics
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 import XPC
 
-/// Serial, sandboxed image decoding for one signed browser.
+/// Turns a picture from a website into raw pixels inside a separate, sandboxed process.
 ///
 /// No files, URLs or security scopes cross XPC.
-@main nonisolated enum ImageDecoder {
+nonisolated enum ImageDecoder {
     private static let side = 112
+    private static let pinSide = 192
     private static let limit = 8 * 1024 * 1024
 
-    /// Accepts only the enclosing app with the matching Debug or Release identity.
-    static func main() throws {
-        guard let service = Bundle.main.bundleIdentifier, service.hasSuffix(".Images") else { return }
-        let listener = try XPCListener(
-            service: service, targetQueue: DispatchQueue(label: service),
-            requirement: .isFromSameTeam(andMatchesSigningIdentifier: String(service.dropLast(7)))
-        ) { request in
-            request.accept { (message: XPCDictionary) -> XPCDictionary? in
-                autoreleasepool { decode(message) ?? XPCDictionary() }
-            }
-        }
-        withExtendedLifetime(listener) { dispatchMain() }
+    /// Decodes one picture and frees everything it needed.
+    ///
+    /// - Parameter request: The kind of picture and its untrusted bytes.
+    /// - Returns: Its size and pixels, or an empty answer for a picture that isn’t acceptable.
+    static func answer(_ request: XPCDictionary) -> XPCDictionary {
+        autoreleasepool { decode(request) ?? XPCDictionary() }
     }
 
     private static func decode(_ request: XPCDictionary) -> XPCDictionary? {
@@ -34,7 +30,11 @@ import XPC
         let maximum: Int
         let decoder: (Data) -> CGImage?
         switch kind {
-        case "pin": (cap, maximum, decoder) = (limit, side, pin)
+        case "pin": (cap, maximum, decoder) = (limit, pinSide, pin)
+        case "packedPin":
+            guard (1...side * side * 4).contains(count), let source = unsafe xpc_data_get_bytes_ptr(object)
+            else { return nil }
+            return unsafe unpack(Data(bytes: source, count: count))
         case "icon": (cap, maximum, decoder) = (49_152, side, icon)
         case "preview": (cap, maximum, decoder) = (524_288, 360, preview)
         default: return nil
@@ -44,15 +44,15 @@ import XPC
             (1...maximum).contains(image.width), (1...maximum).contains(image.height),
             let space = CGColorSpace(name: CGColorSpace.sRGB)
         else { return nil }
-        let width = kind == "pin" ? side : image.width
-        let height = kind == "pin" ? side : image.height
+        let width = kind == "pin" ? pinSide : image.width
+        let height = kind == "pin" ? pinSide : image.height
         guard
             let bitmap = unsafe CGContext(
                 data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         bitmap.clear(CGRect(x: 0, y: 0, width: width, height: height))
-        let scale = kind == "pin" ? CGFloat(side) / CGFloat(max(image.width, image.height)) : 1
+        let scale = kind == "pin" ? CGFloat(pinSide) / CGFloat(max(image.width, image.height)) : 1
         let w = CGFloat(image.width) * scale
         let h = CGFloat(image.height) * scale
         bitmap.interpolationQuality = .high
@@ -69,6 +69,38 @@ import XPC
         return reply
     }
 
+    // Accept one exact RGBA plane. Read one extra byte to detect oversized output.
+    private static func unpack(_ data: Data) -> XPCDictionary? {
+        let size = pinSide * pinSide * 4
+        var position = 0
+        do {
+            let filter = try InputFilter(.decompress, using: .lzfse) { count -> Data? in
+                let next = min(position + count, data.count)
+                defer { position = next }
+                return position < next ? data[position..<next] : nil
+            }
+            var pixels = Data()
+            while let block = try filter.readData(ofLength: size + 1 - pixels.count), !block.isEmpty {
+                guard block.count <= size - pixels.count else { return nil }
+                pixels.append(block)
+            }
+            guard pixels.count == size else { return nil }
+            var reply = XPCDictionary()
+            reply["width"] = pinSide
+            reply["height"] = pinSide
+            reply.withUnsafeUnderlyingDictionary { dictionary in
+                unsafe pixels.withUnsafeBytes { buffer in
+                    if let bytes = buffer.baseAddress {
+                        unsafe xpc_dictionary_set_data(dictionary, "pixels", bytes, size)
+                    }
+                }
+            }
+            return reply
+        } catch {
+            return nil
+        }
+    }
+
     private static func pin(_ data: Data) -> CGImage? {
         guard !data.isEmpty, data.count <= limit, !Task.isCancelled,
             let source = CGImageSourceCreateWithData(
@@ -82,7 +114,7 @@ import XPC
             (1...8192).contains(width), (1...8192).contains(height), width * height <= 24_000_000
         else { return nil }
         let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: side,
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: pinSide,
             kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)

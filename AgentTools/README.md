@@ -16,8 +16,8 @@ Installation sets `core.hooksPath` locally to `AgentTools/hooks`. Git does not t
 
 ## Example for an interface fix
 
-1. Run `AgentTools/plume start search-focus`. Read the affected flow, record the expected behavior, and choose the budget before editing. Task names use lowercase letters, digits and dashes. Use a unique name. `status` shows the active task across chats. Keep one task active per checkout.
-2. Try Xcode MCP first. Open the project and search the current documentation. If unavailable, record the limitation and inspect the same declarations in the SDK under `xcrun --sdk macosx --show-sdk-path`. In either case, read the applicable Apple pages and installed skills. For example
+1. Run `AgentTools/plume start search-focus`. Read the affected flow, record the expected behavior, and choose the budget before editing. Use the [platform checklist](../Plume/Documentation.docc/Essentials/Testing.md#platform-coverage) to identify affected builds and device layouts. Task names use lowercase letters, digits and dashes. Use a unique name. `status` shows the active task across chats. Keep one task active per checkout.
+2. Try Xcode MCP first. Open the project and search the current documentation. If unavailable, record the limitation and inspect the same declarations in the SDK under `xcrun --sdk macosx --show-sdk-path` or `xcrun --sdk iphoneos --show-sdk-path` as applicable. In either case, read the applicable Apple pages and installed skills. For example
 
 ```sh
 AgentTools/plume skills
@@ -53,6 +53,8 @@ AgentTools/plume verify
 - Use `--unit SuiteA SuiteB` and `--ui SuiteC`. Quote method names, including their argument labels, exactly as Xcode reports them. A quoted `'*'` selects a whole target. Keep a full run for genuinely broad impact. A failed, empty, partially selected or skipped run cannot pass.
 - App changes need unit coverage. Shared and sensitive paths require wider scope and include `ProtectionTests`. Known view paths need UI coverage. Add UI checks for visible changes in other files too. The classifier is a minimum. Use an extra offline check for a threat or interaction it cannot infer.
 - `profile` launches only a dedicated, optimized Debug fixture. Choose `--fixture native|start|sidebar|article|video|sync`, `--seconds 3` through `120` and an installed `--template` such as `'Time Profiler'`, `'Animation Hitches'`, `'App Launch'`, `SwiftUI`, `Allocations` or `Leaks`. Match both runs. Exercise the same action during each recording. Do not type a live address. A start-page trace alone cannot establish a claim about another flow. Use additional targeted Instruments runs when needed. Release-only behavior requires a separate isolated verification and signing approval where applicable.
+- For every runtime change `check` also builds the App Store version for iPhone, iPad and Mac without signing, and reads the finished apps. It checks for warnings and specific exclusions including Chromium, the updater, the assistant, proxies or a private switch. Run `/usr/bin/python3 -IB AgentTools/store.py` alone for a quick answer, or add the path of a finished app to inspect only that. See [the App Store version](../Plume/Documentation.docc/Essentials/AppStore.md).
+- The `--unit` and `--ui` selections run on the direct Mac app. For App Store behavior, select `Plume App Store` in Xcode and run the affected tests on Mac, iPhone, iPhone Duo closed and open, and iPad as applicable. Verify that the source matches the reviewed change. Xcode uses the working tree while `check` uses the index.
 - For docs or tools alone, stage and run `AgentTools/plume check`. It reports elapsed time, checks privacy and layout, runs the Python tests on tool changes and builds strict DocC for catalog changes. Run `/usr/bin/python3 -IB AgentTools/test_tools.py` for a quick tool-only iteration. No browser trace is needed for non-runtime work.
 - `check` never stages, commits, signs into a service, requests provisioning, exports or pushes. Debug builds use Xcode's normal local signing. No test should use an installed browser. For shelf or material changes, keep [the matching offline preview and its checks](../Plume/Documentation.docc/Essentials/Testing.md#offline-design-previews) in sync. Build, test and profile Lab separately when it changes. The `Plume` scheme exercises the browser.
 
@@ -65,7 +67,7 @@ AgentTools/plume verify
 | security | Boundary, hostile input, denial tests, data lifetime and residual risk |
 | performance | Workload, template, runs, before and after numbers with units, target and verdict. For non-runtime changes give check time and reason |
 | design | Interaction, captures, accessibility review, user decisions, any gaps or why no interface changed |
-| tests | Exact checks, failures, fixes and remaining limitations |
+| tests | Results by scheme, OS, device and layout, including failures, fixes, blocked checks and reasons for exclusions |
 | diff | Review of the actual staged changes, binary origins, privacy and handoff |
 
 Records, traces, captures, build logs and result bundles stay under the checkout's private Git directory in `plume-maintenance/`. They may contain sensitive paths and screenshots. Never attach or commit them. The next agent can run `status` and inspect the task folder. On a new machine the durable context is the code, tests, DocC and Git history. Keep decisions there. Retire old local evidence when no longer needed.

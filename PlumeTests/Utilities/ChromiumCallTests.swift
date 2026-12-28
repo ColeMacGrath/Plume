@@ -743,13 +743,14 @@ import XPC
         #expect(!view.typesSecret)
     }
 
-    /// Both engines must run the same login, passkey and location rules.
-    @Test(arguments: ["login-rules", "passkey-rules", "location-rules"])
+    /// Both engines must run the same login, passkey, location and pull rules.
+    @Test(arguments: ["login-rules", "passkey-rules", "location-rules", "pull-rules"])
     func scriptsMatchWebKit(path: String) async throws {
         let source =
             switch path {
             case "login-rules": LoginFields.rules
             case "passkey-rules": PasskeyBridge.source
+            case "pull-rules": PagePull.script
             default: LocationBridge.source
             }
         let page = try Fixture(path)

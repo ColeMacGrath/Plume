@@ -146,28 +146,30 @@ struct SidebarCommands: Commands {
             Button("Stop") { page?.perform(.stop) }
                 .keyboardShortcut(".").disabled(page?.navigation.isLoading != true)
             Divider()
-            Button {
-                page?.swapEngine()
-            } label: {
-                if page?.navigation.engine == .chromium { Text("Open in WebKit") } else { Text("Open in Chromium") }
-            }
-            .keyboardShortcut("e", modifiers: [.option, .command])
-            .disabled(page?.canSwapEngine != true)
-            Picker(
-                "Engine for This Site",
-                selection: Binding(get: { page?.siteEngine }, set: { page?.setSiteEngine($0) })
-            ) {
-                if let parent = page?.inheritedEngine {
-                    Text("Same as \(parent.site)").tag(EngineKind?.none)
-                } else {
-                    Text("Same as Space").tag(EngineKind?.none)
+            #if !PLUME_STORE
+                Button {
+                    page?.swapEngine()
+                } label: {
+                    if page?.navigation.engine == .chromium { Text("Open in WebKit") } else { Text("Open in Chromium") }
                 }
-                ForEach(EngineKind.allCases, id: \.self) { kind in
-                    Text(kind.title).tag(EngineKind?.some(kind))
+                .keyboardShortcut("e", modifiers: [.option, .command])
+                .disabled(page?.canSwapEngine != true)
+                Picker(
+                    "Engine for This Site",
+                    selection: Binding(get: { page?.siteEngine }, set: { page?.setSiteEngine($0) })
+                ) {
+                    if let parent = page?.inheritedEngine {
+                        Text("Same as \(parent.site)").tag(EngineKind?.none)
+                    } else {
+                        Text("Same as Space").tag(EngineKind?.none)
+                    }
+                    ForEach(EngineKind.allCases, id: \.self) { kind in
+                        Text(kind.title).tag(EngineKind?.some(kind))
+                    }
                 }
-            }
-            .disabled(page?.navigation.secureSite == nil || page?.navigation.engines?.available != true)
-            Divider()
+                .disabled(page?.navigation.secureSite == nil || page?.navigation.engines?.available != true)
+                Divider()
+            #endif
             Button("Website JavaScript") { page?.navigation.showingScripts.toggle() }
                 .keyboardShortcut("j", modifiers: [.option, .command])
                 .disabled(page?.navigation.siteDetailsSite == nil || page?.phase != .ready)
@@ -270,10 +272,12 @@ struct SidebarCommands: Commands {
         }
         CommandGroup(after: .windowArrangement) {
             Button("Extensions") { show(.extensions) }
-            Button("Proxy & Kill Switch") {
-                preferences.selectPrivacy(.proxy)
-                openSettings()
-            }
+            #if !PLUME_STORE
+                Button("Proxy & Kill Switch") {
+                    preferences.selectPrivacy(.proxy)
+                    openSettings()
+                }
+            #endif
             Button("Location Access") {
                 preferences.selectPrivacy(.sites)
                 openSettings()

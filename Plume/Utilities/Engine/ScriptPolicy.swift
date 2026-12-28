@@ -5,18 +5,22 @@ import Observation
 @Observable final class ScriptPolicy {
     /// All restrictions, including blocks that could not yet be saved.
     var restricted: Set<String> { blocked.union(unsavedBlocks) }
-    /// Live pages sharing the policy, without retaining a tab or its storage.
-    @ObservationIgnored let chromiumPages = NSHashTable<ChromiumPage>.weakObjects()
+    #if !PLUME_STORE
+        /// Live pages sharing the policy, without retaining a tab or its storage.
+        @ObservationIgnored let chromiumPages = NSHashTable<ChromiumPage>.weakObjects()
+    #endif
     /// Live WebKit pages whose current document may have received a playback exception.
     @ObservationIgnored let webKitPages = NSHashTable<WebKitPage>.weakObjects()
 
     private func updateChromium() {
-        // One page speaks for its whole profile, but a space can have a saved and a temporary one at the same time.
-        var profiles: [ChromiumContext] = []
-        for page in chromiumPages.allObjects where page.receivesScripts && !profiles.contains(page.context) {
-            profiles.append(page.context)
-            page.updateScripts()
-        }
+        #if !PLUME_STORE
+            // One page speaks for its whole profile, but a space can have a saved and a temporary one at the same time.
+            var profiles: [ChromiumContext] = []
+            for page in chromiumPages.allObjects where page.receivesScripts && !profiles.contains(page.context) {
+                profiles.append(page.context)
+                page.updateScripts()
+            }
+        #endif
     }
 
     private var blocked = Set<String>()

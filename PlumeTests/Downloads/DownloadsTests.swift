@@ -35,7 +35,7 @@ import Testing
                 try await Task.sleep(for: .milliseconds(10))
             }
             #expect(model.items.first?.phase == .saved(file))
-            #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+            try expectDownloadMark(on: file)
         }
         await model.end()
         #expect(model.items.isEmpty && model.previous.isEmpty)
@@ -150,7 +150,7 @@ import Testing
         #expect(try Data(contentsOf: old) == Data("old".utf8))
         _ = try await DownloadLocation.place(staged, at: old, replacing: true)
         #expect(try Data(contentsOf: old) == Data("new".utf8))
-        #expect(try old.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        try expectDownloadMark(on: old)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).count == 1)
         let left = staged.deletingLastPathComponent().path(percentEncoded: false)
         #expect(!FileManager.default.fileExists(atPath: left))
@@ -258,16 +258,21 @@ import Testing
         let delivered = try await DownloadLocation.place(staged, in: folder)
         #expect(delivered.lastPathComponent == "Plume-main 2.zip")
         #expect(try Data(contentsOf: folder.appending(path: "Plume-main.zip")) == Data("taken".utf8))
-        let values = try delivered.resourceValues(forKeys: [.quarantinePropertiesKey, .isRegularFileKey])
-        #expect(values.isRegularFile == true && values.quarantineProperties?.isEmpty == false)
+        #expect(try delivered.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true)
+        try expectDownloadMark(on: delivered)
         #expect(!FileManager.default.fileExists(atPath: staged.path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: staged.deletingLastPathComponent().path(percentEncoded: false)))
         let id = try #require(UUID(uuidString: staged.deletingLastPathComponent().lastPathComponent))
-        let receipt = try #require(
-            DownloadReceipt(id: id, delivered: delivered, site: "birds.example", caution: true))
-        #expect(try await receipt.verified().standardizedFileURL == delivered.standardizedFileURL)
-        let decoded = try JSONDecoder().decode(DownloadReceipt.self, from: JSONEncoder().encode(receipt))
-        #expect(decoded.matches(receipt) && decoded.destination != nil)
+        #if os(macOS)
+            let receipt = try #require(
+                DownloadReceipt(id: id, delivered: delivered, site: "birds.example", caution: true))
+            #expect(try await receipt.verified().standardizedFileURL == delivered.standardizedFileURL)
+            let decoded = try JSONDecoder().decode(DownloadReceipt.self, from: JSONEncoder().encode(receipt))
+            #expect(decoded.matches(receipt) && decoded.destination != nil)
+        #else
+            // Only Plume’s own folder in Files counts as delivered.
+            #expect(DownloadReceipt(id: id, delivered: delivered, site: "birds.example", caution: true) == nil)
+        #endif
     }
 
     @Test func `Delivery never replaces a link or follows it`() async throws {
@@ -342,56 +347,56 @@ import Testing
         #expect(transfer.attempts == [Data([1]), Data([2]), nil, nil])
     }
 
-    @Test(arguments: ["pdf", "spoof", "other", "failed", "missing", "viewer", "default"])
-    func `Quarantine precedes a possible PDF open`(kind: String) async throws {
-        defer { try? FileManager.default.removeItem(at: root) }
-        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let suite = UUID().uuidString
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set(try folder.bookmarkData(options: [.withSecurityScope]), forKey: "downloads.folderBookmark")
-        let location = DownloadLocation(defaults: defaults)
-        try #require(location.custom && location.folder?.standardizedFileURL == folder.standardizedFileURL)
-        try #require(!location.opensPDFs)
-        if kind != "default" { location.opensPDFs = true }
-        var opened: [URL] = []
-        let model = DownloadsModel(
-            files: DownloadFiles(root: root),
-            open: { file in
-                #expect(
-                    try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
-                opened.append(file)
-                if kind == "viewer" { throw CocoaError(.fileReadUnknown) }
-            }, location: location)
-        let transfer = try transport()
-        model.receive(transfer)
-        let item = try #require(model.items.first)
-        let proposed = await transfer.observer?.destination(
-            name: "../../sample.pdf", mime: kind == "other" ? "text/plain" : "application/pdf")
-        let file = try #require(proposed)
-        #expect(!FileManager.default.fileExists(atPath: file.path()))
-        if kind != "missing" {
-            try Data((kind == "spoof" ? "<html>" : "%PDF-1.4").utf8).write(to: file, options: .withoutOverwriting)
+    #if os(macOS)
+        @Test(arguments: ["pdf", "spoof", "other", "failed", "missing", "viewer", "default"])
+        func `Quarantine precedes a possible PDF open`(kind: String) async throws {
+            defer { try? FileManager.default.removeItem(at: root) }
+            let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let suite = UUID().uuidString
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(try folder.bookmarkData(options: [.withSecurityScope]), forKey: "downloads.folderBookmark")
+            let location = DownloadLocation(defaults: defaults)
+            try #require(location.custom && location.folder?.standardizedFileURL == folder.standardizedFileURL)
+            try #require(!location.opensPDFs)
+            if kind != "default" { location.opensPDFs = true }
+            var opened: [URL] = []
+            let model = DownloadsModel(
+                files: DownloadFiles(root: root),
+                open: { file in
+                    try expectDownloadMark(on: file)
+                    opened.append(file)
+                    if kind == "viewer" { throw CocoaError(.fileReadUnknown) }
+                }, location: location)
+            let transfer = try transport()
+            model.receive(transfer)
+            let item = try #require(model.items.first)
+            let proposed = await transfer.observer?.destination(
+                name: "../../sample.pdf", mime: kind == "other" ? "text/plain" : "application/pdf")
+            let file = try #require(proposed)
+            #expect(!FileManager.default.fileExists(atPath: file.path()))
+            if kind != "missing" {
+                try Data((kind == "spoof" ? "<html>" : "%PDF-1.4").utf8).write(to: file, options: .withoutOverwriting)
+            }
+            #expect(opened.isEmpty)
+            if kind == "failed" { transfer.observer?.failed(resume: nil) }
+            transfer.observer?.finished()
+            transfer.observer?.finished()
+            let end = ContinuousClock.now + .seconds(4)
+            while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
+            let delivered = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
+            if kind == "failed" || kind == "missing" {
+                #expect(item.phase == .failed)
+            } else {
+                #expect(item.phase == (kind == "viewer" ? .previewFailed(delivered) : .saved(delivered)))
+                let fresh = URL(filePath: delivered.path(percentEncoded: false))
+                try expectDownloadMark(on: fresh)
+            }
+            #expect(opened == (kind == "pdf" || kind == "viewer" ? [delivered] : []))
         }
-        #expect(opened.isEmpty)
-        if kind == "failed" { transfer.observer?.failed(resume: nil) }
-        transfer.observer?.finished()
-        transfer.observer?.finished()
-        let end = ContinuousClock.now + .seconds(4)
-        while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
-        let delivered = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
-        if kind == "failed" || kind == "missing" {
-            #expect(item.phase == .failed)
-        } else {
-            #expect(item.phase == (kind == "viewer" ? .previewFailed(delivered) : .saved(delivered)))
-            let fresh = URL(filePath: delivered.path(percentEncoded: false))
-            #expect(
-                try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
-        }
-        #expect(opened == (kind == "pdf" || kind == "viewer" ? [delivered] : []))
-    }
+    #endif
 
     @Test(arguments: [true, false])
     func `Explicitly downloaded flagged files stay quarantined and never launch`(privateWindow: Bool) async throws {
@@ -411,7 +416,7 @@ import Testing
         #expect(item.caution)
         #expect(item.phase == .saved(file))
         #expect(!model.unfinished)
-        #expect(try file.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        try expectDownloadMark(on: file)
         await model.end()
         #expect(FileManager.default.fileExists(atPath: file.path()))
     }
@@ -905,6 +910,6 @@ import Testing
         while item.phase == .checking && .now < end { try await Task.sleep(for: .milliseconds(10)) }
         try #require(item.phase == .saved(file))
         let fresh = URL(filePath: file.path(percentEncoded: false))
-        #expect(try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false)
+        try expectDownloadMark(on: fresh)
     }
 }

@@ -14,6 +14,8 @@ Plume is one app, built as independent flows on a small shared base. <doc:Folder
 | `Utilities` | Shared code without interface. Never knows a flow | Apple frameworks |
 | `Utilities/Engine` | Everything that touches WebKit, behind protocols | WebKit |
 
+The App Store version is a second target over the same folders. <doc:AppStore> says how each target compiles only its own code, and <doc:TouchInterface> covers `App/Touch`.
+
 `AgentTools/plume check` checks staged app code for WebKit outside `Plume/Utilities/Engine`. See <doc:Maintenance>.
 
 ### Local assistant startup
@@ -34,7 +36,7 @@ Plume is one app, built as independent flows on a small shared base. <doc:Folder
 ### SwiftUI first
 
 Build new controls and screens in SwiftUI. Use AppKit only for required Mac behavior, better accessibility or a measured performance advantage.
-Keep each bridge small and document why it exists. Do not use UIKit.
+Keep each bridge small and document why it exists. On touch devices the browser interface stays in SwiftUI. The page host uses UIKit for WebKit. The Home Screen receiver uses UIKit only for the scene callbacks described in <doc:TouchInterface>.
 
 Keep the native hosts for browser pages, Peek and extension dashboards. Keep AppKit for window management, traffic lights,
 floating video placement, printing and file dialogs. SwiftUI owns the surrounding controls and reflects the engine’s observable state.
@@ -50,7 +52,7 @@ A choice button builds its native menu at activation. SwiftUI supplies the label
 
 ### The web view
 
-Use `WKWebView` inside an `NSViewRepresentable`. SwiftUI's `WebView` and `WebPage` (macOS 26) are newer and simpler, but Plume needs:
+Use `WKWebView` inside an `NSViewRepresentable`, or a `UIViewRepresentable` on iPhone and iPad. SwiftUI's `WebView` and `WebPage` (macOS 26) are newer and simpler, but Plume needs:
 - extensions, which ask each tab for its `WKWebView` (`WKWebExtensionTab.webView(for:)`),
 - snapshots for the genie and the tab overview,
 - saved state for sleeping tabs (`interactionState`),

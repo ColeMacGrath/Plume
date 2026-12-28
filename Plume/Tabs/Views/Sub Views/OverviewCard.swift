@@ -7,7 +7,7 @@ struct OverviewCard: View {
     /// Position within this window.
     let index: Int
     /// A safe, temporary thumbnail.
-    let picture: NSImage?
+    let picture: PlatformImage?
     /// The ordinary tab label, absent in private browsing.
     let badge: PageDecoration?
     /// Whether the keyboard cursor is here.
@@ -30,7 +30,7 @@ struct OverviewCard: View {
                 theme.field
                 if badge != nil, let picture {
                     GeometryReader { bounds in
-                        Image(nsImage: picture).resizable().aspectRatio(contentMode: .fill)
+                        Image(picture: picture).resizable().aspectRatio(contentMode: .fill)
                             .frame(width: bounds.size.width, height: bounds.size.height, alignment: .topLeading)
                             .accessibilityHidden(true)
                     }

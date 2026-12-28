@@ -37,9 +37,12 @@ import WebKit
         engine.status.location = .web(site, secure: true)
         engine.status.canAnswer = { true }
         let origin = main.securityOrigin
-        var legacy: [WKPermissionDecision] = []
-        engine.denyLegacyLocation(view, origin: origin, frame: main) { legacy.append($0) }
-        #expect(legacy == [.deny])
+        #if !PLUME_STORE
+            var legacy: [WKPermissionDecision] = []
+            engine.denyLegacyLocation(view, origin: origin, frame: main) { legacy.append($0) }
+            #expect(legacy == [.deny])
+        #endif
+
         for frame in [main, embedded] {
             #expect(await engine.webView(view, requestGeolocationPermissionFor: origin, initiatedBy: frame) == .deny)
         }
@@ -71,6 +74,10 @@ import WebKit
         default: page.revokeLocation()
         }
         #expect(page.locationSite == nil)
+        #if os(iOS)
+            // iOS ends hidden pages to get memory back, so Plume opens them again instead of showing an error.
+            let reason = reason == .terminated ? nil : reason
+        #endif
         #expect(page.failure == reason)
         #expect(ready == (reason == nil))
         guard reason == nil else { return }

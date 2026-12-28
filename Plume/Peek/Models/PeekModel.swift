@@ -1,4 +1,4 @@
-import AppKit
+import SwiftUI
 import Observation
 
 /// A single isolated document with no persistent history or window restoration.
@@ -70,8 +70,8 @@ import Observation
     }
 
     /// Returns the borrowed document view without transferring its session to a tab.
-    func open() -> NSView {
-        guard !closed else { return NSView() }
+    func open() -> PlatformView {
+        guard !closed else { return PlatformView(frame: .zero) }
         return engine.open { [weak self] success in
             guard let self, !closed else { return }
             ready = success

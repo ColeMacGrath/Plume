@@ -27,6 +27,10 @@ struct DeviceQuestion: View {
                     title: "Share your entire screen?", symbol: "rectangle.on.rectangle", site: request.requester)
             case .location:
                 QuestionHeading(title: "Use your location?", symbol: "location.fill", site: request.requester)
+            #if os(iOS)
+                case .motion:
+                    QuestionHeading(title: "Use motion and orientation?", symbol: "gyroscope", site: request.requester)
+            #endif
             }
             if request.embedded {
                 Text("Embedded in \(QuestionHeading.wrapped(request.site))")
@@ -48,7 +52,7 @@ struct DeviceQuestion: View {
                 }
                 .defaultFocus($denying, true)
             } else {
-                if !request.embedded {
+                if !request.embedded, request.usesCapture {
                     Text(
                         "Plume remembers your choice until you quit. Access continues across tabs. Close this tab to stop access."
                     )
@@ -76,14 +80,14 @@ struct DeviceQuestion: View {
             guard model.prompt(for: page) == prompt, !Task.isCancelled else { return }
             ready = prompt.id
         }
-        .font(.callout)
+        .font(Theme.answer)
         .buttonStyle(.glass)
-        .controlSize(.regular)
+        .controlSize(Theme.answerControl)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
 
-#if DEBUG
+#if DEBUG && os(macOS)
     #Preview {
         let example = SitePanelView.preview()
         if let prompt = example.model.question {

@@ -20,8 +20,8 @@ import SwiftData
 }
 
 /// The only fields that survive quitting.
-nonisolated struct SavedTabs: Codable {
-    private struct Entry: Codable {
+nonisolated struct SavedTabs: Codable, Equatable {
+    private struct Entry: Codable, Equatable {
         let id: UUID
         let address: String?
         let pinned: Bool
@@ -29,6 +29,7 @@ nonisolated struct SavedTabs: Codable {
         let customName: String?
         let artwork: PinArtwork?
         let artworkDetail: Data?
+        let packedArtwork: Data?
         let icon: Data?
         let keepAwake: Bool
         let closed: Bool
@@ -53,8 +54,11 @@ nonisolated struct SavedTabs: Codable {
         selection = session.selection
         var remaining = includingIcons ? 512 * 1024 : 0
         entries = session.tabs.map {
-            let artwork = includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https" ? $0.artwork : nil
+            var artwork = includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https" ? $0.artwork : nil
             let icon = Self.picture($0.pinIcon, pinned: $0.pinned, address: $0.savedAddress, remaining: &remaining)
+            if let image = artwork, image.detail != nil || image.packed != nil, !Self.reserve(&remaining) {
+                artwork = image.compact
+            }
             return Entry(
                 id: $0.id,
                 address: $0.savedAddress?.url.scheme?.lowercased() == "http"
@@ -64,18 +68,17 @@ nonisolated struct SavedTabs: Codable {
                     ? Tab.cleanPinTitle($0.pinTitle) : nil,
                 customName: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https"
                     ? Tab.cleanPinTitle($0.customName) : nil,
-                artwork: artwork, artworkDetail: Self.detail(artwork?.detail, remaining: &remaining),
+                artwork: artwork, artworkDetail: artwork?.detail, packedArtwork: artwork?.packed,
                 icon: icon,
                 keepAwake: $0.keepAwake, closed: $0.state == .closed, inactiveSince: $0.inactiveSince)
         }
     }
 
-    private static func detail(_ data: Data?, remaining: inout Int) -> Data? {
-        guard let data, data.count == IsolatedImage.iconSide * IsolatedImage.iconSide * 4,
-            data.count <= remaining
-        else { return nil }
-        remaining -= data.count
-        return data
+    // Reserve a full slot even for tiny streams to bound the number of expanded pictures.
+    private static func reserve(_ remaining: inout Int) -> Bool {
+        guard remaining >= IsolatedImage.pinBudget else { return false }
+        remaining -= IsolatedImage.pinBudget
+        return true
     }
 
     private static func picture(_ data: Data?, pinned: Bool, address: WebAddress?, remaining: inout Int) -> Data? {
@@ -111,8 +114,11 @@ nonisolated struct SavedTabs: Codable {
             }
             let state: Tab.State = entry.closed ? .closed : entry.id == saved.selection ? .open : .asleep
             var artwork = entry.pinned && address != nil ? entry.artwork : nil
-            if let compact = artwork, let detail = detail(entry.artworkDetail, remaining: &remaining) {
-                artwork = compact.restoringDetail(detail)
+            let icon = picture(entry.icon, pinned: entry.pinned, address: address, remaining: &remaining)
+            if let compact = artwork, entry.artworkDetail != nil || entry.packedArtwork != nil,
+                reserve(&remaining)
+            {
+                artwork = compact.restoring(detail: entry.artworkDetail, packed: entry.packedArtwork) ?? compact
             }
             tabs.append(
                 Tab(
@@ -120,7 +126,7 @@ nonisolated struct SavedTabs: Codable {
                     pinTitle: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.pinTitle) : nil,
                     customName: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.customName) : nil,
                     artwork: artwork,
-                    pinIcon: picture(entry.icon, pinned: entry.pinned, address: address, remaining: &remaining),
+                    pinIcon: icon,
                     keepAwake: entry.keepAwake, state: state,
                     inactiveSince: entry.inactiveSince))
         }

@@ -5,8 +5,16 @@ import Observation
 @Observable final class SyncModel {
     /// Whether this installation has a provisioned database or an offline test double.
     var available: Bool { run != nil }
-    /// Explicit consent for sync on the local device.
+    /// Whether sync is on for this device.
+    ///
+    /// It starts on. Turning it off, or a saved choice that something else changed, keeps it off.
     private(set) var enabled: Bool
+    /// Whether the person still has to hear that sync is on.
+    ///
+    /// Nothing leaves the device before that.
+    private(set) var needsNotice: Bool
+    /// The window that shows the notice, until a person answers there.
+    private(set) var noticeWindow: UUID?
     /// The time of the last acknowledged and locally applied merge.
     private(set) var last: Date?
     /// Whether a transfer is running.
@@ -60,7 +68,9 @@ import Observation
         consent = defaults.map {
             SealedSwitch(key: environment.consentKey, safe: false, defaults: $0, scope: scope)
         }
-        enabled = run != nil && consent?.read() == true
+        let isFresh = run != nil && consent?.isUndecided == true
+        needsNotice = isFresh
+        enabled = isFresh || run != nil && consent?.read() == true
         last = defaults?.object(forKey: environment.dateKey) as? Date
     }
 
@@ -69,6 +79,7 @@ import Observation
     /// - Parameter value: The local sync preference for this database.
     func enable(_ value: Bool) {
         guard available, enabled != value else { return }
+        needsNotice = false
         enabled = value
         if value { startOver() }
         consent?.write(value)
@@ -80,6 +91,30 @@ import Observation
             pending?.cancel()
             operation?.cancel()
         }
+    }
+
+    /// Lets the first window in front show the notice.
+    ///
+    /// - Parameter window: The window that came to the front.
+    func claimNotice(for window: UUID) {
+        guard needsNotice, noticeWindow == nil else { return }
+        noticeWindow = window
+    }
+
+    /// Frees the notice for another window.
+    ///
+    /// - Parameter window: The window that closed, or left the screen of an iPhone or iPad.
+    func releaseNotice(from window: UUID) {
+        if noticeWindow == window { noticeWindow = nil }
+    }
+
+    /// Starts the first transfer once the person knows that sync is on.
+    func confirm() {
+        guard needsNotice else { return }
+        needsNotice = false
+        startOver()
+        consent?.write(true)
+        refresh()
     }
 
     /// Lets the person begin again when the saved copy of the last sync is gone.
@@ -95,7 +130,7 @@ import Observation
 
     /// Schedules one transfer after a burst of ordinary edits.
     func changed() {
-        guard enabled, !pausedForProxy else { return }
+        guard enabled, !needsNotice, !pausedForProxy else { return }
         pending?.cancel()
         pending = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(3), tolerance: .seconds(1)) } catch { return }
@@ -105,7 +140,7 @@ import Observation
 
     /// Compares both replicas on activation or explicit retry without overlapping writes.
     func refresh() {
-        guard enabled, !pausedForProxy, let run else { return }
+        guard enabled, !needsNotice, !pausedForProxy, let run else { return }
         pending?.cancel()
         if running { again = true; return }
         running = true

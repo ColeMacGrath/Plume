@@ -15,8 +15,26 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
         let address: String
         /// An explicit user choice, never a page title.
         var customName: String?
-        /// A user-selected thumbnail without metadata.
+        /// A user-selected thumbnail and any available display pixels, without metadata.
         var artwork: PinArtwork?
+
+        // Exactly one optional display representation can accompany the original thumbnail.
+        private struct Record: Codable {
+            let id: UUID
+            let address: String
+            let customName: String?
+            let artwork: PinArtwork?
+            let artworkDetail: Data?
+            let packedArtwork: Data?
+        }
+
+        /// Writes the compact thumbnail and its optional display pixels together.
+        func encode(to encoder: any Encoder) throws {
+            try Record(
+                id: id, address: address, customName: customName, artwork: artwork,
+                artworkDetail: artwork?.detail, packedArtwork: artwork?.packed
+            ).encode(to: encoder)
+        }
     }
 
     /// Display metadata and deliberately saved items, excluding local grants.
@@ -46,13 +64,16 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
     var routes: [String: UUID] = [:]
 
     /// Rejects the entire collection before saving or applying any of it.
-    func validate() throws {
+    /// - Parameter stored: Require the declared format and expansion budget on received or saved data.
+    /// - Throws: ``SyncIssue/invalid`` for an unsafe or inconsistent collection, or a validation error for a space.
+    func validate(stored: Bool = false) throws {
         let owners = Set(profiles.map(\.id))
-        guard (1...2).contains(version), owners.contains(Self.primary), routes.count <= 128,
+        guard (1...3).contains(version), owners.contains(Self.primary), routes.count <= 128,
             routes.allSatisfy({ LinkRule.domain($0.key) == $0.key && owners.contains($0.value) }),
             SpaceListing.valid(profiles.map { SpaceListing($0.local(Self.primary, position: 0)) })
         else { throw SyncIssue.invalid }
         var pins = Set<UUID>()
+        var pictures = 0
         for profile in profiles {
             try profile.local(Self.primary, position: 0).validate()
             guard profile.pins.count <= 1000,
@@ -63,6 +84,13 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
                 guard item.picture == nil else { throw SyncIssue.invalid }
             }
             for pin in profile.pins {
+                if stored {
+                    if version < 2 && (pin.customName != nil || pin.artwork != nil) { throw SyncIssue.invalid }
+                    if pin.artwork?.detail != nil || pin.artwork?.packed != nil {
+                        pictures += 1
+                        guard version == 3, pictures <= Self.pictureLimit else { throw SyncIssue.invalid }
+                    }
+                }
                 guard pins.insert(pin.id).inserted, Tab.cleanPinTitle(pin.customName) == pin.customName,
                     let url = URL(string: pin.address, encodingInvalidCharacters: false),
                     url.scheme == "https", !WebKitPage.signInAddress(url), WebAddress(url) != nil
@@ -70,6 +98,9 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
             }
         }
     }
+
+    /// Bound work in the image helper even when many pictures compress to a few bytes each.
+    static let pictureLimit = 10
 
     /// Resolves independent offline edits against the last acknowledged collection.
     ///
@@ -96,13 +127,22 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
             // A name and an icon can change independently on disconnected Macs.
             let priorPins = Dictionary(uniqueKeysWithValues: (previous?.pins ?? []).map { ($0.id, $0) })
             let localPins = Dictionary(uniqueKeysWithValues: a.pins.map { ($0.id, $0) })
+            let serverPins = Dictionary(uniqueKeysWithValues: b.pins.map { ($0.id, $0) })
             for index in profile.pins.indices {
-                let pin = profile.pins[index]
-                guard let prior = priorPins[pin.id], let mine = localPins[pin.id],
-                    prior.address == pin.address, mine.address == pin.address
-                else { continue }
-                if pin.customName == prior.customName { profile.pins[index].customName = mine.customName }
-                if pin.artwork == prior.artwork { profile.pins[index].artwork = mine.artwork }
+                var pin = profile.pins[index]
+                guard let mine = localPins[pin.id], let theirs = serverPins[pin.id] else { continue }
+                if let prior = priorPins[pin.id], prior.address == theirs.address {
+                    // A resolution upgrade alone must not win over an offline edit or reset.
+                    let sameImage = PinArtwork.sameChoice(theirs.artwork, prior.artwork)
+                    if mine.address == prior.address {
+                        if theirs.customName == prior.customName { pin.customName = mine.customName }
+                        if sameImage { pin.artwork = mine.artwork }
+                    } else if sameImage && theirs.customName == prior.customName {
+                        pin = mine
+                    }
+                }
+                pin.artwork = pin.artwork?.preferringDetail(from: theirs.artwork).preferringDetail(from: mine.artwork)
+                profile.pins[index] = pin
             }
             result.profiles[i] = profile
         }
@@ -137,6 +177,21 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
     }
 }
 
+nonisolated extension SyncCollection.Pin {
+    /// Accepts legacy thumbnails and rejects malformed or orphaned detail.
+    init(from decoder: any Decoder) throws {
+        let record = try Record(from: decoder)
+        var image = record.artwork
+        if record.artworkDetail != nil || record.packedArtwork != nil {
+            guard let restored = image?.restoring(detail: record.artworkDetail, packed: record.packedArtwork) else {
+                throw SyncIssue.invalid
+            }
+            image = restored
+        }
+        self.init(id: record.id, address: record.address, customName: record.customName, artwork: image)
+    }
+}
+
 /// A single acknowledged CloudKit revision and its account binding.
 nonisolated struct SyncCheckpoint: Codable, Sendable {
     /// Private CloudKit user record name, retained only in protected data.
@@ -146,13 +201,82 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
     /// Validated ordinary content.
     let collection: SyncCollection
 
+    private static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        return encoder
+    }
+
+    /// Uses the same format for the cloud size check and the local comparison copy.
+    /// - Returns: JSON with Base64 data and no optional slash escaping.
+    /// - Throws: An encoding error for an invalid record.
+    func encoded() throws -> Data {
+        try Self.encoder.encode(self)
+    }
+
+    // Give all saved items and compact thumbnails priority over optional display pixels.
+    private func fittingArtwork() throws -> Self {
+        var compact = collection
+        var positions: [(Int, Int)] = []
+        for i in compact.profiles.indices {
+            try Task.checkCancellation()
+            for j in compact.profiles[i].pins.indices {
+                guard let image = compact.profiles[i].pins[j].artwork, image.detail != nil || image.packed != nil
+                else { continue }
+                guard let thumbnail = image.compact else { throw SyncIssue.invalid }
+                compact.profiles[i].pins[j].artwork = thumbnail
+                positions.append((i, j))
+            }
+        }
+        guard !positions.isEmpty else { return self }
+        let base = Self(account: account, revision: revision, collection: compact)
+        var available = SyncCollection.limit - (try base.encoded().count)
+        guard available >= 0 else { throw SyncIssue.full }
+        // Use actual encoded costs. A later compressed picture can fit even if an earlier one didn’t.
+        let encoder = Self.encoder
+        var remaining = SyncCollection.pictureLimit
+        for (i, j) in positions {
+            try Task.checkCancellation()
+            guard remaining > 0, available > 0 else { break }
+            let pin = collection.profiles[i].pins[j]
+            let cost = try encoder.encode(pin).count - encoder.encode(compact.profiles[i].pins[j]).count
+            guard cost > 0 else { throw SyncIssue.invalid }
+            guard cost <= available else { continue }
+            compact.profiles[i].pins[j].artwork = pin.artwork
+            compact.version = 3
+            available -= cost
+            remaining -= 1
+        }
+        return Self(account: account, revision: revision, collection: compact)
+    }
+
     /// Checks size before decoding and validates every field afterwards.
     static func decode(_ data: Data, account: String) throws -> Self {
         guard data.count <= SyncCollection.limit else { throw SyncIssue.full }
         let result = try JSONDecoder().decode(Self.self, from: data)
         guard result.account == account, result.revision > 0 else { throw SyncIssue.account }
-        try result.collection.validate()
+        try result.collection.validate(stored: true)
         return result
+    }
+
+    // Only the image helper may open a compressed picture. Reuse identical local copies by pin and space.
+    private func expandingPictures(local: SyncCollection) async throws -> Self {
+        var result = collection
+        for i in result.profiles.indices {
+            let profile = local.profiles.first { $0.id == result.profiles[i].id }
+            for j in result.profiles[i].pins.indices {
+                let pin = result.profiles[i].pins[j]
+                guard let image = pin.artwork, image.packed != nil else { continue }
+                try Task.checkCancellation()
+                if let existing = profile?.pins.first(where: { $0.id == pin.id })?.artwork, existing == image {
+                    result.profiles[i].pins[j].artwork = existing
+                } else {
+                    guard let ready = await image.expanded() else { throw SyncIssue.invalid }
+                    result.profiles[i].pins[j].artwork = ready
+                }
+            }
+        }
+        return Self(account: account, revision: revision, collection: result)
     }
 
     /// Performs an optimistic comparison without replaying a failed write.
@@ -182,24 +306,30 @@ nonisolated struct SyncCheckpoint: Codable, Sendable {
         async throws -> (Self, Data?)
     {
         try Task.checkCancellation()
-        let remote = try data.map { try decode($0, account: user) }
+        var remote = try data.map { try decode($0, account: user) }
         if let previous {
             guard let remote else { throw SyncIssue.missing }
             guard remote.revision >= previous.revision,
+                remote.collection.version >= previous.collection.version,
                 remote.revision != previous.revision || remote.collection == previous.collection
             else { throw SyncIssue.invalid }
         }
-        if remote == nil { try local.validate() }
+        if let received = remote {
+            remote = try await received.expandingPictures(local: local)
+        } else {
+            try local.validate()
+        }
         var merged = try remote.map { try local.merging(server: $0.collection, base: previous?.collection) } ?? local
         // Older clients must pause instead of discarding new fields on their next write.
         if merged.profiles.contains(where: { $0.pins.contains { $0.customName != nil || $0.artwork != nil } }) {
-            merged.version = 2
+            merged.version = max(merged.version, 2)
         }
         if let remote, remote.collection == merged { return (remote, nil) }
         let revision = remote?.revision ?? 0
         guard revision < UInt64.max else { throw SyncIssue.invalid }
-        let next = Self(account: user, revision: revision + 1, collection: merged)
-        let bytes = try JSONEncoder().encode(next)
+        let next = try Self(account: user, revision: revision + 1, collection: merged).fittingArtwork()
+        if let remote, remote.collection == next.collection { return (remote, nil) }
+        let bytes = try next.encoded()
         guard bytes.count <= SyncCollection.limit else { throw SyncIssue.full }
         return (next, bytes)
     }

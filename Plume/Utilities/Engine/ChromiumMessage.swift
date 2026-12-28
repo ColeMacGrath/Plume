@@ -79,6 +79,8 @@ nonisolated enum ChromiumMessage {
     static let certificate = "certificate"
     /// A login field in the main document: where it is, what was submitted, and what to fill.
     static let login = "login"
+    /// Whether the page stands at its top while two fingers pull it down, and its answer.
+    static let pull = "pull"
     /// A passkey call from the main document, and Plume's answer.
     static let passkey = "passkey"
     /// A document that needs the Mac's position, and Plume's answers.

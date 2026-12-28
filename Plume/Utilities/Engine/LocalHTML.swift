@@ -55,13 +55,21 @@ struct LocalHTML: Identifiable {
     private var visible = false
     private var loading: Task<Void, Never>?
     /// The mounted document, kept alive while another tab is selected.
-    private(set) var content: NSView?
+    private(set) var content: PlatformView?
     /// The current rights, independent of a remembered decision.
     private(set) var rights = HTMLRights()
     /// Active saved decision, cleared on revocation.
     private(set) var grantID: UUID?
     /// The space's optional persistence service.
-    var permissions: HTMLPermissions? { proxy?.htmlPermissions }
+    ///
+    /// iPhone and iPad allow a file once only. They have no list where a remembered choice could be taken back.
+    var permissions: HTMLPermissions? {
+        #if os(macOS)
+            proxy?.htmlPermissions
+        #else
+            nil
+        #endif
+    }
     /// The file name shown in the native approval.
     var name: String { file.url.lastPathComponent }
     /// Whether the local permissions sheet is visible.
@@ -162,6 +170,16 @@ struct LocalHTML: Identifiable {
         load(folder: selected)
     }
 
+    #if os(iOS)
+        /// Whether nothing under a finger can scroll up any more.
+        ///
+        /// - Parameter point: The finger, in the window.
+        /// - Returns: True while no document is mounted.
+        func isAtTop(under point: CGPoint) -> Bool {
+            (content as? WKWebView)?.isScrolledToTop(under: point) != false
+        }
+    #endif
+
     /// Rechecks the active grant before reloading from disk.
     func reload() { load(folder: folder) }
 
@@ -194,7 +212,7 @@ struct LocalHTML: Identifiable {
             let configuration = WKWebViewConfiguration()
             let store = WKWebsiteDataStore.nonPersistent()
             if rights.network {
-                guard let proxy, !proxy.controller.engine.lockedOut else { failed = true; return }
+                guard let proxy, !proxy.lockedOut else { failed = true; return }
                 proxy.apply(to: store)
                 guard let trackers = await StarterRules.shared.rules() else {
                     if !Task.isCancelled { failed = true }
@@ -203,7 +221,7 @@ struct LocalHTML: Identifiable {
                 guard !Task.isCancelled, !closed else { return }
                 configuration.userContentController.add(trackers)
             } else {
-                store.proxyConfigurations = [ProxyNetworkConfig.closedSinkConfiguration()]
+                store.proxyConfigurations = [.nowhere]
                 // WebKit's content rule grammar does not support regular expression alternation.
                 let rules = """
                     [
@@ -220,7 +238,7 @@ struct LocalHTML: Identifiable {
                 configuration.userContentController.add(list)
             }
             configuration.defaultWebpagePreferences.allowsContentJavaScript = rights.scripts
-            if rights.scripts, !PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied {
+            if rights.scripts, !Self.turnOffCalls(in: configuration) {
                 failed = true
                 return
             }
@@ -242,6 +260,29 @@ struct LocalHTML: Identifiable {
             content = view
             if view.loadFileURL(file.url, allowingReadAccessTo: rights.assets ? scope : file.url) == nil { fail(view) }
         }
+    }
+
+    /// Takes away the calls of a page whose scripts may run.
+    ///
+    /// They reach other computers without the space’s proxy and without the rules that keep a file offline.
+    ///
+    /// The App Store version has no public switch for calls alone. It uses Lockdown Mode for this document and its
+    /// frames, which also leaves out WebTransport, WebAssembly, WebGL, service workers and the compiler that makes scripts
+    /// fast. Should a later system bring calls back, the document stops before its first script.
+    ///
+    /// - Parameter configuration: The settings of a view that doesn’t exist yet.
+    /// - Returns: False when calls stay on. The file must not open then.
+    static func turnOffCalls(in configuration: WKWebViewConfiguration) -> Bool {
+        #if PLUME_STORE
+            configuration.defaultWebpagePreferences.isLockdownModeEnabled = true
+            configuration.userContentController.addUserScript(
+                WKUserScript(
+                    source: "if (typeof RTCPeerConnection !== 'undefined') window.stop();",
+                    injectionTime: .atDocumentStart, forMainFrameOnly: false))
+            return configuration.defaultWebpagePreferences.isLockdownModeEnabled
+        #else
+            return PrivateWebKit.live.disablePeerConnections(on: configuration.preferences).isApplied
+        #endif
     }
 
     /// Stops the document and balances security-scoped access when the tab or window closes.
@@ -323,22 +364,39 @@ struct LocalHTML: Identifiable {
         initiatedBy frame: WKFrameInfo
     ) async -> WKPermissionDecision { .deny }
 
-    func webView(
-        _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
-        initiatedByFrame frame: WKFrameInfo,
-        completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
-    ) { completionHandler(nil) }
+    #if os(macOS)
+        func webView(
+            _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+            initiatedByFrame frame: WKFrameInfo,
+            completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void
+        ) { completionHandler(nil) }
+    #endif
 }
 
-/// Attaches the tab’s existing isolated document to the active viewport.
-struct LocalHTMLView: NSViewRepresentable {
-    /// The validated document owned by the tab.
-    let content: NSView
+#if os(macOS)
+    /// Attaches the tab’s existing isolated document to the active viewport.
+    struct LocalHTMLView: NSViewRepresentable {
+        /// The validated document owned by the tab.
+        let content: NSView
 
-    func makeNSView(context: Context) -> NSView { content }
-    func updateNSView(_ view: NSView, context: Context) {}
+        func makeNSView(context: Context) -> NSView { content }
+        func updateNSView(_ view: NSView, context: Context) {}
 
-    static func dismantleNSView(_ view: NSView, coordinator: ()) {
-        (view as? WKWebView)?.pauseAllMediaPlayback()
+        static func dismantleNSView(_ view: NSView, coordinator: ()) {
+            (view as? WKWebView)?.pauseAllMediaPlayback()
+        }
     }
-}
+#else
+    /// Attaches the tab’s existing isolated document to the active viewport.
+    struct LocalHTMLView: UIViewRepresentable {
+        /// The validated document owned by the tab.
+        let content: UIView
+
+        func makeUIView(context: Context) -> UIView { content }
+        func updateUIView(_ view: UIView, context: Context) {}
+
+        static func dismantleUIView(_ view: UIView, coordinator: ()) {
+            (view as? WKWebView)?.pauseAllMediaPlayback()
+        }
+    }
+#endif

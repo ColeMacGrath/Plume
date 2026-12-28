@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// The opt-in switch and last verified update in General settings.
+/// The switch and last verified update in General settings.
 struct SyncView: View {
     /// The ordinary installation's sync coordinator.
     let model: SyncModel
-    /// Navigates to the shared routing settings.
-    var showPrivacy: (() -> Void)?
+    #if !PLUME_STORE
+        /// Navigates to the shared routing settings.
+        var showPrivacy: (() -> Void)?
+    #endif
     @Environment(\.plumeTheme) private var theme
 
     var body: some View {
         Section {
-            HStack {
+            HStack(spacing: 8) {
                 Image(systemName: "icloud").foregroundStyle(.tint).accessibilityHidden(true)
                 Toggle("Sync with iCloud", isOn: Binding(get: { model.enabled }, set: { model.enable($0) }))
                     .toggleStyle(.switch).disabled(!model.available).accessibilityIdentifier("cloudSwitch")
@@ -18,8 +20,12 @@ struct SyncView: View {
             if model.enabled {
                 HStack {
                     if model.pausedForProxy {
-                        Text("Sync paused by your proxy settings in Privacy.")
-                        if let showPrivacy { Button("Proxy settings", action: showPrivacy) }
+                        #if PLUME_STORE
+                            Text("Sync starts after you decide about your saved proxy rules.")
+                        #else
+                            Text("Sync paused by your proxy settings in Privacy.")
+                            if let showPrivacy { Button("Proxy settings", action: showPrivacy) }
+                        #endif
                     } else if model.running {
                         ProgressView().controlSize(.small)
                         Text("Syncing…")
@@ -36,8 +42,9 @@ struct SyncView: View {
                         Text("Last synced \(date, format: .dateTime.month().day().hour().minute())")
                     }
                     Spacer()
-                    Button("Sync now") { model.refresh() }.disabled(model.running || model.pausedForProxy)
-                }.font(.callout)
+                    Button("Sync now") { if model.needsNotice { model.confirm() } else { model.refresh() } }.disabled(
+                        model.running || model.pausedForProxy)
+                }.font(Theme.note)
             }
         } footer: {
             if model.available {

@@ -3,8 +3,6 @@ import SwiftUI
     import os
 #endif
 
-extension BrowserModel: TabContent {}
-
 /// Connects the tab list to the selected page in one window.
 struct MainWindow: View {
     private let isPrivate: Bool
@@ -61,7 +59,11 @@ struct MainWindow: View {
     @State private var trip: ShelfTrip?
     @State private var shelfExit = ShelfExit()
     @State private var revealingPage = false
-    private var safeBrowsing: Bool { SafeBrowsing.shared.enabled }
+    #if !PLUME_STORE
+        private var safeBrowsing: Bool { SafeBrowsing.shared.enabled }
+    #else
+        private let safeBrowsing = false
+    #endif
     @State private var captureID: UUID?
     @State private var searchRequest = 0
     @State private var editRequest = 0
@@ -104,38 +106,36 @@ struct MainWindow: View {
             let delay: Duration = .seconds(300)
         #endif
         let tabs = TabsModel(store: sessions.windowStore, delay: delay, usesStartPage: start) {
-            [
-                space = sessions.space, downloads = sessions.downloads, scripts = sessions.scripts,
-                history = sessions.history, library = LibraryAccess.ordinary(sessions),
-                httpExceptions = sessions.httpExceptions, weak sessions
-            ] restoration in
+            [space = sessions.space, services = PageServices(sessions)] restoration in
             #if DEBUG
                 if failOnce {
                     failOnce = false
-                    if CommandLine.arguments.contains("-uitest-proxy-return"),
-                        restoration.address?.authority == "tidewater.example"
-                    {
-                        let server = ProxyEndpoint(name: "Offline", host: "127.0.0.1", port: 9)
-                        var policy = ProxyConfigurationSet()
-                        policy.endpoints = [server]
-                        if let rule = ProxyRule(rawPattern: "tidewater.example", action: .proxy(server.id)) {
-                            policy.globalRules = [rule]
-                            let proxy = ProxyController(initial: policy)
-                            let storage = WebKitStorage()
-                            storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
-                            var offline = true
-                            proxy.fixtureProbe = { _ in
-                                defer { offline = CommandLine.arguments.contains("-uitest-stays-offline") }
-                                if !offline { try? await Task.sleep(for: .seconds(2)) }
-                                return offline ? .unreachable : .reachable(milliseconds: 1)
+                    #if !PLUME_STORE
+                        if CommandLine.arguments.contains("-uitest-proxy-return"),
+                            restoration.address?.authority == "tidewater.example"
+                        {
+                            let server = ProxyEndpoint(name: "Offline", host: "127.0.0.1", port: 9)
+                            var policy = ProxyConfigurationSet()
+                            policy.endpoints = [server]
+                            if let rule = ProxyRule(rawPattern: "tidewater.example", action: .proxy(server.id)) {
+                                policy.globalRules = [rule]
+                                let proxy = ProxyController(initial: policy)
+                                let storage = WebKitStorage()
+                                storage.proxy = WebKitProxyBridge(controller: proxy, spaceID: nil)
+                                var offline = true
+                                proxy.fixtureProbe = { _ in
+                                    defer { offline = CommandLine.arguments.contains("-uitest-stays-offline") }
+                                    if !offline { try? await Task.sleep(for: .seconds(2)) }
+                                    return offline ? .unreachable : .reachable(milliseconds: 1)
+                                }
+                                if CommandLine.arguments.contains("-uitest-proxy-cef") {
+                                    let page = ChromiumPage(storage: storage, space: nil, restoration: restoration)
+                                    return BrowserModel(engine: page)
+                                }
+                                return BrowserModel(engine: WebKitPage(storage: storage, restoration: restoration))
                             }
-                            if CommandLine.arguments.contains("-uitest-proxy-cef") {
-                                let page = ChromiumPage(storage: storage, space: nil, restoration: restoration)
-                                return BrowserModel(engine: page)
-                            }
-                            return BrowserModel(engine: WebKitPage(storage: storage, restoration: restoration))
                         }
-                    }
+                    #endif
                     let model = FakePage.preview(phase: .failed)
                     model.navigation.failure = PageFailure.allCases.first {
                         CommandLine.arguments.contains("-uitest-" + $0.rawValue)
@@ -143,31 +143,19 @@ struct MainWindow: View {
                     return model
                 }
             #endif
-            let model = browser ?? Self.makeBrowser(restoration, in: space)
-            if let history, space.identifier != nil {
-                model.navigation.onVisit = { [weak history, weak space] address, title in
-                    guard let space, !space.removing, !space.removed else { return }
-                    history?.record(address, title: title)
-                }
-            }
-            if let library, let history {
-                model.navigation.forgetVisits = { [weak history, weak sessions] authority in
-                    await history?.flush()
-                    try await library.store.eraseHistory(in: library.space, authority: authority, since: .distantPast)
-                    sessions?.forgetClosedTabs()
-                }
-            }
-            if model.navigation.scripts == nil { model.navigation.scripts = scripts }
-            model.navigation.httpExceptions = httpExceptions
-            model.navigation.downloads = downloads
-            model.navigation.pickFiles = UploadPicker.choose
+            let model = browser ?? Self.makeBrowser(restoration, in: space, services: services)
+            services.connect(model)
             return model
         }
-        tabs.extensionSpace = { [weak space = sessions.space] in space?.chromeSpace }
+        #if !PLUME_STORE
+            tabs.extensionSpace = { [weak space = sessions.space] in space?.chromeSpace }
+        #endif
         return tabs
     }
 
-    private func keepIncoming(_ address: WebAddress, space: UUID, authorization: ExternalAppCallback?) async -> Bool {
+    private func keepIncoming(
+        _ address: WebAddress, space: UUID, authorization: ExternalAppCallback?, loopback: LoopbackReturn? = nil
+    ) async -> Bool {
         func available() -> Bool {
             guard !isPrivate, !Task.isCancelled, tabs.ready, !command, library == nil, !editingSpaces,
                 !showingDownloads, recent.items.isEmpty, overview.token == nil,
@@ -185,7 +173,8 @@ struct MainWindow: View {
         guard available() else { return false }
         if space != currentProfile { await switchSpace(space) }
         guard currentProfile == space, available() else { return false }
-        return ExternalLinks.openTab(address, in: tabs, authorization: authorization, newTab: true)
+        return ExternalLinks.openTab(
+            address, in: tabs, authorization: authorization, loopback: loopback, newTab: true)
     }
 
     private func advanceSpace(_ direction: Int) {
@@ -220,46 +209,51 @@ struct MainWindow: View {
             await next.finishClosing()
             guard !Task.isCancelled, tabs === target, sessions === next else { return }
             let window = next.attach(nil, tabs: target)
-            await target.restore(window, fresh: target.usesStartPage)
+            await next.restore(target, as: window, fresh: target.usesStartPage)
         }
     }
 
-    private static func makeBrowser(_ restoration: PageRestoration, in space: SpacesModel) -> BrowserModel {
+    private static func makeBrowser(
+        _ restoration: PageRestoration, in space: SpacesModel, services: PageServices
+    ) -> BrowserModel {
         #if DEBUG
-            let chromiumRetry =
-                CommandLine.arguments.contains("-uitest-proxy-cef")
-                && restoration.address?.authority == "tidewater.example" && restoration.engine == .chromium
-            let chromiumFixture = CommandLine.arguments.firstIndex(of: "-uitest-chromium").flatMap {
-                CommandLine.arguments.dropFirst($0 + 1).first
-            }
-            let engineSwitch =
-                CommandLine.arguments.contains("-uitest-engine-switch") && restoration.engine == .chromium
-            if chromiumRetry || engineSwitch || chromiumFixture == "http://127.0.0.1:18081/fixture",
-                let url = URL(string: "http://127.0.0.1:18081/fixture"),
-                url.path() == "/fixture", let address = WebAddress(url),
-                let visit = WebAddress.submitted(url, typed: true)?.upgrade
-            {
-                let fixture = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
-                return BrowserModel(
-                    engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
-                    restoration: fixture)
-            }
-            let fixtures = [
-                "fullscreen", "unsent", "drag", "print", "spelling", "login", "passkey", "reading", "playback",
-            ]
-            if let chromiumFixture, fixtures.contains(chromiumFixture),
-                let address = AddressInput.destination("https://plume-call.invalid/" + chromiumFixture)
-            {
-                // Choosing WebKit for the page must really leave Chromium.
-                if restoration.engine == .webKit {
-                    return BrowserModel(engine: WebKitPage(restoration: restoration, simulated: UITestOptions.shore))
+            #if !PLUME_STORE
+                let chromiumRetry =
+                    CommandLine.arguments.contains("-uitest-proxy-cef")
+                    && restoration.address?.authority == "tidewater.example" && restoration.engine == .chromium
+                let chromiumFixture = CommandLine.arguments.firstIndex(of: "-uitest-chromium").flatMap {
+                    CommandLine.arguments.dropFirst($0 + 1).first
                 }
-                // The Debug engine answers this reserved host itself.
-                let fixture = PageRestoration(address: address, engine: .chromium)
-                return BrowserModel(
-                    engine: ChromiumPage(storage: space.fixtureStorage, space: nil, restoration: fixture),
-                    restoration: fixture)
-            }
+                let engineSwitch =
+                    CommandLine.arguments.contains("-uitest-engine-switch") && restoration.engine == .chromium
+                if chromiumRetry || engineSwitch || chromiumFixture == "http://127.0.0.1:18081/fixture",
+                    let url = URL(string: "http://127.0.0.1:18081/fixture"),
+                    url.path() == "/fixture", let address = WebAddress(url),
+                    let visit = WebAddress.submitted(url, typed: true)?.upgrade
+                {
+                    let fixture = PageRestoration(address: address, httpVisit: visit, engine: .chromium)
+                    return BrowserModel(
+                        engine: ChromiumPage(storage: WebKitStorage(), space: nil, restoration: fixture),
+                        restoration: fixture)
+                }
+                let fixtures = [
+                    "fullscreen", "unsent", "drag", "print", "spelling", "login", "passkey", "reading", "playback",
+                ]
+                if let chromiumFixture, fixtures.contains(chromiumFixture),
+                    let address = AddressInput.destination("https://plume-call.invalid/" + chromiumFixture)
+                {
+                    // Choosing WebKit for the page must really leave Chromium.
+                    if restoration.engine == .webKit {
+                        return BrowserModel(
+                            engine: WebKitPage(restoration: restoration, simulated: UITestOptions.shore))
+                    }
+                    // The Debug engine answers this reserved host itself.
+                    let fixture = PageRestoration(address: address, engine: .chromium)
+                    return BrowserModel(
+                        engine: ChromiumPage(storage: space.fixtureStorage, space: nil, restoration: fixture),
+                        restoration: fixture)
+                }
+            #endif
             if CommandLine.arguments.contains("-uitest-start") || CommandLine.arguments.contains("-uitest-native")
                 || CommandLine.arguments.contains("-uitest-sidebar")
             {
@@ -500,9 +494,7 @@ struct MainWindow: View {
                 return FakePage.preview("Offline navigation")
             }
         #endif
-        let browser = BrowserModel(engine: space.page(restoring: restoration), restoration: restoration)
-        browser.navigation.allowsSiteIcon = true
-        return browser
+        return services.page(restoration)
     }
 
     private var shelfActions: ShelfActions {
@@ -514,10 +506,10 @@ struct MainWindow: View {
 
     private var shelf: [ShelfPin] {
         tabs.session.tabs.prefix(while: \.pinned).compactMap { tab in
-            guard let site = tab.address?.authority ?? tab.savedAddress?.authority else { return nil }
+            guard let site = tab.savedAddress?.authority ?? tab.address?.authority else { return nil }
             let badge = tabs.decoration(for: tab.id)
             return ShelfPin(
-                id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: tab.artwork?.image ?? badge.icon,
+                id: tab.id, title: tab.pinCaption ?? badge.title, site: site, image: tabs.pinImage(for: tab),
                 open: tab.state != .closed, editable: tabs.canEdit(tab))
         }
     }
@@ -756,24 +748,52 @@ struct MainWindow: View {
     }
 
     private func failsThreatCheck(_ page: PageNavigation?) -> Bool {
-        guard safeBrowsing, let page, page.engine == .chromium, !page.threatChecked, !page.automaticThreatCheck,
-            page.failure == nil, case .web = page.location
-        else { return false }
-        return true
+        #if PLUME_STORE
+            return false
+        #else
+            guard safeBrowsing, let page, page.engine == .chromium, !page.threatChecked, !page.automaticThreatCheck,
+                page.failure == nil, case .web = page.location
+            else { return false }
+            return true
+        #endif
     }
 
     /// Whether the full sidebar shows a message, which the rail announces with a symbol.
     private func needsAttention(_ page: PageNavigation?) -> Bool {
-        tabs.storageFailed || updated || (page?.engine == .chromium && sessions.updates.chromiumWarning)
-            || (failsThreatCheck(page) && page?.checkingThreat == false)
+        #if !PLUME_STORE
+            if page?.engine == .chromium && sessions.updates.chromiumWarning { return true }
+            if failsThreatCheck(page) && page?.checkingThreat == false { return true }
+        #endif
+        return tabs.storageFailed || updated
             || (!isPrivate && (tabs.archiveFailed || sessions.history?.missedVisit == true))
+    }
+
+    /// Whether an update waits, and whether it fixes a security problem.
+    private var criticalUpdate: Bool? {
+        #if PLUME_STORE
+            nil
+        #else
+            sessions.updates.ready ? sessions.updates.critical : nil
+        #endif
+    }
+
+    /// Opens the proxy settings, in the version that has them.
+    private var openRouting: (() -> Void)? {
+        #if PLUME_STORE
+            nil
+        #else
+            {
+                preferences?.selectPrivacy(.proxy)
+                openSettings()
+            }
+        #endif
     }
 
     private func sidebarRail(browser: BrowserModel?, back: (() -> Void)?, blocked: Bool) -> some View {
         let page = browser?.navigation
         return SidebarRail(
             tabs: tabs, browser: browser?.phase == .failed ? nil : browser, isPrivate: isPrivate,
-            remembered: page.map(isRemembered) == true, attention: needsAttention(page), updates: sessions.updates,
+            remembered: page.map(isRemembered) == true, attention: needsAttention(page), criticalUpdate: criticalUpdate,
             back: back,
             spaces: directory?.listings ?? [], selectedSpace: currentProfile, spaceName: spaceName,
             chooseSpace: directory?.busy == false && !blocked ? { requestedSpace = $0 } : nil,
@@ -803,6 +823,23 @@ struct MainWindow: View {
         ) { transfers }
     }
 
+    #if !PLUME_STORE
+        @ViewBuilder private func chromeButtons(
+            _ browser: BrowserModel, icons: Int, narrow: Bool, blocked: Bool
+        ) -> some View {
+            let page = browser.navigation
+            if !isPrivate, page.engine == .chromium, page.extensionWindow != nil, sessions.space.chromeSpace != nil {
+                ChromeButtons(store: .shared, page: page, indicators: icons, narrow: narrow) {
+                    _ = page.openExtension?($0, true)
+                } manage: {
+                    preferences?.pane = .extensions
+                    openSettings()
+                }
+                .disabled(blocked || browser.phase != .ready)
+            }
+        }
+    #endif
+
     private func sidebarContent(browser: BrowserModel?, back: (() -> Void)?, covered: Bool, blocked: Bool) -> some View
     {
         let manage: (() -> Void)? = isPrivate ? nil : { manageSpaces() }
@@ -817,7 +854,14 @@ struct MainWindow: View {
                         sidebar.focus(editing || page.showingScripts)
                         if !editing { browser.takeInput() }
                     },
-                    editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back
+                    editOnAppearance: sidebar.focused && editingAddress, editRequest: editRequest, returnToShelf: back,
+                    carry: { point, ended in
+                        if !ended, let point {
+                            tabs.dragPage(to: point)
+                        } else if tabs.dropPage(at: point) {
+                            AlignmentFeedback.tap()
+                        }
+                    }
                 ) {
                     let icons = page.permissionIcons(remembered: remembered)
                     // Three icons need the whole row. What a site is using matters more than the extensions menu.
@@ -826,16 +870,10 @@ struct MainWindow: View {
                     } else if !isPrivate, page.engine == .webKit, let host = sessions.space.extensions {
                         extensionActions(host)
                             .disabled(blocked || browser.phase != .ready)
-                    } else if !isPrivate, page.engine == .chromium, page.extensionWindow != nil,
-                        sessions.space.chromeSpace != nil
-                    {
-                        ChromeButtons(store: .shared, page: page, indicators: icons, narrow: narrow) {
-                            _ = page.openExtension?($0, true)
-                        } manage: {
-                            preferences?.pane = .extensions
-                            openSettings()
-                        }
-                        .disabled(blocked || browser.phase != .ready)
+                    } else {
+                        #if !PLUME_STORE
+                            chromeButtons(browser, icons: icons, narrow: narrow, blocked: blocked)
+                        #endif
                     }
                 }
                 .disabled(browser.phase == .failed)
@@ -877,12 +915,22 @@ struct MainWindow: View {
                 .frame(height: Theme.site)
                 .background(theme.field, in: RoundedRectangle(cornerRadius: Theme.siteRadius))
                 .padding(.horizontal, Theme.inset)
-            } else if let extensionPage = tabs.extensionPage {
-                Label(extensionPage.details.name, systemImage: "puzzlepiece.extension").lineLimit(1)
-                    .frame(height: Theme.header)
-            } else if tabs.settingsPage != nil {
-                Label("Settings", systemImage: "puzzlepiece.extension")
-                    .frame(height: Theme.header)
+            } else if tabs.addonPage {
+                Label {
+                    #if PLUME_STORE
+                        Text("Settings")
+                    #else
+                        if let name = tabs.extensionPage?.details.name {
+                            Text(verbatim: name)
+                        } else {
+                            Text("Settings")
+                        }
+                    #endif
+                } icon: {
+                    Image(systemName: "puzzlepiece.extension")
+                }
+                .lineLimit(1)
+                .frame(height: Theme.header)
             } else if tabs.ready && tabs.usesStartPage {
                 StartHeader(focus: focusSearch)
             } else {
@@ -891,40 +939,44 @@ struct MainWindow: View {
             if covered {
                 Spacer()
             } else {
-                if let browser, browser.navigation.engine == .chromium, sessions.updates.chromiumWarning {
-                    ChromiumWarning(browser: browser) { tabs.current === browser && sessions.updates.chromiumWarning }
+                #if !PLUME_STORE
+                    if let browser, browser.navigation.engine == .chromium, sessions.updates.chromiumWarning {
+                        ChromiumWarning(browser: browser) {
+                            tabs.current === browser && sessions.updates.chromiumWarning
+                        }
                         .id(browser.navigation.searchIdentity)
-                }
-                if !isPrivate, let page = browser?.navigation, page.secureSite != nil,
-                    case .web(let address, _) = page.location, let id = ChromeStore.identifier(on: address.url),
-                    sessions.space.chromeSpace != nil
-                {
-                    ChromeStoreOffer(id: id, store: .shared, proxy: sessions.proxy)
-                }
-                if let page = browser?.navigation, failsThreatCheck(page) {
-                    VStack(alignment: .leading, spacing: Theme.gap) {
-                        if page.checkingThreat {
-                            Label("Checking with Google…", systemImage: "shield")
-                        } else {
-                            Label("Safe Browsing unavailable", systemImage: "exclamationmark.shield")
-                            let problem: ThreatLookup.Failure =
-                                page.threatFailure == .missingKey && SafeBrowsing.shared.connected
-                                ? .pending : page.threatFailure
-                            Text(problem.explanation).foregroundStyle(theme.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if SafeBrowsing.shared.connected, page.threatFailure != .unsupported {
-                                Button("Check This Page") { page.retryThreatCheck?() }
-                                    .disabled(page.awaitingSiteCommit)
+                    }
+                    if !isPrivate, let page = browser?.navigation, page.secureSite != nil,
+                        case .web(let address, _) = page.location, let id = ChromeStore.identifier(on: address.url),
+                        sessions.space.chromeSpace != nil
+                    {
+                        ChromeStoreOffer(id: id, store: .shared, proxy: sessions.proxy)
+                    }
+                    if let page = browser?.navigation, failsThreatCheck(page) {
+                        VStack(alignment: .leading, spacing: Theme.gap) {
+                            if page.checkingThreat {
+                                Label("Checking with Google…", systemImage: "shield")
+                            } else {
+                                Label("Safe Browsing unavailable", systemImage: "exclamationmark.shield")
+                                let problem: ThreatLookup.Failure =
+                                    page.threatFailure == .missingKey && SafeBrowsing.shared.connected
+                                    ? .pending : page.threatFailure
+                                Text(problem.explanation).foregroundStyle(theme.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if SafeBrowsing.shared.connected, page.threatFailure != .unsupported {
+                                    Button("Check This Page") { page.retryThreatCheck?() }
+                                        .disabled(page.awaitingSiteCommit)
+                                }
                             }
                         }
+                        .font(.callout).foregroundStyle(theme.ink)
+                        .padding(Theme.gap)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.gap))
+                        .padding(.horizontal, Theme.gap)
+                        .padding(.top, Theme.gap)
                     }
-                    .font(.callout).foregroundStyle(theme.ink)
-                    .padding(Theme.gap)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.gap))
-                    .padding(.horizontal, Theme.gap)
-                    .padding(.top, Theme.gap)
-                }
+                #endif
                 tabList(manage: manage, blocked: blocked)
                     .id(currentProfile)
                     .transition(
@@ -946,14 +998,16 @@ struct MainWindow: View {
                     .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
                     .padding(Theme.inset)
             }
-            if sessions.updates.ready {
-                UpdateSign(critical: sessions.updates.critical)
-                    .buttonStyle(.plain)
-                    .padding(Theme.inset)
-                    .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
-                    .padding(Theme.inset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
+            #if !PLUME_STORE
+                if sessions.updates.ready {
+                    UpdateSign(critical: sessions.updates.critical)
+                        .buttonStyle(.plain)
+                        .padding(Theme.inset)
+                        .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.inset))
+                        .padding(Theme.inset)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+            #endif
             if updated {
                 Label(
                     "WebKit was updated. Quit and reopen Plume when you’re ready.",
@@ -964,7 +1018,7 @@ struct MainWindow: View {
                 .padding(Theme.inset)
             }
         }
-        .animation(still ? nil : .smooth(duration: Theme.slide), value: sessions.updates.ready)
+        .animation(still ? nil : .smooth(duration: Theme.slide), value: criticalUpdate == nil)
     }
 
     private func fullSidebar(
@@ -1156,7 +1210,7 @@ struct MainWindow: View {
         let origin = SidebarOrigin(page?.location ?? .empty)
         // The rail has no room for the host, which a question must never appear without.
         let revealSite = !sidebar.expanded && !video && asking
-        let acceptsSplit = browser != nil && !blocked && !presenting && !moving && tabs.pair == nil
+        let acceptsSplit = tabs.acceptsPage && !blocked && !presenting && !moving && tabs.pair == nil
         let viewport = ZStack {
             if let browser, let id = tabs.session.selection, let left = tabs.leftSide(of: id) {
                 split(
@@ -1167,22 +1221,16 @@ struct MainWindow: View {
                     model: browser, covered: covered, inTransit: moving || presenting || grid || peeking || cycling,
                     retry: tabs.retrySelected,
                     newTab: emptyTab,
-                    openProxySettings: {
-                        preferences?.selectPrivacy(.proxy)
-                        openSettings()
-                    },
+                    openProxySettings: openRouting,
                     openChild: { tabs.openChild($0, from: browser.navigation) },
                     deviceQuestion: prompt?.id, questionInset: overhang
                 ) {
                     pageControls(browser, asking: asking)
                 }
                 .id(ObjectIdentifier(browser))
-                .onAppear {
-                    browser.navigation.openProxySettings = {
-                        preferences?.selectPrivacy(.proxy)
-                        openSettings()
-                    }
-                }
+                #if !PLUME_STORE
+                    .onAppear { browser.navigation.openProxySettings = openRouting }
+                #endif
                 .opacity(moving && !revealingPage ? 0 : 1)
                 .disabled(moving)
                 .accessibilityHidden(true, isEnabled: moving)
@@ -1198,11 +1246,15 @@ struct MainWindow: View {
                     .id(ObjectIdentifier(options))
                     .disabled(presenting || grid || cycling || covered)
                     .accessibilityHidden(true, isEnabled: presenting || grid || cycling || covered)
-            } else if !isPrivate, let panel = tabs.extensionPage {
-                ChromeSettingsView(panel: panel, close: tabs.closeSelected)
-                    .id(ObjectIdentifier(panel))
-                    .disabled(presenting || grid || cycling || covered)
-                    .accessibilityHidden(true, isEnabled: presenting || grid || cycling || covered)
+            } else if !isPrivate, tabs.addonPage {
+                #if !PLUME_STORE
+                    if let panel = tabs.extensionPage {
+                        ChromeSettingsView(panel: panel, close: tabs.closeSelected)
+                            .id(ObjectIdentifier(panel))
+                            .disabled(presenting || grid || cycling || covered)
+                            .accessibilityHidden(true, isEnabled: presenting || grid || cycling || covered)
+                    }
+                #endif
             } else if (browser == nil || (moving && !revealingPage)) && tabs.ready && tabs.usesStartPage {
                 let pins = shelf
                 let prepareFlight = !pins.isEmpty && !still && !moving
@@ -1243,7 +1295,9 @@ struct MainWindow: View {
                 active: active, ready: tabs.ready && !blocked && !presenting && !moving && browser?.phase == .ready,
                 fixed: sidebar.fixed, floating: sidebar.floating)
         )
-        .modifier(ChromeExtensions(page: page, active: active && !isPrivate, proxy: sessions.proxy))
+        #if !PLUME_STORE
+            .modifier(ChromeExtensions(page: page, active: active && !isPrivate, proxy: sessions.proxy))
+        #endif
         .modifier(
             OverviewPresentation(
                 tabs: tabs, overview: overview,
@@ -1282,7 +1336,7 @@ struct MainWindow: View {
                 safeBrowsing: safeBrowsing)
         )
         .overlay(alignment: .topTrailing) {
-            let calls = tabs.calls
+            let calls = tabs.calls.filter { !$0.hidesCall }
             if !calls.isEmpty, !sidebar.visible || video {
                 VStack(alignment: .trailing, spacing: 0) {
                     ForEach(calls, id: \.searchIdentity) { call in
@@ -1292,6 +1346,7 @@ struct MainWindow: View {
                                 Text(verbatim: QuestionHeading.wrapped(site)).font(Theme.host)
                                     .accessibilityLabel(Text(verbatim: site))
                                     .accessibilityIdentifier("captureSite")
+                                HideCallButton(call: call, site: site)
                                 EndCallButton(call: call, site: site)
                             }
                         }
@@ -1301,6 +1356,7 @@ struct MainWindow: View {
                 .padding(.vertical, Theme.compact)
                 .foregroundStyle(theme.ink)
                 .background(theme.surface, in: RoundedRectangle(cornerRadius: Theme.noticeRadius))
+                .modifier(HideCallSwipe(calls: calls))
                 .padding(Theme.gap)
             } else if let page, let site = page.secureSite, page.showsDeviceAccess, !page.hasCall, !isPrivate, !asking,
                 !sidebar.visible || page.scriptSite == nil
@@ -1406,19 +1462,24 @@ struct MainWindow: View {
                     directory: directory, selected: currentProfile,
                     editing: $editingSpaces, choose: { requestedSpace = $0 })
             )
-            .modifier(
-                AssistantConfirmation(
-                    root: isPrivate ? nil : original,
-                    available: !blocked && !moving && !presenting && tabs.ready, selected: currentProfile,
-                    library: source
-                ) { id in
-                    guard !isPrivate, tabs.ready, tabs.calls.isEmpty, !asking, !video, !covered, !moving,
-                        !presenting, library == nil, !editingSpaces
-                    else { return false }
-                    if currentProfile != id { await switchSpace(id) }
-                    return currentProfile == id
-                }
-            )
+            #if !PLUME_STORE
+                .modifier(
+                    AssistantConfirmation(
+                        root: isPrivate ? nil : original,
+                        available: !blocked && !moving && !presenting && tabs.ready, selected: currentProfile,
+                        library: source
+                    ) { id in
+                        guard !isPrivate, tabs.ready, tabs.calls.isEmpty, !asking, !video, !covered, !moving,
+                            !presenting, library == nil, !editingSpaces
+                        else { return false }
+                        if currentProfile != id { await switchSpace(id) }
+                        return currentProfile == id
+                    }
+                )
+            #endif
+            #if PLUME_STORE
+                .modifier(SavedRulesQuestion(routing: sessions.proxy))
+            #endif
             .task(id: requestedSpace) {
                 guard let id = requestedSpace else { return }
                 if !asking, !video, !presenting, !moving, !covered, library == nil { await switchSpace(id) }
@@ -1438,12 +1499,14 @@ struct MainWindow: View {
             }
             .onChange(of: sidebarReach, initial: true) { tabs.sidebarEdge = sidebarReach }
             .onChange(of: ObjectIdentifier(tabs)) { tabs.sidebarEdge = sidebarReach }
-            .onChange(of: safeBrowsing && SafeBrowsing.shared.connected && active) {
-                guard active, safeBrowsing, SafeBrowsing.shared.connected, let page, !page.threatChecked,
-                    page.threatFailure == .missingKey || page.threatFailure == .pending
-                else { return }
-                page.resumeThreatCheck?()
-            }
+            #if !PLUME_STORE
+                .onChange(of: safeBrowsing && SafeBrowsing.shared.connected && active) {
+                    guard active, safeBrowsing, SafeBrowsing.shared.connected, let page, !page.threatChecked,
+                        page.threatFailure == .missingKey || page.threatFailure == .pending
+                    else { return }
+                    page.resumeThreatCheck?()
+                }
+            #endif
             .onChange(of: active, initial: true) {
                 if active { directory?.focused = sessions }
                 if !active && !asking && page?.showingScripts != true { sidebar.reset() }
@@ -1499,7 +1562,7 @@ struct MainWindow: View {
                     ? ArchiveTrigger(window: ObjectIdentifier(tabs), days: archiveDays) : nil
             ) {
                 guard active, tabs.ready, library == nil, archiveDays > 0, let source else { return }
-                await archiveSleepingTabs(in: tabs, source: source, days: archiveDays)
+                await source.archive(from: tabs, days: archiveDays)
             }
             .task(id: phase, priority: .utility) {
                 guard !isPrivate else { return }
@@ -1543,22 +1606,6 @@ struct MainWindow: View {
         let days: Int
     }
 
-    private func archiveSleepingTabs(in model: TabsModel, source: LibraryAccess, days: Int) async {
-        await model.tidy(days: days) { batch in
-            let entries = try batch.map { tab in
-                guard let address = tab.address else { throw LocalStorage.Failure.invalid }
-                let candidate = model.decoration(for: tab.id).title ?? address.authority
-                let title =
-                    candidate.utf8.count <= 1024
-                        && candidate.rangeOfCharacter(
-                            from: .controlCharacters.union(.newlines)) == nil
-                    ? candidate : address.authority
-                return LibraryEntry(address: address.url.absoluteString, title: title)
-            }
-            try await source.store.append(entries, to: .archive, in: source.space)
-        }
-    }
-
     private func openWindow() async {
         if isPrivate {
             if let privateDownloads { sessions.watch(privateDownloads) }
@@ -1584,7 +1631,7 @@ struct MainWindow: View {
         guard !Task.isCancelled else { return }
         let id = sessions.attach(UUID(uuidString: windowID), tabs: tabs)
         windowID = id.uuidString
-        await tabs.restore(id, fresh: tabs.usesStartPage)
+        await sessions.restore(tabs, as: id, fresh: tabs.usesStartPage)
         await directory?.load()
         #if DEBUG
             if CommandLine.arguments.contains("-preview-floating"), let page = tabs.current?.navigation,

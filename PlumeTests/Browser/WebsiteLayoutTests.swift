@@ -51,7 +51,9 @@ import Testing
         var used = width(["arrow.backward", "arrow.forward"])
         // The puzzle piece gives way to three permission icons, or to any in a narrow sidebar.
         if icons < (narrow ? 1 : 3) { used += Theme.space + width(["puzzlepiece.extension"]) }
-        used += CGFloat(narrow ? 0 : ChromeButtons.room(beside: icons)) * (Theme.space + Theme.icon)
+        #if !PLUME_STORE
+            used += CGFloat(narrow ? 0 : ChromeButtons.room(beside: icons)) * (Theme.space + Theme.icon)
+        #endif
         if icons > 0 {
             let symbols = ["location.fill", "video.fill", "mic.fill"].prefix(narrow ? 1 : icons)
             used +=

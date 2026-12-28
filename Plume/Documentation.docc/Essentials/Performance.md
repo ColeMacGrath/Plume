@@ -24,6 +24,14 @@ Choose the metric that answers the question. Inspect main-thread stacks for work
 
 Record the numbers, workload, units, repetitions, budget and any tradeoff. No trace means the runtime change is still unverified. For tools, tests and documentation alone measure their own check time and explain why the app is unaffected. See <doc:Maintenance>.
 
+### iPhone and iPad
+
+Measured on 26 December 2026 with Xcode 27.3 in Release. In 12 cold starts each in the simulator, the window appeared 0.06 s after the first line of Plume’s code and the first page after 0.56 s. Building for size made no difference. A small Swift program on the Mac that allocates constantly took 39.4 ms with Enhanced Security and 39.7 ms without, and used 16 MB more at its highest point. Repeat these on a real iPhone before relying on them.
+
+The glass of the bar was measured on 27 December 2026 in optimized Debug builds on the iPhone Air simulator. One run chooses a space, More, Reload and Copy address in 13 seconds. The figures are processor time, the average of two to four runs. Before its color was animated, Plume used 1.0 s and the simulator’s render server 1.4 s. With a color that moved as long as the glass, Plume used 1.4 s and the render server 1.0 s. A color that settles after 0.28 seconds takes 1.1 s and 1.2 s, slightly less in total than before. Memory stayed at 25 MB, and nothing ran while the bar was idle. See <doc:TouchInterface#Glass-without-flashes>.
+
+Animations use the display’s full rate. A display link runs only while something moves, and the space clouds compile their shader ahead of time.
+
 ### Budgets
 
 Measure a Release build on the test system. If a target needs to change, present the evidence and proposed budget for maintainer approval. Keep raw timings, machine details and trace files in the private task folder described in <doc:Maintenance>.
@@ -42,6 +50,8 @@ Measure a Release build on the test system. If a target needs to change, present
 ### Start page launch
 
 The shelf never wakes a tab to load an icon. Compare launch with zero and eight stored icons, then a large pinned session. Count actual requests on a repeat navigation, with a different path, in a second space and after clearing. Measure save latency with a full pin image budget. The ordinary space reuses up to 64 small rasters within 746,496 bytes of decoded pixels, enough for 14 full 112 × 112 RGBA icons. Thumbnail decode and pin encoding run outside the main actor. The figures below predate these changes.
+
+Custom pins have their own window budget. Compare restoring ten losslessly compressed custom pictures with ten older 112 × 112 pictures. Check the first usable frame with thumbnails, then completion of the larger pictures. Each 192 × 192 raster has 147,456 bytes of pixels. Measure the helper’s peak memory and confirm that an unchanged sync reuses matching local pictures without decoding them again. Check a busy photograph that falls back to 112 × 112 and a full window that cannot keep another picture.
 
 An empty ordinary window checks for an existing extension controller without opening the website store. Compare empty launches with time to the first protected document, which may now pay setup costs. Keep blocking rules in place before navigation.
 
@@ -99,7 +109,7 @@ Populate a disposable encrypted library with 100,000 synthetic visits. Query rar
 
 ### Hardened browsing
 
-Measure a saved JavaScript-heavy document with normal and hardened process settings. Include time to content, CPU, process memory and changes of origin. Hardened mode disables just-in-time compilation. No budget is set yet, because the result depends mostly on the page. It is off unless a person chooses it for a site.
+Measure a saved JavaScript-heavy document with normal and hardened process settings. Include time to content, CPU, process memory and changes of origin. Hardened mode disables just-in-time compilation. No budget is set yet, because the result depends mostly on the page. It starts on for private browsing. Measure ordinary browsing separately with each default in <doc:SettingsFlow>.
 
 ### Local page search
 

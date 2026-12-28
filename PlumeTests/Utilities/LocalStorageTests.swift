@@ -6,12 +6,14 @@ import Testing
 
 /// Exercises migration and local exchange using fresh temporary stores.
 struct LocalStorageTests {
-    @MainActor @Test func `The first registration read cannot acknowledge an import early`() async {
-        let first = await BrowserLaunch.recover { await Task.yield() }
-        #expect(first == .pending)
-        let failed = await BrowserLaunch.recover { throw LocalStorage.Failure.invalid }
-        #expect(failed == .unavailable)
-    }
+    #if os(macOS)
+        @MainActor @Test func `The first registration read cannot acknowledge an import early`() async {
+            let first = await BrowserLaunch.recover { await Task.yield() }
+            #expect(first == .pending)
+            let failed = await BrowserLaunch.recover { throw LocalStorage.Failure.invalid }
+            #expect(failed == .unavailable)
+        }
+    #endif
 
     private func directory() throws -> URL {
         let url = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -19,100 +21,106 @@ struct LocalStorageTests {
         return url
     }
 
-    @Test(arguments: [false, true])
-    func `Interrupted restore registers the same profile and windows on restart`(partial: Bool) async throws {
-        let root = try directory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let registry = UUID().uuidString
-        let initial = UUID().uuidString
-        let defaults = UserDefaults.standard
-        defer {
-            defaults.removeObject(forKey: registry)
-            defaults.removeObject(forKey: initial)
+    #if os(macOS)
+        @Test(arguments: [false, true])
+        func `Interrupted restore registers the same profile and windows on restart`(partial: Bool) async throws {
+            let root = try directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let registry = UUID().uuidString
+            let initial = UUID().uuidString
+            let defaults = UserDefaults.standard
+            defer {
+                defaults.removeObject(forKey: registry)
+                defaults.removeObject(forKey: initial)
+            }
+            let source = UUID()
+            let window = UUID()
+            let original = LocalStorage(temporary: true, initialSpace: source)
+            let session = TabSession.initial
+            try await original.save(session, for: window)
+            let data = try await original.exportBackup(windows: [window], initial: source)
+            let file = root.appending(path: "Restore.store")
+            let result = try await LocalStorage(location: file).restoreBackup(data)
+            let profile = try #require(result.initial)
+            if partial { defaults.set(profile.uuidString, forKey: initial) }
+            let next = LocalStorage(location: file)
+            let recovered = try await BackupCommand.recover(database: next, registry: registry, initial: initial)
+            #expect(recovered)
+            #expect(defaults.string(forKey: initial) == profile.uuidString)
+            #expect(defaults.stringArray(forKey: registry) == [window.uuidString])
+            #expect(try await next.load(window) == session)
+            defaults.set([String](), forKey: registry)
+            let repeated = try await BackupCommand.recover(database: next, registry: registry, initial: initial)
+            #expect(!repeated)
+            #expect(defaults.stringArray(forKey: registry) == [])
+            let pending = try await next.registration()
+            #expect(pending == nil)
         }
-        let source = UUID()
-        let window = UUID()
-        let original = LocalStorage(temporary: true, initialSpace: source)
-        let session = TabSession.initial
-        try await original.save(session, for: window)
-        let data = try await original.exportBackup(windows: [window], initial: source)
-        let file = root.appending(path: "Restore.store")
-        let result = try await LocalStorage(location: file).restoreBackup(data)
-        let profile = try #require(result.initial)
-        if partial { defaults.set(profile.uuidString, forKey: initial) }
-        let next = LocalStorage(location: file)
-        let recovered = try await BackupCommand.recover(database: next, registry: registry, initial: initial)
-        #expect(recovered)
-        #expect(defaults.string(forKey: initial) == profile.uuidString)
-        #expect(defaults.stringArray(forKey: registry) == [window.uuidString])
-        #expect(try await next.load(window) == session)
-        defaults.set([String](), forKey: registry)
-        let repeated = try await BackupCommand.recover(database: next, registry: registry, initial: initial)
-        #expect(!repeated)
-        #expect(defaults.stringArray(forKey: registry) == [])
-        let pending = try await next.registration()
-        #expect(pending == nil)
-    }
+    #endif
 
-    @Test func `Restore requires an absent registry even when an existing list is empty`() async throws {
-        let root = try directory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let registry = UUID().uuidString
-        let initial = UUID().uuidString
-        let defaults = UserDefaults.standard
-        defer {
-            defaults.removeObject(forKey: registry)
+    #if os(macOS)
+        @Test func `Restore requires an absent registry even when an existing list is empty`() async throws {
+            let root = try directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let registry = UUID().uuidString
+            let initial = UUID().uuidString
+            let defaults = UserDefaults.standard
+            defer {
+                defaults.removeObject(forKey: registry)
+                defaults.removeObject(forKey: initial)
+            }
+            let source = UUID()
+            let window = UUID()
+            let session = TabSession.initial
+            let original = LocalStorage(temporary: true, initialSpace: source)
+            try await original.save(session, for: window)
+            defaults.set(source.uuidString, forKey: initial)
+            let deleted = try #require(UUID(uuidString: "ABCDEFAB-1234-4567-89AB-123456ABCDEF"))
+            try await original.save(.initial, for: deleted)
+            defaults.set(
+                [
+                    deleted.uuidString, window.uuidString, "-" + deleted.uuidString.lowercased(),
+                    window.uuidString.lowercased(),
+                ],
+                forKey: registry)
+            try await BackupCommand.run(
+                restore: false, database: original, directory: root, registry: registry, initial: initial)
             defaults.removeObject(forKey: initial)
-        }
-        let source = UUID()
-        let window = UUID()
-        let session = TabSession.initial
-        let original = LocalStorage(temporary: true, initialSpace: source)
-        try await original.save(session, for: window)
-        defaults.set(source.uuidString, forKey: initial)
-        let deleted = try #require(UUID(uuidString: "ABCDEFAB-1234-4567-89AB-123456ABCDEF"))
-        try await original.save(.initial, for: deleted)
-        defaults.set(
-            [
-                deleted.uuidString, window.uuidString, "-" + deleted.uuidString.lowercased(),
-                window.uuidString.lowercased(),
-            ],
-            forKey: registry)
-        try await BackupCommand.run(
-            restore: false, database: original, directory: root, registry: registry, initial: initial)
-        defaults.removeObject(forKey: initial)
-        defaults.set([String](), forKey: registry)
-        let target = LocalStorage(location: root.appending(path: "Empty.store"))
-        await #expect(throws: LocalStorage.Failure.occupied) {
+            defaults.set([String](), forKey: registry)
+            let target = LocalStorage(location: root.appending(path: "Empty.store"))
+            await #expect(throws: LocalStorage.Failure.occupied) {
+                try await BackupCommand.run(
+                    restore: true, database: target, directory: root, registry: registry, initial: initial)
+            }
+            #expect(try await target.spaces().isEmpty)
+            #expect(try await target.load(window) == nil)
+            #expect(defaults.stringArray(forKey: registry) == [])
+            defaults.removeObject(forKey: registry)
             try await BackupCommand.run(
                 restore: true, database: target, directory: root, registry: registry, initial: initial)
+            #expect(try await target.load(window) == session)
+            #expect(try await target.load(deleted) == nil)
+            #expect(defaults.stringArray(forKey: registry) == [window.uuidString])
+            let profile = try #require(defaults.string(forKey: initial))
+            #expect(profile != source.uuidString)
         }
-        #expect(try await target.spaces().isEmpty)
-        #expect(try await target.load(window) == nil)
-        #expect(defaults.stringArray(forKey: registry) == [])
-        defaults.removeObject(forKey: registry)
-        try await BackupCommand.run(
-            restore: true, database: target, directory: root, registry: registry, initial: initial)
-        #expect(try await target.load(window) == session)
-        #expect(try await target.load(deleted) == nil)
-        #expect(defaults.stringArray(forKey: registry) == [window.uuidString])
-        let profile = try #require(defaults.string(forKey: initial))
-        #expect(profile != source.uuidString)
-    }
+    #endif
 
-    @Test func `Only one backup command works at a time`() throws {
-        let root = try directory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let first = try BackupCommand.claim(in: root)
-        #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
-        try first.close()
-        try BackupCommand.claim(in: root).close()
-        // A link in its place must not make Plume open another file.
-        let lock = root.appending(path: "Plume.backup.lock")
-        try FileManager.default.removeItem(at: lock)
-        try FileManager.default.createSymbolicLink(at: lock, withDestinationURL: root.appending(path: "other"))
-        #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
-    }
+    #if os(macOS)
+        @Test func `Only one backup command works at a time`() throws {
+            let root = try directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let first = try BackupCommand.claim(in: root)
+            #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
+            try first.close()
+            try BackupCommand.claim(in: root).close()
+            // A link in its place must not make Plume open another file.
+            let lock = root.appending(path: "Plume.backup.lock")
+            try FileManager.default.removeItem(at: lock)
+            try FileManager.default.createSymbolicLink(at: lock, withDestinationURL: root.appending(path: "other"))
+            #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
+        }
+    #endif
 
     private func legacy(_ url: URL, window: UUID, session: TabSession) throws {
         let config = ModelConfiguration("Tabs", url: url, cloudKitDatabase: .none)
@@ -164,60 +172,62 @@ struct LocalStorageTests {
         #expect(throws: LocalStorage.Failure.invalid) { try injected.validate() }
     }
 
-    @Test func `A fresh database restores windows and library without reviving deleted pictures`() async throws {
-        let root = try directory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let url = root.appending(path: "Tabs.store")
-        let file = root.appending(path: "Plume.backup")
-        let space = SpaceDetails(id: UUID(), name: "Reading", position: 0, blockedScripts: ["example.com"])
-        let hidden = Data("unique synthetic picture".utf8)
-        let visit = LibraryEntry(address: "https://example.com/page", title: "Sample", picture: hidden)
-        let bookmark = LibraryEntry(address: "https://example.com/saved", title: "Saved")
-        let window = UUID()
-        let session = TabSession.initial
-        do {
-            let store = LocalStorage(location: url)
-            try await store.saveSpace(space)
-            try await store.save(session, for: window)
-            try await store.append([visit], to: .history, in: space.id)
-            try await store.append([bookmark], to: .bookmarks, in: space.id)
-            let original = try await store.exportBackup(windows: [window], initial: space.id)
-            let remapped = try BackupCommand.freshProfiles(from: LocalBackup.open(original, using: FakeStorageKeys()))
-            let newID = try #require(remapped.initial)
-            #expect(newID != space.id)
-            #expect(remapped.spaces.first?.id == newID)
-            #expect(remapped.groups.allSatisfy { $0.space == newID })
-            #expect(remapped.spaces.first?.blockedScripts == space.blockedScripts)
-            try BackupCommand.write(original, to: file)
-            #expect(throws: (any Error).self) { try BackupCommand.write(Data([0]), to: file) }
-            #expect(try BackupCommand.read(file) == original)
-            let link = root.appending(path: "link")
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
-            #expect(throws: LocalStorage.Failure.invalid) { try BackupCommand.read(link) }
-            try await store.eraseHistory(in: space.id)
+    #if os(macOS)
+        @Test func `A fresh database restores windows and library without reviving deleted pictures`() async throws {
+            let root = try directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let url = root.appending(path: "Tabs.store")
+            let file = root.appending(path: "Plume.backup")
+            let space = SpaceDetails(id: UUID(), name: "Reading", position: 0, blockedScripts: ["example.com"])
+            let hidden = Data("unique synthetic picture".utf8)
+            let visit = LibraryEntry(address: "https://example.com/page", title: "Sample", picture: hidden)
+            let bookmark = LibraryEntry(address: "https://example.com/saved", title: "Saved")
+            let window = UUID()
+            let session = TabSession.initial
+            do {
+                let store = LocalStorage(location: url)
+                try await store.saveSpace(space)
+                try await store.save(session, for: window)
+                try await store.append([visit], to: .history, in: space.id)
+                try await store.append([bookmark], to: .bookmarks, in: space.id)
+                let original = try await store.exportBackup(windows: [window], initial: space.id)
+                let remapped = try LocalBackup.freshProfiles(from: LocalBackup.open(original, using: FakeStorageKeys()))
+                let newID = try #require(remapped.initial)
+                #expect(newID != space.id)
+                #expect(remapped.spaces.first?.id == newID)
+                #expect(remapped.groups.allSatisfy { $0.space == newID })
+                #expect(remapped.spaces.first?.blockedScripts == space.blockedScripts)
+                try BackupCommand.write(original, to: file)
+                #expect(throws: (any Error).self) { try BackupCommand.write(Data([0]), to: file) }
+                #expect(try BackupCommand.read(file) == original)
+                let link = root.appending(path: "link")
+                try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file)
+                #expect(throws: LocalStorage.Failure.invalid) { try BackupCommand.read(link) }
+                try await store.eraseHistory(in: space.id)
+            }
+            let reopened = LocalStorage(location: url)
+            #expect(try await reopened.search("", in: .history, space: space.id).isEmpty)
+            let cleaned = try await reopened.exportBackup(windows: [window])
+            let contents = try LocalBackup.open(cleaned, using: FakeStorageKeys())
+            #expect(contents.range(of: Data(hidden.base64EncodedString().utf8)) == nil)
+            #expect(cleaned.range(of: Data(hidden.base64EncodedString().utf8)) == nil)
+            let restored = LocalStorage(temporary: true)
+            let data = try BackupCommand.read(file)
+            let result = try await restored.restoreBackup(data)
+            #expect(result.windows == [window])
+            let profile = try #require(result.initial)
+            #expect(profile != space.id)
+            let expected = SpaceDetails(
+                id: profile, name: space.name, position: space.position, blockedScripts: space.blockedScripts)
+            #expect(try await restored.spaces() == [expected])
+            #expect(try await restored.search("", in: .history, space: space.id).isEmpty)
+            #expect(try await restored.load(window) == session)
+            #expect(try await restored.search("", in: .history, space: profile) == [visit])
+            #expect(try await restored.search("", in: .bookmarks, space: profile) == [bookmark])
+            await #expect(throws: LocalStorage.Failure.occupied) { try await restored.restoreBackup(cleaned) }
+            #expect(try await restored.search("", in: .history, space: profile) == [visit])
         }
-        let reopened = LocalStorage(location: url)
-        #expect(try await reopened.search("", in: .history, space: space.id).isEmpty)
-        let cleaned = try await reopened.exportBackup(windows: [window])
-        let contents = try LocalBackup.open(cleaned, using: FakeStorageKeys())
-        #expect(contents.range(of: Data(hidden.base64EncodedString().utf8)) == nil)
-        #expect(cleaned.range(of: Data(hidden.base64EncodedString().utf8)) == nil)
-        let restored = LocalStorage(temporary: true)
-        let data = try BackupCommand.read(file)
-        let result = try await restored.restoreBackup(data)
-        #expect(result.windows == [window])
-        let profile = try #require(result.initial)
-        #expect(profile != space.id)
-        let expected = SpaceDetails(
-            id: profile, name: space.name, position: space.position, blockedScripts: space.blockedScripts)
-        #expect(try await restored.spaces() == [expected])
-        #expect(try await restored.search("", in: .history, space: space.id).isEmpty)
-        #expect(try await restored.load(window) == session)
-        #expect(try await restored.search("", in: .history, space: profile) == [visit])
-        #expect(try await restored.search("", in: .bookmarks, space: profile) == [bookmark])
-        await #expect(throws: LocalStorage.Failure.occupied) { try await restored.restoreBackup(cleaned) }
-        #expect(try await restored.search("", in: .history, space: profile) == [visit])
-    }
+    #endif
 
     @Test func `Restore refuses plaintext in both backup versions`() async throws {
         let store = LocalStorage(temporary: true)
@@ -270,5 +280,55 @@ struct LocalStorageTests {
             try await store.exportBackup(windows: [window], initial: UUID())
         }
         #expect(FileManager.default.fileExists(atPath: file.path()))
+    }
+
+    // MARK: Updating from the last release
+
+    /// The records of release 20, on disk with each person.
+    ///
+    /// A changed line needs a migration and its own test.
+    @Test func `The database keeps the layout of the last release`() {
+        let layout = Schema(versionedSchema: ProtectedSchema.self).entities.map { entity in
+            entity.name + ": " + entity.properties.map(\.name).sorted().joined(separator: " ")
+        }
+        #expect(
+            layout.sorted() == [
+                "LibraryBlock: identities index kind payload position space", "RestoreRegistration: profile windows",
+                "SpaceArchive: id payload", "StorageIdentity: account check", "TabArchive: payload window",
+            ])
+        #expect(ProtectedSchema.versionIdentifier == Schema.Version(3, 0, 0))
+    }
+
+    /// A window exactly as release 20 wrote it, with made-up sites.
+    @Test func `Tabs and pins saved by the last release come back unchanged`() async throws {
+        let ids = [
+            "0B0F6A0E-0000-4000-8000-000000000001", "0B0F6A0E-0000-4000-8000-000000000002",
+            "0B0F6A0E-0000-4000-8000-000000000003", "0B0F6A0E-0000-4000-8000-000000000004",
+        ]
+        let saved = """
+            {"selection":"\(ids[2])","entries":[
+            {"id":"\(ids[0])","address":"https://birds.example/","pinned":true,"pinTitle":"Birds",
+            "customName":"My birds","keepAwake":true,"closed":false,"inactiveSince":700000000},
+            {"id":"\(ids[1])","address":"https://nests.example/a?b=1","pinned":true,"keepAwake":false,"closed":true},
+            {"id":"\(ids[2])","address":"https://shore.example/tide","pinned":false,"keepAwake":false,"closed":false},
+            {"id":"\(ids[3])","pinned":false,"keepAwake":false,"closed":false}]}
+            """
+        let session = try SavedTabs.restore(Data(saved.utf8))
+        #expect(session.tabs.map(\.id.uuidString) == ids && session.selection?.uuidString == ids[2])
+        #expect(session.tabs.map(\.state) == [.asleep, .closed, .open, .asleep])
+        #expect(session.tabs.map(\.pinned) == [true, true, false, false])
+        #expect(session.tabs[0].pinTitle == "Birds" && session.tabs[0].customName == "My birds")
+        #expect(session.tabs[0].keepAwake && session.tabs[0].inactiveSince != nil)
+        #expect(
+            session.tabs.map { $0.address?.url.absoluteString } == [
+                "https://birds.example/", "https://nests.example/a?b=1", "https://shore.example/tide", nil,
+            ])
+        // The new version saves and reads the same window from disk.
+        let folder = try directory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "Tabs.store")
+        let window = UUID()
+        try await LocalStorage(location: file).save(session, for: window)
+        #expect(try await LocalStorage(location: file).load(window) == session)
     }
 }

@@ -22,6 +22,26 @@ struct LibraryAccess {
         #endif
     }
 
+    /// Moves tabs that slept for a long time from a window to the archive of its space.
+    ///
+    /// - Parameters:
+    ///   - tabs: The window’s tabs.
+    ///   - days: The chosen number of unused days.
+    func archive(from tabs: TabsModel, days: Int) async {
+        await tabs.tidy(days: days) { batch in
+            let entries = try batch.map { tab in
+                guard let address = tab.address else { throw LocalStorage.Failure.invalid }
+                let candidate = tabs.decoration(for: tab.id).title ?? address.authority
+                let title =
+                    candidate.utf8.count <= 1024
+                        && candidate.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+                    ? candidate : address.authority
+                return LibraryEntry(address: address.url.absoluteString, title: title)
+            }
+            try await store.append(entries, to: .archive, in: space)
+        }
+    }
+
     #if DEBUG
         /// Creates a disposable collection, seeded only in the requested offline preview.
         static func disposable() -> Self {

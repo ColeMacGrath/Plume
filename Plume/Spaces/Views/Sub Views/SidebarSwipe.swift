@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// Receives precise horizontal trackpad gestures only over a mounted, active sidebar.
+/// Receives precise horizontal trackpad gestures only over the area it covers, such as the sidebar or a call’s controls.
 struct SidebarSwipe: NSViewRepresentable {
-    /// A single step toward the next or previous space.
+    /// A single step sideways, such as toward the next or previous space.
     let advance: (Int) -> Void
 
     func makeNSView(context: Context) -> Surface { Surface() }

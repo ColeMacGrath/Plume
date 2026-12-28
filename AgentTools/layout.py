@@ -13,12 +13,14 @@ def misplaced(src, rel):
     parts, stem = Path(rel).parts, Path(rel).stem
     top, p = parts[0], parts[1:]
     settings = Path(rel).suffix in (".xcconfig", ".entitlements", ".plist")
-    if rel == "PlumeImageService/Decoder.swift":
+    if rel in ("PlumeImageService/Decoder.swift", "PlumeImageService/Service.swift", "PlumeImageHelper/ImageHelperExtension.swift"):
         return None
     if top == "PlumeUITests" and p:
         flow = stem.removesuffix("UITests")
         ok = len(p) == 1 and (flow == stem or flow in (*flows(src), "App"))
-        return None if ok else "UI tests sit directly in PlumeUITests, named <Flow>UITests.swift"
+        # The touch interface isn't a flow. Its tests are only for iPhone and iPad.
+        ok = ok or len(p) == 2 and p[0] == "Touch" and stem.startswith("Touch")
+        return None if ok else "UI tests sit directly in PlumeUITests, named <Flow>UITests.swift, or in Touch, named Touch…"
     if top == "Lab":
         root = rel in ("Lab/LabApp.swift", "Lab/LabView.swift", "Lab/Lab.entitlements")
         preview = len(p) == 2 and p[0] in ("Shelf", "Surfaces") and p[1].endswith(".swift")
@@ -35,7 +37,10 @@ def misplaced(src, rel):
     if p[0] in ("Resources", "Utilities"):
         return None
     if p[0] in ("App", "General Views"):
-        return None if len(p) == 2 else f"{p[0]} has no folders inside"
+        # Only iPhone and iPad compile Touch. In App it holds one folder per part of the interface.
+        if p[1] == "Touch" and len(p) <= (4 if p[0] == "App" else 3):
+            return None
+        return None if len(p) == 2 else f"{p[0]} has no folders inside, except Touch for iPhone and iPad"
     if p[0] not in flows(src):
         return f"'{p[0]}' is not a flow or a shared folder. New flows need maintainer approval and an entry in FolderStructure.md"
     kind, inside = p[1], p[2:]

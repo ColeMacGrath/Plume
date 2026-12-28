@@ -1,5 +1,8 @@
-import AppKit
-import CoreServices
+#if os(macOS)
+    import AppKit
+    import CoreServices
+#endif
+import Foundation
 import UniformTypeIdentifiers
 
 /// The disk boundary of a download.
@@ -184,25 +187,34 @@ nonisolated struct DownloadFiles: DownloadStorage {
         return mac.contains(value) || mac.contains(value.byteSwapped)
     }
 
-    /// Marks a file as downloaded, so macOS checks it before anything in it runs.
-    ///
-    /// Keeps a mark that is already there. The sandbox sets one on every file Plume writes.
-    ///
-    /// - Parameter url: A regular file.
-    /// - Throws: A file error when the mark can’t be written and read back.
-    static func quarantine(_ url: URL) throws {
-        func marked() throws -> Bool {
-            // A new URL has no remembered values.
-            let fresh = URL(filePath: url.path(percentEncoded: false))
-            return try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty == false
+    #if os(macOS)
+        /// Marks a file as downloaded, so macOS checks it before anything in it runs.
+        ///
+        /// Keeps a mark that is already there. The sandbox sets one on every file Plume writes.
+        ///
+        /// - Parameter url: A regular file.
+        /// - Throws: A file error when the mark can’t be written and read back.
+        static func quarantine(_ url: URL) throws {
+            func marked() throws -> Bool {
+                // A new URL has no remembered values.
+                let fresh = URL(filePath: url.path(percentEncoded: false))
+                return try fresh.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties?.isEmpty
+                    == false
+            }
+            if try marked() { return }
+            var target = url
+            var mark = URLResourceValues()
+            mark.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
+            try target.setResourceValues(mark)
+            guard try marked() else { throw CocoaError(.fileWriteUnknown) }
         }
-        if try marked() { return }
-        var target = url
-        var mark = URLResourceValues()
-        mark.quarantineProperties = [kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String]
-        try target.setResourceValues(mark)
-        guard try marked() else { throw CocoaError(.fileWriteUnknown) }
-    }
+    #else
+        /// Does nothing, because iOS and iPadOS never run a downloaded file and have no such mark.
+        ///
+        /// - Parameter url: A regular file.
+        /// - Throws: A file error when the mark can’t be written.
+        static func quarantine(_ url: URL) throws {}
+    #endif
 
     /// Prepares a private directory and leaves the destination absent for WebKit.
     ///
@@ -294,12 +306,22 @@ nonisolated struct DownloadFiles: DownloadStorage {
         }
     }
 
-    /// Opens the verified file with the system copy of Preview.
-    ///
-    /// - Parameter url: A completed quarantined PDF.
-    /// - Throws: The workspace error if Preview cannot open.
-    @MainActor static func preview(_ url: URL) async throws {
-        let application = URL(filePath: "/System/Applications/Preview.app", directoryHint: .isDirectory)
-        _ = try await NSWorkspace.shared.open([url], withApplicationAt: application, configuration: .init())
-    }
+    #if os(macOS)
+        /// Opens the verified file with the system copy of Preview.
+        ///
+        /// - Parameter url: A completed quarantined PDF.
+        /// - Throws: The workspace error if Preview cannot open.
+        @MainActor static func preview(_ url: URL) async throws {
+            let application = URL(filePath: "/System/Applications/Preview.app", directoryHint: .isDirectory)
+            _ = try await NSWorkspace.shared.open([url], withApplicationAt: application, configuration: .init())
+        }
+    #else
+        /// Never opens a file by itself.
+        ///
+        /// The person opens it from the downloads list.
+        ///
+        /// - Parameter url: A completed PDF.
+        /// - Throws: Always, because nothing was opened.
+        @MainActor static func preview(_ url: URL) async throws { throw CocoaError(.featureUnsupported) }
+    #endif
 }

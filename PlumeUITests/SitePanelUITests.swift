@@ -3,49 +3,60 @@ import XCUIAutomation
 
 /// Exercises the native permission question using a simulated embedded caller.
 @MainActor struct SitePanelUITests {
-    /// Exercises desktop consent and the sidebar access indicator without accessing any hardware.
-    @Test(arguments: Appearance.allCases)
-    func screenConsent(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-permission", "-uitest-screen"]
-        app.launch()
-        defer { app.terminate() }
-        let restoreSize = try app.sizeDocumentForAudit()
-        defer { restoreSize() }
-        let share = app.buttons["Share once"]
-        try #require(share.waitForExistence(timeout: 6))
-        #expect(app.staticTexts["birds.example"].exists)
-        let shot = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(shot))
-        Attachment.record(shot.image, named: "Screen consent, \(appearance)")
-        // A pointer left on a control by an earlier test would add its help tag to the audit.
-        let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
-        center.hover()
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        let access = app.buttons["end-call-1"]
-        let floating = app.staticTexts["captureSite"]
-        if appearance == .dark {
-            app.typeKey(.escape, modifierFlags: [])
-            #expect(share.waitForNonExistence(timeout: 3))
-            #expect(!access.exists)
-        } else {
-            share.click()
-            try #require(access.waitForExistence(timeout: 4))
-            #expect(share.waitForNonExistence(timeout: 3))
-            Attachment.record(app.windows.firstMatch.screenshot().image, named: "Screen access")
-            try app.performAccessibilityAudit { app.isSystemContainer($0) }
+    #if PLUME_STORE
+        /// With one engine there is nothing to tell apart.
+        private static let clearSite = "Clear site data…"
+        private static let clearSpace = "Clear space data…"
+    #else
+        private static let clearSite = "Clear WebKit site data…"
+        private static let clearSpace = "Clear WebKit space data…"
+    #endif
+
+    #if !PLUME_STORE
+        /// Exercises desktop consent and the sidebar access indicator without accessing any hardware.
+        @Test(arguments: Appearance.allCases)
+        func screenConsent(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-permission", "-uitest-screen"]
+            app.launch()
+            defer { app.terminate() }
+            let restoreSize = try app.sizeDocumentForAudit()
+            defer { restoreSize() }
+            let share = app.buttons["Share once"]
+            try #require(share.waitForExistence(timeout: 6))
+            #expect(app.staticTexts["birds.example"].exists)
+            let shot = app.windows.firstMatch.screenshot()
+            #expect(appearance.matches(shot))
+            Attachment.record(shot.image, named: "Screen consent, \(appearance)")
+            // A pointer left on a control by an earlier test would add its help tag to the audit.
+            let center = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6))
             center.hover()
-            app.typeKey("s", modifierFlags: .command)
-            try #require(access.waitForNonExistence(timeout: 4))
-            #expect(floating.waitForExistence(timeout: 4))
-            #expect(!app.buttons["Reset site permissions"].exists)
-            app.typeKey("s", modifierFlags: .command)
-            try #require(access.waitForExistence(timeout: 4))
-            #expect(!floating.exists)
-            app.typeKey("w", modifierFlags: .command)
-            #expect(access.waitForNonExistence(timeout: 4))
+            try app.performAccessibilityAuditAtAnyScale()
+            let access = app.buttons["end-call-1"]
+            let floating = app.staticTexts["captureSite"]
+            if appearance == .dark {
+                app.typeKey(.escape, modifierFlags: [])
+                #expect(share.waitForNonExistence(timeout: 3))
+                #expect(!access.exists)
+            } else {
+                share.click()
+                try #require(access.waitForExistence(timeout: 4))
+                #expect(share.waitForNonExistence(timeout: 3))
+                Attachment.record(app.windows.firstMatch.screenshot().image, named: "Screen access")
+                try app.performAccessibilityAuditAtAnyScale()
+                center.hover()
+                app.typeKey("s", modifierFlags: .command)
+                try #require(access.waitForNonExistence(timeout: 4))
+                #expect(floating.waitForExistence(timeout: 4))
+                #expect(!app.buttons["Reset site permissions"].exists)
+                app.typeKey("s", modifierFlags: .command)
+                try #require(access.waitForExistence(timeout: 4))
+                #expect(!floating.exists)
+                app.typeKey("w", modifierFlags: .command)
+                #expect(access.waitForNonExistence(timeout: 4))
+            }
         }
-    }
+    #endif
 
     /// Exercises the WebKit permission presentation without accessing devices.
     @Test(arguments: Appearance.allCases)
@@ -64,7 +75,7 @@ import XCUIAutomation
         let access = app.buttons["end-call-1"]
         try #require(access.waitForExistence(timeout: 5))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit sidebar, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         #expect(app.buttons["close-tab-1"].exists)
         // Clicking the AX button directly scrolls the row out from under the pointer.
         let window = app.windows.firstMatch
@@ -104,89 +115,93 @@ import XCUIAutomation
         section.click()
     }
 
-    @Test(arguments: Appearance.allCases)
-    func extraTracking(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-scripts", "YES"]
-        app.launch()
-        defer { app.terminate() }
-        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
-        app.typeKey("j", modifierFlags: [.command, .option])
-        let extra = app.descendants(matching: .any)["extra-tracking"].firstMatch
-        let fingerprint = app.descendants(matching: .any)["fingerprinting"].firstMatch
-        try togglePrivacy(in: app)
-        try reveal(extra, in: app)
-        #expect(extra.value as? Int == 0)
-        #expect(fingerprint.value as? Int == 1)
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(app.popovers.firstMatch.waitForNonExistence(timeout: 3))
-        app.typeKey(",", modifierFlags: .command)
-        let settings = app.windows["General"]
-        try #require(settings.waitForExistence(timeout: 4))
-        settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -420)
-        let ordinary = settings.descendants(matching: .any)["ordinaryExtraTracking"].firstMatch
-        try #require(ordinary.waitForExistence(timeout: 4))
-        #expect(ordinary.value as? Int == 0)
-        ordinary.click()
-        #expect(ordinary.value as? Int == 1)
-        app.typeKey("w", modifierFlags: .command)
-        try #require(settings.waitForNonExistence(timeout: 4))
-        app.typeKey("r", modifierFlags: .command)
-        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
-        app.typeKey("j", modifierFlags: [.command, .option])
-        try togglePrivacy(in: app)
-        try reveal(extra, in: app)
-        #expect(extra.value as? Int == 1)
-        extra.click()
-        #expect(extra.value as? Int == 0)
-        #expect(fingerprint.value as? Int == 1)
-        try #require(
-            app.staticTexts["Reload to apply changes. These choices last for this session."].waitForExistence(
-                timeout: 4))
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(app.popovers.firstMatch.waitForNonExistence(timeout: 3))
-        app.buttons["siteInfo"].click()
-        try #require(app.staticTexts["Some protections are off"].firstMatch.waitForExistence(timeout: 4))
-        #expect(!extra.exists)
-        try togglePrivacy(in: app)
-        try reveal(extra, in: app)
-        #expect(extra.value as? Int == 0)
-        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Tracking choice \(appearance)")
-        extra.click()
-        #expect(extra.value as? Int == 1)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-    }
+    #if !PLUME_STORE
+        @Test(arguments: Appearance.allCases)
+        func extraTracking(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-scripts", "YES"]
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+            app.typeKey("j", modifierFlags: [.command, .option])
+            let extra = app.descendants(matching: .any)["extra-tracking"].firstMatch
+            let fingerprint = app.descendants(matching: .any)["fingerprinting"].firstMatch
+            try togglePrivacy(in: app)
+            try reveal(extra, in: app)
+            #expect(extra.value as? Int == 0)
+            #expect(fingerprint.value as? Int == 1)
+            app.typeKey(.escape, modifierFlags: [])
+            try #require(app.popovers.firstMatch.waitForNonExistence(timeout: 3))
+            app.typeKey(",", modifierFlags: .command)
+            let settings = app.windows["General"]
+            try #require(settings.waitForExistence(timeout: 4))
+            let ordinary = settings.descendants(matching: .any)["ordinaryExtraTracking"].firstMatch
+            try #require(ordinary.waitForExistence(timeout: 4))
+            for _ in 0..<12 where !ordinary.isHittable {
+                settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -140)
+            }
+            #expect(ordinary.value as? Int == 0)
+            ordinary.click()
+            #expect(ordinary.value as? Int == 1)
+            app.typeKey("w", modifierFlags: .command)
+            try #require(settings.waitForNonExistence(timeout: 4))
+            app.typeKey("r", modifierFlags: .command)
+            try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+            app.typeKey("j", modifierFlags: [.command, .option])
+            try togglePrivacy(in: app)
+            try reveal(extra, in: app)
+            #expect(extra.value as? Int == 1)
+            extra.click()
+            #expect(extra.value as? Int == 0)
+            #expect(fingerprint.value as? Int == 1)
+            try #require(
+                app.staticTexts["Reload to apply changes. These choices last for this session."].waitForExistence(
+                    timeout: 4))
+            app.typeKey(.escape, modifierFlags: [])
+            try #require(app.popovers.firstMatch.waitForNonExistence(timeout: 3))
+            app.buttons["siteInfo"].click()
+            try #require(app.staticTexts["Some protections are off"].firstMatch.waitForExistence(timeout: 4))
+            #expect(!extra.exists)
+            try togglePrivacy(in: app)
+            try reveal(extra, in: app)
+            #expect(extra.value as? Int == 0)
+            Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Tracking choice \(appearance)")
+            extra.click()
+            #expect(extra.value as? Int == 1)
+            try app.performAccessibilityAuditAtAnyScale()
+        }
 
-    @Test func sitePlayback() throws {
-        let app = XCUIApplication.freshPlume()
-        app.launchArguments += ["-uitest-permission", "YES"]
-        app.launch()
-        defer { app.terminate() }
-        let deny = app.buttons["Don’t allow"]
-        try #require(deny.waitForExistence(timeout: 8))
-        deny.click()
-        try #require(deny.waitForNonExistence(timeout: 4))
-        try openDecisions(app)
-        let autoplay = app.descendants(matching: .any)["site-autoplay"].firstMatch
-        let popups = app.descendants(matching: .any)["site-popups"].firstMatch
-        try reveal(autoplay, in: app)
-        #expect(autoplay.value as? Int == 0)
-        autoplay.click()
-        try #require(app.staticTexts["Reload to apply autoplay changes."].waitForExistence(timeout: 4))
-        try reveal(popups, in: app)
-        popups.click()
-        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Playback and pop-ups")
-        app.typeKey(.escape, modifierFlags: [])
-        try #require(popups.waitForNonExistence(timeout: 3))
-        #expect(!app.buttons["Block this site’s pop-ups"].exists)
-        try openDecisions(app)
-        #expect(autoplay.value as? Int == 1)
-        #expect(popups.value as? Int == 1)
-        try reveal(popups, in: app)
-        popups.click()
-        #expect(popups.value as? Int == 0)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-    }
+        @Test func sitePlayback() throws {
+            let app = XCUIApplication.freshPlume()
+            app.launchArguments += ["-uitest-permission", "YES"]
+            app.launch()
+            defer { app.terminate() }
+            let deny = app.buttons["Don’t allow"]
+            try #require(deny.waitForExistence(timeout: 8))
+            deny.click()
+            try #require(deny.waitForNonExistence(timeout: 4))
+            try openDecisions(app)
+            let autoplay = app.descendants(matching: .any)["site-autoplay"].firstMatch
+            let popups = app.descendants(matching: .any)["site-popups"].firstMatch
+            try reveal(autoplay, in: app)
+            #expect(autoplay.value as? Int == 0)
+            autoplay.click()
+            try #require(app.staticTexts["Reload to apply autoplay changes."].waitForExistence(timeout: 4))
+            try reveal(popups, in: app)
+            popups.click()
+            Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Playback and pop-ups")
+            app.typeKey(.escape, modifierFlags: [])
+            try #require(popups.waitForNonExistence(timeout: 3))
+            #expect(!app.buttons["Block this site’s pop-ups"].exists)
+            try openDecisions(app)
+            #expect(autoplay.value as? Int == 1)
+            #expect(popups.value as? Int == 1)
+            try reveal(popups, in: app)
+            popups.click()
+            #expect(popups.value as? Int == 0)
+            try app.performAccessibilityAuditAtAnyScale()
+        }
+    #endif
 
     private func openDecisions(_ app: XCUIApplication) throws {
         let info = app.buttons["siteInfo"]
@@ -214,7 +229,7 @@ import XCUIAutomation
         #expect(deny.isHittable)
         Attachment.record(window.screenshot().image, named: "Narrow question, \(appearance)")
         #expect(app.displaysAuthority(String(repeating: "calls.", count: 22) + "birds.example"))
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(deny.waitForNonExistence(timeout: 4))
         try openDecisions(app)
@@ -233,7 +248,7 @@ import XCUIAutomation
         let warning = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(warning))
         Attachment.record(warning.image, named: "Location leave, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(stay.waitForNonExistence(timeout: 5))
         #expect(!app.buttons["Deny"].exists)
@@ -271,7 +286,7 @@ import XCUIAutomation
         #expect(appearance.matches(panel, sampleLeadingPadding: true))
         Attachment.record(panel.image, named: "Restored site controls, \(appearance)")
         Attachment.record(image.image, named: "Location restored, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.buttons["Reset site permissions"].click()
         #expect(duration.waitForNonExistence(timeout: 5))
         #expect(app.staticTexts["Saved page"].exists)
@@ -340,7 +355,7 @@ import XCUIAutomation
         let picture = window.screenshot()
         #expect(appearance.matches(picture))
         Attachment.record(picture.image, named: "Location lookup, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         remove.click()
         #expect(window.staticTexts["No remembered location access for this site."].waitForExistence(timeout: 5))
         #expect(!remove.exists)
@@ -365,7 +380,7 @@ import XCUIAutomation
         let prompt = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(prompt))
         Attachment.record(prompt.image, named: "Location question, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         duration.click()
         try #require(app.menuItems["Allow This Time Only"].waitForExistence(timeout: 3))
         #expect(app.menuItems["Allow for a Day"].exists)
@@ -392,7 +407,7 @@ import XCUIAutomation
         #expect(appearance.matches(details, sampleLeadingPadding: true))
         Attachment.record(details.image, named: "Granted permissions, \(appearance)")
         Attachment.record(granted.image, named: "Location answer, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         let content = app.staticTexts["Saved page"]
         try #require(content.exists)
         app.buttons["Reset site permissions"].click()
@@ -406,7 +421,7 @@ import XCUIAutomation
         let ended = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(ended, sampleLeadingPadding: true))
         Attachment.record(ended.image, named: "Location ended, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         #expect(content.exists)
         #expect(!active.exists)
         #expect(!duration.exists)
@@ -431,7 +446,7 @@ import XCUIAutomation
         let previous = String(describing: toggle.value)
         toggle.click()
         #expect(String(describing: toggle.value) != previous)
-        let clear = app.buttons["Clear WebKit space data…"]
+        let clear = app.buttons[Self.clearSpace]
         try reveal(clear, in: app)
         clear.click()
         try #require(app.buttons["Clear data"].waitForExistence(timeout: 3))
@@ -478,9 +493,9 @@ import XCUIAutomation
         #expect(!app.buttons["Block JavaScript"].exists)
         #expect(!app.buttons["Reset site permissions"].exists)
         #expect(!app.buttons["Zoom In"].exists)
-        #expect(!app.buttons["Clear WebKit site data…"].exists)
+        #expect(!app.buttons[Self.clearSite].exists)
         Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Loading site information, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         try #require(done.waitForNonExistence(timeout: 4))
         #expect(stop.exists)
@@ -509,14 +524,20 @@ import XCUIAutomation
         let done = app.buttons["Done"].firstMatch
         try #require(done.waitForExistence(timeout: 4))
         #expect(app.buttons["Block JavaScript"].exists)
-        #expect(!app.buttons["Clear WebKit site data…"].exists)
+        #expect(!app.buttons[Self.clearSite].exists)
         #expect(!app.descendants(matching: .any)["extra-tracking"].firstMatch.exists)
         Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Site panel, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         try togglePrivacy(in: app)
-        let clear = app.buttons["Clear WebKit site data…"]
+        let clear = app.buttons[Self.clearSite]
         try #require(clear.waitForExistence(timeout: 4))
         #expect(!clear.isEnabled)
+        #if PLUME_STORE
+            // Only private WebKit switches could do these.
+            for name in ["extra-tracking", "fingerprinting", "adaptivePages", "adaptiveSite"] {
+                #expect(!app.descendants(matching: .any)[name].firstMatch.exists, "The panel has \(name)")
+            }
+        #endif
         app.typeKey(.escape, modifierFlags: [])
         #expect(done.waitForNonExistence(timeout: 4))
         app.typeKey("s", modifierFlags: .command)
@@ -527,52 +548,54 @@ import XCUIAutomation
         #expect(done.waitForNonExistence(timeout: 4))
     }
 
-    @available(macOS 27.3, *)
-    @Test("An exception can be changed independently from the space appearance", arguments: Appearance.allCases)
-    func siteAppearance(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-scripts", "YES"]
-        app.launch()
-        defer { app.terminate() }
-        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
-        app.typeKey("j", modifierFlags: [.command, .option])
-        let master = app.descendants(matching: .any)["adaptivePages"].firstMatch
-        let site = app.descendants(matching: .any)["adaptiveSite"].firstMatch
-        // Off until chosen, since it slows pages down.
-        try #require(master.waitForExistence(timeout: 5))
-        #expect(!site.exists)
-        try reveal(master, in: app)
-        master.click()
-        try #require(site.waitForExistence(timeout: 5))
-        try reveal(site, in: app)
-        let initial = String(describing: site.value)
-        site.click()
-        #expect(String(describing: site.value) != initial)
-        try reveal(master, in: app)
-        master.click()
-        #expect(site.waitForNonExistence(timeout: 3))
-        try reveal(master, in: app)
-        master.click()
-        try #require(site.waitForExistence(timeout: 3))
-        #expect(String(describing: site.value) != initial)
+    #if !PLUME_STORE
+        @available(macOS 27.3, *)
+        @Test("An exception can be changed independently from the space appearance", arguments: Appearance.allCases)
+        func siteAppearance(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-scripts", "YES"]
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+            app.typeKey("j", modifierFlags: [.command, .option])
+            let master = app.descendants(matching: .any)["adaptivePages"].firstMatch
+            let site = app.descendants(matching: .any)["adaptiveSite"].firstMatch
+            // Off until chosen, since it slows pages down.
+            try #require(master.waitForExistence(timeout: 5))
+            #expect(!site.exists)
+            try reveal(master, in: app)
+            master.click()
+            try #require(site.waitForExistence(timeout: 5))
+            try reveal(site, in: app)
+            let initial = String(describing: site.value)
+            site.click()
+            #expect(String(describing: site.value) != initial)
+            try reveal(master, in: app)
+            master.click()
+            #expect(site.waitForNonExistence(timeout: 3))
+            try reveal(master, in: app)
+            master.click()
+            try #require(site.waitForExistence(timeout: 3))
+            #expect(String(describing: site.value) != initial)
 
-        // Settings shows the same choice for the space.
-        app.typeKey(.escape, modifierFlags: [])
-        app.typeKey(",", modifierFlags: .command)
-        app.buttons["Privacy"].firstMatch.click()
-        let settings = app.windows["Privacy"]
-        try #require(settings.waitForExistence(timeout: 5))
-        let all = settings.descendants(matching: .any)["adaptAllPages"].firstMatch
-        for _ in 0..<6 where !all.isHittable { settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -200) }
-        #expect((all.value as? Int) == 1 || (all.value as? String) == "1")
-        let scroll = settings.scrollViews.firstMatch
-        scroll.scroll(byDeltaX: 0, deltaY: -160)
-        Attachment.record(settings.screenshot().image, named: "Dark pages \(appearance)")
-        app.separateWindowsForAudit()
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: scroll) }
-        all.click()
-        #expect((all.value as? Int) == 0 || (all.value as? String) == "0")
-    }
+            // Settings shows the same choice for the space.
+            app.typeKey(.escape, modifierFlags: [])
+            app.typeKey(",", modifierFlags: .command)
+            app.buttons["Privacy"].firstMatch.click()
+            let settings = app.windows["Privacy"]
+            try #require(settings.waitForExistence(timeout: 5))
+            let all = settings.descendants(matching: .any)["adaptAllPages"].firstMatch
+            for _ in 0..<6 where !all.isHittable { settings.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -200) }
+            #expect((all.value as? Int) == 1 || (all.value as? String) == "1")
+            let scroll = settings.scrollViews.firstMatch
+            scroll.scroll(byDeltaX: 0, deltaY: -160)
+            Attachment.record(settings.screenshot().image, named: "Dark pages \(appearance)")
+            app.separateWindowsForAudit()
+            try app.performAccessibilityAuditAtAnyScale { app.isClipped($0, in: scroll) }
+            all.click()
+            #expect((all.value as? Int) == 0 || (all.value as? String) == "0")
+        }
+    #endif
 
     @Test func `Quitting with a temporary block requires explicit confirmation`() throws {
         let app = XCUIApplication.freshPlume()
@@ -591,6 +614,29 @@ import XCUIAutomation
         try #require(quit.waitForExistence(timeout: 5))
         quit.click()
         #expect(app.wait(for: .notRunning, timeout: 8))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func `The site panel offers the app of the website`(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        app.launchArguments += ["-uitest-scripts", "-uitest-site-app"]
+        app.launch()
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        try #require(app.webViews.firstMatch.staticTexts["Ready to count"].waitForExistence(timeout: 10))
+        #expect(!app.buttons["openInApp"].exists)
+        app.typeKey("j", modifierFlags: [.command, .option])
+        let open = app.buttons["openInApp"]
+        try reveal(open, in: app)
+        #expect(open.label == "Open in Birdhouse")
+        #expect(app.staticTexts["com.example.birdhouse · EXAMPLE123"].exists)
+        let picture = app.windows.firstMatch.screenshot()
+        #expect(appearance.matches(picture, sampleLeadingPadding: true))
+        Attachment.record(picture.image, named: "App of the website, \(appearance)")
+        try app.performAccessibilityAuditAtAnyScale()
+        open.click()
+        try #require(open.waitForNonExistence(timeout: 5))
+        #expect(app.webViews.firstMatch.staticTexts["Ready to count"].exists)
     }
 
     @Test(arguments: Appearance.allCases)
@@ -614,7 +660,7 @@ import XCUIAutomation
         #expect(appearance.matches(image, sampleLeadingPadding: true))
         #expect(appearance.matches(web.screenshot(), sampleLeadingPadding: true))
         Attachment.record(image.image, named: "Temporary, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("q", modifierFlags: .command)
         let quit = app.buttons["Quit Without Saving"]
         try #require(quit.waitForExistence(timeout: 5))
@@ -622,7 +668,7 @@ import XCUIAutomation
         #expect(!app.buttons["Downloads"].exists)
         #expect(!app.buttons["New tab"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Quit warning, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.buttons["Cancel"].click()
         try #require(quit.waitForNonExistence(timeout: 5))
         try #require(app.buttons["tab-1"].waitForExistence(timeout: 5))
@@ -656,7 +702,7 @@ import XCUIAutomation
         #expect(appearance.matches(on, sampleLeadingPadding: true))
         #expect(appearance.matches(web.screenshot(), sampleLeadingPadding: true))
         Attachment.record(on.image, named: "Scripts, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey("j", modifierFlags: [.command, .shift])
         try #require(
             app.staticTexts["Reload to block JavaScript. It’s still on for this page."].waitForExistence(timeout: 5))
@@ -670,7 +716,7 @@ import XCUIAutomation
         #expect(appearance.matches(off, sampleLeadingPadding: true))
         #expect(appearance.matches(web.screenshot(), sampleLeadingPadding: true))
         Attachment.record(off.image, named: "Blocked, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.buttons["Allow JavaScript"].click()
         try #require(
             app.staticTexts["Reload to allow JavaScript. It’s still off on this page."].waitForExistence(timeout: 5))
@@ -696,7 +742,7 @@ import XCUIAutomation
         let permissionPicture = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(permissionPicture))
         Attachment.record(permissionPicture.image, named: "Permission, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         if appearance == .light {
             app.typeKey("a", modifierFlags: [.command, .shift])
         } else {
@@ -724,7 +770,7 @@ import XCUIAutomation
         #expect(appearance.matches(panel, sampleLeadingPadding: true))
         Attachment.record(panel.image, named: "Permission decisions, \(appearance)")
         Attachment.record(decisionPicture.image, named: "Decision, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         reset.click()
         #expect(reset.waitForNonExistence(timeout: 4))
         #expect(!camera.exists)
@@ -747,7 +793,7 @@ import XCUIAutomation
         let reducedPicture = app.windows.firstMatch.screenshot()
         #expect(appearance.matches(reducedPicture))
         Attachment.record(reducedPicture.image, named: "Reduced, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         reset.click()
         #expect(allow.waitForNonExistence(timeout: 4))
         #expect(!camera.exists)
@@ -761,21 +807,25 @@ import XCUIAutomation
         try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
         app.typeKey("w", modifierFlags: .command)
         try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
-        app.menuBars.menuBarItems["Window"].click()
-        app.menuItems["Proxy & Kill Switch"].firstMatch.click()
+        app.typeKey(",", modifierFlags: .command)
+        app.buttons["Privacy"].firstMatch.click()
         let pane = app.windows["Privacy"]
         try #require(pane.waitForExistence(timeout: 6))
         let browser = pane.descendants(matching: .any)["Browser"].firstMatch
         try #require(browser.waitForExistence(timeout: 4))
         browser.click()
-        let storage = pane.checkBoxes["Temporary Chromium storage"].firstMatch
-        try #require(storage.waitForExistence(timeout: 4))
-        #expect(pane.checkBoxes["Google Safe Browsing in Chromium"].exists)
-        Attachment.record(pane.screenshot().image, named: "Chromium privacy \(appearance)")
+        #if !PLUME_STORE
+            let storage = pane.checkBoxes["Temporary Chromium storage"].firstMatch
+            try #require(storage.waitForExistence(timeout: 4))
+            #expect(pane.checkBoxes["Google Safe Browsing in Chromium"].exists)
+            Attachment.record(pane.screenshot().image, named: "Chromium privacy \(appearance)")
+        #endif
         let content = pane.scrollViews.firstMatch
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: content) }
+        try app.performAccessibilityAuditAtAnyScale { app.isClipped($0, in: content) }
         pane.descendants(matching: .any)["Sites"].firstMatch.click()
-        try #require(storage.waitForNonExistence(timeout: 4))
+        #if !PLUME_STORE
+            try #require(storage.waitForNonExistence(timeout: 4))
+        #endif
         let field = pane.textFields["httpExceptionInput"]
         let review = pane.buttons["addHTTPException"]
         let confirm = app.buttons["Add Exception"].firstMatch
@@ -802,230 +852,224 @@ import XCUIAutomation
         try #require(remove.waitForExistence(timeout: 4))
         #expect(pane.staticTexts["10.0.0.1:8080"].exists)
         Attachment.record(pane.screenshot().image, named: "Exceptions \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         remove.click()
         #expect(remove.waitForNonExistence(timeout: 4))
+        // A remembered HTML file can be forgotten here, in both versions.
+        #expect(pane.staticTexts["No remembered files or projects in this space."].exists)
     }
 
-    /// Adds, rejects, changes and removes a site engine rule with the keyboard and pointer.
-    @Test(arguments: Appearance.allCases)
-    func engineRuleSettings(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launch()
-        defer { app.terminate() }
-        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
-        app.typeKey("w", modifierFlags: .command)
-        try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
-        app.menuBars.menuBarItems["Window"].click()
-        app.menuItems["Proxy & Kill Switch"].firstMatch.click()
-        let pane = app.windows["Privacy"]
-        try #require(pane.waitForExistence(timeout: 6))
-        let browser = pane.descendants(matching: .any)["Browser"].firstMatch
-        try #require(browser.waitForExistence(timeout: 4))
-        browser.click()
-        let field = pane.textFields["engineRuleInput"]
-        let add = pane.buttons["addEngineRule"]
-        let empty = pane.staticTexts["engineRulesEmpty"]
-        let remove = pane.buttons["removeEngineRule"].firstMatch
-        let scroll = pane.scrollViews.firstMatch
-        try #require(field.waitForExistence(timeout: 4))
-        for _ in 0..<6 where !field.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: -200)
-        }
-        try #require(field.isHittable)
-        #expect(empty.exists)
-        #expect(!add.isEnabled)
-        // Type each colon as a key press. typeText can drop it on some keyboard layouts.
-        func enter(_ text: String) {
-            for (index, part) in text.split(separator: ":", omittingEmptySubsequences: false).enumerated() {
-                if index > 0 { field.typeKey(":", modifierFlags: []) }
-                if !part.isEmpty { field.typeText(String(part)) }
+    #if !PLUME_STORE
+        /// Adds, rejects, changes and removes a site engine rule with the keyboard and pointer.
+        @Test(arguments: Appearance.allCases)
+        func engineRuleSettings(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+            app.typeKey("w", modifierFlags: .command)
+            try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+            app.menuBars.menuBarItems["Window"].click()
+            app.menuItems["Proxy & Kill Switch"].firstMatch.click()
+            let pane = app.windows["Privacy"]
+            try #require(pane.waitForExistence(timeout: 6))
+            let browser = pane.descendants(matching: .any)["Browser"].firstMatch
+            try #require(browser.waitForExistence(timeout: 4))
+            browser.click()
+            let field = pane.textFields["engineRuleInput"]
+            let add = pane.buttons["addEngineRule"]
+            let empty = pane.staticTexts["engineRulesEmpty"]
+            let remove = pane.buttons["removeEngineRule"].firstMatch
+            let scroll = pane.scrollViews.firstMatch
+            try #require(field.waitForExistence(timeout: 4))
+            for _ in 0..<6 where !field.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: -200)
             }
-        }
-        field.click()
-        enter("https://user:pw@example.com")
-        app.typeKey(.return, modifierFlags: [])
-        let hint = pane.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Enter a site", "Enter a site")
-        ).firstMatch
-        try #require(hint.waitForExistence(timeout: 3))
-        #expect(!remove.exists)
-        field.typeKey("a", modifierFlags: .command)
-        enter("https://Docs.Tidal.example/notes?id=1")
-        app.typeKey(.return, modifierFlags: [])
-        try #require(remove.waitForExistence(timeout: 4))
-        #expect(pane.staticTexts["docs.tidal.example"].exists)
-        #expect(!empty.exists)
-        #expect(field.value as? String != "https://Docs.Tidal.example/notes?id=1")
-        field.click()
-        enter("tidal.example")
-        add.click()
-        try #require(pane.staticTexts["tidal.example"].waitForExistence(timeout: 4))
-        #expect(pane.buttons.matching(identifier: "removeEngineRule").count == 2)
-        let choice = pane.buttons.matching(identifier: "engineRuleChoice").firstMatch
-        try #require(choice.exists)
-        // Bring the last row into view in small steps so the audit can sample every row.
-        let last = pane.buttons.matching(identifier: "removeEngineRule").element(boundBy: 1)
-        for _ in 0..<8 where !last.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: -40)
-        }
-        try #require(choice.isHittable && last.isHittable && field.isHittable)
-        // Rest the pointer on the field, away from a site name's tooltip, before sampling the screen.
-        field.hover()
-        Attachment.record(pane.screenshot().image, named: "Engine rules \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) || app.isClipped($0, in: scroll) }
-        choice.click()
-        // The Page menu has a WebKit item too, so choose from the menu this button opened.
-        let webKit = pane.menus.menuItems["WebKit"].firstMatch
-        try #require(webKit.waitForExistence(timeout: 3))
-        webKit.click()
-        #expect(choice.value as? String == "WebKit")
-        for _ in 0..<3 where remove.exists {
-            remove.click()
-            _ = remove.waitForNonExistence(timeout: 1)
-        }
-        #expect(empty.waitForExistence(timeout: 4))
-    }
-
-    @Test(arguments: Appearance.allCases)
-    func proxySettings(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-proxy", "YES"]
-        app.launch()
-        defer { app.terminate() }
-        try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
-        app.typeKey("w", modifierFlags: .command)
-        try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
-        app.menuBars.menuBarItems["Window"].click()
-        let menuItem = app.menuItems["Proxy & Kill Switch"].firstMatch
-        try #require(menuItem.waitForExistence(timeout: 4))
-        menuItem.click()
-        let privacyWindow = app.windows["Privacy"]
-        try #require(privacyWindow.waitForExistence(timeout: 6))
-        try #require(privacyWindow.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 4))
-
-        let scroll = privacyWindow.scrollViews.firstMatch
-        let serversToggle = privacyWindow.disclosureTriangles["Proxy servers"].firstMatch
-        try #require(serversToggle.waitForExistence(timeout: 4))
-        for _ in 0..<4 where !serversToggle.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: -120)
-        }
-        serversToggle.click()
-        try #require(privacyWindow.staticTexts["Corp Proxy"].waitForExistence(timeout: 4))
-
-        let nameField = privacyWindow.textFields["proxyServerName"].firstMatch
-        let addressField = privacyWindow.textFields["proxyServerAddress"].firstMatch
-        try #require(nameField.waitForExistence(timeout: 4))
-        for _ in 0..<4 where !addressField.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: -120)
-        }
-        nameField.click()
-        nameField.typeText("Lab Proxy")
-        addressField.click()
-        // Some keyboard layouts drop a synthesized colon inside typeText.
-        addressField.typeText("127.0.0.1")
-        addressField.typeKey(":", modifierFlags: [])
-        addressField.typeText("8888")
-        try #require(addressField.value as? String == "127.0.0.1:8888")
-        privacyWindow.buttons["addProxyServer"].firstMatch.click()
-        try #require(privacyWindow.staticTexts["Lab Proxy"].waitForExistence(timeout: 4))
-        serversToggle.click()
-
-        let rulesToggle = privacyWindow.disclosureTriangles["Routing & kill-switch rules"].firstMatch
-        try #require(rulesToggle.waitForExistence(timeout: 4))
-        for _ in 0..<4 where !rulesToggle.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: -120)
-        }
-        rulesToggle.click()
-        let patternField = privacyWindow.textFields["proxyRulePatternInput"].firstMatch
-        try #require(patternField.waitForExistence(timeout: 4))
-        for _ in 0..<4 where !patternField.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: -120)
-        }
-        patternField.click()
-        patternField.typeText(".internal, 192.0.2.0")
-        patternField.typeKey("/", modifierFlags: [])
-        patternField.typeText("24")
-        let addRules = privacyWindow.buttons["addProxyRules"].firstMatch
-        for _ in 0..<4 where !addRules.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: -120)
-        }
-        addRules.click()
-        try #require(privacyWindow.staticTexts[".internal"].waitForExistence(timeout: 4))
-        #expect(privacyWindow.staticTexts["192.0.2.0/24"].exists)
-        rulesToggle.click()
-
-        let killToggle = privacyWindow.descendants(matching: .any)["manualKillSwitchToggle"].firstMatch
-        try #require(killToggle.waitForExistence(timeout: 4))
-        for _ in 0..<6 where !killToggle.isHittable {
-            scroll.scroll(byDeltaX: 0, deltaY: 200)
-        }
-        killToggle.click()
-        try #require(privacyWindow.staticTexts["Kill Switch Armed · Zero Traffic Out"].waitForExistence(timeout: 4))
-        try #require(killToggle.isHittable)
-        Attachment.record(privacyWindow.screenshot().image, named: "Proxy settings, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        killToggle.click()
-        try #require(privacyWindow.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 4))
-    }
-
-    @Test(arguments: [false, true], [false, true])
-    func proxyRetryFromStart(automatic: Bool, chromium: Bool) async throws {
-        let app = XCUIApplication.freshPlume(article: false)
-        // The native backdrop fixture substitutes HTML before WebKit reaches the proxy delegate.
-        app.launchArguments = [
-            "-ApplePersistenceIgnoreState", "YES", "-uitest-start", "YES", "-uitest-page-failure", "YES",
-            "-uitest-proxy-return", "YES",
-        ]
-        if !automatic { app.launchArguments += ["-uitest-stays-offline", "YES"] }
-        if chromium { app.launchArguments += ["-uitest-proxy-cef", "YES"] }
-        app.launch()
-        defer { app.terminate() }
-        // A previous window can be closed at launch. Exercise the ordinary New Window route too.
-        if !app.windows.firstMatch.waitForExistence(timeout: 3) {
-            app.typeKey("n", modifierFlags: .command)
-        }
-        let search = app.textFields["startSearch"]
-        try #require(search.waitForExistence(timeout: 8))
-        search.click()
-        app.typeText("tidewater.example")
-        try #require(search.value as? String == "tidewater.example")
-        app.typeKey(.return, modifierFlags: [])
-        let retry = app.buttons["Try again"].firstMatch
-        try #require(retry.waitForExistence(timeout: 10))
-        if !automatic { retry.click() }
-        if chromium {
-            let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
-            try #require(page.waitForExistence(timeout: 12))
-            for _ in 0..<100 where page.value as? String != "Tidal pools" {
-                try await Task.sleep(for: .milliseconds(100))
+            try #require(field.isHittable)
+            #expect(empty.exists)
+            #expect(!add.isEnabled)
+            field.click()
+            field.enter("https://user:pw@example.com")
+            app.typeKey(.return, modifierFlags: [])
+            let hint = pane.staticTexts.matching(
+                NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Enter a site", "Enter a site")
+            ).firstMatch
+            try #require(hint.waitForExistence(timeout: 3))
+            #expect(!remove.exists)
+            field.typeKey("a", modifierFlags: .command)
+            field.enter("https://Docs.Tidal.example/notes?id=1")
+            app.typeKey(.return, modifierFlags: [])
+            try #require(remove.waitForExistence(timeout: 4))
+            #expect(pane.staticTexts["docs.tidal.example"].exists)
+            #expect(!empty.exists)
+            #expect(field.value as? String != "https://Docs.Tidal.example/notes?id=1")
+            field.click()
+            field.enter("tidal.example")
+            add.click()
+            try #require(pane.staticTexts["tidal.example"].waitForExistence(timeout: 4))
+            #expect(pane.buttons.matching(identifier: "removeEngineRule").count == 2)
+            let choice = pane.buttons.matching(identifier: "engineRuleChoice").firstMatch
+            try #require(choice.exists)
+            // Bring the last row into view in small steps so the audit can sample every row.
+            let last = pane.buttons.matching(identifier: "removeEngineRule").element(boundBy: 1)
+            for _ in 0..<8 where !last.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: -40)
             }
-            #expect(page.value as? String == "Tidal pools")
-        } else {
-            let title = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
-            try #require(title.waitForExistence(timeout: 12))
+            try #require(choice.isHittable && last.isHittable && field.isHittable)
+            // Rest the pointer on the field, away from a site name's tooltip, before sampling the screen.
+            field.hover()
+            Attachment.record(pane.screenshot().image, named: "Engine rules \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale { app.isClipped($0, in: scroll) }
+            choice.click()
+            // The Page menu has a WebKit item too, so choose from the menu this button opened.
+            let webKit = pane.menus.menuItems["WebKit"].firstMatch
+            try #require(webKit.waitForExistence(timeout: 3))
+            webKit.click()
+            #expect(choice.value as? String == "WebKit")
+            for _ in 0..<3 where remove.exists {
+                remove.click()
+                _ = remove.waitForNonExistence(timeout: 1)
+            }
+            #expect(empty.waitForExistence(timeout: 4))
         }
-        #expect(!search.exists)
-    }
 
-    @Test(arguments: Appearance.allCases)
-    func proxyKillSwitchRecovery(appearance: Appearance) throws {
-        let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-page-failure", "YES", "-uitest-proxyBlocked", "YES"]
-        app.launch()
-        defer { app.terminate() }
-        try #require(app.staticTexts["Blocked by Proxy Kill Switch."].waitForExistence(timeout: 8))
-        #expect(
-            app.staticTexts[
-                "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
-            ].exists)
-        let openSettings = app.buttons["recoveryProxySettings"]
-        try #require(openSettings.waitForExistence(timeout: 4))
-        let picture = app.windows.firstMatch.screenshot()
-        #expect(appearance.matches(picture))
-        Attachment.record(picture.image, named: "Proxy kill switch recovery, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
-        openSettings.click()
-        try #require(app.windows["Privacy"].waitForExistence(timeout: 6))
-    }
+        @Test(arguments: Appearance.allCases)
+        func proxySettings(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-proxy", "YES"]
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
+            app.typeKey("w", modifierFlags: .command)
+            try #require(app.webViews.firstMatch.waitForNonExistence(timeout: 5))
+            app.menuBars.menuBarItems["Window"].click()
+            let menuItem = app.menuItems["Proxy & Kill Switch"].firstMatch
+            try #require(menuItem.waitForExistence(timeout: 4))
+            menuItem.click()
+            let privacyWindow = app.windows["Privacy"]
+            try #require(privacyWindow.waitForExistence(timeout: 6))
+            try #require(privacyWindow.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 4))
+
+            let scroll = privacyWindow.scrollViews.firstMatch
+            let serversToggle = privacyWindow.disclosureTriangles["Proxy servers"].firstMatch
+            try #require(serversToggle.waitForExistence(timeout: 4))
+            for _ in 0..<4 where !serversToggle.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: -120)
+            }
+            serversToggle.click()
+            try #require(privacyWindow.staticTexts["Corp Proxy"].waitForExistence(timeout: 4))
+
+            let nameField = privacyWindow.textFields["proxyServerName"].firstMatch
+            let addressField = privacyWindow.textFields["proxyServerAddress"].firstMatch
+            try #require(nameField.waitForExistence(timeout: 4))
+            for _ in 0..<4 where !addressField.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: -120)
+            }
+            nameField.click()
+            nameField.enter("Lab Proxy")
+            addressField.click()
+            addressField.enter("127.0.0.1:8888")
+            try #require(addressField.value as? String == "127.0.0.1:8888")
+            privacyWindow.buttons["addProxyServer"].firstMatch.click()
+            try #require(privacyWindow.staticTexts["Lab Proxy"].waitForExistence(timeout: 4))
+            serversToggle.click()
+
+            let rulesToggle = privacyWindow.disclosureTriangles["Routing & kill-switch rules"].firstMatch
+            try #require(rulesToggle.waitForExistence(timeout: 4))
+            for _ in 0..<4 where !rulesToggle.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: -120)
+            }
+            rulesToggle.click()
+            let patternField = privacyWindow.textFields["proxyRulePatternInput"].firstMatch
+            try #require(patternField.waitForExistence(timeout: 4))
+            for _ in 0..<4 where !patternField.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: -120)
+            }
+            patternField.click()
+            patternField.enter(".internal, 192.0.2.0")
+            patternField.typeKey("/", modifierFlags: [])
+            patternField.typeText("24")
+            let addRules = privacyWindow.buttons["addProxyRules"].firstMatch
+            for _ in 0..<4 where !addRules.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: -120)
+            }
+            addRules.click()
+            try #require(privacyWindow.staticTexts[".internal"].waitForExistence(timeout: 4))
+            #expect(privacyWindow.staticTexts["192.0.2.0/24"].exists)
+            rulesToggle.click()
+
+            let killToggle = privacyWindow.descendants(matching: .any)["manualKillSwitchToggle"].firstMatch
+            try #require(killToggle.waitForExistence(timeout: 4))
+            for _ in 0..<6 where !killToggle.isHittable {
+                scroll.scroll(byDeltaX: 0, deltaY: 200)
+            }
+            killToggle.click()
+            try #require(privacyWindow.staticTexts["Kill Switch Armed · Zero Traffic Out"].waitForExistence(timeout: 4))
+            try #require(killToggle.isHittable)
+            Attachment.record(privacyWindow.screenshot().image, named: "Proxy settings, \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            killToggle.click()
+            try #require(privacyWindow.staticTexts["Proxy & Hard Kill Switch"].waitForExistence(timeout: 4))
+        }
+
+        @Test(arguments: [false, true], [false, true])
+        func proxyRetryFromStart(automatic: Bool, chromium: Bool) async throws {
+            let app = XCUIApplication.freshPlume(article: false)
+            // The native backdrop fixture substitutes HTML before WebKit reaches the proxy delegate.
+            app.launchArguments = [
+                "-ApplePersistenceIgnoreState", "YES", "-uitest-start", "YES", "-uitest-page-failure", "YES",
+                "-uitest-proxy-return", "YES",
+            ]
+            if !automatic { app.launchArguments += ["-uitest-stays-offline", "YES"] }
+            if chromium { app.launchArguments += ["-uitest-proxy-cef", "YES"] }
+            app.launch()
+            defer { app.terminate() }
+            // A previous window can be closed at launch. Exercise the ordinary New Window route too.
+            if !app.windows.firstMatch.waitForExistence(timeout: 3) {
+                app.typeKey("n", modifierFlags: .command)
+            }
+            let search = app.textFields["startSearch"]
+            try #require(search.waitForExistence(timeout: 8))
+            search.click()
+            app.typeText("tidewater.example")
+            try #require(search.value as? String == "tidewater.example")
+            app.typeKey(.return, modifierFlags: [])
+            let retry = app.buttons["Try again"].firstMatch
+            try #require(retry.waitForExistence(timeout: 10))
+            if !automatic { retry.click() }
+            if chromium {
+                let page = app.descendants(matching: .any)["chromiumDocument"].firstMatch
+                try #require(page.waitForExistence(timeout: 12))
+                for _ in 0..<100 where page.value as? String != "Tidal pools" {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                #expect(page.value as? String == "Tidal pools")
+            } else {
+                let title = app.webViews.firstMatch.staticTexts["Winter in the tide pools"]
+                try #require(title.waitForExistence(timeout: 12))
+            }
+            #expect(!search.exists)
+        }
+
+        @Test(arguments: Appearance.allCases)
+        func proxyKillSwitchRecovery(appearance: Appearance) throws {
+            let app = XCUIApplication.freshPlume(in: appearance)
+            app.launchArguments += ["-uitest-page-failure", "YES", "-uitest-proxyBlocked", "YES"]
+            app.launch()
+            defer { app.terminate() }
+            try #require(app.staticTexts["Blocked by Proxy Kill Switch."].waitForExistence(timeout: 8))
+            #expect(
+                app.staticTexts[
+                    "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
+                ].exists)
+            let openSettings = app.buttons["recoveryProxySettings"]
+            try #require(openSettings.waitForExistence(timeout: 4))
+            let picture = app.windows.firstMatch.screenshot()
+            #expect(appearance.matches(picture))
+            Attachment.record(picture.image, named: "Proxy kill switch recovery, \(appearance)")
+            try app.performAccessibilityAuditAtAnyScale()
+            openSettings.click()
+            try #require(app.windows["Privacy"].waitForExistence(timeout: 6))
+        }
+    #endif
 }

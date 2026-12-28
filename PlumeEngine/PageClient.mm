@@ -23,6 +23,7 @@
 #include "PageAccessibility.h"
 #include "LocationScript.h"
 #include "PasskeyScript.h"
+#include "PullScript.h"
 #include "include/base/cef_bind.h"
 #include "include/base/cef_callback.h"
 #include "include/cef_cookie.h"
@@ -49,6 +50,7 @@ bool CertificateError(cef_cert_status_t status) {
 }
 
 constexpr int kErrorAborted = -3;
+constexpr int kErrorEmptyAnswer = -379;
 
 bool SecureEntry(CefRefPtr<CefNavigationEntry> entry) {
   bool secure = false;
@@ -673,6 +675,8 @@ void PageClient::Receive(const std::string& operation, xpc_object_t message) {
     Print(message);
   } else if (operation == message::kLogin) {
     Login(message);
+  } else if (operation == message::kPull) {
+    Pull(message);
   } else if (operation == message::kPasskey) {
     PasskeyAnswer(message);
   } else if (operation == message::kLocation) {
@@ -1056,6 +1060,15 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
     if (!closing_ && visible_ && !assistant_url && frame && frame->IsMain()) LoginReport(message->GetArgumentList());
     return true;
   }
+  if (message->GetName() == message::kPull) {
+    if (!closing_ && visible_ && frame && frame->IsMain()) {
+      auto event = Message(message::kPull);
+      xpc_dictionary_set_int64(event, "id", message->GetArgumentList()->GetInt(0));
+      xpc_dictionary_set_bool(event, "value", message->GetArgumentList()->GetBool(1));
+      Engine::Shared().Send(event);
+    }
+    return true;
+  }
   if (message->GetName() == message::kPasskey) {
     if (!closing_ && passkeys && !assistant_url && frame && frame->IsMain()) {
       PasskeyCall(frame, message->GetArgumentList());
@@ -1109,6 +1122,22 @@ bool PageClient::OnProcessMessageReceived(CefRefPtr<CefBrowser>,
   if (load_in_progress_) print_waiting_ = true;
   else Engine::Shared().Send(Message(message::kPrint));
   return true;
+}
+
+void PageClient::Pull(xpc_object_t message) {
+  const int64_t id = xpc_dictionary_get_int64(message, "id");
+  double x = 0, y = 0;
+  const auto frame = browser_->GetMainFrame();
+  if (id <= 0 || id > INT32_MAX || closing_ || !visible_ || assistant_url || !frame || !frame->IsValid() ||
+      !ReadDouble(message, "x", -message::kMaxViewPoints, message::kMaxViewPoints, x) ||
+      !ReadDouble(message, "y", -message::kMaxViewPoints, message::kMaxViewPoints, y)) {
+    return;
+  }
+  auto question = CefProcessMessage::Create(message::kPull);
+  question->GetArgumentList()->SetInt(0, static_cast<int>(id));
+  question->GetArgumentList()->SetDouble(1, x / std::max(1, width_));
+  question->GetArgumentList()->SetDouble(2, y / std::max(1, height_));
+  frame->SendProcessMessage(PID_RENDERER, question);
 }
 
 // MARK: Logins
@@ -1839,6 +1868,14 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser> browser,
   xpc_object_t message = Message(message::kFailure);
   xpc_dictionary_set_int64(message, "code", code);
   xpc_dictionary_set_string(message, "url", Bounded(url, message::kMaxAddressBytes).c_str());
+  if (code == kErrorEmptyAnswer) {
+    // Chromium reports an HTTP answer without content this way. Plume needs to know which answer it was.
+    auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+    // The page before it can still be the visible one, and its status says nothing about this address.
+    if (entry && entry->IsValid() && entry->GetURL() == url) {
+      xpc_dictionary_set_int64(message, "status", entry->GetHttpStatusCode());
+    }
+  }
   Engine::Shared().Send(message);
 }
 
@@ -2205,6 +2242,30 @@ std::string RulesPage(const char* script) {
       "Array.from(new Uint8Array(value), byte => byte.toString(16)).join(' '); });</script>";
 }
 
+// Answers with a length of zero. CEF's stream handler can't send an answer without content.
+class EmptyAnswer final : public CefResourceHandler {
+ public:
+  explicit EmptyAnswer(int status) : status_(status) {}
+  bool Open(CefRefPtr<CefRequest>, bool& handled, CefRefPtr<CefCallback>) override {
+    handled = true;
+    return true;
+  }
+  void GetResponseHeaders(CefRefPtr<CefResponse> response, int64_t& length, CefString&) override {
+    response->SetStatus(status_);
+    response->SetMimeType("text/html");
+    length = 0;
+  }
+  bool Read(void*, int, int& count, CefRefPtr<CefResourceReadCallback>) override {
+    count = 0;
+    return false;
+  }
+  void Cancel() override {}
+
+ private:
+  const int status_;
+  IMPLEMENT_REFCOUNTING(EmptyAnswer);
+};
+
 }  // namespace
 
 // The UI runner cannot bind sockets. Serve only this reserved Debug loopback origin inside CEF.
@@ -2560,6 +2621,11 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
     return new CefStreamResourceHandler(
         "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
   }
+  if (url == "https://plume-call.invalid/pull-rules") {
+    const std::string page = RulesPage(kPullScript);
+    return new CefStreamResourceHandler(
+        "text/html", CefStreamReader::CreateForData(const_cast<char*>(page.data()), page.size()));
+  }
   if (url == "https://plume-call.invalid/passkey") {
     static char passkey[] = R"HTML(<title>Loading</title>
       <script>const early = !String(navigator.credentials.create).includes('native code');</script>
@@ -2814,6 +2880,18 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       })();
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(storage, sizeof(storage) - 1));
+  }
+  if (url == "https://www.example.com/missing") {
+    return new EmptyAnswer(404);
+  }
+  if (url == "https://www.example.com/broken") {
+    return new EmptyAnswer(500);
+  }
+  if (url == "https://www.example.com/lost") {
+    // The website explains the missing page itself.
+    static char lost[] = "<title>Our own page</title><h1>Nothing here</h1>";
+    return new CefStreamResourceHandler(
+        404, "Not Found", "text/html", {}, CefStreamReader::CreateForData(lost, sizeof(lost) - 1));
   }
   if (url == "https://www.example.com/filters") {
     // An extension prepares its rules after launch, so the page asks again until a request is stopped.

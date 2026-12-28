@@ -39,8 +39,15 @@ struct ShelfPin: Identifiable {
         let caption = PageDecoration.caption(title: trimmed, site: self.site)
         name = String(caption.unicodeScalars.prefix(64))
         initial = PageDecoration.initial(title: trimmed, site: self.site) ?? ""
-        self.image = image.flatMap { IsolatedImage.fitsIcon($0) ? $0 : nil }
+        self.image = image.flatMap { Self.fits($0) ? $0 : nil }
         self.open = open
         self.editable = editable
+    }
+
+    /// Accepts ordinary site thumbnails or the exact square returned for larger custom pictures.
+    /// - Parameter image: A decoded raster supplied by the tab.
+    /// - Returns: Whether the shelf can draw and sample this already decoded picture.
+    static func fits(_ image: CGImage) -> Bool {
+        IsolatedImage.fitsIcon(image) || (image.width == IsolatedImage.pinSide && image.height == IsolatedImage.pinSide)
     }
 }

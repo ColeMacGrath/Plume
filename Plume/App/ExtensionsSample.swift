@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG && !PLUME_STORE
     import SwiftUI
 
     /// Shows the extension list with made-up extensions, for screenshots and interface tests without a network.

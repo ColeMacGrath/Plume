@@ -12,7 +12,7 @@ import XCUIAutomation
         let action = app.buttons["keepPeek"]
         try #require(action.waitForExistence(timeout: 10))
         #expect(app.staticTexts["previewAuthority"].exists)
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         if keep { action.click() } else { app.typeKey(.escape, modifierFlags: []) }
         try #require(action.waitForNonExistence(timeout: 5))
         let title = keep ? "How sea stars heal" : "Winter in the tide pools"

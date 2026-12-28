@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Plume saves a picture to Photos only when you choose to.</string>
+    <key>NSFaceIDUsageDescription</key>
+    <string>Plume uses Face ID to unlock your private space.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Plume lets a website use your location only after you allow it in this space.</string>
+    <key>CADisableMinimumFrameDurationOnPhone</key>
+    <true/>
+    <key>UIBackgroundModes</key>
+    <array>
+        <string>audio</string>
+    </array>
+    <key>UIFileSharingEnabled</key>
+    <true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key>
+    <true/>
+    <key>UIApplicationShortcutItems</key>
+    <array>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.privateTab</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>New Private Tab</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>theatermasks.fill</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.newTab</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>New Tab</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>plus.square</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.bookmarks</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>Show Bookmarks</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>book</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
+            <string>plume.downloads</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>Show Downloads</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>arrow.down.circle</string>
+        </dict>
+    </array>
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key>
+        <true/>
+    </dict>
+    <key>NSUserActivityTypes</key>
+    <array>
+        <string>NSUserActivityTypeBrowsingWeb</string>
+    </array>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>HTML document</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.html</string>
+            </array>
+        </dict>
+    </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>CFBundleURLName</key>
+            <string>$(PRODUCT_BUNDLE_IDENTIFIER).web</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>http</string>
+                <string>https</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>

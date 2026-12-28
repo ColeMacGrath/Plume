@@ -1,9 +1,12 @@
-import AppKit
 import CoreLocation
 import Testing
 import WebKit
 
 @testable import Plume
+
+#if os(macOS)
+    import AppKit
+#endif
 
 /// Checks who receives the Mac's position in both engines, always with a made-up place.
 @MainActor @Suite(.serialized) struct SiteLocationTests {
@@ -23,7 +26,9 @@ import WebKit
 
         init(_ site: String, date: @escaping () -> Date = { .now }) throws {
             model = SitePanelModel(date: date)
-            page.engine = .chromium
+            #if !PLUME_STORE
+                page.engine = .chromium
+            #endif
             page.scripts = policy
             page.runningScripts = true
             page.location = .web(try #require(AddressInput.destination(site)), secure: true)
@@ -249,270 +254,287 @@ import WebKit
         #expect(reading(age: 3600) == nil)
     }
 
-    /// The whole way through WebKit, where private pages, frames and later documents get nothing.
-    @Test(arguments: ["allowed", "refused", "private"])
-    func `A real WebKit page receives the made-up place only when allowed`(answer: String) async throws {
-        let address = try #require(AddressInput.destination("https://www.example.com/place"))
-        let html = """
-            <title>Asking</title><iframe srcdoc="Inside"></iframe><script>
-              const once = (where, options) => new Promise((done, fail) =>
-                  where.navigator.geolocation.getCurrentPosition(done, fail, options));
-              const changes = [];
-              addEventListener('load', async () => {
-                const status = await navigator.permissions.query({name: 'geolocation'}), before = status.state;
-                status.onchange = () => changes.push(status.state);
-                const inner = await once(document.querySelector('iframe').contentWindow)
-                    .then(() => 'open', error => error.code);
-                try {
-                  const place = await once(window, {timeout: 60000}), {coords} = place;
-                  const real = place instanceof GeolocationPosition && coords instanceof GeolocationCoordinates;
-                  document.title = ['Place', inner, before, status.state, coords.latitude, coords.longitude,
-                      coords.accuracy, coords.altitude, String(coords.heading), real,
-                      Math.abs(Date.now() - place.timestamp) < 60000].join(' ');
-                  window.follow = name => navigator.geolocation.watchPosition(
-                      place => { document.title = `${name} ${place.coords.latitude}`; },
-                      error => { document.title = `Ended ${name} ${error.code} ${changes}`; },
-                      {enableHighAccuracy: true});
-                  follow('Watch');
-                } catch (error) { document.title = `Refused ${inner} ${error.code} ${changes}`; }
-              });
-            </script>
-            """
-        let storage = answer == "private" ? WebKitStorage() : WebKitStorage(preview: UUID())
-        let engine = WebKitPage(storage: storage, restoration: PageRestoration(address: address), simulated: html)
-        let source = FixturePosition()
-        engine.positions = source
-        let policy = ScriptPolicy()
-        engine.status.scripts = policy
-        // WebKit reports a page as hidden unless its window is really on screen.
-        let rect = NSRect(x: 0, y: 0, width: 320, height: 240)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let view = try #require(engine.open { _ in } as? WKWebView)
-        window.contentView = view
-        window.orderFrontRegardless()
-        defer {
-            engine.close()
-            window.close()
-        }
-        func wait(for prefix: String) async throws {
-            for _ in 0..<250 where view.title?.hasPrefix(prefix) != true {
-                try await Task.sleep(for: .milliseconds(40))
-            }
-            try #require(view.title?.hasPrefix(prefix) == true, "The page reported \(view.title ?? "nothing")")
-        }
-        if answer == "private" {
-            try await wait(for: "Refused 1 1")
-            #expect(source.requests.isEmpty)
-            return
-        }
-        try await wait(for: "Asking")
-        for _ in 0..<200 where engine.status.isLoading { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(source.requests.isEmpty)
-        // The offline page has no certificate, so the test vouches for it.
-        let model = SitePanelModel()
-        engine.status.location = .web(address, secure: true)
-        engine.status.canAnswer = { true }
-        model.attach(engine.status)
-        for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
-        let prompt = try #require(model.question)
-        let asked = ContinuousClock.now
-        #expect(prompt.request.site == "www.example.com" && prompt.request.resource == .location)
-        model.answer(prompt, on: engine.status, allow: answer == "allowed")
-        guard answer == "allowed" else {
-            try await wait(for: "Refused 1 1 denied")
-            #expect(source.requests.isEmpty)
-            return
-        }
-        for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
-        let island = try #require(FixturePosition.island)
-        source.send(.position(island))
-        try await wait(for: "Place")
-        #expect(view.title == "Place 1 prompt granted 1.5 -157.25 25 3 null true true")
-        for _ in 0..<100 where source.requests != [false, true] { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(source.requests == [false, true])
-        source.send(.position(island))
-        try await wait(for: "Watch 1.5")
-        // Like a bank that needs the location only to sign in: ending access keeps the page and its session.
-        model.reset("www.example.com")
-        try await wait(for: "Ended Watch 1 granted,denied")
-        for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(source.listeners == 0)
-        #expect(engine.status.failure == nil)
-        #expect(engine.open { _ in } === view)
-        // The open page can't nag: asking again right away is refused without a question.
-        if ContinuousClock.now - asked < .seconds(4) {
-            _ = try await view.callAsyncJavaScript("follow('Soon')", contentWorld: .page)
-            try await wait(for: "Ended Soon 1")
-            #expect(model.question == nil)
-        }
-        // Later the same document can ask again, and only a new answer gives it the position.
-        try await Task.sleep(until: asked + .seconds(5.1), clock: .continuous)
-        _ = try await view.callAsyncJavaScript("follow('Later')", contentWorld: .page)
-        for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(source.listeners == 0)
-        model.answer(try #require(model.question), on: engine.status, allow: true)
-        for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
-        source.send(.position(island))
-        try await wait(for: "Later 1.5")
-        // Another document never inherits the access or the readings.
-        engine.webView(view, didStartProvisionalNavigation: nil)
-        engine.webView(view, didCommit: nil)
-        for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(source.listeners == 0)
-        #expect(engine.status.locationSite == nil)
-        withExtendedLifetime(policy) {}
-    }
-
-    /// Closes a WebKit page while it follows the position, the moment a leak would keep the hardware running.
-    @Test func `Closing a page that follows the position frees it and stops the hardware`() async throws {
-        let address = try #require(AddressInput.destination("https://www.example.com/place"))
-        let html = "<title>Asking</title><script>navigator.geolocation.watchPosition(() => {});</script>"
-        let source = FixturePosition()
-        let model = SitePanelModel()
-        let policy = ScriptPolicy()
-        weak var freedEngine: WebKitPage?
-        weak var freedPage: PageNavigation?
-        weak var freedView: WKWebView?
-        do {
-            let engine = WebKitPage(
-                storage: WebKitStorage(preview: UUID()), restoration: PageRestoration(address: address),
-                simulated: html)
+    #if os(macOS)
+        /// The whole way through WebKit, where private pages, frames and later documents get nothing.
+        @Test(arguments: ["allowed", "refused", "private"])
+        func `A real WebKit page receives the made-up place only when allowed`(answer: String) async throws {
+            let address = try #require(AddressInput.destination("https://www.example.com/place"))
+            let html = """
+                <title>Asking</title><iframe srcdoc="Inside"></iframe><script>
+                  const once = (where, options) => new Promise((done, fail) =>
+                      where.navigator.geolocation.getCurrentPosition(done, fail, options));
+                  const changes = [];
+                  addEventListener('load', async () => {
+                    const status = await navigator.permissions.query({name: 'geolocation'}), before = status.state;
+                    status.onchange = () => changes.push(status.state);
+                    const inner = await once(document.querySelector('iframe').contentWindow)
+                        .then(() => 'open', error => error.code);
+                    try {
+                      const place = await once(window, {timeout: 60000}), {coords} = place;
+                      // Every name an engine knows must have an answer, also WebKit's own floor. One once threw.
+                      const unread = [];
+                      for (const name in coords) if (coords[name] === undefined) unread.push(name);
+                      for (const name of Object.keys(Object.getOwnPropertyDescriptors(GeolocationCoordinates.prototype)))
+                        if (!['constructor', 'toJSON'].includes(name) && coords[name] === undefined) unread.push(name);
+                      if (unread.length) throw new Error(unread.join());
+                      const real = place instanceof GeolocationPosition && coords instanceof GeolocationCoordinates;
+                      document.title = ['Place', inner, before, status.state, coords.latitude, coords.longitude,
+                          coords.accuracy, coords.altitude, String(coords.heading), real,
+                          Math.abs(Date.now() - place.timestamp) < 60000].join(' ');
+                      window.follow = name => navigator.geolocation.watchPosition(
+                          place => { document.title = `${name} ${place.coords.latitude}`; },
+                          error => { document.title = `Ended ${name} ${error.code} ${changes}`; },
+                          {enableHighAccuracy: true});
+                      follow('Watch');
+                    } catch (error) { document.title = `Refused ${inner} ${error.code} ${changes}`; }
+                  });
+                </script>
+                """
+            let storage = answer == "private" ? WebKitStorage() : WebKitStorage(preview: UUID())
+            let engine = WebKitPage(storage: storage, restoration: PageRestoration(address: address), simulated: html)
+            let source = FixturePosition()
             engine.positions = source
+            let policy = ScriptPolicy()
             engine.status.scripts = policy
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 320, height: 240), styleMask: .borderless, backing: .buffered,
-                defer: false)
+            // WebKit reports a page as hidden unless its window is really on screen.
+            let rect = NSRect(x: 0, y: 0, width: 320, height: 240)
+            let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             let view = try #require(engine.open { _ in } as? WKWebView)
-            (freedEngine, freedPage, freedView) = (engine, engine.status, view)
             window.contentView = view
             window.orderFrontRegardless()
             defer {
                 engine.close()
-                window.contentView = nil
                 window.close()
             }
-            for _ in 0..<250 where view.title != "Asking" || engine.status.isLoading {
-                try await Task.sleep(for: .milliseconds(20))
+            func wait(for prefix: String) async throws {
+                for _ in 0..<250 where view.title?.hasPrefix(prefix) != true {
+                    try await Task.sleep(for: .milliseconds(40))
+                }
+                try #require(view.title?.hasPrefix(prefix) == true, "The page reported \(view.title ?? "nothing")")
             }
-            engine.status.location = .web(address, secure: true)
-            engine.status.canAnswer = { true }
-            model.attach(engine.status)
-            for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
-            model.answer(try #require(model.question), on: engine.status, allow: true)
-            for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
-            try #require(source.listeners == 1)
-        }
-        for _ in 0..<250 where freedEngine != nil || freedPage != nil || freedView != nil || source.listeners != 0 {
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(source.listeners == 0)
-        #expect(freedEngine == nil)
-        #expect(freedPage == nil)
-        #expect(freedView == nil)
-        withExtendedLifetime(policy) {}
-    }
-
-    /// Reloads a Chromium page and requires a new question, answered only if there is an answer.
-    private func reloadAndAnswer(
-        _ engine: ChromiumPage, model: SitePanelModel, address: WebAddress, answer: Bool?
-    ) async throws {
-        let document = engine.status.searchIdentity
-        engine.perform(.reload)
-        for _ in 0..<200 where engine.status.searchIdentity == document { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(engine.status.searchIdentity != document, "A reload must count as a new document")
-        for _ in 0..<200 where engine.status.isLoading { try await Task.sleep(for: .milliseconds(20)) }
-        #expect(engine.status.locationSite == nil)
-        engine.status.location = .web(address, secure: true)
-        engine.status.devices = nil
-        model.attach(engine.status)
-        for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
-        let prompt = try #require(model.question, "A reload must ask again")
-        if let answer { model.answer(prompt, on: engine.status, allow: answer) }
-    }
-
-    /// The whole way through Chromium: a page asks while it loads, and its own frame gets nothing.
-    ///
-    /// Uses a disposable saved Debug profile, because private pages never have a location.
-    @Test(arguments: [true, false])
-    func `A real page receives the made-up place only when allowed`(allowed: Bool) async throws {
-        let space = UUID()
-        let storage = WebKitStorage()
-        storage.engines.temporary = false
-        let address = try #require(AddressInput.destination("https://www.example.com/place"))
-        let engine = ChromiumPage(
-            storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
-        let source = FixturePosition()
-        engine.positions = source
-        let policy = ScriptPolicy.preview(available: true, failure: nil)
-        engine.status.scripts = policy
-        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
-        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
-        let host = NSView(frame: rect)
-        window.contentView = host
-        let view = engine.open { _ in }
-        view.frame = rect
-        host.addSubview(view)
-        view.layoutSubtreeIfNeeded()
-        var title: String? { engine.status.decoration.title }
-        func wait(for prefix: String) async throws {
-            for _ in 0..<300 where title?.hasPrefix(prefix) != true { try await Task.sleep(for: .milliseconds(40)) }
-            try #require(title?.hasPrefix(prefix) == true, "The page reported \(title ?? "nothing")")
-        }
-        do {
+            if answer == "private" {
+                try await wait(for: "Refused 1 1")
+                #expect(source.requests.isEmpty)
+                return
+            }
             try await wait(for: "Asking")
-            // The offline page has no certificate. Vouch for it only after Chromium's last word on that.
-            for _ in 0..<200 where engine.status.isLoading { try await Task.sleep(for: .milliseconds(40)) }
+            for _ in 0..<200 where engine.status.isLoading { try await Task.sleep(for: .milliseconds(20)) }
             #expect(source.requests.isEmpty)
+            // The offline page has no certificate, so the test vouches for it.
             let model = SitePanelModel()
             engine.status.location = .web(address, secure: true)
             engine.status.canAnswer = { true }
             model.attach(engine.status)
-            for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(40)) }
+            for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
             let prompt = try #require(model.question)
+            let asked = ContinuousClock.now
             #expect(prompt.request.site == "www.example.com" && prompt.request.resource == .location)
-            model.answer(prompt, on: engine.status, allow: allowed)
-            if allowed {
-                for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
-                #expect(source.requests == [false])
-                source.send(.position(try #require(FixturePosition.island)))
-                try await wait(for: "Place")
-                #expect(title == "Place true false 1 prompt granted 1.5 -157.25 25 3 true true")
-                // The watch asks for the best accuracy, without another question.
-                for _ in 0..<100 where source.requests != [false, true] { try await Task.sleep(for: .milliseconds(20)) }
-                #expect(source.requests == [false, true])
-                source.send(.position(try #require(FixturePosition.island)))
-                try await wait(for: "Again 1.5")
-                model.reset("www.example.com")
-                try await wait(for: "Ended 1 true granted,denied")
-                for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
-                #expect(source.listeners == 0)
-                #expect(engine.status.failure == nil)
-                // Allow it again, then reload. The new document has the same address but no access.
-                try await Task.sleep(for: .seconds(5))
-                try await reloadAndAnswer(engine, model: model, address: address, answer: true)
-                for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
-                source.send(.position(try #require(FixturePosition.island)))
-                try await wait(for: "Place")
-                let readings = source.requests.count
-                try await Task.sleep(for: .seconds(5))
-                try await reloadAndAnswer(engine, model: model, address: address, answer: nil)
-                #expect(engine.status.locationSite == nil)
-                #expect(source.listeners == 0)
-                #expect(source.requests.count <= readings + 1)
-                #expect(title == "Asking")
-            } else {
-                try await wait(for: "Refused 1 1")
+            model.answer(prompt, on: engine.status, allow: answer == "allowed")
+            guard answer == "allowed" else {
+                try await wait(for: "Refused 1 1 denied")
                 #expect(source.requests.isEmpty)
+                return
             }
-        } catch {
-            Issue.record(error)
+            for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            let island = try #require(FixturePosition.island)
+            source.send(.position(island))
+            try await wait(for: "Place")
+            #expect(view.title == "Place 1 prompt granted 1.5 -157.25 25 3 null true true")
+            for _ in 0..<100 where source.requests != [false, true] { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(source.requests == [false, true])
+            source.send(.position(island))
+            try await wait(for: "Watch 1.5")
+            // Like a bank that needs the location only to sign in: ending access keeps the page and its session.
+            model.reset("www.example.com")
+            try await wait(for: "Ended Watch 1 granted,denied")
+            for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(source.listeners == 0)
+            #expect(engine.status.failure == nil)
+            #expect(engine.open { _ in } === view)
+            // The open page can't nag: asking again right away is refused without a question.
+            if ContinuousClock.now - asked < .seconds(4) {
+                _ = try await view.callAsyncJavaScript("follow('Soon')", contentWorld: .page)
+                try await wait(for: "Ended Soon 1")
+                #expect(model.question == nil)
+            }
+            // Later the same document can ask again, and only a new answer gives it the position.
+            try await Task.sleep(until: asked + .seconds(5.1), clock: .continuous)
+            _ = try await view.callAsyncJavaScript("follow('Later')", contentWorld: .page)
+            for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(source.listeners == 0)
+            model.answer(try #require(model.question), on: engine.status, allow: true)
+            for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+            source.send(.position(island))
+            try await wait(for: "Later 1.5")
+            // Another document never inherits the access or the readings.
+            engine.webView(view, didStartProvisionalNavigation: nil)
+            engine.webView(view, didCommit: nil)
+            for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(source.listeners == 0)
+            #expect(engine.status.locationSite == nil)
+            withExtendedLifetime(policy) {}
         }
-        engine.close()
-        window.contentView = nil
-        await ChromiumEngine.shared.finish(within: .seconds(10))
-        #expect(await ChromiumEngine.shared.erase(space: space.uuidString))
-        withExtendedLifetime(policy) {}
-    }
+    #endif
+
+    #if os(macOS)
+        /// Closes a WebKit page while it follows the position, the moment a leak would keep the hardware running.
+        @Test func `Closing a page that follows the position frees it and stops the hardware`() async throws {
+            let address = try #require(AddressInput.destination("https://www.example.com/place"))
+            let html = "<title>Asking</title><script>navigator.geolocation.watchPosition(() => {});</script>"
+            let source = FixturePosition()
+            let model = SitePanelModel()
+            let policy = ScriptPolicy()
+            weak var freedEngine: WebKitPage?
+            weak var freedPage: PageNavigation?
+            weak var freedView: WKWebView?
+            do {
+                let engine = WebKitPage(
+                    storage: WebKitStorage(preview: UUID()), restoration: PageRestoration(address: address),
+                    simulated: html)
+                engine.positions = source
+                engine.status.scripts = policy
+                let window = NSWindow(
+                    contentRect: NSRect(x: 0, y: 0, width: 320, height: 240), styleMask: .borderless,
+                    backing: .buffered,
+                    defer: false)
+                window.isReleasedWhenClosed = false
+                let view = try #require(engine.open { _ in } as? WKWebView)
+                (freedEngine, freedPage, freedView) = (engine, engine.status, view)
+                window.contentView = view
+                window.orderFrontRegardless()
+                defer {
+                    engine.close()
+                    window.contentView = nil
+                    window.close()
+                }
+                for _ in 0..<250 where view.title != "Asking" || engine.status.isLoading {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                engine.status.location = .web(address, secure: true)
+                engine.status.canAnswer = { true }
+                model.attach(engine.status)
+                for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
+                model.answer(try #require(model.question), on: engine.status, allow: true)
+                for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+                try #require(source.listeners == 1)
+            }
+            for _ in 0..<250 where freedEngine != nil || freedPage != nil || freedView != nil || source.listeners != 0 {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(source.listeners == 0)
+            #expect(freedEngine == nil)
+            #expect(freedPage == nil)
+            #expect(freedView == nil)
+            withExtendedLifetime(policy) {}
+        }
+    #endif
+
+    #if !PLUME_STORE
+        /// Reloads a Chromium page and requires a new question, answered only if there is an answer.
+        private func reloadAndAnswer(
+            _ engine: ChromiumPage, model: SitePanelModel, address: WebAddress, answer: Bool?
+        ) async throws {
+            let document = engine.status.searchIdentity
+            engine.perform(.reload)
+            for _ in 0..<200 where engine.status.searchIdentity == document {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(engine.status.searchIdentity != document, "A reload must count as a new document")
+            for _ in 0..<200 where engine.status.isLoading { try await Task.sleep(for: .milliseconds(20)) }
+            #expect(engine.status.locationSite == nil)
+            engine.status.location = .web(address, secure: true)
+            engine.status.devices = nil
+            model.attach(engine.status)
+            for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(20)) }
+            let prompt = try #require(model.question, "A reload must ask again")
+            if let answer { model.answer(prompt, on: engine.status, allow: answer) }
+        }
+
+        /// The whole way through Chromium: a page asks while it loads, and its own frame gets nothing.
+        ///
+        /// Uses a disposable saved Debug profile, because private pages never have a location.
+        @Test(arguments: [true, false])
+        func `A real page receives the made-up place only when allowed`(allowed: Bool) async throws {
+            let space = UUID()
+            let storage = WebKitStorage()
+            storage.engines.temporary = false
+            let address = try #require(AddressInput.destination("https://www.example.com/place"))
+            let engine = ChromiumPage(
+                storage: storage, space: space, restoration: PageRestoration(address: address, engine: .chromium))
+            let source = FixturePosition()
+            engine.positions = source
+            let policy = ScriptPolicy.preview(available: true, failure: nil)
+            engine.status.scripts = policy
+            let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+            let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+            let host = NSView(frame: rect)
+            window.contentView = host
+            let view = engine.open { _ in }
+            view.frame = rect
+            host.addSubview(view)
+            view.layoutSubtreeIfNeeded()
+            var title: String? { engine.status.decoration.title }
+            func wait(for prefix: String) async throws {
+                for _ in 0..<300 where title?.hasPrefix(prefix) != true { try await Task.sleep(for: .milliseconds(40)) }
+                try #require(title?.hasPrefix(prefix) == true, "The page reported \(title ?? "nothing")")
+            }
+            do {
+                try await wait(for: "Asking")
+                // The offline page has no certificate. Vouch for it only after Chromium's last word on that.
+                for _ in 0..<200 where engine.status.isLoading { try await Task.sleep(for: .milliseconds(40)) }
+                #expect(source.requests.isEmpty)
+                let model = SitePanelModel()
+                engine.status.location = .web(address, secure: true)
+                engine.status.canAnswer = { true }
+                model.attach(engine.status)
+                for _ in 0..<200 where model.question == nil { try await Task.sleep(for: .milliseconds(40)) }
+                let prompt = try #require(model.question)
+                #expect(prompt.request.site == "www.example.com" && prompt.request.resource == .location)
+                model.answer(prompt, on: engine.status, allow: allowed)
+                if allowed {
+                    for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+                    #expect(source.requests == [false])
+                    source.send(.position(try #require(FixturePosition.island)))
+                    try await wait(for: "Place")
+                    #expect(title == "Place true false 1 prompt granted 1.5 -157.25 25 3 true true")
+                    // The watch asks for the best accuracy, without another question.
+                    for _ in 0..<100 where source.requests != [false, true] {
+                        try await Task.sleep(for: .milliseconds(20))
+                    }
+                    #expect(source.requests == [false, true])
+                    source.send(.position(try #require(FixturePosition.island)))
+                    try await wait(for: "Again 1.5")
+                    model.reset("www.example.com")
+                    try await wait(for: "Ended 1 true granted,denied")
+                    for _ in 0..<100 where source.listeners != 0 { try await Task.sleep(for: .milliseconds(20)) }
+                    #expect(source.listeners == 0)
+                    #expect(engine.status.failure == nil)
+                    // Allow it again, then reload. The new document has the same address but no access.
+                    try await Task.sleep(for: .seconds(5))
+                    try await reloadAndAnswer(engine, model: model, address: address, answer: true)
+                    for _ in 0..<100 where source.listeners == 0 { try await Task.sleep(for: .milliseconds(20)) }
+                    source.send(.position(try #require(FixturePosition.island)))
+                    try await wait(for: "Place")
+                    let readings = source.requests.count
+                    try await Task.sleep(for: .seconds(5))
+                    try await reloadAndAnswer(engine, model: model, address: address, answer: nil)
+                    #expect(engine.status.locationSite == nil)
+                    #expect(source.listeners == 0)
+                    #expect(source.requests.count <= readings + 1)
+                    #expect(title == "Asking")
+                } else {
+                    try await wait(for: "Refused 1 1")
+                    #expect(source.requests.isEmpty)
+                }
+            } catch {
+                Issue.record(error)
+            }
+            engine.close()
+            window.contentView = nil
+            await ChromiumEngine.shared.finish(within: .seconds(10))
+            #expect(await ChromiumEngine.shared.erase(space: space.uuidString))
+            withExtendedLifetime(policy) {}
+        }
+    #endif
 }

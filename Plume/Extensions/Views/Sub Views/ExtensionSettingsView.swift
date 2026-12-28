@@ -28,7 +28,7 @@ struct ExtensionSettingsView: View {
                     OptionsDocument(options: options)
                     if options.loading { ProgressView().controlSize(.small) }
                 } else {
-                    ContentUnavailableView("This page couldn’t open.", systemImage: "puzzlepiece.extension")
+                    SceneMessage("This page couldn’t open.", scene: .unavailable)
                         .lineLimit(nil)
                 }
             }

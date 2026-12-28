@@ -14,10 +14,12 @@ Lab/                            offline design previews, built separately
 PlumeEngine/                    isolated browser process and engine catalog
 PlumeEngineHelper/              shared Chromium subprocess entry point
 PlumeEngineService/             XPC service that launches the engine
-PlumeImageService/              sandboxed image service with one Swift entry point, Decoder.swift
+PlumeImageService/              sandboxed image service for the Mac: Service.swift starts it, Decoder.swift is shared
+PlumeImageHelper/               the same decoder as a protected extension for iPhone and iPad
 CEF/                            pinned headers and wrapper sources
 Plume/                          the app
 ├── App/                        start-up, windows, menus, and what joins the flows together
+│   └── Touch/                  the iPhone and iPad interface, in folders by part of the screen
 ├── Resources/                  icon, images, colors, text catalog
 ├── <Flow>/                     one folder per feature
 │   ├── Models/
@@ -29,12 +31,13 @@ Plume/                          the app
 │   └── Views/
 │       ├── <Flow>View.swift    the flow's root view
 │       └── Sub Views/          its other views, one per file
-├── General Views/              views and styles used by two or more flows
+├── General Views/              views and styles used by two or more flows, with a Touch folder for iOS
 ├── Utilities/                  code without interface used by two or more flows
-│   └── Engine/                 the only place that touches WebKit
+│   └── Engine/                 the only place that touches WebKit, with a Touch folder for iOS
 └── Documentation.docc/         this catalog: Essentials, and one article per flow in Flows
 PlumeTests/<Flow>/              unit tests, in the same order as the app
 PlumeUITests/                   UI tests, one <Flow>UITests.swift per flow
+PlumeUITests/Touch/             UI tests of the iPhone and iPad interface
 ```
 
 Use these names exactly, with the space in `Sub Views` and `General Views`. Quote the paths in shell commands.
@@ -59,6 +62,8 @@ Create a folder when its first file needs it. Never leave empty ones.
 | `FloatingVideo` | Video in its own window |
 | `Sync` | iCloud |
 | `Settings` | Settings and shortcuts |
+
+`App/Touch` isn’t a flow. It draws the flows above for fingers and holds no data of its own. See <doc:TouchInterface>.
 
 Get maintainer approval before adding, renaming or merging a flow. Update this table first.
 
@@ -88,7 +93,7 @@ Only two things are shared from the first day: the design system in `General Vie
 
 ### Chromium targets
 
-Use the `Plume` scheme for development. The app depends on `PlumeEngineService`, which launches `PlumeEngine` on demand through XPC. `CEFWrapper` compiles the pinned C++ wrapper. The headers, wrapper and license live in `CEF/`. The shared scheme downloads and verifies the pinned framework outside the checkout. See <doc:Security> for isolation and signing requirements.
+Use the `Plume` scheme for development. The app depends on `PlumeEngineService`, which launches `PlumeEngine` on demand through XPC. `CEFWrapper` compiles the pinned C++ wrapper. The headers, wrapper and license live in `CEF/`. The shared scheme downloads and verifies the pinned framework outside the checkout, and says so while the build waits. See <doc:Security> for isolation and signing requirements.
 
 The helper targets share `PlumeEngineHelper/main.mm`. Each produces a separately signed bundle with the name and identifier expected by Chromium. Keep each role’s entitlements scoped to its own bundle. `PlumeSandbox` builds the small library in `Sandbox.c` that every helper links first, so Chromium’s sandbox is on before other code runs.
 

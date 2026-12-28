@@ -4,20 +4,42 @@ How to verify Plume with isolated profiles and offline fixtures.
 
 ## Overview
 
+### Platform coverage
+
+Check every change against the table before choosing tests. Follow the behavior from its owning flow to each interface. Check <doc:AppStore> for intentional differences and <doc:TouchInterface> for the layouts. A shared tab change, for example, can affect every row even if no view file changed.
+
+| Destination | Scheme | What to exercise when affected |
+|---|---|---|
+| Direct Mac, macOS 26+ | `Plume` | Mac windows, keyboard and pointer. For browser changes cover WebKit and Chromium where supported. |
+| Mac App Store, macOS 26+ | `Plume App Store` | Repeat the Mac workflow with WebKit. Check that excluded features leave no controls or code behind. |
+| iPhone, iOS 27+ | `Plume App Store` | Try the compact layout with touch and the software keyboard. Check rotation and safe areas. |
+| iPhone Duo | `Plume App Store` | Check closed and open (iOS 27.1+). Change posture during the action and verify selection and focus survive. Check the fold gap for split pages. |
+| iPad, iPadOS 27+ | `Plume App Store` | Try both bar and sidebar styles. Resize from narrow to wide and check touch, pointer and hardware keyboard. |
+
+For shared logic, run the same offline regression on each affected destination. For interface changes, exercise the relevant interactions in the table and compare captures on each affected layout. For a direct-only feature such as Chromium, test its behavior in the direct app and verify its exclusion from the store builds. For changes to saved or synced records, check that another supported build can read the same offline fixture without losing fields it doesn't use.
+
+`AgentTools/plume check` runs selected tests with the direct Mac scheme. Its unsigned Release checks inspect one macOS and one iOS App Store product. They cannot exercise a device layout. In Xcode select `Plume App Store`, choose each affected destination and run the relevant cases from `PlumeStoreTests` and `PlumeStoreUITests` in the Test navigator. These targets share test files with the direct app. Check `PlumeStoreTests.xcconfig` and confirm the intended cases actually ran.
+
+Record the scheme, OS, device or simulator, layout, cases and outcome for each applicable row. Give a concrete reason for each exclusion. Keep blocked checks separate from exclusions and report them with `NOT FINISHED:`. For example, a simulator run cannot establish real-device call or passkey behavior.
+
+### Engine changes
+
 For engine changes, switch the space default while the selected page is loading. Check that it stays in place until Reload and then switches once in the same tab. Repeat in both directions with a site rule, a changed selection and a device grant to verify they block replacement. Run the Browser UI tests for the current tab and the Chromium fixture. Measure the rendered border after Command-plus, equals, minus and reset. Check an off-center target after repeated pinch gestures and scroll in both engines. Verify a new gesture on a magnified document keeps its own starting point. At normal size, pinch inward in each engine. Keep moving after the grid covers the page and lift past halfway. All Tabs should stay open. Repeat with a reversal or a window switch and check that the grid closes without zooming the page. Run the Chromium shutdown case without another app or test host using the same service. The quit case asks the engine to save and exit through the same call the app makes when quitting. It must disconnect on its own before the wait ends, and the next page must start a fresh engine. To check a real quit, open the offline Chromium fixture, quit Plume and read launchd’s log for the engine service. The engine must exit before the host, never during teardown of process-scoped services. For site rules, run EngineRulesTests, ChromiumTests and the SitePanelUITests engine rule case in both appearances. Cover a parent domain with a more specific subdomain rule, a port, an IP address, malformed and credential-bearing input, the 256-rule limit, a record moved to another space and an earlier digest rule that lists itself once its site opens.
 
 For a proxy restart, run ProxyKillSwitchTests, TabsTests and the SitePanelUITests proxy cases. The start-page test blocks real WebKit and Chromium preflights using a simulated endpoint and uses local content after manual or automatic retry. For a separate transport check, route a reserved test host through a loopback HTTP CONNECT fixture. Stop the listener, verify the local block, then restart it. Check both a site rule and All Traffic in two fresh views sharing a nonpersistent store. Require a tunnel at the fixture for each load, with failover disabled.
 
 For a change of proxy rules, run ProxyRouteTests, ProxyRuleTests, ProxyChangeTests and ProxyKillSwitchTests. They compare the rule engine with WebKit’s settings, its content rules and Chromium’s script, and check older or deleted rules, waiting changes and path rules in the real engine. Run suites that open Chromium one after another, because they share one engine. The test app can’t accept connections. To see which server macOS picks, or whether a WebSocket survives a change, use a small program outside the sandbox with a proxy on 127.0.0.1 and a reserved host.
 
+### Test suites
+
 A feature is finished when its tests would notice it breaking. Plume has two kinds, both written with **Swift Testing**:
 
 | | Unit tests | UI tests |
 |---|---|---|
-| Folder | `PlumeTests/<Flow>/` | `PlumeUITests/<Flow>UITests.swift` |
+| Folder | `PlumeTests/<Flow>/` | `PlumeUITests/<Flow>UITests.swift` on Mac, `PlumeUITests/Touch/` on iPhone and iPad |
 | Test | Models, data, services, rules, and WebKit behavior | What a person does: click, type, use the keyboard, see the result |
 | Uses | `@testable import Plume`, the flow's fakes | `XCUIAutomation`, the running app |
-| Run with | `AgentTools/plume check --unit SuiteName` | Add `--ui SuiteName` to the same command |
+| Direct Mac command | `AgentTools/plume check --unit SuiteName` | Add `--ui SuiteName` to the same command |
 
 Apple now supports UI tests in Swift Testing: `@MainActor` suites with `@Test`, `#expect` and `XCUIApplication`. Don't write new `XCTestCase`
 classes. The one exception is performance tests that need `measure`, such as `XCTApplicationLaunchMetric`: those stay in XCTest.
@@ -122,6 +144,8 @@ An offscreen browser window test resizes a simulated document 60 times, verifies
 
 Open Plume Debug with `-uitest-resize` to load a simulated article with 8,000 decorative tiles. Drag the lower-right corner. The visible scroll area should follow the top, trailing and bottom edges. The web document itself extends below the window. Enter and exit full screen and check that the smaller size returns. The attachment includes the gesture and automation overhead. For Spanish, launch Debug with `-AppleLanguages (es) -AppleLocale es_MX -uitest-permission`. Escape must deny the simulated request. The fake page holds its label in a document view so a disabled field style never compounds the browser’s dimming. After a location reset, retry opens a new document and must ask again. Deny that new request before checking the page content.
 
+For pins in several windows run SharedPinsTests, TabsTests, SyncTests and the `TabsUITests` case with two windows, and TouchBrowserTests on iPad. SharedPinsTests opens windows through ``WindowSessions/restore(_:as:fresh:)`` like the app. It covers changes from any window, a full window, a crash, a window that closes too early, lists from older versions and failed reads. By hand, open three windows, change the order of the pins in one, close them in any order and start again.
+
 ### UI tests
 
 - Cover essential browser actions. For example, open a site, switch tabs, close a tab, use Command-T, go back.
@@ -129,7 +153,9 @@ Open Plume Debug with `-uitest-resize` to load a simulated article with 8,000 de
 - Include the keyboard path, and run the accessibility audit on each screen in light and dark. Ignore an audit finding only with a written reason.
   Put auxiliary windows beside the article for contrast checks. The audit can include labels from both windows while sampling only the frontmost pixels. Capture the site popover directly because it can extend outside the main window.
   One is always ignored, through `isSystemContainer(_:)`: the nameless group that SwiftUI itself puts around a window's content.
-  The start page’s date is decided by its own pixels, through `isMisreadDate(_:)`, because the audit’s sample points can miss its letters. `isMisreadText(_:)` does the same for other texts, only in the tests where the audit misread one. Both still fail below 4.5:1.
+  Use `performAccessibilityAuditAtAnyScale(for:excusing:)` for every audit. The system judges contrast from a few points. On a display without high DPI they often miss the thin letters, so readable text is reported. The helper measures all pixels of the reported element again, and text below 4.5:1 still fails. Every other finding counts as reported.
+- Type words with `enter(_:)`. Some keyboard layouts drop spaces and colons from `typeText(_:)`.
+- The iPhone and iPad interface has its own tests in `PlumeUITests/Touch/`. `touchPlume(_:page:options:)` opens offline sites, and `page` replaces their content through `-uitest-page`. Give every suite the `.endsPlume` trait. If the next test ends the old copy instead, the runner loses the new one after about twenty seconds.
 - Attach a screenshot when it helps. A picture still needs a person: UI tests don't prove that something looks right.
 - With Plume's protections on, UI tests load only when the app and the tests are signed by the same team. If the test bundle "couldn't be loaded",
   fix the signing. Never weaken the app for a test.
@@ -151,6 +177,8 @@ For ordinary pages, verify the single isolated edit observer runs from document 
 ### Settings
 
 Open Settings with Command-comma. Verify that the six toolbar choices share a window, the last pane returns and the Window and Library commands select the intended pane. Check the space label after changing ordinary profiles. Confirm that private pages never supply an extension host. Review the active keyboard selection, reduced transparency, high contrast, long names and Spanish labels.
+
+For the links to the privacy policy and support, run SettingsTests and the SettingsUITests case that opens them, and StageTests and TouchScreensUITests on iPhone and iPad. They check both languages, a full space and a missing window, and answer every address with the offline article. Open the real pages by hand before a release.
 
 ### Deep checks
 
@@ -207,17 +235,25 @@ The Debug flag `-uitest-history-failure` sends a single synthetic visit to an un
 
 Ordinary storage tests use a process-only random key. A separate Mac Keychain test creates and removes a uniquely named synthetic item. Tests inspect fresh temporary store files, including the write-ahead log, and exported bytes for known words and image data. They exercise a wrong key, altered fields, a failed upgrade, a damaged backup and recovery. Simulated WebKit loads check which completions qualify for recording.
 
-Edit a closed pin in both appearances. Verify Cancel, Save, Reset and the shelf label without loading a site. SyncTests checks a version 1 collection, independent edits on two replicas, a reset, backup exclusions and malformed thumbnail rejection. On two updated Macs check the custom icon and name after relaunch.
+Edit a closed pin in both appearances. Verify Cancel, Save, Reset and the shelf label without loading a site. SyncTests checks earlier formats, independent edits, resets, backup exclusions, malformed records and rollback. On each platform, check that the original device can upgrade an existing 32 × 32 thumbnail to 112 × 112 or 192 × 192 pixels. Verify the closed pin after relaunch, Large icons with Strong magnification, and a full collection that keeps all its pins without repeated uploads. Run WebsitePictureTests for the isolated helper. On the iOS simulator use the Debug identifier bound in the image extension so the helper can launch.
 
 Offline UI checks cover closing and quitting with closed pins, link actions, the hover close target, permission switches and scripted local HTML in a full tab. Check state across tab switches, folder controls, reload, close and exclusion from saved sessions. The retry tests below inspect the saved snapshot before the final pin-only shutdown. Temporary stores exercise the previous tab schema, a new database connection after migration, a queued save during quit and a backup round trip. An in-memory relaunch test changes the active destination during the last history write and fails the first tab save. Both tabs and the new destination must return after the retry. A separate test commits another address during a retry and fails its first save. Expect four attempts and the new address on relaunch. A search test writes 100,000 synthetic visits, checks hits at both ends and times seven full misses. The median must be less than 50 ms. Backups and deletion tests include synthetic image bytes. Never point these tests at an installed database.
 
 ### Offline screens
 
-Run Plume on My Mac and choose Debug → Test Screens. Select a state, switch appearance or press Replay for a fresh document. The Camera sample places the coastal illustration under the prompt so you can compare glass over several colors. It never opens the camera. The sample controls use isolated memory and reserved hosts. They never launch a device request, open a real destination or save what you type. A simulated Mac denial demonstrates the difference between granting the website permission and a device becoming active. The operating system owns its actual dialogs. Test real device access separately with permission. Release omits the gallery.
+Run Plume on My Mac and choose Debug → Test Screens. Select a state, switch appearance or press Replay for a fresh document. All drawings shows every default page’s drawing at once. The Camera sample places a drawing under the prompt so you can compare glass over several colors. It never opens the camera. The sample controls use isolated memory and reserved hosts. They never launch a device request, open a real destination or save what you type. A simulated Mac denial demonstrates the difference between granting the website permission and a device becoming active. The operating system owns its actual dialogs. Test real device access separately with permission. Release omits the gallery.
 
 ### Menus and shortcuts · 4.5
 
 Open every menu with the offline article. Switch the pin shortcut, reset it and verify protected keys with the document focused. Check tab undo, redo, a changed destination and an unsent address. Repeat in both appearances and with an alternate keyboard layout.
+
+### Private tabs and hardened browsing
+
+Hold the Home Screen icon with Plume closed and with a window in the background. Choose each command. On iPad check that only one scene responds. Check that returning to private browsing still requires the device owner after leaving the app.
+
+Exercise New tab in the address strip, then drag it farther and reverse. Continue past the split threshold and check that the private tab opens alone. Test a tap, hold, drag and cancellation on the plus in All tabs. Return to an earlier private session with a page open, check the lock after backgrounding and verify that the ordinary tab is unchanged. Check both directions of the strip on iPhone Duo and the sidebar space menu on iPad.
+
+Run HardeningTests and PrivateSessionTests on both Mac schemes and the touch destinations. Change one space, a private session and All websites in turn. Check that a separate space keeps its choice, stale history fails, site exceptions remain temporary and a changed or removed sealed value cannot turn protection off. Verify the old Mac fallback separately.
 
 ### Private window boundaries
 
@@ -228,6 +264,8 @@ The hosted test opens a synthetic marker as an offline title, body and destinati
 ### Incoming links and system sign-in
 
 Cover hostile authorities, non-web schemes, HTTP upgrade, callback scheme and HTTPS host and path matching with synthetic addresses. The sign-in preview has an offline article and no system request. With explicit user approval check both default schemes from Mail and Messages, cold launch and warm delivery, overlapping sessions, cancellation and an ephemeral return. No automated test changes the default browser.
+
+For a sign-in that ends at a local port, run LoopbackReturnTests, BrowserAuthenticationTests, ExternalLinksTests and the local sign-in cases in BrowserUITests. They cover changed ports, paths and states, repeated values, a refusal, a silent app, a closed page, a space that proxies local addresses, and a redirect that arrives while a page still loads in each engine. A withdrawn system request must be confirmed exactly once, or macOS holds back the next one. The tests can’t accept connections, so they replace the last step. After a change to that step, sign in once from a real developer tool.
 
 ### Encryption and private compatibility
 

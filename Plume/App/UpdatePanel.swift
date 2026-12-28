@@ -111,7 +111,7 @@ extension BrowserUpdates.Issue {
 
 extension UpdateManifest {
     fileprivate var displayName: LocalizedStringResource {
-        if let version { return "Version \(version) · Build \(String(build))" }
+        if let version = release ?? version { return "Version \(version) · Build \(String(build))" }
         return "Build \(String(build))"
     }
 }

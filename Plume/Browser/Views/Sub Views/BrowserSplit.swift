@@ -29,6 +29,7 @@ struct BrowserSplit: View {
 
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var leftWidth: CGFloat = 0
+    @AppStorage(SplitGap.key) private var hidesGap = false
 
     private func page(_ model: BrowserModel, start: Bool, active: Bool) -> some View {
         BrowserSide(
@@ -45,8 +46,11 @@ struct BrowserSplit: View {
             .overlay {
                 if first != nil, second != nil, let model {
                     page(model, start: start, active: leading == start)
+                        // Without a gap the second page covers the line that the system draws between both.
+                        .padding(.leading, !start && hidesGap ? -Theme.rule : 0)
                 }
             }
+            .background { if !start { SplitSeam(hidden: hidesGap && first != nil && second != nil) } }
             .accessibilityElement(children: .contain)
             .accessibilityLabel(start ? Text("Left pane") : Text("Right pane"))
             .accessibilityIdentifier(start ? "leftPane" : "rightPane")
@@ -108,6 +112,13 @@ struct BrowserSplit: View {
         .overlay {
             if first == nil || second == nil, let model = first ?? second {
                 waiting(model)
+            }
+        }
+        .overlay {
+            if first != nil, second != nil, !blocked, !covered {
+                GeometryReader { area in
+                    SplitMenu(separate: separate).position(x: leftWidth, y: area.size.height / 2)
+                }
             }
         }
         .background(theme.surface)

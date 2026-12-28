@@ -1,0 +1,114 @@
+# The Touch Interface
+
+How Plume works on iPhone, iPhone Duo and iPad.
+
+## Overview
+
+The Mac's models, storage, sessions, engine and questions are shared. Only the interface is new, in `App/Touch`, because one finger can cross the bar, a strip, the page and a split in a single movement.
+
+```
+BarView, PagesView, GridView, TouchShelfView, MacSidebar   draw what Stage says
+        │ finger events                 ▲ places and modes
+        ▼                               │
+Stage                                                      decides what a touch means
+        │                               ▲
+        ▼                               │
+TouchBrowser → TouchSpace → TouchTab                       the shared sessions, for touch
+```
+
+- `Stage` is the one owner of the interface state in a window. Its extensions follow the folders: `Bar`, `Grid`, `Pages`, `Shelf` and `Split`.
+- `TouchBrowser` joins the shared ``WindowSessions`` of each space with the window. `TouchTab` is the view of one tab.
+- `Utilities/Engine/Touch` holds the WebKit parts that only iOS needs.
+
+### What the owner decided
+
+- Three glass buttons: Spaces, the site, Tabs. Holding one, or sliding from it, opens its strip. Letting go on an item chooses it. Going back against the movement cancels.
+- The Spaces button draws its mark as one image before the glass moves. This keeps a color emoji together when you switch spaces or return from Settings.
+- The strip of the site has Reload, Share, Copy address, New tab, More and Close tab. Only what works now is there, so the start page has just New tab and More. Pin is in More. When the clipboard probably holds a website, Visit copied site joins them in the middle. Seven items stand 48 points apart instead of 56, so the strip keeps its size. In the sidebar style, holding the address shows both.
+- Share hands iOS the address, and the page itself for Add to Home Screen when it is secure, loaded and not private. This needs Apple’s permission. See <doc:AppStore>.
+- Hold the address, slide to New tab and follow its little arrow farther for New private tab. Slide back to return to New tab. In All tabs, tap the plus for a regular start page in this space, or hold it and slide up to the masks for a private one. Both buttons offer New private tab to VoiceOver. New tab and Close tab keep the longer drag for their second action, so start a split from another item.
+- The strip of Tabs shows the last five tabs, then Close tab for the one on screen. With two or more to close, both strips hide Close all tabs behind Close tab: drag it on the way it popped, and drag back to return. A small arrow marks it. Closing all asks first. In the iPad's sidebar it is in the menu of a tab. Open pinned sites close too, but their pins stay, and in private browsing it ends the private session.
+- Back and Forward appear beside them only when there is a page to go to.
+- The bar shrinks to the address while the page scrolls down.
+- A new page opens in a circle that grows from the touch.
+- Swiping the site button changes tabs, and past the last one opens a new tab. Dragging it up shows all tabs.
+- In all tabs, holding a card and dropping it on another opens both in split view. Two pages in split view share one card, and holding it offers to separate them. Cards close with their button. Swiping them away is gone, because the drag now belongs to split view.
+- Pulling the page down reloads it. Pulling down to the left closes the tab, to the right opens a new one.
+- A tap on a pinned site opens it. Holding it edits or moves it.
+- Private browsing is the last item in Spaces, always dark, with its own temporary data. A shortcut opens a blank page without replacing earlier private pages. Returning to a locked session still requires authentication. See <doc:SettingsFlow> for hardened browsing.
+- iPad offers this style and one with a sidebar like the Mac's. The sidebar needs a window at least 744 points wide.
+- Two pages stand one above the other in windows under 560 points, and in upright ones under 700. That covers an upright iPhone, an open iPhone Duo held upright and an upright iPad with its sidebar. Otherwise they stand side by side. A partly folded iPhone Duo always divides them at its fold.
+- A tab from the strip, a tab from the sidebar or a pinned site can be dragged onto the page. Guides show both halves as this window would divide them. So can the page itself: hold its address and carry it past the strip. A closed site opens there, and a half without a site shows the start page until one is chosen. Choosing a pinned site that already stands in the split opens it a second time as an ordinary tab. On the shelf, a split begins at the outer fifth of the page, because letting go in the middle removes the site.
+- More has Split view for one hand. Holding the separator offers to hide the gap or leave split view. Leaving keeps the page in use, and an empty half goes away. A partly folded iPhone Duo keeps its gap, because nothing should stand on the fold.
+- In the sidebar style, the start page has no row, like on the Mac. The house button shows it, and New tab opens it ready for an address.
+- In the sidebar style, a quick pull sideways or holding and moving takes a tab, a pinned site or the address out of the sidebar. A closed pinned site offers no Close tab.
+- Nothing of a page stands behind Plume’s controls at the top. In an iPad window, or with the sidebar hidden, pages start below the window buttons and the sidebar button.
+- On an iPhone Duo the address stays at the bottom with the whole name. Open, it can stand at either side.
+
+`Feel` holds every distance, time and spring of these movements.
+
+### Glass without flashes
+
+Pieces in one `GlassEffectContainer` share their colors. A piece that comes, goes or changes its tint in one frame makes the others flash. These rules keep the bar still:
+
+- The glass of the strip and of the key never leaves the bar. While closed it waits in its button, without a size or a color.
+- `TintedGlass` animates the tint like a size. The color takes 0.28 seconds and the movement keeps its spring, because every frame of the color builds the glass again.
+- `BarPart` gives each piece a slightly different shade, so two pieces never share exactly the same tint.
+- A chosen item keeps the color of the space it was opened in and flies to the button it belongs to. More has no such button, because the main button becomes the card.
+- A strip closes once. A second animation would have nothing to move and would end the first one.
+- `Shade` darkens the page in a view of its own, so other changes can’t cut its fade short.
+
+After a change here, film the screen and look at single frames, in both appearances. A flash lasts one or two of them.
+
+### Touches and the page
+
+The page always gets its touch first. Plume follows along with simultaneous gestures and takes nothing from a website.
+
+- Never put a view over the page to catch a gesture, not even a clear and narrow one. A website can have a button there. `EdgeSwipe` uses the system's own edge recognizer for this reason.
+- The system can take a touch away. Every movement therefore has an ending for a cancelled touch.
+- Change tabs before an animation, never inside it. Otherwise a circle opens over the wrong page.
+- Read what covers a view before any early return, so SwiftUI watches it.
+
+### Dragging tabs
+
+All tabs and the sidebar use the system’s drag, so holding opens the menu and moving on lifts the tab. `CarriedCard` names only the tab, for this app alone, and never a site or address. A page would take a drop for itself, so `LiftTarget` covers the window while a tab is lifted from the sidebar and at no other time.
+
+### What both platforms share
+
+The sidebar draws the Mac’s own ``TabTile`` and ``TabLabel``, and the shelf draws ``PinPicture``, so a closed pinned site is gray and an open one has its colors everywhere. Texts such as the state of a download and the target of a link rule come from their models. Rows stay separate where the devices differ: a finger needs 44 points, swipes and a share sheet, and the Mac opens Finder.
+
+### Questions
+
+A question grows out of the site button and stays until it has an answer. It uses the same views as the Mac, with the same half second before anyone can agree. Websites can also ask for motion and orientation on these devices. ``SitePanelModel`` keeps one such request waiting while another question is open, because maps ask for motion and location at once.
+
+### Home Screen quick actions
+
+Hold the app icon to open a new private tab, start an ordinary tab, show bookmarks or show downloads. The last three use the window’s ordinary space. The menu has fixed titles and system symbols in every session. It never names a page or transfer.
+
+SwiftUI manages the scene. A small UIKit delegate receives only the selected item type from iOS at launch or on return. Only the receiving window consumes it, after restoration and activation. Unknown actions never open anything. The private lock still covers an existing session.
+
+### Leaving the app
+
+`TouchLaunch` saves every open space when the app goes to the background. iOS can end pages at any time, and Plume loads one again when it is shown. Text in a form that wasn't sent is lost then. Audio and calls continue in the background.
+
+If the encrypted storage can't be opened or written, `StorageNotice` says so. Plume never starts over with an empty one.
+
+### Links from other apps
+
+Several links can arrive together. Plume shows the last one. The others become sleeping tabs that load once they are opened, so their addresses are saved and cost no web process.
+
+### Several windows on iPad
+
+Open another one with Window → New Window in the menu bar, or hold Plume in the Dock. Every window shows the pins of its space, and a change in one appears in the others. A closed window keeps its other tabs for the next one that opens. See <doc:TabsFlow#Several-windows>.
+
+### Moving to a new device
+
+The storage key never leaves its device, so the sealed files are kept out of the device’s backup. A new iPhone would receive files that nobody can open. Plume starts empty there. With <doc:SyncFlow> on, the synchronized items return. Saved downloads are ordinary files and stay in the backup.
+
+### Pictures
+
+Website icons and pictures are decoded in `PlumeImageHelper`, a separate extension with Enhanced Security. The Mac uses its XPC service for the same job. See <doc:Security#Image-and-file-boundaries>. The simulator can't run an extension with this protection, so its builds leave the protection out.
+
+### Checking
+
+Use an iPhone, a closed and an open iPhone Duo, and an iPad in both styles and several window sizes. Debug builds open a page or a screen directly with `-uitest-open <address>` and `-uitest-sheet <name>`. After the simulator was idle for hours, its first touches arrive late. Start the app again before judging a movement.

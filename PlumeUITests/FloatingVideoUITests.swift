@@ -15,7 +15,7 @@ import XCUIAutomation
         #expect(app.staticTexts["birds.example"].firstMatch.exists)
         #expect(app.buttons["videoPlayback"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Floating controls, \(appearance)")
-        try app.performAccessibilityAudit { app.isSystemContainer($0) }
+        try app.performAccessibilityAuditAtAnyScale()
         app.typeKey(.escape, modifierFlags: [])
         #expect(restore.waitForNonExistence(timeout: 4))
     }
