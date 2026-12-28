@@ -11,7 +11,8 @@
             "value" : "Plume"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "CFBundleName" : {
       "comment" : "Bundle name",
@@ -23,7 +24,8 @@
             "value" : "Plume"
           }
         }
-      }
+      },
+      "shouldTranslate" : false
     },
     "New Private Tab" : {
       "comment" : "Home Screen quick action on the app icon.",
@@ -57,42 +59,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nueva pestaña"
-          }
-        }
-      }
-    },
-    "Show Bookmarks" : {
-      "comment" : "Home Screen quick action on the app icon.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Bookmarks"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar marcadores"
-          }
-        }
-      }
-    },
-    "Show Downloads" : {
-      "comment" : "Home Screen quick action on the app icon.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show Downloads"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar descargas"
           }
         }
       }
@@ -254,6 +220,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plume comparte tu pantalla durante una llamada solo cuando aceptas la solicitud del sitio."
+          }
+        }
+      }
+    },
+    "Show Bookmarks" : {
+      "comment" : "Home Screen quick action on the app icon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Bookmarks"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar marcadores"
+          }
+        }
+      }
+    },
+    "Show Downloads" : {
+      "comment" : "Home Screen quick action on the app icon.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Downloads"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar descargas"
           }
         }
       }

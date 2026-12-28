@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "" : {
+      "shouldTranslate" : false
+    },
     "“%@” on" : {
       "comment" : "Switch that turns a Chrome extension on.",
       "localizations" : {
@@ -173,8 +176,9 @@
       }
     },
     "A new field guide is ready." : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -283,8 +287,9 @@
       }
     },
     "Active camera" : {
-      "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -317,8 +322,14 @@
       }
     },
     "Actual Size (%lld%%)" : {
-      "comment" : "Current layout percentage before reset.",
+      "comment" : "View menu command to reset zoom. The integer is the current zoom percentage.",
       "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actual Size (%lld percent)"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -648,7 +659,9 @@
       }
     },
     "All drawings" : {
-      "comment" : "Name of an example in the Debug window of test screens.",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -949,30 +962,6 @@
         }
       }
     },
-    "Allow scripts on all WebKit sites until you end this session. Scripts can send network requests." : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permite scripts en todos los sitios de WebKit hasta que cierres esta sesión. Los scripts pueden enviar solicitudes de red."
-          }
-        }
-      }
-    },
-    "Allow session" : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permitir sesión"
-          }
-        }
-      }
-    },
     "Allow sleep" : {
       "comment" : "Let this page sleep after inactivity.",
       "localizations" : {
@@ -1084,8 +1073,9 @@
       }
     },
     "Appearance" : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1253,18 +1243,6 @@
         }
       }
     },
-    "Ask every time" : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preguntar siempre"
-          }
-        }
-      }
-    },
     "Ask for your location" : {
       "comment" : "Access of a Chrome extension.",
       "localizations" : {
@@ -1305,18 +1283,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pídele al asistente que abra una página HTTPS."
-          }
-        }
-      }
-    },
-    "Asleep" : {
-      "comment" : "A background tab waiting to reload.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En reposo"
           }
         }
       }
@@ -1407,7 +1373,8 @@
     },
     "Available in Release" : {
       "comment" : "Debug does not register schemes",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1430,7 +1397,8 @@
     },
     "Back after a failure" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1940,7 +1908,8 @@
     },
     "Capture stopped" : {
       "comment" : "Device capture recovery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -1996,7 +1965,8 @@
     },
     "Certificate rejected" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -2073,7 +2043,8 @@
     },
     "Check Camera in System Settings under Privacy & Security." : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3193,7 +3164,8 @@
     },
     "Couldn’t open the tab in this space." : {
       "comment" : "Native temporary link preview and mini window.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3612,7 +3584,8 @@
     },
     "Dark" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -3646,7 +3619,8 @@
     },
     "Debug" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4047,17 +4021,6 @@
         }
       }
     },
-    "Downloading" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descargando"
-          }
-        }
-      }
-    },
     "Downloading extension…" : {
       "comment" : "Chrome Web Store installation.",
       "localizations" : {
@@ -4210,7 +4173,8 @@
     },
     "Embedded site" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -4222,7 +4186,8 @@
     },
     "Empty tab" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5167,7 +5132,8 @@
     },
     "HTTPS upgrade" : {
       "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5212,7 +5178,8 @@
     },
     "In Debug, all choices end at quit." : {
       "comment" : "Clarifies the lifetime of settings in the development app.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5256,7 +5223,8 @@
     },
     "Insecure connection" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5811,7 +5779,8 @@
     },
     "Leave warning" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5921,7 +5890,8 @@
     },
     "Light" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5976,7 +5946,8 @@
     },
     "Load failed" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -5988,7 +5959,8 @@
     },
     "Loading" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6131,7 +6103,8 @@
     },
     "Long message" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6143,7 +6116,8 @@
     },
     "Look for the small shorebirds beside the water. " : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6199,7 +6173,8 @@
     },
     "Mac permission denied" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6332,18 +6307,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Administrar espacios"
-          }
-        }
-      }
-    },
-    "Manual kill switch is armed. Zero traffic leaves this Mac." : {
-      "comment" : "Site panel detail when manual kill switch is active.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El interruptor de corte manual está armado. No sale tráfico de esta Mac."
           }
         }
       }
@@ -6501,7 +6464,8 @@
     },
     "Mini window" : {
       "comment" : "Native temporary link preview and mini window.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6677,7 +6641,8 @@
     },
     "Name this observation." : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -6741,6 +6706,17 @@
         }
       }
     },
+    "New private tab" : {
+      "comment" : "Open a blank tab in private browsing from the address bar or the tab overview.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nueva pestaña privada"
+          }
+        }
+      }
+    },
     "New Private Window" : {
       "comment" : "Opens a separate temporary browser session",
       "localizations" : {
@@ -6759,17 +6735,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nuevo espacio"
-          }
-        }
-      }
-    },
-    "New private tab" : {
-      "comment" : "Open a blank tab in private browsing from the address bar or the tab overview.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nueva pestaña privada"
           }
         }
       }
@@ -7190,18 +7155,6 @@
         }
       }
     },
-    "No stored data found for this site." : {
-      "comment" : "Site panel or secure connection error.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No se encontraron datos de este sitio."
-          }
-        }
-      }
-    },
     "No verified update check yet." : {
       "localizations" : {
         "es" : {
@@ -7387,7 +7340,8 @@
     },
     "Offline" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7410,7 +7364,8 @@
     },
     "Offline simulation" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7704,7 +7659,8 @@
     },
     "Open in space" : {
       "comment" : "Native temporary link preview and mini window.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7826,7 +7782,8 @@
     },
     "Open the field guide?" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7980,6 +7937,8 @@
     },
     "Page not found" : {
       "comment" : "Name of an example in the Debug window of test screens.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -7991,7 +7950,8 @@
     },
     "Page restored" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8003,7 +7963,8 @@
     },
     "Page stopped" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8306,7 +8267,8 @@
     },
     "Plume allowed this site. Your Mac still blocks the camera." : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -8795,7 +8757,8 @@
     },
     "Pop-up blocked" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -9023,18 +8986,6 @@
         }
       }
     },
-    "Protocol" : {
-      "comment" : "Label for proxy scheme picker.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Protocolo"
-          }
-        }
-      }
-    },
     "Proxied · Kill switch armed" : {
       "comment" : "Status label when a site is routed through a forced proxy.",
       "localizations" : {
@@ -9091,6 +9042,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Proxy e interruptor de corte"
+          }
+        }
+      }
+    },
+    "Proxy kill switch" : {
+      "comment" : "Offline Debug screen gallery on Mac.",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interruptor de corte del proxy"
           }
         }
       }
@@ -9413,18 +9377,6 @@
         }
       }
     },
-    "Related tab" : {
-      "comment" : "A child tab in the list.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pestaña relacionada"
-          }
-        }
-      }
-    },
     "Reload" : {
       "comment" : "Load this page again.",
       "localizations" : {
@@ -9531,18 +9483,6 @@
         }
       }
     },
-    "Remembered sites" : {
-      "comment" : "Heading for remembered website location permissions.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sitios guardados"
-          }
-        }
-      }
-    },
     "Removal pending. Close Chromium tabs, restart Plume and check again. New pages use temporary storage." : {
       "localizations" : {
         "es" : {
@@ -9625,17 +9565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Eliminar reglas anteriores"
-          }
-        }
-      }
-    },
-    "Remove exceptions in Site information on any secure page in this space." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elimina las excepciones desde Información del sitio en cualquier página segura de este espacio."
           }
         }
       }
@@ -9869,7 +9798,8 @@
     },
     "Replay" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10408,30 +10338,6 @@
         }
       }
     },
-    "Sample page" : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página de ejemplo"
-          }
-        }
-      }
-    },
-    "Sample page opened" : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Página de ejemplo abierta"
-          }
-        }
-      }
-    },
     "Save" : {
       "comment" : "In the local history and bookmarks library.",
       "localizations" : {
@@ -10515,17 +10421,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Guardar esta cuenta?"
-          }
-        }
-      }
-    },
-    "Saved" : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guardado"
           }
         }
       }
@@ -10629,7 +10524,8 @@
     },
     "Scripts blocked" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -10686,30 +10582,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Destino de la búsqueda"
-          }
-        }
-      }
-    },
-    "Search Google" : {
-      "comment" : "Command for a submitted search.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar en Google"
-          }
-        }
-      }
-    },
-    "Search Google or enter an address" : {
-      "comment" : "Address field placeholder and accessibility label.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar en Google o ingresar una dirección"
           }
         }
       }
@@ -11096,7 +10968,8 @@
     },
     "Short message" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11497,7 +11370,8 @@
     },
     "Site permission denied" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -11552,7 +11426,8 @@
     },
     "Site unreachable" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12334,7 +12209,8 @@
     },
     "Test Screens" : {
       "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -12503,18 +12379,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chrome Web Store dice que puede perjudicarte. Lo que guardó se conserva hasta que la elimines en Ajustes → Extensiones."
-          }
-        }
-      }
-    },
-    "The client can browse and share page content with its provider without asking. Saved changes still need approval." : {
-      "comment" : "Local assistant controls and review.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El cliente puede navegar y compartir contenido con su proveedor sin preguntar. Los cambios guardados requieren aprobación."
           }
         }
       }
@@ -12932,18 +12796,6 @@
         }
       }
     },
-    "This example never requests device access." : {
-      "comment" : "Offline Debug screen gallery.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este ejemplo nunca solicita acceso a dispositivos."
-          }
-        }
-      }
-    },
     "This file isn’t signed by the Chrome Web Store for this extension. Nothing was installed." : {
       "comment" : "Chrome Web Store installation.",
       "localizations" : {
@@ -12962,18 +12814,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Incluye subdominios relacionados y puede cerrar tu sesión. Las pestañas abiertas podrían volver a guardar datos."
-          }
-        }
-      }
-    },
-    "This link uses HTTP. Plume can try HTTPS instead. If it fails, the site stays closed." : {
-      "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este enlace usa HTTP. Plume puede intentar usar HTTPS. Si falla, el sitio no se abrirá."
           }
         }
       }
@@ -13304,18 +13144,6 @@
         }
       }
     },
-    "Try a secure connection?" : {
-      "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Intentar una conexión segura?"
-          }
-        }
-      }
-    },
     "Try again" : {
       "comment" : "Retry the last destination in this tab after an opening failure.",
       "localizations" : {
@@ -13334,18 +13162,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar"
-          }
-        }
-      }
-    },
-    "Try HTTPS" : {
-      "comment" : "Site privacy and data removal.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Intentar HTTPS"
           }
         }
       }
@@ -14215,17 +14031,6 @@
         }
       }
     },
-    "WebKit pauses peer connections when it can’t verify the proxy route. Site permissions still apply." : {
-      "extractionState" : "stale",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WebKit pausa las conexiones entre pares si no puede verificar la ruta del proxy. Se mantienen los permisos de cada sitio."
-          }
-        }
-      }
-    },
     "WebKit requests this page again. Sign-ins and form edits stay with Chromium." : {
       "localizations" : {
         "es" : {
@@ -14249,7 +14054,8 @@
     },
     "Website confirmation" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14294,7 +14100,8 @@
     },
     "Website reply" : {
       "comment" : "Example in the offline Debug gallery.",
-      "extractionState" : "stale",
+      "extractionState" : "manual",
+      "generatesSymbol" : false,
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -14609,5 +14416,5 @@
       }
     }
   },
-  "version" : "1.1"
+  "version" : "1.3"
 }
