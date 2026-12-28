@@ -136,7 +136,7 @@ struct BrowserView<Panel: View>: View {
             .overlay {
                 #if DEBUG
                     if floating && CommandLine.arguments.contains("-preview-floating") {
-                        Coast().accessibilityHidden(true)
+                        SceneDrawing(scene: .offline).frame(maxWidth: VaneScene.space.width)
                     }
                 #endif
                 if let result = model.navigation.signInReturn {
@@ -162,7 +162,9 @@ struct BrowserView<Panel: View>: View {
                         reason: model.navigation.failure ?? .unavailable, retry: retry, newTab: newTab,
                         openProxySettings: routing,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP,
+                        missingHTTPS: model.navigation.missingHTTPS,
+                        home: model.navigation.missingSite, openHome: model.openSite, openLink: openChild)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
@@ -170,7 +172,9 @@ struct BrowserView<Panel: View>: View {
                         openProxySettings: routing,
                         proxy: model.navigation.proxyDecision, portAnswered: portAnswered,
                         previous: model.navigation.location,
-                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP, openLink: openChild)
+                        connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP,
+                        missingHTTPS: model.navigation.missingHTTPS,
+                        home: model.navigation.missingSite, openHome: model.openSite, openLink: openChild)
                 } else if model.phase == .loading {
                     LoadingPage(status: model.navigation)
                 }

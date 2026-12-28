@@ -50,7 +50,7 @@ struct AboutWindow: View {
             if !reduceTransparency {
                 RadialGradient(
                     colors: [Theme.sun.opacity(0.22), .clear], center: .top,
-                    startRadius: 0, endRadius: Theme.coast.height)
+                    startRadius: 0, endRadius: Theme.banner)
             }
         }
         .background(theme.surface)

@@ -24,7 +24,7 @@ struct ChromeSettingsView: View {
             Divider()
             ZStack {
                 if panel.unavailable {
-                    ContentUnavailableView("This page couldn’t open.", systemImage: "puzzlepiece.extension")
+                    SceneMessage("This page couldn’t open.", scene: .unavailable)
                         .lineLimit(nil)
                 } else {
                     ChromePage(view: panel.view)

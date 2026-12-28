@@ -83,16 +83,14 @@ struct AssistantWindow: View {
                 }
                 .id(ObjectIdentifier(model))
             } else {
-                VStack(spacing: Theme.space) {
-                    Coast().frame(width: Theme.coast.width, height: Theme.coast.height)
-                        .accessibilityHidden(true)
-                    Text(session.paused ? "Browsing paused" : "No page open").font(.title2.bold())
+                ScenePage(
+                    scene: session.paused ? .paused : .waiting,
+                    title: session.paused ? "Browsing paused" : "No page open"
+                ) {
                     if session.paused { Text("Approve a new visit to resume. Session scripts are off.") }
                     Text("Ask your assistant to open an HTTPS page.")
-                        .multilineTextAlignment(.center)
                 }
-                .padding(Theme.outer)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(session.paused)
             }
         }
         .frame(minWidth: Theme.minimum.width, minHeight: Theme.minimum.height)

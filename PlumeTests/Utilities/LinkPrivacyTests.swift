@@ -459,6 +459,10 @@ import WebKit
         if let url = URL(string: text) { #expect(HTTPDestination.isLocal(url) == local) }
         // A website’s link never offers more than a typed address.
         if !local, let url = URL(string: text) { #expect(WebAddress.submitted(url)?.upgrade == nil) }
+        // Only a public site asked for over HTTP needs the explanation. A malformed name is refused before that.
+        if let address = AddressInput.destination(text) { #expect(address.askedForHTTP == !local) }
+        #expect(AddressInput.destination(host + "/")?.askedForHTTP != true)
+        #expect(AddressInput.destination("https://" + host + "/")?.askedForHTTP != true)
     }
 
     @Test func `A typed router address with a fragment gets an offer without it`() throws {

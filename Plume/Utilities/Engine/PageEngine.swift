@@ -85,6 +85,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var proxyRevision: UInt64 = 0
     private var pendingProxyDecision: ProxyDecision = .direct
     private var failingURL: URL?
+    /// The load that was answered with an empty 404, and the start page of that server.
+    private var missing: (navigation: WKNavigation, site: WebAddress)?
     private var missingScriptRules = false
     private var permitsLocalResponse = false
     private var pendingAddress: WebAddress?
@@ -96,8 +98,15 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         private var workAnswer: (server: String, visit: WKNavigation?, answer: Task<WorkProof?, Never>)?
     #endif
     private var routerReview: HTTPDestination?
+    /// The submission behind the secure attempt if it asked for a public site over HTTP.
+    private var plainRequest: WebAddress?
     private weak var secureAttempt: WKNavigation? {
-        didSet { if secureAttempt == nil { routerReview = nil } }
+        didSet {
+            if secureAttempt == nil {
+                routerReview = nil
+                plainRequest = nil
+            }
+        }
     }
     #if PLUME_STORE
         /// This version has no assistant connection.
@@ -1717,6 +1726,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.failed = true
             return .cancel
         }
+        if main, policy == .allow, !assistant, !status.previewOnly, status.finishAuthentication == nil,
+            status.externalCallback == nil, let active, let site = PageFailure.missingSite(response)
+        {
+            // Without content there is nothing to commit. The page before it stays and Plume explains.
+            missing = (active, site)
+            return .cancel
+        }
         return policy
     }
 
@@ -2046,10 +2062,11 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
 
     private func trackUpgrade(_ address: WebAddress, navigation: WKNavigation?) {
         guard status.finishAuthentication == nil, status.externalCallback == nil, !status.previewOnly,
-            address.upgrade != nil || address.canReviewRouter, let navigation
+            address.upgrade != nil || address.canReviewRouter || address.askedForHTTP, let navigation
         else { return }
         upgrade = address.upgrade
         routerReview = address.routerReview
+        plainRequest = address.askedForHTTP ? address : nil
         secureAttempt = navigation
     }
 
@@ -2408,12 +2425,18 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         generatedResource = nil
         clickedNavigation = nil
         let failedTarget = failingURL ?? pendingAddress?.url ?? view.url
-        let proxyReason = storage?.proxy?.classifyFailure(for: failedTarget, error: error)
+        let missingSite =
+            beforeCommit && interruption && active != nil && missing?.navigation === active
+            ? missing?.site : nil
+        missing = nil
+        let proxyReason =
+            missingSite == nil ? storage?.proxy?.classifyFailure(for: failedTarget, error: error) : nil
         let matched =
             proxyReason == nil && !pendingProxyDecision.isFailClosed && beforeCommit
             && active != nil && active === secureAttempt && status.externalCallback == nil
         let offer = matched ? upgrade : nil
         let review = matched ? routerReview : nil
+        let plain = matched && PageFailure.isUnanswered(error) ? plainRequest : nil
         upgrade = nil
         secureAttempt = nil
         defer {
@@ -2430,6 +2453,10 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 PageFailure.reason(error) == .certificate || (offer == nil && review.permits(error))
             {
                 status.offerRouterReview(review, failed: issue.failingURL ?? failedTarget)
+            } else if let plain, status.failure == .unreachable {
+                status.missingHTTPS = true
+                // Another try keeps the explanation if it fails again.
+                if status.retryAddress != nil { status.retryAddress = plain }
             }
         }
         active = nil
@@ -2460,7 +2487,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             status.retryAddress = pendingAddress
             return
         }
-        guard let reason = PageFailure.reason(error) else {
+        defer { if let missingSite { status.missingSite = missingSite } }
+        guard let reason = missingSite == nil ? PageFailure.reason(error) : .notFound else {
             guard !hasDisplayedPage else { return }
             // A replacement load can cancel the first request before its own start callback arrives.
             // Keep the gate alive briefly without retrying any request or hiding a transport failure.

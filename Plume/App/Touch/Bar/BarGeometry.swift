@@ -110,6 +110,14 @@ nonisolated struct BarGeometry: Equatable {
         let main = rest(.main)
         return size.height - main.center.y + main.size.height / 2 + 12
     }
+    /// What covers a page of Plume’s own, which has nothing to show behind the bar.
+    ///
+    /// Its last button stays above the bar, or can scroll there when the words need the whole window.
+    var messageInsets: EdgeInsets {
+        var covered = pageInsets
+        covered.bottom = max(covered.bottom, scrollRoom)
+        return covered
+    }
     /// With a side bar, the camera, clock and signal fill the top of that side down to here.
     private static let clockColumn: CGFloat = 168
     /// Whether the window has room for more than an iPhone shows.

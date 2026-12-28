@@ -4,36 +4,43 @@ import SwiftUI
 struct SignInReturnPage: View {
     /// Whether the app received its answer.
     let result: SignInReturn
-    @Environment(\.plumeTheme) private var theme
 
     var body: some View {
-        theme.surface.overlay {
-            switch result {
-            case .delivered:
-                ContentUnavailableView(
-                    "Sign-in sent to the app", systemImage: "checkmark.circle",
-                    description: Text("Go back to the app to finish. You can close this page."))
-            case .declined:
-                ContentUnavailableView(
-                    "Nothing was sent to the app", systemImage: "hand.raised",
-                    description: Text("Close this page and start signing in again from the app."))
-            case .unanswered:
-                ContentUnavailableView(
-                    "The app didn’t answer", systemImage: "app.dashed",
-                    description: Text("Close this page and start signing in again from the app."))
-            case .blocked:
-                ContentUnavailableView("Couldn’t return to the app", systemImage: "network.slash", description: reason)
-            }
+        ScenePage(scene: scene, title: title) {
+            Text(detail)
+                .font(Theme.body)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(theme.ink)
     }
 
-    private var reason: Text {
+    private var scene: VaneScene {
+        switch result {
+        case .delivered: .sent
+        case .declined: .declined
+        case .unanswered: .unanswered
+        case .blocked: .blocked
+        }
+    }
+
+    private var title: LocalizedStringResource {
+        switch result {
+        case .delivered: "Sign-in sent to the app"
+        case .declined: "Nothing was sent to the app"
+        case .unanswered: "The app didn’t answer"
+        case .blocked: "Couldn’t return to the app"
+        }
+    }
+
+    private var detail: LocalizedStringResource {
+        switch result {
+        case .delivered: "Go back to the app to finish. You can close this page."
+        case .declined, .unanswered: "Close this page and start signing in again from the app."
         #if PLUME_STORE
-            Text("Pages open after you decide about your saved proxy rules.")
+            case .blocked: "Pages open after you decide about your saved proxy rules."
         #else
-            Text("Your proxy rules don’t allow connections to this Mac.")
+            case .blocked: "Your proxy rules don’t allow connections to this Mac."
         #endif
+        }
     }
 }
 

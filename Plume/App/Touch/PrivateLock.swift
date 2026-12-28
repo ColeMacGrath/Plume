@@ -35,22 +35,18 @@ struct PrivateLock: ViewModifier {
 
     private var cover: some View {
         ZStack {
-            Rectangle().fill(.black)
+            Rectangle().fill(.black).ignoresSafeArea()
             if isLocked {
-                VStack(spacing: 20) {
-                    Image(systemName: "theatermasks.fill").font(.largeTitle).accessibilityHidden(true)
-                    Text("Private browsing is locked").font(.title3.weight(.semibold))
-                    Button("Unlock") { Task { await unlock() } }.fontWeight(.semibold)
+                ScenePage(scene: .lock, title: "Private browsing is locked", backdrop: .black) {
+                    Button("Unlock") { Task { await unlock() } }.prominent().rehearses()
                     Button("Back to other tabs") { stage.browser.leavePrivate() }
                     Button("Close private tabs", role: .destructive) { stage.browser.endPrivate() }
                 }
                 .buttonStyle(.glass)
                 .controlSize(.large)
-                .padding(24)
             }
         }
         .environment(\.colorScheme, .dark)
-        .ignoresSafeArea()
         .accessibilityAddTraits(.isModal)
     }
 

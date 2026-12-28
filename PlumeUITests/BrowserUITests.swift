@@ -718,7 +718,8 @@ import XCUIAutomation
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in question, \(appearance)")
         try auditLocalSignIn(app)
         app.typeKey(.escape, modifierFlags: [])
-        try #require(app.staticTexts["Nothing was sent to the app"].firstMatch.waitForExistence(timeout: 5))
+        // The result is a heading, which `firstMatch` doesn’t count as a static text on the Mac.
+        try #require(app.staticTexts["Nothing was sent to the app"].waitForExistence(timeout: 5))
         // The result is Plume’s own page, so no website’s address stays above it.
         #expect(!app.displaysAuthority("tidewater.example"))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in refused, \(appearance)")
@@ -734,7 +735,7 @@ import XCUIAutomation
         let agree = try launchLocalSignIn(app, reply: "accepted")
         try #require(agree.wait(for: \.isEnabled, toEqual: true, timeout: 3))
         agree.click()
-        #expect(app.staticTexts["Sign-in sent to the app"].firstMatch.waitForExistence(timeout: 2))
+        #expect(app.staticTexts["Sign-in sent to the app"].waitForExistence(timeout: 2))
         #expect(app.windows.firstMatch.waitForNonExistence(timeout: 6))
     }
 
@@ -751,7 +752,7 @@ import XCUIAutomation
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in question, Spanish")
         try #require(agree.wait(for: \.isEnabled, toEqual: true, timeout: 3))
         agree.click()
-        try #require(app.staticTexts["La app no respondió"].firstMatch.waitForExistence(timeout: 5))
+        try #require(app.staticTexts["La app no respondió"].waitForExistence(timeout: 5))
         #expect(!app.windows.firstMatch.waitForNonExistence(timeout: 3))
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "Local sign-in unanswered, Spanish")
     }
@@ -976,6 +977,37 @@ import XCUIAutomation
     }
 
     @Test(arguments: Appearance.allCases)
+    func `Default pages keep their words and their way out in a small window`(appearance: Appearance) throws {
+        for (screen, title, button) in [
+            ("notFound", "No page by that name.", "Go back"),
+            ("suspectedThreat", "This site may be dangerous.", "Open new tab"),
+            ("sent", "Sign-in sent to the app", nil),
+            ("file", "Couldn’t open this HTML file", nil),
+        ] as [(String, String, String?)] {
+            let app = XCUIApplication.freshPlume(in: appearance, article: false)
+            app.launchArguments += ["-preview-status", screen]
+            app.launch()
+            defer { app.terminate() }
+            let window = app.windows.firstMatch
+            let heading = app.staticTexts["recoveryHeading"]
+            try #require(heading.waitForExistence(timeout: 8))
+            #expect(heading.label == title || heading.value as? String == title)
+            let restore = try app.sizeDocumentForAudit(narrow: true)
+            defer { restore() }
+            #expect(window.frame.contains(heading.frame))
+            let picture = window.screenshot()
+            Attachment.record(picture.image, named: "Small \(screen), \(appearance)")
+            if let button { #expect(app.buttons[button].isHittable) }
+            try app.performAccessibilityAuditAtAnyScale()
+            if screen == "notFound" {
+                #expect(app.buttons["Open birds.example"].isHittable)
+                app.typeKey(.escape, modifierFlags: [])
+                #expect(heading.waitForNonExistence(timeout: 4))
+            }
+        }
+    }
+
+    @Test(arguments: Appearance.allCases)
     func `The long message scrolls between its site and its response`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments += ["-preview-status", "long"]
@@ -1168,11 +1200,12 @@ import XCUIAutomation
     @Test(arguments: Appearance.allCases)
     func `Recovery explains the safe next action`(appearance: Appearance) throws {
         for (reason, title) in [
-            ("offline", "You’re offline."),
-            ("unavailable", "This page couldn’t open."),
-            ("unreachable", "This site couldn’t be reached."),
+            ("offline", "Not a breath of wind."),
+            ("unavailable", "Well, that’s a blot."),
+            ("unreachable", "Returned to sender."),
             ("certificate", "The connection isn’t secure."),
-            ("terminated", "This page stopped responding."),
+            ("terminated", "This page came undone."),
+            ("notFound", "No page by that name."),
         ] {
             let app = XCUIApplication.freshPlume(in: appearance)
             app.launchArguments += ["-uitest-page-failure", "-uitest-" + reason]
@@ -1191,9 +1224,10 @@ import XCUIAutomation
             }
             let picture = app.windows.firstMatch.screenshot()
             Attachment.record(picture.image, named: "Recovery-\(reason), \(appearance)")
-            #expect(appearance.matches(picture))
+            // The heading can cross the middle of the window.
+            #expect(appearance.matches(picture, sampleLeadingPadding: true))
             try app.performAccessibilityAuditAtAnyScale()
-            if reason == "certificate" {
+            if ["certificate", "notFound"].contains(reason) {
                 #expect(!app.buttons["reviewRouterHTTP"].exists)
                 #expect(!app.buttons["Try again"].exists)
                 #expect(!app.buttons["Return to previous page"].exists)
@@ -1309,7 +1343,7 @@ import XCUIAutomation
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launchArguments.append("-uitest-page-failure")
         app.launch()
-        let message = "This page couldn’t open."
+        let message = "Well, that’s a blot."
         let failure = app.staticTexts["recoveryHeading"]
         try #require(failure.waitForExistence(timeout: 5))
         #expect(failure.label == message || failure.value as? String == message)

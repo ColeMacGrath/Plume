@@ -15,7 +15,7 @@ struct HTMLTab: View {
                 Text("Choose the folder that contains this HTML file.").padding(Theme.gap)
             }
             if page.failed {
-                ContentUnavailableView("Couldn’t open this HTML file", systemImage: "doc.badge.ellipsis")
+                ScenePage(scene: .file, title: "Couldn’t open this HTML file") { EmptyView() }
             } else if let content = page.content {
                 LocalHTMLView(content: content).id(ObjectIdentifier(content))
             } else {

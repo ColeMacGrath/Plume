@@ -197,6 +197,146 @@ import XPC
         #expect(model.phase == .failed && model.navigation.secureSite == nil)
     }
 
+    /// A public site asked for over HTTP that refuses HTTPS gets its own words, never an HTTP visit.
+    @Test(arguments: [
+        ("http://coast.example/path", Int64(-102), "https://coast.example/path", true),
+        ("http://coast.example/path", -7, "https://coast.example/path", true),
+        ("http://coast.example/path", -118, "https://coast.example/path", true),
+        ("http://coast.example/path", -105, "https://coast.example/path", false),
+        ("http://coast.example/path", -202, "https://coast.example/path", false),
+        ("http://coast.example/path", -102, "https://other.example/", false),
+        ("coast.example/path", -102, "https://coast.example/path", false),
+        ("https://coast.example/path", -102, "https://coast.example/path", false),
+        ("http://coast.local/path", -102, "https://coast.local/path", false),
+    ])
+    func missingHTTPS(input: String, code: Int64, failed: String, explained: Bool) throws {
+        let address = try #require(AddressInput.destination(input))
+        let request = PageRestoration(address: address, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+        let model = BrowserModel(engine: engine, restoration: request)
+        defer { model.close() }
+        let view = try #require(model.open() as? ChromiumView)
+        view.send(ChromiumMessage.resize) {
+            $0["width"] = Int64(640)
+            $0["height"] = Int64(480)
+            $0["scale"] = 1.0
+        }
+        var event = XPCDictionary()
+        event["code"] = code
+        event["url"] = failed
+        engine.receive(ChromiumMessage.failure, ChromiumEvent(ChromiumSnapshot(event)))
+        let page = model.navigation
+        #expect(page.failure == (code == -202 ? .certificate : .unreachable))
+        #expect(page.missingHTTPS == explained)
+        if explained {
+            #expect(page.httpOffer == nil && page.routerReview == nil && page.currentHTTPVisit == nil)
+            #expect(page.retryAddress == address && page.retryAddress?.url.scheme == "https")
+        }
+        page.failure = .offline
+        #expect(!page.missingHTTPS)
+    }
+
+    /// Only an empty 404 from a checked HTTPS server offers the start page of that server.
+    @Test(arguments: [
+        (Int64(-379), Int64?(404), "https://coast.example/path?q=tide", PageFailure.notFound),
+        (-379, 500, "https://coast.example/path", .unavailable),
+        (-379, nil, "https://coast.example/path", .unavailable),
+        (-379, 40_400, "https://coast.example/path", .unavailable),
+        (-379, 404, "http://coast.example/path", .unavailable),
+        (-105, 404, "https://coast.example/path", .unreachable),
+        (-202, 404, "https://coast.example/path", .certificate),
+    ])
+    func missingPage(code: Int64, status: Int64?, url: String, expected: PageFailure) throws {
+        let address = try #require(AddressInput.destination("https://coast.example/path"))
+        let request = PageRestoration(address: address, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+        let model = BrowserModel(engine: engine, restoration: request)
+        defer { model.close() }
+        let view = try #require(model.open() as? ChromiumView)
+        view.send(ChromiumMessage.resize) {
+            $0["width"] = Int64(640)
+            $0["height"] = Int64(480)
+            $0["scale"] = 1.0
+        }
+        var event = XPCDictionary()
+        event["code"] = code
+        event["url"] = url
+        if let status { event["status"] = status }
+        engine.receive(ChromiumMessage.failure, ChromiumEvent(ChromiumSnapshot(event)))
+        #expect(model.navigation.failure == expected)
+        #expect(
+            model.navigation.missingSite?.url.absoluteString
+                == (expected == .notFound ? "https://coast.example/" : nil))
+        var opened: [PageRestoration] = []
+        model.navigation.replacePage = { opened.append($0) }
+        // The button names one server. Any other address, or another failure, must not open.
+        model.openSite(address)
+        #expect(opened.isEmpty)
+        if let site = model.navigation.missingSite {
+            model.openSite(site)
+            #expect(opened.map(\.address) == [site])
+        }
+        model.navigation.failure = .offline
+        #expect(model.navigation.missingSite == nil)
+    }
+
+    /// The real engine tells an empty 404 from a website’s own page, on a first visit and over a page.
+    @Test func realMissingPage() async throws {
+        let first = try #require(AddressInput.destination("https://www.example.com/missing"))
+        let request = PageRestoration(address: first, engine: .chromium)
+        let engine = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: request)
+        engine.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
+        let model = BrowserModel(engine: engine, restoration: request)
+        let rect = NSRect(x: 0, y: 0, width: 640, height: 480)
+        let window = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+        let host = NSView(frame: rect)
+        window.contentView = host
+        defer { window.contentView = nil }
+        let view = model.open()
+        view.frame = rect
+        host.addSubview(view)
+        view.layoutSubtreeIfNeeded()
+        #expect(try await wait { model.navigation.failure != nil })
+        #expect(model.navigation.failure == .notFound)
+        #expect(model.navigation.missingSite?.url.absoluteString == "https://www.example.com/")
+        model.close()
+
+        let own = try #require(AddressInput.destination("https://www.example.com/lost"))
+        let next = PageRestoration(address: own, engine: .chromium)
+        let other = ChromiumPage(storage: WebKitStorage(), space: nil, restoration: next)
+        other.status.scripts = ScriptPolicy.preview(available: true, failure: nil)
+        let page = BrowserModel(engine: other, restoration: next)
+        defer { page.close() }
+        let document = page.open()
+        document.frame = rect
+        host.addSubview(document)
+        document.layoutSubtreeIfNeeded()
+        #expect(try await wait { page.navigation.decoration.title == "Our own page" })
+        // A page in memory has no certificate, and Plume shows no HTTPS page without one.
+        // The engine keeps reporting that until the first frame, so the proof is repeated as well.
+        let shown = try await wait {
+            var proof = XPCDictionary()
+            proof["url"] = own.url.absoluteString
+            proof["secure"] = true
+            other.receive(ChromiumMessage.security, ChromiumEvent(ChromiumSnapshot(proof)))
+            return page.phase == .ready
+        }
+        try #require(shown)
+        #expect(page.navigation.failure == nil)
+        page.perform(.visit(first))
+        #expect(try await wait { page.navigation.failure != nil })
+        #expect(page.navigation.failure == .notFound && page.phase == .ready)
+        page.returnToPage()
+        #expect(page.navigation.failure == nil)
+        #expect(page.navigation.missingSite == nil)
+
+        // The page behind answered 404 itself. Another empty answer must not borrow that status.
+        let broken = try #require(AddressInput.destination("https://www.example.com/broken"))
+        page.perform(.visit(broken))
+        #expect(try await wait { page.navigation.failure != nil })
+        #expect(page.navigation.failure != .notFound && page.navigation.missingSite == nil)
+    }
+
     /// A cancelled first request has a bounded wait for a replacement and never retries itself.
     @Test(arguments: [true, false])
     func interruptedFirstNavigation(replaced: Bool) async throws {

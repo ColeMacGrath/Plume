@@ -19,6 +19,8 @@ nonisolated enum PageFailure: String, CaseIterable {
         /// A fresh Safe Browsing response contained a matching full hash.
         case suspectedThreat
     #endif
+    /// The website answered 404 and sent nothing to show.
+    case notFound
     /// The system reported another failure.
     case unavailable
 
@@ -38,6 +40,42 @@ nonisolated enum PageFailure: String, CaseIterable {
             return .certificate
         default: return .unavailable
         }
+    }
+
+    /// Recognizes a server that refused a secure connection or never answered it, unlike an unknown name.
+    ///
+    /// - Parameter error: The failure of a load over HTTPS.
+    /// - Returns: True only for a refused connection or a timeout.
+    static func isUnanswered(_ error: any Error) -> Bool {
+        [.cannotConnectToHost, .timedOut].contains((error as? URLError)?.code)
+    }
+
+    /// Finds the start page of a website that answered 404 without any content.
+    ///
+    /// A website’s own 404 page has content and always stays visible. An answer of unknown length counts as content.
+    ///
+    /// - Parameter response: The final answer for the main document.
+    /// - Returns: The start page of the server that answered, or nil for every other answer.
+    static func missingSite(_ response: URLResponse) -> WebAddress? {
+        guard let http = response as? HTTPURLResponse, http.statusCode == 404, http.expectedContentLength == 0 else {
+            return nil
+        }
+        return http.url.flatMap(start(of:))
+    }
+
+    /// Reduces an HTTPS address to the start page of its server.
+    ///
+    /// - Parameter url: The address that answered.
+    /// - Returns: The address without its path, query and fragment, or nil for another scheme.
+    static func start(of url: URL) -> WebAddress? {
+        guard url.scheme?.lowercased() == "https", var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        parts.user = nil
+        parts.password = nil
+        parts.path = "/"
+        parts.query = nil
+        parts.fragment = nil
+        return parts.url.flatMap(WebAddress.init)
     }
 }
 

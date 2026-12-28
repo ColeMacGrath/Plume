@@ -229,7 +229,7 @@ struct PlumeApp: App {
                 EmptyView()
             }
         } else if directory.failed {
-            ContentUnavailableView("Spaces are unavailable.", systemImage: "exclamationmark.triangle")
+            SceneMessage("Spaces are unavailable.", scene: .unavailable)
         } else {
             ProgressView()
         }

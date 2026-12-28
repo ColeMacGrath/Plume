@@ -50,6 +50,7 @@ bool CertificateError(cef_cert_status_t status) {
 }
 
 constexpr int kErrorAborted = -3;
+constexpr int kErrorEmptyAnswer = -379;
 
 bool SecureEntry(CefRefPtr<CefNavigationEntry> entry) {
   bool secure = false;
@@ -1867,6 +1868,14 @@ void PageClient::OnLoadError(CefRefPtr<CefBrowser> browser,
   xpc_object_t message = Message(message::kFailure);
   xpc_dictionary_set_int64(message, "code", code);
   xpc_dictionary_set_string(message, "url", Bounded(url, message::kMaxAddressBytes).c_str());
+  if (code == kErrorEmptyAnswer) {
+    // Chromium reports an HTTP answer without content this way. Plume needs to know which answer it was.
+    auto entry = browser->GetHost()->GetVisibleNavigationEntry();
+    // The page before it can still be the visible one, and its status says nothing about this address.
+    if (entry && entry->IsValid() && entry->GetURL() == url) {
+      xpc_dictionary_set_int64(message, "status", entry->GetHttpStatusCode());
+    }
+  }
   Engine::Shared().Send(message);
 }
 
@@ -2232,6 +2241,30 @@ std::string RulesPage(const char* script) {
       "document.querySelector('script').textContent.trim())).then(value => { document.title = 'Rules ' + "
       "Array.from(new Uint8Array(value), byte => byte.toString(16)).join(' '); });</script>";
 }
+
+// Answers with a length of zero. CEF's stream handler can't send an answer without content.
+class EmptyAnswer final : public CefResourceHandler {
+ public:
+  explicit EmptyAnswer(int status) : status_(status) {}
+  bool Open(CefRefPtr<CefRequest>, bool& handled, CefRefPtr<CefCallback>) override {
+    handled = true;
+    return true;
+  }
+  void GetResponseHeaders(CefRefPtr<CefResponse> response, int64_t& length, CefString&) override {
+    response->SetStatus(status_);
+    response->SetMimeType("text/html");
+    length = 0;
+  }
+  bool Read(void*, int, int& count, CefRefPtr<CefResourceReadCallback>) override {
+    count = 0;
+    return false;
+  }
+  void Cancel() override {}
+
+ private:
+  const int status_;
+  IMPLEMENT_REFCOUNTING(EmptyAnswer);
+};
 
 }  // namespace
 
@@ -2847,6 +2880,18 @@ CefRefPtr<CefResourceHandler> PageClient::GetResourceHandler(CefRefPtr<CefBrowse
       })();
     </script>)HTML";
     return new CefStreamResourceHandler("text/html", CefStreamReader::CreateForData(storage, sizeof(storage) - 1));
+  }
+  if (url == "https://www.example.com/missing") {
+    return new EmptyAnswer(404);
+  }
+  if (url == "https://www.example.com/broken") {
+    return new EmptyAnswer(500);
+  }
+  if (url == "https://www.example.com/lost") {
+    // The website explains the missing page itself.
+    static char lost[] = "<title>Our own page</title><h1>Nothing here</h1>";
+    return new CefStreamResourceHandler(
+        404, "Not Found", "text/html", {}, CefStreamReader::CreateForData(lost, sizeof(lost) - 1));
   }
   if (url == "https://www.example.com/filters") {
     // An extension prepares its rules after launch, so the page asks again until a request is stopped.

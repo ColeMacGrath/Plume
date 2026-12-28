@@ -38,7 +38,7 @@ struct StageSheets: ViewModifier {
         if !stage.browser.space.isPrivate, let source = LibraryAccess.ordinary(stage.browser.sessions) {
             LibrarySheet(stage: stage, collection: collection, source: source)
         } else {
-            ContentUnavailableView("Library unavailable", systemImage: "exclamationmark.triangle")
+            SceneMessage("Library unavailable", scene: .unavailable)
         }
     }
 }

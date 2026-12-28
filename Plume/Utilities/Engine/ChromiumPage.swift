@@ -1310,6 +1310,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             return
         }
         var reason = Self.reason(code)
+        // The process that reports this is trusted with the address, but a page without a checked server gets no link.
+        let missingSite =
+            code == -379 && message.integer("status", in: 100...599) == 404 && !assistant && !status.previewOnly
+                && status.finishAuthentication == nil && status.externalCallback == nil
+            ? url.flatMap(PageFailure.start(of:)) : nil
+        if missingSite != nil { reason = .notFound }
         let proxyDecision: ProxyDecision? =
             if let controller = storage?.proxy?.controller {
                 if controller.lockedOut {
@@ -1369,6 +1375,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         } else {
             status.offerRouterReview(review, failed: url)
         }
+        status.missingSite = missingSite
+        status.missingHTTPS =
+            !proxyFailure && reason == .unreachable && Self.permitsHTTP(code)
+            && pendingAddress?.askedForHTTP == true && url == pendingAddress?.url
+        // Another try keeps the explanation if it fails again. A public site never carries an HTTP offer.
+        if status.missingHTTPS, status.retryAddress != nil { status.retryAddress = pendingAddress }
         pendingAddress = nil
     }
 

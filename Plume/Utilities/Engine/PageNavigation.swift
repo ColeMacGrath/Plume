@@ -895,8 +895,18 @@ nonisolated enum PageLocation: Equatable, Sendable {
         didSet {
             routerReview = nil
             httpOffer = nil
+            missingSite = nil
+            missingHTTPS = false
         }
     }
+    /// The start page of the website behind ``PageFailure/notFound``.
+    ///
+    /// Every new failure clears it.
+    var missingSite: WebAddress?
+    /// Whether a public site asked for over HTTP refused HTTPS or never answered it.
+    ///
+    /// Every new failure clears it.
+    var missingHTTPS = false
     /// An optional separate review, never a certificate exception.
     ///
     /// It opens by itself only when the space has an exception for this host and port.

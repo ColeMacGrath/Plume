@@ -87,7 +87,7 @@ import XCUIAutomation
         app.menuItems["Downloads"].firstMatch.click()
         let done = app.buttons["Done"].firstMatch
         try #require(done.waitForExistence(timeout: 4))
-        #expect(app.staticTexts["No downloads yet."].firstMatch.exists)
+        #expect(app.staticTexts["No downloads yet."].exists)
         done.click()
         try #require(done.waitForNonExistence(timeout: 4))
         app.typeKey("s", modifierFlags: .command)

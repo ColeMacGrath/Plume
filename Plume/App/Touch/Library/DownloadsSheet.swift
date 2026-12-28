@@ -41,7 +41,7 @@ struct DownloadsSheet: View {
             .listStyle(.plain)
             .overlay {
                 if model.items.isEmpty, model.previous.isEmpty {
-                    ContentUnavailableView("No downloads yet.", systemImage: "arrow.down.circle")
+                    SceneMessage("No downloads yet.", scene: .downloads)
                 }
             }
             .navigationTitle(model.privateWindow ? "Private downloads" : "Downloads")

@@ -30,7 +30,7 @@ struct LivePage: View {
                 // VoiceOver reads web pages through their own process, so a hidden page also has to leave the screen.
                 .offset(x: isVisible ? 0 : 20_000)
             }
-            message(page).safeAreaPadding(window.pageInsets)
+            message(page).safeAreaPadding(window.messageInsets)
         }
         .overlay(alignment: .top) {
             if model.outputFailed {
@@ -79,12 +79,14 @@ struct LivePage: View {
             RecoveryPage(
                 reason: page.failure ?? .unavailable, retry: { tab.reload() },
                 newTab: { stage.newTab(from: stage.lastTap) }, connection: page.connectionFailure,
-                reviewHTTP: reviewHTTP, openLink: openLink)
+                reviewHTTP: reviewHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
+                openHome: model.openSite, openLink: openLink)
         } else if let reason = page.failure {
             RecoveryPage(
                 reason: reason, retry: page.retryAddress == nil ? nil : { model.retryFailure() },
                 back: { model.returnToPage() }, previous: page.location, connection: page.connectionFailure,
-                reviewHTTP: reviewHTTP, openLink: openLink)
+                reviewHTTP: reviewHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
+                openHome: model.openSite, openLink: openLink)
         } else if model.phase == .loading {
             // The plain page color behind this fills the window. Progress runs around the main button instead.
             if stage.isMac { LoadProgress(status: page).frame(maxHeight: .infinity, alignment: .top) }

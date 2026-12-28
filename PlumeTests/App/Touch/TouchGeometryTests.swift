@@ -123,6 +123,18 @@ struct TouchGeometryTests {
         #expect(half.scrollRoom == half.insets.bottom)
     }
 
+    @Test(arguments: windows) func `A page of Plume’s own ends above the bar`(window: Window) {
+        let main = rect(window.bar.rest(.main))
+        let covered = window.bar.messageInsets
+        #expect(window.bar.size.height - covered.bottom <= main.minY)
+        #expect(covered.top == window.bar.pageInsets.top)
+        #expect(covered.leading == window.bar.pageInsets.leading)
+        #expect(covered.trailing == window.bar.pageInsets.trailing)
+        var half = window.bar
+        half.hasBar = false
+        #expect(half.messageInsets == half.pageInsets)
+    }
+
     // MARK: Two pages
 
     @Test(arguments: [

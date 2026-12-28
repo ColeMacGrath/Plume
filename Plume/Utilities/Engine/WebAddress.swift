@@ -18,6 +18,11 @@ nonisolated struct WebAddress: Sendable, Equatable {
     /// An explicit HTTP source retained for this submission only, never for a committed or decoded page.
     private(set) var upgrade: HTTPDestination?
 
+    /// Whether this submission asked for a public site over HTTP, which Plume opens only over HTTPS.
+    ///
+    /// It chooses the words of an error page and permits nothing.
+    private(set) var askedForHTTP = false
+
     /// Only a typed private root may start a separate review after a failed secure attempt.
     private(set) var canReviewRouter = false
 
@@ -47,6 +52,7 @@ nonisolated struct WebAddress: Sendable, Equatable {
             typed && !explicitHTTP && parts.query == nil
             && (parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/") && parts.port == nil
             && HTTPDestination.privateIPv4(url)
+        result.askedForHTTP = url.scheme?.lowercased() == "http" && !HTTPDestination.isLocal(url)
         result.upgrade = HTTPDestination(url, upgraded: result, typed: typed, explicitHTTP: explicitHTTP)
         return result
     }

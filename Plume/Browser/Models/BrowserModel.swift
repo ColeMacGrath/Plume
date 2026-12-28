@@ -281,6 +281,19 @@ import SwiftUI
         perform(.visit(address))
     }
 
+    /// Opens the start page of a website that has no page at the requested address.
+    ///
+    /// - Parameter address: The start page from the answered request.
+    func openSite(_ address: WebAddress) {
+        guard navigation.failure == .notFound, navigation.missingSite == address else { return }
+        if phase == .ready {
+            _ = submit(address)
+        } else {
+            // The first page of a tab leaves no document behind, so the tab starts over.
+            navigation.replacePage?(PageRestoration(address: address, engine: navigation.engine))
+        }
+    }
+
     /// Reveals the still-committed page after an unsuccessful navigation.
     func returnToPage() {
         guard phase == .ready else { return }

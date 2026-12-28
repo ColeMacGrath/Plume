@@ -53,10 +53,7 @@ struct ExtensionsView: View {
                     }
                     .id(host.map(ObjectIdentifier.init))
                     if host != nil, addons.isEmpty {
-                        ContentUnavailableView {
-                            Label("No Safari extensions installed", systemImage: "puzzlepiece.extension")
-                                .lineLimit(nil)
-                        } description: {
+                        SceneMessage("No Safari extensions installed", scene: .extensions) {
                             Text(
                                 "Install an app with a Safari extension in Applications. It appears here when you return."
                             )

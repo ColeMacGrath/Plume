@@ -241,7 +241,7 @@ Offline UI checks cover closing and quitting with closed pins, link actions, the
 
 ### Offline screens
 
-Run Plume on My Mac and choose Debug → Test Screens. Select a state, switch appearance or press Replay for a fresh document. The Camera sample places the coastal illustration under the prompt so you can compare glass over several colors. It never opens the camera. The sample controls use isolated memory and reserved hosts. They never launch a device request, open a real destination or save what you type. A simulated Mac denial demonstrates the difference between granting the website permission and a device becoming active. The operating system owns its actual dialogs. Test real device access separately with permission. Release omits the gallery.
+Run Plume on My Mac and choose Debug → Test Screens. Select a state, switch appearance or press Replay for a fresh document. All drawings shows every default page’s drawing at once. The Camera sample places a drawing under the prompt so you can compare glass over several colors. It never opens the camera. The sample controls use isolated memory and reserved hosts. They never launch a device request, open a real destination or save what you type. A simulated Mac denial demonstrates the difference between granting the website permission and a device becoming active. The operating system owns its actual dialogs. Test real device access separately with permission. Release omits the gallery.
 
 ### Menus and shortcuts · 4.5
 

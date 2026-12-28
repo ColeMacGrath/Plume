@@ -110,16 +110,16 @@ struct LibrarySheet: View {
 
     @ViewBuilder private var message: some View {
         if model.failed {
-            ContentUnavailableView {
-                Label("Library unavailable", systemImage: "exclamationmark.triangle")
-            } actions: {
+            SceneMessage("Library unavailable", scene: .unavailable) {
                 Button("Try again") { model.restart() }
             }
         } else if model.items.isEmpty, !model.loading {
             if model.search.isEmpty {
-                ContentUnavailableView("No entries here", systemImage: "books.vertical")
+                SceneMessage("No entries here", scene: .library)
             } else {
-                ContentUnavailableView.search(text: model.search)
+                SceneMessage("No results for “\(model.search)”", scene: .search) {
+                    Text("Check the spelling or try another search.")
+                }
             }
         }
     }

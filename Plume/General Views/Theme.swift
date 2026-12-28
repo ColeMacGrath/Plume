@@ -134,9 +134,13 @@ struct Theme {
     static let recovery: CGFloat = 360
     /// Size of a sidebar preview image above the hovered page.
     static let tabPreview = CGSize(width: 260, height: 156)
-    /// The browser illustration’s native artboard.
-    static let coast = CGSize(width: 256, height: 138)
-    /// A warm disk behind the folded wing.
+    /// Width of the drawing in an empty list or panel.
+    static let sceneMessage: CGFloat = 260
+    /// Tracking of the heading below a drawing.
+    static let sceneTracking: CGFloat = -0.6
+    /// Height of the banner in Settings.
+    static let banner: CGFloat = 138
+    /// The warm light of drawings and the About window.
     static let sun = Color(.sRGB, red: 1, green: 0.68, blue: 0.35)
     /// Size of a recovery symbol plate.
     static let emblem: CGFloat = 68
@@ -191,6 +195,8 @@ struct Theme {
         static let siteHost = Font.system(size: 12, weight: .medium)
         /// The title of a question.
         static let title = Font.system(size: 18, weight: .semibold)
+        /// The heading below a drawing.
+        static let sceneHeading = Font.system(size: 30, weight: .bold)
         /// An explanation under a control.
         static let note = Font.callout
         /// A plain line of status between the controls of a panel.
@@ -215,6 +221,8 @@ struct Theme {
         static let siteHost = Font.caption.weight(.medium)
         /// The title of a question.
         static let title = Font.headline
+        /// The heading below a drawing.
+        static let sceneHeading = Font.title.bold()
         /// An explanation under a control.
         static let note = Font.footnote
         /// A plain line of status between the controls of a panel.
@@ -319,6 +327,16 @@ struct Theme {
             ? Color(.sRGB, red: 1, green: 0.55, blue: 0.51)
             : Color(.sRGB, red: 0.72, green: 0.07, blue: 0.09)
     }
+    /// The front of a letter, page or file in a drawing.
+    var paper: Color { Color(rgb: dark ? 0x33414b : 0xffffff) }
+    /// A fold of drawn paper turned away from the light.
+    var paperShade: Color { Color(rgb: dark ? 0x28343d : 0xedf3f4) }
+    /// The outline of drawn paper.
+    var paperEdge: Color { Color(rgb: dark ? 0x566772 : 0xc9d6da) }
+    /// Pencil lines in a drawing.
+    var pencil: Color { Color(rgb: dark ? 0x8b9ca6 : 0x8fa3aa) }
+    /// Metal parts of a drawing.
+    var metal: Color { Color(rgb: dark ? 0xc3d0d6 : 0x40545c) }
     /// A gentle veil over the document behind a question.
     var shade: Color { Color.black.opacity(dark ? 0.38 : 0.20) }
     /// Soft shadow around native questions.

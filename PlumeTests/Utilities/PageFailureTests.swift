@@ -178,6 +178,39 @@ struct PageFailureTests {
                 == .terminated)
     }
 
+    @Test(arguments: [
+        ("https://coast.example:8443/a/b?q=tide#c", 404, "0", "https://coast.example:8443/"),
+        ("https://coast.example", 404, "0", "https://coast.example/"),
+        // The website’s own page, an answer of unknown length and every other status stay with the website.
+        ("https://coast.example/a", 404, "12", nil),
+        ("https://coast.example/a", 404, nil, nil),
+        ("https://coast.example/a", 200, "0", nil),
+        ("https://coast.example/a", 410, "0", nil),
+        ("https://coast.example/a", 500, "0", nil),
+        ("http://coast.example/a", 404, "0", nil),
+    ])
+    func `Only an empty 404 names the start page of its server`(
+        url: String, status: Int, length: String?, site: String?
+    ) throws {
+        let address = try #require(URL(string: url))
+        let response = try #require(
+            HTTPURLResponse(
+                url: address, statusCode: status, httpVersion: "HTTP/1.1",
+                headerFields: length.map { ["Content-Length": $0] }))
+        #expect(PageFailure.missingSite(response)?.url.absoluteString == site)
+        #expect(
+            PageFailure.missingSite(
+                URLResponse(url: address, mimeType: nil, expectedContentLength: 0, textEncodingName: nil)) == nil)
+    }
+
+    @Test func `The start page of a server carries no user or password`() throws {
+        var parts = try #require(URLComponents(string: "https://coast.example/a"))
+        parts.user = "wren"
+        parts.password = "sample"
+        let url = try #require(parts.url)
+        #expect(PageFailure.start(of: url)?.url.absoluteString == "https://coast.example/")
+    }
+
     @Test func `Only a known change requests a relaunch`() throws {
         let info = try PropertyListEncoder().encode(["CFBundleVersion": "2"])
         #expect(EngineVersion.changed(from: "1", info: info))
@@ -274,6 +307,78 @@ struct PageFailureTests {
         }
     }
 
+    /// Answers a load the way WebKit does after the policy refused an empty page.
+    @MainActor private final class EmptyAnswer: NSObject, WKNavigationDelegate {
+        let engine: WebKitPage
+        let response: HTTPURLResponse
+        let error: NSError
+        var main = true
+        var policy: WKNavigationResponsePolicy?
+
+        init(engine: WebKitPage, response: HTTPURLResponse, error: NSError) {
+            self.engine = engine
+            self.response = response
+            self.error = error
+        }
+
+        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            await engine.webView(view, decidePolicyFor: action)
+        }
+
+        func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            engine.webView(view, didStartProvisionalNavigation: navigation)
+            policy = engine.responsePolicy(response, main: main, displayable: true)
+            engine.webView(view, didFailProvisionalNavigation: navigation, withError: error)
+            view.stopLoading()
+        }
+    }
+
+    @MainActor @Test(arguments: [true, false])
+    func `An empty 404 keeps the page before it and explains`(refused: Bool) async throws {
+        let engine = WebKitPage()
+        let model = BrowserModel(engine: engine)
+        defer { model.close() }
+        let view = try #require(model.open() as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while model.phase == .loading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(model.phase == .ready)
+        let url = try #require(URL(string: "https://coast.example/a?q=tide"))
+        let response = try #require(
+            HTTPURLResponse(
+                url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "0"]))
+        // A lost connection after the answer stays a lost connection.
+        let error =
+            refused ? NSError(domain: "WebKitErrorDomain", code: 102) : URLError(.notConnectedToInternet) as NSError
+        let delegate = EmptyAnswer(engine: engine, response: response, error: error)
+        view.navigationDelegate = delegate
+        view.loadSimulatedRequest(URLRequest(url: url), responseHTML: "<p>Offline</p>")
+        let limit = ContinuousClock.now + .seconds(10)
+        while delegate.policy == nil && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(delegate.policy == .cancel)
+        #expect(model.phase == .ready)
+        #expect(model.navigation.failure == (refused ? .notFound : .offline))
+        #expect(model.navigation.missingSite?.url.absoluteString == (refused ? "https://coast.example/" : nil))
+        model.returnToPage()
+        #expect(model.navigation.failure == nil && model.navigation.missingSite == nil)
+    }
+
+    @MainActor @Test func `An empty 404 in a frame, a preview or a sign-in stays with the website`() throws {
+        let engine = WebKitPage()
+        defer { engine.close() }
+        _ = try #require(engine.open { _ in } as? WKWebView)
+        let url = try #require(URL(string: "https://coast.example/a"))
+        let response = try #require(
+            HTTPURLResponse(
+                url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "0"]))
+        try #require(engine.responsePolicy(response, main: true, displayable: true) == .cancel)
+        #expect(engine.responsePolicy(response, main: false, displayable: true) == .allow)
+        engine.status.previewOnly = true
+        #expect(engine.responsePolicy(response, main: true, displayable: true) == .allow)
+        engine.status.previewOnly = false
+        engine.status.finishAuthentication = { _ in false }
+        #expect(engine.responsePolicy(response, main: true, displayable: true) == .allow)
+    }
+
     @MainActor @Test(arguments: [URLError.Code.serverCertificateUntrusted, .notConnectedToInternet])
     func `Only the offline error offers to repeat an eligible request`(code: URLError.Code) async throws {
         let engine = WebKitPage()
@@ -293,5 +398,64 @@ struct PageFailureTests {
         let offline = code == .notConnectedToInternet
         #expect(model.navigation.failure == (offline ? .offline : .certificate))
         #expect(model.navigation.retryAddress?.url == (offline ? url : nil))
+    }
+
+    /// Fails the load that a submitted address starts, before a server could answer.
+    @MainActor private final class RefusedVisit: NSObject, WKNavigationDelegate {
+        let engine: WebKitPage
+        let code: URLError.Code
+        var failures = 0
+
+        init(engine: WebKitPage, code: URLError.Code) {
+            self.engine = engine
+            self.code = code
+        }
+
+        func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            await engine.webView(view, decidePolicyFor: action)
+        }
+
+        func webView(_ view: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            engine.webView(view, didStartProvisionalNavigation: navigation)
+            view.stopLoading()
+            engine.webView(view, didFailProvisionalNavigation: navigation, withError: URLError(code))
+            failures += 1
+        }
+    }
+
+    @MainActor
+    @Test(arguments: [
+        ("http://coast.example/a", URLError.Code.cannotConnectToHost, true),
+        ("http://coast.example/a", .timedOut, true),
+        ("http://coast.example/a", .cannotFindHost, false),
+        ("http://coast.example/a", .serverCertificateUntrusted, false),
+        ("https://coast.example/a", .cannotConnectToHost, false),
+        ("coast.example/a", .timedOut, false),
+    ])
+    func `Only a public site asked for over HTTP explains why Plume needs HTTPS`(
+        input: String, code: URLError.Code, explained: Bool
+    ) async throws {
+        let engine = WebKitPage()
+        let model = BrowserModel(engine: engine)
+        defer { model.close() }
+        let view = try #require(model.open() as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while model.phase == .loading && .now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        try #require(model.phase == .ready)
+        let delegate = RefusedVisit(engine: engine, code: code)
+        view.navigationDelegate = delegate
+        engine.perform(.visit(try #require(AddressInput.destination(input))))
+        // A second try must not lose the explanation.
+        for attempt in 1...2 {
+            let limit = ContinuousClock.now + .seconds(10)
+            while delegate.failures < attempt && .now < limit { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(delegate.failures == attempt)
+            let page = model.navigation
+            #expect(page.missingHTTPS == explained)
+            #expect(page.httpOffer == nil && page.routerReview == nil && page.currentHTTPVisit == nil)
+            guard page.failure != .certificate else { return }
+            #expect(page.failure == .unreachable && page.retryAddress?.url.scheme == "https")
+            if attempt == 1 { model.retryFailure() }
+        }
     }
 }

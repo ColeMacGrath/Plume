@@ -13,9 +13,7 @@ struct HTTPWarning: View {
     @State private var pending: String?
 
     var body: some View {
-        RecoveryLayout(
-            title: "This connection would be public", symbol: "lock.open.trianglebadge.exclamationmark"
-        ) {
+        ScenePage(scene: .http, title: "This connection would be public") {
             VStack(spacing: Theme.indent) {
                 Text(verbatim: QuestionHeading.wrapped(offer.site))
                     .font(Theme.body.bold().monospaced())

@@ -21,6 +21,20 @@
         #if !PLUME_STORE
             case suspectedThreat
         #endif
+        /// A website without a page at this address.
+        case notFound
+        /// A sign-in that reached its app.
+        case sent
+        /// A sign-in that was declined.
+        case declined
+        /// A sign-in whose app didn’t answer.
+        case unanswered
+        /// A sign-in that couldn’t return.
+        case returnBlocked
+        /// A damaged HTML file.
+        case file
+        /// Every drawing side by side.
+        case drawings
         /// Back after a failure.
         case previous
         /// Insecure connection.
@@ -75,6 +89,13 @@
             #if !PLUME_STORE
                 case .suspectedThreat: "This site may be dangerous."
             #endif
+            case .notFound: "Page not found"
+            case .sent: "Sign-in sent to the app"
+            case .declined: "Nothing was sent to the app"
+            case .unanswered: "The app didn’t answer"
+            case .returnBlocked: "Couldn’t return to the app"
+            case .file: "Couldn’t open this HTML file"
+            case .drawings: "All drawings"
             case .previous: "Back after a failure"
             case .insecure: "Insecure connection"
             case .loading: "Loading"

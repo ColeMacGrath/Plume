@@ -58,22 +58,8 @@ struct SettingsView<Browser: View, Detail: View, Trailing: View>: View {
 
     private var general: some View {
         Form {
-            HStack {
-                Text("Plume")
-                    .font(Theme.name)
-                    .tracking(Theme.nameTracking)
-                    .foregroundStyle(theme.ink)
-                Spacer()
-                Coast()
-            }
-            .padding(.horizontal, Theme.outer)
-            .background(
-                LinearGradient(
-                    colors: [theme.surface, theme.accent.opacity(theme.dark ? 0.15 : 0.12)],
-                    startPoint: .bottomLeading, endPoint: .topTrailing),
-                in: .rect(cornerRadius: Theme.cardRadius)
-            )
-            .listRowBackground(Color.clear)
+            SettingsBanner()
+                .listRowBackground(Color.clear)
             browser()
             #if !PLUME_STORE
                 AssistantSettings(showingSetup: $assistantSetup)

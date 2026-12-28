@@ -1,17 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "WebGL, WebAssembly and calls stay off in local files." : {
-      "comment" : "Shown in the App Store version below Allow JavaScript for a file on this device.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "WebGL, WebAssembly y las llamadas siguen desactivados en los archivos locales."
-          }
-        }
-      }
-    },
     "“%@” on" : {
       "comment" : "Switch that turns a Chrome extension on.",
       "localizations" : {
@@ -52,6 +41,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ · Sin verificar · PID %@"
+          }
+        }
+      }
+    },
+    "%@ answered, but it has no page at this address." : {
+      "comment" : "Explanation below the playful heading of a browser page. The placeholder is the name of the website, such as birds.example.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ respondió, pero no tiene ninguna página en esta dirección."
           }
         }
       }
@@ -643,6 +643,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se cerrarán las sesiones de todos los sitios de Chromium en %@ y se eliminarán sus datos. Se conservan WebKit, los marcadores, el historial y los archivos."
+          }
+        }
+      }
+    },
+    "All drawings" : {
+      "comment" : "Name of an example in the Debug window of test screens.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los dibujos"
           }
         }
       }
@@ -2113,6 +2124,17 @@
         }
       }
     },
+    "Check the spelling or try another search." : {
+      "comment" : "Below the message that a search in the library found nothing.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa la ortografía o prueba con otra búsqueda."
+          }
+        }
+      }
+    },
     "Check This Page" : {
       "localizations" : {
         "es" : {
@@ -2141,17 +2163,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comprueba tu conexión e inténtalo de nuevo en una red sin restricciones."
-          }
-        }
-      }
-    },
-    "Check your internet connection, then try again." : {
-      "comment" : "Explanation on a browser recovery page.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revisa tu conexión a internet e inténtalo de nuevo."
           }
         }
       }
@@ -4832,6 +4843,17 @@
         }
       }
     },
+    "Go back" : {
+      "comment" : "Button that returns to the page before a missing one.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver"
+          }
+        }
+      }
+    },
     "Go back one page?" : {
       "comment" : "One-use MCP decision in the temporary browser window.",
       "localizations" : {
@@ -5314,6 +5336,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se queda en este Mac. Para rellenarla se pide Touch ID o la contraseña del Mac."
+          }
+        }
+      }
+    },
+    "It stopped responding. Your other tabs are still open. Reload this page when you’re ready." : {
+      "comment" : "Explanation below the playful heading of a browser page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dejó de responder. Las otras pestañas siguen abiertas. Vuelve a cargar esta página cuando quieras."
           }
         }
       }
@@ -6922,6 +6955,17 @@
         }
       }
     },
+    "No page by that name." : {
+      "comment" : "Playful heading of a browser page below a drawing. The sentence after it explains the problem. Shown when a website answered 404 without any content.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquí no hay ninguna página con ese nombre."
+          }
+        }
+      }
+    },
     "No page open" : {
       "comment" : "Status or guidance in the temporary MCP window.",
       "localizations" : {
@@ -6983,6 +7027,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Este sitio no tiene permisos de ubicación guardados."
+          }
+        }
+      }
+    },
+    "No results for “%@”" : {
+      "comment" : "Message in the history and bookmarks library on iPhone and iPad. The placeholder is the search text.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay resultados para “%@”"
           }
         }
       }
@@ -7157,6 +7212,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ninguno (Bloqueo cerrado)"
+          }
+        }
+      }
+    },
+    "Not a breath of wind." : {
+      "comment" : "Playful heading of a browser page below a drawing. The sentence after it explains the problem. Shown without an internet connection, above a paper boat on still water.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No corre ni una brisa."
           }
         }
       }
@@ -7408,6 +7474,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Abrir «%@»?"
+          }
+        }
+      }
+    },
+    "Open %@" : {
+      "comment" : "Button that opens the start page of a website. The placeholder is its name, such as birds.example.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir %@"
           }
         }
       }
@@ -7836,6 +7913,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cargando página"
+          }
+        }
+      }
+    },
+    "Page not found" : {
+      "comment" : "Name of an example in the Debug window of test screens.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página no encontrada"
           }
         }
       }
@@ -9939,6 +10027,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volver a la página anterior"
+          }
+        }
+      }
+    },
+    "Returned to sender." : {
+      "comment" : "Playful heading of a browser page below a drawing. The sentence after it explains the problem. Shown when a website can’t be reached, above a returned letter.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devuelto al remitente."
           }
         }
       }
@@ -12475,6 +12574,17 @@
         }
       }
     },
+    "The website answered, but it has no page at this address." : {
+      "comment" : "Explanation below the playful heading of a browser page. Used when the name of the website isn’t known.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El sitio web respondió, pero no tiene ninguna página en esta dirección."
+          }
+        }
+      }
+    },
     "Their connections still use the old route. Text you haven’t sent is lost, and calls end." : {
       "comment" : "Why a proxy rule change reloads pages.",
       "localizations" : {
@@ -12794,6 +12904,17 @@
         }
       }
     },
+    "This page came undone." : {
+      "comment" : "Playful heading of a browser page below a drawing. The sentence after it explains the problem. Shown when a page stopped responding, above a feather that lost some barbs.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta página se deshilachó."
+          }
+        }
+      }
+    },
     "This page can’t leave now" : {
       "comment" : "Short notice when a page still waits for an answer.",
       "localizations" : {
@@ -12826,23 +12947,23 @@
         }
       }
     },
+    "This page couldn’t open. Try again in a moment or open a new tab." : {
+      "comment" : "Explanation below the playful heading of a browser page.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir esta página. Espera un momento e inténtalo de nuevo o abre otra pestaña."
+          }
+        }
+      }
+    },
     "This page hasn’t been checked." : {
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "No se ha comprobado esta página."
-          }
-        }
-      }
-    },
-    "This page stopped responding." : {
-      "comment" : "Explanation on a browser recovery page.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta página dejó de responder."
           }
         }
       }
@@ -12890,13 +13011,24 @@
         }
       }
     },
-    "This site couldn’t be reached." : {
-      "comment" : "Explanation on a browser recovery page.",
+    "This site couldn’t be reached. Try again later or open a new tab." : {
+      "comment" : "Explanation below the playful heading of a browser page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo contactar con este sitio."
+            "value" : "No se pudo contactar con este sitio. Inténtalo más tarde o abre otra pestaña."
+          }
+        }
+      }
+    },
+    "This site didn’t answer over HTTPS. Plume opens public sites only over a secure connection." : {
+      "comment" : "Explanation below the playful heading of a browser page. Shown when a public website asked for over HTTP doesn’t answer over HTTPS.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este sitio no respondió por HTTPS. Plume solo abre sitios públicos con una conexión segura."
           }
         }
       }
@@ -13106,28 +13238,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reintentar"
-          }
-        }
-      }
-    },
-    "Try again in a moment or open a new tab." : {
-      "comment" : "Explanation on a browser recovery page.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espera un momento e inténtalo de nuevo o abre otra pestaña."
-          }
-        }
-      }
-    },
-    "Try again later or open a new tab." : {
-      "comment" : "Explanation on a browser recovery page.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Inténtalo más tarde o abre otra pestaña."
           }
         }
       }
@@ -13966,6 +14076,17 @@
         }
       }
     },
+    "WebGL, WebAssembly and calls stay off in local files." : {
+      "comment" : "Shown in the App Store version below Allow JavaScript for a file on this device.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WebGL, WebAssembly y las llamadas siguen desactivados en los archivos locales."
+          }
+        }
+      }
+    },
     "WebKit" : {
       "comment" : "Browser engine settings and native page controls.",
       "localizations" : {
@@ -14076,6 +14197,17 @@
         }
       }
     },
+    "Well, that’s a blot." : {
+      "comment" : "Playful heading of a browser page below a drawing. The sentence after it explains the problem. Shown when a page couldn’t open for an unknown reason, above spilled ink.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaya borrón."
+          }
+        }
+      }
+    },
     "When a required proxy is unavailable, Plume pauses affected requests. Other apps and system services use their own connections." : {
       "comment" : "Explanation of hard fail-closed proxy kill switch in Settings.",
       "localizations" : {
@@ -14153,13 +14285,13 @@
         }
       }
     },
-    "You’re offline." : {
-      "comment" : "Explanation on a browser recovery page.",
+    "You’re offline. Check your internet connection, then try again." : {
+      "comment" : "Explanation below the playful heading of a browser page.",
       "localizations" : {
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin conexión."
+            "value" : "Sin conexión. Revisa tu conexión a internet e inténtalo de nuevo."
           }
         }
       }
@@ -14266,17 +14398,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "Your other tabs are still open. Reload this page when you’re ready." : {
-      "comment" : "Explanation on a browser recovery page.",
-      "localizations" : {
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Las otras pestañas siguen abiertas. Vuelve a cargar esta página cuando quieras."
           }
         }
       }
