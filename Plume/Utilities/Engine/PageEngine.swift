@@ -217,7 +217,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
     private var resume: Task<Void, Never>?
     private var position: (URL, CGPoint)?
     private let simulated: String?
-    private var loadingRules: Task<Void, Never>?
+    private var initialLoad: Task<Void, Never>?
     #if !PLUME_STORE
         private weak var pageColors: PageColors?
     #endif
@@ -623,7 +623,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         awaitingInitialRequest = true
         observe(view)
         if restoration?.address != nil {
-            loadingRules = Task { [weak self, weak view, starter] in
+            initialLoad = Task { [weak self, weak view, starter] in
                 let rules = await starter.rules()
                 guard let self, let view, !Task.isCancelled, self.page === view else { return }
                 guard let rules else { self.fail(view); return }
@@ -637,7 +637,13 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 self.begin(view)
             }
         } else {
-            begin(view)
+            // Let the window present its native controls before WebKit starts its content process.
+            initialLoad = Task { [weak self, weak view] in
+                guard let self, let view, !Task.isCancelled, page === view, self.report != nil,
+                    awaitingInitialRequest
+                else { return }
+                begin(view)
+            }
         }
         return view
     }
@@ -912,8 +918,8 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         locationBridge?.detach()
         locationBridge = nil
         unavailable = nil
-        loadingRules?.cancel()
-        loadingRules = nil
+        initialLoad?.cancel()
+        initialLoad = nil
         installedRules = false
         resume?.cancel()
         resume = nil
@@ -2322,6 +2328,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                     <label>Field notes<br><textarea rows="4" cols="32">A heron by the pond</textarea></label>
                     """
                 let embedded = CommandLine.arguments.contains("-uitest-embedded-form")
+                let search =
+                    CommandLine.arguments.contains("-uitest-search")
+                    ? "<label>Search <input type='search' autocomplete='off'></label>" : ""
                 // Keep the child on the permitted local blank document. An inline
                 // srcdoc frame navigates to a scheme the real policy denies.
                 let frame = "<iframe title='Notebook' width='360' height='180'></iframe>"
@@ -2331,7 +2340,7 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
                 let form = """
                     <!doctype html><html lang="en"><meta name="color-scheme" content="light dark">\(paint)
                     <title>Field notes</title><style>body{padding:2em;font:18px system-ui}textarea{font:inherit}</style>
-                    \(embedded ? frame : field)
+                    \(search)\(embedded ? frame : field)
                     """
                 active = webView.loadSimulatedRequest(URLRequest(url: url), responseHTML: form)
             } else if offlineForm, case .web(let address, _) = status.location, address.authority == "birds.example" {
@@ -3038,7 +3047,7 @@ extension WebKitPage: WKUIDelegate {
         -> Bool
     {
         if let edits {
-            if await edits.isClean(view, advancing: advancing) {
+            if await edits.isClean(view, leaving: true, advancing: advancing) {
                 return !advancing || (status.secureSite != nil && view.url == address.url && status.canAnswer())
             }
         } else if await canRuleOutEdits(view, forSleep: false) {

@@ -55,6 +55,8 @@ Custom pins have their own window budget. Compare restoring ten losslessly compr
 
 An empty ordinary window checks for an existing extension controller without opening the website store. Compare empty launches with time to the first protected document, which may now pay setup costs. Keep blocking rules in place before navigation.
 
+Measure opening a document at launch separately from choosing a site on Start. In two isolated Time Profiler runs per case on macOS 27.3, scheduling the initial document load separately reduced the longest main run loop interval during WebKit setup from 108–116 ms to 62–63 ms. The first simulated website from Start finished in 230–259 ms compared with 236–276 ms before. These small samples check for an added delay. They measure offline completion, not network time.
+
 An empty tab needs no web view or inactivity task. Confirm that the date updates on activation and that the shelf decodes at most eight visible icons. Compare the first launch after switching builds separately from warm launches. Use the App Launch instrument for the interval from process start to a usable page.
 
 ### Extension startup

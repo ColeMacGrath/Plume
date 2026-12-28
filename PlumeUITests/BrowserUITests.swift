@@ -1243,6 +1243,27 @@ import XCUIAutomation
         }
     }
 
+    /// Typing a query and leaving without submitting a form must not raise a draft warning.
+    @Test func leaveSearch() throws {
+        let app = XCUIApplication.freshPlume(in: .light)
+        app.launchArguments += ["-uitest-panels", "-uitest-search"]
+        app.launch()
+        defer { app.terminate() }
+        try #require(app.buttons["OK"].waitForExistence(timeout: 10))
+        app.typeKey("o", modifierFlags: [.command, .shift])
+        let field = app.webViews.firstMatch.searchFields.firstMatch
+        try #require(field.waitForExistence(timeout: 5))
+        field.click()
+        field.typeText("feathers")
+        try #require(field.value as? String == "feathers")
+        app.typeKey("l", modifierFlags: .command)
+        let address = app.textFields["address"]
+        address.typeText("next.example")
+        address.typeKey(.return, modifierFlags: [])
+        #expect(app.webViews.firstMatch.staticTexts["Next offline page"].waitForExistence(timeout: 8))
+        #expect(!app.buttons["Stay"].exists)
+    }
+
     @Test(arguments: Appearance.allCases, [false, true])
     func `Answer a website message and protect a draft on navigation`(appearance: Appearance, embedded: Bool) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

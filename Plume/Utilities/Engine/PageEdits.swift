@@ -52,6 +52,7 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
         let source = """
             (() => {
                 let edited = false;
+                let searched = false;
                 let otherEdit = false;
                 let credentialForm = null;
                 let verificationEdit = false;
@@ -63,13 +64,24 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                 const challenge = () => !child && location.origin === 'https://accounts.google.com' &&
                     /^[/](?:v[0-9]+[/])?signin[/](?:v[0-9]+[/])?challenge(?:[/]|$)/.test(location.pathname);
                 const signal = () => window.webkit.messageHandlers.\(channel).postMessage('edit');
+                // Only explicit search controls qualify. Never infer intent from a name, placeholder or value.
+                const isSearch = field => field instanceof HTMLInputElement &&
+                    (field.type === 'search' || (field.type === 'text' &&
+                        (field.matches('[role="searchbox" i],[enterkeyhint="search" i]') ||
+                         field.closest('search,[role="search" i]')))) &&
+                    field.matches(':not([autocomplete]),[autocomplete=""],[autocomplete=off i],[autocomplete=on i]') &&
+                    !field.matches(':autofill');
                 const mark = event => {
                     if (!event.isTrusted || otherEdit) return;
                     if (event.target instanceof HTMLMediaElement ||
                         (event.target instanceof HTMLInputElement && event.target.type === 'range')) return;
-                    edited = true;
                     enter = advance = null;
                     const field = event.target;
+                    if (!child && isSearch(field)) {
+                        searched = true;
+                        return;
+                    }
+                    edited = true;
                     if (!child && field instanceof HTMLInputElement && challenge() &&
                         field.matches('#totpPin,#idvPin,[autocomplete~="one-time-code" i]')) {
                         verificationEdit = true;
@@ -103,9 +115,11 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
                         if (event.isTrusted && event.persisted && edited) signal();
                     });
                 } else {
-                    Object.defineProperty(globalThis, Symbol.for('Plume.edited'), {value: (advancing, signIn) => {
+                    Object.defineProperty(globalThis, Symbol.for('Plume.edited'), {value: (advancing, signIn, leaving) => {
                         const clickedNext = advance !== null && performance.now() - advance <= 3000;
                         enter = advance = null;
+                        // Search still blocks previews and automatic actions. Any other edit keeps the warning.
+                        if (searched) return edited || !leaving;
                         const eligible = verificationEdit ? challenge() :
                             (identifierEdit ? signIn : credentialForm && (!emailOnly || signIn));
                         return edited && !(advancing && eligible && !otherEdit && clickedNext &&
@@ -285,17 +299,19 @@ final class PageEdits: NSObject, WKScriptMessageHandler {
         return await isClean(page) && !Task.isCancelled
     }
 
-    /// Checks the current document immediately before a navigation decision.
+    /// Checks for trusted edits in the current document without reading field values.
     ///
     /// - Parameters:
-    ///   - page: The document on whose behalf navigation was requested.
+    ///   - page: The document being checked.
+    ///   - leaving: Only the leave decision may disregard a search query on its own.
     ///   - advancing: Whether a foreground HTTPS form may consume a recent trusted credential submission.
-    /// - Returns: True for a clean page or a verified credential submission, never for a child edit.
-    func isClean(_ page: WKWebView, advancing: Bool = false) async -> Bool {
+    /// - Returns: Whether this action can proceed. A child edit or a failed check always returns false.
+    func isClean(_ page: WKWebView, leaving: Bool = false, advancing: Bool = false) async -> Bool {
         guard page === view, !childEdited else { return false }
         let signIn = page.url.map(Self.signInRoute) == true
         let result = try? await page.evaluateJavaScript(
-            "globalThis[Symbol.for('Plume.edited')]?.(\(advancing), \(signIn)) === false", in: nil, contentWorld: world)
+            "globalThis[Symbol.for('Plume.edited')]?.(\(advancing), \(signIn), \(leaving)) === false",
+            in: nil, contentWorld: world)
         return page === view && !childEdited && result as? Bool == true
     }
 

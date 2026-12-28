@@ -219,7 +219,7 @@ struct PageFailureTests {
         #expect(!EngineVersion.changed(from: "1", info: Data()))
     }
 
-    @MainActor @Test func `Repeated terminations leave the other tab alone and never restart the first`() throws {
+    @MainActor @Test func `Repeated terminations leave the other tab alone and never restart the first`() async throws {
         var starts = 0
         let engine = WebKitPage { view, html in
             starts += 1
@@ -230,6 +230,9 @@ struct PageFailureTests {
         var outcomes: [Bool] = []
         let view = try #require(engine.open { outcomes.append($0) } as? WKWebView)
         let second = try #require(other.open { _ in } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while starts == 0 && .now < deadline { await Task.yield() }
+        try #require(starts == 1)
         for _ in 0..<5 {
             engine.webViewWebContentProcessDidTerminate(view)
             other.webViewWebContentProcessDidTerminate(view)
@@ -362,10 +365,13 @@ struct PageFailureTests {
         #expect(model.navigation.failure == nil && model.navigation.missingSite == nil)
     }
 
-    @MainActor @Test func `An empty 404 in a frame, a preview or a sign-in stays with the website`() throws {
+    @MainActor @Test func `An empty 404 in a frame, a preview or a sign-in stays with the website`() async throws {
         let engine = WebKitPage()
         defer { engine.close() }
-        _ = try #require(engine.open { _ in } as? WKWebView)
+        let view = try #require(engine.open { _ in } as? WKWebView)
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !view.isLoading && .now < deadline { await Task.yield() }
+        try #require(view.isLoading)
         let url = try #require(URL(string: "https://coast.example/a"))
         let response = try #require(
             HTTPURLResponse(

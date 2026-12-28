@@ -4,6 +4,7 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- In WebKit, typing in a search field no longer triggers a warning when you leave the page. Other unsent edits still get a warning.
 - Pinned site images now have rounded corners on the start page.
 - Hold the Plume icon on iPhone or iPad to open a private or ordinary tab, bookmarks or downloads.
 - On iPhone and iPad, drag farther on New tab in the address bar or hold the plus in All tabs and slide up to open a private tab.
