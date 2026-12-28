@@ -1,29 +1,26 @@
 import SwiftUI
 
 /// The glass behind the strip and its items.
-///
-/// Without a strip, the glass waits in the main button, too small to see. Glass that comes or goes makes the pieces
-/// beside it flash.
 struct StripPanel: View {
     /// The window.
     let stage: Stage
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let strip = stage.strip, geometry = stage.stripGeometry, isOpen = stage.isStripOpen
-        let anchor = stage.frame(strip?.control ?? .main).center
-        let closed = DropFrame(anchor.x, anchor.y, 0, 0, corner: 28)
-        GlassDrop(
-            frame: isOpen ? geometry?.panel ?? closed : closed,
-            tint: stage.stripTint(scheme), part: .strip
-        ) {
-            if let strip, let geometry {
+        if let strip = stage.strip, let geometry = stage.stripGeometry {
+            let isOpen = stage.isStripOpen
+            let anchor = stage.frame(strip.control).center
+            let foldsIntoMore = stage.card == .more
+            let side: CGFloat = foldsIntoMore ? 0 : 24
+            GlassDrop(
+                frame: isOpen ? geometry.panel : DropFrame(anchor.x, anchor.y, side, side, corner: 28),
+                tint: isOpen || foldsIntoMore ? stage.readableTint(scheme) : stage.glassTint(scheme)
+            ) {
                 StripItems(stage: stage, strip: strip, geometry: geometry)
             }
+            .accessibilityHidden(!isOpen)
+            .allowsHitTesting(isOpen)
+            .accessibilityAction(.escape) { stage.closeStrip() }
         }
-        .allowsHitTesting(isOpen)
-        // On the way in, its items lie over the button and would answer in its place.
-        .accessibilityHidden(!isOpen)
-        .accessibilityAction(.escape) { stage.closeStrip() }
     }
 }

@@ -190,6 +190,33 @@ import Testing
 
     // MARK: The way back in
 
+    @Test func `More opens without a second drop over the card`() async throws {
+        try await open(["birds.example"])
+        stage.reduceMotion = false
+        stage.openStrip(.main, sticky: true)
+        try await outOfItsButton()
+        let index = try #require(stage.strip?.items.firstIndex { $0.action == .more })
+        stage.setHover(index)
+        stage.fire(index)
+        #expect(stage.card == .more)
+        #expect(stage.flying == nil)
+        #expect(!stage.isStripOpen && stage.hover == nil)
+    }
+
+    @Test func `A space flies back with its own mark and color`() async throws {
+        try await open()
+        let space = browser.space
+        browser.select(try #require(browser.spaces.first { $0.isPrivate }).id)
+        stage.reduceMotion = false
+        stage.openStrip(.spaces, sticky: true)
+        try await outOfItsButton()
+        let index = try #require(stage.strip?.items.firstIndex { $0.action == .space(space.id) })
+        stage.fire(index)
+        let flight = try #require(stage.flying)
+        #expect(flight.letter == space.letter)
+        #expect(flight.color == space.color)
+    }
+
     /// The bar takes the color of the next space at once.
     ///
     /// The strip keeps its own. Without that its glass flashed on the way home.

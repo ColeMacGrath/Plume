@@ -8,7 +8,7 @@ struct SpacesDrop: View {
 
     var body: some View {
         let isVisible = stage.isVisible(.spaces)
-        GlassDrop(frame: stage.frame(.spaces), tint: stage.tint(.spaces, in: scheme), part: .spaces) {
+        GlassDrop(frame: stage.frame(.spaces), tint: stage.tint(.spaces, in: scheme)) {
             SpaceMark(space: stage.browser.space)
                 // Draw the color glyph as one image so animated glass can't leave a mask over it.
                 .drawingGroup()

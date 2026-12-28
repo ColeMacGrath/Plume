@@ -150,11 +150,11 @@ nonisolated struct BarGeometry: Equatable {
         case .back:
             return hasBack
                 ? DropFrame(start + margin + side * 1.5 + gap, baseline, side, side)
-                : DropFrame(middle, baseline, 0, 0)
+                : DropFrame(middle, baseline, 20, 20)
         case .forward:
             return hasForward
                 ? DropFrame(size.width - margin - side * 1.5 - gap, baseline, side, side)
-                : DropFrame(middle, baseline, 0, 0)
+                : DropFrame(middle, baseline, 20, 20)
         }
     }
 
@@ -163,9 +163,9 @@ nonisolated struct BarGeometry: Equatable {
         switch control {
         case .main: return DropFrame(middle, baseline, half * 2, 52)
         case .back:
-            return hasBack ? DropFrame(middle - half - 46, baseline, 52, 52) : DropFrame(middle, baseline, 0, 0)
+            return hasBack ? DropFrame(middle - half - 46, baseline, 52, 52) : DropFrame(middle, baseline, 20, 20)
         case .forward:
-            return hasForward ? DropFrame(middle + half + 46, baseline, 52, 52) : DropFrame(middle, baseline, 0, 0)
+            return hasForward ? DropFrame(middle + half + 46, baseline, 52, 52) : DropFrame(middle, baseline, 20, 20)
         case .spaces: return DropFrame(middle - half - 46 - (hasBack ? step : 0), baseline, 52, 52)
         case .tabs: return DropFrame(middle + half + 46 + (hasForward ? step : 0), baseline, 52, 52)
         }
@@ -185,9 +185,9 @@ nonisolated struct BarGeometry: Equatable {
         case .back:
             return hasBack
                 ? DropFrame(railX, bottom - step * (hasForward ? 3 : 2), 52, 52)
-                : DropFrame(railX, bottom - step, 0, 0)
+                : DropFrame(railX, bottom - step, 20, 20)
         case .forward:
-            return hasForward ? DropFrame(railX, bottom - step * 2, 52, 52) : DropFrame(railX, bottom - step, 0, 0)
+            return hasForward ? DropFrame(railX, bottom - step * 2, 52, 52) : DropFrame(railX, bottom - step, 20, 20)
         }
     }
 

@@ -61,17 +61,6 @@ extension Stage {
         }
     }
 
-    /// The color of strip glass that isn’t under a finger.
-    ///
-    /// On its way into the button it loses its color, so what waits there can’t be seen.
-    ///
-    /// - Parameter scheme: The appearance of the window.
-    /// - Returns: A color for the glass.
-    func stripTint(_ scheme: ColorScheme) -> Color {
-        let tint = readableTint(scheme, of: strip?.color)
-        return isStripOpen ? tint : tint.opacity(0)
-    }
-
     /// Finds the item under the finger.
     func updateHover() {
         guard let touch, touch.mode == .menu, let strip, let geometry = stripGeometry else { return }
@@ -222,7 +211,9 @@ extension Stage {
         guard let strip, strip.items.indices.contains(index), let key = keyFrame(for: index, isFurther: isFurther)
         else { return }
         let item = isFurther ? strip.items[index].further ?? strip.items[index] : strip.items[index]
-        closeStrip(landing: landing(of: item, from: strip.control))
+        let target = landing(of: item, from: strip.control)
+        closeStrip(landing: target)
+        if let target { fly(item, from: key, to: target, color: item.color ?? strip.glass(of: item)) }
         thuds += 1
         perform(item.action, at: key.center)
     }
@@ -242,6 +233,24 @@ extension Stage {
         case .space: .spaces
         case .more: nil
         case .reload, .share, .copy, .visit: control
+        }
+    }
+
+    private func fly(_ item: StripItem, from key: DropFrame, to landing: BarControl, color: Color) {
+        let flight = Flight(
+            frame: DropFrame(key.center.x, key.center.y, 56, 56), symbol: item.symbol,
+            letter: item.letter, color: color)
+        flying = flight
+        Task {
+            await nextFrame()
+            guard flying?.id == flight.id else { return }
+            let home = geometry.rest(landing).center
+            animate(Feel.flight) {
+                let side: CGFloat = landing == .spaces ? 0 : 22
+                flying?.frame = DropFrame(home.x, home.y, side, side)
+            } done: { [self] in
+                if flying?.id == flight.id { flying = nil }
+            }
         }
     }
 

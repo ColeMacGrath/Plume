@@ -144,6 +144,24 @@ import SwiftUI
     var hasCopiedSite = false
     /// Looks at the clipboard once.
     @ObservationIgnored var clipboardCheck: Task<Void, Never>?
+    /// The drop that was let go.
+    ///
+    /// It flies back into the bar.
+    var flying: Flight?
+
+    /// A drop on its way home.
+    struct Flight: Equatable {
+        /// Tells one from the next.
+        let id = UUID()
+        /// Where it is.
+        var frame: DropFrame
+        /// Its picture, by its system name.
+        let symbol: String
+        /// The selected space's letter or emoji, in place of the fallback symbol.
+        let letter: String?
+        /// The color of the space.
+        let color: Color
+    }
 
     // MARK: The bar
 

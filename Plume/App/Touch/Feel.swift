@@ -63,14 +63,14 @@ enum Feel {
 
     /// The glass of the bar.
     static let drop = Animation.spring(response: 0.42, dampingFraction: 0.72)
+    /// The address returns once the last row of More has faded out.
+    static let addressReturn = Animation.easeOut(duration: 0.10).delay(0.18)
+    /// A chosen item returning to its button.
+    static let flight = Animation.spring(response: 0.46, dampingFraction: 0.86)
     /// The item that pops out under the finger.
     static let key = Animation.spring(response: 0.26, dampingFraction: 0.72)
     /// Something that hangs on the finger.
     static let follow = Animation.interactiveSpring(response: 0.16, dampingFraction: 0.86)
-    /// The color of glass that moves.
-    ///
-    /// A spring would go on for twice as long with nothing left to see.
-    static let tint = Animation.easeOut(duration: 0.28)
     /// A page that travels.
     static let page = Animation.spring(response: 0.44, dampingFraction: 0.86)
     /// The circle that opens the next page.

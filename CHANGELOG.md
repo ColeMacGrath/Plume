@@ -15,7 +15,7 @@ What changed for the person using Plume, newest first.
 - Settings on the Mac opens with the feather from Plume’s icon.
 - On iPhone and iPad, the buttons of Plume’s own pages stay clear of the bar, even with the largest text.
 - On the Mac, the main button of a question or page no longer loses its label while its window is behind others.
-- On iPhone and iPad, the item you choose from a strip now shrinks and fades into its button. A white dot no longer appears when you switch spaces, and the glass no longer flashes when a card such as More opens.
+- More opens more smoothly on iPad. On iPhone and iPad, the address waits for the menu to close before returning, and a space keeps its own icon as it moves back into the bar.
 - On iPhone and iPad, switching spaces no longer leaves a white shape over the emoji on the Spaces button.
 - Plume now counts from 0.0.1. The direct download adds a last number that starts at 0 and goes up with each Chromium update: 0.0.1.0, then 0.0.1.1. The App Store version has only the first three.
 - Settings now links to Plume’s privacy policy and support page, in English or Spanish. They’re at the end of General on the Mac and at the end of Settings on iPhone and iPad.

@@ -7,7 +7,7 @@ struct CarryDrop: View {
 
     var body: some View {
         if stage.lifted == nil, let carry = stage.carry, let point = carry.point {
-            GlassDrop(frame: stage.carryFrame(point), tint: stage.browser.space.color, part: .carried) {
+            GlassDrop(frame: stage.carryFrame(point), tint: stage.browser.space.color) {
                 VStack(spacing: 5) {
                     TouchIcon(tab: carry.tab, side: 34)
                         .overlay {

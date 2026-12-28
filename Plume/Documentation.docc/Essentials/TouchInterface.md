@@ -49,14 +49,12 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 
 ### Glass without flashes
 
-Pieces in one `GlassEffectContainer` share their colors. A piece that comes, goes or changes its tint in one frame makes the others flash. These rules keep the bar still:
+The bar uses one `GlassEffectContainer`. SwiftUI animates the glass directly. Rebuilding each piece for every step of a tint change made More feel uneven on iPad Air.
 
-- The glass of the strip and of the key never leaves the bar. While closed it waits in its button, without a size or a color.
-- `TintedGlass` animates the tint like a size. The color takes 0.28 seconds and the movement keeps its spring, because every frame of the color builds the glass again.
-- `BarPart` gives each piece a slightly different shade, so two pieces never share exactly the same tint.
-- A chosen item keeps the color of the space it was opened in and flies to the button it belongs to. More has no such button, because the main button becomes the card.
-- A strip closes once. A second animation would have nothing to move and would end the first one.
-- `Shade` darkens the page in a view of its own, so other changes can’t cut its fade short.
+- More grows out of the address button. It has no separate flying icon. The strip stays joined to the button until it closes. Its panel and key shrink into the card with the same tint as the card.
+- The address hides when More opens. Only the label waits to fade back in, so the glass can move immediately.
+- A space flies home with its own letter or emoji and color. It shrinks away as it reaches the Spaces button. Reduce Motion skips the flight.
+- A strip closes once. Only the closing strip can be removed when the animation ends. Its items stop answering touches and leave the accessibility tree as soon as it starts closing.
 
 After a change here, film the screen and look at single frames, in both appearances. A flash lasts one or two of them.
 
