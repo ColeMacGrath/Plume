@@ -29,6 +29,7 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - Hold the address, slide to New tab and follow its little arrow farther for New private tab. Slide back to return to New tab. In All tabs, tap the plus for a regular start page in this space, or hold it and slide up to the masks for a private one. Both buttons offer New private tab to VoiceOver. New tab and Close tab keep the longer drag for their second action, so start a split from another item.
 - The strip of Tabs shows the last five tabs, then Close tab for the one on screen. With two or more to close, both strips hide Close all tabs behind Close tab: drag it on the way it popped, and drag back to return. A small arrow marks it. Closing all asks first. In the iPad's sidebar it is in the menu of a tab. Open pinned sites close too, but their pins stay, and in private browsing it ends the private session.
 - Back and Forward appear beside them only when there is a page to go to.
+- A file on its way has its own glass button above Tabs, so the address stays free. In the sidebar style it stands at the lower leading corner of the page. It leaves when the file has ended. Its text grows with the largest text sizes.
 - The bar shrinks to the address while the page scrolls down.
 - A new page opens in a circle that grows from the touch.
 - Swiping the site button changes tabs, and past the last one opens a new tab. Dragging it up shows all tabs.

@@ -119,6 +119,7 @@ extension LocalStorage {
                 details.blockedScripts = original.blockedScripts
                 details.httpSites = original.httpSites
                 details.autoplaySites = original.autoplaySites
+                details.downloadSites = original.downloadSites
                 if details != original { row.payload = try SpaceArchive(details, key: key).payload }
             } else {
                 context.insert(try SpaceArchive(details, key: key))

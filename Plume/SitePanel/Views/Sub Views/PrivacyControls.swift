@@ -218,6 +218,12 @@ struct PrivacyControls: View {
                         await rules.flush()
                         rules.setAutoplay(site, allow: false)
                         await rules.flush()
+                        await rules.downloads.prepare()
+                        rules.downloads.set(site, allow: false)
+                        await rules.downloads.flush()
+                        guard rules.downloads.ready, rules.downloads.failedSite != site else {
+                            throw WebKitStorage.Failure.incomplete
+                        }
                         guard rules.playbackFailure != site else { throw WebKitStorage.Failure.incomplete }
                     }
                     permissions.reset(site)

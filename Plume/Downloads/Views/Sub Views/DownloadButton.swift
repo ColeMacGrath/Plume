@@ -2,8 +2,19 @@ import SwiftUI
 
 /// A sidebar button that reports when its download summary needs to stay on screen.
 struct DownloadButton: View {
+    /// Tells the window where this button is, so a new file can fly to it.
+    nonisolated enum Place: PreferenceKey {
+        static var defaultValue: Anchor<CGRect>? { nil }
+
+        static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+            value = nextValue() ?? value
+        }
+    }
+
     /// The active window’s download list.
     let model: DownloadsModel
+    /// The notice that opens beside this button.
+    var ticket: DownloadTicket?
     /// Releases page focus so Escape dismisses the popover instead of reaching the site.
     var prepare: () -> Bool = { true }
     /// Tells the window when the popover opens or loses its anchor.
@@ -11,7 +22,6 @@ struct DownloadButton: View {
     /// Opens a private sheet instead of the shared ordinary window when provided.
     var present: (() -> Void)?
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.plumeTheme) private var theme
     @State private var showing = false
 
     var body: some View {
@@ -26,22 +36,15 @@ struct DownloadButton: View {
     }
 
     private var control: some View {
-        let running = model.items.filter { $0.phase == .running }
-        let progress = running.reduce(0.0) { $0 + ($1.progress ?? 0) } / Double(max(1, running.count))
-        return Button {
+        Button {
             guard showing || prepare() else { return }
+            ticket?.close()
             showing.toggle()
         } label: {
-            ZStack {
-                Image(systemName: "arrow.down.to.line")
-                if !running.isEmpty {
-                    Circle().stroke(theme.divider, lineWidth: Theme.rule)
-                    Circle().trim(from: 0, to: max(0.03, progress))
-                        .stroke(theme.accent, lineWidth: Theme.hair).rotationEffect(.degrees(-90))
-                }
-            }
-            .frame(width: Theme.outer, height: Theme.outer)
+            DownloadRing(model: model)
         }
+        .modifier(LandingBump(landings: ticket?.landings ?? 0))
+        .anchorPreference(key: Place.self, value: .bounds) { $0 }
         .accessibilityLabel("Downloads")
         .help("Downloads")
         .popover(isPresented: $showing, arrowEdge: .trailing) {
@@ -50,11 +53,15 @@ struct DownloadButton: View {
                 if let present { present() } else { openWindow(id: "downloads") }
             }
         }
-        .onChange(of: showing) { onOpen(showing) }
+        .onChange(of: showing) {
+            ticket?.isMuted = showing
+            onOpen(showing)
+        }
         .onDisappear {
             // Removing the last entry can take the button away before the popover dismisses.
             guard showing else { return }
             showing = false
+            ticket?.isMuted = false
             onOpen(false)
         }
     }

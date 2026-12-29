@@ -30,6 +30,7 @@ struct StageView: View {
                     BarView(stage: stage).transition(.opacity)
                 }
                 CallNotice(stage: stage)
+                DownloadDrop(stage: stage)
             }
             .frame(width: stage.window.size.width, height: stage.window.size.height)
             // On an iPhone Duo the page ends before the side of the screen, where a swipe begins.

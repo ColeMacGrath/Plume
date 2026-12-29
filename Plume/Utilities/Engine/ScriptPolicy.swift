@@ -23,6 +23,8 @@ import Observation
         #endif
     }
 
+    /// The sites here that may save files without a question.
+    let downloads: DownloadTrust
     private var blocked = Set<String>()
     private var changed = Set<String>()
     /// A new identity after each tighter rule, including a block that failed to save.
@@ -52,16 +54,19 @@ import Observation
     /// - Parameters:
     ///   - readSpace: Loads script and autoplay rules in one authenticated read when available.
     ///   - saveAutoplay: Replaces only this space’s playback exceptions.
+    ///   - downloads: The sites that may save files without a question, or nil to keep them in memory.
     ///   - read: Loads previously blocked authorities from this space.
     ///   - write: Persists the complete replacement after a user action.
     init(
         readSpace: (() async throws -> (Set<String>, Set<String>))? = nil,
         saveAutoplay: @escaping (Set<String>) async throws -> Void = { _ in },
+        downloads: DownloadTrust? = nil,
         read: @escaping () async throws -> Set<String> = { [] },
         write: @escaping (Set<String>) async throws -> Void = { _ in }
     ) {
         self.read = readSpace ?? { (try await read(), []) }
         self.saveAutoplay = saveAutoplay
+        self.downloads = downloads ?? DownloadTrust()
         self.write = write
     }
 

@@ -18,7 +18,7 @@ extension Stage {
     var label: Label {
         if isSlideArmed, slidesToNewTab { return Label(symbol: "plus", text: String(localized: "New tab")) }
         let tab = isSlideArmed ? slideTarget ?? browser.tab : browser.tab
-        if let toast { return Label(symbol: toastSheet == .downloads ? "arrow.down" : "checkmark", text: toast) }
+        if let toast { return Label(symbol: "checkmark", text: toast) }
         if browser.closed != nil { return Label(symbol: "arrow.uturn.backward", text: String(localized: "Undo close")) }
         if isPullArmed { return Label(symbol: pullChoice.symbol, text: pullChoice.title) }
         if tab.isBlank { return Label(symbol: "magnifyingglass", text: String(localized: "Search")) }
@@ -186,11 +186,8 @@ extension Stage {
 
     /// Shows a short message in the main button.
     ///
-    /// - Parameters:
-    ///   - text: A few localized words.
-    ///   - sheet: What a tap on the message opens, if anything.
-    func say(_ text: String, opening sheet: StageSheet? = nil) {
-        toastSheet = sheet
+    /// - Parameter text: A few localized words.
+    func say(_ text: String) {
         animate(Feel.drop) {
             toast = text; isBarHidden = false
         }

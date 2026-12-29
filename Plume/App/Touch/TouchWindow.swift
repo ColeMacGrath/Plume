@@ -203,9 +203,5 @@ private struct PageQuestions: ViewModifier {
                         .onDisappear { stage.ask(false) }
                 }
             }
-            .onChange(of: stage.downloads.arrival) { _, arrival in
-                guard let arrival, stage.downloads.consume(arrival) else { return }
-                stage.say(String(localized: "Download started"), opening: .downloads)
-            }
     }
 }

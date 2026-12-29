@@ -43,10 +43,16 @@ struct SitePermissions: View {
                 Text("Open a site’s own settings from the middle button to manage its permissions and data.")
             }
             Section { LocationAccess(model: sessions.permissions).buttonStyle(.borderless) }
+            if let trust = sessions.scripts?.downloads, !trust.isEmpty {
+                Section { TrustedDownloads(trust: trust).buttonStyle(.borderless) }
+            }
         }
         .navigationTitle("Site permissions")
         .toolbarTitleDisplayMode(.inline)
-        .task { await exceptions.prepare() }
+        .task {
+            await exceptions.prepare()
+            await sessions.scripts?.downloads.prepare()
+        }
         .confirmHTTPException($pending) { site in
             guard HTTPDestination.exception(input) == site else { return }
             let draft = input

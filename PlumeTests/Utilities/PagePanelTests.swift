@@ -16,7 +16,7 @@ import Testing
         let limit = ContinuousClock.now + .seconds(2)
         while page.panels.question == nil && .now < limit { await Task.yield() }
         let item = try #require(page.panels.question)
-        #expect(item.kind == .generatedDownload)
+        #expect(item.kind == .generatedDownload(remembers: false))
         #expect(await !page.confirmGeneratedDownload())
         if action == "replace" { page.downloads = other }
         if action == "cancel" {

@@ -115,6 +115,7 @@ import Testing
         let id = UUID()
         let store = LocalStorage(temporary: true, initialSpace: id)
         try await store.updateAutoplay(["private.example"], in: id)
+        try await store.updateDownloads(["files.example"], in: id)
         try await store.updateScripts(["blocked.example"], in: id)
         try await store.append(
             [LibraryEntry(address: "https://history.example/", title: "Visit")], to: .history, in: id)
@@ -124,7 +125,8 @@ import Testing
         let stored = try await store.sharedItems(initial: id)
         let data = String(decoding: try JSONEncoder().encode(stored), as: UTF8.self)
         #expect(
-            !data.contains("history.example") && !data.contains("private.example") && !data.contains("blocked.example"))
+            !data.contains("history.example") && !data.contains("private.example") && !data.contains("blocked.example")
+                && !data.contains("files.example"))
         #expect(stored.first?.bookmarks.count == 1)
         #expect(stored.first?.bookmarks.first?.picture == nil)
         var edited = stored
@@ -134,6 +136,7 @@ import Testing
         #expect(try await store.sharedItems(initial: id) == edited)
         let space = try #require(try await store.spaces().first)
         #expect(space.autoplaySites == ["private.example"])
+        #expect(space.downloadSites == ["files.example"])
         #expect(space.blockedScripts == ["blocked.example"])
         await #expect(throws: SyncIssue.self) {
             try await store.installShared(initial: id, previous: stored, next: stored)

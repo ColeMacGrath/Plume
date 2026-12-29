@@ -62,6 +62,24 @@ import Testing
         #expect(!DownloadFiles.caution("St. Example report.pdf", mime: "application/pdf"))
     }
 
+    /// Trust in a site never covers what can run, or what hides its kind.
+    @Test(
+        arguments: [
+            ("notes.csv", "text/csv", false), ("photo.jpg", nil, false),
+            ("St. Example report.pdf", "application/pdf", false),
+            ("archive.tar.gz", "application/gzip", false), ("notes.txt", "text/plain; charset=utf-8", false),
+            ("Tool.dmg", nil, true), ("setup.PKG", "text/plain", true), ("run.command", "text/plain", true),
+            ("receipt.pdf.app", "application/pdf", true), ("invoice.app .pdf", "application/pdf", true),
+            ("shell.sh.txt", "text/plain", true), ("payload.co\u{200B}mmand", "text/plain", true),
+            ("notes", "application/octet-stream", true), ("", nil, true), (nil, "text/csv", true),
+            ("notes.txt", "application/x-apple-diskimage", true), ("notes.txt", "text/x-shellscript", true),
+            ("notes.txt", " Application/X-MSDownload ; name=a", true),
+            (String(repeating: "a", count: 300) + ".csv", "text/csv", true),
+        ] as [(String?, String?, Bool)])
+    func `A file that could run always needs a question`(name: String?, mime: String?, asks: Bool) {
+        #expect(DownloadFiles.needsQuestion(name, mime: mime) == asks)
+    }
+
     @Test(arguments: [
         ("setup.pkg", true), ("Tool.DMG", true), ("run.command", true), ("link.webloc", true), ("notes.txt", false),
         ("photos.zip", false), ("report.pdf", false), ("app", false), ("page.html", false),
@@ -170,24 +188,48 @@ import Testing
         #expect(DownloadFiles.name(suggestion, mime: mime) == expected)
     }
 
-    @Test func `A burst cannot prolong or replay the download notice`() async throws {
+    @Test func `A start is told once and only while it is new`() async throws {
         var now = ContinuousClock.now
         let model = DownloadsModel(now: { now })
         model.receive(try transport())
-        let first = try #require(model.arrival)
-        #expect(first - now == .milliseconds(1600))
-        now += .seconds(1)
         model.receive(try transport())
-        #expect(model.arrival == first)
-        #expect(model.items.count == 2)
-        now = first
-        #expect(!model.consume(first))
+        #expect(model.takeNews().map(\.ended) == [false, false])
+        #expect(model.takeNews().isEmpty)
         model.receive(try transport())
-        let next = try #require(model.arrival)
-        #expect(next > first)
-        #expect(model.consume(next))
-        #expect(!model.consume(first))
+        now += .milliseconds(1600)
+        #expect(model.takeNews().isEmpty)
+        #expect(model.items.count == 3)
         await model.end()
+    }
+
+    /// The person may be in another app when a download fails.
+    @Test func `An end waits and replaces the start of the same file`() async throws {
+        var now = ContinuousClock.now
+        let model = DownloadsModel(now: { now })
+        let transfer = try transport()
+        model.receive(transfer)
+        transfer.observer?.failed(resume: nil)
+        now += .seconds(600)
+        let news = model.takeNews()
+        #expect(news.count == 1)
+        #expect(news.first?.ended == true && news.first?.item === model.items.first)
+        #expect(model.items.first?.outcome == false)
+        await model.end()
+        #expect(model.takeNews().isEmpty)
+    }
+
+    @Test func `A download stopped by hand or by quitting is no news`() async throws {
+        let model = DownloadsModel()
+        model.receive(try transport())
+        let item = try #require(model.items.first)
+        _ = model.takeNews()
+        await item.cancel()
+        #expect(item.phase == .cancelled && item.outcome == nil)
+        #expect(model.takeNews().isEmpty)
+        model.receive(try transport())
+        _ = model.takeNews()
+        await model.end()
+        #expect(model.takeNews().isEmpty)
     }
 
     @Test func `Only one window consumes a notice and quit stops three transfers`() async throws {
@@ -197,9 +239,8 @@ import Testing
             source.cancellation = Data([1])
             model.receive(source)
         }
-        let arrival = try #require(model.arrival)
-        #expect(model.consume(arrival))
-        #expect(!model.consume(arrival))
+        #expect(model.takeNews().count == 3)
+        #expect(model.takeNews().isEmpty)
         #expect(model.unfinished)
         #expect(model.items.count == 3)
         await model.end()

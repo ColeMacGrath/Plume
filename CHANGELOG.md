@@ -4,6 +4,8 @@ What changed for the person using Plume, newest first.
 
 ## Unreleased
 
+- You can now see a download start. On the Mac the file flies to the Downloads button and a short notice names it. On iPhone and iPad it gets its own button above Tabs, so you can keep using the address. Both tell you when the file is saved, or offer to try again.
+- When a site wants to save a file by itself, you can now choose Save and don’t ask again. Apps, installers and scripts always ask. Change your mind in the site information.
 - In WebKit, typing in a search field no longer triggers a warning when you leave the page. Other unsent edits still get a warning.
 - On iPad, use the menu bar and Mac keyboard shortcuts to navigate pages, switch tabs and spaces, manage bookmarks and more. Change six shortcuts in Settings.
 - On Mac, the sidebar stays open when you move the pointer into Downloads after revealing it at the left edge.

@@ -173,8 +173,6 @@ import SwiftUI
     var isBarHidden = false
     /// A short message in the main button.
     var toast: String?
-    /// The page of the app that a tap on the message opens, such as Downloads.
-    var toastSheet: StageSheet?
     /// What the main button has grown into.
     var card: StageCard?
     /// The height that a card’s own content asked for.

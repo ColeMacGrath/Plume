@@ -44,18 +44,45 @@ import Observation
     /// Whether quitting could lose an incomplete transfer.
     var unfinished: Bool { items.contains { $0.unfinished } }
 
-    /// Deadline for one brief announcement shared by downloads that start together.
-    private(set) var arrival: ContinuousClock.Instant?
-    @ObservationIgnored private var consumed: ContinuousClock.Instant?
+    /// The share of all running files that arrived, or nil while none runs.
+    var progress: Double? {
+        let running = items.filter { $0.phase == .running }
+        guard !running.isEmpty else { return nil }
+        return running.reduce(0) { $0 + ($1.progress ?? 0) } / Double(running.count)
+    }
 
-    /// Claims one download announcement for the active window, even with a hidden sidebar.
+    /// A download that began or ended, which one window tells the person about.
+    struct News {
+        /// The transfer.
+        let item: DownloadItem
+        /// Whether it ended, rather than began.
+        let ended: Bool
+        /// When it happened.
+        let time: ContinuousClock.Instant
+    }
+
+    /// What no window has shown yet.
+    private(set) var news: [News] = []
+    /// After this long, a start is no longer worth showing.
+    private static let fresh = Duration.milliseconds(1600)
+
+    /// Hands the news to the active window, once, even with a hidden sidebar.
     ///
-    /// - Parameter id: The current announcement deadline.
-    /// - Returns: Whether this window should show it.
-    func consume(_ id: ContinuousClock.Instant) -> Bool {
-        guard id == arrival, consumed != id, now() < id else { return false }
-        consumed = id
-        return true
+    /// An end waits until the person is back in Plume. A start they missed says nothing new by then.
+    ///
+    /// - Returns: The news in the order it happened.
+    func takeNews() -> [News] {
+        guard !news.isEmpty else { return [] }
+        let time = now()
+        defer { news = [] }
+        return news.filter { $0.ended || time - $0.time < Self.fresh }
+    }
+
+    private func tell(_ item: DownloadItem, ended: Bool) {
+        guard !closing else { return }
+        // A download that starts again replaces what was said about it.
+        news.removeAll { $0.item === item || !$0.ended && now() - $0.time >= Self.fresh }
+        news.append(News(item: item, ended: ended, time: now()))
     }
 
     /// Whether the process has begun its final transfer cleanup.
@@ -186,8 +213,7 @@ import Observation
             for item in items { item.forget() }
             items.removeAll()
             previous.removeAll()
-            arrival = nil
-            consumed = nil
+            news = []
         }
     }
 
@@ -204,8 +230,7 @@ import Observation
         privateWindow: Bool = false,
         tick: @escaping () async throws -> Void = { try await Task.sleep(for: .milliseconds(100)) },
         now: @escaping () -> ContinuousClock.Instant = { .now },
-        files: any DownloadStorage = DownloadFiles(
-            root: URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)),
+        files: any DownloadStorage = DownloadFiles(root: DownloadFiles.directory),
         open: @escaping (URL) async throws -> Void = DownloadFiles.preview,
         location: DownloadLocation? = nil
     ) {
@@ -232,10 +257,11 @@ import Observation
                 try await archive.storage.record(receipt, in: archive.space)
             }
         }
+        item.ended = { [weak self, weak item] in
+            if let item { self?.tell(item, ended: true) }
+        }
         items.insert(item, at: 0)
-        let start = now()
-        if let arrival, start < arrival { return }
-        arrival = start + .milliseconds(1600)
+        tell(item, ended: false)
     }
 }
 
@@ -270,7 +296,21 @@ import Observation
     /// The original server, never a suggested label.
     let site: String
     /// Current transfer state.
-    private(set) var phase = Phase.running
+    private(set) var phase = Phase.running {
+        didSet {
+            // Stopping a download by hand needs no news.
+            guard outcome != nil, phase != oldValue, oldValue != .cancelling, !ending else { return }
+            ended?()
+        }
+    }
+    /// Whether the file was saved, or nil while it is on its way or after the person cancelled it.
+    var outcome: Bool? {
+        switch phase {
+        case .saved, .previewFailed: true
+        case .failed: false
+        default: nil
+        }
+    }
     /// The latest sampled fraction, or nil when unknown.
     private(set) var progress: Double?
     /// Recent received bytes per second, absent until a running sample is available.
@@ -307,6 +347,8 @@ import Observation
     private(set) var receipt: DownloadReceipt?
     /// Stores a verified reference for future launches.
     @ObservationIgnored var saved: ((DownloadReceipt) async -> Void)?
+    /// Runs when the file is saved or the download fails.
+    @ObservationIgnored fileprivate var ended: (() -> Void)?
     /// Starts a new row through the owning receiver when available.
     @ObservationIgnored var repeatDownload: ((any FileTransfer) async -> Bool)?
     fileprivate var removing = false
@@ -475,6 +517,11 @@ import Observation
     func retry() async {
         guard !ending, !removing, !repeating, supportsRestart, phase == .failed || phase == .paused else { return }
         await start(nil)
+    }
+
+    /// Continues the partial file after a failure when that is possible, and starts over otherwise.
+    func tryAgain() async {
+        if canResume { await resume() } else { await retry() }
     }
 
     /// Starts a separate fresh download, keeping this terminal entry and its file.

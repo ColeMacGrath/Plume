@@ -129,6 +129,7 @@ struct SitePreferences: View {
         .task(id: section) {
             guard section == .sites else { return }
             await rules?.prepare()
+            await rules?.downloads.prepare()
             await htmlPermissions?.load()
         }
     }
@@ -183,6 +184,9 @@ struct SitePreferences: View {
             .padding(Theme.inset)
         }
         GroupBox { LocationAccess(model: model).padding(Theme.inset) }
+        if let rules, !rules.downloads.isEmpty {
+            GroupBox { TrustedDownloads(trust: rules.downloads).padding(Theme.inset) }
+        }
         #if PLUME_STORE
             filePermissions
         #else

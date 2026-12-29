@@ -15,6 +15,17 @@
         }
       }
     },
+    "“%@” saved" : {
+      "comment" : "VoiceOver announcement. The value is a file name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” guardado"
+          }
+        }
+      }
+    },
     "“%@” wants more access" : {
       "comment" : "The value is a Chrome extension’s name.",
       "localizations" : {
@@ -25,6 +36,21 @@
           }
         }
       }
+    },
+    "“%@” wasn’t saved" : {
+      "comment" : "VoiceOver announcement. The value is a file name.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” no se guardó"
+          }
+        }
+      }
+    },
+    "%@, %@" : {
+      "comment" : "VoiceOver value of the download button: the file name, then its state.",
+      "shouldTranslate" : false
     },
     "%@ · Plume PID %@" : {
       "comment" : "Local MCP assistant controls and setup.",
@@ -138,6 +164,17 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "%lld files" : {
+      "comment" : "Title of the notice for several downloads. Always more than one.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld archivos"
           }
         }
       }
@@ -1196,6 +1233,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aprueba una nueva visita para reanudar. Los scripts de sesión están desactivados."
+          }
+        }
+      }
+    },
+    "Apps, installers and scripts still ask." : {
+      "comment" : "Note below the switch Save files without asking.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las apps, los instaladores y los scripts siguen preguntando."
           }
         }
       }
@@ -4053,6 +4101,17 @@
         }
       }
     },
+    "Downloads without asking" : {
+      "comment" : "Heading of the list of sites that may save files.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descargas sin preguntar"
+          }
+        }
+      }
+    },
     "Drag a tab here" : {
       "comment" : "Split view controls.",
       "localizations" : {
@@ -4460,6 +4519,17 @@
         }
       }
     },
+    "Failed. Tap to retry" : {
+      "comment" : "Button for a failed download on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Falló. Toca para reintentar"
+          }
+        }
+      }
+    },
     "File missing or no longer verified." : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -4477,6 +4547,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Permisos de archivos"
+          }
+        }
+      }
+    },
+    "Files saved" : {
+      "comment" : "VoiceOver announcement for several downloads.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Archivos guardados"
           }
         }
       }
@@ -6525,6 +6606,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Más"
+          }
+        }
+      }
+    },
+    "More ways to save" : {
+      "comment" : "Accessibility label of the arrow beside Save and don’t ask again.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Más formas de guardar"
           }
         }
       }
@@ -10349,6 +10441,17 @@
         }
       }
     },
+    "Save and don’t ask again" : {
+      "comment" : "Button that saves a file and trusts the site from now on.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar y no volver a preguntar"
+          }
+        }
+      }
+    },
     "Save changes" : {
       "comment" : "Spaces manager and theme palette.",
       "localizations" : {
@@ -10367,6 +10470,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardar descargas en"
+          }
+        }
+      }
+    },
+    "Save files without asking" : {
+      "comment" : "Switch in the site information.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar archivos sin preguntar"
           }
         }
       }
@@ -10403,6 +10517,17 @@
         }
       }
     },
+    "Save only this time" : {
+      "comment" : "Menu item that saves one file without trusting the site.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar solo esta vez"
+          }
+        }
+      }
+    },
     "Save this inactive proxy? This ends MCP sessions." : {
       "comment" : "Local assistant controls and review.",
       "localizations" : {
@@ -10421,6 +10546,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "¿Guardar esta cuenta?"
+          }
+        }
+      }
+    },
+    "Saved" : {
+      "comment" : "A download is complete.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado"
           }
         }
       }
@@ -10485,6 +10621,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Los permisos guardados no están disponibles. Los archivos locales se abren con restricciones."
+          }
+        }
+      }
+    },
+    "Saved to %@" : {
+      "comment" : "A download is complete. The value is the name of a folder.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado en %@"
+          }
+        }
+      }
+    },
+    "Saved. Tap to open" : {
+      "comment" : "Button for one saved file on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardado. Toca para abrir"
+          }
+        }
+      }
+    },
+    "Saved. Tap to see them" : {
+      "comment" : "Button for several saved files on iPhone and iPad.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardados. Toca para verlos"
           }
         }
       }
@@ -11169,6 +11338,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostrar tus pestañas privadas"
+          }
+        }
+      }
+    },
+    "Shows the sidebar" : {
+      "comment" : "Accessibility hint of the floating Downloads button.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muestra la barra lateral"
           }
         }
       }
@@ -12411,6 +12591,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La conexión no es segura."
+          }
+        }
+      }
+    },
+    "The download stopped. Not saved." : {
+      "comment" : "A download failed.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La descarga se detuvo. No se guardó."
           }
         }
       }

@@ -36,7 +36,13 @@ nonisolated protocol DownloadStorage: Sendable {
 nonisolated struct DownloadFiles: DownloadStorage {
     /// The only directory used for downloads outside isolated tests.
     static var directory: URL {
-        URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
+        #if DEBUG
+            // What an offline test saves goes where the system cleans up.
+            if CommandLine.arguments.contains("-uitest-article") || CommandLine.arguments.contains("-preview-arrival") {
+                return URL.temporaryDirectory.appending(path: "Test downloads", directoryHint: .isDirectory)
+            }
+        #endif
+        return URL.applicationSupportDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
     }
 
     /// Flags disguised program extensions and any format outside the small set of recognized documents.
@@ -71,12 +77,51 @@ nonisolated struct DownloadFiles: DownloadStorage {
     /// Endings of documents that can hold scripts but open in a viewer.
     private static let documents: Set<String> = ["htm", "html", "shtml", "svg", "svgz", "webarchive", "xht", "xhtml"]
 
+    /// Type claims of apps, installers, scripts, disk images and settings.
+    ///
+    /// Mac and iPhone don’t recognize the same types, so the answer never depends on the system alone.
+    private static let programTypes: Set<String> = [
+        "application/java-archive", "application/javascript", "application/vnd.apple.installer+xml",
+        "application/vnd.microsoft.portable-executable", "application/x-apple-aspen-config",
+        "application/x-apple-diskimage", "application/x-bat", "application/x-chrome-extension", "application/x-csh",
+        "application/x-executable", "application/x-iso9660-image", "application/x-java-archive",
+        "application/x-javascript", "application/x-mach-binary", "application/x-msdos-program",
+        "application/x-msdownload", "application/x-msi", "application/x-newton-compatible-pkg", "application/x-perl",
+        "application/x-python-code", "application/x-ruby", "application/x-sh", "application/x-sharedlib",
+        "application/x-shellscript", "application/x-xar", "application/x-xpinstall", "text/javascript", "text/x-perl",
+        "text/x-python", "text/x-ruby", "text/x-sh", "text/x-shellscript",
+    ]
+
     /// Whether opening a file with this name can run or install something.
     ///
     /// - Parameter name: The name of a saved file.
     /// - Returns: False for documents, pictures and archives, which need another step first.
     static func runsCode(_ name: String) -> Bool {
         programs.contains((name as NSString).pathExtension.lowercased())
+    }
+
+    /// Whether a file must be asked about even on a site that a person trusts.
+    ///
+    /// Anything that can run or install something counts, under any part of its name, and so does a file whose kind is
+    /// unknown.
+    ///
+    /// - Parameters:
+    ///   - suggestion: The original name supplied by the website, or nil when it sent none.
+    ///   - mime: The untrusted type claim.
+    /// - Returns: False only for a name with a recognizable, harmless ending.
+    static func needsQuestion(_ suggestion: String?, mime: String?) -> Bool {
+        guard let suggestion, suggestion.utf8.count <= 256 else { return true }
+        let saved = name(suggestion, mime: mime)
+        guard !(saved as NSString).pathExtension.isEmpty else { return true }
+        // Cleaning a name can bring a hidden ending back, so the saved name counts as well.
+        let endings = [suggestion, saved].flatMap { $0.lowercased().split(separator: ".").dropFirst() }
+        if endings.contains(where: { programs.contains($0.trimmingCharacters(in: .whitespaces)) }) { return true }
+        guard let claim = mime?.lowercased().split(separator: ";").first?.trimmingCharacters(in: .whitespaces) else {
+            return false
+        }
+        if programTypes.contains(claim) { return true }
+        guard let type = UTType(mimeType: claim) else { return false }
+        return [.executable, .script, .diskImage].contains { type.conforms(to: $0) }
     }
 
     /// The app's download directory, replaced by a temporary directory in tests.

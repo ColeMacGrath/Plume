@@ -17,6 +17,9 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
     /// Local HTTPS authorities where the user enabled autoplay.
     var autoplaySites: Set<String> = []
 
+    /// Local HTTPS authorities that may save files without asking each time.
+    var downloadSites: Set<String> = []
+
     /// Exact user-approved HTTP destinations stored only on the local device.
     var httpSites: Set<String> = []
 
@@ -37,6 +40,7 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
                 else { return false }
                 return address.authority == site && !site.hasSuffix(":443")
             }),
+            downloadSites.count <= DownloadTrust.limit, downloadSites.allSatisfy(DownloadTrust.valid),
             blockedScripts.allSatisfy({ site in
                 guard let url = URL(string: "https://" + site, encodingInvalidCharacters: false) else { return false }
                 return WebAddress(url)?.authority == site
@@ -76,6 +80,14 @@ nonisolated struct SpaceDetails: Codable, Equatable, Sendable {
                 guard autoplaySites.count < 256, try autoplaySites.insert(sites.decode(String.self)).inserted else {
                     throw LocalStorage.Failure.invalid
                 }
+            }
+        }
+        if fields.contains(.downloadSites) {
+            var sites = try fields.nestedUnkeyedContainer(forKey: .downloadSites)
+            while !sites.isAtEnd {
+                guard downloadSites.count < DownloadTrust.limit,
+                    try downloadSites.insert(sites.decode(String.self)).inserted
+                else { throw LocalStorage.Failure.invalid }
             }
         }
         if fields.contains(.httpSites) {

@@ -368,12 +368,37 @@ final class WindowSessions: NSObject {
                 details.autoplaySites = sites
                 try await store.saveSpace(details)
             },
+            downloads: downloadTrust(for: id, store: store),
             write: { sites in
                 if let local = store as? LocalStorage { return try await local.updateScripts(sites, in: id) }
                 guard var details = try await store.spaces().first(where: { $0.id == id }) else {
                     throw LocalStorage.Failure.invalid
                 }
                 details.blockedScripts = sites
+                try await store.saveSpace(details)
+            })
+    }
+
+    /// Connects one ordinary profile to the sites it lets save files without asking.
+    ///
+    /// - Parameters:
+    ///   - id: The space identity assigned to this window group.
+    ///   - store: The local metadata service.
+    /// - Returns: Choices that load only when a question or a settings page needs them.
+    private static func downloadTrust(for id: UUID, store: any SpaceStore) -> DownloadTrust {
+        DownloadTrust(
+            read: {
+                guard let details = try await store.spaces().first(where: { $0.id == id }) else {
+                    throw LocalStorage.Failure.invalid
+                }
+                return details.downloadSites
+            },
+            write: { sites in
+                if let local = store as? LocalStorage { return try await local.updateDownloads(sites, in: id) }
+                guard var details = try await store.spaces().first(where: { $0.id == id }) else {
+                    throw LocalStorage.Failure.invalid
+                }
+                details.downloadSites = sites
                 try await store.saveSpace(details)
             })
     }

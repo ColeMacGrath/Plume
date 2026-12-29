@@ -1733,7 +1733,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                     ChromiumEngine.shared.send("cancelDownload", page: identifier) { $0["id"] = id }
                     return
                 }
-                let allowed = await status.confirmGeneratedDownload()
+                let allowed = await status.confirmGeneratedDownload(name: name, mime: mime)
                 guard generatedDownload?.id == id else { return }
                 generatedDownload = nil
                 guard allowed, !Task.isCancelled, attached, created,

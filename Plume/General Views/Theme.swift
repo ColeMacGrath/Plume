@@ -258,6 +258,32 @@ struct Theme {
     static let snap = 0.24
     /// Duration of the shelf expansion in seconds.
     static let genie = 0.52
+    /// Time for a new file to fly from the click to the Downloads button in seconds.
+    static let flight = 0.64
+    /// The share of that time in which the file still rises.
+    static let flightRise = 0.34
+    /// How far the file rises before it falls into the button.
+    static let flightLift: CGFloat = 64
+    /// Time between two files that start together in seconds.
+    static let flightGap = 0.11
+    /// The most files that fly for one group of downloads.
+    static let flights = 5
+    /// Size of the flying file.
+    static let file = CGSize(width: 40, height: 48)
+    /// Time for the button to squash and settle when a file lands in seconds.
+    static let bump = 0.42
+    /// Width of the notice beside the Downloads button.
+    static let ticket: CGFloat = 330
+    /// Least height of that notice.
+    static let ticketHeight: CGFloat = 72
+    /// Side of the button that catches a file while the sidebar is hidden.
+    static let landing: CGFloat = 44
+    /// How long the notice shows a file on its way.
+    static let ticketStart = Duration.milliseconds(2600)
+    /// How long the notice shows a saved file.
+    static let ticketSaved = Duration.milliseconds(3200)
+    /// How long the notice shows a failed download, which may need an answer.
+    static let ticketFailed = Duration.seconds(6)
     /// A neutral page while web content loads.
     static let page = system(.page)
     /// Window background when there is no document.

@@ -63,15 +63,10 @@ struct MacOverlay: View {
             .glassEffect(.regular.tint(stage.readableTint(scheme)).interactive(), in: .capsule)
             .transition(.opacity)
         } else if let toast = stage.toast {
-            Button {
-                if let sheet = stage.toastSheet { stage.toast = nil; stage.sheet = sheet }
-            } label: {
-                Text(toast).modifier(NoticeText())
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(stage.toastSheet != nil)
-            .glassEffect(.regular.tint(stage.readableTint(scheme)), in: .capsule)
-            .transition(.opacity)
+            Text(toast).modifier(NoticeText())
+                .glassEffect(.regular.tint(stage.readableTint(scheme)), in: .capsule)
+                .allowsHitTesting(false)
+                .transition(.opacity)
         }
     }
 }

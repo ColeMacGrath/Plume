@@ -70,6 +70,8 @@ struct MainWindow: View {
     @State private var browseRequest = 0
     @State private var editingAddress = false
     @State private var updated = false
+    /// What the notice beside Downloads says.
+    @State private var ticket = DownloadTicket()
 
     /// Creates a window with its own browser or a supplied preview.
     ///
@@ -366,6 +368,12 @@ struct MainWindow: View {
                     </script></html>
                     """
                 return BrowserModel(engine: WebKitPage(restoration: PageRestoration(address: address), simulated: html))
+            }
+            // The page itself comes from -uitest-page.
+            if CommandLine.arguments.contains("-preview-arrival"),
+                let address = AddressInput.destination("upload.example/")
+            {
+                return BrowserModel(engine: space.page(restoring: PageRestoration(address: address)))
             }
             if CommandLine.arguments.contains("-uitest-upload"),
                 let address = AddressInput.destination("upload.example/")
@@ -737,7 +745,7 @@ struct MainWindow: View {
 
     private var transfers: some View {
         DownloadButton(
-            model: privateDownloads ?? sessions.downloads, prepare: relinquishPageInput,
+            model: privateDownloads ?? sessions.downloads, ticket: ticket, prepare: relinquishPageInput,
             onOpen: { open in
                 if sidebar.floating { sidebar.showDownloads(open) }
             },
@@ -1386,9 +1394,20 @@ struct MainWindow: View {
                 TabLift(model: tabs).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
-        .overlay {
-            DownloadArrival(model: privateDownloads ?? sessions.downloads)
-                .allowsHitTesting(false)
+        .overlayPreferenceValue(DownloadButton.Place.self) { button in
+            DownloadArrival(
+                model: privateDownloads ?? sessions.downloads, ticket: ticket, button: button,
+                isDocked: sidebar.visible && !video, edge: { tabs.sidebarEdge },
+                reveal: { withAnimation(still ? nil : .smooth(duration: Theme.slide)) { sidebar.peek() } },
+                onOpen: { if sidebar.floating { sidebar.hold($0) } }
+            )
+            #if DEBUG
+                .modifier(
+                    FakeDownloadArrival(
+                        model: privateDownloads ?? sessions.downloads,
+                        cue: tabs.selected.flatMap { tabs.decoration(for: $0.id).title })
+                )
+            #endif
         }
         .overlayPreferenceValue(TabHover.Target.self) { target in
             if !isPrivate, !blocked, !moving, !presenting, sidebar.visible {

@@ -156,6 +156,7 @@ struct LocalStorageTests {
         try await store.saveSpace(space)
         try await store.updateAutoplay(["play.example"], in: space.id)
         try await store.updateHTTP(["birds.example:80"], in: space.id)
+        try await store.updateDownloads(["files.example"], in: space.id)
         try await store.updateScripts(["other.example"], in: space.id)
         let current = try await store.spaces()
         #expect(current.first?.httpSites == ["birds.example:80"])
@@ -163,10 +164,16 @@ struct LocalStorageTests {
         let copy = try JSONDecoder().decode(LocalBackup.self, from: LocalBackup.open(data, using: FakeStorageKeys()))
         #expect(copy.spaces.first?.httpSites.isEmpty == true)
         #expect(copy.spaces.first?.autoplaySites.isEmpty == true)
+        #expect(current.first?.downloadSites == ["files.example"])
+        #expect(copy.spaces.first?.downloadSites.isEmpty == true)
         var modified = space
         modified.autoplaySites = ["play.example"]
         let unsafeCopy = LocalBackup(spaces: [modified], windows: [], groups: [])
         #expect(throws: LocalStorage.Failure.invalid) { try unsafeCopy.validate() }
+        var trusting = space
+        trusting.downloadSites = ["files.example"]
+        let trustingCopy = LocalBackup(spaces: [trusting], windows: [], groups: [])
+        #expect(throws: LocalStorage.Failure.invalid) { try trustingCopy.validate() }
         #expect(copy.spaces.first?.blockedScripts == ["other.example"])
         let injected = LocalBackup(spaces: current, windows: [], groups: [])
         #expect(throws: LocalStorage.Failure.invalid) { try injected.validate() }

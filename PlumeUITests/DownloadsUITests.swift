@@ -138,49 +138,172 @@ import XCUIAutomation
         #expect(app.wait(for: .notRunning, timeout: 8))
     }
 
-    @Test(arguments: [false, true])
-    func arrival(hidden: Bool) throws {
-        let app = XCUIApplication.freshPlume(in: hidden ? .dark : .light)
-        app.launchArguments += ["-preview-arrival", "YES"]
-        if hidden { app.launchArguments += ["-uitest-hidden", "YES", "-uitest-still", "YES"] }
+    /// An offline site whose buttons start downloads: two that the app plays, and two real files the page makes itself.
+    private static let page = """
+        <!doctype html><html lang=en><title>Birds</title><style>:root{color-scheme:light dark}
+        body{font:20px system-ui;margin:80px 60px}button{display:block;font-size:20px;margin:24px 0}</style>
+        <main><h1>Birds of the coast</h1>
+        <button onclick="document.title='play one'">Long download</button>
+        <button onclick="document.title='play fail'">Broken download</button>
+        <button onclick="later('Bird count.csv')">Bird count</button>
+        <button onclick="later('Bird tool.dmg')">Bird tool</button></main>
+        <script>function later(name){setTimeout(()=>{const a=document.createElement('a');
+        a.href=URL.createObjectURL(new Blob(['bird,count\\n']));a.download=name;a.click()},1500)}</script></html>
+        """
+
+    private func launchPage(_ appearance: Appearance, options: [String] = []) throws -> XCUIApplication {
+        let app = XCUIApplication.freshPlume(in: appearance)
+        // Xcode reads an argument like a shell: it cuts at a line break and drops quotes.
+        let page = try #require(Self.page.addingPercentEncoding(withAllowedCharacters: .alphanumerics))
+        app.launchArguments +=
+            ["-preview-arrival", "YES", "-uitest-page", page, "-uitest-page-trusted", "YES"] + options
         app.launch()
+        try #require(app.webViews.firstMatch.buttons["Long download"].waitForExistence(timeout: 10))
+        return app
+    }
+
+    /// The longest words in the smallest window, where the notice has the least room.
+    @Test func smallArrival() throws {
+        let app = try launchPage(.light, options: ["-AppleLanguages", "(es)"])
         defer { app.terminate() }
-        let notice = app.staticTexts["Download started"].firstMatch
-        try #require(notice.waitForExistence(timeout: 9))
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Download arrival hidden \(hidden)")
-        #expect(notice.waitForNonExistence(timeout: 3))
-        if !hidden {
-            app.buttons["Downloads"].firstMatch.click()
-            let cancel = app.buttons.matching(identifier: "Cancel download").firstMatch
-            try #require(cancel.waitForExistence(timeout: 5))
-            #expect(!notice.exists)
-            cancel.click()
-            #expect(cancel.waitForNonExistence(timeout: 5))
-            let rows = app.descendants(matching: .any).matching(identifier: "downloadRow")
-            let cancelled = rows.containing(.staticText, identifier: "Cancelled").firstMatch
-            try #require(cancelled.waitForExistence(timeout: 4))
-            #expect(app.buttons["Downloads"].firstMatch.exists)
-            let popover = app.popovers.firstMatch
-            let singleHeight = popover.frame.height
-            #expect(singleHeight < cancelled.frame.height + 110)
-            Attachment.record(popover.screenshot().image, named: "Single cancelled download")
-            let again = cancelled.buttons["Download Again"]
-            try #require(again.waitForExistence(timeout: 4))
-            again.click()
-            try #require(cancel.waitForExistence(timeout: 4))
-            #expect(cancelled.exists)
-            let pairHeight = popover.frame.height
-            #expect(pairHeight > singleHeight)
-            Attachment.record(popover.screenshot().image, named: "Two downloads")
-            cancelled.buttons["Remove from List"].click()
-            try #require(cancelled.waitForNonExistence(timeout: 4))
-            #expect(popover.frame.height < pairHeight)
-            Attachment.record(popover.screenshot().image, named: "Single running download")
-            cancel.click()
-            try #require(cancelled.waitForExistence(timeout: 4))
-            cancelled.buttons["Remove from List"].click()
-            #expect(app.buttons["Downloads"].firstMatch.waitForNonExistence(timeout: 5))
-        }
+        let window = app.windows.firstMatch
+        let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(
+            CGVector(dx: -2, dy: -2))
+        corner.click(forDuration: 0.2, thenDragTo: corner.withOffset(CGVector(dx: -1200, dy: -800)))
+        #expect(window.frame.width < 800 && window.frame.height < 540)
+        app.webViews.firstMatch.buttons["Broken download"].click()
+        let notice = app.descendants(matching: .any)["downloadNotice"].firstMatch
+        let stopped = notice.staticTexts["La descarga se detuvo. No se guardó."].firstMatch
+        try #require(stopped.waitForExistence(timeout: 8))
+        Attachment.record(window.screenshot().image, named: "Download failed, small window in Spanish")
+        #expect(window.frame.contains(notice.frame) && notice.frame.contains(stopped.frame))
+    }
+
+    @Test(arguments: Appearance.allCases)
+    func arrival(appearance: Appearance) throws {
+        let app = try launchPage(appearance)
+        defer { app.terminate() }
+        #expect(!app.buttons["Downloads"].exists)
+        app.webViews.firstMatch.buttons["Long download"].click()
+        let notice = app.descendants(matching: .any)["downloadNotice"].firstMatch
+        try #require(notice.waitForExistence(timeout: 4))
+        #expect(notice.staticTexts["Bird count 2026.pdf"].exists && notice.staticTexts["birds.example"].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Download starts, \(appearance)")
+        // The address stays usable, and the notice leaves by itself.
+        #expect(notice.waitForNonExistence(timeout: 5))
+        app.buttons["Downloads"].firstMatch.click()
+        let cancel = app.buttons.matching(identifier: "Cancel download").firstMatch
+        try #require(cancel.waitForExistence(timeout: 5))
+        #expect(!notice.exists)
+        cancel.click()
+        #expect(cancel.waitForNonExistence(timeout: 5))
+        let rows = app.descendants(matching: .any).matching(identifier: "downloadRow")
+        let cancelled = rows.containing(.staticText, identifier: "Cancelled").firstMatch
+        try #require(cancelled.waitForExistence(timeout: 4))
+        #expect(app.buttons["Downloads"].firstMatch.exists)
+        let popover = app.popovers.firstMatch
+        let singleHeight = popover.frame.height
+        #expect(singleHeight < cancelled.frame.height + 110)
+        Attachment.record(popover.screenshot().image, named: "Single cancelled download")
+        let again = cancelled.buttons["Download Again"]
+        try #require(again.waitForExistence(timeout: 4))
+        again.click()
+        try #require(cancel.waitForExistence(timeout: 4))
+        #expect(cancelled.exists)
+        // The open list already shows the new file.
+        #expect(!notice.exists)
+        let pairHeight = popover.frame.height
+        #expect(pairHeight > singleHeight)
+        Attachment.record(popover.screenshot().image, named: "Two downloads")
+        cancelled.buttons["Remove from List"].click()
+        try #require(cancelled.waitForNonExistence(timeout: 4))
+        #expect(popover.frame.height < pairHeight)
+        Attachment.record(popover.screenshot().image, named: "Single running download")
+        cancel.click()
+        try #require(cancelled.waitForExistence(timeout: 4))
+        cancelled.buttons["Remove from List"].click()
+        #expect(app.buttons["Downloads"].firstMatch.waitForNonExistence(timeout: 5))
+    }
+
+    /// With the sidebar hidden, a button stands in for Downloads and leaves with the notice.
+    @Test func hiddenArrival() throws {
+        let app = try launchPage(.dark, options: ["-uitest-hidden", "YES", "-uitest-still", "YES"])
+        defer { app.terminate() }
+        app.webViews.firstMatch.buttons["Long download"].click()
+        let notice = app.descendants(matching: .any)["downloadNotice"].firstMatch
+        let landing = app.buttons["downloadLanding"].firstMatch
+        try #require(notice.waitForExistence(timeout: 4))
+        #expect(landing.exists && landing.frame.maxX < notice.frame.minX)
+        #expect(app.windows.firstMatch.frame.contains(notice.frame))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Download starts, hidden sidebar")
+        #expect(notice.waitForNonExistence(timeout: 5))
+        #expect(landing.waitForNonExistence(timeout: 2))
+    }
+
+    @Test func failedArrival() throws {
+        let app = try launchPage(.light)
+        defer { app.terminate() }
+        app.webViews.firstMatch.buttons["Broken download"].click()
+        let notice = app.descendants(matching: .any)["downloadNotice"].firstMatch
+        let retry = notice.buttons["Retry"].firstMatch
+        try #require(retry.waitForExistence(timeout: 9))
+        // The pointer on the notice keeps it open for the audit.
+        retry.hover()
+        #expect(notice.staticTexts["The download stopped. Not saved."].exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Download failed")
+        try app.performAccessibilityAuditAtAnyScale()
+        retry.click()
+        #expect(retry.waitForNonExistence(timeout: 4))
+    }
+
+    /// A trusted site saves its next file at once, an app still asks, and the trust can be taken back.
+    @Test(arguments: Appearance.allCases)
+    func trustedSite(appearance: Appearance) throws {
+        let app = try launchPage(appearance)
+        defer { app.terminate() }
+        let site = app.webViews.firstMatch.buttons
+        let question = app.buttons["Cancel"].firstMatch
+        let always = app.buttons["saveAlways"].firstMatch
+        site["Bird count"].click()
+        try #require(question.waitForExistence(timeout: 6))
+        try #require(always.waitUntilReady())
+        #expect(app.staticTexts["Download this file?"].exists)
+        #expect(app.descendants(matching: .any)["saveOptions"].firstMatch.exists)
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Download question, \(appearance)")
+        try app.performAccessibilityAuditAtAnyScale()
+        always.click()
+        let notice = app.descendants(matching: .any)["downloadNotice"].firstMatch
+        try #require(notice.buttons["Show in Finder"].firstMatch.waitForExistence(timeout: 6))
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Download saved, \(appearance)")
+        try #require(notice.waitForNonExistence(timeout: 7))
+
+        site["Bird count"].click()
+        #expect(notice.waitForExistence(timeout: 6))
+        #expect(!question.exists)
+        try #require(notice.waitForNonExistence(timeout: 7))
+
+        site["Bird tool"].click()
+        try #require(question.waitForExistence(timeout: 6))
+        #expect(!always.exists)
+        #expect(app.buttons["Save"].firstMatch.exists)
+        question.click()
+        try #require(question.waitForNonExistence(timeout: 4))
+
+        app.buttons["siteInfo"].firstMatch.click()
+        let trust = app.descendants(matching: .any)["site-downloads"].firstMatch
+        try #require(trust.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !trust.isHittable { app.popovers.firstMatch.scroll(byDeltaX: 0, deltaY: -90) }
+        #expect(trust.value as? Int == 1)
+        Attachment.record(app.popovers.firstMatch.screenshot().image, named: "Trusted site, \(appearance)")
+        trust.click()
+        #expect(trust.wait(for: \.isEnabled, toEqual: true, timeout: 4))
+        #expect(trust.value as? Int == 0)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(trust.waitForNonExistence(timeout: 4))
+        site["Bird count"].click()
+        try #require(question.waitForExistence(timeout: 6))
+        question.click()
+        #expect(question.waitForNonExistence(timeout: 4))
     }
 
     @Test(arguments: Appearance.allCases)

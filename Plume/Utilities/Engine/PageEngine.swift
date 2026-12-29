@@ -1256,7 +1256,9 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
             return .cancel
         }
         #if DEBUG
-            if let uploadExample, hasDisplayedPage || action.request.url != uploadExample.url {
+            // A file the page made itself never leaves it either.
+            let own = action.shouldPerformDownload && action.request.url?.scheme == "blob"
+            if let uploadExample, !own, hasDisplayedPage || action.request.url != uploadExample.url {
                 return .cancel
             }
         #endif
@@ -1901,12 +1903,12 @@ final class WebKitPage: NSObject, PageEngine, WKNavigationDelegate {
         pendingGeneratedID = admissionID
         pendingGenerated = WebTransfer(
             download, request: generated, in: webView,
-            admission: { [weak self, weak webView] transfer in
+            admission: { [weak self, weak webView] transfer, name, mime in
                 guard let self, let webView,
                     generatedDownloadSource(webView, source: generated.source, document: document)
                 else { return false }
                 if !verified {
-                    guard await status.confirmGeneratedDownload() else { return false }
+                    guard await status.confirmGeneratedDownload(name: name, mime: mime) else { return false }
                 }
                 guard generatedDownloadSource(webView, source: generated.source, document: document),
                     downloadOwner(for: webView) === receiver, pendingGenerated === transfer

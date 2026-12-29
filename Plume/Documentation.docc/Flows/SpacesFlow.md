@@ -24,7 +24,7 @@ Windows of the same ordinary space share its hardened browsing choice. Each priv
 
 ### Local metadata
 
-The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order, tint and exact authorities for script restrictions and local autoplay choices. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists both in the encrypted space metadata. Autoplay grants stay out of exported backups. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
+The first ordinary database access registers the existing profile in SwiftData. ``SpaceDetails`` stores a name, order, tint and exact authorities for script restrictions, local autoplay choices and sites that save files without asking. A returning profile retains its rules. Windows in the same ordinary space share a single in-memory script policy. Release persists both in the encrypted space metadata. Autoplay and download grants stay out of exported backups. Debug forgets them at quit. The offline restore command assigns fresh WebKit identifiers and remaps library references. See <doc:LibraryFlow>.
 
 ### Switching spaces
 

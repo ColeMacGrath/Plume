@@ -50,6 +50,16 @@ enum Feel {
     static let undoTime = Duration.milliseconds(4500)
     /// How long a short message stays.
     static let toastTime = Duration.milliseconds(1400)
+    /// Side of the button for a file on its way.
+    static let download: CGFloat = 44
+    /// Side of the ring in it.
+    static let downloadRing: CGFloat = 26
+    /// The widest that button gets while it names the file.
+    static let downloadOpen: CGFloat = 300
+    /// Its least height then.
+    static let downloadTall: CGFloat = 54
+    /// How far a new file rises before it falls into that button.
+    static let flightLift: CGFloat = 90
     /// The longest time between two taps that belong together.
     static let doubleTap = Duration.milliseconds(360)
     /// Glass closer than this flows together.
