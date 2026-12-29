@@ -102,6 +102,18 @@ import WebKit
         try await scan(root, for: marker)
     }
 
+    #if os(iOS) && !targetEnvironment(simulator)
+        /// What iOS keeps for itself at the top of every app’s folder.
+        ///
+        /// An app can neither read nor write it.
+        nonisolated private static let sealed: Set = [
+            "SystemData", ".com.apple.mobile_container_manager.metadata.plist",
+        ]
+    #else
+        /// Nothing is out of reach here, so every refusal is a failure.
+        nonisolated private static let sealed: Set<String> = []
+    #endif
+
     @concurrent private static func scan(_ root: URL, for marker: String) async throws {
         let needles = [String.Encoding.utf8, .utf16LittleEndian, .utf16BigEndian].compactMap { marker.data(using: $0) }
         guard needles.count == 3 else { throw AuditFailure.incomplete }
@@ -118,6 +130,7 @@ import WebKit
                     at: directory, includingPropertiesForKeys: Array(keys), options: [])
                 for item in items {
                     guard !item.lastPathComponent.lowercased().contains(marker) else { throw AuditFailure.trace }
+                    if directory == root, sealed.contains(item.lastPathComponent) { continue }
                     let values = try item.resourceValues(forKeys: keys)
                     if values.isSymbolicLink == true || values.isAliasFile == true { continue }
                     if values.isDirectory == true { pending.append(item) }

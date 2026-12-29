@@ -47,7 +47,13 @@ struct ProtectionTests {
     #if !targetEnvironment(simulator)
         /// The simulator runs apps without a sandbox, so this would leave a file behind there.
         @Test func `The sandbox refuses to write outside the container`() throws {
-            let outside = URL(filePath: "/Users/Shared/\(UUID().uuidString)")
+            // Both folders exist, so only the sandbox can be the reason for the refusal.
+            #if os(macOS)
+                let folder = URL(filePath: "/Users/Shared")
+            #else
+                let folder = URL.homeDirectory.deletingLastPathComponent()
+            #endif
+            let outside = folder.appending(path: UUID().uuidString)
             let error = #expect(throws: CocoaError.self) { try Data().write(to: outside) }
             #expect(error?.code == .fileWriteNoPermission)
         }

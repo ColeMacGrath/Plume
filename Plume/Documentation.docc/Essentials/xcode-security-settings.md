@@ -107,6 +107,17 @@ To check it on compatible hardware:
 3. Browse, watch video, download, switch spaces and open the largest pictures, then look for new crash reports. A tag fault is `EXC_BAD_ACCESS` with code `EXC_ARM_MTE_TAGCHECK_FAIL` (0x106) or `EXC_ARM_MTE_CANONICAL_FAIL` (0x107). Some arrive as `EXC_GUARD`. Keep the reports private.
 4. Repeat the workloads in <doc:Performance> with Instruments against a build signed without the entitlement. Compare main-thread time, launch and memory. Apple expects a moderate cost.
 
+Checked on 2026-12-29 on an iPhone Duo with iOS 27.3.1. The system reported tagging as active, and a deliberate read of freed memory ended the app with `EXC_ARM_MTE_TAGCHECK_FAIL` each time. All 657 unit tests passed there without a fault. Nine starts with and nine without the entitlement, in optimized Debug builds:
+
+| Median | With tagging | Without |
+|---|---|---|
+| Processor time of a start with one page | 302 ms | 292 ms |
+| Memory after that start | 24.9 MB | 24.8 MB |
+| Reading and writing 20,000 records as JSON | 110 ms | 106 ms |
+| 200,000 small allocations | 10.3 ms | 8.3 ms |
+
+No Mac with an M5 has been checked yet.
+
 On a Mac without the hardware, run the same tests with Address Sanitizer, which finds the same kinds of mistake in Plume and its image service. Chromium’s framework stops while loading under it, because it brings its own memory allocator. Use Xcode’s static analyzer for `PlumeEngine` instead. Tests that check a helper’s linked libraries or a time limit fail under Address Sanitizer because of the tool.
 
 ### Optional iCloud sync
