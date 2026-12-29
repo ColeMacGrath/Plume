@@ -18,10 +18,12 @@ struct UpdateSign: View {
     }
 }
 
-#Preview {
-    VStack {
-        UpdateSign(critical: false)
-        UpdateSign(critical: true)
+#if DEBUG
+    #Preview {
+        VStack {
+            UpdateSign(critical: false)
+            UpdateSign(critical: true)
+        }
+        .padding(Theme.inset)
     }
-    .padding(Theme.inset)
-}
+#endif

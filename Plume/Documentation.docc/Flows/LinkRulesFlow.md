@@ -12,6 +12,10 @@ The destination menu exposes each choice as a named accessibility action. Discov
 
 ### Handoff
 
+A rule can name a space that the receiving window doesn’t show. Without a call, the window changes to that space. During a call it stays, because changing spaces would end the call. On the Mac, ``SpaceDirectory`` hands the link to another window of that space and brings it to the front, or opens one. At most 16 links wait for a space, only in memory. On iPhone and iPad an alert offers to end the call and open the link, or to ignore it.
+
+A link waits while a question, the private lock or Close All needs an answer. It closes an open sheet, like a Home Screen action. A link never opens in private tabs. Without a rule it goes to the space underneath them.
+
 Release declares the system browsing activity. When macOS sends a webpage to Plume, the receiving ordinary window checks the URL and applies its usual incoming link rules. Only the web address is used. The activity cannot supply a local file or complete a sign-in request. Plume does not advertise open pages to other devices.
 
 ### Boundaries
@@ -21,5 +25,7 @@ Release declares the system browsing activity. When macOS sends a webpage to Plu
 ### Storage and dispatch
 
 ``LinkRulesModel`` holds at most 128 rules. Release seals the local preference with the verified database key. Rules stay outside transferable backups. Optional <doc:SyncFlow> shares ordinary space targets. Routing to other apps stays local. Debug uses a disposable list and never sends a URL to another app.
+
+Rules that this device can’t open never count as an empty list. Links then open in the current space, and sync waits. Remove unreadable rules asks first and starts an empty list. It also forgets the last sync, so the next one brings back what iCloud has instead of deleting it there.
 
 ``LinkApplications`` asks macOS for HTTPS handlers only on demand using a reserved example address. It checks eligible signed apps directly in Applications, and Safari on its system volume, off the main actor, shows the signer alongside the choice and rechecks the identity before handoff. The check describes the file at that instant. It cannot guarantee against a concurrent replacement. See <doc:Security>.

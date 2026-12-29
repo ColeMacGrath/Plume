@@ -2,6 +2,8 @@
 
 #import <Foundation/Foundation.h>
 
+#include <algorithm>
+
 #include "Messages.h"
 #include "include/cef_parser.h"
 
@@ -15,6 +17,10 @@ using List = CefRefPtr<CefListValue>;
 constexpr size_t kPartsPerMessage = 400;
 /// Longer text is cut for assistive apps only. The page itself is unaffected.
 constexpr size_t kMaxCharacters = 8192;
+/// Plume keeps no more parts of one page than this, so a longer list of children says nothing more.
+constexpr size_t kMaxChildren = 60000;
+/// Room for a message's own fields, beside its parts.
+constexpr size_t kMessageOverhead = 4096;
 
 int Number(CefRefPtr<CefValue> value) {
   if (!value) return 0;
@@ -22,7 +28,8 @@ int Number(CefRefPtr<CefValue> value) {
   return value->GetType() == VTYPE_DOUBLE ? static_cast<int>(value->GetDouble()) : value->GetInt();
 }
 
-void Copy(Dictionary from, const char* key, Dictionary to, const char* name) {
+/// Copies a text and adds the most bytes it can take in JSON to `size`.
+void Copy(Dictionary from, const char* key, Dictionary to, const char* name, size_t& size) {
   if (!from || from->GetType(key) != VTYPE_STRING) return;
   std::u16string text = from->GetString(key).ToString16();
   if (text.empty()) return;
@@ -32,6 +39,8 @@ void Copy(Dictionary from, const char* key, Dictionary to, const char* name) {
     if ((text.back() & 0xFC00) == 0xD800) text.pop_back();
   }
   to->SetString(name, text);
+  // An escaped character, such as \u003C, is the longest form of one unit.
+  size += text.size() * 6;
 }
 
 double Fraction(Dictionary from, const char* key) {
@@ -47,7 +56,10 @@ List Place(Dictionary bounds) {
   return place;
 }
 
-Dictionary Part(Dictionary node) {
+/// One part of the page, with the most bytes it can take in JSON.
+Dictionary Part(Dictionary node, size_t& size) {
+  // Numbers, places, states and names of fields.
+  size = 1024;
   Dictionary part = CefDictionaryValue::Create();
   part->SetInt("i", Number(node->GetValue("id")));
   part->SetString("r", node->GetString("role"));
@@ -56,7 +68,9 @@ Dictionary Part(Dictionary node) {
   if (node->GetType("child_ids") == VTYPE_LIST) {
     List children = node->GetList("child_ids");
     List ids = CefListValue::Create();
-    for (size_t index = 0; index < children->GetSize(); index++) ids->SetInt(index, Number(children->GetValue(index)));
+    const size_t count = std::min(children->GetSize(), kMaxChildren);
+    for (size_t index = 0; index < count; index++) ids->SetInt(index, Number(children->GetValue(index)));
+    size += count * 12;
     part->SetList("c", ids);
   }
 
@@ -76,11 +90,11 @@ Dictionary Part(Dictionary node) {
   }
   if (node->GetType("attributes") == VTYPE_DICTIONARY) {
     Dictionary attributes = node->GetDictionary("attributes");
-    Copy(attributes, "name", part, "n");
-    Copy(attributes, "value", part, "v");
-    Copy(attributes, "description", part, "d");
-    if (!part->HasKey("d")) Copy(attributes, "placeholder", part, "d");
-    Copy(attributes, "childTreeId", part, "f");
+    Copy(attributes, "name", part, "n", size);
+    Copy(attributes, "value", part, "v", size);
+    Copy(attributes, "description", part, "d", size);
+    if (!part->HasKey("d")) Copy(attributes, "placeholder", part, "d", size);
+    Copy(attributes, "childTreeId", part, "f", size);
     if (attributes->HasKey("scrollX") || attributes->HasKey("scrollY")) {
       List scroll = CefListValue::Create();
       scroll->SetDouble(0, Number(attributes->GetValue("scrollX")));
@@ -137,6 +151,9 @@ void SendOutline(CefRefPtr<CefValue> value, const OutlineSink& sink) {
       const size_t count = nodes->GetSize();
       size_t next = 0;
       bool first = true;
+      // A part that no longer fits opens the next message.
+      Dictionary waiting;
+      size_t waiting_size = 0;
       do {
         Dictionary message = Begin(tree);
         if (first && update->HasKey("node_id_to_clear")) {
@@ -148,13 +165,30 @@ void SendOutline(CefRefPtr<CefValue> value, const OutlineSink& sink) {
         }
         first = false;
         List parts = CefListValue::Create();
-        for (size_t index = 0; index < kPartsPerMessage && next < count; next++) {
+        size_t used = kMessageOverhead;
+        size_t index = 0;
+        if (waiting) {
+          parts->SetDictionary(index++, waiting);
+          used += waiting_size;
+          waiting = nullptr;
+        }
+        for (; index < kPartsPerMessage && next < count; next++) {
           Dictionary node = nodes->GetDictionary(next);
           // Single lines of text repeat what the text around them says.
-          if (node && node->GetString("role") != "inlineTextBox") parts->SetDictionary(index++, Part(node));
+          if (!node || node->GetString("role") == "inlineTextBox") continue;
+          size_t size = 0;
+          Dictionary part = Part(node, size);
+          if (index > 0 && used + size > message::kMaxOutlineBytes) {
+            waiting = part;
+            waiting_size = size;
+            next++;
+            break;
+          }
+          used += size;
+          parts->SetDictionary(index++, part);
         }
         message->SetList("nodes", parts);
-        if (next >= count) {
+        if (next >= count && !waiting) {
           message->SetBool("end", true);
           if (update->HasKey("root_id")) message->SetInt("root", Number(update->GetValue("root_id")));
           if (update->GetType("tree_data") == VTYPE_DICTIONARY) {
@@ -164,7 +198,7 @@ void SendOutline(CefRefPtr<CefValue> value, const OutlineSink& sink) {
           }
         }
         Send(message, sink);
-      } while (next < count);
+      } while (next < count || waiting);
     }
   }
   if (all->GetType("events") != VTYPE_LIST) return;

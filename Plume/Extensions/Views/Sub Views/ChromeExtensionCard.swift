@@ -8,6 +8,8 @@ struct ChromeExtensionCard: View {
     let store: ChromeStore
     /// Opens the extension’s own settings in the browser window, and reports whether it could.
     let openSettings: (ChromeExtension) -> Bool
+    /// Downloads a newer version that asks for more access, so the person can review it.
+    var review: () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var pending: ChromeChange?
     @State private var removing = false
@@ -38,6 +40,11 @@ struct ChromeExtensionCard: View {
                             }
                         }
                     }
+                    if item.offer != nil, item.choice.enabled, item.withdrawal == nil {
+                        Button("Review Update…") { review() }
+                            .disabled(store.phase != .idle)
+                            .accessibilityIdentifier("reviewChromeUpdate")
+                    }
                     Button("Remove…") { request(.remove) }
                     // The visible word stays, because a hidden label confuses assistive apps here.
                     Toggle(isOn: Binding(get: { item.choice.enabled }, set: { request($0 ? .enable : .disable) })) {
@@ -45,7 +52,7 @@ struct ChromeExtensionCard: View {
                     }
                     .accessibilityLabel(Text("“\(item.details.name)” on"))
                     .toggleStyle(.switch)
-                    .disabled(item.withdrawal == .harmful)
+                    .disabled(item.withdrawal == .harmful || item.removing)
                     .accessibilityIdentifier("chromeExtensionOn")
                 }
                 if let problem { Text(problem).foregroundStyle(theme.muted) }
@@ -93,6 +100,7 @@ struct ChromeExtensionCard: View {
     }
 
     private var status: LocalizedStringKey {
+        if item.removing { return "Off. Plume hasn’t finished removing it. Choose Remove again." }
         if item.withdrawal == .harmful { return "Off. The Chrome Web Store says it can harm you." }
         if !item.choice.enabled {
             return item.withdrawal == nil ? "Off" : "Off. The Chrome Web Store no longer offers it."
@@ -103,6 +111,7 @@ struct ChromeExtensionCard: View {
         if item.withdrawal != nil {
             return "Version \(item.details.version), without updates. The Chrome Web Store no longer offers it."
         }
+        if item.offer != nil { return "Version \(item.details.version). A newer one asks for more access." }
         return item.next == nil ? "Version \(item.details.version)" : "Updates when Chromium next starts"
     }
 
@@ -142,7 +151,11 @@ struct ChromeExtensionCard: View {
                     defer { removing = false }
                     guard await store.remove(item.id) else { throw ChromeStore.Refusal.storage }
                 }
+            } catch ChromeStore.Refusal.full {
+                problem = ChromeInstallView.explanation(.full)
             } catch {
+                // An unfinished removal has its own words above.
+                guard store.items.first(where: { $0.id == item.id })?.removing != true else { return }
                 problem = "Chromium couldn’t save this change, so nothing changed. Try again."
             }
         }

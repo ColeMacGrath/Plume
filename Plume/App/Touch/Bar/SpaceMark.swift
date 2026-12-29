@@ -14,3 +14,9 @@ struct SpaceMark: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SpaceMark(space: $0.browser.space) }
+    }
+#endif

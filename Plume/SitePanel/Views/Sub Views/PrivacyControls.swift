@@ -16,7 +16,7 @@ struct PrivacyControls: View {
     @State private var group: WebsiteRemoval?
     @State private var scope: Scope?
     @State private var clearing = false
-    @State private var result: Bool?
+    @State private var result: SiteRemoval.Outcome?
     @State private var lookup = true
     @State private var clearedCookies: Bool?
     private enum Scope {
@@ -184,10 +184,10 @@ struct PrivacyControls: View {
                     }
                 #endif
                 if clearedCookies == nil, let result {
-                    if result {
-                        Label("Data cleared", systemImage: "checkmark.circle")
-                    } else {
-                        Text("Some data may remain. Close other tabs and try again.")
+                    switch result {
+                    case .complete: Label("Data cleared", systemImage: "checkmark.circle")
+                    case .choicesRemain: Text("Data cleared, but a saved choice for this site may remain. Try again.")
+                    case .dataRemains: Text("Some data may remain. Close other tabs and try again.")
                     }
                 }
             }
@@ -210,39 +210,12 @@ struct PrivacyControls: View {
                         clearedCookies = await page.clearChromiumSite?(address) ?? false
                 #endif
                 case .forget:
-                    guard let permissions, let forget = page.forgetVisits, page.secureSite == site,
-                        case .web(let address, _) = page.location, let host = address.url.host()
+                    guard let permissions,
+                        let removal = SiteRemoval(
+                            site: site, page: page, store: store, group: group, permissions: permissions)
                     else { throw WebKitStorage.Failure.incomplete }
-                    page.panels.permit(nil)
-                    if let rules = page.scripts {
-                        await rules.flush()
-                        rules.setAutoplay(site, allow: false)
-                        await rules.flush()
-                        await rules.downloads.prepare()
-                        rules.downloads.set(site, allow: false)
-                        await rules.downloads.flush()
-                        guard rules.downloads.ready, rules.downloads.failedSite != site else {
-                            throw WebKitStorage.Failure.incomplete
-                        }
-                        guard rules.playbackFailure != site else { throw WebKitStorage.Failure.incomplete }
-                    }
-                    permissions.reset(site)
-                    page.changeZoom?(0)
-                    let forgotten = store.forgetChoices(for: site)
-                    let secured = await page.httpExceptions?.forget(host: host) ?? true
-                    await permissions.flushLocation()
-                    try await forget(site)
-                    if !site.contains(":") { try await forget(site + ":443") }
-                    if let group { try await group.remove() }
-                    #if PLUME_STORE
-                        let emptied = true
-                    #else
-                        let emptied =
-                            page.engine == .webKit ? true : await page.clearChromiumSite?(address) ?? false
-                    #endif
-                    guard forgotten, secured, emptied, !permissions.locationError else {
-                        throw WebKitStorage.Failure.incomplete
-                    }
+                    // Closing the panel cancels this task, but a confirmed removal goes on to its end.
+                    result = await Task { await removal.run() }.value
                 case .site:
                     guard let group else { throw WebKitStorage.Failure.incomplete }
                     try await group.remove()
@@ -252,9 +225,9 @@ struct PrivacyControls: View {
                     }
                     try await store.clearBrowsingData()
                 }
-                if clearedCookies == nil { result = true }
+                if clearedCookies == nil, result == nil { result = .complete }
             } catch {
-                result = false
+                result = .dataRemains
             }
             self.scope = nil
             if current { await refresh() }

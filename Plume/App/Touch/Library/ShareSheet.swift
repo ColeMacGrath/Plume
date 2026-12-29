@@ -1,3 +1,4 @@
+// plume-allow: SwiftUI’s ShareLink can’t offer Add to Home Screen for a page.
 import SwiftUI
 
 /// The system’s own way to share an address or a file.

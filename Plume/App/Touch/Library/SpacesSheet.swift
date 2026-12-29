@@ -1,10 +1,11 @@
 import SwiftUI
 
-/// Every space: open, order, rename, color or delete it.
+/// Every space: open it with a tap, or order, rename, color or delete it.
 struct SpacesSheet: View {
     /// The window.
     let stage: Stage
     @State private var deleting: SpaceListing?
+    @State private var editing: SpaceListing?
     @State private var isBusy = false
     @State private var hasFailed = false
     @Environment(\.dismiss) private var dismiss
@@ -17,13 +18,18 @@ struct SpacesSheet: View {
                 Section {
                     ForEach(directory.listings) { row($0) }.onMove(perform: move)
                 } footer: {
-                    Text("Each space has separate tabs, logins and history.")
+                    Text("Each space has separate tabs, logins and history.").muted()
                 }
                 if hasFailed {
                     Label("Couldn’t save. Use a unique name, and try again.", systemImage: "exclamationmark.triangle")
+                } else if directory.cleanupPending {
+                    Label(
+                        "Some settings of a deleted space are still on this device. Plume removes them when it opens again.",
+                        systemImage: "exclamationmark.triangle")
                 }
             }
             .disabled(isBusy)
+            .navigationDestination(item: $editing) { space in SpaceEditor(space: space) { await save($0) } }
             .navigationTitle("Spaces")
             .toolbarTitleDisplayMode(.inline)
             .toolbar {
@@ -60,23 +66,45 @@ struct SpacesSheet: View {
 
     private func row(_ space: SpaceListing) -> some View {
         let isCurrent = space.id == stage.browser.space.id
-        return NavigationLink {
-            SpaceEditor(space: space) { await save($0) }
-        } label: {
-            HStack(spacing: 12) {
-                LetterIcon(letter: TouchSpace(space).letter, color: space.tint.color, side: 30)
-                Text(verbatim: space.name).modifier(NameLines())
-                Spacer(minLength: 0)
-                if isCurrent {
-                    Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("Current space")
+        return HStack(spacing: 0) {
+            Button {
+                open(space)
+            } label: {
+                HStack(spacing: 12) {
+                    LetterIcon(letter: TouchSpace(space).letter, color: space.tint.color, side: 30)
+                    Text(verbatim: space.name).modifier(NameLines())
+                    Spacer(minLength: 0)
+                    if isCurrent { Image(systemName: "checkmark").foregroundStyle(.tint) }
                 }
+                .frame(minHeight: 44)
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: space.name))
+            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { open(space) }
+            .accessibilityIdentifier("openSpace")
+            Button("Edit space", systemImage: "pencil") { editing = space }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+                .accessibilityLabel("Edit \(space.name)")
         }
         .swipeActions {
             if !isCurrent, space.id != directory.initial {
                 Button("Delete space", systemImage: "trash") { deleting = space }.tint(.red)
             }
         }
+    }
+
+    /// Closes the list and shows the space, like a choice in the strip.
+    private func open(_ space: SpaceListing) {
+        dismiss()
+        guard space.id != stage.browser.space.id else { return }
+        let start = stage.isMac ? CGPoint(x: stage.pageArea.minX, y: 170) : stage.frame(.spaces).center
+        stage.show(TouchSpace(space), from: start)
     }
 
     private func move(from: IndexSet, to: Int) {
@@ -112,3 +140,9 @@ struct SpacesSheet: View {
         return isSaved
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SpacesSheet(stage: $0) }
+    }
+#endif

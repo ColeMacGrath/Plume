@@ -61,7 +61,7 @@ extension LocalStorage {
     ///   - id: The owning space.
     /// - Throws: A missing profile, validation or storage error.
     func updateHTTP(_ sites: Set<String>, in id: UUID) throws {
-        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        var details = try space(id)
         details.httpSites = sites
         try saveSpace(details)
     }
@@ -73,7 +73,7 @@ extension LocalStorage {
     ///   - id: The owning space.
     /// - Throws: A missing profile, validation or save error.
     func updateAutoplay(_ sites: Set<String>, in id: UUID) throws {
-        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        var details = try space(id)
         details.autoplaySites = sites
         try saveSpace(details)
     }
@@ -85,7 +85,7 @@ extension LocalStorage {
     ///   - id: The owning space.
     /// - Throws: A missing profile, validation or save error.
     func updateDownloads(_ sites: Set<String>, in id: UUID) throws {
-        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        var details = try space(id)
         details.downloadSites = sites
         try saveSpace(details)
     }
@@ -97,7 +97,7 @@ extension LocalStorage {
     ///   - id: Their owning space.
     /// - Throws: A missing owner or storage error.
     func updateScripts(_ sites: Set<String>, in id: UUID) throws {
-        guard var details = try spaces().first(where: { $0.id == id }) else { throw Failure.invalid }
+        var details = try space(id)
         details.blockedScripts = sites
         try saveSpace(details)
     }

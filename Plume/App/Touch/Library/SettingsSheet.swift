@@ -1,3 +1,4 @@
+// plume-allow: only UIApplication names the system’s settings for the default browser.
 import SwiftUI
 
 /// Every preference in one place, like Settings on the Mac.
@@ -6,13 +7,25 @@ struct SettingsSheet: View {
     let stage: Stage
     /// The state of iCloud sync.
     let sync: SyncModel
-    /// Settings pages opened directly from the menu bar.
-    @State var path: [SettingsPage]
+    /// Settings pages that are open, from the first to the one on screen.
+    @State private var path: [SettingsPage]
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
     @AppStorage("googlePhraseSuggestions") private var suggests: Bool?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+
+    /// Creates the sheet, open at the first page or at one that the menu bar chose.
+    ///
+    /// - Parameters:
+    ///   - stage: The window.
+    ///   - sync: The state of iCloud sync.
+    ///   - path: The pages to open at once.
+    init(stage: Stage, sync: SyncModel, path: [SettingsPage]) {
+        self.stage = stage
+        self.sync = sync
+        _path = State(initialValue: path)
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -23,7 +36,7 @@ struct SettingsSheet: View {
                         LayoutCard(stage: stage).listRowInsets(EdgeInsets())
                     } header: {
                         // On iPad the card’s own title already says it.
-                        if stage.window.rail != nil { Text("Layout") }
+                        if stage.window.rail != nil { Text("Layout").muted() }
                     }
                 }
                 #if PLUME_WEB_BROWSER
@@ -34,7 +47,7 @@ struct SettingsSheet: View {
                             }
                         }
                     } footer: {
-                        Text("Choose in the system’s settings which browser opens links.")
+                        Text("Choose in the system’s settings which browser opens links.").muted()
                     }
                 #endif
                 SyncView(model: sync)
@@ -52,11 +65,12 @@ struct SettingsSheet: View {
                     Text(
                         "Sends what you type in the address field to Google, and only when Google is the default. Never in private browsing."
                     )
+                    .muted()
                 }
                 Section {
                     NavigationLink("Site permissions", value: SettingsPage.permissions)
                 } header: {
-                    Text("Privacy")
+                    Text("Privacy").muted()
                 }
                 HardeningSettings(
                     preferences: stage.settings.privateHardening,
@@ -65,23 +79,34 @@ struct SettingsSheet: View {
                 Section {
                     NavigationLink("Link rules", value: SettingsPage.links)
                 } footer: {
-                    Text("Links without a rule open in a new tab in the current space.")
+                    Text("Links without a rule open in a new tab in the current space.").muted()
                 }
                 Section {
                     Picker("Archive sleeping tabs after", selection: $archiveDays) { ArchiveChoices() }
                 } footer: {
-                    Text("Applies to all ordinary spaces. Restore tabs from Library → Archived tabs.")
+                    Text("Applies to all ordinary spaces. Restore tabs from Library → Archived tabs.").muted()
                 }
                 Section {
-                    LabeledContent(
-                        "Version",
-                        value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+                    LabeledContent("Version") {
+                        Text(
+                            verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+                                ?? ""
+                        )
+                        .muted()
+                    }
                     WebsiteLinks(open: open)
                 }
             }
             .navigationDestination(for: SettingsPage.self) { page in
                 switch page {
-                case .permissions: SitePermissions(sessions: stage.browser.sessions)
+                case .permissions:
+                    let browser = stage.browser
+                    SitePermissions(
+                        sessions: browser.sessions,
+                        coveredSpace: browser.space.isPrivate ? browser.ordinarySpace.name : nil
+                    )
+                    // A half-typed exception never moves on to another space.
+                    .id(ObjectIdentifier(browser.sessions))
                 case .links: LinkRulesList(sessions: stage.browser.root)
                 }
             }
@@ -103,3 +128,9 @@ struct SettingsSheet: View {
         return true
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SettingsSheet(stage: $0, sync: SyncModel(), path: []) }
+    }
+#endif

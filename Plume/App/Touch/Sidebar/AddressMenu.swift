@@ -21,3 +21,11 @@ struct AddressMenu: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { stage in
+            Menu(stage.browser.tab.title) { AddressMenu(stage: stage) }
+        }
+    }
+#endif

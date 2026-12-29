@@ -6,7 +6,6 @@ import XCUIAutomation
 @MainActor struct SettingsUITests {
     @Test(arguments: Appearance.allCases)
     func hardenedBrowsing(appearance: Appearance) throws {
-        guard #available(macOS 26.4, *) else { return }
         let app = XCUIApplication.freshPlume(in: appearance)
         app.launch()
         defer { app.terminate() }
@@ -16,6 +15,12 @@ import XCUIAutomation
         try #require(window.waitForExistence(timeout: 5))
         window.toolbars.firstMatch.buttons["Privacy"].click()
         let controls = window.descendants(matching: .any)
+        guard #available(macOS 26.4, *) else {
+            // Earlier systems have no such protection, so Plume offers none and keeps its other privacy choices.
+            try #require(controls["website-privacy"].firstMatch.waitForExistence(timeout: 5))
+            for name in ["hardenAll", "hardenSpace", "hardenPrivate"] { #expect(!controls[name].exists) }
+            return
+        }
         let all = controls["hardenAll"].firstMatch, space = controls["hardenSpace"].firstMatch
         let privateTabs = controls["hardenPrivate"].firstMatch
         try #require(privateTabs.waitForExistence(timeout: 5))
@@ -136,8 +141,8 @@ import XCUIAutomation
     }
 
     /// The page is Plume’s own offline article here, so the test never contacts the website.
-    @Test(arguments: Appearance.allCases)
-    func `The links to the policy and to support open in a tab`(appearance: Appearance) throws {
+    @Test(arguments: Appearance.allCases, ["privacy", "support"])
+    func `The links to the policy and to support open in a tab`(appearance: Appearance, page: String) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
         if appearance == .dark { app.launchArguments += ["-AppleLanguages", "(es)"] }
         app.launch()
@@ -159,11 +164,17 @@ import XCUIAutomation
         // Sections above have their own tests.
         let top = policy.frame.minY - 16
         try app.performAccessibilityAuditAtAnyScale { issue in issue.element.map { $0.frame.maxY < top } ?? false }
-        policy.click()
+        (page == "privacy" ? policy : help).click()
         try #require(app.buttons["tab-2"].waitForExistence(timeout: 5))
         #expect(app.buttons["tab-2"].isSelected)
         #expect(app.displaysAuthority("colemacgrath.github.io"))
-        Attachment.record(app.windows.firstMatch.screenshot().image, named: "Policy tab \(appearance)")
+        Attachment.record(app.windows.firstMatch.screenshot().image, named: "\(page) tab \(appearance)")
+        // Both links lead to the same site, so only the whole address tells them apart.
+        app.typeKey("l", modifierFlags: .command)
+        let address = app.textFields["address"].firstMatch
+        try #require(address.waitForExistence(timeout: 5))
+        let path = "colemacgrath.github.io/Plume/" + (appearance == .dark ? "es/" : "") + page
+        #expect((address.value as? String)?.contains(path) == true, "\(address.value ?? "nothing")")
     }
 
     @Test(arguments: Appearance.allCases)

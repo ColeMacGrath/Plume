@@ -2,6 +2,7 @@ import Foundation
 import MachO
 import Security
 import Testing
+import os
 
 @testable import Plume
 
@@ -17,6 +18,13 @@ struct ProtectionTests {
             let identifier = try #require(Bundle.main.bundleIdentifier)
             let home = URL.homeDirectory.standardizedFileURL.pathComponents
             #expect(home.suffix(4) == ["Library", "Containers", identifier, "Data"])
+        }
+    #endif
+
+    #if os(iOS)
+        /// The app finds the helper only by its own identifier, and a missing helper leaves every website picture out.
+        @Test func `The picture helper names this app as its host`() {
+            #expect(ImageHelper.answersToThisApp)
         }
     #endif
 
@@ -49,6 +57,7 @@ struct ProtectionTests {
         @Test(arguments: [
             "com.apple.security.app-sandbox",
             "com.apple.security.hardened-process",
+            "com.apple.security.hardened-process.checked-allocations",
             "com.apple.security.hardened-process.dyld-ro",
             "com.apple.security.hardened-process.hardened-heap",
         ])
@@ -83,6 +92,7 @@ struct ProtectionTests {
             let expected: NSDictionary = [
                 "com.apple.security.app-sandbox": true,
                 "com.apple.security.hardened-process": true,
+                "com.apple.security.hardened-process.checked-allocations": true,
                 "com.apple.security.hardened-process.dyld-ro": true,
                 "com.apple.security.hardened-process.enhanced-security-version": 2,
                 "com.apple.security.hardened-process.enhanced-security-version-string": "2",
@@ -114,6 +124,25 @@ struct ProtectionTests {
         @Test func `The app is signed with the Hardened Runtime`() throws {
             let flags = try #require(signature()[kSecCodeInfoFlags] as? UInt32)
             #expect(SecCodeSignatureFlags(rawValue: flags).contains(.runtime))
+        }
+    #endif
+
+    #if !targetEnvironment(simulator)
+        /// An entitlement only asks.
+        ///
+        /// This reads what the system turned on for the running app, on a Mac or a real phone.
+        @Test func `The system turned on memory protection for the running app`() {
+            let active = os_security_config_get()
+            #expect(active.contains([.hardenedHeap, .trustedPathReadOnly]))
+            // Tagging needs an A19 or M5 chip or later. Anything older ignores the entitlement.
+            #expect(active.contains(.memoryTaggingExtension) == tagsMemory)
+        }
+
+        /// Whether this chip can check memory tags.
+        private var tagsMemory: Bool {
+            var value: Int32 = 0
+            var size = MemoryLayout<Int32>.size
+            return unsafe sysctlbyname("hw.optional.arm.FEAT_MTE4", &value, &size, nil, 0) == 0 && value == 1
         }
     #endif
 
@@ -152,9 +181,10 @@ struct ProtectionTests {
         func `Services that handle website data are hardened too`(name: String, sandboxed: Bool) throws {
             let service = Bundle.main.bundleURL.appending(path: "Contents/XPCServices/\(name).xpc")
             let rights = try #require(signature(of: service)[kSecCodeInfoEntitlementsDict] as? [String: Any])
-            for key in ["", ".dyld-ro", ".hardened-heap"] {
+            for key in ["", ".checked-allocations", ".dyld-ro", ".hardened-heap"] {
                 #expect(rights["com.apple.security.hardened-process" + key] as? Bool == true)
             }
+            #expect(rights["com.apple.security.hardened-process.checked-allocations.soft-mode"] == nil)
             for key in ["enhanced-security-version", "platform-restrictions"] {
                 #expect(rights["com.apple.security.hardened-process." + key] as? Int == 2)
                 #expect(rights["com.apple.security.hardened-process." + key + "-string"] as? String == "2")

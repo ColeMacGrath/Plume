@@ -36,45 +36,61 @@ struct ChromeStoreTests {
         #expect(ChromeStore.address([], chromium: "156.0.1.2", checking: false) == nil)
     }
 
-    @Test func `Only higher versions count as updates`() {
-        func answer(_ version: String) -> Data {
-            Data(
-                """
-                <gupdate><app appid="\(other)"><updatecheck status="noupdate"/></app>
-                <app appid="\(id)"><updatecheck codebase="https://a.example/" version="\(version)"/></app></gupdate>
-                """.utf8)
-        }
-        let current = [(id: id, version: "1.9"), (id: other, version: "1.0")]
-        #expect(ChromeStore.newer(answer("1.10"), than: current) == [id])
-        #expect(ChromeStore.newer(answer("1.9"), than: current).isEmpty)
-        #expect(ChromeStore.newer(answer("1.8"), than: current).isEmpty)
-        #expect(ChromeStore.newer(answer("1.10&quot;"), than: current).isEmpty)
-        #expect(ChromeStore.newer(Data(), than: current).isEmpty)
+    private func read(_ apps: String, for ids: [String]? = nil) -> [String: ChromeUpdates.Verdict] {
+        ChromeUpdates.read(Data("<?xml version='1.0'?><gupdate>\(apps)</gupdate>".utf8), for: ids ?? [id, other])
     }
 
-    /// The words of the real store for an extension it doesn’t know, a harmful one and an ordinary one.
-    @Test func `Only the store’s own words withdraw an extension`() {
-        func answer(_ app: String, _ check: String) -> Data {
-            let first = #"<app appid="\#(other)" status="ok"><updatecheck status="ok" version="1"/></app>"#
-            return Data("<gupdate>\(first)\(app)\(check)</gupdate>".utf8)
+    @Test func `Only higher versions count as updates`() {
+        for (version, newer) in [("1.10", true), ("1.9", false), ("1.8", false)] {
+            #expect(ChromeStore.isVersion(version, newerThan: "1.9") == newer)
         }
-        let known = #"<app appid="\#(id)" cohort="1::" status="ok">"#
-        let gone = #"<app appid="\#(id)" status="error-unknownApplication"/>"#
-        #expect(
-            ChromeStore.standing(answer(gone, ""), of: [id, other])
-                == [id: .removed, other: nil])
-        let harmful = ChromeStore.Withdrawal.harmful
-        for (check, said) in [
-            (#"<updatecheck _esbAllowlist="false" _malware="true" status="noupdate"/></app>"#, harmful),
-            (#"<updatecheck _policy_violation="true" status="noupdate"/></app>"#, .removed),
-            (#"<updatecheck status="noupdate"/></app>"#, nil),
-            (#"<updatecheck _malware="false" status="ok" version="2"/></app>"#, nil),
-        ] {
-            #expect(ChromeStore.standing(answer(known, check), of: [id]) == [id: said])
+    }
+
+    /// The words of the real store, and answers that only look like them.
+    @Test(arguments: [
+        (#"<app appid="ID"><updatecheck status="ok" version="1.10"/></app>"#, ChromeUpdates.Verdict.offered("1.10")),
+        ("<app appid='ID' status = 'ok'><updatecheck version='2' status='ok'/></app>", .offered("2")),
+        (#"<app appid="ID" status="ok"><updatecheck status="noupdate"/></app>"#, .current),
+        (#"<app appid="ID" status="error-unknownApplication"/>"#, .withdrawn(.removed)),
+        (#"<app appid="ID"><updatecheck _malware="true" status="noupdate"/></app>"#, .withdrawn(.harmful)),
+        (#"<app appid="ID"><updatecheck _malware='true' status="ok" version="2"/></app>"#, .withdrawn(.harmful)),
+        (#"<app appid="ID"><updatecheck _policy_violation="true" status="noupdate"/></app>"#, .withdrawn(.removed)),
+        (#"<app appid="ID"><updatecheck _malware="false" status="noupdate"/></app>"#, .current),
+        (#"<app appid="ID"><updatecheck status="ok"/></app>"#, .failed),
+        (#"<app appid="ID"><updatecheck status="ok" version="1.1&quot;"/></app>"#, .failed),
+        (#"<app appid="ID"><updatecheck status="error-internal"/></app>"#, .failed),
+        (#"<app appid="ID" status="error-internal"><updatecheck status="noupdate"/></app>"#, .failed),
+        (#"<app appid="ID"/>"#, .failed),
+        (#"<app appid="ID"><updatecheck status="noupdate"/><updatecheck status="ok" version="3"/></app>"#, .failed),
+        (#"<app appid="ID"><event><updatecheck status="noupdate"/></event></app>"#, .failed),
+        (
+            #"<app appid="ID"><updatecheck status="noupdate"/></app><app appid="ID"><updatecheck status="ok" version="3"/></app>"#,
+            .failed
+        ),
+    ])
+    func `The store’s answer has one meaning`(answer: String, verdict: ChromeUpdates.Verdict) {
+        #expect(read(answer.replacing("ID", with: id)) == [id: verdict])
+    }
+
+    @Test func `One extension never inherits another’s answer`() {
+        let clean = #"<app appid="\#(other)"><updatecheck status="noupdate"/></app>"#
+        #expect(read(#"<app appid="\#(id)" status="error-x"/>"# + clean) == [id: .failed, other: .current])
+        #expect(read(clean) == [other: .current])
+        #expect(read(clean, for: [id]).isEmpty)
+    }
+
+    @Test func `A damaged answer says nothing`() {
+        let good = #"<app appid="\#(id)"><updatecheck status="noupdate"/></app>"#
+        #expect(ChromeUpdates.read(Data("<gupdate>\(good)</gupdate>".utf8), for: [id]) == [id: .current])
+        #expect(ChromeUpdates.read(Data(), for: [id]).isEmpty)
+        #expect(ChromeUpdates.read(Data(good.utf8), for: [id]).isEmpty)
+        #expect(ChromeUpdates.read(Data("<gupdate>\(good)".utf8), for: [id]).isEmpty)
+        #expect(ChromeUpdates.read(Data(count: ChromeUpdates.limit + 1), for: [id]).isEmpty)
+        #expect(ChromeUpdates.read("<gupdate>\(good)</gupdate>".data(using: .utf16) ?? Data(), for: [id]).isEmpty)
+        for entity in ["\"noupdate\"", "SYSTEM \"file:///etc/hosts\""] {
+            let text = "<!DOCTYPE gupdate [<!ENTITY a \(entity)>]><gupdate>\(good)</gupdate>"
+            #expect(ChromeUpdates.read(Data(text.utf8), for: [id]).isEmpty)
         }
-        #expect(ChromeStore.standing(answer(known, "</app>"), of: [id]).isEmpty)
-        #expect(ChromeStore.standing(answer("", ""), of: [id]).isEmpty)
-        #expect(ChromeStore.standing(Data(), of: [id]).isEmpty)
     }
 
     @Test(arguments: [

@@ -44,7 +44,7 @@ struct SearchCard: View {
         }
         .onAppear {
             // The address waits selected, so typing replaces it and a tap edits it.
-            if let address = stage.browser.tab.record?.address?.url.absoluteString {
+            if let address = stage.browser.tab.address?.url.absoluteString {
                 original = address
                 model.text = address
             }
@@ -55,18 +55,36 @@ struct SearchCard: View {
             // Focus puts the cursor at the end, so the selection follows it.
             Task { selection = TextSelection(range: model.text.startIndex..<model.text.endIndex) }
         }
-        .task(id: model.phrase) {
+        .task(id: lookup) {
             guard !model.phrase.isEmpty, model.text != original else { return }
-            let phrase = model.phrase, results = await commands.matches(phrase)
+            let phrase = model.phrase, space = stage.browser.space.id, results = await commands.matches(phrase)
             guard !Task.isCancelled else { return }
             model.installLocal(results, for: phrase)
-            await model.complete(enabled: allowed == true && !stage.browser.space.isPrivate, service: commands.service)
+            await model.complete(service: commands.service) {
+                allowed == true && !stage.browser.space.isPrivate && stage.browser.space.id == space
+            }
         }
+    }
+
+    /// Everything a lookup depends on.
+    ///
+    /// The exact text counts, because every edit empties the results.
+    private struct Lookup: Equatable {
+        let text: String
+        let isAllowed: Bool
+        let provider: String
+        let space: UUID
+    }
+
+    private var lookup: Lookup {
+        Lookup(
+            text: model.text, isAllowed: allowed == true, provider: SearchProviders.shared.choice,
+            space: stage.browser.space.id)
     }
 
     private var field: some View {
         HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "magnifyingglass").muted().accessibilityHidden(true)
             TextField("Search or enter address", text: $model.text, selection: $selection)
                 .focused($isFocused)
                 .keyboardType(.webSearch)
@@ -79,14 +97,19 @@ struct SearchCard: View {
                 Button("Clear", systemImage: "xmark.circle.fill") { model.text = "" }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 32, height: 44)
+                    .muted()
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+                    // The picture keeps its place, and the wider target reaches to the end of the field.
+                    .padding(.trailing, -12)
             }
         }
         .padding(.horizontal, 16)
         .frame(height: 48)
         .background(.fill.tertiary, in: .capsule)
         .padding(10)
+        // One line beside the keyboard, so it stops growing like the bar. The results above it grow on.
+        .dynamicTypeSize(...BarView.largest)
     }
 
     private var commands: WindowCommands {
@@ -108,3 +131,9 @@ struct SearchCard: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SearchCard(stage: $0) }
+    }
+#endif

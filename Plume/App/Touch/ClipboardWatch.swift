@@ -1,3 +1,4 @@
+// plume-allow: only UIPasteboard tells that the clipboard changed.
 import SwiftUI
 
 /// Keeps the visit to a copied website current where no finger on the address announces it.

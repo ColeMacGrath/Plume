@@ -18,7 +18,7 @@ struct AddressPicture: View {
         .padding(7)
         .frame(maxWidth: .infinity, alignment: .bottom)
         .frame(height: 78, alignment: .bottom)
-        .foregroundStyle(color)
+        .spaceInk(color)
         .background(.background, in: .rect(cornerRadius: 9))
         .accessibilityHidden(true)
     }
@@ -30,3 +30,9 @@ struct AddressPicture: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        AddressPicture(isLeft: true, rail: .trailing, color: .teal).padding()
+    }
+#endif

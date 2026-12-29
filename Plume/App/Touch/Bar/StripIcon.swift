@@ -19,3 +19,9 @@ struct StripIcon: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        StripIcon(item: StripItem(action: .newTab, title: "New tab", symbol: "plus")).padding()
+    }
+#endif

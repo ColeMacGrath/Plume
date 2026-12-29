@@ -132,6 +132,10 @@ NSURL* FileAt(const std::filesystem::path& path) {
   return [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:NO relativeToURL:nil];
 }
 
+NSURL* FolderAt(const std::filesystem::path& path) {
+  return [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:YES relativeToURL:nil];
+}
+
 /// Access that Plume never gives, whatever the files say.
 ///
 /// Plume.app already takes it out. An extension from an earlier Plume may still name it.
@@ -163,6 +167,7 @@ bool Arrange(const std::filesystem::path& folder, ExtensionChoice& choice) {
   for (NSString* name in Texts(choice.permissions)) {
     if ([optional containsObject:name] && ![permissions containsObject:name]) [permissions addObject:name];
   }
+  // Plume.app compared each site with this version's own list.
   if ([original(@"optional_host_permissions") count] > 0) {
     for (NSString* pattern in Texts(choice.origins)) {
       if (![hosts containsObject:pattern]) [hosts addObject:pattern];
@@ -337,20 +342,37 @@ std::vector<ApprovedExtension> ParseApprovals(const std::string& json) {
   std::set<std::string> seen;
   for (NSDictionary* item in list) {
     if (![item isKindOfClass:[NSDictionary class]] || ![item[@"id"] isKindOfClass:[NSString class]] ||
-        ![item[@"digests"] isKindOfClass:[NSArray class]]) continue;
+        ![item[@"versions"] isKindOfClass:[NSArray class]]) continue;
     const std::string id = static_cast<NSString*>(item[@"id"]).UTF8String ?: "";
-    auto choice = ReadChoice(item[@"choice"]);
-    if (!IsExtensionIdentifier(id) || !choice || !choice->enabled || !seen.insert(id).second) continue;
-    std::vector<std::string> digests;
-    for (NSString* digest in Texts(item[@"digests"])) digests.push_back(digest.UTF8String);
-    // A damaged digest must not read as an extension without one.
-    if (digests.size() != static_cast<NSArray*>(item[@"digests"]).count ||
-        !std::all_of(digests.begin(), digests.end(), IsDigest)) continue;
-    approved.push_back({id, std::move(digests), std::move(*choice)});
+    NSArray* saved = item[@"versions"];
+    if (!IsExtensionIdentifier(id) || saved.count == 0 || saved.count > 2 || seen.contains(id)) continue;
+    std::vector<ApprovedExtension::Version> versions;
+    for (NSDictionary* version in saved) {
+      if (![version isKindOfClass:[NSDictionary class]]) break;
+      auto choice = ReadChoice(version[@"choice"]);
+      if (!choice || !choice->enabled) break;
+      NSObject* digest = version[@"digest"];
+      // A damaged digest must not read as an extension without one.
+      if (digest && (![digest isKindOfClass:[NSString class]] ||
+                     !IsDigest(static_cast<NSString*>(digest).UTF8String ?: ""))) break;
+      if (!digest && saved.count > 1) break;
+      versions.push_back({digest ? static_cast<NSString*>(digest).UTF8String : "", std::move(*choice)});
+    }
+    if (versions.size() != saved.count) continue;
+    seen.insert(id);
+    approved.push_back({id, std::move(versions)});
   }
   std::sort(approved.begin(), approved.end(),
             [](const auto& first, const auto& second) { return first.id < second.id; });
   return approved;
+}
+
+const ApprovedExtension::Version* ApprovedExtension::Find(const std::string& digest) const {
+  if (digest.empty()) return nullptr;
+  for (const auto& version : versions) {
+    if (version.digest.empty() || version.digest == digest) return &version;
+  }
+  return nullptr;
 }
 
 ExtensionFiles::ExtensionFiles(const std::filesystem::path& profiles)
@@ -368,8 +390,8 @@ bool ExtensionFiles::Stage(const std::string& id, const std::string& source) {
     std::filesystem::remove_all(partial, error);
     return false;
   }
+  // A removal that still waits comes first at the next start, so nothing of the earlier installation returns.
   std::filesystem::remove_all(waiting_ / id, error);
-  std::filesystem::remove(waiting_ / ("discard-" + id), error);
   std::filesystem::rename(partial, waiting_ / id, error);
   return !error;
 }
@@ -384,44 +406,84 @@ bool ExtensionFiles::Discard(const std::string& id) {
   return !error;
 }
 
-void ExtensionFiles::Apply() {
+bool ExtensionFiles::Erase(const std::string& id) const {
+  std::error_code error;
+  std::filesystem::remove_all(installed_ / id, error);
+  bool cleared = !error;
+  std::filesystem::remove_all(waiting_ / ("previous-" + id), error);
+  cleared = cleared && !error;
+  // What the extension saved goes with it, in every space. Earlier versions also ran it in the base profile.
+  std::filesystem::directory_iterator profile(profiles_, error);
+  for (; !error && profile != std::filesystem::directory_iterator{}; profile.increment(error)) {
+    const auto owner = profile->path().filename().string();
+    if (!IsSpaceIdentifier(owner) && owner != kBaseProfile) continue;
+    const auto origin = "chrome-extension_" + id + "_0.indexeddb";
+    for (const auto& saved : {std::filesystem::path("Local Extension Settings") / id,
+                              std::filesystem::path("Sync Extension Settings") / id,
+                              std::filesystem::path("Managed Extension Settings") / id,
+                              std::filesystem::path("IndexedDB") / (origin + ".leveldb"),
+                              std::filesystem::path("IndexedDB") / (origin + ".blob")}) {
+      std::error_code failure;
+      std::filesystem::remove_all(profile->path() / saved, failure);
+      cleared = cleared && !failure;
+    }
+  }
+  // A list of profiles that ended early may have left some out.
+  return cleared && !error;
+}
+
+void ExtensionFiles::Promote(const ApprovedExtension& item) const {
+  const auto current = installed_ / item.id;
+  const auto candidate = waiting_ / item.id;
+  const auto previous = waiting_ / ("previous-" + item.id);
+  std::error_code error;
+  // The last start ended between the two steps below, so the old version goes back first.
+  if (std::filesystem::exists(previous, error) && !std::filesystem::exists(current, error)) {
+    std::filesystem::rename(previous, current, error);
+    if (error) return;
+  }
+  std::filesystem::remove_all(previous, error);
+  if (error || !std::filesystem::exists(candidate, error)) return;
+  const auto digest = IsPlainTree(candidate) ? TreeDigest(FolderAt(candidate), @(kManifest)) : std::string();
+  // It can still be the one that Plume is about to name, so it stays until a newer one or a removal replaces it.
+  if (!item.Find(digest) || IdentifierFromManifest(candidate) != item.id) return;
+  // Chromium keeps its own indexes in the old folder, so nothing of it is reused.
+  const bool replaces = std::filesystem::exists(current, error);
+  if (replaces) std::filesystem::rename(current, previous, error);
+  if (error) return;
+  std::filesystem::rename(candidate, current, error);
+  if (error && replaces) {
+    std::error_code failure;
+    std::filesystem::rename(previous, current, failure);
+    return;
+  }
+  std::filesystem::remove_all(previous, error);
+}
+
+void ExtensionFiles::Apply(const std::vector<ApprovedExtension>& approved) {
   if (!MakeFolder(installed_) || !MakeFolder(waiting_)) return;
   std::error_code error;
-  std::vector<std::filesystem::path> items;
+  std::vector<std::string> names;
   for (std::filesystem::directory_iterator item(waiting_, error);
        !error && item != std::filesystem::directory_iterator{}; item.increment(error)) {
-    items.push_back(item->path());
+    names.push_back(item->path().filename().string());
   }
-  for (const auto& item : items) {
-    const auto name = item.filename().string();
+  // Without the whole list, a removal could go unnoticed beside the files that came after it.
+  if (error) return;
+  std::set<std::string> blocked;
+  for (const auto& name : names) {
     if (name.starts_with("discard-") && IsExtensionIdentifier(name.substr(8))) {
       const auto id = name.substr(8);
-      std::filesystem::remove_all(installed_ / id, error);
-      bool cleared = !error;
-      // What the extension saved goes with it, in every space. Earlier versions also ran it in the base profile.
-      for (std::filesystem::directory_iterator profile(profiles_, error);
-           !error && profile != std::filesystem::directory_iterator{}; profile.increment(error)) {
-        const auto owner = profile->path().filename().string();
-        if (!IsSpaceIdentifier(owner) && owner != kBaseProfile) continue;
-        const auto origin = "chrome-extension_" + id + "_0.indexeddb";
-        for (const auto& saved : {std::filesystem::path("Local Extension Settings") / id,
-                                  std::filesystem::path("Sync Extension Settings") / id,
-                                  std::filesystem::path("Managed Extension Settings") / id,
-                                  std::filesystem::path("IndexedDB") / (origin + ".leveldb"),
-                                  std::filesystem::path("IndexedDB") / (origin + ".blob")}) {
-          std::error_code failure;
-          std::filesystem::remove_all(profile->path() / saved, failure);
-          cleared = cleared && !failure;
-        }
-      }
-      if (cleared) std::filesystem::remove(item, error);
-    } else if (IsExtensionIdentifier(name) && IsPlainTree(item)) {
-      // Chromium keeps its own indexes in the old folder, so nothing of it is reused.
-      std::filesystem::remove_all(installed_ / name, error);
-      if (!error) std::filesystem::rename(item, installed_ / name, error);
-    } else {
-      std::filesystem::remove_all(item, error);
+      std::error_code failure;
+      if (Erase(id)) std::filesystem::remove(waiting_ / name, failure);
+      if (std::filesystem::exists(waiting_ / name, failure) || failure) blocked.insert(id);
+    } else if (!IsExtensionIdentifier(name) &&
+               !(name.starts_with("previous-") && IsExtensionIdentifier(name.substr(9)))) {
+      std::filesystem::remove_all(waiting_ / name, error);
     }
+  }
+  for (const auto& item : approved) {
+    if (!blocked.contains(item.id)) Promote(item);
   }
 }
 
@@ -432,20 +494,16 @@ std::vector<ActiveExtension> ExtensionFiles::Installed(const std::vector<Approve
     // The switch that lists folders separates them with commas.
     if (folder.string().find(',') != std::string::npos || !IsPlainTree(folder)) continue;
     std::error_code error;
-    if (item.digests.empty() && !std::filesystem::exists(folder / kRecord, error)) {
+    const bool unnamed = item.versions.front().digest.empty();
+    if (unnamed && !std::filesystem::exists(folder / kRecord, error)) {
       // Prepared by an earlier Plume, whose manifest already holds the developer's lists.
       std::filesystem::copy_file(folder / kManifest, folder / kRecord, error);
       if (error) continue;
     }
-    const auto digest = TreeDigest([NSURL fileURLWithFileSystemRepresentation:folder.c_str()
-                                                                  isDirectory:YES
-                                                                relativeToURL:nil],
-                                   @(kManifest));
-    if (digest.empty() || IdentifierFromManifest(folder) != item.id) continue;
-    if (!item.digests.empty() && std::find(item.digests.begin(), item.digests.end(), digest) == item.digests.end()) {
-      continue;
-    }
-    auto choice = item.choice;
+    const auto digest = TreeDigest(FolderAt(folder), @(kManifest));
+    const auto* version = item.Find(digest);
+    if (!version || IdentifierFromManifest(folder) != item.id) continue;
+    auto choice = version->choice;
     if (Arrange(folder, choice)) active.push_back({item.id, folder.string(), digest, std::move(choice)});
   }
   return active;

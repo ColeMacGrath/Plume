@@ -141,6 +141,8 @@ import SwiftUI
     /// - Parameter command: A browser control action.
     func perform(_ command: PageCommand) {
         guard phase == .ready else { return }
+        // The person moved on, so an earlier stop says nothing about the next page.
+        navigation.isReopened = false
         #if PLUME_STORE
             engine.perform(command)
         #else
@@ -281,6 +283,30 @@ import SwiftUI
         perform(.visit(address))
     }
 
+    /// Whether the person can open the page again after its process ended.
+    var canReopen: Bool {
+        guard navigation.failure == .terminated, let stop = navigation.stop, !stop.isRepeated else { return false }
+        return stop.address?.url.scheme?.lowercased() == "https" && navigation.reopen != nil
+    }
+
+    /// Opens a page again after its process ended, in the same tab and space.
+    ///
+    /// It is a new request for the address. A form is never sent again.
+    ///
+    /// - Parameter choice: What the person picked. The page stays stopped if hardened browsing can’t take effect.
+    func reopen(_ choice: StopChoice) {
+        guard canReopen, let stop = navigation.stop, let address = stop.address else { return }
+        var engine = navigation.engine
+        switch choice {
+        case .retry: break
+        case .harden: guard stop.harden?() == true else { return }
+        #if !PLUME_STORE
+            case .webKit: engine = .webKit
+        #endif
+        }
+        _ = navigation.reopen?(PageRestoration(address: address, engine: engine, isReopened: true))
+    }
+
     /// Opens the start page of a website that has no page at the requested address.
     ///
     /// - Parameter address: The start page from the answered request.
@@ -290,7 +316,7 @@ import SwiftUI
             _ = submit(address)
         } else {
             // The first page of a tab leaves no document behind, so the tab starts over.
-            navigation.replacePage?(PageRestoration(address: address, engine: navigation.engine))
+            _ = navigation.reopen?(PageRestoration(address: address, engine: navigation.engine))
         }
     }
 
@@ -308,7 +334,7 @@ import SwiftUI
     /// - Parameter text: The contents of the address field on Return.
     /// - Returns: False if the page is unavailable or the text could not safely become a request.
     func submit(_ text: String) -> Bool {
-        guard phase != .failed, let address = SearchProviders.shared.resolve(text)?.address else { return false }
+        guard phase != .failed, let address = SearchProviders.shared.submitted(text) else { return false }
         return submit(address)
     }
 
@@ -349,7 +375,8 @@ import SwiftUI
         outputFailed = false
         guard phase == .ready, !navigation.isLoading, navigation.failure == nil,
             saving ? PageOutput.saving : PageOutput.printing, let page = borrowedView, FrontWindow.holds(page),
-            let window = FrontWindow.current, let run = navigation.output?(window)
+            // An iPad can have two windows in front, and only the page’s own may show the panel.
+            let window = FrontWindow.of(page), let run = navigation.output?(window)
         else { outputFailed = true; return }
         #if os(macOS)
             if saving {

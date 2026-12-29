@@ -17,7 +17,7 @@ nonisolated struct ChromiumDragItem: Sendable {
         /// - Throws: A file error when the name is taken or the file can’t be marked as downloaded.
         func save(to url: URL) throws {
             try data.write(to: url, options: .withoutOverwriting)
-            do { try DownloadFiles.quarantine(url) } catch {
+            do { try DownloadPolicy.quarantine(url) } catch {
                 try FileManager.default.removeItem(at: url)
                 throw error
             }

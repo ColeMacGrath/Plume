@@ -1,3 +1,4 @@
+// plume-allow: only UIDevice tells an iPad, whose windows have buttons in the corner.
 import SwiftUI
 
 /// The whole screen: pages at the back, all tabs, then the glass.
@@ -53,9 +54,24 @@ struct StageView: View {
         .background { WindowReader(stage: stage).ignoresSafeArea(.keyboard) }
         .onChange(of: reduceMotion, initial: true) { stage.reduceMotion = reduceMotion }
         .onChange(of: hidesGap) { stage.animate(Feel.page) { stage.wantsNoGap = hidesGap } }
+        // Another window can rename the space or give it another color.
+        .onChange(of: stage.browser.root.directory.listings) { stage.browser.refresh() }
         // Private browsing looks different from everything else, down to the status bar.
-        .preferredColorScheme(stage.browser.space.isPrivate ? .dark : nil)
+        .preferredColorScheme(scheme)
         .persistentSystemOverlays(stage.isBarHidden ? .hidden : .automatic)
+    }
+
+    private var scheme: ColorScheme? {
+        if stage.browser.space.isPrivate { return .dark }
+        #if DEBUG
+            // A test opens Plume light or dark: -uitest-appearance <light or dark>.
+            switch UserDefaults.standard.string(forKey: "uitest-appearance") {
+            case "light": return .light
+            case "dark": return .dark
+            default: break
+            }
+        #endif
+        return nil
     }
 }
 
@@ -70,3 +86,12 @@ nonisolated extension BarGeometry {
             height: proxy.size.height + insets.top + insets.bottom)
     }
 }
+
+#if DEBUG
+    #Preview("Start page") {
+        TouchPreview(sites: [], pins: 6) { StageView(stage: $0) }
+    }
+    #Preview("Private") {
+        TouchPreview(sites: [], isPrivate: true) { StageView(stage: $0) }
+    }
+#endif

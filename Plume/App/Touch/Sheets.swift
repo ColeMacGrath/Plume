@@ -22,7 +22,7 @@ struct StageSheets: ViewModifier {
                     ShareSheet(url: url, page: page(at: url)).presentationDetents([.medium, .large])
                 }
             }
-            .tint(stage.browser.space.color)
+            .spaceTint(stage.browser.space.color)
         }
     }
 
@@ -38,6 +38,8 @@ struct StageSheets: ViewModifier {
     @ViewBuilder private func library(_ collection: LibraryCollection) -> some View {
         if !stage.browser.space.isPrivate, let source = LibraryAccess.ordinary(stage.browser.sessions) {
             LibrarySheet(stage: stage, collection: collection, source: source)
+                // It lists one space, so another space on screen needs a new one.
+                .id(ObjectIdentifier(stage.browser.tabs))
         } else {
             SceneMessage("Library unavailable", scene: .unavailable)
         }

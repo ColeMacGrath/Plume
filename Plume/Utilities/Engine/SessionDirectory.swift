@@ -11,14 +11,33 @@ nonisolated final class SessionDirectory: Sendable {
     /// Creates and locks an empty marker before any private content is written.
     /// - Parameter upload: The document UUID for an upload, or nil for an isolated rule list.
     /// - Throws: A file error if a new private directory cannot be reserved.
-    init(upload: String? = nil) throws {
-        let prefix: String
-        if let upload {
-            guard UUID(uuidString: upload)?.uuidString == upload else { throw CocoaError(.fileWriteInvalidFileName) }
-            prefix = "PlumeUpload-" + upload + "-"
-        } else {
-            prefix = "PlumeRules-"
+    convenience init(upload: String? = nil) throws {
+        if let upload, UUID(uuidString: upload)?.uuidString != upload {
+            throw CocoaError(.fileWriteInvalidFileName)
         }
+        try self.init(prefix: upload.map { "PlumeUpload-" + $0 + "-" } ?? "PlumeRules-")
+    }
+
+    /// Creates the folder for the unfinished files of one private window.
+    ///
+    /// - Returns: An empty, locked directory.
+    /// - Throws: A file error if a new private directory cannot be reserved.
+    static func forDownloads() throws -> SessionDirectory { try SessionDirectory(prefix: downloads) }
+
+    private static let downloads = "PlumeDownloads-"
+
+    /// Whether a folder has the place and the name of one made by ``forDownloads()``.
+    ///
+    /// - Parameter folder: The parent of a transfer’s own directory.
+    /// - Returns: False for any other folder, whatever it holds.
+    static func isForDownloads(_ folder: URL) -> Bool {
+        let name = folder.lastPathComponent
+        let suffix = String(name.suffix(36))
+        return name == downloads + suffix && UUID(uuidString: suffix)?.uuidString == suffix
+            && folder.deletingLastPathComponent().standardizedFileURL == URL.temporaryDirectory.standardizedFileURL
+    }
+
+    private init(prefix: String) throws {
         let root = URL.temporaryDirectory.appending(path: prefix + UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(
             at: root, withIntermediateDirectories: false,
@@ -73,10 +92,10 @@ nonisolated final class SessionDirectory: Sendable {
         else { return }
         for root in items {
             let name = root.lastPathComponent
-            guard name.hasPrefix("PlumeRules-") || name.hasPrefix("PlumeUpload-") else { continue }
+            guard ["PlumeRules-", "PlumeUpload-", downloads].contains(where: name.hasPrefix) else { continue }
             let suffix = String(name.suffix(36))
             guard UUID(uuidString: suffix)?.uuidString == suffix else { continue }
-            if name != "PlumeRules-" + suffix {
+            if name != "PlumeRules-" + suffix, name != downloads + suffix {
                 let page = String(name.dropFirst("PlumeUpload-".count).prefix(36))
                 guard UUID(uuidString: page)?.uuidString == page,
                     name == "PlumeUpload-" + page + "-" + suffix

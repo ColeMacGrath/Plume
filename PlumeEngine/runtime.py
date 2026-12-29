@@ -16,6 +16,7 @@ reviewed pin on the main branch. That check never stops a build and never change
     PlumeEngine/runtime.py check
     PlumeEngine/runtime.py ensure   # Plume scheme, install a missing personal development runtime
     PlumeEngine/runtime.py audit    # check upstream and vendored files without installing
+    PlumeEngine/runtime.py list     # installed versions, their disk use and which one this checkout needs
     PlumeEngine/runtime.py remove
     PlumeEngine/runtime.py tree DIRECTORY     # prints a folder's digest, for Preview.bundle
 
@@ -24,6 +25,7 @@ with the system trust store.
 """
 
 import contextlib
+import fcntl
 import hashlib
 import unicodedata
 import json
@@ -55,10 +57,11 @@ PUBLISHER = "https://cef-builds.spotifycdn.com/"
 REVIEWED = "https://raw.githubusercontent.com/ColeMacGrath/Plume/main/PlumeEngine/Runtime.json"
 DAY = 24 * 60 * 60
 BUNDLE = "com.moisesCordova.Plume"
-RELEASE_SIGNING = """// This Mac has Plume's provisioning profile, so Release uses its app identifier and iCloud container.
-PLUME_ENTITLEMENTS[config=Release] = Plume/PlumeCloud.entitlements
-SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Release] = PLUME_CLOUD $(inherited)
+RELEASE_SIGNING = """// This Mac has Plume's development profile, so the direct Mac app's Release uses its app identifier and iCloud
+// container. The App Store target needs profiles of its own and stays as it was. See SyncFlow.md.
+PLUME_DIRECT_CLOUD[config=Release] = YES
 """
+RECORD = "Installed.json"  # Beside the framework: which reviewed archive it came from.
 SKIPPED_IN_TREE = "_metadata"  # Chromium writes its rule indexes here when it loads an extension.
 
 
@@ -348,13 +351,94 @@ def audit():
         verify_sources(package, cef)
 
 
+@contextlib.contextmanager
+def writing():
+    """Let one command at a time change the installed versions. Every checkout on this Mac shares them."""
+    RUNTIME.mkdir(parents=True, exist_ok=True)
+    os.chmod(ENGINE_DATA, 0o700)
+    lock = os.open(RUNTIME / ".lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        recover()
+        yield
+    finally:
+        os.close(lock)
+
+
+def recover():
+    """Put back a version that was set aside when its replacement never arrived, and drop the ones that are done."""
+    for kept in RUNTIME.glob(".previous-*"):
+        target = RUNTIME / kept.name.removeprefix(".previous-")
+        if kept.is_symlink() or not re.fullmatch(VERSION, target.name):
+            continue
+        if target.exists():
+            remove_tree(kept)
+        else:
+            kept.rename(target)
+
+
+def promote(staging, target):
+    """Replace an installed version. Until the new one is in place, the old one can always come back."""
+    kept = RUNTIME / (".previous-" + target.name)
+    if target.exists():
+        target.rename(kept)
+    try:
+        staging.rename(target)
+    except OSError:
+        if kept.exists():
+            kept.rename(target)
+        raise
+    if kept.exists():
+        remove_tree(kept)
+
+
+def size(folder):
+    """The bytes a folder takes on disk."""
+    return sum((Path(root) / name).lstat().st_blocks * 512 for root, _, files in os.walk(folder) for name in files)
+
+
+def installed():
+    """Every installed version and its disk use."""
+    if not RUNTIME.is_dir():
+        return []
+    return [(path.name, size(path)) for path in sorted(RUNTIME.iterdir())
+            if re.fullmatch(VERSION, path.name) and path.is_dir() and not path.is_symlink()]
+
+
+def report():
+    """Say what is installed. Nothing is ever removed for space, because another checkout may still build with it."""
+    needed, versions = manifest()["cef"]["version"], installed()
+    for version, used in versions:
+        note = ", needed by this checkout" if version == needed else ""
+        print(f"{version}: {round(used / 1_000_000)} MB{note}")
+    print(f"{len(versions)} installed, {round(sum(used for _, used in versions) / 1_000_000)} MB in total, "
+          f"{round(shutil.disk_usage(RUNTIME if RUNTIME.is_dir() else Path.home()).free / 1_000_000)} MB free")
+
+
+def require_space(cef, *folders):
+    """Stop before a download that can't fit. The archive, its unpacked framework and some room for the system."""
+    needed = cef["bytes"] * 6
+    for folder in folders:
+        free = shutil.disk_usage(folder).free
+        if free < needed:
+            fail(f"Chromium needs about {round(needed / 1_000_000)} MB of free space and this Mac has "
+                 f"{round(free / 1_000_000)} MB. PlumeEngine/runtime.py list shows the installed versions")
+
+
 def install(identity, release, *, fresh=False, newer=None):
+    with writing():
+        install_alone(identity, release, fresh=fresh, newer=newer)
+
+
+def install_alone(identity, release, *, fresh, newer):
     data = newer or manifest()
     cef = data["cef"]
     target = RUNTIME / cef["version"]
+    if fresh and target.is_dir() and not target.is_symlink():
+        print("Another build has just installed this version")  # The caller still checks it.
+        return
     identity = identity or identity_for(team())
-    RUNTIME.mkdir(parents=True, exist_ok=True)
-    os.chmod(ENGINE_DATA, 0o700)
+    require_space(cef, RUNTIME, tempfile.gettempdir())
     # A build that was killed can't clean up. Unpacking takes about a minute, so an old folder is abandoned.
     for leftover in RUNTIME.glob(".staging-*"):
         if not leftover.is_symlink() and time.time() - leftover.stat().st_mtime > 60 * 60:
@@ -390,16 +474,15 @@ def install(identity, release, *, fresh=False, newer=None):
                 fail("the archive has no framework")
             print("Signing the framework with your team")
             sign(framework, identity, release)
-            read_only(framework)
+            (staging / RECORD).write_text(json.dumps({"version": cef["version"], "sha256": cef["sha256"]}) + "\n")
+            read_only(staging)
 
             if fresh:
                 if target.exists() or target.is_symlink():
                     fail("another installation is present")
                 if file_list(framework) != FILE_LIST.read_text():
                     fail("unexpected framework layout, review Runtime.xcfilelist")
-            elif target.exists():
-                remove_tree(target)
-            staging.rename(target)
+            promote(staging, target)
         finally:
             if staging.exists():
                 remove_tree(staging)
@@ -410,12 +493,28 @@ def install(identity, release, *, fresh=False, newer=None):
     print(f"Installed {target}")
 
 
+def check_record(target, cef):
+    """Refuse a copy that came from another archive than the reviewed one, for example before a corrected pin."""
+    record = target / RECORD
+    if not record.exists() and not record.is_symlink():
+        # Copies from before this record. Their version, signature and layout are still checked.
+        print("This Chromium was installed without a note of its archive. Run PlumeEngine/runtime.py install to add it.")
+        return
+    try:
+        came = None if record.is_symlink() else json.loads(record.read_text())
+    except (OSError, ValueError):
+        came = None
+    if came != {"version": cef["version"], "sha256": cef["sha256"]}:
+        fail("the installed Chromium came from another archive than the reviewed one. Run PlumeEngine/runtime.py install")
+
+
 def check():
     data = manifest()
     target = RUNTIME / data["cef"]["version"]
     framework = target / FRAMEWORK
     if not framework.exists():
         fail(f"not installed: {target}")
+    check_record(target, data["cef"])
     verify_signature(framework)
     if not FILE_LIST.exists() or FILE_LIST.read_text() != file_list(framework):
         fail("PlumeEngine/Runtime.xcfilelist doesn't list the installed framework; run install")
@@ -473,21 +572,42 @@ def prepare_signing():
     print("Saved your signing team in Local.xcconfig")
 
 
+def device():
+    """This Mac's identifier in development profiles."""
+    reply = subprocess.run(["/usr/sbin/system_profiler", "-json", "SPHardwareDataType"], check=True, capture_output=True)
+    return json.loads(reply.stdout)["SPHardwareDataType"][0]["provisioning_UDID"]
+
+
+def fits(profile, team_id, bundle):
+    """Whether a profile is a current Mac development one that allows Plume's identifier, iCloud and its messages."""
+    grants = profile["Entitlements"]
+    services = grants["com.apple.developer.icloud-services"]
+    return ("OSX" in profile["Platform"] and not profile.get("ProvisionsAllDevices")
+            and bool(profile["ProvisionedDevices"])  # Only development profiles name their devices.
+            and profile["ExpirationDate"].replace(tzinfo=timezone.utc) > datetime.now(timezone.utc)
+            and grants["com.apple.application-identifier"] == f"{team_id}.{bundle}"
+            and f"iCloud.{BUNDLE}" in grants["com.apple.developer.icloud-container-identifiers"]
+            and (services == "*" or "CloudKit" in services)
+            and grants["com.apple.developer.aps-environment"] == "development")
+
+
 def provisioned(team_id, bundle):
-    """Whether Xcode has a current development profile here for the team's own browser and its iCloud container."""
+    """Whether Xcode has a development profile that this Mac can really sign with. Xcode still decides when it builds."""
     folders = [Path.home() / "Library/Developer/Xcode/UserData/Provisioning Profiles",
                Path.home() / "Library/MobileDevice/Provisioning Profiles"]
     for path in sorted(path for folder in folders for path in folder.glob("*.provisionprofile")):
         reply = subprocess.run(["/usr/bin/security", "cms", "-D", "-i", str(path)], capture_output=True)
         try:
             profile = plistlib.loads(reply.stdout)
-            grants = profile["Entitlements"]
-            if ("OSX" in profile["Platform"] and not profile.get("ProvisionsAllDevices")
-                    and profile["ExpirationDate"].replace(tzinfo=timezone.utc) > datetime.now(timezone.utc)
-                    and grants["com.apple.application-identifier"] == f"{team_id}.{bundle}"
-                    and f"iCloud.{BUNDLE}" in grants["com.apple.developer.icloud-container-identifiers"]):
+            if not fits(profile, team_id, bundle):
+                continue
+            # The slower questions come last: a listed certificate with its key here, and this very Mac.
+            listed = {hashlib.sha1(bytes(item)).hexdigest().upper() for item in profile["DeveloperCertificates"]}
+            if (any(unit == team_id and identity in listed for identity, unit in identities())
+                    and device() in profile["ProvisionedDevices"]):
                 return True
-        except (plistlib.InvalidFileException, ValueError, KeyError, TypeError, AttributeError):
+        except (plistlib.InvalidFileException, ValueError, LookupError, TypeError, AttributeError, OSError,
+                subprocess.SubprocessError):
             continue  # An unreadable or unrelated profile proves nothing.
     return False
 
@@ -502,11 +622,11 @@ def prepare_release():
     if os.environ.get("GITHUB_ACTIONS") == "true" or local.is_symlink() or not local.is_file():
         return
     text = local.read_text()
-    if re.search(r"^\s*(PLUME_ENTITLEMENTS|PLUME_BUNDLE_ID)\b", text, re.MULTILINE) or not provisioned(team(), BUNDLE):
+    if re.search(r"^\s*(PLUME_ENTITLEMENTS|PLUME_DIRECT_CLOUD|PLUME_BUNDLE_ID)\b", text, re.MULTILINE) or not provisioned(team(), BUNDLE):
         return
     with open(local, "a") as output:
         output.write(("" if text.endswith("\n") else "\n") + RELEASE_SIGNING)
-    print("Release builds now use Plume's app identifier and iCloud container")
+    print("Release builds of the direct Mac app now use Plume's app identifier and iCloud container")
 
 
 def order(version):
@@ -597,7 +717,8 @@ def build():
 
 def remove():
     if RUNTIME.exists():
-        remove_tree(RUNTIME)
+        with writing():  # Waits for an installation that is still running.
+            remove_tree(RUNTIME)
     print("Removed the Chromium runtime. Profiles are kept.")
 
 
@@ -620,6 +741,8 @@ def main(arguments):
         audit()
     elif command == "check":
         check()
+    elif command == "list" and not rest:
+        report()
     elif command == "remove":
         remove()
     elif command == "tree" and len(rest) == 1:

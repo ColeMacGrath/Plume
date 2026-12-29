@@ -1,4 +1,5 @@
 #if DEBUG
+    // plume-allow: a page is a UIView on iPhone and iPad, so its stand-in is one too.
     import SwiftUI
 
     /// A page whose load outcome is controlled by a test or preview.

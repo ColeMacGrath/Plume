@@ -39,3 +39,9 @@ struct TextSizeCard: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { TextSizeCard(stage: $0) }
+    }
+#endif

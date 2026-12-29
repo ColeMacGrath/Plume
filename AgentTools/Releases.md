@@ -4,7 +4,7 @@ The workflow in [chromium.yml](../.github/workflows/chromium.yml) runs on the de
 
 ## Automatic engine updates
 
-At 08:27 UTC daily and on main pushes, inspection considers only stable Mac ARM64 minimal XZ packages on the reviewed branch named by `cef_track` in `PlumeEngine/Runtime.json`. It takes the highest Chromium and then CEF version on that branch, whatever the order of the index. Other branches are ignored, so an upload elsewhere cannot block a release. Older entries on the branch are not validated. A newer build on the branch in another format stops automation with an explicit error. A new release needs a verified commit on the official CEF release branch that follows the pinned commit, an archive within a quarter of the pinned size, a matching Chromium compatibility declaration and the exact Chromium source tag. The publisher supplies the archive, size and SHA-1. Plume computes SHA-256, checks the generated version header against a local template and requires all other vendored files to match. Each job independently reproduces the same Git revision. The Mac downloads the archive again, verifies both hashes and checks the embedded file list before building.
+At 08:27 UTC daily and on main pushes, inspection considers only stable Mac ARM64 minimal XZ packages on the reviewed branch named by `cef_track` in `PlumeEngine/Runtime.json`. It takes the highest Chromium and then CEF version on that branch, whatever the order of the index. Other branches are ignored, so an upload elsewhere cannot block a release. Every entry on the branch, old ones too, needs a readable version, a matching Chromium version and the same files wherever it is repeated. Otherwise the run stops, because a list that contradicts itself can’t name the newest build. What the files are is checked only for the newest build and for the pin. The error says whether the branch has no build, the newest entry has no package yet, or its format can’t be used. A new release needs a verified commit on the official CEF release branch that follows the pinned commit, an archive within a quarter of the pinned size, a matching Chromium compatibility declaration and the exact Chromium source tag. The publisher supplies the archive, size and SHA-1. Plume computes SHA-256, checks the generated version header against a local template and requires all other vendored files to match. Each job that compiles, signs or publishes reproduces the same Git revision by itself. The Mac downloads the archive again, verifies both hashes and checks the embedded file list before building.
 
 These checks trust the binary publisher. A verified source commit cannot establish that the publisher compiled those exact bytes. Changes to headers, wrapper code or runtime layout beyond the typed version fields stop automation. Review new APIs, sandbox behavior, file lists and licenses before adapting the integration. Extension updates stay separately pinned.
 
@@ -12,13 +12,32 @@ These checks trust the binary publisher. A verified source commit cannot establi
 
 Plume follows CEF's Extended branches, every fourth Chromium milestone such as 156, 160 and 164. CEF keeps them patched for about eight weeks. Its other stable branches stop after about two weeks. Its LTS branches receive only platform-agnostic fixes and currently lack Mac ARM64 builds. See [CEF branches](https://chromiumembedded.github.io/cef/branches_and_building). Automation can change the pin within the branch but never `cef_track`. New patches on the tracked branch arrive automatically. The branch moves about every eight weeks, as soon as CEF publishes a stable Mac ARM64 XZ build of the next Extended milestone, not when the old branch nears its end. Never pin a beta.
 
-The scheduled run also compares the pin with Google's Chrome Extended channel using the public [VersionHistory API](https://developer.chrome.com/docs/web-platform/versionhistory/guide). The bounded reply is advisory and never selects an archive. The job summary reports when CEF has not yet published Chrome's newest Extended patch. It suggests a preflight when CEF publishes a beta of the next Extended milestone. Compare that beta's headers and wrapper with the vendored set without changing the pin, so the migration is ready on the day CEF marks it stable. The job fails without blocking a release when CEF publishes a stable XZ build of a newer Extended milestone or the tracked milestone leaves Chrome Extended. Then migrate that week. Update the vendored headers and wrapper from the verified archive, adapt the engine, recheck the Blink feature names and privacy switches, and confirm that an idle engine makes no unexpected external requests. Regenerate `Runtime.xcfilelist` with `runtime.py install` and change `cef_track` with the pin in one reviewed commit. Run `python3 -IB AgentTools/chromium.py freshness` for the same report locally.
+The scheduled run also compares the pin with Google's Chrome Extended channel using the public [VersionHistory API](https://developer.chrome.com/docs/web-platform/versionhistory/guide). The bounded reply is advisory and never selects an archive. The job summary reports when CEF has not yet published Chrome's newest Extended patch. It suggests a preflight when CEF publishes a beta of the next Extended milestone. Compare that beta's headers and wrapper with the vendored set without changing the pin, so the migration is ready on the day CEF marks it stable. It also names an entry of the next milestone that Plume can’t use and why, and a milestone that only one of the two lists has, or that they put on different branches. The job fails without blocking a release when CEF publishes a stable XZ build of a newer Extended milestone, when its entry contradicts itself, or when the tracked milestone leaves Chrome Extended. Then migrate that week. Update the vendored headers and wrapper from the verified archive, adapt the engine, recheck the Blink feature names and privacy switches, and confirm that an idle engine makes no unexpected external requests. Regenerate `Runtime.xcfilelist` with `runtime.py install` and change `cef_track` with the pin in one reviewed commit. Run `python3 -IB AgentTools/chromium.py freshness` for the same report locally.
 
 Only the publishing job can write releases or pull requests. After testing, notarization and attestations, it pushes the verified three-file revision to its own automation branch. It opens a pull request against the exact main revision and merges only a non-draft PR created by the Actions bot for that head. It never submits an approval. Publication requires the expected two parents and the tested source tree at the new main tip. A concurrent change or failed merge blocks publication. The bot token avoids a recursive push run.
 
-The release tag and signed manifest identify the tested commit on the PR branch. The workflow attestation identifies the original triggering commit. A normal main release uses the same revision for both. If publication fails after the PR merges, use a manual run on the new main. Never force-push or reuse an older build.
+The release tag and signed manifest identify the tested commit on the PR branch. The workflow attestation identifies the original triggering commit. A normal main release uses the same revision for both. Never force-push or reuse an older build.
 
-On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files and compiles the installer. Publication runs build and test signed Debug and build the signed Release. Other runs use ad hoc compilation for both configurations and cannot publish. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs reject Swift package dependencies before compilation and check for unexpected package checkouts. Keep the Plume and CEF license notices and the pinned engine verification.
+### What can happen between the checks
+
+GitHub offers no single step for all of this, so know what each check can prevent and what it only notices.
+
+| Moment | What protects it | If it goes wrong |
+|---|---|---|
+| Main changes just before the merge | GitHub compares only the head of the pull request, not its base. Plume checks main right before | The merge can include that change. The parents and the source tree then differ from the tested ones, so nothing is published |
+| Main changes after the merge | Main must still be the merge commit when publication begins | Nothing is published |
+| Publication stops halfway | The GitHub command makes a draft, adds both files and only then publishes | See below |
+
+After an interruption, look before running anything again:
+
+1. **Merged, no release and no tag.** Main has the new pin. Start a manual run on main.
+2. **A draft without a tag.** Nobody received it. Delete the draft, then start a manual run.
+3. **A published release with both files.** It is done. Check it as described in [Verify and recover](#verify-and-recover).
+4. **A tag without a published release, or a release with one file.** The next run refuses to guess. Find out which build people could download. If nobody could, remove that tag and the draft and start a manual run, which gets a higher number.
+
+Never add a file to an immutable release or move its tag.
+
+On a main push or manual run, the hosted Apple silicon job verifies the pinned downloads and vendored files and compiles the installer. Publication runs build and test signed Debug and build the signed Release. Other runs use ad hoc compilation for both configurations and cannot publish. When inspection found a newer engine, they compile that proposal instead of the pin on main, and the job summary names the revision, the engine and which of the two it was. A scheduled run compiles only when it can publish. Use a clean runner with Xcode 27.3 and no local signing file. Both jobs reject Swift package dependencies before compilation and check for unexpected package checkouts. Keep the Plume and CEF license notices and the pinned engine verification.
 
 ## Version numbers
 
@@ -37,11 +56,20 @@ The signed feed carries both as `version` and `release`. `AgentTools/store.py` r
 
 Releases up to 0.1.x used the third number for Chromium. The first release after one of them may start at a lower version. This exception ends by itself with that release.
 
-The release title records the visible version and build. A separate CEF line in the notes records the engine. Missing or inconsistent history, engine rollbacks and lower versions block publication. Run `python3 -IB AgentTools/test_release_version.py` for offline examples.
+The release title records the visible version and build. A separate CEF line in the notes records the engine. Missing or inconsistent history, engine rollbacks and lower versions block publication. The newest release must belong to the newest `build-` tag. A list without releases counts as the first publication only when there is no such tag either. Run `python3 -IB AgentTools/test_release_version.py` for offline examples.
+
+### Start the history again
+
+Removing old releases on purpose leaves their tags behind, and the next run stops because it can’t tell that from a lost history. Keep the tags. They prove which build numbers are taken and hold the security floor that people already received.
+
+1. Note the newest tag, for example `build-25`.
+2. Set the repository variable `PLUME_RESTART` to exactly that name.
+3. Publish. The version counts from zero again, and the build number keeps rising.
+4. Delete the variable. It means nothing once a newer tag exists.
 
 ## Test the browser
 
-Run `AgentTools/browser-check` from a personal development checkout. The release job prepares the same signed Debug host with `build-for-testing`. It then deletes the temporary keychain, lists the runner's own keychains again and ends the step holding credentials. Chromium keeps the key for its cookies in a listed keychain, so the restart test needs that list. A new step uses `test-without-building` before uploading either asset. It requires results for the two-page test as well as the Chromium, download, protection, update, assistant and link privacy suites. The same-space session, confirmed port change and local resource filter tests must each report a pass. A failed, skipped or missing test blocks publication.
+Run `AgentTools/browser-check` from a personal development checkout. The release job prepares the same signed Debug host with `build-for-testing`. It then deletes the temporary keychain, lists the runner's own keychains again and ends the step holding credentials. It checks both and stops if either failed, so no test ever starts beside a signing key. A failed build stays the reported failure, with the failed cleanup named after it. Chromium keeps the key for its cookies in a listed keychain, so the restart test needs that list. A new step uses `test-without-building` before uploading either asset. It requires results for the two-page test as well as the Chromium, download, protection, update, assistant and link privacy suites. The same-space session, confirmed port change and local resource filter tests must each report a pass. A failed, skipped or missing test blocks publication.
 
 The hosted runner reports a failed suite, a simple method name matched against the checked-in test source and a line number when available. Unrecognized method names fall back to the suite. Keep result bundles, test arguments, paths and assertion messages private. Reproduce failures locally with the same commit and test selection.
 
@@ -78,7 +106,7 @@ A thief with the current pair can do the same, so this replaces keys in good ord
 
 | Field | Meaning |
 |---|---|
-| `secureBuild` | The oldest build without a serious problem, or `null`. Older copies call the update a security update and may download it over a hotspot. Never lower it. |
+| `secureBuild` | The oldest build without a serious problem, or `null`. Older copies call the update a security update and may download it over a hotspot. Never lower it. The release compares it with the file at the newest build tag and stops if it went down. |
 | `systems` | The latest security release of each supported macOS from [Apple’s list](https://support.apple.com/en-us/100100). Change it with the next release after Apple publishes one. An old value only means a missing notice. |
 | `chromium` | Reviewed decisions by exact CEF version, `true` for a confirmed issue and `false` to take it back. |
 

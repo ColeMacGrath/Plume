@@ -53,7 +53,9 @@
     if (!original) return;
     provide(space, name, async (...values) => {
       const result = await original(...values);
-      await ask(space + '.' + name, ...await describe(values)).catch(() => {});
+      // Chromium already did it, so this is no failure of the call. Nothing about a page is named.
+      await ask(space + '.' + name, ...await describe(values)).catch(() =>
+        console.warn('Plume could not show the change of ' + space + '.' + name + '.'));
       return result;
     });
   };
@@ -61,20 +63,25 @@
   // Events. Plume wakes the worker with a message only for events that the extension listens to.
   const events = new Map();
   let announced;
+  let attempts = 0;
   const announce = () => {
     if (announced) return;
     announced = Promise.resolve().then(() => {
       announced = undefined;
       const names = [...events].filter(([, listeners]) => listeners.size).map(([name]) => name);
-      return ask('listen', worker ? 'worker' : 'page', names).catch(() => {});
+      return ask('listen', worker ? 'worker' : 'page', names).then(() => { attempts = 0; }, () => {
+        // Without this list no event arrives. A few later tries cover a moment when Plume was busy.
+        if (attempts < 4) setTimeout(announce, 1000 * 3 ** attempts++);
+      });
     });
   };
-  const event = (space, name) => {
+  const event = (space, name, filters = false) => {
     const listeners = new Map();
     events.set(space + '.' + name, listeners);
     replace(space, name, {
       addListener(listener, filter) {
         if (typeof listener !== 'function') throw new TypeError('A listener must be a function.');
+        if (filter != null && !filters) throw new Error('This event does not support filters.');
         listeners.set(listener, filter);
         announce();
       },
@@ -84,7 +91,9 @@
     });
   };
   const deliver = (name, values) => {
-    for (const listener of [...events.get(name)?.keys() ?? []]) {
+    for (const [listener, filter] of [...events.get(name) ?? []]) {
+      // Every window of Plume is an ordinary one.
+      if (filter?.windowTypes && !filter.windowTypes.includes('normal')) continue;
       try { listener(...values); } catch (error) { console.error(error); }
     }
   };
@@ -127,18 +136,9 @@
       && (!addresses || (tab.url !== undefined && addresses.some(address => address.test(tab.url))))
       && (!title || (tab.title !== undefined && title.test(tab.title))));
   };
-  const find = async id => {
-    const tab = (await query()).find(tab => tab.id === id);
-    if (!tab) throw new Error('No tab with id: ' + id + '.');
-    return tab;
-  };
-  const active = async () => (await query({active: true, currentWindow: true}))[0]?.id;
+  const find = id => ask('tabs.get', id);
   // Many functions take an optional tab first and mean the visible one without it.
-  const chosen = async id => {
-    const tab = id ?? await active();
-    if (tab === undefined) throw new Error('No active tab.');
-    return tab;
-  };
+  const chosen = async id => id ?? (await find(null)).id;
   provide('tabs', 'query', query);
   provide('tabs', 'get', find);
   provide('tabs', 'getCurrent', () => ask('tabs.getCurrent', worker ? null : location.href));
@@ -146,6 +146,10 @@
     properties.active !== false, properties.windowId === -2 ? null : properties.windowId ?? null));
   provide('tabs', 'update', async (id, properties) => {
     if (typeof id === 'object' && id !== null) [id, properties] = [undefined, id];
+    // An extension that believes a tab is silent or pinned goes on with the wrong idea.
+    if (properties?.muted || properties?.pinned) {
+      throw new Error('Plume leaves sound and pins to the person.');
+    }
     const tab = await chosen(id);
     await ask('tabs.update', tab, properties ?? {});
     return find(tab);
@@ -158,12 +162,17 @@
   });
   // A clear refusal, because an extension that believes a tab moved goes on with the wrong one.
   provide('tabs', 'move', async () => { throw new Error('Tabs cannot be edited right now. Plume keeps their order.'); });
-  provide('tabs', 'duplicate', async id => ask('tabs.create', (await find(id)).url ?? null, true));
+  provide('tabs', 'duplicate', async id => {
+    const {url} = await find(id);
+    if (!url) throw new Error('This extension has no access to the address of tab ' + id + '.');
+    return ask('tabs.create', url, true);
+  });
   for (const name of ['reload', 'goBack', 'goForward']) {
     provide('tabs', name, async id => ask('tabs.' + name, await chosen(typeof id === 'object' ? undefined : id)));
   }
-  provide('tabs', 'captureVisibleTab', (id, options) =>
-    ask('tabs.captureVisibleTab', (typeof id === 'object' ? id : options) ?? {}));
+  provide('tabs', 'captureVisibleTab', (id, options) => typeof id === 'number'
+    ? ask('tabs.captureVisibleTab', options ?? {}, id === -2 ? null : id)
+    : ask('tabs.captureVisibleTab', id ?? options ?? {}, null));
   provide('tabs', 'getZoom', async id => ask('tabs.getZoom', await chosen(id)));
   provide('tabs', 'setZoom', async (id, factor) =>
     ask('tabs.setZoom', await chosen(factor === undefined ? undefined : id), factor ?? id));
@@ -173,9 +182,10 @@
   // Windows. A page asked for in its own window opens as a tab.
   const frames = async (options = {}) => {
     const {windows, tabs, current} = await ask('tabs');
+    const inside = options.populate ? Map.groupBy(tabs, tab => tab.windowId) : undefined;
     return {current, windows: windows.map(window => ({
       ...window, type: 'normal', state: 'normal', alwaysOnTop: false, incognito: false,
-      ...(options.populate ? {tabs: tabs.filter(tab => tab.windowId === window.id)} : {}),
+      ...(inside ? {tabs: inside.get(window.id) ?? []} : {}),
     }))};
   };
   const frame = async (id, populate) => {
@@ -188,22 +198,27 @@
   provide('windows', 'get', (id, options) => frame(id, options?.populate));
   provide('windows', 'getCurrent', options => frame(undefined, options?.populate));
   provide('windows', 'getLastFocused', options => frame(undefined, options?.populate));
-  provide('windows', 'update', async (id, properties) => {
-    if (properties?.focused) await ask('windows.focus', id);
-    return frame(id);
+  provide('windows', 'update', async (id, properties = {}) => {
+    // Checked first, so a refused change leaves everything as it was.
+    for (const [name, value] of Object.entries(properties)) {
+      if (value === undefined || (name === 'focused' && value) || (name === 'state' && value === 'normal')) continue;
+      throw new Error('Plume does not let extensions change ' + name + ' of a window.');
+    }
+    const window = await frame(id);
+    if (!properties.focused) return window;
+    await ask('windows.focus', window.id);
+    return frame(window.id);
   });
   provide('windows', 'create', async (properties = {}) => {
     // An ordinary tab would save what the person expects to stay private.
     if (properties?.incognito) throw new Error('Plume does not open private windows for extensions.');
     if (properties?.tabId !== undefined) throw new Error('Tabs cannot be edited right now. Plume keeps their order.');
-    const opened = [];
-    for (const url of list(properties.url ?? null)) {
-      opened.push(await ask('tabs.create', url, properties.focused !== false));
-    }
-    return {...await frame(opened[0]?.windowId), tabs: opened};
+    const {window, tabs} = await ask('windows.create', list(properties?.url ?? null), properties?.focused !== false);
+    return {...await frame(window), tabs};
   });
-  provide('windows', 'remove', async id => ask('tabs.remove', (await query({windowId: id})).map(tab => tab.id)));
-  for (const name of ['onCreated', 'onRemoved', 'onFocusChanged', 'onBoundsChanged']) event('windows', name);
+  // Only the tabs that this extension opened with the function above. The person's own tabs stay.
+  provide('windows', 'remove', id => ask('windows.remove', id));
+  for (const name of ['onCreated', 'onRemoved', 'onFocusChanged', 'onBoundsChanged']) event('windows', name, true);
 
   // The toolbar button, the menus and the pages that belong to it.
   provide('runtime', 'openOptionsPage', () => ask('runtime.openOptionsPage'));
@@ -281,15 +296,18 @@
     });
   }
 
-  // Protection settings belong to the person, in Plume's own Settings. Chrome answers the same way under a policy.
+  // Protection settings belong to the person, in Plume's own Settings. A change is refused, never only ignored.
   if (kept?.privacy) {
+    const refuse = async () => { throw new Error('This setting is controlled by the person who uses Plume.'); };
+    const refused = (details, done) =>
+      typeof done === 'function' ? void refuse().catch(error => answer(done, undefined, error)) : refuse();
     const setting = () => ({
       get: (details, done) => {
         const value = {value: false, levelOfControl: 'not_controllable'};
         return typeof done === 'function' ? void Promise.resolve().then(() => done(value)) : Promise.resolve(value);
       },
-      set: (details, done) => typeof done === 'function' ? void Promise.resolve().then(() => done()) : Promise.resolve(),
-      clear: (details, done) => typeof done === 'function' ? void Promise.resolve().then(() => done()) : Promise.resolve(),
+      set: refused,
+      clear: refused,
       onChange: {addListener() {}, removeListener() {}, hasListener: () => false, hasListeners: () => false},
     });
     const group = names => Object.fromEntries(names.map(name => [name, setting()]));

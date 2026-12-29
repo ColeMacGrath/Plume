@@ -13,12 +13,23 @@ chain="$work/signing.keychain-db"
 # Signing sees only its own keychain. The browser tests come later, and Chromium finds the key for its cookies only
 # while the runner's own keychains are listed, so their list returns at the end.
 listed=()
-while IFS= read -r line; do line=${line#*\"}; listed+=("${line%\"}"); done < <(security list-keychains -d user)
+keychains() { security list-keychains -d user | sed -e 's/^[^"]*"//' -e 's/"$//'; }
+while IFS= read -r line; do listed+=("$line"); done < <(keychains)
 [[ ${#listed[@]} -gt 0 ]] || { echo "Expected the runner's own keychain." >&2; exit 1; }
+# The browser tests start only after this step succeeds, so a signing key that may still be reachable has to fail it.
+# A build that had already failed keeps its own result.
 restore() {
-    security delete-keychain "$chain" >/dev/null 2>&1 || true
-    security list-keychains -d user -s "${listed[@]}" || true
-    rm -rf "$work"
+    local status=$? clean=true
+    trap - EXIT
+    if [[ -e "$chain" ]]; then security delete-keychain "$chain" >/dev/null 2>&1 || clean=false; fi
+    security list-keychains -d user -s "${listed[@]}" >/dev/null 2>&1 || clean=false
+    [[ "$(keychains 2>/dev/null)" == "$(printf '%s\n' "${listed[@]}")" ]] || clean=false
+    rm -rf "$work" 2>/dev/null || clean=false
+    if [[ $clean == false ]]; then
+        echo "The signing keychain was not removed completely. Nothing else may run on this machine." >&2
+        [[ $status -ne 0 ]] || status=1
+    fi
+    exit "$status"
 }
 trap restore EXIT
 printf '%s' "$CLOUD_PROFILE" | base64 -D > "$work/Plume.provisionprofile"

@@ -8,8 +8,9 @@ struct SearchSettings: View {
 
     var body: some View {
         @Bindable var providers = providers
-        Section("Search") {
+        Section {
             let engines = Picker("Default search engine", selection: $providers.choice) {
+                if providers.needsChoice { Text("Not chosen").tag("") }
                 ForEach(providers.all) { item in
                     Text(verbatim: "\(item.name)  ·  :\(item.shortcut)").tag(item.shortcut)
                 }
@@ -20,6 +21,13 @@ struct SearchSettings: View {
             #else
                 engines
             #endif
+            if providers.needsChoice {
+                Label(
+                    "Plume can’t read the search engine you chose. Choose one to search again.",
+                    systemImage: "exclamationmark.triangle"
+                )
+                .font(.callout)
+            }
             if let host = providers.provider(for: "")?.host {
                 LabeledContent("Search destination") {
                     Text(verbatim: host).foregroundStyle(theme.ink).textSelection(.enabled)
@@ -63,6 +71,8 @@ struct SearchSettings: View {
             Text("Use :g, :d or :b before a phrase to search once with Google, DuckDuckGo or Brave Search.")
                 .font(Theme.body.weight(.medium)).foregroundStyle(theme.ink)
                 .accessibilityIdentifier("searchShortcuts")
+        } header: {
+            Text("Search").sectionText()
         }
     }
 }

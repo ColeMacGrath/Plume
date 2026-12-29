@@ -38,7 +38,7 @@ import Observation
         session.tabs.append(tab)
         select(id)
         guard session.selection == id else {
-            remove(id)
+            remove([id])
             return false
         }
         return true
@@ -111,7 +111,7 @@ import Observation
             select(tab.id)
             guard session.selection == tab.id else {
                 settingsPages[tab.id] = nil
-                remove(tab.id)
+                remove([tab.id])
                 return false
             }
             return true
@@ -286,7 +286,7 @@ import Observation
     private func discard(_ id: UUID) {
         guard pages[id] == nil else { return }
         pendingVisits.remove(id)
-        remove(id)
+        remove([id])
     }
 
     /// Opens a row of the sidebar.
@@ -660,6 +660,20 @@ import Observation
     /// The currently selected tab.
     var selected: Tab? { session.tabs.first { $0.id == session.selection } }
 
+    /// Where each tab stood the last time one was looked up.
+    @ObservationIgnored private var places: [UUID: Int] = [:]
+
+    /// Finds a tab without going through the whole list each time.
+    ///
+    /// - Parameter id: A window-local tab identifier.
+    /// - Returns: The tab, or nil once it closed.
+    func tab(_ id: UUID) -> Tab? {
+        let tabs = session.tabs
+        if let place = places[id], tabs.indices.contains(place), tabs[place].id == id { return tabs[place] }
+        places = Dictionary(tabs.enumerated().map { ($1.id, $0) }) { first, _ in first }
+        return places[id].map { tabs[$0] }
+    }
+
     /// Ephemeral grouping for an ordinary window's extension events.
     let extensionWindow = UUID()
 
@@ -687,7 +701,8 @@ import Observation
     private let delay: Duration
     private var pendingVisits = Set<UUID>()
     private var window: UUID?
-    private var unreadable = false
+    /// Whether the saved tabs of this window couldn’t be read, so nothing may replace or delete them.
+    private(set) var unreadable = false
     @ObservationIgnored private var pages: [UUID: any TabContent] = [:]
     @ObservationIgnored private var labels: [UUID: PageDecoration] = [:]
     @ObservationIgnored private var pictures: [UUID] = []
@@ -717,9 +732,10 @@ import Observation
     /// - Parameters:
     ///   - id: The window whose tabs should be loaded.
     ///   - fresh: Keep only closed pins when opening an ordinary browser window.
+    ///   - resting: Load nothing, not even the tab that was on screen. Every tab stays in the list.
     ///   - share: Receives the saved session and returns the closed pins of the space, or `nil` to keep this window’s own.
     func restore(
-        _ id: UUID, fresh: Bool = false, share: ((TabSession?) async -> [Tab]?)? = nil
+        _ id: UUID, fresh: Bool = false, resting: Bool = false, share: ((TabSession?) async -> [Tab]?)? = nil
     ) async {
         guard !ready, window == nil else { return }
         window = id
@@ -749,6 +765,8 @@ import Observation
                 if let data = tab.pinIcon { decoration(for: tab.id).display(data.base64EncodedString()) }
             }
         }
+        // An empty start tab loads nothing, so it can take the place of the page that waits.
+        if resting { session.selection = session.tabs.first(where: isEmptyStart)?.id }
         #if DEBUG
             // Only the first window makes the sample pins. The next ones receive them like any other pin.
             let samples = ["-uitest-start", "-uitest-sidebar"].first(where: CommandLine.arguments.contains)
@@ -790,11 +808,14 @@ import Observation
     }
 
     /// Adds an article tab and makes it current.
-    func add() {
-        guard ready, session.tabs.count < 1000 else { return }
+    ///
+    /// - Returns: The new tab, or nil when the window can’t add one.
+    @discardableResult func add() -> UUID? {
+        guard ready, session.tabs.count < 1000 else { return nil }
         let tab = Tab()
         session.tabs.append(tab)
         select(tab.id)
+        return tab.id
     }
 
     /// Opens a confirmed link beside the original tab and its children.
@@ -819,19 +840,19 @@ import Observation
         return child.id
     }
 
-    private func append(_ address: WebAddress, selecting: Bool) -> Bool {
-        guard address.url.scheme?.lowercased() == "https" else { return false }
+    private func append(_ address: WebAddress, selecting: Bool) -> UUID? {
+        guard address.url.scheme?.lowercased() == "https" else { return nil }
         let tab = Tab(address: address, state: .asleep)
         session.tabs.append(tab)
         pendingVisits.insert(tab.id)
         if selecting { select(tab.id) } else { save() }
-        return true
+        return tab.id
     }
 
     private func tab(showing page: PageNavigation) -> UUID? { pages.first { $0.value.navigation === page }?.key }
 
     #if !PLUME_STORE
-        private func add(_ panel: ChromePanel) -> Bool {
+        private func add(_ panel: ChromePanel) -> UUID? {
             let tab = Tab(extensionPage: true)
             panels[tab.id] = panel
             panel.onClose = { [weak self] in self?.close(tab.id) }
@@ -841,10 +862,10 @@ import Observation
             select(tab.id)
             guard session.selection == tab.id else {
                 panels[tab.id] = nil
-                remove(tab.id)
-                return false
+                remove([tab.id])
+                return nil
             }
-            return true
+            return tab.id
         }
     #endif
 
@@ -1075,6 +1096,7 @@ import Observation
             return true
         }
         if pendingVisits.remove(id) != nil { page.navigation.recordInitialVisit = true }
+        page.navigation.isReopened = restoration.isReopened
         page.navigation.allowsTabPicture = allowsPictures
         if !isPrivate, restoration.httpVisit == nil { page.navigation.extensionWindow = extensionWindow }
         if !isPrivate, let page = page as? BrowserModel {
@@ -1270,6 +1292,11 @@ import Observation
         icon.display(data.base64EncodedString())
     }
 
+    /// Whether this window can hold one more tab.
+    ///
+    /// Closed pins count too.
+    var hasRoom: Bool { session.tabs.count < 1000 }
+
     /// Pins the site that a pinned tab moved on to.
     ///
     /// The open page becomes the new pin, last in the group. The first site keeps its place, name and picture as a
@@ -1278,7 +1305,7 @@ import Observation
     /// - Parameter id: A pinned tab that shows another site.
     /// - Returns: False when the tab is still at home or the window is full.
     @discardableResult func pinAnotherSite(_ id: UUID) -> Bool {
-        guard ready, session.tabs.count < 1000, let index = session.tabs.firstIndex(where: { $0.id == id }),
+        guard ready, hasRoom, let index = session.tabs.firstIndex(where: { $0.id == id }),
             isAway(session.tabs[index]), let site = session.tabs[index].address?.authority
         else { return false }
         var home = session.tabs[index], tab = home
@@ -1291,7 +1318,7 @@ import Observation
         tab.customName = nil
         tab.artwork = nil
         tab.pinIcon = nil
-        tab.pinTitle = Tab.cleanPinTitle(PageDecoration.caption(title: labels[id]?.title, site: site))
+        tab.pinTitle = ShortName.clean(PageDecoration.caption(title: labels[id]?.title, site: site))
         if let data = home.pinIcon { decoration(for: home.id).display(data.base64EncodedString()) }
         var rows = session.tabs
         rows[index] = home
@@ -1330,10 +1357,8 @@ import Observation
             let index = session.tabs.firstIndex(where: { $0.id == original.id })
         else { return false }
         var tab = session.tabs[index]
-        guard tab.pinned, !tab.transient, tab.savedAddress == original.savedAddress,
-            tab.customName == original.customName, tab.artwork == original.artwork
-        else { return false }
-        tab.customName = Tab.cleanPinTitle(name)
+        guard tab.pinned, !tab.transient, tab.hasSamePin(as: original) else { return false }
+        tab.customName = ShortName.clean(name)
         tab.artwork = artwork
         if let address, address != tab.savedAddress {
             // The old site's name and icon say nothing about the new one.
@@ -1362,7 +1387,7 @@ import Observation
     func togglePin(_ id: UUID) {
         guard let tab = session.tabs.first(where: { $0.id == id }), !tab.transient else { return }
         if tab.state == .closed {
-            remove(id)
+            remove([id])
             if session.tabs.isEmpty { add() } else { save() }
             pinsChanged?()
         } else {
@@ -1389,7 +1414,7 @@ import Observation
         let newlyPinned = pinned && !tab.pinned
         tab.pinned = pinned
         if newlyPinned, let site = tab.address?.authority {
-            tab.pinTitle = Tab.cleanPinTitle(PageDecoration.caption(title: labels[id]?.title, site: site))
+            tab.pinTitle = ShortName.clean(PageDecoration.caption(title: labels[id]?.title, site: site))
         }
         if !pinned { tab.unpin() }
         tab.parent = nil
@@ -1413,15 +1438,17 @@ import Observation
         return true
     }
 
-    private func remove(_ id: UUID) {
-        files.removeValue(forKey: id)?.close()
-        iconWrites.removeValue(forKey: id)?.cancel()
+    private func remove(_ ids: Set<UUID>) {
+        for id in ids {
+            files.removeValue(forKey: id)?.close()
+            iconWrites.removeValue(forKey: id)?.cancel()
+        }
         // One change to a local copy. Looking at each tab through the observed list made this slow with many tabs.
         var rows = session.tabs
-        rows.removeAll { $0.id == id }
-        for child in rows.indices where rows[child].parent == id { rows[child].parent = nil }
+        rows.removeAll { ids.contains($0.id) }
+        for child in rows.indices where rows[child].parent.map(ids.contains) == true { rows[child].parent = nil }
         session.tabs = rows
-        labels.removeValue(forKey: id)?.clear()
+        for id in ids { labels.removeValue(forKey: id)?.clear() }
     }
 
     /// Toggles the selected page's exemption from automatic sleep.
@@ -1524,22 +1551,8 @@ import Observation
         guard ready, let index = session.tabs.firstIndex(where: { $0.id == id }) else { return }
         let tab = session.tabs[index]
         guard tab.state != .closed else { return }
-        pendingVisits.remove(id)
-        recent.remove(id)
         let sibling = groups[id]?.pair?.other(id)
-        ungroup(id)
-        #if os(macOS)
-            if let page = settingsPages.removeValue(forKey: id) {
-                page.onRetire = nil
-                page.close()
-            }
-        #endif
-        #if !PLUME_STORE
-            if let panel = panels.removeValue(forKey: id) {
-                panel.onClose = nil
-                panel.close()
-            }
-        #endif
+        retire(id)
         if store != nil, !tab.transient {
             let group = !closures.isRedoing
             if group { closures.beginUndoGrouping() }
@@ -1549,22 +1562,10 @@ import Observation
                 refreshHistory()
             }
         }
-        timers.removeValue(forKey: id)?.cancel()
-        pictures.removeAll { $0 == id }
-        sleeping[id] = nil
-        pages[id]?.navigation.onLocation = nil
-        pages.removeValue(forKey: id)?.close()
-        homeIcons[id] = nil
         if tab.pinned {
-            if let home = tab.pinHome {
-                session.tabs[index].address = home
-                session.tabs[index].pinHome = nil
-                labels[id]?.clear()
-                if let data = tab.pinIcon { decoration(for: id).display(data.base64EncodedString()) }
-            }
-            session.tabs[index].state = .closed
+            session.tabs[index] = home(tab)
         } else {
-            remove(id)
+            remove([id])
         }
         guard session.selection == id else { save(); return }
         current = nil
@@ -1580,13 +1581,63 @@ import Observation
         }
     }
 
-    /// Closes many tabs and writes the list once, so a full window closes without a pause.
+    /// Ends the page of a tab that is about to close, with everything that belongs to it.
+    private func retire(_ id: UUID) {
+        pendingVisits.remove(id)
+        recent.remove(id)
+        ungroup(id)
+        #if os(macOS)
+            if let page = settingsPages.removeValue(forKey: id) {
+                page.onRetire = nil
+                page.close()
+            }
+        #endif
+        #if !PLUME_STORE
+            if let panel = panels.removeValue(forKey: id) {
+                panel.onClose = nil
+                panel.close()
+            }
+        #endif
+        timers.removeValue(forKey: id)?.cancel()
+        pictures.removeAll { $0 == id }
+        sleeping[id] = nil
+        pages[id]?.navigation.onLocation = nil
+        pages.removeValue(forKey: id)?.close()
+        homeIcons[id] = nil
+    }
+
+    /// The closed form of a pin, back on its own site and with its own icon.
+    private func home(_ pin: Tab) -> Tab {
+        var closed = pin
+        if let home = pin.pinHome {
+            closed.address = home
+            closed.pinHome = nil
+            labels[pin.id]?.clear()
+            if let data = pin.pinIcon { decoration(for: pin.id).display(data.base64EncodedString()) }
+        }
+        closed.state = .closed
+        return closed
+    }
+
+    /// Closes many tabs in one step and writes the list once, so a full window closes without a pause.
+    ///
+    /// Only the last ones close one by one, because Undo Close Tab remembers no more than those.
     ///
     /// - Parameter ids: The tabs to close. The selected one stays, because closing it would wake another.
     func closeAll(_ ids: [UUID]) {
         guard ready else { return }
+        let leaving = ids.compactMap(tab).filter { $0.id != session.selection && $0.state != .closed }
+        let recalled = Set(leaving.filter { !$0.transient }.suffix(closures.levelsOfUndo).map(\.id))
         savesLater = true
-        for id in ids where id != session.selection { close(id) }
+        var gone = Set<UUID>()
+        var pins: [UUID: Tab] = [:]
+        for tab in leaving where !recalled.contains(tab.id) {
+            retire(tab.id)
+            if tab.pinned { pins[tab.id] = home(tab) } else { gone.insert(tab.id) }
+        }
+        if !pins.isEmpty { session.tabs = session.tabs.map { pins[$0.id] ?? $0 } }
+        if !gone.isEmpty { remove(gone) }
+        for id in ids where recalled.contains(id) { close(id) }
         savesLater = false
         save()
     }
@@ -1838,9 +1889,7 @@ import Observation
     @ObservationIgnored private var savesLater = false
 
     private func save(retrying savedWindow: UUID? = nil) {
-        guard !savesLater, let store, let window = savedWindow ?? window, !unreadable || session.tabs.isEmpty else {
-            return
-        }
+        guard !savesLater, let store, let window = savedWindow ?? window, !unreadable else { return }
         hasUnsavedChanges = true
         let previous = write?.task
         previous?.cancel()
@@ -1927,8 +1976,9 @@ import Observation
         return true
     }
 
-    /// Deletes a window session when no durable pins remain.
+    /// Deletes a window session when no durable pins remain, or because a person decided to, even if it is unreadable.
     func discardWindow() {
+        unreadable = false
         session = TabSession(tabs: [], selection: nil)
         save()
     }
@@ -1999,14 +2049,15 @@ extension TabsModel {
         return (index, session.tabs[index].pinned)
     }
 
-    func openTab(_ address: WebAddress?, selecting: Bool) -> Bool {
-        guard ready, !isPrivate, session.tabs.count < 1000 else { return false }
-        guard let address else {
-            add()
-            return true
-        }
+    @discardableResult func openTab(_ address: WebAddress?, selecting: Bool) -> UUID? {
+        guard ready, !isPrivate, session.tabs.count < 1000 else { return nil }
+        guard let address else { return add() }
         return append(address, selecting: selecting)
     }
+
+    func holds(tab: UUID) -> Bool { session.tabs.contains { $0.id == tab } }
+
+    func close(tab: UUID) { close(tab) }
 
     func show(_ page: PageNavigation) {
         if let id = tab(showing: page) { select(id) }
@@ -2017,8 +2068,8 @@ extension TabsModel {
     }
 
     #if !PLUME_STORE
-        func openPage(_ path: String, of extension: ChromeExtension) -> Bool {
-            guard ready, !isPrivate, session.tabs.count < 1000, let space = extensionSpace?() else { return false }
+        func openPage(_ path: String, of extension: ChromeExtension) -> UUID? {
+            guard ready, !isPrivate, session.tabs.count < 1000, let space = extensionSpace?() else { return nil }
             let panel = ChromePanel(`extension`, path: path, space: space.id, storage: space.storage, popup: false)
             return add(panel)
         }

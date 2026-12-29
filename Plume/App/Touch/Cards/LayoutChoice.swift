@@ -23,10 +23,19 @@ struct LayoutChoice<Picture: View>: View {
             .padding(12)
             .frame(maxWidth: .infinity)
             .background(.fill.tertiary, in: .rect(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(color, lineWidth: isChosen ? 2 : 0) }
+            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(lineWidth: isChosen ? 2 : 0).spaceInk(color) }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
+
+#if DEBUG
+    #Preview {
+        LayoutChoice(title: "Mac", isChosen: true, color: .teal, choose: {}) {
+            LayoutPicture(style: .mac, color: .teal)
+        }
+        .padding()
+    }
+#endif

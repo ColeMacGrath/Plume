@@ -24,3 +24,9 @@ struct Scrim: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(prepare: { $0.card = .more }) { Scrim(stage: $0) }
+    }
+#endif

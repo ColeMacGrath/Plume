@@ -91,7 +91,7 @@ nonisolated struct SyncCollection: Codable, Equatable, Sendable {
                         guard version == 3, pictures <= Self.pictureLimit else { throw SyncIssue.invalid }
                     }
                 }
-                guard pins.insert(pin.id).inserted, Tab.cleanPinTitle(pin.customName) == pin.customName,
+                guard pins.insert(pin.id).inserted, ShortName.clean(pin.customName) == pin.customName,
                     let url = URL(string: pin.address, encodingInvalidCharacters: false),
                     url.scheme == "https", !WebKitPage.signInAddress(url), WebAddress(url) != nil
                 else { throw SyncIssue.invalid }

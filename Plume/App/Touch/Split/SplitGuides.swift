@@ -33,7 +33,7 @@ struct SplitGuides: View {
             .overlay {
                 Image(systemName: symbol(side, isStacked: panes.isStacked))
                     .font(.title2.weight(.semibold))
-                    .foregroundStyle(color)
+                    .spaceInk(color)
                     .opacity(isChosen ? 0 : 1)
             }
             .frame(width: max(frame.width, 0), height: max(frame.height, 0))

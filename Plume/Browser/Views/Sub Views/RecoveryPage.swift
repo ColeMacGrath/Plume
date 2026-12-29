@@ -31,6 +31,14 @@ struct RecoveryPage: View {
     var openHome: ((WebAddress) -> Void)?
     /// Opens Google’s advice in this space, where its rules and the kill switch apply.
     var openLink: ((WebAddress) -> Void)?
+    /// What is known about a page whose process ended.
+    var stop: PageStop?
+    /// Opens the stopped page again, absent once that already failed or its address can’t be requested again.
+    var reopen: ((StopChoice) -> Void)?
+    /// Whether the stopped page used Chromium, so WebKit is another way to open it.
+    var usedChromium = false
+    /// Closes this tab.
+    var closeTab: (() -> Void)?
     @Environment(\.plumeTheme) private var theme
     @FocusState private var returning: Bool
 
@@ -43,6 +51,12 @@ struct RecoveryPage: View {
             return "This site didn’t answer over HTTPS. Plume opens public sites only over a secure connection."
         }
         if reason == .certificate { return connection?.detail ?? reason.detail }
+        if reason == .terminated, stop?.isRepeated == true {
+            return "It stopped again. Close this tab, or continue in a new one."
+        }
+        if reason == .terminated, reopen != nil, stop?.harden != nil {
+            return "You can close this tab or try opening the page with extra protection."
+        }
         guard reason == .proxyBlocked else { return reason.detail }
         #if !PLUME_STORE
             if proxy == .blocked(.routeChanged) { return "Routing changed. Reload to use the new protection." }
@@ -66,6 +80,12 @@ struct RecoveryPage: View {
                 .font(Theme.body)
                 .fixedSize(horizontal: false, vertical: true)
             #if !PLUME_STORE
+                if offersWebKit {
+                    Text("WebKit requests this page again. Sign-ins and form edits stay with Chromium.")
+                        .font(.callout)
+                        .foregroundStyle(theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if reason == .suspectedThreat, openLink != nil {
                     if let advisory = URL(string: "https://developers.google.com/safe-browsing/v4/advisory"),
                         let threats = URL(
@@ -107,7 +127,55 @@ struct RecoveryPage: View {
         return reason == .certificate || reason == .notFound || retry == nil
     }
 
+    #if !PLUME_STORE
+        private var offersWebKit: Bool { reason == .terminated && usedChromium && reopen != nil }
+    #endif
+
     @ViewBuilder private func actions() -> some View {
+        if reason == .terminated, back == nil, closeTab != nil || reopen != nil {
+            stoppedActions()
+        } else {
+            usualActions()
+        }
+    }
+
+    /// Leaving comes first, and the one that has Plume’s color is the way to go on.
+    @ViewBuilder private func stoppedActions() -> some View {
+        if let closeTab {
+            Button("Close tab", action: closeTab)
+                .buttonStyle(.glass)
+                .accessibilityIdentifier("recoveryCloseTab")
+        }
+        #if !PLUME_STORE
+            if offersWebKit, let reopen {
+                Button("Open in WebKit") { reopen(.webKit) }
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("recoveryWebKit")
+            }
+        #endif
+        if let reopen {
+            let hardens = stop?.harden != nil
+            Button(hardens ? "Retry with hardened browsing" : "Retry") { reopen(hardens ? .harden : .retry) }
+                .keyboardShortcut(.defaultAction)
+                .prominent()
+                .rehearses()
+                .accessibilityIdentifier("recoveryRetry")
+        } else if stop?.isRepeated != true, let retry {
+            Button("Retry", action: retry)
+                .keyboardShortcut(.defaultAction)
+                .prominent()
+                .rehearses()
+                .accessibilityIdentifier("recoveryRetry")
+        } else if let newTab {
+            Button("Open new tab", action: newTab)
+                .keyboardShortcut(.defaultAction)
+                .prominent()
+                .rehearses()
+                .accessibilityIdentifier("recoveryNewTab")
+        }
+    }
+
+    @ViewBuilder private func usualActions() -> some View {
         if let back {
             BackButton(title: reason == .notFound ? "Go back" : "Return to previous page", isMain: prefersLeaving, back)
                 .focused($returning)
@@ -188,7 +256,7 @@ extension PageFailure {
         case .unreachable: "Returned to sender."
         case .certificate: "The connection isn’t secure."
         case .callEnded: "Capture stopped."
-        case .terminated: "This page came undone."
+        case .terminated: "This page stopped unexpectedly."
         #if !PLUME_STORE
             case .proxyBlocked: "Blocked by Proxy Kill Switch."
         #else
@@ -209,7 +277,7 @@ extension PageFailure {
         case .unreachable: "This site couldn’t be reached. Try again later or open a new tab."
         case .certificate: "Plume couldn’t verify this connection. Open a new tab to visit another site."
         case .callEnded: "Plume closed this page to stop all capture. Reopen it when you’re ready."
-        case .terminated: "It stopped responding. Your other tabs are still open. Reload this page when you’re ready."
+        case .terminated: "You can close this tab or try opening the page again."
         #if !PLUME_STORE
             case .proxyBlocked:
                 "Plume blocked this request under your proxy rules. Check the proxy settings and try again."
@@ -230,5 +298,11 @@ extension PageFailure {
     #Preview("Offline") { RecoveryPage(reason: .offline, retry: {}) }
     #Preview("Certificate") { RecoveryPage(reason: .certificate, back: {}) }
     #Preview("Not found") { RecoveryPage(reason: .notFound, back: {}) }
+    #Preview("Stopped") {
+        RecoveryPage(reason: .terminated, stop: PageStop(harden: { true }), reopen: { _ in }, closeTab: {})
+    }
+    #Preview("Stopped again") {
+        RecoveryPage(reason: .terminated, newTab: {}, stop: PageStop(isRepeated: true), closeTab: {})
+    }
     #Preview("Small") { RecoveryPage(reason: .terminated, retry: {}).frame(width: 480, height: 220) }
 #endif

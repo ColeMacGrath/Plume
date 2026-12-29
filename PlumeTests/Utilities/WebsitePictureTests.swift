@@ -1,8 +1,10 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
+import XPC
 
 @testable import Plume
 
@@ -93,10 +95,85 @@ import UniformTypeIdentifiers
         #expect(await IsolatedImage.icon.decode(good) != nil)
     }
 
-    @Test func `A cancelled request ends without a picture`() async throws {
+    @Test func `A request that was cancelled before it began never reaches the decoder`() async throws {
         let good = try Self.png(64, 64)
-        let task = Task { await IsolatedImage.icon.decode(good) }
+        // The same picture works before and after, so an unavailable decoder can’t pass for a cancellation.
+        #expect(await IsolatedImage.icon.decode(good) != nil)
+        let (hold, release) = AsyncStream.makeStream(of: Void.self)
+        let task = Task {
+            for await _ in hold { break }
+            return await IsolatedImage.icon.decode(good)
+        }
         task.cancel()
+        release.finish()
         #expect(await task.value == nil)
+        #expect(await IsolatedImage.icon.decode(good) != nil)
     }
+
+    #if os(macOS)
+        /// The decoder has the request and answers it too late, which must end the wait once and show nothing.
+        @Test(.timeLimit(.minutes(1))) @MainActor
+        func `A picture that arrives after its request was cancelled is dropped`() async throws {
+            let decoder = SlowDecoder()
+            defer { decoder.stop() }
+            let data = Data([1])
+            decoder.release()
+            let control = try #require(await IsolatedImage.icon.decode(data, over: try decoder.session()))
+            #expect(control.width == 1 && control.height == 1 && control.bytes == SlowDecoder.pixel)
+            #expect(decoder.requests == 1 && decoder.answers == 1)
+
+            let session = try decoder.session()
+            let task = Task { await IsolatedImage.icon.decode(data, over: session) }
+            try await settle { decoder.requests == 2 }
+            task.cancel()
+            #expect(await task.value == nil)
+            #expect(decoder.answers == 1, "The answer was still being held back.")
+            decoder.release()
+            try await settle { decoder.answers == 2 }
+        }
+
+        /// Stands in for the helper and holds each valid answer back until the test releases it.
+        ///
+        /// Apple allows such a listener only on the Mac. The code that asks is the same on iPhone and iPad.
+        private nonisolated final class SlowDecoder: Sendable {
+            static let pixel = Data([255, 0, 0, 255])
+            private let counts = Mutex((requests: 0, answers: 0))
+            private let gate = DispatchSemaphore(value: 0)
+            private let listener = Mutex<XPCListener?>(nil)
+
+            var requests: Int { counts.withLock { $0.requests } }
+            var answers: Int { counts.withLock { $0.answers } }
+
+            func session() throws -> XPCSession {
+                let source = XPCListener(targetQueue: DispatchQueue(label: "Plume slow decoder")) { request in
+                    request.accept { [self] (_: XPCDictionary) -> XPCDictionary? in
+                        counts.withLock { $0.requests += 1 }
+                        // This queue belongs to the test, so nothing else waits here.
+                        _ = gate.wait(timeout: .now() + 20)
+                        var reply = XPCDictionary()
+                        reply["width"] = 1
+                        reply["height"] = 1
+                        reply.withUnsafeUnderlyingDictionary { dictionary in
+                            unsafe Self.pixel.withUnsafeBytes { buffer in
+                                if let address = buffer.baseAddress {
+                                    unsafe xpc_dictionary_set_data(dictionary, "pixels", address, buffer.count)
+                                }
+                            }
+                        }
+                        counts.withLock { $0.answers += 1 }
+                        return reply
+                    }
+                }
+                listener.withLock { $0 = source }
+                return try XPCSession(endpoint: source.endpoint)
+            }
+
+            func release() { gate.signal() }
+
+            func stop() {
+                gate.signal()
+                listener.withLock { $0?.cancel() }
+            }
+        }
+    #endif
 }

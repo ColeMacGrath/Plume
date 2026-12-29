@@ -11,7 +11,7 @@ Plume has its own look, but it behaves like a Mac app. Read the matching page of
 
 - Real system windows and their real red, yellow and green buttons, even though the content is custom. Moving, resizing, tiling, zooming, full screen,
   Mission Control, several displays and several Plume windows all work. No window is the main one: each has the pins, history and sync of its space.
-- Size, place and open tabs come back after quitting. If the display is gone, the window comes back where it can be seen.
+- Size and place come back after quitting, and so do pinned sites, closed. If the display is gone, the window comes back where it can be seen.
 - Command-comma opens one native Settings window at the last pane. Every new browser preference belongs there. Menu and sidebar shortcuts select the same controls. See <doc:SettingsFlow>.
 
 The main scene lets macOS restore the window frame, following the system preference. The app keeps window identities separate from the saved tabs. See <doc:TabsFlow>.
@@ -46,7 +46,17 @@ The main scene lets macOS restore the window frame, following the system prefere
 - Respect Low Power Mode, Focus, Screen Time limits and the system proxy settings.
 - Never change a system setting, start at login or become the default browser without asking.
 - Remember choices. Don't ask twice, and don't nag.
-- Don't lose work: forms, downloads and open tabs survive a crash or an update. Warn before quitting in the middle of a download or a call.
+- Don't lose work without saying so. Warn before quitting in the middle of a download. The table below is what a person can rely on.
+
+| What happens | Tabs | Downloads and forms | Calls |
+|---|---|---|---|
+| Close a tab | Can be reopened from the same window | A page with unsent edits asks first | Ends with its tab |
+| Close the last window of a space, or quit | Pinned sites come back closed. Other tabs are gone | Plume asks before it stops a download, and a stopped one can’t resume. Forms are gone | End without a question |
+| An update installs | It waits for you to quit, so the same as quitting | The same as quitting | The same as quitting |
+| Plume or the Mac stops unexpectedly | macOS brings the windows back according to its own setting, each with its last saved tabs. They load when chosen | Partial downloads and forms are gone | End |
+| Private windows | Nothing is ever saved | Finished files stay. The rest is gone | End |
+
+Closing a window that isn’t the last one follows <doc:TabsFlow>. Quitting never asks about a call. Its row shows it until then, and Plume can’t see a call that only shares the screen, so a question would miss some.
 
 ### Every screen has these states
 

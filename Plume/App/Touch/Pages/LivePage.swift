@@ -80,7 +80,9 @@ struct LivePage: View {
                 reason: page.failure ?? .unavailable, retry: { tab.reload() },
                 newTab: { stage.newTab(from: stage.lastTap) }, connection: page.connectionFailure,
                 reviewHTTP: reviewHTTP, missingHTTPS: page.missingHTTPS, home: page.missingSite,
-                openHome: model.openSite, openLink: openLink)
+                openHome: model.openSite, openLink: openLink, stop: page.stop,
+                reopen: model.canReopen ? { model.reopen($0) } : nil,
+                closeTab: { stage.closeTab(tab, from: stage.lastTap) })
         } else if let reason = page.failure {
             RecoveryPage(
                 reason: reason, retry: page.retryAddress == nil ? nil : { model.retryFailure() },

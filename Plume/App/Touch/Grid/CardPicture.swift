@@ -8,16 +8,18 @@ struct CardPicture: View {
     let space: TouchSpace
 
     var body: some View {
-        if tab.isBlank {
+        if space.isPrivate {
+            PrivateCover(space: space)
+        } else if tab.isBlank {
             ZStack {
                 Rectangle().fill(.background)
                 space.color.opacity(0.2)
-                SpaceMark(space: space).imageScale(.large).foregroundStyle(space.color)
+                SpaceMark(space: space).imageScale(.large).spaceInk(space.color)
             }
         } else if tab.failed {
             ZStack {
                 Rectangle().fill(.background)
-                Image(systemName: "wifi.slash").font(.largeTitle).foregroundStyle(.secondary)
+                Image(systemName: "wifi.slash").font(.largeTitle).muted()
             }
         } else if let record = tab.record {
             TabPicture(tabs: tab.model, tab: record) { image in
@@ -34,3 +36,9 @@ struct CardPicture: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { CardPicture(tab: $0.browser.tab, space: $0.browser.space).frame(width: 180, height: 260) }
+    }
+#endif

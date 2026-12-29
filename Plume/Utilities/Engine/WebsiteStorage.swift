@@ -396,16 +396,17 @@ final class WebKitStorage: WebsiteStorage {
     /// - Parameter site: The verified HTTPS authority.
     /// - Returns: False when a saved choice is still there.
     func forgetChoices(for site: String) -> Bool {
+        // The number is saved for the site, so the page on screen doesn’t matter.
+        var isForgotten = zoom.set(100, for: site)
         #if !PLUME_STORE
-            colors.set(site, adapt: true)
+            isForgotten = colors.set(site, adapt: true) && isForgotten
         #endif
         if !links.cleans(site) { links.toggle(site) }
         protection.reset(site)
         #if os(macOS)
-            return work?.forget(site) ?? true
-        #else
-            return true
+            isForgotten = work?.forget(site) != false && isForgotten
         #endif
+        return isForgotten
     }
 
     /// Creates a view with this session's store assigned before initialization.

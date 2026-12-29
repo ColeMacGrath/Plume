@@ -192,7 +192,7 @@ struct PlumeApp: App {
                         openSettings: { addon, host in await directory.openSettings(addon, host: host) },
                         chrome: current.space.engines?.available == true ? .shared : nil,
                         openChromeSettings: directory.openChromeSettings, browseStore: directory.openChromeStore,
-                        spaceName: profile.name
+                        proxy: sessions.proxy, spaceName: profile.name
                     )
                     .id(profile.id)
                 #endif
@@ -201,6 +201,7 @@ struct PlumeApp: App {
             case .spaces:
                 SpacesView(
                     items: directory.listings, selected: profile.id, initial: directory.initial,
+                    cleanupPending: directory.cleanupPending,
                     save: { await directory.save($0, removing: $1) }, choose: nil
                 )
                 .id(profile.id)

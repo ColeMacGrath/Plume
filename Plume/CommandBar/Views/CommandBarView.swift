@@ -31,7 +31,11 @@ struct CommandBarView: View {
     #endif
 
     private func submit() {
-        if let item = model.rows.first(where: { $0.id == model.selected }) { choose(item.action) }
+        if let item = model.rows.first(where: { $0.id == model.selected }) {
+            choose(item.action)
+        } else if !model.pageText, let address = SearchProviders.shared.submitted(model.phrase) {
+            choose(.visit(address))
+        }
     }
 
     var body: some View {
@@ -161,7 +165,7 @@ struct CommandBarView: View {
             model.installLocal(result, for: phrase)
         }
         .task(id: enabled && service != nil && !model.pageText ? model.text : nil) {
-            await model.complete(enabled: enabled, service: service)
+            await model.complete(service: service) { enabled }
         }
     }
 }

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Testing
 
 @testable import Plume
@@ -12,13 +12,20 @@ struct ChromeTabsTests {
         func place(of page: PageNavigation) -> (index: Int, pinned: Bool)? {
             pages.firstIndex { $0 === page }.map { ($0, false) }
         }
-        func openTab(_ address: WebAddress?, selecting: Bool) -> Bool {
+        var added: [UUID] = []
+        var room = Int.max
+        func openTab(_ address: WebAddress?, selecting: Bool) -> UUID? {
+            guard added.count < room else { return nil }
             visited.append(address)
-            return true
+            let tab = UUID()
+            added.append(tab)
+            return tab
         }
+        func holds(tab: UUID) -> Bool { added.contains(tab) }
+        func close(tab: UUID) { added.removeAll { $0 == tab } }
         func show(_ page: PageNavigation) { visiblePage = page }
         func close(_ page: PageNavigation) { pages.removeAll { $0 === page } }
-        func openPage(_ path: String, of extension: ChromeExtension) -> Bool { true }
+        func openPage(_ path: String, of extension: ChromeExtension) -> UUID? { openTab(nil, selecting: true) }
     }
 
     private let id = String(repeating: "abcdefgh", count: 4)
@@ -175,5 +182,117 @@ struct ChromeTabsTests {
         #expect(try await ask("tabs.create", ["https://a.example/", true, 1])["error"] == nil)
         #expect(try await ask("tabs.create", ["https://a.example/", true, NSNull()])["error"] == nil)
         #expect(window.visited.count == 2)
+    }
+
+    // MARK: Windows of their own
+
+    @Test func `Closing an extension’s window leaves the person’s tabs alone`() async throws {
+        _ = try start([])
+        let own = try #require(window.openTab(nil, selecting: true))
+        let made = try #require(
+            try await ask("windows.create", [["https://a.example/", "https://b.example/"], true])["value"]
+                as? [String: Any])
+        #expect(made["window"] as? Int == 1 && (made["tabs"] as? [Any])?.count == 2)
+        // A tab the extension opened beside them isn’t part of its window.
+        #expect(try await ask("tabs.create", ["https://c.example/", true, NSNull()])["error"] == nil)
+        #expect(window.added.count == 4)
+        #expect(try await ask("windows.remove", [1])["error"] == nil)
+        #expect(window.added.count == 2 && window.added.contains(own) && window.pages.count == 1)
+        for wrong in [1, 2, 99] { #expect(try await ask("windows.remove", [wrong])["error"] != nil) }
+        #expect(window.added.count == 2 && window.pages.count == 1)
+    }
+
+    @Test func `A window opened in one space can’t be closed from another`() async throws {
+        _ = try start([])
+        _ = try await ask("windows.create", [["https://a.example/"], true])
+        #expect(try await ask("windows.remove", [1], space: "work")["error"] != nil)
+        #expect(window.added.count == 1)
+    }
+
+    @Test func `A quiet start opens no window, so closing it closes nothing`() async throws {
+        _ = try start([])
+        tabs.engineStarted(added: nil)
+        let own = try #require(window.openTab(nil, selecting: true))
+        #expect(try await ask("windows.create", [["https://a.example/"], true])["error"] == nil)
+        #expect(try await ask("windows.remove", [1])["error"] == nil)
+        #expect(window.added == [own])
+    }
+
+    @Test func `A window that can’t open completely doesn’t open at all`() async throws {
+        _ = try start([])
+        #expect(try await ask("windows.create", [["https://a.example/", "file:///etc/hosts"], true])["error"] != nil)
+        #expect(window.visited.isEmpty)
+        window.room = 1
+        #expect(try await ask("windows.create", [["https://a.example/", "https://b.example/"], true])["error"] != nil)
+        #expect(window.added.isEmpty)
+    }
+
+    // MARK: Pictures
+
+    /// A picture of one color, so its reader can tell which page it shows.
+    private func picture(_ gray: CGFloat) -> CGImage? {
+        let context = unsafe CGContext(
+            data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        context?.setFillColor(CGColor(red: gray, green: gray, blue: gray, alpha: 1))
+        context?.fill(CGRect(x: 0, y: 0, width: 4, height: 4))
+        return context?.makeImage()
+    }
+
+    private func brightness(_ reply: [String: Any]) throws -> Int {
+        let text = try #require(reply["value"] as? String)
+        let data = try #require(Data(base64Encoded: String(text.trimmingPrefix("data:image/png;base64,"))))
+        let bitmap = try #require(NSBitmapImageRep(data: data))
+        return Int((try #require(bitmap.colorAt(x: 1, y: 1)).redComponent * 10).rounded())
+    }
+
+    @Test func `A picture shows the window that the extension named`() async throws {
+        _ = try start(["activeTab"], sites: ["<all_urls>"])
+        // Two windows of the same space with different pages.
+        let first = Window(), second = Window()
+        for (number, place) in [first, second].enumerated() {
+            let page = PageNavigation(), identity = UUID()
+            place.pages = [page]
+            place.visiblePage = page
+            tabs.register(place, id: identity)
+            tabs.opened(page, id: 20 + number, window: identity, space: "home") {
+                self.picture(number == 0 ? 0 : 1)
+            } command: { _ in
+            }
+        }
+        let png = ["format": "png"]
+        #expect(try brightness(await ask("tabs.captureVisibleTab", [png, 2])) == 0)
+        try await Task.sleep(for: .seconds(1.1))
+        #expect(try brightness(await ask("tabs.captureVisibleTab", [png, 3])) == 10)
+        for wrong: Any in [99, "2", 2.5] {
+            #expect(try await ask("tabs.captureVisibleTab", [png, wrong])["error"] != nil)
+        }
+        #expect(try await ask("tabs.captureVisibleTab", [png, 2], space: "work")["error"] != nil)
+    }
+
+    @Test func `A picture isn’t given out after access ended`() async throws {
+        let details = try start(["activeTab"])
+        let page = PageNavigation(), place = Window(), identity = UUID()
+        place.pages = [page]
+        place.visiblePage = page
+        tabs.register(place, id: identity)
+        tabs.opened(page, id: 30, window: identity, space: "home") { [tabs] in
+            // The page moves on while its picture is encoded.
+            Task { tabs.changed(page, url: URL(string: "https://b.example/"), title: "", loading: false) }
+            return self.picture(1)
+        } command: { _ in
+        }
+        tabs.changed(page, url: URL(string: "https://a.example/"), title: "", loading: false)
+        tabs.grant(details, on: page)
+        #expect(try await ask("tabs.captureVisibleTab", [["format": "png"], 2])["error"] != nil)
+    }
+
+    @Test func `One tab is described alone`() async throws {
+        _ = try start(["tabs"])
+        let named = try #require(try await ask("tabs.get", [7])["value"] as? [String: Any])
+        let front = try #require(try await ask("tabs.get", [NSNull()])["value"] as? [String: Any])
+        #expect(named["title"] as? String == "Fern" && front["id"] as? Int == 7)
+        #expect(try await ask("tabs.get", [8])["error"] != nil)
+        #expect(try await ask("tabs.get", [7], space: "work")["error"] != nil)
     }
 }

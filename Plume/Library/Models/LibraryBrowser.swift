@@ -38,10 +38,14 @@ import Observation
     var action: Action?
     /// Stable snapshot of the current results.
     private(set) var items: [LibraryEntry] = []
-    /// The number of earlier matches to skip.
-    private(set) var offset = 0
+    /// Whether these are the newest matches.
+    var isFirst: Bool { passed.isEmpty }
     /// Whether there are more results.
-    private(set) var more = false
+    var more: Bool { next != nil }
+    /// Where the pages before this one ended, for going back.
+    private var passed: [LibraryPage.Cursor] = []
+    /// Where older matches continue.
+    private(set) var next: LibraryPage.Cursor?
     /// The lookup generation linked to the presenting view’s task.
     private(set) var revision = 0
     /// Whether the current read failed.
@@ -82,7 +86,7 @@ import Observation
 
     /// Returns to the first page after a mutation or filter change.
     func restart() {
-        offset = 0
+        passed = []
         invalidate()
     }
 
@@ -90,30 +94,38 @@ import Observation
     ///
     /// - Parameter forward: Whether to show older matches.
     func turn(forward: Bool) {
-        guard !loading, forward ? more : offset > 0 else { return }
-        offset += forward ? count : -count
+        guard !loading else { return }
+        if forward {
+            guard let next else { return }
+            passed.append(next)
+        } else {
+            guard passed.popLast() != nil else { return }
+        }
         invalidate()
     }
 
     private func invalidate() {
         items = []
-        more = false
+        next = nil
         loading = true
         failed = false
+        #if os(iOS)
+            stalled = false
+        #endif
         revision += 1
     }
 
-    /// Reads at most one page plus a single lookahead entry.
+    /// Reads one page.
     func load() async {
         let generation = revision
         do {
             if !search.isEmpty { try await Task.sleep(for: .milliseconds(140)) }
             if collection == .history { await recorder?.flush() }
             guard !Task.isCancelled, generation == revision else { return }
-            let result = try await store.page(search, in: collection, space: space, offset: offset, limit: count + 1)
+            let page = try await store.page(search, in: collection, space: space, after: passed.last, limit: count)
             guard !Task.isCancelled, generation == revision else { return }
-            items = Array(result.prefix(count))
-            more = result.count > count
+            items = page.entries
+            next = page.next
         } catch {
             guard !Task.isCancelled, generation == revision else { return }
             failed = true
@@ -122,18 +134,26 @@ import Observation
     }
 
     #if os(iOS)
+        /// Whether the next matches could not be read, so the list offers to try again.
+        private(set) var stalled = false
+
+        /// Lets the list ask for the next matches again.
+        func retry() { stalled = false }
+
         /// Adds the next matches below the ones on screen, for a list that scrolls on.
         func extend() async {
-            guard more, !loading else { return }
-            let generation = revision, start = items.count
+            guard let start = next, !loading else { return }
+            let generation = revision
             do {
-                let result = try await store.page(search, in: collection, space: space, offset: start, limit: count + 1)
-                guard !Task.isCancelled, generation == revision, items.count == start else { return }
-                items += result.prefix(count)
-                more = result.count > count
+                let page = try await store.page(search, in: collection, space: space, after: start, limit: count)
+                guard !Task.isCancelled, generation == revision, next == start else { return }
+                // A deleted entry can leave the page before it one longer, and a list can’t show an entry twice.
+                let shown = Set(items.map(\.id))
+                items += page.entries.filter { !shown.contains($0.id) }
+                next = page.next
             } catch {
                 guard !Task.isCancelled, generation == revision else { return }
-                more = false
+                stalled = true
             }
         }
     #endif

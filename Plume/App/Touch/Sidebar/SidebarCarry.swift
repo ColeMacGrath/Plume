@@ -1,3 +1,4 @@
+// plume-allow: only a UIKit recognizer can decide before a list scrolls and leave a long press alone.
 import SwiftUI
 
 /// Pulls a tab out of the sidebar and over the page, where it opens beside the one that is there.
@@ -31,16 +32,16 @@ struct SidebarCarry: UIGestureRecognizerRepresentable {
 
     /// Begins only toward the page, so a finger that goes up or down scrolls the list.
     final class Direction: NSObject, UIGestureRecognizerDelegate {
-        private var touched: TimeInterval = 0
+        private var touched = ContinuousClock.now
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            touched = touch.timestamp
+            touched = .now
             return true
         }
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
-            guard ProcessInfo.processInfo.systemUptime - touched < Feel.rest else { return false }
+            guard ContinuousClock.now - touched < .seconds(Feel.rest) else { return false }
             let speed = pan.velocity(in: pan.view)
             return speed.x > abs(speed.y)
         }

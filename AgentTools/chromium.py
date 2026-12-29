@@ -26,6 +26,14 @@ EXTENDED = ("https://versionhistory.googleapis.com/v1/chrome/platforms/mac_arm64
 CHROME = re.compile(r"[0-9]{1,6}(?:\.[0-9]{1,6}){3}")
 
 
+class Unsupported(ValueError):
+    """A build that exists in a form Plume can't use."""
+
+
+class Incomplete(ValueError):
+    """An entry whose package the publisher has not listed yet."""
+
+
 def versions(value):
     match = re.fullmatch(r"([0-9]{1,6}(?:\.[0-9]{1,6}){2})\+g[0-9a-f]{7,12}\+chromium-"
                          r"([0-9]{1,6}(?:\.[0-9]{1,6}){3})", value)
@@ -53,6 +61,8 @@ def package(item, version):
     if type(files) is not list:
         raise ValueError("Invalid CEF archive record")
     minimal = [record for record in files if type(record) is dict and record.get("type") == "minimal"]
+    if not minimal:
+        raise Incomplete("Incomplete CEF entry: the newest build lists no minimal package yet")
     if len(minimal) != 1:
         raise ValueError("Invalid CEF archive record")
     record, = minimal
@@ -60,7 +70,7 @@ def package(item, version):
     size, sha1 = record.get("size"), record.get("sha1")
     if record.get("name") != name:
         if isinstance(record.get("name"), str) and record["name"].startswith(name.removesuffix("tar.xz")):
-            raise ValueError("Unsupported CEF archive format")
+            raise Unsupported("Unsupported CEF archive format")
         raise ValueError("Invalid CEF archive record")
     if type(size) is not int or not 0 < size <= 512 << 20 or type(sha1) is not str or not re.fullmatch("[0-9a-f]{40}", sha1):
         raise ValueError("Invalid CEF archive record")
@@ -70,7 +80,8 @@ def package(item, version):
 def branch_builds(index, milestone, branch, channel="stable"):
     """Mac ARM64 entries of one channel on one branch, by version. Unreadable entries elsewhere are irrelevant.
 
-    Packages are validated only where they matter: the newest build and the pin.
+    Every entry on the branch, old ones too, needs a readable version, a matching Chromium version and the same
+    files as any repeated entry. What the files are is checked only for the newest build and the pin.
     """
     rows = index["macosarm64"]["versions"]
     if type(rows) is not list or len(rows) > 20000:
@@ -166,29 +177,61 @@ def freshness(index, data, reply):
         else:
             lines.append("The pin matches Chrome Extended on the tracked branch.")
     for later in sorted(m for m in extended if m > milestone):
-        ready = published(index, later, extended[later][0][2])
+        ready, problem = published(index, later, extended[later][0][2])
         if ready:
             lines.append(f"Migration due: CEF {ready} is a stable build of Chrome Extended {later}.")
             failed = True
+            continue
+        if problem:
+            lines.append(f"CEF lists a stable build of Chrome Extended {later}, but Plume can't use its entry: "
+                         f"{problem}.")
+            # Waiting is right for a build that is still being published. Contradictions need a person.
+            failed = failed or not isinstance(problem, (Unsupported, Incomplete))
         else:
             lines.append(f"Chrome Extended {later} has no stable CEF Mac ARM64 XZ build yet.")
-            beta = published(index, later, extended[later][0][2], "beta")
-            if beta:
-                lines.append(f"Preflight: CEF beta {beta} is available. Compare its headers and wrapper with the "
-                             "vendored set now. Never pin a beta.")
+        beta, problem = published(index, later, extended[later][0][2], "beta")
+        if beta:
+            lines.append(f"Preflight: CEF beta {beta} is available. Compare its headers and wrapper with the "
+                         "vendored set now. Never pin a beta.")
+        elif problem:
+            lines.append(f"CEF lists a beta of Chrome Extended {later}, but its entry can't be read: {problem}.")
+    lines += unmatched(index, milestone, {number: key[2] for number, (key, _) in extended.items()})
     return lines, failed
 
 
+def unmatched(index, milestone, extended):
+    """Later Extended milestones that CEF publishes on a branch Chrome Extended does not serve, or not yet."""
+    seen = {}
+    for item in index["macosarm64"]["versions"]:
+        if type(item) is not dict or item.get("channel") != "stable" or type(item.get("cef_version")) is not str:
+            continue
+        try:
+            chrome, _ = versions(item["cef_version"])
+        except ValueError:
+            continue
+        # Extended is every fourth milestone. The builds between them are never candidates.
+        if chrome[0] > milestone and not (chrome[0] - milestone) % 4 and extended.get(chrome[0]) != chrome[2]:
+            seen.setdefault((chrome[0], chrome[2]), item["cef_version"])
+    return [f"CEF {version} is stable, but Chrome Extended "
+            + (f"serves branch {extended[number]} of {number}." if number in extended else f"does not list {number} yet.")
+            + " No migration until both agree." for (number, _), version in sorted(seen.items())]
+
+
 def published(index, milestone, branch, channel="stable"):
-    """Advisory lookup of a later branch: its newest valid XZ build, or None while nothing usable exists."""
+    """Advisory lookup of a later branch: its newest usable build, or why its entry can't be used.
+
+    Both are None when the publisher lists nothing on that branch.
+    """
     try:
         builds = branch_builds(index, milestone, branch, channel)
-        version = newest(builds) if builds else None
-        if channel != "stable":
-            return version  # Notice only. A beta package name never becomes a pin.
-        return version and package(builds[version], version)["version"]
-    except ValueError:
-        return None
+        if not builds:
+            return None, None
+        version = newest(builds)
+        if channel == "stable":
+            package(builds[version], version)
+        return version, None  # A beta is a notice only. Its package name never becomes a pin.
+    except ValueError as problem:
+        return None, problem
 
 
 def fetch(url, path, size):

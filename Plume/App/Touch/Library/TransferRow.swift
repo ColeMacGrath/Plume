@@ -21,7 +21,7 @@ struct TransferRow: View {
                     }
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .muted()
                 if item.cleanupFailed { Text("Couldn’t remove the incomplete file.").font(.footnote) }
                 if item.downloadAgainFailed { Text("Couldn’t start another download.").font(.footnote) }
                 if let value = item.progress, item.phase == .running {
@@ -64,3 +64,11 @@ struct TransferRow: View {
         .frame(width: 44, height: 44)
     }
 }
+
+#if DEBUG
+    #Preview {
+        List {
+            ForEach(DownloadsModel.example().items) { TransferRow(item: $0, remove: {}) }
+        }
+    }
+#endif

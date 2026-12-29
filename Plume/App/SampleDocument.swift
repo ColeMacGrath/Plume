@@ -12,6 +12,7 @@
         @State private var sampleStore = WebKitStorage()
         @State private var restored = false
         @State private var blank = false
+        @State private var stoppedAgain = false
 
         var body: some View {
             ZStack {
@@ -38,6 +39,12 @@
                     RecoveryPage(
                         reason: .notFound, retry: { restored = true }, back: { restored = true },
                         home: AddressInput.destination("birds.example"), openHome: { _ in restored = true })
+                } else if screen == .terminated {
+                    // The first try offers hardened browsing. When that stops too, only leaving is left.
+                    RecoveryPage(
+                        reason: .terminated, newTab: { blank = true },
+                        stop: PageStop(isRepeated: stoppedAgain, harden: stoppedAgain ? nil : { true }),
+                        reopen: stoppedAgain ? nil : { _ in stoppedAgain = true }, closeTab: { blank = true })
                 } else if let reason = PageFailure(rawValue: screen.rawValue) {
                     RecoveryPage(reason: reason, retry: { restored = true }, newTab: { blank = true })
                 } else if screen == .previous {

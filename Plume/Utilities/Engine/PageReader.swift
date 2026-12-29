@@ -10,9 +10,27 @@ import AppKit
     /// Whether an assistive app has asked for the page's contents.
     private(set) var active = false
     private var announcing: Task<Void, Never>?
+    private var update: Update?
+    // Large changes wait here for one task that reads them in order.
+    private var waiting: [Data] = []
+    private var reading: Task<Void, Never>?
+    /// A change up to this size is read at once, which takes less time than handing it over.
+    private static let small = 16_384
+    /// The most bytes that wait.
+    ///
+    /// Beyond this it is quicker to ask for the page again.
+    private static let backlog = 32 << 20
     private weak var view: ChromiumView?
     /// Starts or stops Chromium's descriptions.
     private let request: (Bool) -> Void
+
+    /// What a change in several parts has touched so far.
+    private struct Update {
+        let tree: String
+        let focus: PageOutline.Place?
+        let root: PageOutline.Place?
+        var nodes: Set<Int> = []
+    }
 
     /// Prepares a reader without collecting anything.
     ///
@@ -34,28 +52,79 @@ import AppKit
 
     /// Forgets everything about the page and stops collecting.
     func stop() {
-        announcing?.cancel()
-        outline = PageOutline()
-        forget { _ in true }
+        forgetPage()
         guard active else { return }
         active = false
         request(false)
     }
+
+    /// Forgets everything about the page, which is being replaced, and stays ready for the next one.
+    func forgetPage() {
+        announcing?.cancel()
+        reading?.cancel()
+        reading = nil
+        waiting = []
+        update = nil
+        outline = PageOutline()
+        forget { _ in true }
+    }
+
+    /// Asks a page that Chromium has just made to describe itself, if an assistive app is reading.
+    ///
+    /// Each new page starts silent, whatever the one before it was asked.
+    func renew() {
+        forgetPage()
+        if active { request(true) }
+    }
+
+    /// Reads a change from the engine, a large one away from the main actor, and applies all of them in order.
+    ///
+    /// - Parameter data: One part of a change, as JSON.
+    func receive(_ data: Data) {
+        guard active else { return }
+        if reading == nil, data.count <= Self.small {
+            if let change = OutlineChange.read(data) { receive(change) }
+            return
+        }
+        guard waiting.reduce(data.count, { $0 + $1.count }) <= Self.backlog else {
+            request(false)
+            return renew()
+        }
+        waiting.append(data)
+        guard reading == nil else { return }
+        reading = Task { [weak self] in
+            while let next = self?.nextChange() {
+                let change = await OutlineChange.decode(next)
+                // Another page may have taken this one’s place meanwhile.
+                guard !Task.isCancelled else { return }
+                if let change { self?.receive(change) }
+            }
+            self?.reading = nil
+        }
+    }
+
+    private func nextChange() -> Data? { waiting.isEmpty ? nil : waiting.removeFirst() }
 
     /// Applies a change from the engine and tells assistive apps about it.
     ///
     /// - Parameter change: One part of a change.
     func receive(_ change: OutlineChange) {
         guard active, let view else { return }
-        let focus = outline.focus
-        let root = outline.root
+        // A long change comes in parts. What was true before the first one counts until the last.
+        var update =
+            self.update.flatMap { $0.tree == change.tree ? $0 : nil }
+            ?? Update(tree: change.tree, focus: outline.focus, root: outline.root)
+        for node in change.nodes ?? [] { update.nodes.insert(node.id) }
         outline.apply(change)
-        guard change.end else { return }
-        if change.nodes != nil || outline.root != root { forget { outline[$0] == nil } }
+        guard change.end else { return self.update = update }
+        self.update = nil
+        let focus = update.focus
+        let root = update.root
+        if !update.nodes.isEmpty || outline.root != root { forget { outline[$0] == nil } }
         if root != outline.root { unsafe NSAccessibility.post(element: view, notification: .layoutChanged) }
         if let place = outline.focus, place != focus, view.isFocused, let element = shown(at: place) {
             unsafe NSAccessibility.post(element: element, notification: .focusedUIElementChanged)
-        } else if let place = outline.focus, change.nodes?.contains(where: { $0.id == place.id }) == true,
+        } else if let place = outline.focus, place.tree == update.tree, update.nodes.contains(place.id),
             let element = elements[place]
         {
             unsafe NSAccessibility.post(element: element, notification: .valueChanged)
@@ -80,9 +149,13 @@ import AppKit
         guard !words.isEmpty, let view, view.isFocused else { return }
         announcing?.cancel()
         // A page can change a live part many times at once. Only the last one is worth hearing.
-        announcing = Task { [weak view] in
+        let document = outline.main
+        announcing = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
-            guard let host = view?.host else { return }
+            // The keyboard or the page can have moved on meanwhile.
+            guard let self, let view = self.view, view.isFocused, outline.main == document, let host = view.host else {
+                return
+            }
             unsafe NSAccessibility.post(
                 element: host, notification: .announcementRequested,
                 userInfo: [

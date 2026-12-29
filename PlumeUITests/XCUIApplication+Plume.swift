@@ -7,6 +7,40 @@ import XCUIAutomation
 #endif
 
 #if os(macOS)
+    /// Plume Debug in one appearance, which it proves with a picture after every launch.
+    ///
+    /// Without it, a test for dark could look at a light window and still count as both.
+    private final class CheckedApplication: XCUIApplication {
+        private let expected: Appearance
+
+        init(in appearance: Appearance) {
+            expected = appearance
+            super.init()
+        }
+
+        override func launch() {
+            super.launch()
+            let window = windows.firstMatch
+            guard window.waitForExistence(timeout: 10) else {
+                Issue.record("No window appeared, so the appearance stays unknown.")
+                return
+            }
+            // The outermost margin holds no text and no icon of a tab. The extension previews paint it in both
+            // appearances, so there the empty right side of the centered card counts, whatever size the window has.
+            let isCard = launchArguments.contains("-preview-extensions")
+            let across = isCard ? 0.5 + 300 / window.frame.width : 0.004
+            // The first frames can come before the page has its colors.
+            let deadline = ContinuousClock.now + .seconds(5)
+            while !expected.matches(window.screenshot(), across: across) {
+                guard .now < deadline else {
+                    Attachment.record(window.screenshot().image, named: "Expected \(expected)")
+                    Issue.record("The window is not \(expected).")
+                    return
+                }
+            }
+        }
+    }
+
     extension XCUIApplication {
         /// Looks for the selected tab’s enabled command, then closes the menu.
         ///
@@ -21,6 +55,35 @@ import XCUIAutomation
             defer { typeKey(.escape, modifierFlags: []) }
             let item = menu.menuItems[title].firstMatch
             return item.waitForExistence(timeout: timeout) && item.isEnabled
+        }
+
+        /// Waits until the notice that Safe Browsing can't check a Chromium page has left by itself.
+        ///
+        /// Tests have no key for Google's service, so the notice lies over the top of the page for four seconds. A slow
+        /// page can be ready after it has gone.
+        ///
+        /// - Throws: A failed requirement when the notice stays.
+        @MainActor func waitForSafeBrowsingNotice() throws {
+            let notice = buttons["Dismiss"].firstMatch
+            guard notice.waitForExistence(timeout: 2) else { return }
+            try #require(notice.waitForNonExistence(timeout: 10))
+        }
+
+        /// Shows the offline article in the private window in front, and waits until it is complete.
+        ///
+        /// Some fixtures open the window with the article already there. Otherwise its address is entered.
+        ///
+        /// - Throws: A failed requirement when the page doesn’t appear.
+        @MainActor func openPrivatePage() throws {
+            let window = windows.containing(.any, identifier: "privateWindow").firstMatch
+            let article = window.webViews.staticTexts["Winter in the tide pools"].firstMatch
+            let field = window.textFields["startSearch"]
+            if field.waitForExistence(timeout: 3) {
+                field.click()
+                field.enter("tidewater.example")
+                typeKey(.return, modifierFlags: [])
+            }
+            try #require(article.waitForExistence(timeout: 10))
         }
 
         /// Opens the overview from the menu.
@@ -53,7 +116,7 @@ import XCUIAutomation
         /// - Returns: The app, not launched yet.
         static func freshPlume(in appearance: Appearance? = nil, article: Bool = true) -> XCUIApplication {
             _ = CGMainDisplayID()
-            let app = XCUIApplication()
+            let app = appearance.map { CheckedApplication(in: $0) } ?? XCUIApplication()
             app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"] + (appearance?.launchArguments ?? [])
             // Pair the fixture switch with a value so subsequent launch preferences keep their own arguments.
             app.launchArguments += [article ? "-uitest-article" : "-uitest-native", "YES"]

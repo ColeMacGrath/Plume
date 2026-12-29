@@ -56,6 +56,30 @@ import Testing
         #expect(!choice.set(.chromium, for: "NAS"))
     }
 
+    /// The Page menu, an earlier list and an earlier hashed rule all reach the same lookup.
+    @Test func `A rule for a shared suffix covers only the suffix itself`() throws {
+        let name = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let space = UUID()
+        ProtectedPreference.write(
+            ["github.io": EngineKind.chromium], key: "engineRules." + space.uuidString, in: defaults)
+        let digest = Data(SHA256.hash(data: Data((space.uuidString + "|engine|co.uk").utf8))).base64EncodedString()
+        ProtectedPreference.write([digest: EngineKind.chromium], key: "siteEngine." + space.uuidString, in: defaults)
+        let choice = EngineChoice(space: space, defaults: defaults, available: true)
+        #expect(choice.set(.chromium, for: "nas"))
+        for site in ["github.io", "co.uk", "nas"] {
+            #expect(choice.engine(for: try address("https://" + site + "/")) == .chromium)
+        }
+        for site in ["birds.github.io", "a.birds.github.io", "nests.co.uk", "printer.nas"] {
+            #expect(choice.engine(for: try address("https://" + site + "/")) == .webKit)
+            #expect(choice.inherited(for: site) == nil)
+        }
+        #expect(choice.set(.chromium, for: "birds.github.io"))
+        #expect(choice.engine(for: try address("a.birds.github.io")) == .chromium)
+        #expect(choice.engine(for: try address("nests.github.io")) == .webKit)
+    }
+
     @Test func `A domain rule covers its subdomains and the most specific rule wins`() throws {
         let choice = EngineChoice(available: true)
         #expect(choice.set(.chromium, for: "example.com"))

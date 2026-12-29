@@ -30,18 +30,24 @@ TouchBrowser → TouchSpace → TouchTab                       the shared sessio
 - The strip of Tabs shows the last five tabs, then Close tab for the one on screen. With two or more to close, both strips hide Close all tabs behind Close tab: drag it on the way it popped, and drag back to return. A small arrow marks it. Closing all asks first. In the iPad's sidebar it is in the menu of a tab. Open pinned sites close too, but their pins stay, and in private browsing it ends the private session.
 - Back and Forward appear beside them only when there is a page to go to.
 - A file on its way has its own glass button above Tabs, so the address stays free. In the sidebar style it stands at the lower leading corner of the page. It leaves when the file has ended. Its text grows with the largest text sizes.
-- The bar shrinks to the address while the page scrolls down.
+- The bar shrinks to the address while the page scrolls down. When another tab comes to the screen, the bar returns before the tab changes. SwiftUI draws pending changes before an animation starts, so the other order can leave a button at its folded place.
 - A new page opens in a circle that grows from the touch.
 - Swiping the site button changes tabs, and past the last one opens a new tab. Dragging it up shows all tabs.
 - In all tabs, holding a card and dropping it on another opens both in split view. Two pages in split view share one card, and holding it offers to separate them. Cards close with their button. Swiping them away is gone, because the drag now belongs to split view.
 - Pulling the page down reloads it. Pulling down to the left closes the tab, to the right opens a new one.
+- A private tab shows a mask and its position on its card, never its page, title or icon. The mask fades in while the page shrinks.
+- Without a device passcode the private lock can’t check anyone. It says so and waits for a tap on Show.
 - A tap on a pinned site opens it. Holding it edits or moves it.
+- Pinned sites that don’t all fit on the start page stand on pages with dots below the glass. A quick push sideways or a tap on the dots turns the page. A slower slide still chooses the site under the finger. A site that is being moved turns the page when it rests at the side. While all sites fit, nothing changes.
+- In Spaces, a tap opens a space and the pencil beside it edits it. A new name or color reaches every open window at once.
+- A site found by typing always shows its host, even if the page’s title repeats it. Only the field keeps its size beside the keyboard. The results grow with the largest text sizes. With the accessibility text sizes, the choices in Layout stand below each other, so their names stay whole.
 - Private browsing is the last item in Spaces, always dark, with its own temporary data. A shortcut opens a blank page without replacing earlier private pages. Returning to a locked session still requires authentication. See <doc:SettingsFlow> for hardened browsing.
 - iPad offers this style and one with a sidebar like the Mac's. The sidebar needs a window at least 744 points wide.
 - Two pages stand one above the other in windows under 560 points, and in upright ones under 700. That covers an upright iPhone, an open iPhone Duo held upright and an upright iPad with its sidebar. Otherwise they stand side by side. A partly folded iPhone Duo always divides them at its fold.
 - A tab from the strip, a tab from the sidebar or a pinned site can be dragged onto the page. Guides show both halves as this window would divide them. So can the page itself: hold its address and carry it past the strip. A closed site opens there, and a half without a site shows the start page until one is chosen. Choosing a pinned site that already stands in the split opens it a second time as an ordinary tab. On the shelf, a split begins at the outer fifth of the page, because letting go in the middle removes the site.
-- More has Split view for one hand. Holding the separator offers to hide the gap or leave split view. Leaving keeps the page in use, and an empty half goes away. A partly folded iPhone Duo keeps its gap, because nothing should stand on the fold.
+- More has Split view for one hand. Holding the separator offers to hide the gap or leave split view. Leaving keeps the page in use, and an empty half goes away. A partly folded iPhone Duo keeps its gap, because nothing should stand on the fold. VoiceOver reads the share a page really has, and offers to change it only where the separator can move.
 - In the sidebar style, the start page has no row, like on the Mac. The house button shows it, and New tab opens it ready for an address.
+- In the sidebar style, the pinned sites scroll by themselves once they would fill more than about a third of the window. The tabs and the buttons below stay in reach.
 - In the sidebar style, a quick pull sideways or holding and moving takes a tab, a pinned site or the address out of the sidebar. A closed pinned site offers no Close tab.
 - Nothing of a page stands behind Plume’s controls at the top. In an iPad window, or with the sidebar hidden, pages start below the window buttons and the sidebar button.
 - On an iPhone Duo the address stays at the bottom with the whole name. Open, it can stand at either side.
@@ -88,7 +94,9 @@ SwiftUI manages the scene. A small UIKit delegate receives only the selected ite
 
 ### Leaving the app
 
-`TouchLaunch` saves every open space when the app goes to the background. iOS can end pages at any time, and Plume loads one again when it is shown. Text in a form that wasn't sent is lost then. Audio and calls continue in the background.
+`TouchLaunch` saves every open space when the app goes to the background. iOS can end pages at any time, and Plume loads one again when it is shown. Text in a form that wasn't sent is lost then. Audio and calls continue in the background. <doc:BrowserFlow> describes a page that stops in front of the person.
+
+A page that ends the whole app would do so again at every launch, because Plume opens the last page by itself. `RestoreWatch` counts launches that end before Plume ran for ten seconds. Leaving the app also ends the count, so quitting early or switching away is never taken for a problem. After two in a row `RestoreQuestion` asks before anything loads: Start with a new tab, or Review saved tabs. Until the answer, every window and space shows its start page, and all tabs stay in the list. One number in the preferences is all that is stored. Private tabs never come back, and the Mac doesn't need the question because its windows always open on the start page.
 
 If the encrypted storage can't be opened or written, `StorageNotice` says so. Plume never starts over with an empty one.
 

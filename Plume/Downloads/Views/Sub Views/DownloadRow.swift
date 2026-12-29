@@ -15,6 +15,8 @@ struct DownloadRow: View {
                 SavedDownload(
                     file: file,
                     status: item.phase.status,
+                    setback: item.setback,
+                    cleanUp: item.canCleanUp ? { await item.cleanUp() } : nil,
                     downloadAgainFailed: item.downloadAgainFailed,
                     downloadAgain: item.canDownloadAgain ? { await item.downloadAgain() } : nil,
                     remove: item.canRemove ? remove : nil

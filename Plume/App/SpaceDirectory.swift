@@ -84,7 +84,8 @@ import Observation
             /// - Parameter details: The extension selected in the central Settings window.
             /// - Returns: False without a usable ordinary window or a settings page.
             func openChromeSettings(_ details: ChromeExtension) -> Bool {
-                guard let path = details.options, let target = settingsTarget, target.tabs.openPage(path, of: details)
+                guard let path = details.options, let target = settingsTarget,
+                    target.tabs.openPage(path, of: details) != nil
                 else {
                     return false
                 }
@@ -108,7 +109,9 @@ import Observation
         /// - Parameter address: The page to show.
         /// - Returns: False without a usable ordinary window, or when its space is full.
         @discardableResult func openPage(_ address: WebAddress) -> Bool {
-            guard let target = settingsTarget, target.tabs.openTab(address, selecting: true) else { return false }
+            guard let target = settingsTarget, target.tabs.openTab(address, selecting: true) != nil else {
+                return false
+            }
             target.window.makeKeyAndOrderFront(nil)
             return true
         }
@@ -174,6 +177,12 @@ import Observation
     /// Whether the directory was read and may be edited.
     private(set) var loaded = false
     @ObservationIgnored private var retiring: UUID?
+    /// Whether a deleted space still has settings on this device.
+    ///
+    /// Every start tries to remove them again.
+    private(set) var cleanupPending = false
+    /// Names deleted spaces until nothing of them is left.
+    private static let retiredKey = "retiredSpaces"
 
     /// The secondary registries whose pending writes must drain before quitting.
     var others: [WindowSessions] { Array(cached.values) }
@@ -218,6 +227,46 @@ import Observation
         #endif
         loaded = true
         failed = false
+        let retired = Self.retired
+        guard !retired.isEmpty else { return }
+        // The database decides. A space that is still there was never deleted.
+        for id in retired where listings.contains(where: { $0.id == id }) { Self.retired.removeAll { $0 == id } }
+        for id in Self.retired { await cleanUp(after: id) }
+    }
+
+    private static var retired: [UUID] {
+        get { UserDefaults.standard.stringArray(forKey: retiredKey)?.compactMap(UUID.init) ?? [] }
+        set {
+            if newValue.isEmpty {
+                UserDefaults.standard.removeObject(forKey: retiredKey)
+            } else {
+                UserDefaults.standard.set(newValue.map(\.uuidString), forKey: retiredKey)
+            }
+        }
+    }
+
+    /// Removes every setting that names a deleted space.
+    ///
+    /// Doing it twice changes nothing.
+    private func cleanUp(after space: UUID) async {
+        guard let root else { return }
+        var isClean = true
+        #if !PLUME_STORE
+            isClean = await root.proxy.removeSpace(space)
+        #endif
+        if await !root.linkRules.forget(space: space) { isClean = false }
+        #if os(macOS)
+            handedLinks[space] = nil
+            LoginVault.forget(space)
+        #endif
+        UserDefaults.standard.removeObject(forKey: "html.access." + space.uuidString)
+        UserDefaults.standard.removeObject(forKey: HTMLPermissions.refusedKey(space))
+        UserDefaults.standard.removeObject(forKey: Self.windowsKey(space))
+        // Settings write to the same preferences, so this works before they are connected to the registry.
+        ProtectedPreference.clear("hardening." + space.uuidString, in: .standard)
+        do { try DecisionReceipt.forget(space: space) } catch { isClean = false }
+        if isClean { Self.retired.removeAll { $0 == space } }
+        cleanupPending = !Self.retired.isEmpty
     }
 
     /// The profile label and identity for ordinary settings, including temporary Debug spaces.
@@ -241,22 +290,107 @@ import Observation
         return registry
     }
 
+    /// Goes back to the space that a window kept while private browsing covered it.
+    ///
+    /// A save or sync refuses an ordinary change of spaces for a moment. A window that ends private browsing can’t wait
+    /// for that. If sync removed the space, the first one takes its place, because nothing can delete that one.
+    ///
+    /// - Parameters:
+    ///   - id: The covered space.
+    ///   - window: The window that kept it.
+    /// - Returns: The space to show with its services, or nil once the registry is gone.
+    func resume(_ id: UUID, in window: UUID) -> (listing: SpaceListing, sessions: WindowSessions)? {
+        let isKept = active[window] == id && retiring != id && listings.contains { $0.id == id }
+        let target = isKept ? id : initial
+        guard let listing = listings.first(where: { $0.id == target }), let registry = registry(target) else {
+            return nil
+        }
+        active[window] = target
+        focused = registry
+        return (listing, registry)
+    }
+
     /// Releases a window's claim on a selected profile.
     ///
     /// - Parameter window: The departing window.
-    func close(_ window: UUID) { active[window] = nil }
+    func close(_ window: UUID) {
+        active[window] = nil
+        #if os(macOS)
+            hosts.removeObject(forKey: window as NSUUID)
+        #endif
+    }
+
+    #if os(macOS)
+        /// Links that another window has to open, by the space they belong to.
+        ///
+        /// A window with a call can’t change spaces for a link, because that would end the call.
+        private(set) var handedLinks: [UUID: [IncomingLinks.Destination]] = [:]
+        @ObservationIgnored private let hosts = NSMapTable<NSUUID, NSWindow>.strongToWeakObjects()
+
+        /// Remembers the native window of an ordinary scene, so a link can bring it to the front.
+        ///
+        /// - Parameters:
+        ///   - host: The native window.
+        ///   - window: The scene’s identity.
+        func register(_ host: NSWindow, for window: UUID) {
+            if hosts.object(forKey: window as NSUUID) !== host { hosts.setObject(host, forKey: window as NSUUID) }
+        }
+
+        /// Claims the first space for a scene that hasn’t chosen another one.
+        ///
+        /// - Parameter window: The scene’s identity.
+        func open(_ window: UUID) { if active[window] == nil { active[window] = initial } }
+
+        /// Leaves a link for another window of its space.
+        ///
+        /// - Parameters:
+        ///   - link: The checked link with its sign-in return, if it has one.
+        ///   - space: The space that its rule names.
+        ///   - window: The scene that received it and keeps its call.
+        /// - Returns: Whether another scene already shows that space, or nil when the link can’t wait.
+        func handOver(_ link: IncomingLinks.Destination, to space: UUID, from window: UUID) -> Bool? {
+            guard !busy, retiring != space, listings.contains(where: { $0.id == space }),
+                handedLinks[space, default: []].count < 16
+            else { return nil }
+            handedLinks[space, default: []].append(link)
+            return active.contains { $0.key != window && $0.value == space }
+        }
+
+        /// The space that a new window opens for a waiting link, or nil when nothing waits for one.
+        var spaceAwaitingWindow: UUID? {
+            listings.map(\.id).first { handedLinks[$0]?.isEmpty == false && !active.values.contains($0) }
+        }
+
+        /// Takes the links that wait for a space, and brings the window that opens them to the front.
+        ///
+        /// - Parameters:
+        ///   - space: The space that the window shows.
+        ///   - window: The scene’s identity.
+        /// - Returns: The links in the order they came, once.
+        func takeLinks(for space: UUID, in window: UUID) -> [IncomingLinks.Destination] {
+            guard let links = handedLinks.removeValue(forKey: space) else { return [] }
+            hosts.object(forKey: window as NSUUID)?.makeKeyAndOrderFront(nil)
+            return links
+        }
+    #endif
+
+    /// The preference with the windows of a secondary space.
+    private static func windowsKey(_ id: UUID) -> String { "spaceWindows." + id.uuidString }
 
     private func registry(_ id: UUID) -> WindowSessions? {
         guard let root else { return nil }
         if id == initial { return root }
         if let existing = cached[id] { return existing }
         #if DEBUG
+            // Tests with a real database keep their windows there, as a release does.
+            let database = root.store as? LocalStorage
             let child = WindowSessions(
-                key: nil, store: FakeTabStore(), secondary: id, proxy: root.proxy)
+                key: database.map { _ in Self.windowsKey(id) }, store: database ?? FakeTabStore(), secondary: id,
+                proxy: root.proxy)
         #else
             guard let storage = WebKitStorage(identifier: id) else { return nil }
             let child = WindowSessions(
-                key: "spaceWindows." + id.uuidString, store: root.store,
+                key: Self.windowsKey(id), store: root.store,
                 initial: SpacesModel(storage: storage, identifier: id), secondary: id, proxy: root.proxy)
         #endif
         #if !PLUME_STORE
@@ -292,10 +426,14 @@ import Observation
         let metadata = try await database.sharedItems(initial: initial)
         var local = SyncCollection(profiles: metadata, routes: routes)
         var pins = [UUID: [SyncCollection.Pin]]()
+        // Spaces whose list and windows are both gone. Their pins come back from the last sync.
+        var restored = false
         for index in local.profiles.indices {
             let id = local.profiles[index].local(initial, position: index).id
-            if id != initial, cached[id] == nil,
-                UserDefaults.standard.stringArray(forKey: "spaceWindows." + id.uuidString)?.isEmpty != false
+            let known = history.previous?.collection.profiles.first { $0.id == local.profiles[index].id }
+            // A space that never had a window or a pin needs no store. A missing list alone proves neither.
+            if id != initial, cached[id] == nil, known?.pins.isEmpty != false,
+                WindowRegistry(saved: UserDefaults.standard.object(forKey: Self.windowsKey(id))).isLost
             {
                 continue
             }
@@ -303,9 +441,14 @@ import Observation
             let own = try await windows.syncedPins()
             pins[id] = own
             local.profiles[index].pins = own
-            let known = history.previous?.collection.profiles.first { $0.id == local.profiles[index].id }
-            if local.profiles[index].pins.isEmpty, known?.pins.isEmpty == false, try await windows.lacksSavedTabs() {
-                throw SyncIssue.invalid
+            guard own.isEmpty, let known, !known.pins.isEmpty else {
+                windows.confirmPins()
+                continue
+            }
+            guard try await !windows.lacksSavedTabs() else { throw SyncIssue.invalid }
+            if windows.lostWindows {
+                local.profiles[index].pins = known.pins
+                restored = true
             }
         }
         let state = try await SyncCheckpoint.exchange(
@@ -328,7 +471,7 @@ import Observation
         else { throw SyncIssue.invalid }
         busy = true
         defer { busy = false }
-        if local.profiles != next.profiles || local.routes != next.routes {
+        if restored || local.profiles != next.profiles || local.routes != next.routes {
             try await database.installShared(initial: initial, previous: metadata, next: next.profiles)
             listings = proposed
             for (index, profile) in next.profiles.enumerated() {
@@ -370,23 +513,14 @@ import Observation
                 retiring = removed
                 if focused === child { focused = root }
                 windows = try await child.retireProfile()
+                // The next start finishes the job if Plume stops in between.
+                if !Self.retired.contains(removed) { Self.retired.append(removed) }
             }
             #if !DEBUG
                 guard let database = root?.store as? LocalStorage else { throw LocalStorage.Failure.invalid }
                 try await database.saveDirectory(proposed, removing: removed, windows: windows)
             #endif
             if let removed {
-                #if !PLUME_STORE
-                    await root?.proxy.removeSpace(removed)
-                #endif
-                UserDefaults.standard.removeObject(forKey: "html.access." + removed.uuidString)
-                if let links = root?.linkRules { await links.forget(space: removed) }
-                #if os(macOS)
-                    LoginVault.forget(removed)
-                #endif
-                root?.preferences?.forgetHardening(for: removed)
-                // Receipts hold no choice of their own, so one that stays is only clutter.
-                do { try DecisionReceipt.forget(space: removed) } catch { failed = true }
                 #if os(macOS)
                     if settingsSessions === cached[removed] {
                         settingsWindow = nil
@@ -395,9 +529,7 @@ import Observation
                     }
                 #endif
                 cached[removed] = nil
-                #if !DEBUG
-                    UserDefaults.standard.removeObject(forKey: "spaceWindows." + removed.uuidString)
-                #endif
+                await cleanUp(after: removed)
             }
             listings = proposed
             retiring = nil

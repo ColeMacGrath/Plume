@@ -20,6 +20,8 @@ import Observation
     private(set) var sessions: WindowSessions?
     #if !DEBUG
         private let authentication = BrowserAuthentication()
+        /// Keeps backup commands out while this browser uses the database.
+        private var lock: FileHandle?
     #endif
 
     /// Prepares offline Debug sessions immediately.
@@ -97,8 +99,10 @@ import Observation
                     UserDefaults.standard.string(forKey: "initialWebsiteProfile") != nil
                     && UserDefaults.standard.stringArray(forKey: "regularWindowIDs") != nil
                 let result = await Self.recover {
+                    lock = try await BackupCommand.enter()
                     try await ProtectedPreference.prepare(database)
                     if !persisted { _ = try await BackupCommand.recover(database: database) }
+                    try await WindowSessions.confirmSpace(in: database)
                 }
                 let registration: Registration = result == .pending && persisted ? .persisted : result
                 let registry = WindowSessions(registration: registration)

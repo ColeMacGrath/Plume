@@ -117,19 +117,19 @@
       }
     },
     "NSLocalNetworkUsageDescription" : {
-      "comment" : "App Store version.",
+      "comment" : "Pages in both versions, and proxy servers in the direct download.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plume opens pages on your own network when you enter their address."
+            "value" : "Plume connects to devices on your own network when you enter their address."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Plume abre páginas de tu propia red cuando escribes su dirección."
+            "value" : "Plume se conecta a dispositivos de tu propia red cuando escribes su dirección."
           }
         }
       }

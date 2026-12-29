@@ -208,4 +208,48 @@ struct KeychainTests {
         // The assistant's process follows the browser once the move counts.
         #expect(try keychain(Pretend(), current, moves: false).read("a") == robin)
     }
+
+    // MARK: Reading ahead
+
+    @Test func `A receipt read ahead answers without the Keychain, and only once it was read ahead`() throws {
+        let source = Pretend(["switch.a": robin, "other": wren]), cache = ReceiptCache(source)
+        source.lock(true)
+        #expect(throws: Broken.self) { try cache.read("switch.a") }
+        source.lock(false)
+        cache.warm { $0.hasPrefix("switch.") }
+        source.lock(true)
+        #expect(try cache.read("switch.a") == robin)
+        #expect(throws: Broken.self) { try cache.read("other") }
+    }
+
+    /// A process that never reads ahead, such as an assistant, must see what the browser changed.
+    @Test func `Without reading ahead every read asks the Keychain`() throws {
+        let source = Pretend(["switch.a": robin]), cache = ReceiptCache(source)
+        #expect(try cache.read("switch.a") == robin)
+        try source.write(wren, for: "switch.a")
+        #expect(try cache.read("switch.a") == wren)
+        try cache.write(robin, for: "switch.a")
+        try source.remove("switch.a")
+        #expect(try cache.read("switch.a") == nil)
+    }
+
+    @Test func `A failed change is never remembered as done`() throws {
+        let source = Pretend(["switch.a": robin], writes: 0), cache = ReceiptCache(source)
+        cache.warm { _ in true }
+        #expect(throws: Broken.self) { try cache.write(wren, for: "switch.a") }
+        #expect(try cache.read("switch.a") == robin)
+        source.repair()
+        try cache.write(wren, for: "switch.a")
+        #expect(source.items["switch.a"] == wren)
+        source.keep(true)
+        #expect(throws: Broken.self) { try cache.remove("switch.a") }
+        #expect(try cache.read("switch.a") == wren)
+        source.keep(false)
+        try cache.remove("switch.a")
+        #expect(try cache.read("switch.a") == nil)
+        // Reading ahead again must not bring back what was removed here.
+        try source.write(robin, for: "switch.b")
+        cache.warm { _ in true }
+        #expect(try cache.read("switch.a") == nil && cache.read("switch.b") == robin)
+    }
 }

@@ -33,3 +33,9 @@ struct NavigationDrop: View {
         .accessibilityHidden(!isVisible)
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { NavigationDrop(stage: $0, control: .back, symbol: "chevron.backward", title: "Back") }
+    }
+#endif

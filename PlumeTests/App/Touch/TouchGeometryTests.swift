@@ -213,7 +213,52 @@ struct TouchGeometryTests {
         #expect(grid.visible(from: 0, count: 0).isEmpty)
     }
 
+    // MARK: Compact controls
+
+    /// A long site once made the small address wider than the window, with its end out of sight.
+    @Test(arguments: windows) func `The small address stays inside its window`(window: Window) {
+        for width in [80, 200, 469, 2000] as [CGFloat] {
+            let pill = window.bar.pill(width: width), half = pill.size.width / 2
+            #expect(pill.center.x - half >= 0 && pill.center.x + half <= window.bar.size.width)
+            #expect(pill.size.width <= width && (width > 200 || pill.size.width == width))
+            if let fold = window.bar.fold, fold.height > fold.width {
+                #expect(pill.center.x + half <= fold.minX || pill.center.x - half >= fold.maxX)
+            }
+        }
+    }
+
+    @Test func `The divider tells where it really is and moves only where it can`() {
+        let wide = PaneGeometry(size: CGSize(width: 1000, height: 700), fold: nil, share: 0.7)
+        #expect(abs(wide.share - 0.7) < 0.001 && wide.range == 0.25...0.75)
+        // Each half needs 200 points, so a quarter of this window is less than it can have.
+        let narrow = PaneGeometry(size: CGSize(width: 390, height: 612), fold: nil, share: 0.25)
+        #expect(narrow.share > 0.33 && narrow.range?.lowerBound == narrow.share)
+        #expect(PaneGeometry(size: CGSize(width: 390, height: 300), fold: nil, share: 0.25).range == nil)
+        let folded = PaneGeometry(
+            size: CGSize(width: 960, height: 700), fold: CGRect(x: 470, y: 0, width: 20, height: 700), share: 0.25)
+        #expect(folded.share == 0.5 && folded.range == nil)
+    }
+
     // MARK: Pinned sites
+
+    /// Sites past the last line were once missing from the shelf.
+    @Test(arguments: [24, 25, 1000]) func `A phone shows every pinned site on some page`(count: Int) {
+        let pins = (0..<count).map { _ in UUID() }
+        let room = CGSize(width: 362, height: 669), fit = TouchShelfLayout.rows(count: count, in: room, metrics: .touch)
+        #expect((fit.dots > 0) == (count > 24))
+        #expect(CGFloat(fit.rows) * ShelfMetrics.touch.row + fit.dots <= room.height)
+        let frame = CGRect(x: 14, y: 80, width: 362, height: CGFloat(fit.rows) * ShelfMetrics.touch.row)
+        let first = TouchShelfLayout(pins: pins, frame: frame, metrics: .touch, most: fit.rows)
+        let all = (0..<first.pages).flatMap {
+            TouchShelfLayout(pins: pins, frame: frame, metrics: .touch, most: fit.rows, page: $0).pins
+        }
+        #expect(all == pins && first.pages == (count + 23) / 24)
+        // A site lifted off the last page leaves that page on screen, also when it was alone there.
+        let place = TouchShelf.Place(frame: frame, metrics: .touch, rows: fit.rows), last = pins[count - 1]
+        let held = TouchShelf.Held(pin: last, start: .zero, point: .zero, mode: .removing)
+        let lifted = TouchShelf.layout(pins, at: place, held: held, page: first.pages - 1)
+        #expect(lifted.page == first.pages - 1 && lifted.pages == first.pages && !lifted.pins.contains(last))
+    }
 
     @Test(arguments: [320, 402, 960] as [CGFloat], [ShelfMetrics.touch, .mac])
     func `Every pinned site has its own place on the shelf`(width: CGFloat, metrics: ShelfMetrics) throws {
@@ -230,7 +275,14 @@ struct TouchGeometryTests {
         #expect(shelf.distance(to: CGPoint(x: shelf.plate.midX, y: shelf.plate.midY)) == 0)
         #expect(shelf.distance(to: CGPoint(x: shelf.plate.midX, y: shelf.plate.maxY + 30)) == 30)
         let crowded = TouchShelfLayout(pins: pins, frame: frame, metrics: metrics, most: 1)
-        #expect(crowded.pins == Array(pins.prefix(Int(width / metrics.step))))
+        #expect(crowded.pins == Array(pins.prefix(Int(width / metrics.step))) && crowded.page == 0)
+        // The other pages have the rest, each site once, on glass of the same size.
+        let pages = (0..<crowded.pages).map {
+            TouchShelfLayout(pins: pins, frame: frame, metrics: metrics, most: 1, page: $0)
+        }
+        #expect(pages.flatMap(\.pins) == pins && pages.allSatisfy { $0.plate == crowded.plate })
+        #expect(pages.allSatisfy { page in page.pins.allSatisfy { page.center(of: $0) != nil } })
+        #expect(TouchShelfLayout(pins: pins, frame: frame, metrics: metrics, most: 1, page: 99).page == pages.count - 1)
         #expect(TouchShelfLayout(pins: [], frame: frame, metrics: metrics, most: 2).pin(at: .zero, current: nil) == nil)
     }
 }

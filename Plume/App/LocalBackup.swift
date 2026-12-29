@@ -179,14 +179,14 @@ extension LocalStorage {
     /// Exports the selected registry and all local collections without opening a website.
     ///
     /// - Parameters:
-    ///   - windows: Window identities from the registry, excluding pending deletions.
+    ///   - windows: The windows of the first space. If their list is lost, every window that storage has counts.
     ///   - initial: The ordinary profile associated with these windows.
-    ///   - secondary: Resolves the restorable IDs of a secondary space, excluding deletion markers.
+    ///   - secondary: Finds the list of a secondary space.
     /// - Returns: A bounded encoded backup.
     /// - Throws: Storage, encoding or validation errors.
     func exportBackup(
-        windows: [UUID], initial: UUID? = nil,
-        secondary: @Sendable (UUID) -> [UUID] = { _ in [] }
+        windows: WindowRegistry, initial: UUID? = nil,
+        secondary: @Sendable (UUID) -> WindowRegistry = { _ in WindowRegistry([WindowRegistry.shared]) }
     ) throws -> Data {
         let context = try context()
         let key = try cipher()
@@ -202,19 +202,19 @@ extension LocalStorage {
         }
         var saved = LocalBackup(initial: initial, spaces: spaces, windows: [], groups: [])
         var remaining = LocalBackup.limit
-        for id in windows {
-            if let session = try load(id) {
-                let tabs = try JSONEncoder().encode(SavedTabs(session))
-                guard tabs.count <= remaining else { throw Failure.invalid }
-                remaining -= tabs.count
-                saved.windows.append(.init(id: id, tabs: tabs))
-            }
+        for id in try restorable(windows, owner: nil) {
+            guard let session = try restorable(id, in: windows, owner: nil) else { continue }
+            let tabs = try JSONEncoder().encode(SavedTabs(session))
+            guard tabs.count <= remaining else { throw Failure.invalid }
+            remaining -= tabs.count
+            saved.windows.append(.init(id: id, tabs: tabs))
         }
         for space in spaces {
             if let initial, space.id != initial {
-                for id in secondary(space.id) {
+                let list = secondary(space.id)
+                for id in try restorable(list, owner: space.id) {
                     try Task.checkCancellation()
-                    guard let session = try readWindow(id, owner: space.id) else { continue }
+                    guard let session = try restorable(id, in: list, owner: space.id) else { continue }
                     let tabs = try JSONEncoder().encode(SavedTabs(session))
                     guard tabs.count <= remaining, saved.windows.count < 1000 else { throw Failure.invalid }
                     remaining -= tabs.count
@@ -246,6 +246,22 @@ extension LocalStorage {
         encoder.outputFormatting = .withoutEscapingSlashes
         let data = try encoder.encode(saved)
         return try LocalBackup.seal(data, using: key)
+    }
+
+    /// Completes a lost list with the windows that storage still has.
+    private func restorable(_ list: WindowRegistry, owner: UUID?) throws -> [UUID] {
+        guard list.isLost else { return list.available }
+        let known = list.pendingDeletion.union(list.available)
+        return try list.available + windows(owner: owner).filter { !known.contains($0) }
+    }
+
+    /// Reads one window without tabs that a person closed while their removal couldn’t be saved.
+    private func restorable(_ id: UUID, in list: WindowRegistry, owner: UUID?) throws -> TabSession? {
+        guard let session = try readWindow(id, owner: owner), list.pinsOnly.contains(id) else {
+            return try readWindow(id, owner: owner)
+        }
+        let pins = session.closedPins
+        return pins.isEmpty ? nil : TabSession(tabs: pins, selection: nil)
     }
 
     /// Restores validated data into empty storage in one save.

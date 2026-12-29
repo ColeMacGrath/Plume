@@ -47,6 +47,8 @@ struct PinShelf: View {
             let first = current / capacity * capacity
             let end = min(first + capacity, pins.count)
             let group = pins[first..<end]
+            // A drag counts only while its page is the one on screen.
+            let lift = lift.flatMap { $0.fits(group.map(\.id)) ? $0 : nil }
             let keyboard = focus.wrappedValue == .shelf && !quiet
             let anchor = ShelfLayout.center(of: current - first, count: group.count, width: width, tuning: tuning)
             let x = pointer ?? anchor
@@ -166,7 +168,7 @@ struct PinShelf: View {
             .focusable(true, interactions: .edit)
             .focusEffectDisabled()
             .focused(focus, equals: .shelf)
-            .onGeometryChange(for: CGRect?.self) { [held = lift != nil] geometry in
+            .onGeometryChange(for: CGRect?.self) { [held = self.lift != nil] geometry in
                 guard !held, let index = group.firstIndex(where: { $0.id == returning }) else { return nil }
                 let tile = layout.icons[index - first]
                 let origin = geometry.frame(in: .named(space)).origin
@@ -181,9 +183,9 @@ struct PinShelf: View {
             }
             .onChange(of: keyboard) { if keyboard { pointer = nil } }
             // Pressing a pin focuses the shelf before the drag starts.
-            .onChange(of: focus.wrappedValue) { if lift == nil { quiet = false } }
+            .onChange(of: focus.wrappedValue) { if self.lift == nil { quiet = false } }
             // Also puts the pin back when the system cancels the drag.
-            .onChange(of: dragging) { if !dragging { lift = nil } }
+            .onChange(of: dragging) { if !dragging { self.lift = nil } }
             .task(id: pointer == nil) { if pointer != nil, !still { await PuffView.prepare() } }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .return, .space, .escape]) { key in
                 guard key.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
@@ -220,8 +222,14 @@ struct PinShelf: View {
                     x: rest.plateLeft, y: Theme.shelfArea - tuning.plateHeight, width: rest.plateWidth,
                     height: tuning.plateHeight)
                 let page = proxy.bounds(of: .named(StartPageView.coordinateSpace)) ?? plate
-                var next = lift ?? ShelfLift(id: pin.id, origin: index, center: spot, pointer: sample.startLocation)
-                guard next.id == pin.id else { return }
+                let ids = group.map(\.id)
+                // A pin that left the shelf during its drag can’t block the next one.
+                let held = lift.flatMap { ids.contains($0.id) ? $0 : nil }
+                var next =
+                    held
+                    ?? ShelfLift(
+                        id: pin.id, page: ids, origin: index, center: spot, pointer: sample.startLocation)
+                guard next.id == pin.id, next.fits(ids) else { return }
                 if next.follow(sample.location, count: group.count, plate: plate, bounds: page, tuning: tuning) {
                     AlignmentFeedback.tap()
                 }
@@ -232,6 +240,8 @@ struct PinShelf: View {
             .onEnded { _ in
                 guard let held = lift, held.id == pin.id else { return }
                 lift = nil
+                // The order changed under the pointer, so letting go changes nothing.
+                guard held.fits(group.map(\.id)) else { return }
                 if let slot = held.slot {
                     guard slot != held.origin else { return }
                     let others = group.filter { $0.id != pin.id }

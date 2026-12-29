@@ -34,7 +34,7 @@ struct ShortcutSettings: View {
                 }
             }
         } header: {
-            Label("Keyboard shortcuts", systemImage: "keyboard")
+            Label("Keyboard shortcuts", systemImage: "keyboard").sectionText()
         } footer: {
             Text(
                 "Command-W closes the current tab. After the last page, press it again on Start to close the window. Shift-Command-W closes the whole window."

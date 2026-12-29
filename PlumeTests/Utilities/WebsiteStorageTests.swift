@@ -229,6 +229,7 @@ import WebKit
         let lowered = DocumentProtection(extraTracking: false, fingerprinting: false)
         for name in [site, other] {
             storage.links.toggle(name)
+            storage.zoom.set(150, for: name)
             #if !PLUME_STORE
                 storage.colors.set(name, adapt: false)
             #endif
@@ -254,6 +255,7 @@ import WebKit
         #if os(macOS)
             #expect(storage.work?.knows(site) != true)
         #endif
+        #expect(storage.zoom.percent(for: site) == 100 && storage.zoom.percent(for: other) == 150)
         // Forgetting twice changes nothing.
         #expect(storage.forgetChoices(for: site) && storage.links.cleans(site))
     }

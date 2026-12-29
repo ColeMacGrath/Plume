@@ -50,12 +50,20 @@ std::optional<ExtensionChoice> ParseChoice(const std::string& json);
 
 /// An extension that Plume verified and the person left on, as Plume's signed connection names it.
 struct ApprovedExtension {
+  /// One version that may run, with the choice for exactly that version.
+  struct Version {
+    /// The files Plume prepared.
+    ///
+    /// Empty only for an extension from before Plume kept this. Its files are accepted once and then named in the reply.
+    std::string digest;
+    ExtensionChoice choice;
+  };
   std::string id;
-  /// The files Plume prepared: the ones in use and, while an update waits, the next ones.
-  ///
-  /// Empty only for an extension from before Plume kept this. Its files are accepted once and then named in the reply.
-  std::vector<std::string> digests;
-  ExtensionChoice choice;
+  /// The version in use and, while an update waits, the next one.
+  std::vector<Version> versions;
+
+  /// The version with these files, or null.
+  const Version* Find(const std::string& digest) const;
 };
 
 /// Reads Plume's list from JSON. Leaves out every entry that doesn't have the expected form.
@@ -88,10 +96,15 @@ class ExtensionFiles {
   bool Stage(const std::string& id, const std::string& source);
 
   /// Asks the next start to delete this extension and what it saved in every profile.
+  ///
+  /// The request stays until all of it is gone. The same extension added again waits for that.
   bool Discard(const std::string& id);
 
   /// Applies waiting changes. Call it before Chromium starts, while holding the profile lock.
-  void Apply();
+  ///
+  /// A new version replaces the old one only after its files matched the list. Until the change is complete, the old
+  /// one can be put back. A version that isn't on the list waits.
+  void Apply(const std::vector<ApprovedExtension>& approved);
 
   /// The approved extensions whose files are exactly the ones Plume prepared. Call it after `Apply`.
   ///
@@ -100,6 +113,9 @@ class ExtensionFiles {
   std::vector<ActiveExtension> Installed(const std::vector<ApprovedExtension>& approved) const;
 
  private:
+  bool Erase(const std::string& id) const;
+  void Promote(const ApprovedExtension& item) const;
+
   const std::filesystem::path profiles_;
   const std::filesystem::path installed_;
   const std::filesystem::path waiting_;

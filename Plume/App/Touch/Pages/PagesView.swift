@@ -13,7 +13,10 @@ struct PagesView: View {
                 PlacedPage(tab: tab, stage: stage)
             }
             if let reveal = stage.reveal, reveal.isCover {
-                RevealCover(reveal: reveal, stage: stage).zIndex(1)
+                RevealCover(reveal: reveal, stage: stage)
+                    // The system’s copy is a view of its own, so each change needs a new one.
+                    .id(reveal.id)
+                    .zIndex(1)
             }
             if stage.slidesToNewTab {
                 StartPage(stage: stage, tab: nil, window: stage.pageWindow)
@@ -26,3 +29,9 @@ struct PagesView: View {
         .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(sites: []) { PagesView(stage: $0) }
+    }
+#endif

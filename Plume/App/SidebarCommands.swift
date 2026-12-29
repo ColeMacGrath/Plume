@@ -419,7 +419,7 @@ struct SidebarCommands: Commands {
             active.tabFocusRequest += 1
         }
         private var pinned: Bool { tab?.isPinnedHere == true }
-        private var canPin: Bool { hasLibrary && tab?.record?.address != nil }
+        private var canPin: Bool { hasLibrary && tab?.canPin == true }
         private func pin() { if canPin, let tab { active?.togglePin(tab) } }
         private var hasLibrary: Bool { active?.browser.space.isPrivate == false }
         private func library(_ collection: LibraryCollection) {

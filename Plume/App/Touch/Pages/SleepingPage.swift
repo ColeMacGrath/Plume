@@ -11,3 +11,9 @@ struct SleepingPage: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SleepingPage(tab: $0.browser.tab) }
+    }
+#endif

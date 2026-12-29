@@ -1,3 +1,4 @@
+// plume-allow: holds the web view, which is a UIView.
 import SwiftUI
 
 /// Puts the live web view of a tab on the stage.

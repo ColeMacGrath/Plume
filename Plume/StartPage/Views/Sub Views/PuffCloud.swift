@@ -19,12 +19,12 @@ struct PuffCloud<Icon: View>: View {
         let side = 2 * Puff.reach * radius
         TimelineView(.animation) { frame in
             let progress = frame.date.timeIntervalSince(start) / Puff.seconds
-            let puff = Puff(progress: progress)
+            let puff = still ? nil : Puff(progress: progress)
             ZStack {
                 icon
-                    .scaleEffect(still ? 1 : 0.7 + 0.3 * puff.icon)
-                    .opacity(still ? 1 - progress : puff.icon)
-                if !still {
+                    .scaleEffect(puff.map { 0.7 + 0.3 * $0.icon } ?? 1)
+                    .opacity(puff?.icon ?? 1 - progress)
+                if let puff {
                     Rectangle().colorEffect(PuffShader.cloud(puff, radius: radius, scale: scale))
                         .frame(width: side, height: side)
                 }

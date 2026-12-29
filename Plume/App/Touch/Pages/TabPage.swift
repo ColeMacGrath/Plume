@@ -62,3 +62,9 @@ private struct PageTouch: ViewModifier {
             }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(sites: []) { TabPage(tab: $0.browser.tab, stage: $0, isCurrent: true) }
+    }
+#endif

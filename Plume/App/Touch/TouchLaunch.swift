@@ -13,26 +13,64 @@ import UIKit
         /// The app’s settings.
         let settings = SettingsModel(defaults: .standard)
     #endif
+    /// Whether the last launches got past their first page. Debug builds keep no saved page, so they never ask.
+    #if DEBUG
+        let restores =
+            CommandLine.arguments.contains("-uitest-restore-question")
+            ? RestoreWatch.example : RestoreWatch(defaults: nil)
+    #else
+        /// Whether the last launches got past their first page.
+        let restores = RestoreWatch(defaults: .standard)
+    #endif
     /// Every space, once the storage is open.
     private(set) var sessions: WindowSessions?
-    @ObservationIgnored private var opening = false
+    /// Whether the device’s backup leaves the sealed files out.
+    private(set) var leavesBackups = true
+    @ObservationIgnored private var opening: Task<WindowSessions, Never>?
+    @ObservationIgnored private let prepare: () async -> WindowSessions
 
-    /// Opens the storage.
+    /// Creates the one launch that every window shares.
     ///
-    /// Later windows find it open.
-    func open() async {
-        guard sessions == nil, !opening else { return }
-        opening = true
+    /// - Parameter prepare: Opens the storage. Tests supply one that waits.
+    init(prepare: @escaping () async -> WindowSessions = TouchLaunch.openStorage) { self.prepare = prepare }
+
+    /// Opens the storage once, however many windows ask.
+    ///
+    /// The work belongs to the app. A window that closes while it waits stops nothing for the others.
+    ///
+    /// - Returns: The spaces, which say themselves when their storage can’t be read.
+    @discardableResult func open() async -> WindowSessions {
+        if let sessions { return sessions }
+        let work = opening ?? Task { await start() }
+        opening = work
+        return await work.value
+    }
+
+    private func start() async -> WindowSessions {
+        // Before the first sealed file, so there is never one that a backup could take along.
+        leavesBackups = await Self.keepOutOfBackups()
+        let registry = await prepare()
+        finish(registry)
+        return registry
+    }
+
+    /// Opens the encrypted storage of this device.
+    ///
+    /// - Returns: The spaces. Debug builds keep theirs in memory.
+    static func openStorage() async -> WindowSessions {
         #if DEBUG
-            finish(WindowSessions())
+            return WindowSessions()
         #else
             let database = LocalStorage(), defaults = UserDefaults.standard
             let isKnown =
                 defaults.string(forKey: "initialWebsiteProfile") != nil
                 && defaults.stringArray(forKey: "regularWindowIDs") != nil
             var registration = isKnown ? WindowSessions.Registration.persisted : .pending
-            do { try await ProtectedPreference.prepare(database) } catch { registration = .unavailable }
-            finish(WindowSessions(registration: registration))
+            do {
+                try await ProtectedPreference.prepare(database)
+                try await WindowSessions.confirmSpace(in: database)
+            } catch { registration = .unavailable }
+            return WindowSessions(registration: registration)
         #endif
     }
 
@@ -42,21 +80,28 @@ import UIKit
         // Nothing here is needed for the first page, so it waits until the page had its turn.
         Task(priority: .background) {
             try? await Task.sleep(for: .seconds(2))
-            Task.detached(priority: .background) {
-                Self.keepOutOfBackups()
-                SessionDirectory.reclaimAbandoned()
-            }
+            Task.detached(priority: .background) { SessionDirectory.reclaimAbandoned() }
             startSync(registry)
         }
     }
 
-    /// Leaves the sealed files out of the device’s backup.
+    /// Creates the folder for sealed files and leaves it out of the device’s backup.
     ///
     /// Their key never leaves this device. A new iPhone would receive files that nobody can open.
-    private nonisolated static func keepOutOfBackups() {
-        var folder = URL.applicationSupportDirectory, values = URLResourceValues()
+    ///
+    /// - Parameter folder: The folder that holds every sealed file, or a temporary one in tests.
+    /// - Returns: Whether the system confirmed it. The next launch tries again.
+    @concurrent static func keepOutOfBackups(_ folder: URL = .applicationSupportDirectory) async -> Bool {
+        var folder = folder, values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? folder.setResourceValues(values)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try folder.setResourceValues(values)
+            folder.removeAllCachedResourceValues()
+            return try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true
+        } catch {
+            return false
+        }
     }
 
     private func startSync(_ registry: WindowSessions) {

@@ -106,7 +106,7 @@ import Observation
                 running.cancellation = Data([1])
                 model.receive(running)
             }
-            let file = DownloadFiles.directory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+            let file = DownloadPolicy.directory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
                 .appending(path: "FieldNotes.download", directoryHint: .notDirectory)
             if let sample = DownloadReceipt(url: file, site: "trail.example", caution: true) {
                 model.previous = [sample]
@@ -158,7 +158,9 @@ import Observation
     }
 
     /// Clears safe terminal rows and their stored references without removing any saved files.
-    func clear() async {
+    ///
+    /// - Returns: Whether the stored references are gone.
+    @discardableResult func clear() async -> Bool {
         let finished = items.filter(\.canRemove)
         for item in finished { item.removing = true }
         defer { for item in finished { item.removing = false } }
@@ -168,10 +170,11 @@ import Observation
             await mutateArchive({ archive in
                 try await archive.storage.clearReceipts(in: archive.space, preserving: preserving)
             })
-        else { return }
+        else { return false }
         previous = []
         for item in finished { item.forget() }
         items.removeAll { clearing.contains($0.id) }
+        return true
     }
 
     /// Removes a safe terminal row from this list and its protected archive.
@@ -209,7 +212,8 @@ import Observation
         closing = true
         for item in items { await item.end() }
         if privateWindow {
-            unavailable = items.contains { $0.cleanupFailed }
+            // Whatever one of them could not remove goes with the window’s own folder.
+            await files.finish()
             for item in items { item.forget() }
             items.removeAll()
             previous.removeAll()
@@ -223,20 +227,21 @@ import Observation
     ///   - privateWindow: Suppresses automatic opening and persistent records.
     ///   - tick: Suspends until the next progress sample.
     ///   - now: The monotonic sample clock.
-    ///   - files: A destination inside the sandbox.
+    ///   - files: A destination inside the sandbox, or nil for the usual one of this kind of window.
     ///   - open: Opens only a completed, quarantined PDF.
     ///   - location: The person's download folder. Tests leave it out to keep files in their temporary root.
     init(
         privateWindow: Bool = false,
         tick: @escaping () async throws -> Void = { try await Task.sleep(for: .milliseconds(100)) },
         now: @escaping () -> ContinuousClock.Instant = { .now },
-        files: any DownloadStorage = DownloadFiles(root: DownloadFiles.directory),
+        files: (any DownloadStorage)? = nil,
         open: @escaping (URL) async throws -> Void = DownloadFiles.preview,
         location: DownloadLocation? = nil
     ) {
         self.privateWindow = privateWindow
         self.location = location
-        self.files = files
+        self.files =
+            files ?? (privateWindow ? PrivateDownloadFiles() : DownloadFiles(root: DownloadPolicy.directory))
         self.open = open
         self.tick = tick
         self.now = now
@@ -291,8 +296,28 @@ import Observation
         case failed
     }
 
+    /// Why a saved file is not where the person wanted it.
+    enum Setback: Equatable {
+        /// It could not reach the chosen folder, so Plume kept it.
+        case kept
+        /// The file it should replace lost its place. The address says where that earlier file is now.
+        case displaced(URL)
+    }
+
     /// Whether the transport could not confirm cancellation or an incomplete file could not be removed.
-    private(set) var cleanupFailed = false
+    var cleanupFailed: Bool { stopFailed || !stuck.isEmpty }
+    /// Whether an incomplete file of an earlier attempt is left although this one ended well.
+    var canCleanUp: Bool {
+        switch phase {
+        case .saved, .previewFailed: !stuck.isEmpty && !ending && !removing
+        default: false
+        }
+    }
+    /// What the person should know about the place of the saved file.
+    private(set) var setback: Setback?
+    private var stopFailed = false
+    // Incomplete files that a try to remove them left behind.
+    private var stuck: Set<URL> = []
     /// The original server, never a suggested label.
     let site: String
     /// Current transfer state.
@@ -477,7 +502,7 @@ import Observation
                     chosen = picked
                 }
             #endif
-            caution = DownloadFiles.caution(name, mime: mime)
+            caution = DownloadPolicy.caution(name, mime: mime)
             requestedPreview = location?.opensPDFs == true
             declaredPDF = mime?.lowercased() == "application/pdf"
             target = url
@@ -561,10 +586,13 @@ import Observation
         if data == nil {
             target = nil
             progress = nil
+            setback = nil
             // The server may offer something else this time, so an earlier answer doesn’t cover it.
             chosen = nil
         }
         resumeData = nil
+        // The transport only starts again once the earlier attempt has stopped.
+        stopFailed = false
         writerMayBeActive = true
         phase = .running
         applyDeferredTerminal()
@@ -642,17 +670,23 @@ import Observation
             do {
                 let pdf = try await files.seal(target, forgetting: forgetting)
                 guard let self, !Task.isCancelled else { return }
-                if !pdf { program = await DownloadFiles.program(target) }
+                if !pdf { program = await DownloadPolicy.program(target) }
                 if program { caution = true }
                 progress = 1
                 partials.remove(target)
-                var file = target
-                if let location, let delivered = await location.deliver(target, chosen: chosen) {
-                    file = delivered
-                    name = delivered.lastPathComponent
+                var delivered: URL?
+                switch await location?.deliver(target, chosen: chosen) {
+                case .placed(let place):
+                    delivered = place
+                    name = place.lastPathComponent
+                case .refused: setback = .kept
+                case .displaced(let original): setback = .displaced(original)
+                case nil: break
                 }
-                await record(file, staged: target)
-                if let open, requestedPreview, location?.opensPDFs == true, file != target,
+                let file: URL =
+                    if let delivered { delivered } else { try await files.keep(target) }
+                await record(file, staged: delivered == nil ? file : target)
+                if let open, requestedPreview, location?.opensPDFs == true, delivered != nil,
                     let receipt, receipt.canPreview, pdf, declaredPDF,
                     transfer.initiated, transfer.allowsAutomaticOpen, !ending, !Task.isCancelled
                 {
@@ -661,10 +695,12 @@ import Observation
                         if location?.opensPDFs == true, !ending, !Task.isCancelled { try await open(verified) }
                     } catch {
                         phase = .previewFailed(file)
+                        await cleanUp()
                         return
                     }
                 }
                 phase = .saved(file)
+                await cleanUp()
             } catch {
                 await self?.discard(target)
                 self?.phase = .failed
@@ -691,7 +727,21 @@ import Observation
         do {
             try await files.discard(url)
             partials.remove(url)
-        } catch { cleanupFailed = true }
+            stuck.remove(url)
+        } catch {
+            partials.insert(url)
+            stuck.insert(url)
+        }
+    }
+
+    /// Tries again to remove incomplete files of earlier attempts, never the saved file.
+    func cleanUp() async {
+        guard canCleanUp else { return }
+        await discardLeftovers()
+    }
+
+    private func discardLeftovers() async {
+        for leftover in stuck { await discard(leftover) }
     }
 
     private func stopAndDiscard() async -> Bool {
@@ -701,12 +751,9 @@ import Observation
         let stopped = await transfer.cancel()
         await finishPreparation()
         await discarding?.value
-        guard stopped else {
-            cleanupFailed = true
-            return false
-        }
+        stopFailed = !stopped
+        guard stopped else { return false }
         writerMayBeActive = false
-        cleanupFailed = false
         for partial in partials { await discard(partial) }
         if partials.isEmpty { target = nil }
         return !cleanupFailed
@@ -736,6 +783,8 @@ import Observation
             phase = .cancelling
             _ = await stopAndDiscard()
             phase = .failed
+        } else {
+            await discardLeftovers()
         }
     }
 

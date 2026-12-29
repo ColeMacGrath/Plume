@@ -39,6 +39,8 @@ struct LoginDraft: Equatable, Identifiable {
 
     @ObservationIgnored private weak var page: PageNavigation?
     @ObservationIgnored private var waiting: LoginDraft?
+    /// A login just typed, until the saved ones are open and say whether to offer it.
+    @ObservationIgnored private var submission: (id: UUID, site: String, name: String, password: String)?
     @ObservationIgnored private var lastName: (site: String, name: String, typed: ContinuousClock.Instant)?
     @ObservationIgnored private var checking: Task<Void, Never>?
     @ObservationIgnored private var expiry: Task<Void, Never>?
@@ -91,7 +93,7 @@ struct LoginDraft: Equatable, Identifiable {
     /// Whether the list has been there long enough to be read.
     ///
     /// A website could focus the field just as the person clicks or types.
-    var answerable: Bool { field != nil && shown.duration(to: .now) >= Theme.answerDelay }
+    var answerable: Bool { field != nil && shown.duration(to: .now) >= QuestionTiming.readable }
 
     /// Moves between suggestions with the arrow keys.
     ///
@@ -133,9 +135,9 @@ struct LoginDraft: Equatable, Identifiable {
             guard let self else { return }
             opening = false
             // The page may have gone elsewhere while the system panel was open.
-            guard let password, let page = self.page, page.searchIdentity == document, page.secureSite == site else {
-                return
-            }
+            guard let password, let page = self.page, page.searchIdentity == document, page.secureSite == site,
+                vault.matches(site).contains(login)
+            else { return }
             lastName = (site, login.name, .now)
             _ = await fill?(login.name, password, "https://" + site)
         }
@@ -192,13 +194,18 @@ struct LoginDraft: Equatable, Identifiable {
             name = lastName.name
         }
         expire()
+        let id = UUID()
+        submission = (id, site, name, password)
+        // The task knows only which login it is for. It finds nothing once that login was dropped or replaced.
         Task { [weak self] in
             await vault.prepare()
-            guard let self, vault.mayOffer(site) else { return }
+            guard let self, let typed = submission, typed.id == id else { return }
+            submission = nil
+            guard vault.mayOffer(typed.site) else { return }
             draft = nil
             waiting = LoginDraft(
-                site: site, name: name, password: password,
-                known: vault.matches(site).contains { $0.name == name })
+                site: typed.site, name: typed.name, password: typed.password,
+                known: vault.matches(typed.site).contains { $0.name == typed.name })
             // Sign-ins without a new page: look a few times, then leave it to the next page.
             check(after: [2, 3, 6])
         }
@@ -274,6 +281,7 @@ struct LoginDraft: Equatable, Identifiable {
         checking?.cancel()
         expiry = nil
         checking = nil
+        submission = nil
         waiting = nil
         draft = nil
         failed = false

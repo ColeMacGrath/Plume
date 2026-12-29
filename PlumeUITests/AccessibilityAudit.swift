@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Testing
+import Vision
 import XCUIAutomation
 
 extension XCUIApplication {
@@ -14,16 +15,14 @@ extension XCUIApplication {
     ///
     /// - Parameters:
     ///   - types: What to check. Everything, unless a test explains why not.
-    ///   - known: Text that the system itself draws below 4.5:1. It is measured like all other text and stays on record
-    ///     as a known issue, never as passed.
     ///   - excuse: Returns `true` for a finding that this screen can't avoid. Write the reason beside it.
     /// - Throws: When the audit can't run. Each problem is recorded as an issue.
     @MainActor func performAccessibilityAuditAtAnyScale(
-        for types: XCUIAccessibilityAuditType = .all, known: Set<String> = [],
+        for types: XCUIAccessibilityAuditType = .all,
         excusing excuse: (XCUIAccessibilityAuditIssue) -> Bool = { _ in false }
     ) throws {
         #if os(iOS)
-            var isUnnamed = false
+            var isUnnamed = false, hasHiddenText = false
         #endif
         try withoutActuallyEscaping(excuse) { excuse in
             try performAccessibilityAudit(for: types) { issue in
@@ -39,23 +38,84 @@ extension XCUIApplication {
                         isUnnamed = true
                         return true
                     }
+                    if issue.auditType == .elementDetection, issue.element == nil {
+                        hasHiddenText = true
+                        return true
+                    }
                 #endif
                 guard issue.auditType == .contrast, let element = issue.element else { return false }
-                return self.measure(element, known: known)
+                return self.measure(element)
             }
         }
         #if os(iOS)
-            guard isUnnamed else { return }
-            // A contrast finding without an element could be any text, so all of it is measured.
-            let screen = windows.firstMatch.frame
-            for text in staticTexts.allElementsBoundByIndex where text.exists && text.isEnabled {
-                // A sheet leaves what lies behind it in the list.
-                if screen.contains(text.frame), text.isHittable, !isCut(text.frame) { _ = measure(text, known: known) }
+            if hasHiddenText {
+                // Rows cut by the edge of a sheet look like text without an element. Read the screen and look for each line.
+                let missing = try unspokenLines()
+                if !missing.isEmpty { Issue.record("Text on screen that no element says: \(missing)") }
             }
+            // A contrast finding without an element could be any text, so all of it is measured.
+            if isUnnamed { measureAllText() }
         #endif
     }
 
     #if os(iOS)
+        /// Measures every text in sight, because the system's audit doesn't name the same ones on every run.
+        @MainActor func measureAllText() {
+            let screen = windows.firstMatch.frame
+            var measured = 0, unclear: [String] = [], skipped: [String] = []
+            for text in staticTexts.allElementsBoundByIndex where text.exists {
+                // A sheet leaves what lies behind it in the list. Pale text that can't be used is pale on purpose.
+                guard text.isEnabled, screen.contains(text.frame), text.isHittable, !isCut(text.frame) else {
+                    skipped.append(text.label)
+                    continue
+                }
+                if measure(text) { measured += 1 } else { unclear.append(text.label) }
+            }
+            // A finding only goes away when something else was really measured in its place.
+            if measured == 0 || !unclear.isEmpty {
+                Issue.record(
+                    "Contrast without an element: \(measured) measured, unclear \(unclear), left out \(skipped)")
+            }
+        }
+
+        /// Finds text in a picture of the window that no element has as its label or value.
+        ///
+        /// - Returns: The lines, or an issue’s worth of explanation when the picture shows no text at all.
+        /// - Throws: When the picture can't be read.
+        @MainActor private func unspokenLines() throws -> [String] {
+            let window = windows.firstMatch
+            guard let image = window.screenshot().image.cgImage else { return ["The picture can't be read"] }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            // The system writes the time, the date and the app's name in the first 32 points. Vision counts from below.
+            let bar = 1 - 32 / max(window.frame.height, 32)
+            let lines = (request.results ?? []).filter { $0.boundingBox.midY < bar }
+                .compactMap { $0.topCandidates(1).first }
+                .filter { $0.confidence > 0.4 }.map(\.string)
+            guard !lines.isEmpty else { return ["The picture shows no text"] }
+            func words(_ text: String) -> [String] {
+                text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 3 }
+            }
+            let elements = descendants(matching: .any).allElementsBoundByIndex
+            let spoken = Set(
+                elements.flatMap { element in
+                    words(element.label) + words(element.value as? String ?? "") + words(element.placeholderValue ?? "")
+                })
+            /// Vision reads one or the other letter wrong, such as “cnanges”.
+            func isSpoken(_ word: String) -> Bool {
+                spoken.contains(word)
+                    || word.count > 5
+                        && spoken.contains { $0.count == word.count && zip($0, word).count(where: !=) == 1 }
+            }
+            return lines.filter { line in
+                let seen = words(line)
+                // A name or a sign can still be misread, so half of the words have to be there.
+                return !seen.isEmpty && seen.count(where: isSpoken) * 2 < seen.count
+            }
+        }
+
         /// Whether the edge of a list or the bar above it hides part of a row.
         ///
         /// - Parameter place: The row or its text, on the screen.
@@ -73,11 +133,9 @@ extension XCUIApplication {
 
     /// Records an issue for an element whose text is hard to read.
     ///
-    /// - Parameters:
-    ///   - element: The text or control.
-    ///   - known: Text that is hard to read by the system's own choice.
+    /// - Parameter element: The text or control.
     /// - Returns: `false` when its picture says nothing, so that the system's finding stands.
-    @MainActor private func measure(_ element: XCUIElement, known: Set<String>) -> Bool {
+    @MainActor private func measure(_ element: XCUIElement) -> Bool {
         // Squeezed to a line, it shows nothing.
         if element.frame.width <= 1 || element.frame.height <= 1 { return true }
         let picture = element.screenshot()
@@ -88,10 +146,6 @@ extension XCUIApplication {
         let names = [element.label, element.value as? String ?? "", element.identifier]
         let name = names.first { !$0.isEmpty } ?? "\(element.elementType) at \(element.frame)"
         let ratio = contrast.formatted(.number.precision(.fractionLength(1)))
-        guard !known.contains(name) else {
-            withKnownIssue("The system’s own gray") { Issue.record("“\(name)” is hard to read: \(ratio) to 1") }
-            return true
-        }
         Attachment.record(picture.pngRepresentation, named: "Hard to read, \(name).png")
         Issue.record("“\(name)” is hard to read: \(ratio) to 1")
         return true

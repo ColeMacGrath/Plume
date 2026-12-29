@@ -60,22 +60,6 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
         return customName ?? pinTitle ?? savedAddress.map { PageDecoration.caption(title: nil, site: $0.authority) }
     }
 
-    /// Bounds a local pin label and strips control characters on both save and restore.
-    ///
-    /// - Parameter text: Untrusted display text, possibly from an older local archive.
-    /// - Returns: A single line of up to 64 Unicode scalars, or nil for a missing or blank title.
-    static func cleanPinTitle(_ text: String?) -> String? {
-        guard let text else { return nil }
-        let invalid = CharacterSet.controlCharacters.union(.newlines)
-        var line = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars.prefix(64) where !invalid.contains(scalar) && !scalar.properties.isBidiControl
-        {
-            line.append(scalar)
-        }
-        let name = String(line).trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? nil : name
-    }
-
     /// Checks an address typed for a pin, without searching or contacting a server.
     ///
     /// - Parameter text: The line from the pin editor.
@@ -95,6 +79,14 @@ nonisolated struct Tab: Identifiable, Equatable, Sendable {
     ///
     /// Only a secure address does. Anything else stays in its window and ends with it.
     var isShared: Bool { pinned && !transient && savedAddress?.url.scheme == "https" }
+
+    /// Whether a pin’s destination and the person’s own name and icon are the same.
+    ///
+    /// - Parameter other: The same pin at another time.
+    /// - Returns: False once any of them changed.
+    func hasSamePin(as other: Tab) -> Bool {
+        savedAddress == other.savedAddress && customName == other.customName && artwork == other.artwork
+    }
 
     /// Whether the person gave this pin its own name or picture.
     private var isCustom: Bool { customName != nil || artwork != nil }

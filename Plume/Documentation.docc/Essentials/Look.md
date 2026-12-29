@@ -102,7 +102,7 @@ The requester and embedding site each have their own line. Long requesting domai
 
 ### Fingers
 
-The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
+The same colors, glass and spacing apply on iPhone and iPad. Text there uses the system’s text styles, so it follows the size the person chose, while the Mac keeps its fixed sizes. ``Theme`` holds both. Quiet words, such as the headers and footers of lists, use the muted ink of ``Theme``, because the system’s secondary gray has only about 3.3:1. The colors of the spaces are made for glass. For words, symbols and controls they get lighter in dark and a little darker in light, so each has at least 4.5:1. A thing to touch is at least 44 points in both directions and answers up to its edge. See <doc:TouchInterface>.
 
 ### Always check
 

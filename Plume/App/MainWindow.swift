@@ -47,9 +47,7 @@ struct MainWindow: View {
     @SceneStorage("sidebar") private var savedSidebar = ""
     @Environment(\.openSettings) private var openSettings
     @Environment(SettingsModel.self) private var preferences: SettingsModel?
-    #if DEBUG
-        @Environment(\.openWindow) private var openPreview
-    #endif
+    @Environment(\.openWindow) private var openScene
     @State private var command = false
     @State private var overview = TabOverview()
     @State private var recent = RecentCycle()
@@ -173,6 +171,16 @@ struct MainWindow: View {
             return true
         }
         guard available() else { return false }
+        if space != currentProfile, !tabs.calls.isEmpty, let directory {
+            // Changing spaces ends every call of this window, and nobody chose that here.
+            let link: IncomingLinks.Destination =
+                if let authorization {
+                    .authorization(address, authorization)
+                } else if let loopback { .loopback(address, loopback) } else { .web(address) }
+            guard let hasWindow = directory.handOver(link, to: space, from: spaceWindow) else { return false }
+            if !hasWindow { openScene(id: "ordinary") }
+            return true
+        }
         if space != currentProfile { await switchSpace(space) }
         guard currentProfile == space, available() else { return false }
         return ExternalLinks.openTab(
@@ -1168,7 +1176,7 @@ struct MainWindow: View {
             switchSide: {
                 if let id = tabs.session.selection, let other = tabs.pair?.other(id) { tabs.select(other) }
             }, separate: tabs.separate, proposedLeft: { tabs.landing?.leading },
-            dividerMoved: { tabs.splitDivider = $0 }, retry: tabs.retrySelected
+            dividerMoved: { tabs.splitDivider = $0 }, retry: tabs.retrySelected, closeTab: tabs.closeSelected
         )
         .overlay(alignment: .topLeading) {
             VStack(spacing: 0) {
@@ -1230,6 +1238,7 @@ struct MainWindow: View {
                     model: browser, covered: covered, inTransit: moving || presenting || grid || peeking || cycling,
                     retry: tabs.retrySelected,
                     newTab: emptyTab,
+                    closeTab: tabs.closeSelected,
                     openProxySettings: openRouting,
                     openChild: { tabs.openChild($0, from: browser.navigation) },
                     deviceQuestion: prompt?.id, questionInset: overhang
@@ -1273,7 +1282,7 @@ struct MainWindow: View {
                     privateWindow: isPrivate, pins: pins, focusRequest: searchRequest,
                     tuning: preferences?.shelfTuning ?? .compact,
                     submit: { input in
-                        guard let address = SearchProviders.shared.resolve(input)?.address else { return false }
+                        guard let address = SearchProviders.shared.submitted(input) else { return false }
                         return tabs.visitFromStart(address)
                     }, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
                     locate: { rect in
@@ -1472,6 +1481,7 @@ struct MainWindow: View {
                         if sidebar.temporary && !asking { sidebar.panel(entered) }
                     },
                     register: { window in
+                        directory?.register(window, for: spaceWindow)
                         if active { directory?.rememberSettingsTarget(window: window, tabs: tabs, sessions: sessions) }
                     }
                 )
@@ -1614,6 +1624,10 @@ struct MainWindow: View {
                     rules: original.linkRules, proxyBridge: sessions.space.proxyBridge, join: keepIncoming)
             )
             .modifier(
+                HandedLinks(
+                    directory: directory, window: spaceWindow, space: currentProfile, isReady: tabs.ready)
+            )
+            .modifier(
                 LibraryPresentation(
                     library: $library, ready: tabs.ready, blocked: asking || covered || video,
                     tabs: tabs, show: show, visit: performCommand)
@@ -1653,6 +1667,8 @@ struct MainWindow: View {
         windowID = id.uuidString
         await sessions.restore(tabs, as: id, fresh: tabs.usesStartPage)
         await directory?.load()
+        directory?.open(spaceWindow)
+        if let space = directory?.spaceAwaitingWindow { await switchSpace(space) }
         #if DEBUG
             if CommandLine.arguments.contains("-preview-floating"), let page = tabs.current?.navigation,
                 page.secureSite == "birds.example", let window = NSApplication.shared.keyWindow
@@ -1685,7 +1701,7 @@ struct MainWindow: View {
                             destination, owner: spaceWindow, scripts: sessions.scripts,
                             open: { await keepIncoming($0, space: $1, authorization: nil) })
                         {
-                            openPreview(id: "mini")
+                            openScene(id: "mini")
                         }
                     } else {
                         tabs.current?.navigation.peek = PreviewLink(

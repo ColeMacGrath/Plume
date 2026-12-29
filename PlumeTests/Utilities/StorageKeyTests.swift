@@ -81,7 +81,7 @@ struct StorageKeyTests {
         let window = UUID()
         try await store.save(session, for: window)
         try await store.append([entry], to: .history, in: space)
-        let backup = try await store.exportBackup(windows: [window], initial: space)
+        let backup = try await store.exportBackup(windows: .windows([window]), initial: space)
         #if os(macOS)
             try BackupCommand.write(backup, to: root.appending(path: "Plume.backup"))
         #else

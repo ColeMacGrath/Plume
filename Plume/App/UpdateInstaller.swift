@@ -102,15 +102,27 @@
                 let update = UpdateManifest.verified(signed, keys: keys, current: current)
             else { throw Failure.invalid }
 
-            let scratch = parent.appending(path: ".plume-\(UUID().uuidString)")
+            let scratch = parent.appending(path: UpdateExchange.prefix + UUID().uuidString)
+            let exchange = UpdateExchange(app: app, scratch: scratch) {
+                try? validate($0, team: team)
+            } isFree: {
+                !running
+            } swap: { first, second in
+                // Both paths are on the same volume. Never remove the original to make room.
+                unsafe renamex_np(first.path, second.path, UInt32(RENAME_SWAP)) == 0
+            } trash: {
+                unsafe try files.trashItem(at: $0, resultingItemURL: nil)
+            }
+            exchange.reclaim(in: parent)
             try files.createDirectory(
                 at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            var swapped = false
-            defer { if !swapped { try? files.removeItem(at: scratch) } }
-            let copy = scratch.appending(path: "payload.zip")
+            var isReady = false
+            defer { if !isReady { try? files.removeItem(at: scratch) } }
+            let copy = scratch.appending(path: UpdateExchange.archive)
             guard try update.stage(source, at: copy), regular(copy, limit: update.bytes) else { throw Failure.invalid }
             try run("/usr/bin/ditto", ["-x", "-k", copy.path, scratch.path])
-            let replacement = scratch.appending(path: "Plume.app")
+            try files.removeItem(at: copy)
+            let replacement = UpdateExchange.waiting(in: scratch)
             let incoming = try UpdateKeys(app: replacement)
             guard try validate(replacement, team: team) == update.build,
                 update.accepts(incoming, from: keys),
@@ -118,27 +130,13 @@
                 Bundle(url: replacement)?.infoDictionary?["CFBundleShortVersionString"] as? String == version
             else { throw Failure.invalid }
             try run("/usr/sbin/spctl", ["--assess", "--type", "execute", replacement.path])
-            guard try validate(app, team: team) == current, try validate(replacement, team: team) == update.build,
-                !running
-            else { throw Failure.invalid }
-            // Both paths are on the same volume. Never remove the original to make room.
-            guard unsafe renamex_np(replacement.path, app.path, UInt32(RENAME_SWAP)) == 0 else {
-                throw Failure.invalid
+            isReady = true
+            switch exchange.run(from: current, to: update.build) {
+            case .installed, .kept:
+                downloads.remove("Plume.zip", source)
+                downloads.remove("latest.json", feed)
+            case .restored, .refused, .uncertain: throw Failure.invalid
             }
-            swapped = true
-            guard (try? validate(app, team: team)) == update.build else {
-                // Only exchange back when both entries still belong to this transaction.
-                if (try? validate(replacement, team: team)) == current {
-                    _ = unsafe renamex_np(replacement.path, app.path, UInt32(RENAME_SWAP))
-                }
-                throw Failure.invalid
-            }
-            try? files.removeItem(at: copy)
-            downloads.remove("Plume.zip", source)
-            downloads.remove("latest.json", feed)
-            // If Trash is unavailable, leave the previous app intact in the private staging directory.
-            unsafe try files.trashItem(at: replacement, resultingItemURL: nil)
-            try files.removeItem(at: scratch)
         }
 
         private static func run(_ tool: String, _ arguments: [String]) throws {

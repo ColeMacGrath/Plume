@@ -13,7 +13,7 @@ struct SiteCard: View {
                 permissions: browser.space.isPrivate ? nil : browser.sessions.permissions
             )
             .scrollDisabled(true)
-            .tint(browser.space.color)
+            .spaceTint(browser.space.color)
             .onAppear { page.showingScripts = true }
             .onDisappear { page.showingScripts = false }
             // Its own Done button ends the card.
@@ -27,10 +27,16 @@ struct SiteCard: View {
                     Text(verbatim: tab.host).font(.headline).lineLimit(2)
                     Spacer(minLength: 0)
                 }
-                Text("Site controls appear when the page has loaded.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Site controls appear when the page has loaded.").font(.subheadline).muted()
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(20)
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SiteCard(stage: $0) }
+    }
+#endif

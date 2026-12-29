@@ -83,3 +83,17 @@ nonisolated struct CommandMatch: Identifiable, Equatable, Sendable {
             symbol: search ? "magnifyingglass" : "globe", action: .visit(site))
     }
 }
+
+#if DEBUG
+    extension CommandMatch {
+        /// A tab found by typing, for previews.
+        ///
+        /// - Parameters:
+        ///   - title: The title that the page chose.
+        ///   - host: Its site.
+        /// - Returns: A result that opens nothing.
+        static func example(title: String, host: String) -> Self {
+            Self(id: host, title: title, host: host, source: "Tab", symbol: "macwindow", action: .blank)
+        }
+    }
+#endif

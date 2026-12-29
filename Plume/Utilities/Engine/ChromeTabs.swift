@@ -20,8 +20,19 @@ protocol ChromeWindow: AnyObject {
     /// - Parameters:
     ///   - address: A checked website, or nil for an empty tab.
     ///   - selecting: Whether the new tab becomes visible. Otherwise it stays asleep until chosen.
-    /// - Returns: False when the window can’t add a tab.
-    func openTab(_ address: WebAddress?, selecting: Bool) -> Bool
+    /// - Returns: The new tab, or nil when the window can’t add one.
+    func openTab(_ address: WebAddress?, selecting: Bool) -> UUID?
+
+    /// Whether a tab is still in this window.
+    ///
+    /// - Parameter tab: A tab that this window opened.
+    /// - Returns: False once it was closed or moved to another window.
+    func holds(tab: UUID) -> Bool
+
+    /// Closes one tab as if the person had closed it, so it can be reopened.
+    ///
+    /// - Parameter tab: A tab that this window opened, even one that never loaded.
+    func close(tab: UUID)
 
     /// Shows a page’s tab.
     ///
@@ -38,8 +49,8 @@ protocol ChromeWindow: AnyObject {
     /// - Parameters:
     ///   - path: A page inside the extension, which may carry a query and a fragment.
     ///   - extension: The extension that asked.
-    /// - Returns: False when the window can’t show it.
-    func openPage(_ path: String, of extension: ChromeExtension) -> Bool
+    /// - Returns: The tab that shows it, or nil when the window can’t.
+    func openPage(_ path: String, of extension: ChromeExtension) -> UUID?
 }
 
 /// Answers what Chrome extensions ask about Plume’s Chromium tabs, windows, toolbar buttons and menus.
@@ -166,6 +177,8 @@ protocol ChromeWindow: AnyObject {
     private var tabButtons: [Copy: [Int: Button]] = [:]
     @ObservationIgnored private var opened: [String: [ContinuousClock.Instant]] = [:]
     @ObservationIgnored private var nextWindow = 1
+    // Tabs that an extension opened as a window of its own, by the window that holds them.
+    @ObservationIgnored private var separate: [Copy: [UUID: [UUID]]] = [:]
     @ObservationIgnored private var started: ContinuousClock.Instant?
     @ObservationIgnored private var welcomed: Set<String> = []
     // In the order they were added.
@@ -191,6 +204,7 @@ protocol ChromeWindow: AnyObject {
     func unregister(_ id: UUID) {
         windows[id] = nil
         shown[id] = nil
+        for copy in separate.keys { separate[copy]?[id] = nil }
         if focused == id { focused = nil }
         if latest == id { latest = nil }
     }
@@ -294,6 +308,8 @@ protocol ChromeWindow: AnyObject {
     /// - Parameter added: The extension added before this start, if any.
     func engineStarted(added: String?) {
         started = .now
+        // The scripts that knew these windows are gone.
+        separate = [:]
         welcomed = Set([added].compactMap { $0 })
     }
 
@@ -322,6 +338,7 @@ protocol ChromeWindow: AnyObject {
         for copy in buttons.keys where copy.id == `extension` { buttons[copy] = nil }
         for copy in tabButtons.keys where copy.id == `extension` { tabButtons[copy] = nil }
         for copy in menus.keys where copy.id == `extension` { menus[copy] = nil }
+        for copy in separate.keys where copy.id == `extension` { separate[copy] = nil }
     }
 
     // MARK: What the person does
@@ -447,7 +464,7 @@ protocol ChromeWindow: AnyObject {
             else { throw Refusal(message: "Plume can’t answer this extension.") }
             switch method {
             case "permissions.request": reply["value"] = try await request(values.first, client, space, page: page)
-            case "tabs.captureVisibleTab": reply["value"] = try await picture(values, client, space)
+            case "tabs.captureVisibleTab": return try await picture(values, client, space)
             default: if let value = try run(method, values, client, space) { reply["value"] = value }
             }
         } catch {
@@ -463,7 +480,15 @@ protocol ChromeWindow: AnyObject {
         case "tabs": return snapshot(client, space)
         case "listen": listen(values, client.id)
         case "tabs.getCurrent": return nil
+        case "tabs.get":
+            let entry = try first is NSNull ? front(space)?.window.visiblePage.flatMap(entry) : tab(first, space)
+            guard let entry, entry.space == space, let found = describe(entry, for: client) else {
+                throw Refusal(message: "No active tab.")
+            }
+            return found
         case "tabs.create": return try create(values, client, space)
+        case "windows.create": return try createWindow(values, client, space)
+        case "windows.remove": try removeWindow(first, client, space)
         case "tabs.update": try update(values, client, space)
         case "tabs.remove":
             guard let ids = first as? [Any], ids.count <= 256 else { throw Refusal(message: "Invalid tab.") }
@@ -485,7 +510,7 @@ protocol ChromeWindow: AnyObject {
             if let window = windows[entry.window]?.window, let page = window.visiblePage { window.show(page) }
         case "runtime.openOptionsPage":
             guard let path = client.options else { throw Refusal(message: "Could not create an options page.") }
-            guard front(space)?.window.openPage(path, of: client) == true else {
+            guard front(space)?.window.openPage(path, of: client) != nil else {
                 throw Refusal(message: "No current window.")
             }
         case "action.openPopup":
@@ -554,17 +579,43 @@ protocol ChromeWindow: AnyObject {
         return agreed
     }
 
-    /// Copies the visible page for an extension that may read it.
-    private func picture(_ values: [Any], _ client: ChromeExtension, _ space: String) async throws -> String {
-        let options = values.first as? [String: Any] ?? [:]
-        guard let front = front(space), let page = front.window.visiblePage, let entry = entry(page),
-            entry.space == space
+    /// The window an extension named, which must belong to its space, or the one in use.
+    private func window(_ number: Any?, _ space: String) throws -> (window: any ChromeWindow, id: UUID) {
+        guard let number, !(number is NSNull) else {
+            guard let front = front(space) else { throw Refusal(message: "No current window.") }
+            return front
+        }
+        guard let number = number as? Int,
+            let id = tabs.values.first(where: { $0.space == space && windows[$0.window]?.number == number })?.window,
+            let window = windows[id]?.window
+        else { throw Refusal(message: "No window with id: \(number).") }
+        return (window, id)
+    }
+
+    /// The visible page of a window, if this extension may take its picture now.
+    private func capturable(
+        _ target: (window: any ChromeWindow, id: UUID), _ client: ChromeExtension, _ space: String
+    ) throws -> Entry {
+        guard let page = target.window.visiblePage, let entry = entry(page), entry.space == space,
+            entry.window == target.id
         else { throw Refusal(message: "No active web contents to capture") }
         let granted = grants[Copy(id: client.id, space: space)].map { $0.tab == entry.id } ?? false
         // As in Chrome, reading one site isn’t enough, because the page can show others in frames.
         guard granted || client.sites.contains("<all_urls>") else {
             throw Refusal(message: "Either the '<all_urls>' or 'activeTab' permission is required.")
         }
+        return entry
+    }
+
+    /// Copies the visible page of one window for an extension that may read it.
+    ///
+    /// - Returns: The finished answer, because a large picture is encoded away from the main actor.
+    private func picture(_ values: [Any], _ client: ChromeExtension, _ space: String) async throws -> Data {
+        let options = values.first as? [String: Any] ?? [:]
+        // Never another window than the one the extension named.
+        let target = try window(values.dropFirst().first, space)
+        let entry = try capturable(target, client, space)
+        let url = entry.url
         let now = ContinuousClock.now
         pictures.removeAll { $0.duration(to: now) > .seconds(1) }
         guard pictures.count < 2 else {
@@ -577,10 +628,14 @@ protocol ChromeWindow: AnyObject {
         pictures.append(now)
         let png = options["format"] as? String == "png"
         let quality = min(max(options["quality"] as? Int ?? 92, 0), 100)
-        guard let data = await PagePicture.encode(image, png: png, quality: Double(quality) / 100) else {
+        guard let reply = await PagePicture.reply(image, png: png, quality: Double(quality) / 100) else {
             throw Refusal(message: "Failed to capture tab: encoding failed")
         }
-        return "data:image/\(png ? "png" : "jpeg");base64," + data.base64EncodedString()
+        // The extension, its access or the page can have changed while the picture was encoded.
+        guard let now = find(client.id), windows[target.id]?.window === target.window,
+            try capturable(target, now, space) === entry, entry.url == url
+        else { throw Refusal(message: "The tab changed while it was captured.") }
+        return reply
     }
 
     private func snapshot(_ client: ChromeExtension, _ space: String) -> [String: Any] {
@@ -596,43 +651,92 @@ protocol ChromeWindow: AnyObject {
         ]
     }
 
+    /// A checked place that an extension may open.
+    private enum Destination {
+        case empty
+        case page(String)
+        case website(WebAddress)
+    }
+
+    private func destination(_ text: String?, _ client: ChromeExtension) throws -> Destination {
+        guard let text else { return .empty }
+        guard text.utf8.count <= ChromiumMessage.address else { throw Refusal(message: "Invalid url.") }
+        if let path = Self.page(text, base: "chrome-extension://\(client.id)/") { return .page(path) }
+        guard let address = URL(string: text).flatMap({ WebAddress.submitted($0, clean: false) }) else {
+            throw Refusal(message: "Plume doesn’t open this address: \(text.prefix(200))")
+        }
+        return .website(address)
+    }
+
     private func create(_ values: [Any], _ client: ChromeExtension, _ space: String) throws -> Any? {
+        let target = try window(values.dropFirst(2).first, space)
+        let selecting = values.dropFirst().first as? Bool ?? true
+        return try open([values.first as? String], selecting: selecting, in: target, client).tabs.first
+    }
+
+    /// Opens a window that an extension asked for, as tabs of the window in use.
+    ///
+    /// Plume remembers these tabs, because the extension can later close only them.
+    private func createWindow(_ values: [Any], _ client: ChromeExtension, _ space: String) throws -> Any? {
+        let texts = (values.first as? [Any])?.map { $0 as? String } ?? [nil]
+        let target = try window(nil, space)
+        let result = try open(texts, selecting: values.dropFirst().first as? Bool ?? true, in: target, client)
+        let copy = Copy(id: client.id, space: space)
+        let earlier = (separate[copy]?[target.id] ?? []).filter { target.window.holds(tab: $0) }
+        separate[copy, default: [:]][target.id] = earlier + result.opened
+        return ["window": windows[target.id]?.number ?? -1, "tabs": result.tabs]
+    }
+
+    /// Closes the tabs that an extension opened as a window, and nothing else in the window that holds them.
+    private func removeWindow(_ value: Any?, _ client: ChromeExtension, _ space: String) throws {
+        let copy = Copy(id: client.id, space: space)
+        guard let number = value as? Int, let id = windows.first(where: { $0.value.number == number })?.key,
+            let own = separate[copy]?[id], let window = windows[id]?.window
+        else { throw Refusal(message: "Plume closes only windows that this extension opened.") }
+        separate[copy]?[id] = nil
+        for tab in own where window.holds(tab: tab) { window.close(tab: tab) }
+    }
+
+    private func open(
+        _ texts: [String?], selecting: Bool, in target: (window: any ChromeWindow, id: UUID), _ client: ChromeExtension
+    ) throws -> (tabs: [[String: Any]], opened: [UUID]) {
         let now = ContinuousClock.now
         let recent = (opened[client.id] ?? []).filter { $0.duration(to: now) < .seconds(60) }
-        guard recent.count < 20 else { throw Refusal(message: "This extension opened too many tabs.") }
-        // A window the script names must belong to the same space.
-        let named = values.dropFirst(2).first as? Int
-        let place = named.map { number in
-            tabs.values.first { $0.space == space && windows[$0.window]?.number == number }?.window
+        guard recent.count + texts.count <= 20 else {
+            throw Refusal(message: "This extension opened too many tabs.")
         }
-        guard let id = place ?? front(space)?.id, let owner = windows[id], let window = owner.window else {
-            throw Refusal(message: named.map { "No window with id: \($0)." } ?? "No current window.")
-        }
-        let number = owner.number
-        let selecting = values.dropFirst().first as? Bool ?? true
-        let text = values.first as? String
-        guard (text?.utf8.count ?? 0) <= ChromiumMessage.address else { throw Refusal(message: "Invalid url.") }
-        let base = "chrome-extension://\(client.id)/"
+        // All of them are checked first, so a wrong one opens nothing.
+        let places = try texts.map { try destination($0, client) }
+        let number = windows[target.id]?.number ?? -1
         // The page has no Chromium tab until it loads, so this describes it without a usable number.
-        let result: [String: Any] = [
-            "id": -1, "index": 0, "windowId": number, "active": selecting, "highlighted": selecting, "pinned": false,
-            "incognito": false, "status": "loading", "pendingUrl": text ?? "", "mutedInfo": ["muted": false],
-        ]
-        if let started, started.duration(to: now) < .seconds(15), welcomed.remove(client.id) == nil { return result }
-        let done: Bool
-        if let text, let path = Self.page(text, base: base) {
-            done = window.openPage(path, of: client)
-        } else if let text {
-            guard let address = URL(string: text).flatMap({ WebAddress.submitted($0, clean: false) }) else {
-                throw Refusal(message: "Plume doesn’t open this address: \(text.prefix(200))")
-            }
-            done = window.openTab(address, selecting: selecting)
-        } else {
-            done = window.openTab(nil, selecting: selecting)
+        let tabs = texts.enumerated().map { index, text -> [String: Any] in
+            let active = selecting && index == 0
+            return [
+                "id": -1, "index": 0, "windowId": number, "active": active, "highlighted": active, "pinned": false,
+                "incognito": false, "status": "loading", "pendingUrl": text ?? "", "mutedInfo": ["muted": false],
+            ]
         }
-        guard done else { throw Refusal(message: "Plume couldn’t open a tab.") }
-        opened[client.id] = recent + [now]
-        return result
+        if let started, started.duration(to: now) < .seconds(15), welcomed.remove(client.id) == nil {
+            return (tabs, [])
+        }
+        var found: [UUID] = []
+        for (index, place) in places.enumerated() {
+            let selecting = selecting && index == 0
+            let tab =
+                switch place {
+                case .empty: target.window.openTab(nil, selecting: selecting)
+                case .page(let path): target.window.openPage(path, of: client)
+                case .website(let address): target.window.openTab(address, selecting: selecting)
+                }
+            guard let tab else { break }
+            found.append(tab)
+        }
+        opened[client.id] = recent + found.map { _ in now }
+        guard found.count == places.count else {
+            for tab in found { target.window.close(tab: tab) }
+            throw Refusal(message: "Plume couldn’t open a tab.")
+        }
+        return (tabs, found)
     }
 
     /// Finds a page inside an extension.

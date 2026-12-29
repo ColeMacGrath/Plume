@@ -48,6 +48,6 @@ See <doc:Look> for the window treatment and <doc:Performance> for the launch mea
 
 The private shelf identifies its window and warns that pins end with it. It does not import ordinary pins. See <doc:SpacesFlow>.
 
-## Search and pin images
+### Search and pin images
 
 Start Page uses the same provider and one-search shortcuts as the <doc:CommandBarFlow>. Typing here stays local. Only submission creates a search request. Automatic website icons stay within 112 pixels per side. Large icons with Strong magnification reach 88 points on Mac, or 176 pixels at 2×. For custom pins, Plume can keep a losslessly compressed 192 × 192 copy. If it needs too much space, Plume uses 112 × 112 instead. A small original can still look soft. To refresh an older custom pin, choose the original picture again in Edit Pin. With <doc:SyncFlow> on, other devices receive the display copy when space allows. The smaller thumbnail stays usable while the helper prepares the picture or if the helper is unavailable.

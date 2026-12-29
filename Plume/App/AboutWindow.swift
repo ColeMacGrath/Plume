@@ -34,7 +34,10 @@ struct AboutWindow: View {
                     .accessibilityIdentifier("about-version")
             }
             #if !PLUME_STORE
-                UpdatePanel(status: updates.status, unfinished: updates.unfinished) {
+                UpdatePanel(
+                    status: updates.status, unfinished: updates.unfinished, outdated: updates.outdated,
+                    critical: updates.critical
+                ) {
                     updates.check(proxy, requested: true)
                 }
                 UpdateNotices(updates: updates)
@@ -60,10 +63,12 @@ struct AboutWindow: View {
     }
 }
 
-#Preview {
-    #if PLUME_STORE
-        AboutWindow()
-    #else
-        AboutWindow(updates: BrowserUpdates(), proxy: ProxyController())
-    #endif
-}
+#if DEBUG
+    #Preview {
+        #if PLUME_STORE
+            AboutWindow()
+        #else
+            AboutWindow(updates: BrowserUpdates(), proxy: ProxyController())
+        #endif
+    }
+#endif

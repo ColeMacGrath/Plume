@@ -36,16 +36,25 @@ nonisolated struct ChromeChoice: Codable, Equatable, Sendable {
 
 /// An extension that Chromium may load, as Plume names it to the engine before each start.
 nonisolated struct ChromeApproval: Encodable, Equatable, Sendable {
+    /// One version that may run, with what the person allowed for exactly that version.
+    struct Version: Encodable, Equatable, Sendable {
+        /// Its files, from ``ChromeExtension/digest(of:)``.
+        ///
+        /// Absent for an extension from before Plume kept this, which the engine accepts once.
+        let digest: String?
+        /// The person’s choice, without access that this version no longer declares.
+        let choice: ChromeChoice.Order
+    }
+
+    /// The most extensions the engine takes in one start.
+    static let limit = 256
+
     /// The store identifier.
     let id: String
-    /// The files Plume prepared, from ``ChromeExtension/digest(of:)``.
-    ///
-    /// Two while an update waits. None for an extension from before Plume kept this, which the engine accepts once.
-    let digests: [String]
-    /// The person’s choice.
-    let choice: ChromeChoice.Order
+    /// The version in use and, while an update waits, the next one.
+    let versions: [Version]
 
-    /// Describes one installed extension.
+    /// Describes one extension whose versions share a choice.
     ///
     /// - Parameters:
     ///   - id: The store identifier.
@@ -53,8 +62,25 @@ nonisolated struct ChromeApproval: Encodable, Equatable, Sendable {
     ///   - choice: The person’s decisions.
     init(id: String, digests: [String], choice: ChromeChoice) {
         self.id = id
-        self.digests = digests
-        self.choice = choice.order
+        versions =
+            digests.isEmpty
+            ? [Version(digest: nil, choice: choice.order)]
+            : digests.map { Version(digest: $0, choice: choice.order) }
+    }
+
+    /// Describes one installed extension.
+    ///
+    /// - Parameter item: The extension with its choice and any waiting version.
+    init(_ item: ChromeStore.Item) {
+        id = item.id
+        var versions: [Version] = []
+        if item.digest != nil || item.nextDigest == nil {
+            versions.append(Version(digest: item.digest, choice: item.details.keeping(item.choice).order))
+        }
+        if let next = item.next, let digest = item.nextDigest {
+            versions.append(Version(digest: digest, choice: next.keeping(item.choice).order))
+        }
+        self.versions = versions
     }
 }
 

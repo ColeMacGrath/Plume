@@ -69,3 +69,12 @@ extension Stage {
         return base.mix(with: browser.space.color, by: 0.12).opacity(0.66)
     }
 }
+
+#if DEBUG
+    #Preview("Two tabs") {
+        TouchPreview { BarView(stage: $0) }
+    }
+    #Preview("Private") {
+        TouchPreview(isPrivate: true) { BarView(stage: $0) }
+    }
+#endif

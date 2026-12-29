@@ -31,9 +31,10 @@ import Testing
 
     private func close(_ tabs: TabsModel) async {
         registry.detach(tabs)
-        while UserDefaults.standard.stringArray(forKey: key)?.contains(where: { $0.hasPrefix("-") }) == true {
+        // Retiring an older copy starts another write.
+        repeat {
             await registry.finishClosing()
-        }
+        } while UserDefaults.standard.stringArray(forKey: key)?.contains(where: { $0.hasPrefix("-") }) == true
     }
 
     /// Quits and starts again with what was saved.
@@ -229,7 +230,9 @@ import Testing
     @Test func `A full window keeps its tabs and never removes the pins it can’t show`() async throws {
         let first = await open(), second = await open()
         let address = try #require(AddressInput.destination("birds.example"))
-        while second.session.tabs.count < TabSession.limit { try #require(second.openTab(address, selecting: false)) }
+        while second.session.tabs.count < TabSession.limit {
+            _ = try #require(second.openTab(address, selecting: false))
+        }
         let birds = try visit("birds.example", in: first)
         first.togglePin()
         #expect(second.session.tabs.count == TabSession.limit && second.pinCount == 0)
@@ -245,7 +248,7 @@ import Testing
             let tabs = await open()
             if index == 0 { #expect(tabs.showPins(try (0..<200).map { try pin("site\($0).example") })) }
             let address = try #require(AddressInput.destination("birds.example"))
-            for _ in 0..<100 { try #require(tabs.openTab(address, selecting: false)) }
+            for _ in 0..<100 { _ = try #require(tabs.openTab(address, selecting: false)) }
             if index == 0 { tabs.pinsChanged?() }
         }
         let first = try #require(opened.first), page = try #require(first.session.tabs.last)
@@ -379,6 +382,64 @@ import Testing
         #expect(sites(next) == ["birds.example", "garden.example"])
         #expect(sites(broken) == ["birds.example", "garden.example"])
         #expect(try await store.load(ids[1]) != nil)
+    }
+
+    /// Storage that fails for a moment must not look like a window without pins.
+    @Test(arguments: [true, false], [true, false])
+    func `A window that can’t be read keeps its tabs and pins through closing`(quits: Bool, second: Bool) async throws {
+        let ids = try await save([[pin("birds.example")]])
+        await store.failReads(2)
+        let broken = await open(id: ids[0])
+        try #require(broken.unreadable && broken.pinCount == 0)
+        if second { try #require(await open().storageFailed == false) }
+        if quits { await relaunch() } else { await close(broken) }
+        #expect(try await store.load(ids[0])?.closedPins.count == 1)
+        if !quits { await relaunch() }
+        // A pending cleanup at the next start leaves it alone too.
+        await registry.finishClosing()
+        let reopened = await open()
+        #expect(sites(reopened) == ["birds.example"])
+        #expect(try await registry.syncedPins().map(\.address) == ["https://birds.example"])
+    }
+
+    @Test(arguments: [true, false])
+    func `A window whose last write fails brings back its pins but no closed tab`(quits: Bool) async throws {
+        let tabs = await open()
+        _ = try visit("birds.example", in: tabs)
+        tabs.togglePin()
+        _ = try visit("secret.example", in: tabs)
+        await tabs.flush()
+        let id = try #require(WindowRegistry(saved: UserDefaults.standard.object(forKey: key)).available.first)
+        try #require(await store.load(id)?.tabs.count == 2)
+        await store.failWrites(2)
+        if quits { await registry.closeForQuit() } else { registry.detach(tabs); await registry.finishClosing() }
+        // Even while nothing can be written, no list calls the window empty.
+        let list = WindowRegistry(saved: UserDefaults.standard.object(forKey: key))
+        #expect(list.available == [id] && list.pinsOnly == [id] && list.pendingDeletion.isEmpty)
+        await store.failWrites(1)
+        let next = WindowSessions(key: key, store: store)
+        let restored = await open(next, fresh: false)
+        #expect(sites(restored) == ["birds.example"] && restored.session.tabs.count == 1)
+        #expect(try await store.load(id)?.tabs.count == 1)
+        #expect(WindowRegistry(saved: UserDefaults.standard.object(forKey: key)).pinsOnly.isEmpty)
+    }
+
+    @Test(arguments: [nil, [String](), ["damaged"], 7] as [(any Sendable)?])
+    func `A lost list of windows is found again in storage`(value: (any Sendable)?) async throws {
+        _ = try await save([[pin("birds.example")], [pin("garden.example")]])
+        UserDefaults.standard.set(value, forKey: key)
+        // The first answer fails, and nothing may take the shortened list for a complete one.
+        await store.failReads(1)
+        registry = WindowSessions(key: key, store: store)
+        await registry.finishClosing()
+        await #expect(throws: (any Error).self) {
+            await store.failReads(1)
+            _ = try await registry.syncedPins()
+        }
+        registry = WindowSessions(key: key, store: store)
+        let tabs = await open()
+        #expect(Set(sites(tabs)) == ["birds.example", "garden.example"])
+        #expect(!WindowRegistry(saved: UserDefaults.standard.object(forKey: key)).isLost)
     }
 
     @Test func `Windows that open at the same moment agree`() async throws {

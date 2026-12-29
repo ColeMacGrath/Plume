@@ -4,7 +4,7 @@
     @testable import Plume
 
     /// Proxy rules saved by the version from the website must never be dropped in silence.
-    @MainActor @Suite(.serialized) struct StoreRoutingTests {
+    @MainActor @Suite(.serialized, .timeLimit(.minutes(1))) struct StoreRoutingTests {
         private let rules = "proxy.policy.v1"
         private let suite = "store-routing-" + UUID().uuidString
         private let page = URL(filePath: "/offline")
@@ -40,7 +40,7 @@
             var runs = 0
             let sync = SyncModel { runs += 1 }
             sync.enable(true)
-            while sync.running { await Task.yield() }
+            try await settle { !sync.running }
             #expect(runs == 1)
             sync.observeRouting(controller)
             sync.refresh()

@@ -25,21 +25,25 @@ struct LinkRulesList: View {
                 Button("Add rule") { Task { await add() } }
                     .disabled(host == nil || isTaken || space == nil || model.rows.count >= 128 || !model.ready)
             } footer: {
-                if model.failed {
-                    Text("Couldn’t save or read link rules. Reopen to try again.")
-                } else if isTaken {
-                    Text("Remove the existing rule first.")
-                } else if !domain.isEmpty, host == nil {
-                    Text("Enter just the domain, without a path or port.")
-                } else {
-                    Text("Open links from other apps in a chosen space. Only the exact domain matches.")
+                Group {
+                    if model.failed {
+                        Text("Couldn’t save or read link rules. Reopen to try again.")
+                    } else if isTaken {
+                        Text("Remove the existing rule first.")
+                    } else if !domain.isEmpty, host == nil {
+                        Text("Enter just the domain, without a path or port.")
+                    } else {
+                        Text("Open links from other apps in a chosen space. Only the exact domain matches.")
+                    }
                 }
+                .muted()
             }
+            if model.isUnreadable { UnreadableRules(model: model) }
             if !model.rows.isEmpty {
                 Section {
                     ForEach(model.rows) { rule in
                         LabeledContent {
-                            Text(verbatim: rule.target.name { id in spaces.first { $0.id == id }?.name })
+                            Text(verbatim: rule.target.name { id in spaces.first { $0.id == id }?.name }).muted()
                         } label: {
                             Text(verbatim: rule.id)
                         }
@@ -68,3 +72,9 @@ struct LinkRulesList: View {
         Task { await sessions.linkRules.replace(sessions.linkRules.rows.filter { $0.id != rule.id }) }
     }
 }
+
+#if DEBUG
+    #Preview {
+        NavigationStack { LinkRulesList(sessions: WindowSessions()) }
+    }
+#endif

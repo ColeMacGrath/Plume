@@ -15,6 +15,14 @@ struct PlacedPage: View {
         let isVisible = isCurrent ? !stage.isPageParked : isPartner || isUnder || isNext
         TabPage(tab: tab, stage: stage, isCurrent: isCurrent)
             .frame(width: pane.width, height: pane.height)
+            .overlay {
+                if browser.space.isPrivate {
+                    // The mask covers the page while it shrinks into its card, before the card takes over.
+                    PrivateCover(space: browser.space, scale: stage.pageRect.width / max(pane.width, 1))
+                        .opacity(isCurrent && stage.place == .card ? 1 : 0)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay { SplitFrame(stage: stage, isCurrent: isCurrent) }
             .clipShape(
                 CircleShape(
@@ -51,3 +59,9 @@ struct PlacedPage: View {
     /// Letting go of the divider now would close this half.
     private var isClosing: Bool { stage.closingPane != nil && stage.browser.pair?.side(of: tab) == stage.closingPane }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(sites: []) { PlacedPage(tab: $0.browser.tab, stage: $0) }
+    }
+#endif

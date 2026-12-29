@@ -4,6 +4,8 @@ import SwiftUI
 struct LibrarySheet: View {
     /// The window.
     let stage: Stage
+    /// The tabs of the space that this list belongs to.
+    @State private var tabs: TabsModel
     @State private var model: LibraryBrowser
     @State private var isFull = false
     @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
@@ -37,6 +39,7 @@ struct LibrarySheet: View {
             return true
         }
         _model = State(initialValue: browser)
+        _tabs = State(initialValue: tabs)
     }
 
     var body: some View {
@@ -47,11 +50,15 @@ struct LibrarySheet: View {
                 ForEach(model.items, id: \.id) { entry in
                     LibraryEntryRow(entry: entry, model: model) { open(entry) }
                 }
-                if model.more {
+                if model.stalled {
+                    Button("Try again") { model.retry() }
+                        .frame(maxWidth: .infinity)
+                        .listRowSeparator(.hidden)
+                } else if model.more {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .listRowSeparator(.hidden)
-                        .task(id: model.items.count) { await model.extend() }
+                        .task(id: model.next) { await model.extend() }
                 }
             }
             .listStyle(.plain)
@@ -125,15 +132,26 @@ struct LibrarySheet: View {
     }
 
     private func open(_ entry: LibraryEntry) {
-        guard let site = entry.destination else { return }
+        // An entry opens in its own space only, with that space’s website data and history.
+        guard stage.browser.tabs === tabs, let site = entry.destination else { return }
         if model.collection == .archive {
             isFull = model.restoreTab?(entry) != true
             if !isFull { dismiss() }
         } else {
-            isFull = stage.browser.tabs.session.tabs.count >= 1000
+            isFull = tabs.session.tabs.count >= 1000
             guard !isFull else { return }
             dismiss()
             if stage.browser.tab.isBlank { stage.go(to: site) } else { stage.newTab(site, from: stage.lastTap) }
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { stage in
+            if let source = LibraryAccess.ordinary(stage.browser.sessions) {
+                LibrarySheet(stage: stage, collection: .history, source: source)
+            }
+        }
+    }
+#endif

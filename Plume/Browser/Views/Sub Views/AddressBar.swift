@@ -303,7 +303,7 @@ struct AddressBar<Actions: View>: View {
             if model.navigation.video.unavailable {
                 Text("Play a video on this page first.")
             }
-            if rejected && model.phase != .failed {
+            if rejected && model.phase != .failed && !SearchProviders.shared.lacksEngine(for: model.draft) {
                 Text(
                     "Check the address and try again.",
                     comment: "Shown when input cannot safely open or become a search.")

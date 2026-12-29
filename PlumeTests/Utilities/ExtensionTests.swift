@@ -119,6 +119,40 @@ import WebKit
                 grant, for: ExtensionRights(permissions: ["storage"], sites: []), addon: blocker, space: id))
     }
 
+    /// An old copy of the preferences must not grant access that someone took back.
+    @Test func `A withdrawal the Keychain refuses is repeated`() async throws {
+        let id = UUID()
+        let key = "addons.\(id.uuidString).blocker"
+        defer {
+            DecisionReceipt.refuse(id, false)
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        let rights = ExtensionRights(permissions: ["storage"], sites: [])
+        let database = LocalStorage(temporary: true)
+        let grant = try await database.protectApproval(rights, addon: blocker, space: id)
+        UserDefaults.standard.set(grant, forKey: key)
+        let found = [blocker]
+        let host = ExtensionHost(profile: id, store: .nonPersistent(), approvals: database) { found }
+        await host.refresh()
+        #expect(host.states == [blocker: .waiting])
+        DecisionReceipt.refuse(id, true)
+        await host.disable(blocker)
+        #expect(host.states == [blocker: .failed] && UserDefaults.standard.data(forKey: key) == Data())
+        try host.beginClearing()
+        #expect(await !host.eraseProviderData())
+        host.endClearing()
+
+        // The next start knows that something is left, and never takes it for an approval.
+        let next = ExtensionHost(profile: id, store: .nonPersistent(), approvals: database) { found }
+        #expect(next.pending)
+        await next.refresh()
+        #expect(next.states == [blocker: .off] && UserDefaults.standard.data(forKey: key) == Data())
+        DecisionReceipt.refuse(id, false)
+        await next.refresh()
+        #expect(UserDefaults.standard.object(forKey: key) == nil)
+        #expect(await !database.acceptsApproval(grant, for: rights, addon: blocker, space: id))
+    }
+
     @Test func `Access Plume doesn't offer is named instead of failing silently`() {
         let rights = ExtensionRights(permissions: ["cookies", "native\u{202E}Messaging", "storage"], sites: [])
         #expect(!rights.supported)

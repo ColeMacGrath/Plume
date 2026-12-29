@@ -36,7 +36,7 @@ jobs:
       digest: ${{ steps.cef.outputs.digest }}
       update: ${{ steps.cef.outputs.update }}
       version: ${{ steps.number.outputs.version }}
-      engine: ${{ steps.number.outputs.engine }}
+      engine: ${{ steps.cef.outputs.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,8 +60,19 @@ jobs:
         if: (github.event_name != 'schedule' || steps.cef.outputs.update != '') && github.repository == 'ColeMacGrath/Plume' && github.ref == 'refs/heads/main' && github.ref_protected && vars.PLUME_RELEASES == 'enabled'
         env:
           GH_TOKEN: ${{ github.token }}
+          # Empty except after old releases were removed on purpose. See AgentTools/Releases.md.
+          RESTART: ${{ vars.PLUME_RESTART }}
         run: |
           set -o pipefail
+          TAGS=$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name')
+          last=$(sed -nE 's/^build-([1-9][0-9]*)$/\1/p' <<< "$TAGS" | sort -n | tail -n 1)
+          PRIOR_ADVISORY=""
+          if [[ -n "$last" ]]; then
+            PRIOR_ADVISORY=$(gh api -H 'Accept: application/vnd.github.raw+json' \
+              "repos/$GITHUB_REPOSITORY/contents/AgentTools/advisory.json?ref=refs/tags/build-$last")
+            [[ -n "$PRIOR_ADVISORY" ]]
+          fi
+          export TAGS PRIOR_ADVISORY
           gh api "repos/$GITHUB_REPOSITORY/releases?per_page=1" |
             python3 -IB AgentTools/release_version.py "$((GITHUB_RUN_NUMBER + 1))" | tee -a "$GITHUB_OUTPUT"
 
@@ -76,9 +87,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Reproduce the inspected source revision
+        env:
+          UPDATE: ${{ needs.inspect.outputs.update }}
+          DIGEST: ${{ needs.inspect.outputs.digest }}
+          ENGINE: ${{ needs.inspect.outputs.engine }}
+          REVISION: ${{ needs.inspect.outputs.revision }}
+        run: /usr/bin/python3 -IB AgentTools/automatic_cef.py apply
       - run: bash AgentTools/ci-build check
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      - name: Report what was compiled
+        env:
+          UPDATE: ${{ needs.inspect.outputs.update }}
+          ENGINE: ${{ needs.inspect.outputs.engine }}
+        run: |
+          kind="the pinned engine"
+          if [[ -n "$UPDATE" ]]; then kind="a proposed engine update, which is not on main"; fi
+          printf 'Compiled revision %s with CEF %s, %s. Nothing was signed or published.\n' \
+            "$(git rev-parse HEAD)" "$ENGINE" "$kind" >> "$GITHUB_STEP_SUMMARY"
 
   sign:
     needs: inspect

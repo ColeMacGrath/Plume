@@ -231,13 +231,17 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 completion(false)
                 return
             }
-            finding?(false)
-            finding = completion
+            // The earlier answer can start the next search, so this one must already be in place.
+            let earlier = finding
+            finding = text.isEmpty ? nil : completion
             ChromiumEngine.shared.send(ChromiumMessage.find, page: identifier) {
                 $0["text"] = text
                 $0["forward"] = !backwards
                 $0["next"] = true
             }
+            earlier?(false)
+            // Chromium only clears its marks then, and has nothing to report.
+            if text.isEmpty { completion(false) }
         }
         status.output = { [weak self] window in self?.output(in: window) }
         status.changeZoom = { [weak self] direction in self?.changeZoom(direction) }
@@ -315,8 +319,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         startFailure = nil
         navigationTask?.cancel()
         navigationTask = nil
-        finding?(false)
-        finding = nil
+        endSearch(found: false)
         forgetLogins()
         endRequests()
         fullScreen?.abandon()
@@ -408,10 +411,12 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         navigationTask = Task { [weak self] in
             guard let self else { return }
             await status.scripts?.prepare()
-            await ChromiumEngine.shared.waitForRestart(page: identifier)
-            guard !Task.isCancelled, attached, await permitsNavigation(to: first), let size = pendingSize else {
-                return
-            }
+            // The engine can start over while the rules are checked. A page created then would be lost with it.
+            repeat {
+                await ChromiumEngine.shared.waitForRestart(page: identifier)
+                guard !Task.isCancelled, attached, await permitsNavigation(to: first) else { return }
+            } while ChromiumEngine.shared.isRestarting
+            guard !Task.isCancelled, attached, let size = pendingSize else { return }
             pendingSize = nil
             created = true
             // The rules go first, so the profile never opens anything without them.
@@ -435,6 +440,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 $0["rate"] = size.rate
                 $0["visible"] = self.view?.host != nil && self.view?.isHiddenOrHasHiddenAncestor == false
             }
+            view?.renewPage()
             if !plain {
                 status.scripts?.chromiumPages.add(self)
                 updateScripts()
@@ -615,8 +621,14 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         generatedDownload = nil
         for transfer in transfers.values { transfer.transportLost() }
         transfers.removeAll()
-        finding?(false)
+        endSearch(found: false)
+    }
+
+    // The answer can start the next search at once, so nothing may still point to this one.
+    private func endSearch(found: Bool) {
+        let search = finding
         finding = nil
+        search?(found)
     }
 
     // MARK: Printing
@@ -845,8 +857,7 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
                 status.onPrintRequest?()
             }
         case ChromiumMessage.findResult:
-            finding?(message.flag("found") == true)
-            finding = nil
+            endSearch(found: message.flag("found") == true)
         case ChromiumMessage.crashed: fail(.terminated)
         case ChromiumMessage.closed: fail(.unavailable)
         default: break
@@ -918,7 +929,8 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
             engineEnded()
             return
         }
-        // The last frame stays visible until the new engine draws the page again.
+        // The last frame stays visible, faded, until the new engine draws the page again.
+        view?.awaitPage()
         restoration = PageRestoration(address: address, engine: chosenEngine)
         pendingAddress = address
         pendingSize = lastSize
@@ -952,17 +964,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         guard created, status.extensionWindow != nil, status.peek == nil, let keys = ChromeShortcut(event) else {
             return false
         }
-        for item in ChromeStore.shared.items where item.choice.enabled {
-            guard let command = ChromeStore.shared.keys(of: item).first(where: { $0.value == keys })?.key else {
-                continue
-            }
-            // A held key counts once, and a menu that gained these keys since then wins.
-            guard !event.isARepeat, !keys.isTaken(in: NSApplication.shared.mainMenu) else { return event.isARepeat }
-            if command == ChromeExtension.Command.button { return openPopup(of: item.current, clicked: true) }
-            ChromeTabs.shared.press(command, of: item.current, on: status)
-            return true
-        }
-        return false
+        let store = ChromeStore.shared
+        // The browser’s own keys always win, also in a menu that changed since.
+        guard let owner = store.keyOwners()[keys], let item = store.items.first(where: { $0.id == owner.id }),
+            !keys.isTaken(in: NSApplication.shared.mainMenu)
+        else { return false }
+        // A held key counts once.
+        guard !event.isARepeat else { return true }
+        if owner.command == ChromeExtension.Command.button { return openPopup(of: item.current, clicked: true) }
+        ChromeTabs.shared.press(owner.command, of: item.current, on: status)
+        return true
     }
 
     // Only the person’s own click shares the page with the extension.
@@ -2237,10 +2248,16 @@ final class ChromiumPage: PageEngine, ChromiumReceiver {
         attached = false
         created = false
         view?.clear()
+        var stop: PageStop?
+        if reason == .terminated {
+            stop = PageStop(address: pendingAddress, isRepeated: status.isReopened)
+            if case .web(let address, _) = status.location { stop?.address = address }
+        }
         status.reset()
         status.proxyDecision = preservedProxy
         if reason != .certificate { status.retryAddress = initialRetry }
         status.failure = reason
+        status.stop = stop
         let notify = report
         report = nil
         notify?(false)

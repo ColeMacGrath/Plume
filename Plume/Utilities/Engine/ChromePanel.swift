@@ -57,6 +57,7 @@ import XPC
         view.setAccessibilityIdentifier("chromeExtensionPage")
         view.send = { [weak self] operation, fill in self?.pass(operation, fill) }
         view.takesKeys = { [weak self] in self?.created == true }
+        view.allowsAssistance = { [weak self] in self?.committed == true && self?.unavailable == false }
         view.onMenu = { [weak self] menu in self?.show(menu) }
     }
 
@@ -125,6 +126,7 @@ import XPC
             $0["rate"] = rate
             $0["visible"] = true
         }
+        view.renewPage()
         ChromiumEngine.shared.send(ChromiumMessage.navigate, page: page) {
             $0["url"] = "chrome-extension://\(self.details.id)/\(self.path)"
             $0["http"] = false
@@ -200,6 +202,7 @@ import XPC
         // A settings tab opens again like any page. A popup closes, and so does a page of an extension that is off.
         guard attached, !popup, ChromeTabs.shared.find(details.id) != nil else { return engineEnded() }
         opening?.cancel()
+        view.awaitPage()
         created = false
         committed = false
         loading = true

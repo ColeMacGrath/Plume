@@ -68,7 +68,7 @@ import XCUIAutomation
         let restoreSize = try app.sizeDocumentForAudit()
         defer { restoreSize() }
         let allow = app.buttons["Allow"]
-        try #require(allow.waitForExistence(timeout: 8))
+        try #require(allow.waitUntilReady(timeout: 8))
         #expect(!app.buttons["Share once"].exists)
         Attachment.record(app.windows.firstMatch.screenshot().image, named: "WebKit call consent, \(appearance)")
         allow.click()
@@ -642,7 +642,7 @@ import XCUIAutomation
     @Test(arguments: Appearance.allCases)
     func `A temporary script block survives reload and cancelled quit`(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)
-        app.launchArguments += ["-uitest-scripts", "-uitest-script-save-failure"]
+        app.launchArguments += ["-uitest-scripts", "-uitest-script-save-failure", "-uitest-transfers"]
         app.launch()
         let restoreSize = try app.sizeDocumentForAudit()
         defer { restoreSize() }
@@ -661,6 +661,10 @@ import XCUIAutomation
         #expect(appearance.matches(web.screenshot(), sampleLeadingPadding: true))
         Attachment.record(image.image, named: "Temporary, \(appearance)")
         try app.performAccessibilityAuditAtAnyScale()
+        // Two pretend transfers are on their way, so the button is there to hide.
+        let downloads = app.buttons["Downloads"].firstMatch
+        try #require(downloads.waitForExistence(timeout: 5))
+        let transfers = (downloads.label, downloads.value as? String)
         app.typeKey("q", modifierFlags: .command)
         let quit = app.buttons["Quit Without Saving"]
         try #require(quit.waitForExistence(timeout: 5))
@@ -672,7 +676,9 @@ import XCUIAutomation
         app.buttons["Cancel"].click()
         try #require(quit.waitForNonExistence(timeout: 5))
         try #require(app.buttons["tab-1"].waitForExistence(timeout: 5))
-        #expect(!app.buttons["Downloads"].exists)
+        try #require(downloads.waitForExistence(timeout: 5))
+        #expect(
+            (downloads.label, downloads.value as? String) == transfers, "Cancelling must leave the transfers alone.")
         #expect(app.buttons["New tab"].exists)
         try #require(notice.waitForExistence(timeout: 5))
         let retry = app.buttons["Retry Save"]

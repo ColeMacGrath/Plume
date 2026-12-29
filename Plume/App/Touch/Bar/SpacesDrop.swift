@@ -24,3 +24,9 @@ struct SpacesDrop: View {
         .accessibilityHidden(!isVisible)
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SpacesDrop(stage: $0) }
+    }
+#endif

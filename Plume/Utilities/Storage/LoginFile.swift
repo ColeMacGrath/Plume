@@ -87,11 +87,16 @@ actor LoginFile {
     private func load() throws -> Document {
         if let document { return document }
         guard let location else { return Document() }
-        guard FileManager.default.fileExists(atPath: location.path) else { return Document() }
+        let sealed: Data
+        do {
+            sealed = try Data(contentsOf: location, options: .mappedIfSafe)
+        } catch CocoaError.fileReadNoSuchFile {
+            // Only a missing file means that nothing was ever saved. Any other error keeps what is there.
+            return Document()
+        }
         guard let cipher else { throw LocalStorage.Failure.keyUnavailable }
         // An unreadable file stays in place. Replacing it would destroy every saved password.
-        let clear = try cipher.open(
-            Data(contentsOf: location, options: .mappedIfSafe), for: purpose, limit: Self.largest)
+        let clear = try cipher.open(sealed, for: purpose, limit: Self.largest)
         let found = try PropertyListDecoder().decode(Document.self, from: clear)
         guard found.entries.count <= Self.limit, found.passkeys.count <= Self.limit,
             found.never.count <= Self.refusals
@@ -234,6 +239,10 @@ actor LoginFile {
         guard let entry = opened.entries.first(where: { $0.id == id }) else { throw LocalStorage.Failure.invalid }
         let clear = try await open(
             entry.password, entry.encapsulated, label: label(entry.id, entry.site, entry.name), reason: reason)
+        // The login can be replaced or removed while the system asks. The old answer counts for nothing then.
+        guard try load().entries.contains(where: { $0.id == id && $0.password == entry.password }) else {
+            throw LocalStorage.Failure.invalid
+        }
         guard let password = String(data: clear, encoding: .utf8) else { throw LocalStorage.Failure.invalid }
         return password
     }
@@ -290,6 +299,9 @@ actor LoginFile {
             throw LocalStorage.Failure.invalid
         }
         let clear = try await open(entry.key, entry.encapsulated, label: label(passkey), reason: reason)
+        guard try load().passkeys.contains(where: { $0.passkey == passkey && $0.key == entry.key }) else {
+            throw LocalStorage.Failure.invalid
+        }
         return try PasskeyKey(clear, algorithm: passkey.algorithm)
     }
 
@@ -344,7 +356,7 @@ actor LoginFile {
     /// - Throws: An error when the file can't be deleted.
     func erase() throws {
         document = nil
-        guard let location, FileManager.default.fileExists(atPath: location.path) else { return }
-        try FileManager.default.removeItem(at: location)
+        guard let location else { return }
+        do { try FileManager.default.removeItem(at: location) } catch CocoaError.fileNoSuchFile {}
     }
 }

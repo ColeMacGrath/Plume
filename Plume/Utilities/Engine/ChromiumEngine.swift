@@ -63,7 +63,7 @@ final class ChromiumEngine {
     private var earliestExit = ContinuousClock.now
     private var retiring = false
     private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
-    private var erasures: [String: CheckedContinuation<Bool, Never>] = [:]
+    private var erasures: [String: CheckedContinuation<Bool?, Never>] = [:]
     private var exits: [UUID: CheckedContinuation<Void, Never>] = [:]
     private var deadline: Task<Void, Never>?
     /// Hands the saved certificate list to an engine that just started.
@@ -145,6 +145,7 @@ final class ChromiumEngine {
             }
             return
         }
+        prune()
         let pages = receivers.values.compactMap(\.value)
         idle?.cancel()
         idle = nil
@@ -230,14 +231,15 @@ final class ChromiumEngine {
                 $0["request"] = request
                 fill(&$0)
             }
-        }
+        } == true
     }
 
-    private func answer(within limit: Duration, to ask: (String) -> Void) async -> Bool {
+    // Nil means that no answer came in time.
+    private func answer(within limit: Duration, to ask: (String) -> Void) async -> Bool? {
         let request = UUID().uuidString
         let timeout = Task { [weak self] in
             do { try await Task.sleep(for: limit) } catch { return }
-            self?.erasures.removeValue(forKey: request)?.resume(returning: false)
+            self?.erasures.removeValue(forKey: request)?.resume(returning: nil)
         }
         defer { timeout.cancel() }
         return await withCheckedContinuation { continuation in
@@ -278,6 +280,9 @@ final class ChromiumEngine {
         send(ChromiumMessage.close, page: page)
         scheduleQuit()
     }
+
+    /// Whether the engine is on its way out, so a message sent now would be lost.
+    var isRestarting: Bool { retiring }
 
     /// Waits for a previous engine to release its profiles before preparing a new request.
     ///
@@ -356,7 +361,8 @@ final class ChromiumEngine {
     func replace(_ policy: ChromiumPolicy, in context: ChromiumContext) async {
         guard session != nil, !retiring else { return }
         let run = generation
-        let confirmed = await answer(within: .seconds(5)) { send(policy, to: context, request: $0) }
+        defer { scheduleQuit() }
+        let confirmed = await answer(within: .seconds(5)) { send(policy, to: context, request: $0) } == true
         if !confirmed, generation == run { await stop() }
     }
 
@@ -422,7 +428,11 @@ final class ChromiumEngine {
                 xpcService: service, targetQueue: .main, options: .inactive,
                 requirement: .isFromSameTeam(andMatchesSigningIdentifier: peer),
                 incomingMessageHandler: { (message: XPCDictionary) -> XPCDictionary? in
-                    // The session delivers on the main queue. Copy the message into Sendable values first.
+                    // The session delivers on the main queue. Nothing is copied for a page that is gone.
+                    let page: String? = message[ChromiumMessage.page]
+                    guard MainActor.assumeIsolated({ ChromiumEngine.shared.expects(page, from: attempt) }) else {
+                        return nil
+                    }
                     let snapshot = ChromiumSnapshot(message)
                     MainActor.assumeIsolated {
                         let event = ChromiumEvent(snapshot)
@@ -464,6 +474,11 @@ final class ChromiumEngine {
     /// engine is ready. A slow start delays a page by at most ``listLimit``, because Chromium still checks names, dates
     /// and issuers without the list.
     func waitForSecurityList() async { await protection?.value }
+
+    /// Whether a message from this run of the engine still has someone to read it.
+    private func expects(_ page: String?, from attempt: UUID) -> Bool {
+        generation == attempt && !retiring && (page.map { receivers[$0]?.value != nil } ?? true)
+    }
 
     private func receive(_ message: ChromiumEvent) {
         guard let operation = message.string(ChromiumMessage.operation, limit: 32) else { return }
@@ -535,20 +550,34 @@ final class ChromiumEngine {
         }
     }
 
+    /// What became of a certificate list on its way to Chromium.
+    enum Delivery: Equatable {
+        /// No engine was running, so the next one gets the list when it starts.
+        case waiting
+        /// The engine handed it over, and Chromium’s steps for reading it ended.
+        case confirmed
+        /// The engine couldn’t hand it over.
+        case refused
+        /// No answer came within ``ChromiumEngine/listLimit``. Chromium may still read it later.
+        case late
+    }
+
     /// Gives a running engine the certificates it must refuse.
     ///
-    /// Does nothing while the engine isn’t running. Returns once Chromium has the list, or after ``listLimit``.
+    /// Returns once the engine answers, or after ``listLimit``. Pages then open either way.
     ///
     /// - Parameter list: The contents of a verified ``SecurityList``.
-    func use(_ list: SecurityList) async {
-        guard running, !retiring else { return }
+    /// - Returns: What the engine said.
+    func use(_ list: SecurityList) async -> Delivery {
+        guard running, !retiring else { return .waiting }
         defer { scheduleQuit() }
-        _ = await answer(within: Self.listLimit) { request in
+        let answer = await answer(within: Self.listLimit) { request in
             send(ChromiumMessage.securityList) {
                 $0["request"] = request
                 Self.set(list.bytes, for: "list", in: &$0)
             }
         }
+        return answer.map { $0 ? .confirmed : .refused } ?? .late
     }
 
     private static func set(_ data: Data, for key: String, in message: inout XPCDictionary) {
@@ -583,6 +612,7 @@ final class ChromiumEngine {
             let suspended = waiting
             waiting.removeAll()
             defer { for continuation in suspended.values { continuation.resume() } }
+            prune()
             guard !receivers.isEmpty else { return }
             if connect() {
                 scheduleQuit()
@@ -595,7 +625,7 @@ final class ChromiumEngine {
     }
 
     private func scheduleQuit(after delay: Duration = .seconds(30)) {
-        receivers = receivers.filter { $0.value.value != nil }
+        prune()
         guard receivers.isEmpty, erasures.isEmpty, idle == nil, session != nil, !retiring else { return }
         idle = Task { [weak self] in
             do { try await Task.sleep(for: delay) } catch { return }
@@ -604,10 +634,13 @@ final class ChromiumEngine {
         }
     }
 
+    // A page that closed without saying so must not keep the engine, or start another one.
+    private func prune() { receivers = receivers.filter { $0.value.value != nil } }
+
     private func quitIfIdle() {
-        guard receivers.isEmpty, erasures.isEmpty, session != nil, !retiring else { return }
-        idle?.cancel()
+        // This wait is over. A request that still runs starts another one when it ends.
         idle = nil
+        guard receivers.isEmpty, erasures.isEmpty, session != nil, !retiring else { return }
         send(ChromiumMessage.quit)
         guard session != nil else { return }
         // Cancelling locally would let launchd hand the next tab to a dying process.

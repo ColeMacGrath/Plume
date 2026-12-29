@@ -45,3 +45,9 @@ struct MacRow: View {
         .modifier(SidebarLift(tab: tab, stage: stage))
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { MacRow(tab: $0.browser.tab, stage: $0).frame(width: 260) }
+    }
+#endif

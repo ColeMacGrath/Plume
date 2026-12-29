@@ -286,16 +286,25 @@ import Testing
         #expect(!invalidated.withLock { $0 }, "An unrelated label or the tab order changed")
     }
 
-    @Test func `Measure ordering three hundred tabs`() async {
+    @Test func `Measure ordering three hundred tabs`() async throws {
         let model = TabsModel(store: nil) { _ in FakeTabPage() }
         defer { model.shutdown() }
         await model.restore(UUID())
         for _ in 1..<300 { model.add() }
+        let before = model.session.tabs.map(\.id)
+        let selected = try #require(model.session.selection)
+        var moved = 0
         let start = ContinuousClock.now
         for _ in 0..<100 {
-            if let first = model.session.tabs.first { model.move(first.id, before: nil, pinned: false) }
+            if let first = model.session.tabs.first, model.move(first.id, before: nil, pinned: false) { moved += 1 }
         }
-        Attachment.record(String(describing: start.duration(to: .now)), named: "100 moves in 300 tabs")
-        #expect(model.session.tabs.count == 300)
+        let elapsed = start.duration(to: .now)
+        // A hundred refused moves would be fast too, so the time counts only with the right order.
+        try #require(moved == 100)
+        try #require(model.session.tabs.map(\.id) == Array(before[100...] + before[..<100]))
+        #expect(model.session.selection == selected)
+        // Moving the last tab to the end changes nothing, and says so.
+        #expect(!model.move(before[99], before: nil, pinned: false))
+        Attachment.record(String(describing: elapsed), named: "100 moves in 300 tabs")
     }
 }

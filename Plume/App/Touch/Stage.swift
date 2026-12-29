@@ -1,3 +1,4 @@
+// plume-allow: the system’s own copy of a page is a UIView. SnapshotView shows it.
 import SwiftUI
 
 /// Everything the finger can change: the bar, its strips, the drops and the cards.
@@ -45,7 +46,48 @@ import SwiftUI
     /// Each request moves keyboard focus to the sidebar, even if it was hidden.
     var tabFocusRequest = 0
     /// Private tabs must remain inaccessible until the owner unlocks them.
-    var privateLocked = false
+    private(set) var privateLocked = false
+    /// Whether the lock found no passcode to ask for and says so.
+    private(set) var hasNoPasscode = false
+
+    /// What the system answered when Plume asked who is there.
+    enum Unlock { case confirmed, noPasscode, refused }
+
+    /// Covers private browsing and puts away what was open over it.
+    ///
+    /// A half-typed address belongs to the private session. It must not wait there for the next space.
+    func lockPrivate() {
+        privateLocked = true
+        hasNoPasscode = false
+        guard browser.space.isPrivate else { return }
+        isClosingAll = false
+        finishReveal()
+        sheet = nil
+        toast = nil
+        if card != .question { card = nil }
+        searchHeight = 0
+    }
+
+    /// Uncovers private browsing after a yes.
+    ///
+    /// Without a passcode the system has nobody to ask. The tabs then wait for a tap by someone who read why.
+    ///
+    /// - Parameters:
+    ///   - result: The system’s answer.
+    ///   - byHand: Whether a person tapped the button.
+    func unlockPrivate(_ result: Unlock, byHand: Bool) {
+        switch result {
+        case .confirmed: endLock()
+        case .noPasscode: if byHand, hasNoPasscode { endLock() } else { hasNoPasscode = true }
+        case .refused: hasNoPasscode = false
+        }
+    }
+
+    /// Lifts the lock once nothing private is left behind it.
+    func endLock() {
+        privateLocked = false
+        hasNoPasscode = false
+    }
 
     // MARK: The finger
 
@@ -177,8 +219,15 @@ import SwiftUI
     var card: StageCard?
     /// The height that a card’s own content asked for.
     var cardHeight: CGFloat = 220
+    /// The tabs that Close all tabs asks about.
+    ///
+    /// The answer counts for these only. A link can bring another space to the screen while the question waits.
+    private(set) var closingAll: TabsModel?
     /// Whether Close all tabs waits for a yes.
-    var isClosingAll = false
+    var isClosingAll: Bool {
+        get { closingAll != nil && closingAll === browser.tabs }
+        set { closingAll = newValue ? browser.tabs : nil }
+    }
     /// A page of the app over everything, such as the history.
     var sheet: StageSheet?
     /// How far the page scrolled in one direction.
@@ -227,6 +276,8 @@ import SwiftUI
     var edge: EdgePull?
     /// The circle that opens into the next page.
     var reveal: Reveal?
+    /// Waits for the next page before the circle opens.
+    @ObservationIgnored var revealWait: Task<Void, Never>?
     /// How far the circle is open.
     var revealRadius: CGFloat = 0
     /// Where the page was last touched.

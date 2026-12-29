@@ -243,7 +243,7 @@ class Engine {
   bool RemoveSpace(xpc_object_t message);
   /// Makes Chromium refuse the certificates in a list that Plume verified. Answers once it’s in use.
   void UseSecurityList(const std::string& request, xpc_object_t message);
-  bool ChangeExtension(xpc_object_t message, bool install);
+  void ChangeExtension(xpc_object_t message, const std::string& request, bool install);
   bool ChooseExtension(xpc_object_t message);
   void AnswerExtension(xpc_object_t message);
   void WakeExtension(xpc_object_t message);

@@ -1,3 +1,4 @@
+// plume-allow: holds the web view of a local document, which is a UIView on iPhone and iPad.
 import Foundation
 import SwiftUI
 import WebKit
@@ -114,7 +115,7 @@ struct LocalHTML: Identifiable {
             guard let self, !closed, !Task.isCancelled else { return }
             loading = nil
             let path = file.url.standardizedFileURL.path(percentEncoded: false)
-            let candidates = permissions.entries.filter {
+            let candidates = permissions.usable.filter {
                 $0.project ? path.hasPrefix($0.path + "/") : path == $0.path
             }
             if let grant = candidates.max(by: { $0.path.count < $1.path.count }) {
@@ -159,7 +160,7 @@ struct LocalHTML: Identifiable {
             else { wrongFolder = true; return }
             await permissions.change(grant)
             guard !closed, visible, reviewing, revision == proxy?.revision,
-                permissions.entries.contains(where: { $0.id == grant.id })
+                permissions.usable.contains(where: { $0.id == grant.id })
             else { return }
             grantID = grant.id
         } else {

@@ -6,6 +6,11 @@ struct ChromeInstallView: View {
     let store: ChromeStore
     @Environment(\.plumeTheme) private var theme
 
+    /// The installed version that a reviewed one would replace.
+    private func earlier(_ item: ChromeStore.Item) -> ChromeExtension? {
+        store.items.first { $0.id == item.id && $0.details.version != item.details.version }?.details
+    }
+
     private var asking: Bool {
         if case .review = store.phase { true } else { false }
     }
@@ -28,9 +33,10 @@ struct ChromeInstallView: View {
             HStack {
                 Spacer()
                 switch store.phase {
-                case .review:
+                case .review(let item):
                     Button("Cancel", role: .cancel) { store.cancel() }.keyboardShortcut(.cancelAction)
-                    Button("Add Extension") { store.add() }.prominent().agrees()
+                    Button(earlier(item) == nil ? "Add Extension" : "Update Extension") { store.add() }
+                        .prominent().agrees()
                 case .adding:
                     ProgressView().controlSize(.small).accessibilityLabel("Adding extension…")
                 case .failed:
@@ -50,19 +56,25 @@ struct ChromeInstallView: View {
     }
 
     @ViewBuilder private func review(_ item: ChromeStore.Item) -> some View {
+        let earlier = earlier(item)
         HStack(spacing: Theme.space) {
             ChromeIcon(data: item.icon)
             VStack(alignment: .leading) {
-                Text("Add “\(item.details.name)”?").font(.headline)
+                (earlier == nil ? Text("Add “\(item.details.name)”?") : Text("Update “\(item.details.name)”?"))
+                    .font(.headline)
                 Text("Signed by the Chrome Web Store · \(item.details.version)")
                     .font(.callout).foregroundStyle(theme.muted)
             }
         }
         if !item.details.summary.isEmpty { Text(verbatim: item.details.summary) }
+        if let added = earlier.flatMap({ item.details.added(since: $0) }) {
+            Text("New in this version:").font(.subheadline.weight(.semibold))
+            ChromeAccessList(details: added, complete: true)
+        }
         Text("It can:").font(.subheadline.weight(.semibold))
         ChromeAccessList(details: item.details)
         Text(
-            "It works in Chromium tabs in every space, never in private windows or WebKit tabs. Open Chromium pages reload now, so finish any forms first."
+            "It works in Chromium tabs in every space, never in private windows or WebKit tabs. Open Chromium pages reload now, so finish forms and calls first."
         )
         .font(.callout).foregroundStyle(theme.muted)
     }
@@ -82,6 +94,8 @@ struct ChromeInstallView: View {
         case .newer: "It needs a newer version of Chromium. Update Plume and try again."
         case .conflict: "It wants to control connections or site settings, which Plume keeps under your control."
         case .older: "The store offered an older version than the one you have. Nothing changed."
+        case .changed: "Your proxy rules changed during the download, so Plume stopped it. Try again."
+        case .full: "Plume can run up to 256 Chrome extensions. Turn one off or remove one first."
         case .storage: "Chromium couldn’t save this extension. Try again."
         }
     }

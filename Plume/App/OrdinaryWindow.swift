@@ -15,6 +15,7 @@ struct OrdinaryWindow: View {
             if let sessions = launch.sessions {
                 document(sessions).environment(links)
                     .modifier(SyncNotice(model: launch.sync, isActive: active))
+                    .modifier(SearchEngineQuestion())
             } else {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

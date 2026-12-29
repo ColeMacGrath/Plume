@@ -79,24 +79,21 @@ extension LocalStorage {
     /// - Throws: Key, decryption, or validation failure, or ``LocalStorage/Failure/invalid`` when the rules were
     ///   deleted or replaced by older ones (caller must fail closed!).
     func proxyConfiguration() throws -> ProxyConfigurationSet? {
-        let stored = try Self.proxyEnvelope(UserDefaults.standard.object(forKey: Self.proxyKey))
-        let known = try DecisionReceipt.exists(Self.proxyKey)
-        guard try !known || DecisionReceipt.matches(stored ?? Data(), key: Self.proxyKey) else { throw Failure.invalid }
-        guard let bytes = stored else { return nil }
-        let plaintext = try cipher().open(bytes, for: Self.proxyKey, limit: Self.maxProxyBytes)
+        let known = try DecisionReceipt.exists(proxyRecord)
+        guard let bytes = try DurableRecord.current(proxyRecord, limit: Self.maxProxyBytes + 28) else { return nil }
+        let plaintext = try cipher().open(bytes, for: proxyRecord, limit: Self.maxProxyBytes)
         let decoded = try JSONDecoder().decode(ProxyConfigurationSet.self, from: plaintext)
         guard decoded.isValid else { throw Failure.invalid }
         // Another process may have saved newer rules while these were being read.
-        if !known, UserDefaults.standard.data(forKey: Self.proxyKey) == bytes {
-            try DecisionReceipt.record(bytes, key: Self.proxyKey)
+        if !known, UserDefaults.standard.data(forKey: proxyRecord) == bytes {
+            try DecisionReceipt.record(bytes, key: proxyRecord)
         }
         return decoded
     }
 
     /// Seals and persists the complete validated proxy configuration.
     ///
-    /// While the rules are being replaced, the old and the new ones both count as current, so a crash can’t lock
-    /// the person out.
+    /// ``DurableRecord`` has the new rules on disk before they count, so a crash can’t lock the person out.
     ///
     /// - Parameter configuration: Validated configuration to protect.
     /// - Throws: ``LocalStorage/Failure/invalid`` if invalid or oversized, or a cipher or Keychain failure. The
@@ -105,16 +102,8 @@ extension LocalStorage {
         guard configuration.isValid else { throw Failure.invalid }
         let data = try JSONEncoder().encode(configuration)
         guard data.count <= Self.maxProxyBytes else { throw Failure.invalid }
-        let sealed = try cipher().seal(data, for: Self.proxyKey)
-        let previous = UserDefaults.standard.object(forKey: Self.proxyKey)
-        try DecisionReceipt.record(sealed, key: Self.proxyKey, replacing: previous as? Data ?? Data())
-        UserDefaults.standard.set(sealed, forKey: Self.proxyKey)
-        do {
-            try DecisionReceipt.record(sealed, key: Self.proxyKey)
-        } catch {
-            UserDefaults.standard.set(previous, forKey: Self.proxyKey)
-            throw error
-        }
+        let sealed = try cipher().seal(data, for: proxyRecord)
+        try DurableRecord.commit(sealed, key: proxyRecord)
     }
 }
 

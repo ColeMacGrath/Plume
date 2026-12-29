@@ -124,19 +124,22 @@ struct WindowCommands {
                 }
             }
         }
+        // More bookmarks than this can match a phrase. One of the others could then match just as well.
+        let most = 32
+        var isCut = false
         var bookmarks: [CommandMatch] = []
         var history: [CommandMatch] = []
         if !tabs.isPrivate, let space, let library {
             for kind in [LibraryCollection.bookmarks, .history] {
                 guard !Task.isCancelled else { return [] }
-                guard let rows = try? await library.search(phrase, in: kind, space: space, limit: 8) else { continue }
                 let saved = kind == .bookmarks
+                guard
+                    let rows = try? await library.suggestions(phrase, in: kind, space: space, limit: saved ? most : 8)
+                else { continue }
+                if saved { isCut = rows.count == most }
                 var group: [CommandMatch] = []
                 for entry in rows {
-                    guard let site = entry.destination,
-                        entry.title.localizedCaseInsensitiveContains(phrase)
-                            || entry.folder?.localizedCaseInsensitiveContains(phrase) == true || matchesAddress(site)
-                    else { continue }
+                    guard let site = entry.destination else { continue }
                     if saved && matchesExistingTab(site, title: entry.title, origin: .bookmark) { continue }
                     guard seen.insert(site.url).inserted else { continue }
                     group.append(
@@ -164,6 +167,7 @@ struct WindowCommands {
                 best = nil
             }
         }
+        if isCut { best = nil }
         func prioritize(_ group: inout [CommandMatch]) {
             guard let best, let index = group.firstIndex(where: { $0.id == best.id }) else { return }
             var item = group.remove(at: index)

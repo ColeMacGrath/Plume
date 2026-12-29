@@ -58,8 +58,9 @@ final class SiteZoom {
     /// - Parameters:
     ///   - percent: One supported layout percentage.
     ///   - site: The committed authority.
-    func set(_ percent: Int, for site: String) {
-        guard Self.levels.contains(percent) else { return }
+    /// - Returns: False when the earlier percentage is still saved.
+    @discardableResult func set(_ percent: Int, for site: String) -> Bool {
+        guard Self.levels.contains(percent) else { return false }
         load()
         let digest = key(site)
         if percent == 100 {
@@ -70,8 +71,8 @@ final class SiteZoom {
             }
             values?[digest] = percent
         }
-        guard let defaults, let values else { return }
-        ProtectedPreference.write(values, key: name, in: defaults)
+        guard let values else { return false }
+        return ProtectedPreference.write(values, key: name, in: defaults)
     }
 
     /// Clears all page preferences when the profile is retired.

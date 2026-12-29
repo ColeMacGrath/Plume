@@ -25,3 +25,10 @@ struct FlyingDrop: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        FlyingDrop(
+            flight: Stage.Flight(frame: DropFrame(120, 200, 52, 52), symbol: "plus", letter: nil, color: .teal))
+    }
+#endif

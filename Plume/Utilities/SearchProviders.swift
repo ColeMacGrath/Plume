@@ -57,7 +57,13 @@ nonisolated struct SearchProvider: Identifiable, Codable, Equatable, Sendable {
     /// One preference store for all windows.
     ///
     /// Debug keeps changes in memory.
-    static let shared = SearchProviders()
+    static let shared: SearchProviders = {
+        #if DEBUG
+            SearchProviders(defaults: nil)
+        #else
+            SearchProviders(defaults: .standard)
+        #endif
+    }()
     private static let key = "search.providers.v1"
     private static let builtIns = [
         SearchProvider(id: UUID(), name: "Google", shortcut: "g", template: "https://www.google.com/search?q=%s"),
@@ -72,24 +78,70 @@ nonisolated struct SearchProvider: Identifiable, Codable, Equatable, Sendable {
     }
 
     private var saved = Saved() {
-        didSet {
-            #if !DEBUG
-                ProtectedPreference.write(saved, key: Self.key, in: .standard)
-            #endif
+        didSet { ProtectedPreference.write(saved, key: Self.key, in: defaults) }
+    }
+    private let defaults: UserDefaults?
+    /// Whether the saved choice can’t be read.
+    ///
+    /// Plume never picks a search engine in its place, so nothing is searched until someone chooses again.
+    private(set) var needsChoice = false
+    /// Counts searches that had no engine, so a window can ask.
+    private(set) var refusals = 0
+
+    /// Opens the saved choice.
+    ///
+    /// - Parameter defaults: The preferences with the choice, or nil to keep it in memory.
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        load()
+    }
+
+    private func load() {
+        switch ProtectedPreference.stored(Self.key, in: defaults) as ProtectedPreference.Stored<Saved> {
+        case .absent: needsChoice = false
+        case .unreadable: needsChoice = true
+        case .value(let item):
+            let entries = Self.builtIns + item.custom
+            guard item.custom.count <= 32, item.custom.allSatisfy({ $0.host != nil }),
+                Set(entries.map(\.shortcut)).count == entries.count,
+                Set(entries.map(\.id)).count == entries.count, entries.contains(where: { $0.shortcut == item.choice })
+            else {
+                needsChoice = true
+                return
+            }
+            saved = item
+            needsChoice = false
         }
     }
 
-    private init() {
-        #if !DEBUG
-            guard let item: Saved = ProtectedPreference.read(Self.key, in: .standard), item.custom.count <= 32,
-                item.custom.allSatisfy({ $0.host != nil })
-            else { return }
-            let entries = Self.builtIns + item.custom
-            guard Set(entries.map(\.shortcut)).count == entries.count,
-                Set(entries.map(\.id)).count == entries.count, entries.contains(where: { $0.shortcut == item.choice })
-            else { return }
-            saved = item
-        #endif
+    /// Resolves a line that someone submitted, and asks for a search engine when it needs one.
+    ///
+    /// The search itself is never sent later by surprise. The person submits it again.
+    ///
+    /// - Parameter input: A complete line in a search or address control.
+    /// - Returns: The checked address, or nil when there is nothing to open.
+    func submitted(_ input: String) -> WebAddress? {
+        // The installation key can arrive after the first read.
+        if needsChoice { load() }
+        if let address = resolve(input)?.address { return address }
+        if lacksEngine(for: input) { refusals += 1 }
+        return nil
+    }
+
+    /// Whether a line is a search that has no engine to go to.
+    ///
+    /// - Parameter input: The current draft.
+    /// - Returns: False for addresses, for shortcuts and when an engine is chosen.
+    func lacksEngine(for input: String) -> Bool {
+        guard needsChoice, input.utf8.count <= WebAddress.limit,
+            !input.trimmingCharacters(in: .whitespaces).hasPrefix(":")
+        else { return false }
+        var searched = false
+        _ = AddressInput.destination(input) { _ in
+            searched = true
+            return nil
+        }
+        return searched
     }
 
     /// The original three engines followed by local additions.
@@ -97,10 +149,13 @@ nonisolated struct SearchProvider: Identifiable, Codable, Equatable, Sendable {
     /// Engines the user may edit or remove.
     var custom: [SearchProvider] { saved.custom }
     /// The default provider's shortcut, used as the stable preference across launches.
+    ///
+    /// Empty while the saved choice can’t be read.
     var choice: String {
-        get { saved.choice }
+        get { needsChoice ? "" : saved.choice }
         set {
             guard all.contains(where: { $0.shortcut == newValue }) else { return }
+            needsChoice = false
             saved.choice = newValue
         }
     }
@@ -154,12 +209,12 @@ nonisolated struct SearchProvider: Identifiable, Codable, Equatable, Sendable {
     /// - Parameter input: A complete line in a search or address control.
     /// - Returns: The checked address and whether it represents a search.
     func resolve(_ input: String) -> (address: WebAddress, search: Bool)? {
-        guard input.utf8.count <= WebAddress.limit, input.rangeOfCharacter(from: .controlCharacters) == nil,
-            let provider = provider(for: input)
+        guard input.utf8.count <= WebAddress.limit, input.rangeOfCharacter(from: .controlCharacters) == nil
         else { return nil }
+        let provider = provider(for: input)
         let text = input.trimmingCharacters(in: .whitespaces)
         if text.hasPrefix(":") {
-            guard let split = text.firstIndex(where: \.isWhitespace),
+            guard let provider, let split = text.firstIndex(where: \.isWhitespace),
                 let result = provider.search(String(text[split...]).trimmingCharacters(in: .whitespaces))
             else { return nil }
             return (result, true)
@@ -170,7 +225,7 @@ nonisolated struct SearchProvider: Identifiable, Codable, Equatable, Sendable {
                 text,
                 search: { phrase in
                     searched = true
-                    return provider.search(phrase)
+                    return provider?.search(phrase)
                 })
         else { return nil }
         return (address, searched)

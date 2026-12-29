@@ -65,9 +65,9 @@ nonisolated struct SavedTabs: Codable, Equatable {
                     ? nil : $0.savedAddress?.url.absoluteString,
                 pinned: $0.pinned,
                 pinTitle: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https"
-                    ? Tab.cleanPinTitle($0.pinTitle) : nil,
+                    ? ShortName.clean($0.pinTitle) : nil,
                 customName: includingIcons && $0.pinned && $0.savedAddress?.url.scheme == "https"
-                    ? Tab.cleanPinTitle($0.customName) : nil,
+                    ? ShortName.clean($0.customName) : nil,
                 artwork: artwork, artworkDetail: artwork?.detail, packedArtwork: artwork?.packed,
                 icon: icon,
                 keepAwake: $0.keepAwake, closed: $0.state == .closed, inactiveSince: $0.inactiveSince)
@@ -123,8 +123,8 @@ nonisolated struct SavedTabs: Codable, Equatable {
             tabs.append(
                 Tab(
                     id: entry.id, address: address, pinned: entry.pinned,
-                    pinTitle: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.pinTitle) : nil,
-                    customName: entry.pinned && address != nil ? Tab.cleanPinTitle(entry.customName) : nil,
+                    pinTitle: entry.pinned && address != nil ? ShortName.clean(entry.pinTitle) : nil,
+                    customName: entry.pinned && address != nil ? ShortName.clean(entry.customName) : nil,
                     artwork: artwork,
                     pinIcon: icon,
                     keepAwake: entry.keepAwake, state: state,

@@ -2,7 +2,7 @@ import Foundation
 
 /// The local encrypted record, excluded from transferable backups.
 extension LocalStorage {
-    private static var linkKey: String { "external.routes.v1" }
+    nonisolated static var linkKey: String { "external.routes.v1" }
 
     /// Separates a missing preference from a corrupt or oversized record.
     ///
@@ -23,6 +23,20 @@ extension LocalStorage {
         guard let bytes = try Self.linkEnvelope(UserDefaults.standard.object(forKey: Self.linkKey)) else { return [] }
         let data = try cipher().open(bytes, for: Self.linkKey, limit: 131072)
         return try JSONDecoder().decode([LinkRule].self, from: data)
+    }
+
+    /// Removes rules that this installation can’t open.
+    ///
+    /// The next sync then starts over and brings back what iCloud has. It must not take the missing rules for deleted
+    /// ones and remove them from the other devices.
+    ///
+    /// - Parameter environments: The sync histories to forget.
+    /// - Throws: A file or Keychain error, with the rules still in place.
+    func discardLinks(environments: [SyncEnvironment] = [.development, .production]) throws {
+        for environment in environments {
+            try DurableRecord.remove(environment.checkpointKey)
+        }
+        UserDefaults.standard.removeObject(forKey: Self.linkKey)
     }
 
     /// Seals the complete replacement before changing the local preference.

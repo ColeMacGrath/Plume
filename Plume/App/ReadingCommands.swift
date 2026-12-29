@@ -21,9 +21,10 @@ struct ReadingCommands: Commands {
         @FocusedValue(Stage.self) private var stage
         private var active: BrowserModel? { stage?.readablePage }
 
+        private var exportable: BrowserModel? { stage?.browser.space.isPrivate == false ? active : nil }
+
         private var cleanLink: URL? {
-            guard stage?.browser.space.isPrivate == false, let active else { return nil }
-            return PageOutput.link(active.navigation.location)
+            exportable.flatMap { PageOutput.link($0.navigation.location) }
         }
     #endif
 
@@ -47,9 +48,9 @@ struct ReadingCommands: Commands {
                     if let cleanLink { stage?.sheet = .share(cleanLink) }
                 }
                 .disabled(cleanLink == nil)
-                Button("Print…") { active?.requestPrint() }
+                Button("Print…") { exportable?.requestPrint() }
                     .keyboardShortcut("p")
-                    .disabled(active?.draft.isEmpty != true)
+                    .disabled(exportable?.draft.isEmpty != true)
             #endif
         }
         // On iPad the system already provides the Find menu.

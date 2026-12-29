@@ -45,10 +45,10 @@ import Testing
 
     @Test(arguments: ["tool.command", "receipt.pdf.app", "run.PY", "setup.pkg", "shell.sh.txt"])
     func `A risky proposed name keeps its caution flag and its own extension`(name: String) {
-        #expect(DownloadFiles.caution(name, mime: "text/plain"))
-        let saved = DownloadFiles.name(name, mime: "text/plain")
+        #expect(DownloadPolicy.caution(name, mime: "text/plain"))
+        let saved = DownloadPolicy.name(name, mime: "text/plain")
         #expect(saved.lowercased() == name.lowercased())
-        #expect(DownloadFiles.valid(saved))
+        #expect(DownloadPolicy.valid(saved))
     }
 
     /// Text that a cleaned name drops must not hide what the file is.
@@ -57,9 +57,9 @@ import Testing
         "profile.mobileconfig", "disk.iso", "page.svg", "library.dylib", "suite.mpkg",
     ])
     func `A disguised or active format needs caution`(name: String) {
-        for mime in ["text/plain", "application/pdf"] { #expect(DownloadFiles.caution(name, mime: mime)) }
-        #expect(!DownloadFiles.caution("notes.txt", mime: "text/plain"))
-        #expect(!DownloadFiles.caution("St. Example report.pdf", mime: "application/pdf"))
+        for mime in ["text/plain", "application/pdf"] { #expect(DownloadPolicy.caution(name, mime: mime)) }
+        #expect(!DownloadPolicy.caution("notes.txt", mime: "text/plain"))
+        #expect(!DownloadPolicy.caution("St. Example report.pdf", mime: "application/pdf"))
     }
 
     /// Trust in a site never covers what can run, or what hides its kind.
@@ -77,7 +77,7 @@ import Testing
             (String(repeating: "a", count: 300) + ".csv", "text/csv", true),
         ] as [(String?, String?, Bool)])
     func `A file that could run always needs a question`(name: String?, mime: String?, asks: Bool) {
-        #expect(DownloadFiles.needsQuestion(name, mime: mime) == asks)
+        #expect(DownloadPolicy.needsQuestion(name, mime: mime) == asks)
     }
 
     @Test(arguments: [
@@ -85,7 +85,7 @@ import Testing
         ("photos.zip", false), ("report.pdf", false), ("app", false), ("page.html", false),
     ])
     func `Only files that can run code are called out`(name: String, runs: Bool) {
-        #expect(DownloadFiles.runsCode(name) == runs)
+        #expect(DownloadPolicy.runsCode(name) == runs)
     }
 
     /// Scripts, installers and Mac, Windows and Linux programs, for both byte orders.
@@ -96,17 +96,17 @@ import Testing
     func `Programs are recognized by how they start`(start: String) throws {
         let number = try #require(UInt32(start, radix: 16))
         let bytes = withUnsafeBytes(of: number.bigEndian) { unsafe Data($0) }
-        #expect(DownloadFiles.program(bytes.suffix(start.count / 2)))
+        #expect(DownloadPolicy.program(bytes.suffix(start.count / 2)))
     }
 
     @Test(arguments: ["%PDF", "PK", "#", "", "GIF8"])
     func `Documents aren’t mistaken for programs`(start: String) {
-        #expect(!DownloadFiles.program(Data(start.utf8)))
+        #expect(!DownloadPolicy.program(Data(start.utf8)))
     }
 
     /// The name alone can’t tell, so the receipt remembers, and older receipts still open.
     @Test func `A saved file that starts like a program stays called out`() throws {
-        let file = DownloadFiles.directory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let file = DownloadPolicy.directory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
             .appending(path: "notes", directoryHint: .notDirectory)
         let receipt = try #require(DownloadReceipt(url: file, site: "birds.example", caution: true, program: true))
         let data = try JSONEncoder().encode(receipt)
@@ -185,7 +185,7 @@ import Testing
             ("photo.jpg", nil, "photo.jpg"),
         ] as [(String, String?, String)])
     func `A download keeps its readable name and real extension`(suggestion: String, mime: String?, expected: String) {
-        #expect(DownloadFiles.name(suggestion, mime: mime) == expected)
+        #expect(DownloadPolicy.name(suggestion, mime: mime) == expected)
     }
 
     @Test func `A start is told once and only while it is new`() async throws {
@@ -254,7 +254,7 @@ import Testing
         let id = UUID().uuidString
         let wrong = root.appending(path: id).appending(path: "untrusted.txt")
         #expect(DownloadReceipt(url: wrong, site: "birds.example", caution: true) == nil)
-        let folder = DownloadFiles.directory.appending(path: id, directoryHint: .isDirectory)
+        let folder = DownloadPolicy.directory.appending(path: id, directoryHint: .isDirectory)
         let sample = folder.appending(path: "notes.txt", directoryHint: .notDirectory)
         let receipt = try #require(DownloadReceipt(url: sample, site: "birds.example", caution: false))
         await #expect(throws: (any Error).self) { try await receipt.verified() }
@@ -273,8 +273,8 @@ import Testing
         ".", "..", "a\u{0}b", String(repeating: "a", count: 300),
     ])
     func `A suggested name cannot choose its path or hide itself`(suggestion: String) {
-        let name = DownloadFiles.name(suggestion, mime: "application/octet-stream")
-        #expect(DownloadFiles.valid(name))
+        let name = DownloadPolicy.name(suggestion, mime: "application/octet-stream")
+        #expect(DownloadPolicy.valid(name))
         #expect(!name.contains("/") && !name.contains(":") && !name.contains("\\"))
         #expect(name.utf8.count <= 216)
         #expect(!name.hasPrefix(".") && !name.hasPrefix(" ") && !name.hasSuffix("."))
@@ -284,7 +284,160 @@ import Testing
 
     @Test(arguments: ["", ".hidden", "a/b", "a:b", "a\\b", "\u{202e}gpj.exe", "..", "name.", " lead"])
     func `A stored or chosen name is rejected when unsafe`(name: String) {
-        #expect(!DownloadFiles.valid(name))
+        #expect(!DownloadPolicy.valid(name))
+    }
+
+    /// A finished file in staging, beside an older one that a person agreed to replace.
+    private func replacement() async throws -> (staged: URL, old: URL, files: DownloadFiles) {
+        let folder = root.appending(path: "Chosen", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let old = folder.appending(path: "notes.txt")
+        try Data("old".utf8).write(to: old)
+        let files = DownloadFiles(root: root.appending(path: "Staging", directoryHint: .isDirectory))
+        let staged = try await files.prepare("notes.txt", mime: "text/plain")
+        try Data("new".utf8).write(to: staged)
+        _ = try await files.seal(staged)
+        return (staged, old, files)
+    }
+
+    private func wait(until done: () async -> Bool) async throws {
+        for _ in 0..<300 {
+            if await done() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func `A replacement works on every kind of volume`(canSwap: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (staged, old, files) = try await replacement()
+        let steps = DownloadLocation.Steps(canSwap: canSwap, storage: files)
+        _ = try await DownloadLocation.place(staged, at: old, replacing: true, steps: steps)
+        #expect(try Data(contentsOf: old) == Data("new".utf8))
+        try expectDownloadMark(on: old)
+        #expect(!FileManager.default.fileExists(atPath: staged.path(percentEncoded: false)))
+    }
+
+    @Test(arguments: [true, false])
+    func `A replacement that fails its last check brings the earlier file back`(canSwap: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (staged, old, files) = try await replacement()
+        let before = try DownloadIdentity(old)
+        var steps = DownloadLocation.Steps(canSwap: canSwap, storage: files)
+        steps.mark = { if $0 == old { throw CocoaError(.fileWriteUnknown) } }
+        await #expect(throws: CocoaError.self) {
+            try await DownloadLocation.place(staged, at: old, replacing: true, steps: steps)
+        }
+        #expect(try Data(contentsOf: old) == Data("old".utf8))
+        #expect(try DownloadIdentity(old) == before)
+        #expect(try Data(contentsOf: staged) == Data("new".utf8))
+    }
+
+    @Test(arguments: [true, false])
+    func `An earlier file that can’t go back is kept and named`(canSwap: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (staged, old, files) = try await replacement()
+        var steps = DownloadLocation.Steps(canSwap: canSwap, storage: files)
+        steps.mark = {
+            guard $0 == old else { return }
+            // Something else writes there at the worst moment.
+            try FileManager.default.removeItem(at: old)
+            try Data("stranger".utf8).write(to: old)
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let failure = await #expect(throws: DownloadLocation.Displaced.self) {
+            try await DownloadLocation.place(staged, at: old, replacing: true, steps: steps)
+        }
+        let original = try #require(failure?.original)
+        #expect(original.lastPathComponent == "notes.txt")
+        #expect(try Data(contentsOf: original) == Data("old".utf8))
+        #expect(try Data(contentsOf: old) == Data("stranger".utf8))
+        #expect(try Data(contentsOf: staged) == Data("new".utf8))
+    }
+
+    @Test func `A new file that fails its last check leaves nothing behind`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (staged, old, files) = try await replacement()
+        let fresh = old.deletingLastPathComponent().appending(path: "fresh.txt")
+        var steps = DownloadLocation.Steps(storage: files)
+        steps.mark = { if $0 == fresh { throw CocoaError(.fileWriteUnknown) } }
+        await #expect(throws: CocoaError.self) {
+            try await DownloadLocation.place(staged, at: fresh, replacing: false, steps: steps)
+        }
+        #expect(!FileManager.default.fileExists(atPath: fresh.path(percentEncoded: false)))
+        #expect(FileManager.default.fileExists(atPath: staged.path(percentEncoded: false)))
+    }
+
+    @Test(arguments: [2, 3])
+    func `A retry that succeeds still answers for what the first attempt left`(failures: Int) async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = FakeDownloadStorage(disk: DownloadFiles(root: root), allowedSeals: 1, failedDiscards: failures)
+        let model = DownloadsModel(files: storage)
+        let transfer = try transport()
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let first = await item.destination(name: "notes.txt", mime: "text/plain")
+        let old = try #require(first)
+        try Data([1]).write(to: old)
+        transfer.observer?.failed(resume: nil)
+        try await wait { item.cleanupFailed }
+        #expect(item.cleanupFailed && !item.canRemove)
+        // The second removal belongs to the retry and the third to the saved file.
+        await item.retry()
+        let second = await item.destination(name: "notes.txt", mime: "text/plain")
+        let new = try #require(second)
+        try Data([2]).write(to: new)
+        transfer.observer?.finished()
+        try await wait { await storage.discards == 3 }
+        try await wait { item.outcome == true && item.canCleanUp == (failures == 3) }
+        #expect(item.canCleanUp == (failures == 3) && item.canRemove == (failures == 2))
+        await item.cleanUp()
+        #expect(!item.cleanupFailed && item.canRemove && item.outcome == true)
+        #expect(!FileManager.default.fileExists(atPath: old.path(percentEncoded: false)))
+        #expect(try Data(contentsOf: new) == Data([2]))
+    }
+
+    @Test func `Closing a private window removes a partial file even when its writer never stopped`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = PrivateDownloadFiles(kept: DownloadFiles(root: root))
+        let model = DownloadsModel(privateWindow: true, files: storage)
+        let transfer = try transport()
+        transfer.cancelled = false
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes.txt", mime: "text/plain")
+        let file = try #require(destination)
+        try Data([1]).write(to: file)
+        let folder = try #require(await storage.folder)
+        #expect(DownloadPolicy.isStaging(folder) && !DownloadPolicy.isStaging(folder.deletingLastPathComponent()))
+        // Another launch must not take the folder of a window that is still open.
+        SessionDirectory.reclaimAbandoned()
+        #expect(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+        await model.end()
+        #expect(model.items.isEmpty)
+        try await wait { !FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) }
+        #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+        await #expect(throws: CocoaError.self) { try await storage.prepare("late.txt", mime: "text/plain") }
+    }
+
+    @Test func `A private file that Plume keeps outlives its window`() async throws {
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = PrivateDownloadFiles(kept: DownloadFiles(root: root))
+        let model = DownloadsModel(privateWindow: true, files: storage)
+        let transfer = try transport()
+        model.receive(transfer)
+        let item = try #require(model.items.first)
+        let destination = await item.destination(name: "notes.txt", mime: "text/plain")
+        try Data([1]).write(to: try #require(destination))
+        transfer.observer?.finished()
+        try await wait { item.outcome != nil }
+        guard case .saved(let file) = item.phase else {
+            Issue.record("Not saved")
+            return
+        }
+        await model.end()
+        #expect(file.path().hasPrefix(root.path()))
+        #expect(try Data(contentsOf: file) == Data([1]))
     }
 
     @Test func `A verified file reaches the chosen folder with a free name and keeps its quarantine`() async throws {
@@ -389,6 +542,23 @@ import Testing
     }
 
     #if os(macOS)
+        /// A chosen folder on a disk that is away once showed up as Downloads.
+        @Test func `A chosen folder keeps its name while it can’t be reached`() async throws {
+            let folder = URL.temporaryDirectory.appending(path: "Field notes " + UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let suite = UUID().uuidString
+            let defaults = try #require(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            defaults.set(try folder.bookmarkData(options: [.withSecurityScope]), forKey: "downloads.folderBookmark")
+            try FileManager.default.removeItem(at: folder)
+            let location = DownloadLocation(defaults: defaults)
+            #expect(location.custom && location.folderName == folder.lastPathComponent)
+            #expect(await location.reach() == nil)
+            #expect(location.custom && location.folderName == folder.lastPathComponent)
+            location.useDownloads()
+            #expect(await location.reach() == DownloadLocation.systemDownloads)
+        }
+
         @Test(arguments: ["pdf", "spoof", "other", "failed", "missing", "viewer", "default"])
         func `Quarantine precedes a possible PDF open`(kind: String) async throws {
             defer { try? FileManager.default.removeItem(at: root) }
@@ -400,7 +570,8 @@ import Testing
             defer { defaults.removePersistentDomain(forName: suite) }
             defaults.set(try folder.bookmarkData(options: [.withSecurityScope]), forKey: "downloads.folderBookmark")
             let location = DownloadLocation(defaults: defaults)
-            try #require(location.custom && location.folder?.standardizedFileURL == folder.standardizedFileURL)
+            let reached = await location.reach()
+            try #require(location.custom && reached?.standardizedFileURL == folder.standardizedFileURL)
             try #require(!location.opensPDFs)
             if kind != "default" { location.opensPDFs = true }
             var opened: [URL] = []
@@ -668,7 +839,7 @@ import Testing
         let store = LocalStorage(temporary: true, initialSpace: owner)
         try await store.saveSpace(SpaceDetails(id: other, name: "Second", position: 1))
         let keys = [owner, other].map { "downloads." + $0.uuidString }
-        let files = DownloadFiles(root: DownloadFiles.directory)
+        let files = DownloadFiles(root: DownloadPolicy.directory)
         let file = try await files.prepare("notes", mime: "text/plain")
         defer {
             for key in keys { UserDefaults.standard.removeObject(forKey: key) }
@@ -710,7 +881,7 @@ import Testing
         let owner = UUID()
         let store = LocalStorage(temporary: true, initialSpace: owner)
         let key = "downloads." + owner.uuidString
-        let model = DownloadsModel(files: DownloadFiles(root: DownloadFiles.directory))
+        let model = DownloadsModel(files: DownloadFiles(root: DownloadPolicy.directory))
         model.archive = DownloadArchive(storage: store, space: owner)
         let transfer = try transport()
         model.receive(transfer)
@@ -923,8 +1094,8 @@ import Testing
 
     /// Cutting a long name must not leave a dot at its end, which Plume itself refuses later.
     @Test func `A long name stays valid after it is cut`() {
-        let name = DownloadFiles.name(String(repeating: "a", count: 199) + ".not_valid_ext_1234567", mime: nil)
-        #expect(DownloadFiles.valid(name))
+        let name = DownloadPolicy.name(String(repeating: "a", count: 199) + ".not_valid_ext_1234567", mime: nil)
+        #expect(DownloadPolicy.valid(name))
     }
 
     @Test func `Refusing a fresh retry preserves the original resume destination`() async throws {

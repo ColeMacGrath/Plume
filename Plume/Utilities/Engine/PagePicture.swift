@@ -26,4 +26,20 @@ nonisolated enum PagePicture {
         guard CGImageDestinationFinalize(output), data.length <= limit else { return nil }
         return data as Data
     }
+
+    /// Encodes a picture as the answer to an extension’s request, without blocking the interface.
+    ///
+    /// - Parameters:
+    ///   - image: The copied page.
+    ///   - png: Whether to keep every pixel. JPEG is smaller.
+    ///   - quality: JPEG quality from 0 to 1.
+    /// - Returns: A JSON object whose `value` is the picture as a data address, or nil when encoding fails.
+    @concurrent static func reply(_ image: CGImage, png: Bool, quality: Double) async -> Data? {
+        guard let data = await encode(image, png: png, quality: quality) else { return nil }
+        // Base64 has no character that JSON would escape.
+        var reply = Data(#"{"value":"data:image/\#(png ? "png" : "jpeg");base64,"#.utf8)
+        reply.append(data.base64EncodedData())
+        reply.append(Data(#""}"#.utf8))
+        return reply
+    }
 }

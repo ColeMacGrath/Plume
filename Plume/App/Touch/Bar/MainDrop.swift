@@ -61,3 +61,9 @@ struct MainDrop: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { MainDrop(stage: $0) }
+    }
+#endif

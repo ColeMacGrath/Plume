@@ -62,7 +62,16 @@ import Testing
 
     /// The system holds back every later sign-in until the browser confirms the end of a withdrawn one.
     @Test func `A withdrawn sign-in is confirmed once and the next one can start`() async throws {
-        let sessions = WindowSessions(testing: ScriptPolicy())
+        // The real window shows a fixed page. An unprepared address would go to the network.
+        var pages: [WebKitPage] = []
+        let websites = FakeWebsiteStorage {
+            let page = WebKitPage(
+                restoration: PageRestoration(address: AddressInput.destination("https://sign-in.invalid/authorize")),
+                simulated: "<title>Offline sign-in</title><p>Nothing here leaves this Mac.</p>")
+            pages.append(page)
+            return page
+        }
+        let sessions = WindowSessions(testing: ScriptPolicy(), websites: websites)
         let browser = BrowserAuthentication()
         browser.register(sessions, manager: nil)
         defer { browser.cancelCurrent() }
@@ -72,6 +81,7 @@ import Testing
         browser.begin(withdrawn)
         try await wait { windows.count == before.count + 1 }
         #expect(first.endings == 0)
+        try await wait { pages.first?.status.decoration.title == "Offline sign-in" }
 
         // Another request can’t interrupt it, and withdrawing a different one changes nothing.
         let second = Requester()
@@ -89,8 +99,12 @@ import Testing
         browser.begin(try request(third))
         try await wait { windows.count == before.count + 1 }
         #expect(third.endings == 0)
+        // This one ends while its page is still opening.
         browser.cancelCurrent()
         try await wait { third.endings == 1 && windows == before }
         #expect(first.endings == 1 && second.endings == 1)
+        // The refused request never got a page, and no page met an address without its prepared answer.
+        #expect(websites.requests == 2 && pages.count == 2)
+        #expect(pages.allSatisfy { $0.status.failure == nil })
     }
 }

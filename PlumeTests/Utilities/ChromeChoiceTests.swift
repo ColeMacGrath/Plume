@@ -9,10 +9,12 @@ struct ChromeChoiceTests {
     private final class Window: ChromeWindow {
         var visiblePage: PageNavigation?
         func place(of page: PageNavigation) -> (index: Int, pinned: Bool)? { (0, false) }
-        func openTab(_ address: WebAddress?, selecting: Bool) -> Bool { true }
+        func openTab(_ address: WebAddress?, selecting: Bool) -> UUID? { UUID() }
+        func holds(tab: UUID) -> Bool { false }
+        func close(tab: UUID) {}
         func show(_ page: PageNavigation) {}
         func close(_ page: PageNavigation) {}
-        func openPage(_ path: String, of extension: ChromeExtension) -> Bool { true }
+        func openPage(_ path: String, of extension: ChromeExtension) -> UUID? { openTab(nil, selecting: true) }
     }
 
     private let id = String(repeating: "abcdefgh", count: 4)
@@ -256,7 +258,7 @@ struct ChromeChoiceTests {
     @Test func `An extension the store withdraws turns off once and keeps its place`() async throws {
         let (store, file) = try store()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        await store.withdraw([id: nil])
+        #expect(await store.withdraw([id: nil]))
         #expect(store.withdrawn.isEmpty && store.approvals.count == 1)
         await store.withdraw([id: .removed])
         #expect(store.withdrawn.map(\.id) == [id])

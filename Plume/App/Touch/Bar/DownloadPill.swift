@@ -74,7 +74,7 @@ struct DownloadPill: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 1) {
             title.font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-            detail.font(.footnote).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 2 : 1)
+            detail.font(.footnote).muted().lineLimit(type.isAccessibilitySize ? 2 : 1)
         }
     }
 

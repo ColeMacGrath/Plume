@@ -1,3 +1,4 @@
+// plume-allow: only UIPasteboard copies an address and tells whether a site waits, without reading it.
 import SwiftUI
 
 /// The address on the clipboard, in both directions.

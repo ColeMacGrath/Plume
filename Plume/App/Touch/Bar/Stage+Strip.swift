@@ -286,12 +286,15 @@ extension Stage {
 
     /// Puts a site on the shelf, or takes it off.
     ///
-    /// A pinned tab that moved on to another site pins that one too. The first pin stays.
+    /// A pinned tab that moved on to another site pins that one too. The first pin stays, also when there is no room.
     ///
     /// - Parameter tab: The tab.
     func togglePin(_ tab: TouchTab) {
-        guard tab.record?.address != nil else { return }
-        animate(Feel.page) { if !tab.model.pinAnotherSite(tab.id) { tab.model.togglePin(tab.id) } }
+        guard tab.canPin, let record = tab.record else { return }
+        let isAway = tab.model.isAway(record)
+        animate(Feel.page) {
+            if isAway { tab.model.pinAnotherSite(tab.id) } else { tab.model.togglePin(tab.id) }
+        }
         say(tab.isPinned ? String(localized: "Pinned") : String(localized: "Unpinned"))
     }
 

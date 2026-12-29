@@ -79,9 +79,10 @@ std::string ExtensionList(NSBundle* bundle, const std::filesystem::path& profile
     list = preview.path.fileSystemRepresentation;
   }
   plume::ExtensionFiles extensions(profiles);
-  extensions.Apply();
+  const auto approved = plume::Engine::Shared().Approved();
+  extensions.Apply(approved);
   if (!plume::CloseBaseProfile(profiles)) return {};
-  auto active = extensions.Installed(plume::Engine::Shared().Approved());
+  auto active = extensions.Installed(approved);
   for (const auto& item : active) list += (list.empty() ? "" : ",") + item.folder;
   plume::Engine::Shared().UseExtensions(std::move(active));
   return list;

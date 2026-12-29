@@ -8,6 +8,9 @@ struct MacSidebar: View {
 
     @FocusState private var browsing: Bool
     @State private var position = ScrollPosition(idType: UUID.self)
+    @State private var pinPosition = ScrollPosition(idType: UUID.self)
+    /// How tall all the pins are together, once they are on screen.
+    @State private var pinHeight: CGFloat?
 
     var body: some View {
         let space = stage.browser.space, window = stage.window, width = Stage.sidebarWidth,
@@ -21,13 +24,11 @@ struct MacSidebar: View {
             MacAddress(stage: stage)
             SpaceMenu(stage: stage)
             if !pins.isEmpty {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
-                    ForEach(pins) { MacPin(tab: $0, stage: stage) }
-                }
+                shelf(pins)
             }
             Divider().padding(.horizontal, 8)
             ScrollView {
-                VStack(spacing: 2) {
+                LazyVStack(spacing: 2) {
                     ForEach(others) { MacRow(tab: $0, stage: stage) }
                 }
                 .scrollTargetLayout()
@@ -38,7 +39,7 @@ struct MacSidebar: View {
             .focused($browsing)
             .onChange(of: stage.tabFocusRequest) {
                 browsing = true
-                if let id = tabs.session.selection { position.scrollTo(id: id) }
+                showSelection()
             }
             .onKeyPress(keys: [.upArrow, .downArrow, .escape]) { press in
                 guard browsing, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
@@ -48,7 +49,7 @@ struct MacSidebar: View {
                     browsing = false
                 } else {
                     tabs.advance(by: press.key == .upArrow ? -1 : 1)
-                    if let id = tabs.session.selection { position.scrollTo(id: id) }
+                    showSelection()
                 }
                 return .handled
             }
@@ -69,6 +70,28 @@ struct MacSidebar: View {
         .overlay(alignment: .trailing) { Rectangle().fill(.separator).frame(width: 1) }
         .position(x: isShown ? width / 2 : -width / 2 - 8, y: window.size.height / 2)
         .accessibilityHidden(!isShown || stage.card != nil)
+    }
+
+    /// The pins, which scroll by themselves when they would push the tabs and the buttons out of the window.
+    private func shelf(_ pins: [TouchTab]) -> some View {
+        let rows = CGFloat((pins.count + 3) / 4), gap: CGFloat = 7
+        let whole = pinHeight ?? rows * (Theme.tile + gap) - gap
+        return ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: 4), spacing: gap) {
+                ForEach(pins) { MacPin(tab: $0, stage: stage) }
+            }
+            .scrollTargetLayout()
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { pinHeight = $0 }
+        }
+        .scrollPosition($pinPosition)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(whole, max(stage.window.size.height * 0.35, 2 * Theme.tile + gap)))
+    }
+
+    /// Brings the current tab into view, on the shelf or in the list.
+    private func showSelection() {
+        guard let id = stage.browser.tabs.session.selection else { return }
+        if stage.browser.tab.isPinned { pinPosition.scrollTo(id: id) } else { position.scrollTo(id: id) }
     }
 
     private var header: some View {
@@ -117,3 +140,12 @@ struct MacSidebar: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview("Two tabs") {
+        TouchPreview { MacSidebar(stage: $0) }
+    }
+    #Preview("Many pins") {
+        TouchPreview(pins: 80) { MacSidebar(stage: $0) }
+    }
+#endif

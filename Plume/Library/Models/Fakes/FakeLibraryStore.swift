@@ -22,15 +22,28 @@
         func append(_ entries: [LibraryEntry], to collection: LibraryCollection, in space: UUID?) throws {
             guard let space else { throw LocalStorage.Failure.privateSession }
             var ids = Set(values[space]?[collection]?.map(\.id) ?? [])
+            var added: [LibraryEntry] = []
             for entry in entries {
                 try entry.validate()
-                guard ids.insert(entry.id).inserted else { throw LocalStorage.Failure.invalid }
+                if ids.insert(entry.id).inserted {
+                    added.append(entry)
+                } else if collection != .archive {
+                    throw LocalStorage.Failure.invalid
+                }
             }
-            values[space, default: [:]][collection, default: []].append(contentsOf: entries)
+            values[space, default: [:]][collection, default: []].append(contentsOf: added)
         }
 
         func search(_ text: String, in collection: LibraryCollection, space: UUID?, limit: Int) -> [LibraryEntry] {
-            page(text, in: collection, space: space, offset: 0, limit: limit)
+            page(text, in: collection, space: space, after: nil, limit: limit).entries
+        }
+
+        func suggestions(_ text: String, in collection: LibraryCollection, space: UUID?, limit: Int)
+            -> [LibraryEntry]
+        {
+            guard let space, limit > 0 else { return [] }
+            return Array(
+                (values[space]?[collection] ?? []).reversed().filter { $0.isVisible(for: text) }.prefix(limit))
         }
 
         func revise(_ old: LibraryEntry, to replacement: LibraryEntry?, space: UUID?) throws {
@@ -47,15 +60,23 @@
             }
         }
 
-        func page(_ text: String, in collection: LibraryCollection, space: UUID?, offset: Int, limit: Int)
-            -> [LibraryEntry]
-        {
-            guard let space, offset >= 0, limit > 0, text.utf8.count <= WebAddress.limit else { return [] }
-            let query = text.lowercased()
-            return Array(
-                (values[space]?[collection] ?? []).reversed().filter {
-                    query.isEmpty || $0.searchable.contains(query)
-                }.dropFirst(offset).prefix(min(100, limit)))
+        func page(
+            _ text: String, in collection: LibraryCollection, space: UUID?, after cursor: LibraryPage.Cursor?,
+            limit: Int
+        ) -> LibraryPage {
+            guard let space, limit > 0, text.utf8.count <= WebAddress.limit else { return LibraryPage() }
+            let query = text.lowercased(), all = values[space]?[collection] ?? []
+            let end = cursor.map { cursor in
+                all.firstIndex { $0.id == cursor.id } ?? min(cursor.index, all.count)
+            }
+            let matches = all.indices.prefix(end ?? all.count).reversed().filter {
+                query.isEmpty || all[$0].searchable.contains(query)
+            }
+            let shown = matches.prefix(min(100, limit))
+            return LibraryPage(
+                entries: shown.map { all[$0] },
+                next: shown.count < matches.count
+                    ? shown.last.map { LibraryPage.Cursor(block: 1, index: $0, id: all[$0].id) } : nil)
         }
 
         func deleteVisit(_ visit: LibraryEntry, space: UUID?) throws {

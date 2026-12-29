@@ -18,7 +18,7 @@ struct PrivateWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            MainWindow(sessions: sessions, temporary: temporary)
+            MainWindow(sessions: sessions, temporary: temporary).modifier(SearchEngineQuestion())
             if temporary.downloads.unfinished {
                 Label(
                     "Closing this window stops unfinished downloads. Saved files stay on disk.",

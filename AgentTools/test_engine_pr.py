@@ -54,6 +54,18 @@ class PullRequestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.attempt([self.pr])
 
+    def test_a_change_during_the_merge_stops_everything_after_it(self):
+        """GitHub compares only the head, so main can move after the last look. The merge then stays, unpublished."""
+        self.tip["parents"][0]["sha"] = "e" * 64
+        with self.assertRaises(ValueError):
+            self.attempt([self.pr])
+        self.assertEqual([call.args[0] for call in self.api.call_args_list].count("PUT"), 1)
+
+    def test_no_release_when_main_moved_again_after_the_merge(self):
+        moved = dict(merged=True, sha="f" * 64)
+        with self.assertRaises(ValueError):
+            self.attempt([self.pr], result=moved)
+
     def test_ordinary_release_never_creates_pr(self):
         with patch.dict(bot.os.environ, GITHUB_ACTIONS="true", GITHUB_REPOSITORY=bot.REPO,
                         GITHUB_REF="refs/heads/main", GITHUB_SHA=self.base, REVISION=self.base), \

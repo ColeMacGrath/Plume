@@ -14,3 +14,9 @@ struct SpaceBackdrop: View {
             .background(.background)
     }
 }
+
+#if DEBUG
+    #Preview {
+        SpaceBackdrop(color: .teal, top: 0.32, bottom: 0.06)
+    }
+#endif

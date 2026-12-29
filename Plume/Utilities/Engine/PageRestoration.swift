@@ -16,6 +16,8 @@ struct PageRestoration {
     var localSession: LocalHTTPSession?
     /// The engine the person picked for this tab with the swap command, overriding the space's rules.
     var engine: EngineKind?
+    /// Whether the person opens the page again after its process ended.
+    var isReopened = false
 }
 
 /// The conditions that make it unsafe to discard the page.

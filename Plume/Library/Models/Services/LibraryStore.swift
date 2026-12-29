@@ -23,18 +23,33 @@ protocol LibraryStore: Actor {
     /// - Throws: A storage or cancellation error.
     func search(_ text: String, in collection: LibraryCollection, space: UUID?, limit: Int) throws -> [LibraryEntry]
 
+    /// Finds what the command bar can show for a phrase.
+    ///
+    /// The limit counts only matches that a person can see, so hidden parts of newer addresses never push one out.
+    ///
+    /// - Parameters:
+    ///   - text: The typed words.
+    ///   - collection: Visits or bookmarks.
+    ///   - space: The ordinary owner.
+    ///   - limit: The maximum number of hits. As many hits as this mean that there can be more.
+    /// - Returns: Matches in the title, folder, site or path, in reverse recording order.
+    /// - Throws: A storage or cancellation error.
+    func suggestions(_ text: String, in collection: LibraryCollection, space: UUID?, limit: Int) throws
+        -> [LibraryEntry]
+
     /// Fetches one bounded search page without returning earlier results.
     ///
     /// - Parameters:
     ///   - text: A literal search.
     ///   - collection: Visits or bookmarks.
     ///   - space: The ordinary owner.
-    ///   - offset: Matches already passed.
+    ///   - cursor: Where the previous page ended, or nil for the newest matches.
     ///   - limit: The maximum number of results.
-    /// - Returns: Up to 100 matches in reverse order.
+    /// - Returns: Up to 100 matches in reverse order, and where to continue.
     /// - Throws: A storage or cancellation error.
-    func page(_ text: String, in collection: LibraryCollection, space: UUID?, offset: Int, limit: Int) throws
-        -> [LibraryEntry]
+    func page(
+        _ text: String, in collection: LibraryCollection, space: UUID?, after cursor: LibraryPage.Cursor?, limit: Int
+    ) throws -> LibraryPage
 
     /// Replaces or deletes a bookmark only if it is still unchanged.
     ///
@@ -72,12 +87,12 @@ protocol LibraryStore: Actor {
 }
 
 extension LocalStorage: LibraryStore {
-    private func blocks(_ collection: LibraryCollection, space: UUID, newestOnly: Bool = false) -> FetchDescriptor<
-        LibraryBlock
-    > {
-        let kind = collection.rawValue
+    private func blocks(
+        _ collection: LibraryCollection, space: UUID, upTo newest: Int? = nil, newestOnly: Bool = false
+    ) -> FetchDescriptor<LibraryBlock> {
+        let kind = collection.rawValue, newest = newest ?? .max
         var query = FetchDescriptor<LibraryBlock>(
-            predicate: #Predicate { $0.space == space && $0.kind == kind },
+            predicate: #Predicate { $0.space == space && $0.kind == kind && $0.position <= newest },
             sortBy: [SortDescriptor(\.position, order: .reverse)])
         if newestOnly { query.fetchLimit = 1 }
         return query
@@ -101,15 +116,23 @@ extension LocalStorage: LibraryStore {
         var check = blocks(collection, space: space)
         check.propertiesToFetch = [\.identities, \.space, \.kind, \.position]
         check.includePendingChanges = false
+        // Every visit gets a new identifier here, so only a repeated write could bring one twice, and that one stands
+        // among the newest. Looking through a long history for each page took longer with every visit.
+        if collection == .history { check.fetchLimit = 2 }
+        var known = Set<UUID>()
         for block in try context.fetch(check, batchSize: 64) {
             try Task.checkCancellation()
-            if incoming.count == 1, let id = incoming.first {
+            if collection == .archive {
+                try known.formUnion(incoming.intersection(block.ids(using: key)))
+            } else if incoming.count == 1, let id = incoming.first {
                 guard try !block.contains(id, using: key) else { throw Failure.invalid }
             } else {
                 guard try incoming.isDisjoint(with: block.ids(using: key)) else { throw Failure.invalid }
             }
         }
         for entry in entries { try entry.validate() }
+        let entries = known.isEmpty ? entries : entries.filter { !known.contains($0.id) }
+        guard !entries.isEmpty else { return }
         let last = try context.fetch(blocks(collection, space: space, newestOnly: true)).first
         var position = last?.position ?? 0
         var values = try last?.entries(using: key) ?? []
@@ -165,36 +188,82 @@ extension LocalStorage: LibraryStore {
     func search(_ text: String, in collection: LibraryCollection, space: UUID?, limit: Int = 20) throws
         -> [LibraryEntry]
     {
-        try page(text, in: collection, space: space, offset: 0, limit: limit)
+        try matches(text, in: collection, space: space, limit: limit) { _ in true }.entries
     }
 
-    func page(_ text: String, in collection: LibraryCollection, space: UUID?, offset: Int, limit: Int) throws
+    func page(
+        _ text: String, in collection: LibraryCollection, space: UUID?, after cursor: LibraryPage.Cursor?, limit: Int
+    ) throws -> LibraryPage {
+        try matches(text, in: collection, space: space, after: cursor, limit: limit, looksAhead: true) { _ in true }
+    }
+
+    func suggestions(_ text: String, in collection: LibraryCollection, space: UUID?, limit: Int) throws
         -> [LibraryEntry]
     {
-        var skip = offset
-        guard let space, limit > 0, offset >= 0, text.utf8.count <= WebAddress.limit else { return [] }
+        try matches(text, in: collection, space: space, limit: limit) { $0.isVisible(for: text) }.entries
+    }
+
+    /// Reads matches from the newest group back, or from where the previous page ended.
+    ///
+    /// Only a page looks for one match more than it returns, which tells whether another page follows.
+    private func matches(
+        _ text: String, in collection: LibraryCollection, space: UUID?, after cursor: LibraryPage.Cursor? = nil,
+        limit: Int, looksAhead: Bool = false, where counts: (LibraryEntry) -> Bool
+    ) throws -> LibraryPage {
+        guard let space, limit > 0, text.utf8.count <= WebAddress.limit else { return LibraryPage() }
         let needle = Data(text.lowercased().utf8)
         let key = try cipher()
         let context = try context()
-        var result: [LibraryEntry] = []
-        var query = blocks(collection, space: space)
+        let limit = min(limit, 100)
+        var result = LibraryPage()
+        var last: LibraryPage.Cursor?
+        let start = try cursor.map { try resume($0, in: collection, space: space, using: key, context: context) }
+        var query = blocks(collection, space: space, upTo: start?.block)
         query.includePendingChanges = false
         query.propertiesToFetch = [\.index, \.position, \.space, \.kind]
         for block in try context.fetch(query, batchSize: 64) {
             try Task.checkCancellation()
             guard try block.mayContain(needle, using: key) else { continue }
-            for entry in try block.entries(using: key).reversed() {
-                if needle.isEmpty || Data(entry.searchable.utf8).range(of: needle) != nil {
-                    if skip > 0 {
-                        skip -= 1
-                        continue
-                    }
-                    result.append(entry)
-                    if result.count == min(limit, 100) { return result }
+            let entries = try block.entries(using: key)
+            let end = block.position == start?.block ? min(start?.index ?? 0, entries.count) : entries.count
+            for index in entries[..<end].indices.reversed() {
+                let entry = entries[index]
+                guard needle.isEmpty || Data(entry.searchable.utf8).range(of: needle) != nil, counts(entry) else {
+                    continue
                 }
+                if result.entries.count == limit {
+                    result.next = last
+                    return result
+                }
+                result.entries.append(entry)
+                last = LibraryPage.Cursor(block: block.position, index: index, id: entry.id)
+                if result.entries.count == limit, !looksAhead { return result }
             }
         }
         return result
+    }
+
+    /// Finds the last entry of the previous page again.
+    ///
+    /// A visit that arrives with a picture can split its group, which moves the entry one position up. A deleted entry
+    /// leaves only its old place.
+    private func resume(
+        _ cursor: LibraryPage.Cursor, in collection: LibraryCollection, space: UUID, using key: StorageCipher,
+        context: ModelContext
+    ) throws -> LibraryPage.Cursor {
+        let kind = collection.rawValue, first = cursor.block
+        guard first < Int.max else { throw Failure.invalid }
+        let second = first + 1
+        let query = FetchDescriptor<LibraryBlock>(
+            predicate: #Predicate {
+                $0.space == space && $0.kind == kind && ($0.position == first || $0.position == second)
+            })
+        for block in try context.fetch(query) {
+            if let index = try block.ids(using: key).firstIndex(of: cursor.id) {
+                return LibraryPage.Cursor(block: block.position, index: index, id: cursor.id)
+            }
+        }
+        return cursor
     }
 
     func revise(_ old: LibraryEntry, to replacement: LibraryEntry?, space: UUID?) throws {

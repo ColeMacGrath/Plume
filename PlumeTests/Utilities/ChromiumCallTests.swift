@@ -86,15 +86,15 @@ import XPC
         await ChromiumEngine.shared.finish()
         let page = try Fixture("priority")
         defer { page.close() }
-        let clock = ContinuousClock()
-        let answer = Task {
-            await ChromiumEngine.shared.use(list)
-            return clock.now
-        }
-        for _ in 0..<2000 where ChromiumEngine.shared.version == nil { try await Task.sleep(for: .milliseconds(5)) }
-        let ready = clock.now
-        let used = await answer.value
-        #expect(ready.duration(to: used) < ChromiumEngine.listLimit)
+        // macOS can hold back a service that just ended for longer than Plume waits. That is reported, never hidden.
+        let early = await ChromiumEngine.shared.use(list)
+        #expect(early == .confirmed || early == .late)
+        for _ in 0..<3000 where ChromiumEngine.shared.version == nil { try await Task.sleep(for: .milliseconds(5)) }
+        // From here on the wait starts when the list is sent, and only the engine’s own answer counts.
+        let sent = ContinuousClock.now
+        let delivery = await ChromiumEngine.shared.use(list)
+        #expect(delivery == .confirmed)
+        #expect(sent.duration(to: .now) < ChromiumEngine.listLimit)
         try await page.wait(for: "Priority")
     }
 
@@ -219,6 +219,50 @@ import XPC
     }
 
     /// Every element below the page, in reading order.
+    ///
+    /// Chromium starts again under an open page, as it does after an extension changed.
+    @Test func aRestartedPageAnswersAgain() async throws {
+        let page = try Fixture("reading")
+        defer { page.close() }
+        try await page.wait(for: "Readable")
+        let view = try #require(page.window.contentView?.subviews.first as? ChromiumView)
+        _ = view.accessibilityChildren()
+        let old = try await Self.element("Book", .button, in: view)
+        #expect(page.window.makeFirstResponder(view))
+        var told: [String] = []
+        let send = view.send
+        view.send = { operation, fill in
+            told.append(operation)
+            send(operation, fill)
+        }
+        ChromiumEngine.shared.restart()
+        for _ in 0..<3000 where view.reader.page != nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(view.reader.page == nil && view.reader.active)
+        // Nobody asks again. The new page has to describe itself and learn that it has the keyboard.
+        let new = try await Self.element("Book", .button, in: view)
+        #expect(new !== old)
+        #expect(told.contains(ChromiumMessage.focus) && told.contains(ChromiumMessage.outline))
+    }
+
+    /// The answer to one search can start the next, as typing quickly does.
+    @Test func aSearchStartedByAnAnswerIsAnsweredToo() async throws {
+        let page = try Fixture("reading")
+        defer { page.close() }
+        try await page.wait(for: "Readable")
+        let find = try #require(page.engine.status.find)
+        var answers: [String] = []
+        find("ferry", false) { found in
+            answers.append("ferry \(found)")
+            find("no such word", false) { answers.append("missing \($0)") }
+        }
+        for _ in 0..<250 where answers.count < 2 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(answers == ["ferry true", "missing false"])
+        // A newer search ends the one before it, and an empty one ends at once.
+        find("ferry", false) { answers.append("replaced \($0)") }
+        find("", false) { answers.append("empty \($0)") }
+        #expect(answers.suffix(2) == ["replaced false", "empty false"])
+    }
+
     private static func elements(in view: ChromiumView) -> [PageElement] {
         var found: [PageElement] = []
         var pending = view.reader.page.map { [$0] } ?? []

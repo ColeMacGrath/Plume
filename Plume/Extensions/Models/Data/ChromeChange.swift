@@ -54,14 +54,14 @@ enum ChromeChange {
     /// What happens, before the person agrees.
     var explanation: LocalizedStringKey {
         switch self {
-        case .enable, .takeBack: "Open Chromium pages reload now, so finish any forms first."
-        case .disable: "It keeps what it saved. Open Chromium pages reload now, so finish any forms first."
+        case .enable, .takeBack: "Open Chromium pages reload now, so finish forms and calls first."
+        case .disable: "It keeps what it saved. Open Chromium pages reload now, so finish forms and calls first."
         case .allowScripts:
-            "A user script can read and change everything on the sites this extension reaches, including passwords you type and pages where you’re signed in. The Chrome Web Store doesn’t check these scripts. Add only scripts you trust. Open Chromium pages reload now."
+            "A user script can read and change everything on the sites this extension reaches, including passwords you type and pages where you’re signed in. The Chrome Web Store doesn’t check these scripts. Add only scripts you trust. Open Chromium pages reload now, so finish forms and calls first."
         case .stopScripts:
-            "Your scripts stay saved in the extension but no longer run. Open Chromium pages reload now, so finish any forms first."
+            "Your scripts stay saved in the extension but no longer run. Open Chromium pages reload now, so finish forms and calls first."
         case .remove:
-            "This deletes the extension and everything it saved, in every space. Open Chromium pages reload now."
+            "This deletes the extension and everything it saved, in every space. Open Chromium pages reload now, so finish forms and calls first."
         }
     }
 }

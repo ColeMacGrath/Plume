@@ -38,6 +38,17 @@ Close the space’s tabs and release every view before calling ``SpacesModel/rem
 
 The directory retains the initial profile and refuses to delete a visible space or one with unfinished downloads. After WebKit removal, a single local save deletes the registered tabs, library blocks and space metadata. Plume then removes the space’s logins, passkeys, saved permissions, work sign-in choices, link rules that point to it and their receipts in the Keychain. Already downloaded files remain. A failed removal may be partial. Retry before quitting. Disk blocks may still be recoverable.
 
+The deletion stops when the space’s download references can’t be removed. Before the database forgets the space, ``SpaceDirectory`` notes its identifier. That note leaves only when every setting named after the space is gone, so an interrupted or refused cleanup runs again at the next start. The list of spaces says when something is left.
+
+The first ordinary space keeps its identity in a preference, with a receipt in the Keychain. If the preference is lost or changed, ``WindowSessions`` takes the space that the receipt names, or the only space there is. With several spaces and no receipt it opens a temporary session instead of guessing, because a new first space would hide the windows of the earlier one.
+
+### Saved windows
+
+Each space lists its windows in a preference. ``WindowRegistry`` treats a missing or damaged list as lost, never as empty, and finds the windows in the database again. Every window authenticates for its own space. If the list and the windows are both gone, pins come back from the last sync instead of disappearing from the other devices.
+
+A window that can’t be read keeps its saved tabs when it closes. A window whose last write failed comes back with its pins only, because a closed tab must not return. Plume deletes a saved window only after another complete one holds the pins.
+
+
 ### Metadata bounds
 
 Plume limits a saved space to 3 MiB before writing or decoding it. A space can hold up to 10,000 distinct site rules. Duplicate or malformed rules make the record invalid.
@@ -48,6 +59,6 @@ Use Shift-Command-N for a separate window. The sidebar shows Private with a mask
 
 The private page factory has no ordinary registry, history writer, device permissions, extensions or file picker. Website JavaScript is on by default for HTTPS. Each window owns temporary site controls and a separate list of explicit downloads. Completed files retain quarantine. See <doc:DownloadsFlow>. The browser withholds exports and live suggestions. The command bar searches open tabs in this window. Submitted searches still go to the search provider and websites still see network requests.
 
-## Chromium website data
+### Chromium website data
 
 Ordinary Release spaces keep website data unless you select temporary Chromium storage. Block third-party cookies in Chromium blocks other sites’ cookies, including ones set by scripts, while a site’s own subdomains, such as a separate sign-in host, keep theirs. Sign-ins survive quitting and reopening Plume: quitting waits briefly for Chromium to save its cookies. Use new pages after switching. Temporary sign-ins may end when the last page closes or the engine exits. Switching back exposes the previously saved store. A separate confirmed reset targets that saved profile, including all its sign-ins. Close Chromium tabs and check any pending removal after restarting. Preserve WebKit, other spaces, history, bookmarks and downloaded files.

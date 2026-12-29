@@ -59,6 +59,47 @@ import XCUIAutomation
         #expect(app.tabCount == 1)
     }
 
+    /// A button once kept its folded place when a page opened a tab: Tabs was gone or a drop stayed under the address.
+    @Test func `A tab that a page opens brings back the whole bar`() async throws {
+        let page = Self.document(
+            """
+            <a target=_blank href="https://upload.example/" style="position:fixed;top:40vh;left:30vw">Open another</a>
+            <div style="height:500vh"></div>
+            """)
+        let app = try XCUIApplication.touchPlume(["upload.example"], page: page, options: ["-uitest-page-trusted"])
+        let link = app.links["Open another"].firstMatch, size = app.windowSize
+        try #require(link.waitForExistence(timeout: 8))
+        try await Task.sleep(for: .seconds(1))
+
+        // Hidden buttons stay in the list of elements, so their places tell whether they came back.
+        let names = ["Spaces", "Tabs", "Back", "Forward"], address = app.siteButton("upload.example").frame
+        func places() -> [CGRect] { names.map { app.buttons[$0].firstMatch.frame } }
+        func settles(_ check: ([CGRect]) -> Bool) async throws -> Bool {
+            for _ in 0..<25 {
+                if check(places()) { return true }
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            return false
+        }
+        let open = places()
+        for count in 2...5 {
+            let isLoaded = try await settles { _ in link.isHittable }
+            try #require(isLoaded, "The page didn’t load")
+            app.drag(
+                from: CGPoint(x: size.width / 2, y: size.height * 0.75),
+                to: CGPoint(x: size.width / 2, y: size.height * 0.55), velocity: .slow)
+            let isFolded = try await settles { $0.allSatisfy { $0.midY > address.midY + 8 && $0.width < 30 } }
+            try #require(isFolded, "The bar didn’t fold")
+            link.tap()
+            try #require(app.waitForTabs(count))
+            let isBack = try await settles { now in
+                zip(open, now).allSatisfy { hypot($0.midX - $1.midX, $0.midY - $1.midY) < 3 }
+            }
+            #expect(isBack, "Page \(count): \(zip(names, places()).map { "\($0) \($1)" }), before \(open)")
+            Attachment.record(app.screenshot().pngRepresentation, named: "Bar \(count).png")
+        }
+    }
+
     /// Waits for other words in an element.
     private func changes(_ element: XCUIElement, from words: String, within timeout: TimeInterval) -> Bool {
         let end = Date.now + timeout
@@ -99,10 +140,11 @@ import XCUIAutomation
         let ask = app.buttons["Ask"].firstMatch
         try #require(ask.waitForExistence(timeout: 8))
         ask.tap()
-        try #require(app.staticTexts["Keep the nest?"].firstMatch.waitForExistence(timeout: 5))
+        try app.require(app.staticTexts["Keep the nest?"].firstMatch, "The first question")
         // Every question names the site that asks.
         #expect(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'login.example'")).firstMatch.exists)
         try app.auditTouchScreen(bar: ["login.example"])
+        try #require(app.buttons["OK"].firstMatch.waitUntilReady())
         app.buttons["OK"].firstMatch.tap()
         #expect(app.staticTexts["Confirmed true"].waitForExistence(timeout: 5))
         #expect(app.staticTexts["Keep the nest?"].firstMatch.waitForNonExistence(timeout: 5))
@@ -111,7 +153,8 @@ import XCUIAutomation
         #expect(app.staticTexts["Bird null"].waitForExistence(timeout: 3))
         #expect(!app.staticTexts["Which bird?"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Name"].firstMatch.tap()
-        try #require(app.staticTexts["Which bird?"].firstMatch.waitForExistence(timeout: 5))
+        try app.require(app.staticTexts["Which bird?"].firstMatch, "The second question")
+        try #require(app.buttons["OK"].firstMatch.waitUntilReady())
         app.buttons["OK"].firstMatch.tap()
         #expect(app.staticTexts["Bird Wren"].waitForExistence(timeout: 5))
     }

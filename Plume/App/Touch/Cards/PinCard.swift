@@ -2,10 +2,14 @@ import SwiftUI
 
 /// Changes the name and address of a pinned site, or removes it.
 struct PinCard: View {
-    /// The pinned tab as it was when the card opened.
+    /// The pinned tab as it is now.
     let pin: Tab
     /// The window.
     let stage: Stage
+    /// The pin this draft began with.
+    ///
+    /// Another window can change it meanwhile.
+    @State private var original: Tab
     @State private var name: String
     @State private var address: String
 
@@ -17,11 +21,13 @@ struct PinCard: View {
     init(pin: Tab, stage: Stage) {
         self.pin = pin
         self.stage = stage
+        _original = State(initialValue: pin)
         _name = State(initialValue: pin.pinCaption ?? stage.browser.tabs.caption(for: pin))
         _address = State(initialValue: pin.savedAddress?.url.absoluteString ?? "")
     }
 
     private var destination: WebAddress? { Tab.pinDestination(address) }
+    private var isStale: Bool { !original.hasSamePin(as: pin) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -35,6 +41,10 @@ struct PinCard: View {
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
                 .onSubmit(save)
                 .accessibilityLabel("Address")
+            if isStale {
+                Text("This pin changed. Reopen the editor to try again.")
+                    .font(.footnote).muted().fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 10) {
                 Button("Remove", role: .destructive) {
                     stage.closeCard()
@@ -43,7 +53,7 @@ struct PinCard: View {
                 .foregroundStyle(.red)
                 Spacer()
                 Button("Cancel") { stage.closeCard() }
-                Button("Save", action: save).fontWeight(.semibold).disabled(destination == nil)
+                Button("Save", action: save).fontWeight(.semibold).disabled(destination == nil || isStale)
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.capsule)
@@ -54,8 +64,10 @@ struct PinCard: View {
 
     private func save() {
         guard let destination else { return }
-        let changed = destination == pin.savedAddress ? nil : destination
-        if stage.browser.tabs.customize(pin, name: name, artwork: pin.artwork, address: changed) { stage.closeCard() }
+        let changed = destination == original.savedAddress ? nil : destination
+        if stage.browser.tabs.customize(original, name: name, artwork: original.artwork, address: changed) {
+            stage.closeCard()
+        }
     }
 }
 
@@ -70,3 +82,11 @@ private struct PinField: ViewModifier {
             .overlay { Capsule().strokeBorder(.red, lineWidth: isWrong ? 1.5 : 0) }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(prepare: { $0.browser.tabs.togglePin($0.browser.tab.id) }) { stage in
+            if let pin = stage.browser.tab.record { PinCard(pin: pin, stage: stage) }
+        }
+    }
+#endif

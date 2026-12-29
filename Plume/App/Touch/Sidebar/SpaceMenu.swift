@@ -21,7 +21,7 @@ struct SpaceMenu: View {
                 Spacer(minLength: 0)
             }
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .muted()
             .padding(.horizontal, 6)
             .frame(minHeight: 40)
             .contentShape(.rect)
@@ -31,3 +31,9 @@ struct SpaceMenu: View {
         .accessibilityValue(stage.browser.space.name)
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { SpaceMenu(stage: $0).frame(width: 260) }
+    }
+#endif

@@ -1,3 +1,4 @@
+// plume-allow: WebKit’s view reports its appearance as UIKit traits on iPhone and iPad.
 import Foundation
 import CryptoKit
 import Observation
@@ -62,7 +63,8 @@ import WebKit
     /// - Parameters:
     ///   - site: The selected authority.
     ///   - on: Whether to follow the master switch.
-    func set(_ site: String, adapt on: Bool) {
+    /// - Returns: False when the earlier choice is still saved.
+    @discardableResult func set(_ site: String, adapt on: Bool) -> Bool {
         let digest = key(site)
         if on {
             exceptions.remove(digest)
@@ -70,8 +72,9 @@ import WebKit
             if exceptions.count >= 1024, let first = exceptions.min() { exceptions.remove(first) }
             exceptions.insert(digest)
         }
-        ProtectedPreference.write(Array(exceptions), key: prefix, in: defaults)
+        let isSaved = ProtectedPreference.write(Array(exceptions), key: prefix, in: defaults)
         for page in pages.allObjects where page.site == site { page.refresh() }
+        return isSaved
     }
 
     /// Registers a weak reference to one live document.

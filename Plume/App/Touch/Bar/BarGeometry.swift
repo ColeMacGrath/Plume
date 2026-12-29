@@ -203,10 +203,16 @@ nonisolated struct BarGeometry: Equatable {
     }
 
     /// The small address the bar becomes while reading.
-    func pill(width: CGFloat) -> DropFrame {
-        let middle = isWide || rail != nil ? rest(.main).center.x : size.width / 2, half = width / 2 + 12
+    ///
+    /// It never leaves the window or its side of a fold, so the end of a long site stays readable.
+    func pill(width wanted: CGFloat) -> DropFrame {
+        let isAside = isWide || rail != nil || (fold.map { $0.height > $0.width } ?? false)
+        let middle = isAside ? rest(.main).center.x : size.width / 2
+        let room = isAside ? addressRoom : 12...max(12, size.width - 12)
+        let width = min(wanted, room.upperBound - room.lowerBound), half = width / 2
         return DropFrame(
-            min(max(middle, half), max(half, size.width - half)), size.height - max(insets.bottom - 7, 27), width, 30)
+            min(max(middle, room.lowerBound + half), room.upperBound - half),
+            size.height - max(insets.bottom - 7, 27), width, 30)
     }
 
     /// Where a button waits while another one is in use.

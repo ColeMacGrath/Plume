@@ -19,6 +19,8 @@ actor SpaceTabs: TabStore {
         try await database.readWindow(window, owner: owner)
     }
 
+    func windows() async throws -> [UUID] { try await database.windows(owner: owner) }
+
     func save(_ session: TabSession, for window: UUID) async throws {
         try await database.writeWindow(session, window: window, owner: owner)
     }

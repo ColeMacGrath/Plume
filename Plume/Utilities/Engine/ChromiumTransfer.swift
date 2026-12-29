@@ -80,8 +80,8 @@ final class ChromiumTransfer: FileTransfer {
                 return
             }
             let directory = url.deletingLastPathComponent()
-            guard DownloadFiles.valid(url.lastPathComponent), UUID(uuidString: directory.lastPathComponent) != nil,
-                directory.deletingLastPathComponent().standardizedFileURL == DownloadFiles.directory.standardizedFileURL
+            guard DownloadPolicy.valid(url.lastPathComponent), UUID(uuidString: directory.lastPathComponent) != nil,
+                DownloadPolicy.isStaging(directory.deletingLastPathComponent())
             else {
                 if !(await cancel(allowAgain: false)) { observer?.failed(resume: nil) }
                 return

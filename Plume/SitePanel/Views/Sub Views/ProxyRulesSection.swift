@@ -11,8 +11,7 @@ struct ProxyRulesSection: View {
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var scopeIsGlobal = false
-    @State private var patternInput = ""
-    @State private var selectedActionIndex = 0
+    @State private var draft = ProxyRuleDraft()
     @State private var feedbackMessage: String?
     @FocusState private var editingPattern: Bool
 
@@ -141,7 +140,7 @@ struct ProxyRulesSection: View {
             VStack(alignment: .leading, spacing: Theme.gap) {
                 TextField(
                     "corp.example, .internal, *-api.example.com, 192.0.2.0/24",
-                    text: $patternInput
+                    text: $draft.patterns
                 )
                 .textFieldStyle(.roundedBorder)
                 .focused($editingPattern)
@@ -149,27 +148,27 @@ struct ProxyRulesSection: View {
                 .accessibilityIdentifier("proxyRulePatternInput")
                 .onSubmit { addRules() }
 
+                let choices = actionChoices
                 HStack(spacing: Theme.gap) {
-                    ChoiceMenu(selected: clampedActionIndex) {
-                        ForEach(actionChoices.indices, id: \.self) { index in
+                    ChoiceMenu(selected: choices.firstIndex { $0.action == draft.action }) {
+                        ForEach(choices, id: \.action) { choice in
                             Button {
-                                selectedActionIndex = index
+                                draft.choose(choice.action)
                             } label: {
-                                Text(verbatim: actionChoices[index].label)
+                                Text(verbatim: choice.label)
                             }
                         }
                     } label: {
-                        Text(verbatim: actionChoices[clampedActionIndex].label)
+                        Text(
+                            verbatim: choices.first { $0.action == draft.action }?.label
+                                ?? String(localized: "Choose an action"))
                     }
                     .disabled(controller.busy || controller.lockedOut)
                     .accessibilityLabel("Rule action")
                     Spacer()
                     Button("Add rules") { addRules() }
                         .prominent()
-                        .disabled(
-                            controller.busy || controller.lockedOut
-                                || patternInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        )
+                        .disabled(!canAdd)
                         .accessibilityIdentifier("addProxyRules")
                 }
                 if let feedbackMessage {
@@ -229,6 +228,13 @@ struct ProxyRulesSection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Theme.inset)
+        .onChange(of: endpoints.isEmpty, initial: true) { draft.suggest(from: endpoints) }
+    }
+
+    /// The button and Return follow the same conditions.
+    private var canAdd: Bool {
+        !controller.busy && !controller.lockedOut && draft.isValid(among: endpoints)
+            && !draft.patterns.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var modeIndex: Int {
@@ -256,10 +262,6 @@ struct ProxyRulesSection: View {
         choices.append((String(localized: "Block locally"), .block))
         choices.append((String(localized: "Direct (bypass proxy)"), .direct))
         return choices
-    }
-
-    private var clampedActionIndex: Int {
-        min(selectedActionIndex, max(0, actionChoices.count - 1))
     }
 
     private func actionSummary(for action: ProxyRuleAction) -> String {
@@ -308,19 +310,17 @@ struct ProxyRulesSection: View {
     }
 
     private func addRules() {
-        let raw = patternInput
-        let action = actionChoices[clampedActionIndex].action
+        guard canAdd, let action = draft.action else { return }
+        let raw = draft.patterns, scope = activeScope
         editingPattern = false
         Task {
-            let result = await controller.addRules(from: raw, action: action, scope: activeScope)
-            if result.added > 0 {
-                patternInput = ""
-            }
+            let result = await controller.addRules(from: raw, action: action, scope: scope)
+            if result.added > 0 { draft.finish(raw) }
             if result.added > 0 && result.rejected.isEmpty {
-                feedbackMessage = String(localized: "Added \(result.added) rule(s).")
+                feedbackMessage = String(localized: "Added \(result.added) rules.")
             } else if result.added > 0 {
                 feedbackMessage = String(
-                    localized: "Added \(result.added) rule(s). Skipped: \(result.rejected.joined(separator: ", "))"
+                    localized: "Added \(result.added) rules. Skipped: \(result.rejected.joined(separator: ", "))"
                 )
             } else if !result.rejected.isEmpty {
                 feedbackMessage = String(

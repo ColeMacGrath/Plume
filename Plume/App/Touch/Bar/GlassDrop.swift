@@ -40,3 +40,9 @@ extension View {
             }
     }
 }
+
+#if DEBUG
+    #Preview {
+        GlassDrop(frame: DropFrame(120, 200, 52, 52), tint: .teal) { Image(systemName: "plus") }
+    }
+#endif

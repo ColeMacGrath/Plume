@@ -68,7 +68,7 @@ nonisolated struct BrowserAddon: Hashable, Identifiable, Sendable {
         }
         guard plain(applicationID, extra: ".-"), plain(pluginID, extra: ".-"), pluginID.hasPrefix(applicationID + "."),
             developer.utf8.count == 10, plain(developer, extra: ""),
-            let name = Tab.cleanPinTitle(application.deletingPathExtension().lastPathComponent)
+            let name = ShortName.clean(application.deletingPathExtension().lastPathComponent)
         else { return nil }
         self.name = name
         self.applicationID = applicationID
@@ -211,7 +211,7 @@ nonisolated struct ExtensionRights: Equatable, Codable, Sendable {
     var unavailable: [String] {
         Array(
             permissions.filter { !Self.known.contains($0) && $0.utf8.count <= 64 }
-                .compactMap { Tab.cleanPinTitle($0) }.prefix(8))
+                .compactMap { ShortName.clean($0) }.prefix(8))
     }
 
     /// Whether Plume can describe every mandatory permission and safely present this request.

@@ -18,3 +18,11 @@ struct MainActions: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { stage in
+            Menu(stage.browser.tab.title) { MainActions(stage: stage) }
+        }
+    }
+#endif

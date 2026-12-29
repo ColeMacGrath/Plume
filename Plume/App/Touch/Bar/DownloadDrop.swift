@@ -171,3 +171,9 @@ extension Stage {
         card != nil || isStripOpen || isGridShown || keyboard > 0 || sheet != nil || privateLocked
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { DownloadDrop(stage: $0) }
+    }
+#endif

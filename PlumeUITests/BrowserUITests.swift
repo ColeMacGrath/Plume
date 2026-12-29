@@ -229,6 +229,7 @@ import XCUIAutomation
                 try #require(page.value as? String == title)
             }
             try await waitForTitle("Ready")
+            try app.waitForSafeBrowsingNotice()
             let corner = page.coordinate(withNormalizedOffset: .zero)
             let card = corner.withOffset(CGVector(dx: 100, dy: 60))
             let outside = corner.withOffset(CGVector(dx: 400, dy: 450))
@@ -297,6 +298,7 @@ import XCUIAutomation
                 try #require(page.value as? String == title)
             }
             try await waitForTitle("Ready")
+            try app.waitForSafeBrowsingNotice()
             let corner = page.coordinate(withNormalizedOffset: .zero)
             let word = corner.withOffset(CGVector(dx: 60, dy: 36))
             // Chromium ignores a press that comes right after a page loads, so press until the field has the keyboard.
@@ -339,6 +341,9 @@ import XCUIAutomation
             try #require(shown())
         }
         try await waitForTitle("Ready")
+        #if !PLUME_STORE
+            if chromium { try app.waitForSafeBrowsingNotice() }
+        #endif
         let corner = page.coordinate(withNormalizedOffset: .zero)
         let search = corner.withOffset(CGVector(dx: 120, dy: 126))
         let name = corner.withOffset(CGVector(dx: 120, dy: 179))
@@ -410,6 +415,9 @@ import XCUIAutomation
             try #require(shown())
         }
         try await waitForTitle("Ready")
+        #if !PLUME_STORE
+            if chromium { try app.waitForSafeBrowsingNotice() }
+        #endif
         let corner = page.coordinate(withNormalizedOffset: .zero)
         let make = corner.withOffset(CGVector(dx: 120, dy: 58))
         make.click()
@@ -688,7 +696,8 @@ import XCUIAutomation
         try #require(app.webViews.firstMatch.waitForExistence(timeout: 8))
         #expect(!app.buttons["New tab"].exists)
         #expect(app.buttons["Cancel"].isEnabled)
-        try app.performAccessibilityAuditAtAnyScale()
+        // The sample page is longer than the window, and what lies below its edge can't be measured.
+        try app.performAccessibilityAuditAtAnyScale { app.isClipped($0, in: app.windows.firstMatch) }
         app.typeKey(.escape, modifierFlags: [])
         #expect(app.windows.firstMatch.waitForNonExistence(timeout: 5))
     }
@@ -788,11 +797,55 @@ import XCUIAutomation
         #expect(app.webViews.firstMatch.staticTexts["Flight feathers"].exists)
         app.typeKey("n", modifierFlags: [.command, .shift])
         try #require(app.descendants(matching: .any)["privateWindow"].firstMatch.waitForExistence(timeout: 5))
+        // An empty window offers nothing anyway. The rule counts with a page that has finished loading.
+        try app.openPrivatePage()
         app.menuBars.menuBarItems["File"].click()
         try #require(item.waitForExistence(timeout: 3))
         #expect(!item.isEnabled)
         app.typeKey(.escape, modifierFlags: [])
         #expect(!app.sheets.firstMatch.exists)
+    }
+
+    /// The two matches never fit in one window, so the visible one shows which way Find went.
+    @Test func `Find moves to the next match and back`() throws {
+        let page = """
+            <!doctype html><html lang=en><title>Two nests</title><style>body{font:20px system-ui;margin:60px}
+            div{height:4000px}</style><h1>Nest of the wren</h1><div></div><h1>Nest of the robin</h1></html>
+            """
+        let app = XCUIApplication.freshPlume()
+        app.launchArguments += [
+            "-uitest-page", try #require(page.addingPercentEncoding(withAllowedCharacters: .alphanumerics)),
+        ]
+        app.launch()
+        defer { app.terminate() }
+        let web = app.webViews.firstMatch
+        // Only a page with an address shows the test's own document.
+        try #require(web.waitForExistence(timeout: 8))
+        app.typeKey("l", modifierFlags: .command)
+        app.textFields["address"].enter("nests.example")
+        app.typeKey(.return, modifierFlags: [])
+        let wren = web.staticTexts["Nest of the wren"].firstMatch
+        let robin = web.staticTexts["Nest of the robin"].firstMatch
+        try #require(wren.waitForExistence(timeout: 8))
+        func shows(_ text: XCUIElement, not other: XCUIElement) -> Bool {
+            // A page reports its whole length as its frame, so only the window tells what a person sees.
+            let window = app.windows.firstMatch.frame
+            let deadline = ContinuousClock.now + .seconds(5)
+            while .now < deadline {
+                if window.intersects(text.frame), !window.intersects(other.frame) { return true }
+            }
+            return false
+        }
+        app.typeKey("f", modifierFlags: .command)
+        let field = app.textFields["findOnPage"]
+        try #require(field.waitForExistence(timeout: 4))
+        field.enter("Nest of")
+        try #require(app.images["Match found"].firstMatch.waitForExistence(timeout: 4))
+        #expect(shows(wren, not: robin))
+        app.typeKey("g", modifierFlags: .command)
+        #expect(shows(robin, not: wren), "Next stayed on the first match.")
+        app.typeKey("g", modifierFlags: [.command, .shift])
+        #expect(shows(wren, not: robin), "Previous stayed on the second match.")
     }
 
     @Test(arguments: Appearance.allCases)
@@ -978,12 +1031,19 @@ import XCUIAutomation
 
     @Test(arguments: Appearance.allCases)
     func `Default pages keep their words and their way out in a small window`(appearance: Appearance) throws {
-        for (screen, title, button) in [
+        let pages: [(String, String, String?)] = [
             ("notFound", "No page by that name.", "Go back"),
-            ("suspectedThreat", "This site may be dangerous.", "Open new tab"),
+            ("terminated", "This page stopped unexpectedly.", "Retry with hardened browsing"),
             ("sent", "Sign-in sent to the app", nil),
             ("file", "Couldn’t open this HTML file", nil),
-        ] as [(String, String, String?)] {
+        ]
+        #if PLUME_STORE
+            // The App Store version makes no Safe Browsing lookups, so it has no page about them.
+            let warnings: [(String, String, String?)] = []
+        #else
+            let warnings = [("suspectedThreat", "This site may be dangerous.", Optional("Open new tab"))]
+        #endif
+        for (screen, title, button) in pages + warnings {
             let app = XCUIApplication.freshPlume(in: appearance, article: false)
             app.launchArguments += ["-preview-status", screen]
             app.launch()
@@ -1003,6 +1063,13 @@ import XCUIAutomation
                 #expect(app.buttons["Open birds.example"].isHittable)
                 app.typeKey(.escape, modifierFlags: [])
                 #expect(heading.waitForNonExistence(timeout: 4))
+            }
+            if screen == "terminated" {
+                #expect(app.buttons["Close tab"].isHittable)
+                app.typeKey(.return, modifierFlags: [])
+                // The second stop suggests no other try.
+                #expect(app.buttons["Open new tab"].waitForExistence(timeout: 4))
+                #expect(!app.buttons["recoveryRetry"].exists && app.buttons["Close tab"].isHittable)
             }
         }
     }
@@ -1204,7 +1271,7 @@ import XCUIAutomation
             ("unavailable", "Well, that’s a blot."),
             ("unreachable", "Returned to sender."),
             ("certificate", "The connection isn’t secure."),
-            ("terminated", "This page came undone."),
+            ("terminated", "This page stopped unexpectedly."),
             ("notFound", "No page by that name."),
         ] {
             let app = XCUIApplication.freshPlume(in: appearance)
@@ -1236,7 +1303,8 @@ import XCUIAutomation
                 fresh.click()
                 #expect(heading.waitForNonExistence(timeout: 4))
             } else {
-                try #require(app.buttons["Try again"].exists)
+                try #require(app.buttons[reason == "terminated" ? "Retry" : "Try again"].exists)
+                #expect(app.buttons["recoveryCloseTab"].exists == (reason == "terminated"))
                 app.typeKey(.return, modifierFlags: [])
                 try #require(app.webViews.firstMatch.staticTexts["Flight feathers"].waitForExistence(timeout: 8))
             }

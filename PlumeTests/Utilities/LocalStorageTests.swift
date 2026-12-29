@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import SwiftData
 import Testing
@@ -38,7 +39,7 @@ struct LocalStorageTests {
             let original = LocalStorage(temporary: true, initialSpace: source)
             let session = TabSession.initial
             try await original.save(session, for: window)
-            let data = try await original.exportBackup(windows: [window], initial: source)
+            let data = try await original.exportBackup(windows: .windows([window]), initial: source)
             let file = root.appending(path: "Restore.store")
             let result = try await LocalStorage(location: file).restoreBackup(data)
             let profile = try #require(result.initial)
@@ -114,13 +115,130 @@ struct LocalStorageTests {
             #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
             try first.close()
             try BackupCommand.claim(in: root).close()
+            // Open browsers share the lock, and neither side starts beside the other.
+            let browser = try BackupCommand.claim(in: root, browsing: true)
+            let other = try BackupCommand.claim(in: root, browsing: true)
+            #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
+            try browser.close()
+            try other.close()
             // A link in its place must not make Plume open another file.
             let lock = root.appending(path: "Plume.backup.lock")
             try FileManager.default.removeItem(at: lock)
             try FileManager.default.createSymbolicLink(at: lock, withDestinationURL: root.appending(path: "other"))
+            #expect(throws: LocalStorage.Failure.invalid) { try BackupCommand.claim(in: root) }
+        }
+
+        @Test func `The browser waits for a running backup command and then keeps others out`() async throws {
+            let root = try directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let command = try BackupCommand.claim(in: root)
+            await #expect(throws: LocalStorage.Failure.occupied) {
+                try await BackupCommand.enter(in: root, waiting: .milliseconds(150))
+            }
+            async let entered = BackupCommand.enter(in: root)
+            try await Task.sleep(for: .milliseconds(150))
+            try command.close()
+            let browser = try await entered
             #expect(throws: LocalStorage.Failure.occupied) { try BackupCommand.claim(in: root) }
+            try browser.close()
+        }
+
+        /// A backup that leaves something out must not look complete.
+        @Test(arguments: [nil, [String](), ["damaged"], 7] as [(any Sendable)?])
+        func `An export finds windows whose list is gone, in every space`(value: (any Sendable)?) async throws {
+            let root = try directory()
+            defer { try? FileManager.default.removeItem(at: root) }
+            let registry = UUID().uuidString, initial = UUID().uuidString, defaults = UserDefaults.standard
+            let first = UUID(), second = UUID(), own = UUID(), other = UUID(), closed = UUID()
+            let list = "spaceWindows." + second.uuidString
+            defer { for key in [registry, initial, list] { defaults.removeObject(forKey: key) } }
+            let store = LocalStorage(temporary: true, initialSpace: first)
+            try await store.saveSpace(SpaceDetails(id: second, name: "Work", position: 1))
+            let page = Tab(address: AddressInput.destination("secret.example"))
+            let pin = Tab(address: AddressInput.destination("birds.example"), pinned: true, state: .closed)
+            let session = TabSession(tabs: [pin, page], selection: page.id)
+            try await store.save(session, for: own)
+            try await store.save(session, for: closed)
+            try await store.writeWindow(session, window: other, owner: second)
+            defaults.set(first.uuidString, forKey: initial)
+            for key in [registry, list] { defaults.set(value, forKey: key) }
+            func export() async throws -> (missed: Int, windows: [UUID: TabSession]) {
+                let folder = root.appending(path: UUID().uuidString)
+                let missed = try await BackupCommand.run(
+                    restore: false, database: store, directory: folder, registry: registry, initial: initial)
+                let bytes = try BackupCommand.read(folder.appending(path: "Plume.backup"))
+                let copy = try JSONDecoder().decode(
+                    LocalBackup.self, from: LocalBackup.open(bytes, using: FakeStorageKeys()))
+                return (
+                    missed,
+                    try Dictionary(uniqueKeysWithValues: copy.windows.map { ($0.id, try SavedTabs.restore($0.tabs)) })
+                )
+            }
+            let lost = try await export()
+            #expect(lost.missed == 0 && Set(lost.windows.keys) == [own, closed, other])
+
+            // A complete list decides, and a window that only keeps its pins never exports a closed tab.
+            defaults.set(
+                [own.uuidString, WindowRegistry.marker(pinsOnly: own), WindowRegistry.shared], forKey: registry)
+            defaults.set([other.uuidString, WindowRegistry.shared], forKey: list)
+            let known = try await export()
+            #expect(known.missed == 1 && Set(known.windows.keys) == [own, other])
+            #expect(known.windows[own]?.tabs.map(\.id) == [pin.id])
         }
     #endif
+
+    /// A new first space would take over the windows of the earlier one.
+    @Test func `Lost preferences lead back to the first space instead of a new one`() async throws {
+        let key = UUID().uuidString, defaults = UserDefaults.standard
+        defer { defaults.removeObject(forKey: key) }
+        let empty = LocalStorage(temporary: true)
+        #expect(try await empty.primarySpace(saved: nil) == nil)
+        for name in ["Personal", "Home"] {
+            try DecisionReceipt.remove("primary.space")
+            let first = UUID(), second = UUID()
+            let store = LocalStorage(temporary: true, initialSpace: first)
+            try await store.saveSpace(SpaceDetails(id: first, name: name, position: 1, blockedScripts: ["example.com"]))
+            // The only space there is must be the first one, even without a receipt.
+            for value in [nil, "damaged", UUID().uuidString] {
+                try DecisionReceipt.remove("primary.space")
+                defaults.set(value, forKey: key)
+                try await WindowSessions.confirmSpace(in: store, key: key)
+                #expect(defaults.string(forKey: key) == first.uuidString)
+            }
+            try await store.saveSpace(SpaceDetails(id: second, name: "Work", position: 0))
+            for value in [nil, "damaged", UUID().uuidString, second.uuidString] {
+                defaults.set(value, forKey: key)
+                try await WindowSessions.confirmSpace(in: store, key: key)
+                #expect(defaults.string(forKey: key) == first.uuidString)
+            }
+            #expect(try await store.spaces().first { $0.id == first }?.blockedScripts == ["example.com"])
+            // Nobody can tell which of two spaces it was, so Plume must not guess.
+            try DecisionReceipt.remove("primary.space")
+            defaults.removeObject(forKey: key)
+            await #expect(throws: LocalStorage.Failure.invalid) {
+                try await WindowSessions.confirmSpace(in: store, key: key)
+            }
+            #expect(defaults.string(forKey: key) == nil)
+        }
+        try DecisionReceipt.remove("primary.space")
+    }
+
+    /// An iPhone’s backup brings its preferences to a new one, but never the key that opens them.
+    @Test func `Sealed preferences of another device go, and protective choices keep their safe position`() throws {
+        let suite = "foreign-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let foreign = try StorageCipher(account: UUID(), key: .init(size: .bits256))
+        let sealed = try foreign.seal(Data("[]".utf8), for: "anything")
+        let leaving = [LocalStorage.linkKey, SyncEnvironment.legacyKey]
+        let staying = ["protected.switch", "proxy.policy.v1", "appearance"]
+        for key in leaving + staying { defaults.set(sealed, forKey: key) }
+        #expect(!SealedSwitch(key: "switch", safe: false, defaults: defaults, scope: suite).read())
+        // The histories themselves share their receipts with the sync tests that run meanwhile.
+        LocalStorage.retireForeignRecords(in: defaults, environments: [])
+        #expect(leaving.allSatisfy { defaults.object(forKey: $0) == nil })
+        #expect(staying.allSatisfy { defaults.data(forKey: $0) == sealed })
+    }
 
     private func legacy(_ url: URL, window: UUID, session: TabSession) throws {
         let config = ModelConfiguration("Tabs", url: url, cloudKitDatabase: .none)
@@ -160,7 +278,7 @@ struct LocalStorageTests {
         try await store.updateScripts(["other.example"], in: space.id)
         let current = try await store.spaces()
         #expect(current.first?.httpSites == ["birds.example:80"])
-        let data = try await store.exportBackup(windows: [], initial: space.id)
+        let data = try await store.exportBackup(windows: .windows([]), initial: space.id)
         let copy = try JSONDecoder().decode(LocalBackup.self, from: LocalBackup.open(data, using: FakeStorageKeys()))
         #expect(copy.spaces.first?.httpSites.isEmpty == true)
         #expect(copy.spaces.first?.autoplaySites.isEmpty == true)
@@ -197,7 +315,7 @@ struct LocalStorageTests {
                 try await store.save(session, for: window)
                 try await store.append([visit], to: .history, in: space.id)
                 try await store.append([bookmark], to: .bookmarks, in: space.id)
-                let original = try await store.exportBackup(windows: [window], initial: space.id)
+                let original = try await store.exportBackup(windows: .windows([window]), initial: space.id)
                 let remapped = try LocalBackup.freshProfiles(from: LocalBackup.open(original, using: FakeStorageKeys()))
                 let newID = try #require(remapped.initial)
                 #expect(newID != space.id)
@@ -214,7 +332,7 @@ struct LocalStorageTests {
             }
             let reopened = LocalStorage(location: url)
             #expect(try await reopened.search("", in: .history, space: space.id).isEmpty)
-            let cleaned = try await reopened.exportBackup(windows: [window])
+            let cleaned = try await reopened.exportBackup(windows: .windows([window]))
             let contents = try LocalBackup.open(cleaned, using: FakeStorageKeys())
             #expect(contents.range(of: Data(hidden.base64EncodedString().utf8)) == nil)
             #expect(cleaned.range(of: Data(hidden.base64EncodedString().utf8)) == nil)
@@ -284,7 +402,7 @@ struct LocalStorageTests {
         try legacy(file, window: window, session: .initial)
         let store = LocalStorage(location: file)
         await #expect(throws: SwiftDataError.self) {
-            try await store.exportBackup(windows: [window], initial: UUID())
+            try await store.exportBackup(windows: .windows([window]), initial: UUID())
         }
         #expect(FileManager.default.fileExists(atPath: file.path()))
     }

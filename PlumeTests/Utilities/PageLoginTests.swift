@@ -301,6 +301,26 @@ import WebKit
         #expect(login.draft == nil && vault.logins.count == 1)
     }
 
+    /// The saved logins open in the background.
+    ///
+    /// What happens meanwhile counts.
+    @Test func `A login that was dropped or replaced before the vault opened is never offered`() async throws {
+        let page = try Page()
+        let login = page.status.login
+        login.submitted(name: "robin", password: "marsh wren", origin: "https://birds.example")
+        login.forget()
+        try await Task.sleep(for: .milliseconds(100))
+        login.finished()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(login.draft == nil)
+        login.submitted(name: "robin", password: "marsh wren", origin: "https://birds.example")
+        login.submitted(name: "owl", password: "night heron", origin: "https://birds.example")
+        try await Task.sleep(for: .milliseconds(100))
+        login.finished()
+        try await wait { login.draft != nil }
+        #expect(login.draft?.name == "owl" && login.draft?.password == "night heron")
+    }
+
     /// Plume asks again when it couldn't remember the choice, instead of dropping it in silence.
     @Test func keepsOfferWhenRefusalFails() async throws {
         let page = try Page()

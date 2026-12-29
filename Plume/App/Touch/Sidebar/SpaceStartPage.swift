@@ -15,3 +15,9 @@ struct SpaceStartPage: View {
         }
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview(sites: [], pins: 4) { SpaceStartPage(stage: $0, tab: $0.browser.tab) }
+    }
+#endif

@@ -248,6 +248,74 @@ import Testing
         }
     #endif
 
+    @Test(arguments: [true, false, nil])
+    func `Opening a stopped page again keeps its tab, or leaves it stopped`(hardens: Bool?) async throws {
+        var loads: [PageRestoration] = []
+        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+            loads.append(request)
+            let page = BrowserModel(engine: FakePage(), restoration: request)
+            _ = page.open()
+            return page
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let address = try #require(AddressInput.destination("https://coast.example/path"))
+        try #require(tabs.visitFromStart(address))
+        let id = tabs.session.selection, page = try #require(tabs.current as? BrowserModel)
+        page.navigation.failure = .terminated
+        page.navigation.stop = PageStop(address: address, harden: hardens.map { result in { result } })
+        try #require(page.canReopen)
+        page.reopen(hardens == nil ? .retry : .harden)
+        #expect(tabs.session.selection == id && tabs.session.tabs.count == 1)
+        guard hardens != false else {
+            #expect(loads.count == 1 && page.navigation.failure == .terminated)
+            return
+        }
+        #expect(loads.count == 2 && loads.last?.address == address)
+        let next = try #require(tabs.current as? BrowserModel)
+        #expect(next !== page && next.navigation.isReopened)
+        next.navigation.failure = .terminated
+        next.navigation.stop = PageStop(address: address, isRepeated: true)
+        #expect(!next.canReopen)
+        next.reopen(.retry)
+        #expect(loads.count == 2)
+    }
+
+    @Test func `The start page of a server opens when the first page of a tab was missing`() async throws {
+        var loads: [PageRestoration] = []
+        let tabs = TabsModel(store: nil, usesStartPage: true) { request in
+            loads.append(request)
+            let page = BrowserModel(engine: FakePage(), restoration: request)
+            _ = page.open()
+            return page
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(UUID())
+        let missing = try #require(AddressInput.destination("coast.example/missing"))
+        let home = try #require(AddressInput.destination("coast.example/"))
+        try #require(tabs.visitFromStart(missing))
+        let page = try #require(tabs.current as? BrowserModel)
+        page.navigation.failure = .notFound
+        page.navigation.missingSite = home
+        page.openSite(home)
+        #expect(loads.map(\.address?.url.path) == ["/missing", "/"])
+    }
+
+    @Test func `Resting tabs come back without loading any of them`() async throws {
+        let store = FakeTabStore(), window = UUID()
+        let tab = Tab(address: AddressInput.destination("https://coast.example/path"))
+        try await store.save(TabSession(tabs: [tab], selection: tab.id), for: window)
+        var loads = 0
+        let tabs = TabsModel(store: store, usesStartPage: true) { _ in
+            loads += 1; return FakeTabPage()
+        }
+        defer { tabs.shutdown() }
+        await tabs.restore(window, resting: true)
+        #expect(loads == 0 && tabs.session.selection == nil && tabs.session.tabs.map(\.id) == [tab.id])
+        tabs.select(tab.id)
+        #expect(loads == 1)
+    }
+
     @Test func pinHomeSurvivesNavigation() async throws {
         let store = FakeTabStore()
         let window = UUID()
@@ -320,9 +388,9 @@ import Testing
 
     @Test func pinCaptionBoundaries() throws {
         let text = String(repeating: "a", count: 100)
-        #expect(Tab.cleanPinTitle(text) == String(text.prefix(64)))
-        #expect(Tab.cleanPinTitle("  Birds\n\u{202E}  ") == "Birds")
-        #expect(Tab.cleanPinTitle("\n ") == nil)
+        #expect(ShortName.clean(text) == String(text.prefix(64)))
+        #expect(ShortName.clean("  Birds\n\u{202E}  ") == "Birds")
+        #expect(ShortName.clean("\n ") == nil)
         let home = try #require(AddressInput.destination("garden.example/"))
         let tab = Tab(address: home, pinTitle: "Ordinary")
         let ordinary = TabSession(tabs: [tab], selection: tab.id)
@@ -545,6 +613,42 @@ import Testing
         let search = Task { await tabs.containing("sea star") }
         search.cancel()
         #expect(await search.value.isEmpty)
+    }
+
+    /// Closing many tabs is one step, but it must leave everything as if each had closed by itself.
+    @Test func `Closing many tabs at once still remembers the last ten and ends every page`() async throws {
+        var pages: [FakeTabPage] = []
+        let store = FakeTabStore()
+        let model = TabsModel(store: store) { _ in
+            let page = FakeTabPage()
+            pages.append(page)
+            return page
+        }
+        await model.restore(UUID())
+        defer { model.shutdown() }
+        for number in 0..<30 {
+            model.current?.navigation.location = .web(
+                try #require(AddressInput.destination("site\(number).example")), secure: true)
+            model.add()
+        }
+        let front = try #require(model.session.selection), order = model.session.tabs.map(\.id)
+        let pin = order[3]
+        model.togglePin(pin)
+        try #require(model.session.tabs.count == 31)
+        model.closeAll(order)
+        #expect(model.session.selection == front)
+        #expect(model.session.tabs.map(\.id) == [pin, front])
+        #expect(model.tab(pin)?.state == .closed && model.tab(order[8]) == nil)
+        #expect(model.openTabs.map(\.id) == [front] && model.recentTabs.map(\.id) == [front])
+        #expect(order.allSatisfy { $0 == front || model.document($0) == nil })
+        await model.flush()
+        #expect(!model.hasUnsavedChanges)
+        var back: [String?] = []
+        while model.canReopen {
+            model.undoClose()
+            back.append(model.selected?.address?.authority)
+        }
+        #expect(back == (20..<30).reversed().map { "site\($0).example" })
     }
 
     @Test(arguments: [false, true])

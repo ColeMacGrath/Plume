@@ -170,6 +170,7 @@ def main():
         print("revision=" + revision)
         print("update=" + (json.dumps(update, separators=(",", ":")) if update else ""))
         print("digest=" + runtime.manifest()["cef"]["sha256"])
+        print("engine=" + runtime.manifest()["cef"]["version"])
 
 
 if __name__ == "__main__":

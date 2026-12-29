@@ -45,6 +45,8 @@ struct UpdateNotices: View {
     }
 }
 
-#Preview {
-    UpdateNotices(updates: BrowserUpdates()).frame(width: Theme.question)
-}
+#if DEBUG
+    #Preview {
+        UpdateNotices(updates: BrowserUpdates()).frame(width: Theme.question)
+    }
+#endif

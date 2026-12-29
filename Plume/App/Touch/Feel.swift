@@ -24,6 +24,12 @@ enum Feel {
     static let shelfLift: CGFloat = 26
     /// How far from the shelf letting go removes a site.
     static let shelfRemove: CGFloat = 72
+    /// A push this fast across the shelf, in points per second, turns its page.
+    static let shelfPush: CGFloat = 650
+    /// A moved site this close to the side of the shelf turns its page after a moment.
+    static let shelfSide: CGFloat = 22
+    /// That moment.
+    static let shelfTurn = Duration.milliseconds(650)
     /// A tab dragged this far from the buttons comes out of the strip, for a split.
     static let carryStart: CGFloat = 190
     /// A pinned site this close to an edge of the page opens on that half, as a part of the page.

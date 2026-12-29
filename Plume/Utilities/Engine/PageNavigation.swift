@@ -348,7 +348,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     /// - Returns: True only for this presentation on the same verified document and space.
     func confirmGeneratedDownload(name: String? = nil, mime: String? = nil) async -> Bool {
         guard let site = secureSite, let owner = downloads else { return false }
-        let trust = DownloadFiles.needsQuestion(name, mime: mime) ? nil : scripts?.downloads
+        let trust = DownloadPolicy.needsQuestion(name, mime: mime) ? nil : scripts?.downloads
         let document = searchIdentity
         func eligible() -> Bool {
             !Task.isCancelled && canAnswerDevice && !awaitingSiteCommit && !failed
@@ -788,6 +788,7 @@ nonisolated enum PageLocation: Equatable, Sendable {
     var location = PageLocation.empty {
         didSet {
             if oldValue != location {
+                if case .web = oldValue, case .web = location { isReopened = false }
                 if hasCall, case .web(let oldAddress, true) = oldValue,
                     secureSite != DeviceRequest.authority(oldAddress)
                 {
@@ -929,8 +930,15 @@ nonisolated enum PageLocation: Equatable, Sendable {
             httpOffer = nil
             missingSite = nil
             missingHTTPS = false
+            stop = nil
         }
     }
+    /// What is known about the page behind ``PageFailure/terminated``.
+    ///
+    /// Every new failure clears it.
+    var stop: PageStop?
+    /// Whether the person opened this page again after it stopped, until they go somewhere else.
+    @ObservationIgnored var isReopened = false
     /// The start page of the website behind ``PageFailure/notFound``.
     ///
     /// Every new failure clears it.

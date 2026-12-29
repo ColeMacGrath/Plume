@@ -59,7 +59,8 @@ nonisolated enum UpdateTransport {
     nonisolated enum Status: Equatable {
         /// The feed or local setup is being checked.
         case checking
-        /// The signed build matches this copy.
+        /// The signed build matches this copy. Only a feed that isn’t ``BrowserUpdates/outdated`` shows that it’s the
+        /// newest.
         case current
         /// A newer archive is arriving, in whole percentages of its signed size.
         case downloading(UpdateManifest, Int)
@@ -188,8 +189,8 @@ nonisolated enum UpdateTransport {
     ///   - requested: True on opening About and on an explicit retry.
     func check(_ proxy: ProxyController, requested: Bool = false) {
         guard job == nil, requested || Date.now >= next else { return }
-        if case .ready = status { return }
         #if DEBUG
+            if case .ready = status { return }
             let ready = CommandLine.arguments.contains("-uitest-update-ready")
             if ready || CommandLine.arguments.contains("-uitest-update-progress") {
                 var sample = UpdateManifest(
@@ -229,12 +230,14 @@ nonisolated enum UpdateTransport {
             let last = UserDefaults.standard.integer(forKey: Self.attempted)
             unfinished = last > build ? last : nil
             if last > 0 && last <= build { UserDefaults.standard.removeObject(forKey: Self.attempted) }
-            status = .checking
+            // A finished download stays usable while Plume looks for something newer.
+            let kept: UpdateManifest? = if case .ready(let update) = status { update } else { nil }
+            if kept == nil { status = .checking }
             job = Task(priority: .utility) { [self] in
                 defer { job = nil }
                 await proxy.load()
                 guard !Task.isCancelled, let route = proxy.updateRoute() else {
-                    status = .failed(.policy)
+                    status = await Self.settled(.failed(.policy), keeping: kept, app: app)
                     return
                 }
                 next = Date.now.addingTimeInterval(6 * 3600)
@@ -254,24 +257,51 @@ nonisolated enum UpdateTransport {
                     result = .failed(.storage)
                 }
                 guard !Task.isCancelled, proxy.revision == revision, Self.permitted(proxy) else {
-                    status = .failed(.policy)
+                    status = await Self.settled(.failed(.policy), keeping: kept, app: app)
                     next = .distantPast
                     return
                 }
-                status = result
+                status = await Self.settled(result, keeping: kept, app: app)
             }
         #endif
     }
 
+    /// Where a verified download waits for the installer.
+    nonisolated static var folder: URL { .cachesDirectory.appending(path: "PlumeUpdate") }
+
+    /// Decides what a failed check means for a download that was already finished.
+    ///
+    /// - Parameters:
+    ///   - result: What the check found.
+    ///   - kept: The finished download, or nil when there was none.
+    ///   - app: The running app, which holds the keys.
+    ///   - folder: Where the download waits. Tests supply their own.
+    /// - Returns: The finished download again, if its files are still there and still match.
+    @concurrent static func settled(
+        _ result: Status, keeping kept: UpdateManifest?, app: URL, folder: URL = BrowserUpdates.folder
+    ) async -> Status {
+        guard case .failed = result, let kept, let keys = try? UpdateKeys(app: app),
+            let feed = try? Data(contentsOf: folder.appending(path: "latest.json")),
+            UpdateManifest.authenticated(feed, keys: keys) == kept,
+            (try? kept.matches(folder.appending(path: "Plume.zip"))) == true
+        else { return result }
+        return .ready(kept)
+    }
+
     @concurrent private func stage(app: URL, current: Int, route: [ProxyConfiguration]) async throws -> Status {
         guard let keys = try? UpdateKeys(app: app) else { throw Issue.verification }
-        let folder = URL.cachesDirectory.appending(path: "PlumeUpdate")
+        let folder = Self.folder
         let files = FileManager.default
         try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         let feed = folder.appending(path: "latest.json")
         let archive = folder.appending(path: "Plume.zip")
         let incoming = folder.appending(path: UUID().uuidString)
-        defer { try? files.removeItem(at: incoming) }
+        let download = folder.appending(path: UUID().uuidString)
+        defer { for file in [incoming, download] { try? files.removeItem(at: file) } }
+        // An earlier check that never ended can have left a part of a download.
+        for name in try files.contentsOfDirectory(atPath: folder.path) where UUID(uuidString: name) != nil {
+            try? files.removeItem(at: folder.appending(path: name))
+        }
         // This small file is worth any connection, because it says whether an update can’t wait for a better one.
         try await UpdateTransport.fetch(
             "latest/download/latest.json", to: incoming, limit: 16384, route: route, expensive: true)
@@ -293,27 +323,27 @@ nonisolated enum UpdateTransport {
                 return .ready(update)
             }
         }
-        // This also finds a link that leads nowhere, which would stop every later download.
-        if (try? files.attributesOfItem(atPath: archive.path)) != nil { try files.removeItem(at: archive) }
         try Task.checkCancellation()
         await show(.downloading(update, 0))
         try await UpdateTransport.fetch(
-            "download/build-\(update.build)/Plume.zip", to: archive, limit: update.bytes, route: route,
+            "download/build-\(update.build)/Plume.zip", to: download, limit: update.bytes, route: route,
             expensive: update.critical(for: current)
         ) { percent in
             await self.show(.downloading(update, percent))
         }
         await show(.verifying(update))
-        guard try update.matches(archive) else {
-            try? files.removeItem(at: archive)
-            throw Issue.verification
-        }
+        guard try update.matches(download) else { throw Issue.verification }
+        try Task.checkCancellation()
+        // Only now does an older finished download give way. This also finds a link that leads nowhere.
+        if (try? files.attributesOfItem(atPath: archive.path)) != nil { try files.removeItem(at: archive) }
+        try files.moveItem(at: download, to: archive)
         try data.write(to: feed, options: .atomic)
         return .ready(update)
     }
 
     private func show(_ phase: Status) {
-        if !Task.isCancelled { status = phase }
+        // A finished download stays offered until a newer one can take its place.
+        if !Task.isCancelled, !ready { status = phase }
     }
 
     /// Cancels an incomplete download.

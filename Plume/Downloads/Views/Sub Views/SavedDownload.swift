@@ -6,6 +6,10 @@ struct SavedDownload: View {
     let file: DownloadReceipt
     /// An optional preview error associated with this completed transfer.
     var status: LocalizedStringKey?
+    /// Why the file is not where the person wanted it.
+    var setback: DownloadItem.Setback?
+    /// Tries again to remove an incomplete file of an earlier attempt, absent when there is none.
+    var cleanUp: (() async -> Void)?
     /// Whether starting another download failed.
     var downloadAgainFailed = false
     /// Starts another transfer if the originating transport is available.
@@ -37,6 +41,8 @@ struct SavedDownload: View {
                         .accessibilityIdentifier("downloadCaution")
                     }
                     if let status { Text(status).foregroundStyle(theme.muted) }
+                    if let setback { Text(setback.words).fixedSize(horizontal: false, vertical: true) }
+                    if cleanUp != nil { Text("Couldn’t remove the incomplete file.") }
                     if missing { Text("File missing or no longer verified.") }
                     if downloadAgainFailed { Text("Couldn’t start another download.") }
                 }
@@ -52,6 +58,14 @@ struct SavedDownload: View {
                         .contentShape(Rectangle())
                 }
                 .help("Show in Finder")
+                if case .displaced(let original) = setback {
+                    action("Show Earlier File in Finder", symbol: "clock.arrow.circlepath") {
+                        NSWorkspace.shared.activateFileViewerSelecting([original])
+                    }
+                }
+                if let cleanUp {
+                    action("Remove Incomplete File", symbol: "trash") { await cleanUp() }
+                }
                 if file.canPreview {
                     action("Open in Preview", symbol: "doc.richtext") {
                         do {

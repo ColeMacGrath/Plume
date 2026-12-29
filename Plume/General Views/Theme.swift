@@ -300,7 +300,7 @@ struct Theme {
     /// Time the page stays covered after a question closes, so the closing click can’t reach it.
     static let shieldDelay = Duration.milliseconds(180)
     /// Time a question must be readable before a button can agree to it.
-    static let answerDelay = Duration.milliseconds(500)
+    static let answerDelay = QuestionTiming.readable
     /// The current appearance.
     let dark: Bool
     /// Whether faint foreground colors should be replaced by full-strength ink.

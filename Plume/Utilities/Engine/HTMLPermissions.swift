@@ -92,19 +92,43 @@ nonisolated struct HTMLGrant: Codable, Identifiable, Sendable {
     }
 }
 
+/// Where one space’s file grants are kept.
+protocol HTMLGrantStore: Sendable {
+    /// Opens the grants of a space, or throws when they can’t be read.
+    func htmlGrants(_ space: UUID) async throws -> [HTMLGrant]
+    /// Replaces the grants of a space as a whole.
+    func saveHTMLGrants(_ grants: [HTMLGrant], in space: UUID) async throws
+}
+
 /// A single space's encrypted file grants.
 ///
 /// Private windows have no grant store.
 @Observable final class HTMLPermissions {
+    /// Why the list on screen isn’t what is saved.
+    enum Trouble {
+        /// The saved list couldn’t be read. It stays as it is.
+        case unread
+        /// A new choice wasn’t saved.
+        case unsaved
+        /// A removed choice is still saved, but never used again.
+        case unremoved
+    }
+
     private let space: UUID
-    private let storage: LocalStorage?
+    private let storage: (any HTMLGrantStore)?
+    private let defaults: UserDefaults
     private var loaded = false
     private var loading: Task<[HTMLGrant]?, Never>?
+    /// Grants that count no more, even while a failed write leaves them in the saved list.
+    private var refused: Set<UUID> = []
+    private var refusedKey: String { Self.refusedKey(space) }
     private let pages = NSHashTable<LocalHTMLPage>.weakObjects()
-    /// Saved decisions in this space only.
+    /// Saved decisions in this space only, including removed ones that are still saved.
     private(set) var entries: [HTMLGrant] = []
+    /// The decisions that a file may use.
+    var usable: [HTMLGrant] { entries.filter { !refused.contains($0.id) } }
     /// An unreadable or unsaved decision needs fresh approval.
-    private(set) var failed = false
+    private(set) var trouble: Trouble?
     /// Prevent overlapping encrypted replacements.
     private(set) var saving = false
 
@@ -113,12 +137,30 @@ nonisolated struct HTMLGrant: Codable, Identifiable, Sendable {
     /// - Parameters:
     ///   - space: The owning profile.
     ///   - storage: The verified local database.
-    init(space: UUID, storage: LocalStorage?) {
+    ///   - defaults: Where it remembers a removal that couldn’t be saved.
+    init(space: UUID, storage: (any HTMLGrantStore)?, defaults: UserDefaults = .standard) {
         self.space = space
         self.storage = storage
+        self.defaults = defaults
     }
 
+    /// The name of the list of removals that wait for storage.
+    ///
+    /// It holds random numbers, never a path.
+    ///
+    /// - Parameter space: The owning space.
+    /// - Returns: A preference name, cleared with the space.
+    static func refusedKey(_ space: UUID) -> String { "html.refused." + space.uuidString }
+
+    /// Whether a removed choice is still saved.
+    ///
+    /// - Parameter grant: One of ``entries``.
+    /// - Returns: True until the removal succeeds. No file uses it meanwhile.
+    func isRefused(_ grant: HTMLGrant) -> Bool { refused.contains(grant.id) }
+
     /// Opens the local collection once, without loading any documents.
+    ///
+    /// After a failure the next call reads it again.
     func load() async {
         guard !loaded, let storage else { return }
         let job = loading ?? Task { [space] in try? await storage.htmlGrants(space) }
@@ -126,9 +168,20 @@ nonisolated struct HTMLGrant: Codable, Identifiable, Sendable {
         let result = await job.value
         guard !loaded else { return }
         loading = nil
+        guard let result else { return trouble = .unread }
         loaded = true
-        failed = result == nil
-        entries = result ?? []
+        entries = result
+        let saved = defaults.stringArray(forKey: refusedKey) ?? []
+        refused = Set(saved.prefix(64).compactMap(UUID.init)).intersection(result.map(\.id))
+        trouble = refused.isEmpty ? nil : .unremoved
+    }
+
+    /// Stops using a grant at once, whatever happens to the saved list.
+    private func refuse(_ grants: [HTMLGrant]) {
+        guard !grants.isEmpty else { return }
+        refused.formUnion(grants.map(\.id))
+        if storage != nil { defaults.set(refused.map(\.uuidString), forKey: refusedKey) }
+        for page in pages.allObjects where grants.contains(where: { $0.id == page.grantID }) { page.restrict() }
     }
 
     /// Tracks live documents for immediate revocation.
@@ -138,30 +191,36 @@ nonisolated struct HTMLGrant: Codable, Identifiable, Sendable {
 
     /// Replaces a grant for one location, or forgets it.
     ///
+    /// An earlier grant for the location ends first. If storage then fails, the file asks again.
+    ///
     /// - Parameters:
     ///   - item: A checked grant.
     ///   - remove: Whether this request revokes it.
     func change(_ item: HTMLGrant, remove: Bool = false) async {
         await load()
-        guard !saving else { return }
+        // Writing over a list that nobody has read would remove the other choices in it.
+        guard !saving, loaded || storage == nil else { return }
         saving = true
         defer { saving = false }
+        refuse(entries.filter { $0.path == item.path })
         var next = entries.filter { $0.path != item.path }
         if !remove { next.append(item) }
         do {
             guard next.count <= 64 else { throw CocoaError(.fileWriteOutOfSpace) }
             try await storage?.saveHTMLGrants(next, in: space)
-            let old = entries.filter { $0.path == item.path }
             entries = next
-            failed = false
-            for page in pages.allObjects where old.contains(where: { $0.id == page.grantID }) {
-                page.restrict()
+            refused.formIntersection(next.map(\.id))
+            if refused.isEmpty {
+                defaults.removeObject(forKey: refusedKey)
+            } else {
+                defaults.set(refused.map(\.uuidString), forKey: refusedKey)
             }
-        } catch { failed = true }
+            trouble = refused.isEmpty ? nil : .unremoved
+        } catch { trouble = remove ? .unremoved : .unsaved }
     }
 }
 
-extension LocalStorage {
+extension LocalStorage: HTMLGrantStore {
     /// Opens only authenticated per-space grants.
     ///
     /// - Parameter space: The owning space.

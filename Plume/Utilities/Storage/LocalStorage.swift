@@ -11,6 +11,14 @@ actor LocalStorage {
     let initialOwner: UUID?
     /// Clear completed recovery metadata only after verifying the store identity.
     let acknowledgeOnOpen: Bool
+    /// Whether this is the app’s own database, whose key also seals its preferences.
+    let isInstallation: Bool
+    #if !PLUME_STORE
+        /// The name of the sealed proxy rules, of their receipt and of their committed copy.
+        ///
+        /// Only the app’s own database uses the real name, so a test can neither read nor replace the person’s rules.
+        nonisolated let proxyRecord: String
+    #endif
     /// Receives only a change signal from an ordinary store after opt-in.
     var syncChanged: (@Sendable () -> Void)?
 
@@ -28,15 +36,21 @@ actor LocalStorage {
     ///   - keys: The key source, kept independent of the database.
     ///   - initialOwner: A first ordinary space when opening this store.
     ///   - acknowledge: Whether launch already saw the restored preferences.
+    ///   - isInstallation: Whether this is the app’s own database instead of a test or an exchange copy.
     ///   - open: Builds the persistent container on first use.
     ///   - verifyOwner: Validates a reference before accepting dependent records.
     init(
         keys: any StorageKeys, initialOwner: UUID? = nil, acknowledge: Bool = false,
+        isInstallation: Bool = false,
         open: @escaping @Sendable () throws -> ModelContainer,
         verifyOwner: @escaping @Sendable (UUID, ModelContext) throws -> Void
     ) {
         self.initialOwner = initialOwner
         acknowledgeOnOpen = acknowledge
+        self.isInstallation = isInstallation
+        #if !PLUME_STORE
+            proxyRecord = isInstallation ? Self.proxyKey : Self.proxyKey + "." + UUID().uuidString
+        #endif
         self.keys = keys
         self.open = open
         self.verifyOwner = verifyOwner

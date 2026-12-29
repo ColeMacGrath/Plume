@@ -120,12 +120,6 @@ import SwiftUI
             scope: HardeningChoice(key: "hardening." + id.uuidString, initial: false, defaults: defaults))
     }
 
-    /// Removes the sealed choice when the directory deletes the space and its receipts.
-    /// - Parameter id: The retired local space.
-    func forgetHardening(for id: UUID) {
-        ProtectedPreference.clear("hardening." + id.uuidString, in: defaults)
-    }
-
     /// The single live ordinary tracking default, passed to ordinary profile registries.
     let trackingDefault: TrackingDefault
 

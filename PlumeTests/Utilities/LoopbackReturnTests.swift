@@ -132,6 +132,29 @@ import WebKit
         for text in ["", "SSH-2.0-Sample\r\n", "\u{0}\u{1}"] { #expect(answer(text) == .silent) }
     }
 
+    /// A local app may send its header in any number of pieces.
+    @Test func `A reply counts once its header is complete`() async throws {
+        let text = "HTTP/1.1 302 Found\r\nServer: sample\r\nLocation: https://auth.example/done?step=2\r\n\r\n"
+        let next = try #require(AddressInput.destination("https://auth.example/done?step=2"))
+        func answer(_ pieces: [String]) async -> LoopbackReturn.Answer? {
+            await LoopbackReturn.answer(
+                AsyncStream { stream in
+                    for piece in pieces { stream.yield(Data(piece.utf8)) }
+                    stream.finish()
+                })
+        }
+        for cut in 1..<text.utf8.count {
+            let middle = text.utf8.index(text.startIndex, offsetBy: cut)
+            #expect(await answer([String(text[..<middle]), String(text[middle...])]) == .accepted(next: next))
+        }
+        #expect(await answer(text.unicodeScalars.map { String($0) }) == .accepted(next: next))
+        // An app that closes early took the code, but half an address leads nowhere.
+        #expect(await answer(["HTTP/1.1 302 Found\r\nLocation: https://auth.example/do"]) == .accepted(next: nil))
+        #expect(await answer(["HTTP/1.1 302 Found\r\nLocation: https://auth.example/\r\n"]) == .accepted(next: nil))
+        #expect(await answer([]) == nil)
+        #expect(await answer(["SSH-2.0-Sample\r\n"]) == .silent)
+    }
+
     // MARK: Asking the person
 
     private func waitingPage() throws -> PageNavigation {

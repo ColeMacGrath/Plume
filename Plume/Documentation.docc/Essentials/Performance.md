@@ -14,7 +14,7 @@ The tab grid lays out at most nine visible entries. It reuses the limited sleepi
 
 ### Assistant sessions
 
-Ordinary launches never start an MCP transport. Measure executable size, idle CPU and memory before opening a page. One temporary document is active at a time. The input reader suspends on the pipe. A decision and a pending ordinary change each have a one-shot deadline. DOM commands inspect up to 8,192 nodes after the sensitive-field check, with at most 256 text parts or 24 links. Compare ordinary article recordings and confirm that closing the connection releases the process.
+Ordinary launches never start an MCP transport. Measure executable size, idle CPU and memory before opening a page. One temporary document is active at a time. The input reader suspends on the pipe. A decision and a pending ordinary change each have a one-shot deadline. The sensitive-field check looks at up to 50,000 elements and refuses a page with more. DOM commands then visit up to 100,000 nodes, with at most 256 text parts or 24 links. On 28 December 2026 an optimized Debug build on an M3 read a page of 8,000 elements in 11 ms and one of 49,000 in 73 ms, the median of seven runs. Finding one phrase among 49,000 elements took 191 ms. This work happens in the page’s own process, so Plume’s window keeps moving. Page search has its own smaller limits, described below. Replies wait in order for the client’s pipe, away from the actor that handles a stop, and a client that leaves four megabytes unread is disconnected. Compare ordinary article recordings and confirm that closing the connection releases the process.
 
 ### Maintenance measurements
 
@@ -32,20 +32,52 @@ The previous tint animation was measured on 27 December 2026 in optimized Debug 
 
 Animations use the display’s full rate. A display link runs only while something moves, and the space clouds compile their shader ahead of time.
 
+### Long lists
+
+Measured on 28 and 29 December 2026 in optimized Debug builds on an M3 Mac, before and after the change.
+
+| Work | Before | After |
+|---|---|---|
+| Last history page with 100,000 visits | 1,407 ms | 8 ms |
+| Last history page with 10,000 visits | 198 ms | 8 ms |
+| Saving one visit with 100,000 visits, median of 40 | 31 ms | 15 ms |
+| Closing 1,000 tabs, median of three | 360 ms | 2 to 3 ms |
+| Looking up each of 1,000 tabs once | 85 ms | 0.4 ms |
+| Checking the proxy rule list again for the next page, 500 rules | 7.5 ms | under 0.001 ms |
+
+History works away from the main thread, so its earlier times made a page late without stopping the window. Progress of running downloads is read ten times a second for each. Ten of them used about 2 ms of processor time a second more than none, and nothing runs when they end or pause.
+
 ### Budgets
 
 Measure a Release build on the test system. If a target needs to change, present the evidence and proposed budget for maintainer approval. Keep raw timings, machine details and trace files in the private task folder described in <doc:Maintenance>.
 
 | What | Target | How |
 |---|---|---|
-| Launch to a usable start page | Under 0.4 s warm, about one Dock bounce | `os_signpost` interval, `xctrace` App Launch |
-| Switching to an open tab | Next frame, never over 100 ms | Signpost interval |
-| Command bar after Command-T | Under 50 ms | Signpost interval |
+| Launch to a usable start page | Under 0.4 s warm, about one Dock bounce | `StartPageLaunchTests`, then App Launch in Instruments |
+| Switching to an open tab | Next frame, never over 100 ms | Animation Hitches, from the event to the frame |
+| Command bar after Command-T | Under 50 ms | Animation Hitches, from the event to the frame |
 | Anything blocking the main thread | Nothing over 100 ms. Investigate from 33 ms | `xctrace triage --style hangs` |
 | Animations | No dropped frames at the display's full rate | Animation Hitches template |
 | Idle, with a quiet page | Near 0% CPU from Plume itself, no repeating timers | Activity Monitor, `xctrace` |
 | Asleep tabs | No web process | Count processes |
 | Memory | Plume's own process stays flat after opening and closing 50 tabs | `xctrace` Allocations |
+
+### Where each measurement begins and ends
+
+Plume has no intervals of its own for these three. The few signposts in the code mark a private WebKit lookup and offline test events. Use the system’s events, so that two people measure the same thing.
+
+| Journey | Begins | Ends | Recording |
+|---|---|---|---|
+| Launch | The system creates the process | The first frame with the search field, when the main thread is free again | `StartPageLaunchTests` uses `XCTApplicationLaunchMetric`. For the reasons behind a number, choose App Launch and let Instruments start the app |
+| Switch to an open tab | The key or mouse event reaches Plume | The first frame with the other page and its row selected | Animation Hitches, attached to the running app |
+| Command bar | The Command-T event reaches Plume | The first frame with the field ready for text | Animation Hitches, attached to the running app |
+| Memory | After the same number of minutes at rest | The same moment in the other build | Allocations, in a recording of its own |
+
+`AgentTools/plume profile` pauses the app right after it starts and attaches to it. That finds the right process, but the pause is part of the recording and the first instructions may be missing. Compare two such recordings with each other, never with a launch time. Don’t record memory and hitches together, because each instrument slows the other.
+
+If a new signpost is needed, give it a fixed name. It never carries an address, a title, search words or anything about an account.
+
+Write next to every table: the Mac or device, the system and Xcode versions, the build configuration and optimization, the fixture, the revision compared against, the number of runs with the median and the range, and what couldn’t be measured. Older tables here keep the conditions that they name.
 
 ### Start page launch
 
@@ -173,7 +205,7 @@ Measured on 2026-12-23 on an M1 Max with macOS 27.3.1, on power, in Dark Mode wi
 
 Chromium in Plume is slower than Brave in all three tests and needs more memory and power for a page. Battery life hasn’t been measured.
 
-#### Earlier figures
+### Earlier figures from Chromium changes
 
 These came from 2026-12-21 and 2026-12-22. Brave’s Speedometer and MotionMark scores here were too low: the same version scored 41.3 on 2026-12-23 at the same page size. Use the table above to compare browsers, and this one only for the effect of changes to Chromium in Plume.
 

@@ -71,7 +71,7 @@ import Observation
         guard !pageText, phrase == query else { return }
         local = results
         if movedSelection {
-            if !rows.contains(where: { $0.id == selected }) { selected = "primary" }
+            repairSelection()
         } else {
             selected = results.first(where: { $0.preferred && $0.origin != .other })?.id ?? "primary"
         }
@@ -80,23 +80,32 @@ import Observation
     /// Starts a delayed lookup solely for eligible ordinary searches.
     ///
     /// - Parameters:
-    ///   - enabled: The effective preference for this window.
     ///   - service: An isolated transport, absent in private browsing.
-    func complete(enabled: Bool, service: (any SearchSuggestions)?) async {
+    ///   - isAllowed: Reads the choice for this window. It counts now, before anything is sent and before anything is
+    ///     shown, because another window can take it back in between.
+    func complete(service: (any SearchSuggestions)?, isAllowed: () -> Bool) async {
         remote = []
+        repairSelection()
         let query = phrase
-        guard !pageText, SearchProviders.shared.choice == "g", enabled, let service,
-            GoogleSuggestions.request(query) != nil
-        else { return }
+        func isWanted() -> Bool {
+            !pageText && SearchProviders.shared.choice == "g" && isAllowed() && phrase == query && !Task.isCancelled
+        }
+        guard let service, isWanted(), GoogleSuggestions.request(query) != nil else { return }
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-        guard !pageText, SearchProviders.shared.choice == "g", query == phrase, !Task.isCancelled else { return }
+        guard isWanted() else { return }
         let values = await service.suggestions(for: query)
-        guard !pageText, SearchProviders.shared.choice == "g", !Task.isCancelled, phrase == query else { return }
+        guard isWanted() else { return }
         remote = values.prefix(3).compactMap { value in
             guard let site = AddressInput.googleSearch(value) else { return nil }
             return CommandMatch(
                 id: "suggestion-" + value, title: value, host: site.authority,
                 source: String(localized: "Suggestion"), symbol: "magnifyingglass", action: .visit(site))
         }
+        repairSelection()
+    }
+
+    /// Returns to the typed action when the highlighted row is gone, so Return always does something.
+    private func repairSelection() {
+        if !pageText, !rows.contains(where: { $0.id == selected }) { selected = "primary" }
     }
 }

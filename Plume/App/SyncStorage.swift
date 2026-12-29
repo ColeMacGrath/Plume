@@ -30,15 +30,13 @@ extension LocalStorage {
     ///
     /// Corrupt data never starts a fresh enrollment.
     private func checkpoint(for key: String) throws -> SyncCheckpoint? {
-        guard let stored = UserDefaults.standard.object(forKey: key) else {
-            guard try !DecisionReceipt.exists(key) else { throw SyncIssue.invalid }
-            return nil
-        }
-        guard let data = stored as? Data else { throw SyncIssue.invalid }
-        // A copy from before receipts counts until the next sync records one.
-        guard try DecisionReceipt.matches(data, key: key) || !DecisionReceipt.exists(key) else {
+        let saved: Data?
+        do {
+            saved = try DurableRecord.current(key, limit: SyncCollection.limit + 28)
+        } catch LocalStorage.Failure.invalid {
             throw SyncIssue.invalid
         }
+        guard let data = saved else { return nil }
         let plain = try cipher().open(data, for: key, limit: SyncCollection.limit)
         let state = try JSONDecoder().decode(SyncCheckpoint.self, from: plain)
         guard state.revision > 0, !state.account.isEmpty else { throw SyncIssue.invalid }
@@ -53,10 +51,7 @@ extension LocalStorage {
         guard data.count <= SyncCollection.limit else { throw SyncIssue.full }
         let bytes = try cipher().seal(data, for: key)
         try Task.checkCancellation()
-        // Both copies count until the new one is in place, so an interruption doesn’t end sync.
-        try DecisionReceipt.record(bytes, key: key, replacing: UserDefaults.standard.data(forKey: key))
-        UserDefaults.standard.set(bytes, forKey: key)
-        try DecisionReceipt.record(bytes, key: key)
+        try DurableRecord.commit(bytes, key: key)
     }
 
     private func bookmarkQuery(_ id: UUID) -> FetchDescriptor<LibraryBlock> {

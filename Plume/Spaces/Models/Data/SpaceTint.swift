@@ -15,7 +15,7 @@ nonisolated enum SpaceTint: String, CaseIterable, Codable, Sendable {
 }
 
 /// The visible part of a profile, excluding website rules from the management interface.
-nonisolated struct SpaceListing: Equatable, Identifiable, Sendable {
+nonisolated struct SpaceListing: Hashable, Identifiable, Sendable {
     /// A stable, opaque owner identity.
     let id: UUID
     /// The title displayed in every window.

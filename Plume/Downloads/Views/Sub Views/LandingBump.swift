@@ -30,7 +30,11 @@ struct LandingBump: ViewModifier {
 #if DEBUG
     #Preview {
         @Previewable @State var landings = 0
-        Button("Land", systemImage: "arrow.down.to.line") { landings += 1 }
-            .modifier(LandingBump(landings: landings)).padding()
+        Button {
+            landings += 1
+        } label: {
+            Text(verbatim: "Land")
+        }
+        .modifier(LandingBump(landings: landings)).padding()
     }
 #endif

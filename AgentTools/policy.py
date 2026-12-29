@@ -23,7 +23,6 @@ SECRETS = re.compile(
     r"|[\w.+-]+@(?!example\.(?:com|org|net)\b|users\.noreply\.github\.com\b|github\.com\b|\dx\b)"
     r"[a-zA-Z][\w-]*\.[a-zA-Z][\w.]+")
 RULES = [
-    (r"\bimport UIKit\b", "", "UIKit"),
     (r"\bimport WebKit\b|\bWKWebView\b|\bWebView\s*\(|evaluateJavaScript|callAsyncJavaScript|WKUserScript\(",
      "Plume/Utilities/Engine/", "WebKit outside Engine"),
     (r'NSSelectorFromString|Selector\(\("|forKey:\s*"_', "Plume/Utilities/Engine/PrivateWebKit.swift", "private API"),
@@ -38,18 +37,57 @@ RULES = [
 ]
 
 
+# Who builds a path, and what that owner's evidence is. See "Choosing checks" in AgentTools/README.md.
+CATALOGS = (CATALOG, "PlumeEngine/PlumeEngine.docc/")
+PROSE = ("AGENTS.md", "SECURITY.md", ".gitignore", "README.md", "LICENSE", "CHANGELOG.md")
+# Tools that end up in, sign or describe what people download.
+SHIPPING = ("AgentTools/ReleaseSigner", "AgentTools/compile-updater", "AgentTools/release", "AgentTools/ci-build",
+            "AgentTools/cloud_release.py", "AgentTools/advisory.json", "AgentTools/label_icon.py")
+NATIVE = ("PlumeEngine/", "PlumeEngineHelper/", "PlumeEngineService/", "CEF/")
+DECODERS = ("PlumeImageService/", "PlumeImageHelper/")
+FIXTURE_PAIR = ("PlumeTests/Utilities/Fixtures/Teal.mp4", "PlumeUITests/Teal.mp4")
+
+
+def owner(path):
+    """The one build that a path belongs to: docs, prose, tools, lab, touch or direct (the Mac builds)."""
+    if path.startswith(CATALOGS):
+        return "docs"
+    if path in PROSE:
+        return "prose"
+    if path.startswith(("AgentTools/", ".github/")):
+        return "tools"
+    if path.startswith("Lab/"):
+        return "lab"
+    if (path.startswith(("Plume/", "PlumeTests/", "PlumeUITests/")) and re.search(r"/Touch(?: Views)?/", path)
+            or path.startswith(("PlumeImageHelper/", "PlumeStore")) or path.endswith("Mobile.entitlements")):
+        return "touch"
+    return "direct"
+
+
 def scope(paths):
-    docs = any(p.startswith(CATALOG) for p in paths)
-    runtime = [p for p in paths if not p.startswith((CATALOG, "AgentTools/", "PlumeTests/", "PlumeUITests/"))
-               and p not in ("AGENTS.md", ".gitignore", "README.md", "LICENSE", "CHANGELOG.md")]
+    owners = {path: owner(path) for path in paths}
+    tested = ("PlumeTests/", "PlumeUITests/")
+    runtime = [p for p, by in owners.items() if by in ("direct", "touch", "lab") and not p.startswith(tested)]
+
+    def owned(by, items):
+        return [p for p in items if owners[p] == by]
+
+    direct, touch = owned("direct", runtime), owned("touch", runtime)
     ui = any("/Views/" in p or p.startswith(("Plume/General Views/", "PlumeUITests/", "Plume/Resources/"))
-             or p.endswith(("Window.swift", "App.swift")) for p in paths)
-    sensitive = any(p.startswith(("Plume/Utilities/", "Plume/App/", "Plume/Sync/", "Plume/General Views/",
-                                  "Plume.xcodeproj/")) or p.endswith((".entitlements", ".xcconfig", ".plist"))
-                    for p in runtime)
-    return dict(runtime=bool(runtime), docs=bool(runtime) or docs, ui=ui, sensitive=sensitive,
-                tests=bool(runtime) or any(p.startswith("PlumeTests/") for p in paths),
-                tools=any(p.startswith("AgentTools/") for p in paths))
+             or p.endswith(("Window.swift", "App.swift")) for p in owned("direct", paths))
+    # Everything drawn on iPhone and iPad lives in these folders, whatever its file is called.
+    touch_ui = any(p.startswith(("Plume/App/Touch/", "Plume/General Views/", "PlumeUITests/Touch/"))
+                   for p in owned("touch", paths))
+    native = any(p.startswith(NATIVE) for p in runtime)
+    sensitive = native or any(
+        p.startswith(("Plume/Utilities/", "Plume/App/", "Plume/Sync/", "Plume/General Views/", "Plume.xcodeproj/",
+                      *DECODERS)) or p.endswith((".entitlements", ".xcconfig", ".plist")) for p in direct)
+    shipping = any(p in SHIPPING for p in paths)
+    return dict(runtime=bool(runtime), docs=bool(runtime) or "docs" in owners.values(), ui=ui, sensitive=sensitive,
+                native=native, shipping=shipping, lab="lab" in owners.values(), touch_ui=touch_ui,
+                touch=bool(touch) or any(p.startswith("PlumeTests/") for p in owned("touch", paths)),
+                tests=bool(direct) or shipping or any(p.startswith("PlumeTests/") for p in owned("direct", paths)),
+                tools="tools" in owners.values())
 
 
 def plain(value):
@@ -72,7 +110,7 @@ def app_notice(name, line):
 def privacy(name, data, owner=()):
     require(not PRIVATE.search(name), "Private file type in index. Review staged names.")
     if b"\0" in data[:8000]:
-        require(name.startswith(("Plume/Resources/", "PlumeTests/")) and
+        require((name.startswith(("Plume/Resources/", "PlumeTests/")) or name in FIXTURE_PAIR) and
                 Path(name).suffix.lower() in {".png", ".jpg", ".mp4", ".wav", ".ico", ".heic", ".webp"},
                 "Unreviewed binary type in index.")
         print("Review binary provenance and metadata:", name)
@@ -84,8 +122,40 @@ def privacy(name, data, owner=()):
                 f"Possible private data at {name}:{n}. Inspect locally.")
 
 
+def check_pair(src, paths):
+    """The same silent clip stands in both test folders. It may only change in both, and without data of a person."""
+    if not any(name in paths for name in FIXTURE_PAIR):
+        return
+    require(all(name in paths for name in FIXTURE_PAIR), "Change both copies of Teal.mp4 together.")
+    copies = [src / name for name in FIXTURE_PAIR]
+    require(all(copy.is_file() and not copy.is_symlink() for copy in copies), "Both copies of Teal.mp4 must stay.")
+    first, second = (copy.read_bytes() for copy in copies)
+    require(first == second and first[4:8] == b"ftyp" and len(first) <= 1 << 20, "The copies of Teal.mp4 differ or aren't a short MP4.")
+    # Cameras and phones write a place, a device, an author or free text here. A generated clip has none.
+    for field in (b"\xa9xyz", b"\xa9mak", b"\xa9mod", b"\xa9ART", b"\xa9cmt", b"\xa9nam", b"loci", b"com.apple.quicktime", b"XMP_", b"<x:xmpmeta"):
+        require(field not in first, "Teal.mp4 holds information about where or how it was made.")
+
+
+# UIKit types also arrive through SwiftUI and WebKit, so an import says little. Plume’s own names begin with UITest.
+UIKIT = re.compile(r"\bimport UIKit\b|\bUI(?!Test)[A-Z][a-z]\w*")
+UIKIT_REASON = re.compile(r"// plume-allow: (?=.*\b(?:UI[A-Z]\w+|SwiftUI|iOS)\b)\S.{10,}")
+
+
+def check_bridge(name, text):
+    """A file that uses UIKit says why above the first use. Architecture.md lists what these bridges may do."""
+    explained = False
+    for n, line in enumerate(text.splitlines(), 1):
+        explained = explained or bool(UIKIT_REASON.search(line))
+        code = re.sub(r'"(?:\\.|[^"\\])*"', "", line).split("//")[0]
+        if UIKIT.search(code):
+            require(explained, f"{name}:{n} — UIKit without a reason. See Architecture.md, UIKit on iPhone and iPad.")
+            print(f"Review UIKit bridge at {name}:{n}")
+            return
+
+
 def static_checks(src, paths):
     validate_layout(src)
+    check_pair(src, paths)
     author = subprocess.run(["git", "config", "--global", "user.name"], capture_output=True, text=True)
     owner = plain(author.stdout).casefold().split()
     swift = []
@@ -105,6 +175,8 @@ def static_checks(src, paths):
             continue
         if not name.endswith((".swift", ".entitlements", ".plist", ".xcconfig", ".xcproj")):
             continue
+        if name.endswith(".swift"):
+            check_bridge(name, data.decode())
         prior = ""
         for n, line in enumerate(data.decode().splitlines(), 1):
             if not line.lstrip().startswith("//"):

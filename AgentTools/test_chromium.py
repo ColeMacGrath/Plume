@@ -94,6 +94,23 @@ class ChromiumUpdates(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported CEF archive format"):
             self.candidate(build(PATCH, ext="tar.bz2"), *self.live)
 
+    def test_a_new_build_without_a_package_is_incomplete(self):
+        for files in ([], [dict(type="standard", name="x", size=1, sha1="b" * 40)]):
+            with self.subTest(files=files), self.assertRaisesRegex(chromium.Incomplete, "Incomplete CEF entry"):
+                self.candidate(dict(build(PATCH), files=files), *self.live)
+
+    def test_no_build_on_the_branch_is_explicit(self):
+        with self.assertRaisesRegex(ValueError, "No stable CEF build on the tracked branch"):
+            self.candidate(self.live[0], *self.live[4:])
+
+    def test_older_entries_on_the_branch_must_not_contradict(self):
+        old = "156.0.34+g69a489b+chromium-156.0.8078.129"
+        self.assertEqual(self.candidate(build(PATCH), dict(build("156.0.30+g1234567+chromium-156.0.8078.90"), files="x"),
+                                        *self.live)["version"], PATCH)
+        for entry in (build(old, sha1="d" * 40), dict(build(old), chromium_version="156.0.8078.130")):
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                self.candidate(build(PATCH), *self.live, entry)
+
     def test_rejects_unsafe_records(self):
         for change in [dict(size=True), dict(size=0), dict(size=1 << 32), dict(name="../foo"),
                        dict(sha1="0" * 39), dict(type="standard")]:
@@ -192,10 +209,36 @@ class Freshness(unittest.TestCase):
         lines, failed = self.report()
         self.assertTrue(failed)
         self.assertTrue(any("Migration due" in line and "160" in line for line in lines))
-        self.index["macosarm64"]["versions"][0] = build("160.1.3+g6666666+chromium-160.0.8195.45", ext="tar.bz2")
-        self.assertFalse(self.report()[1])
-        self.index["macosarm64"]["versions"][0] = build("160.1.3+g6666666+chromium-160.0.9999.45")
-        self.assertFalse(self.report()[1])
+
+    def test_unusable_entries_of_the_next_branch_are_named(self):
+        next_build = "160.1.3+g6666666+chromium-160.0.8195.45"
+        rows = self.index["macosarm64"]["versions"]
+        for entry, text, due in (
+                (build(next_build, ext="tar.bz2"), "Unsupported CEF archive format", False),
+                (dict(build(next_build), files=[]), "Incomplete CEF entry", False),
+                (dict(build(next_build), chromium_version="160.0.8195.46"), "Inconsistent Chromium version", True),
+                (dict(channel="stable", cef_version="160.1.3+gZZZ+chromium-160.0.8195.45"), "Malformed CEF entry", True)):
+            with self.subTest(text=text):
+                rows.insert(0, entry)
+                lines, failed = self.report()
+                rows.pop(0)
+                self.assertEqual(failed, due)
+                self.assertTrue(any(text in line for line in lines), lines)
+                self.assertFalse(any("Migration due" in line or "no stable CEF" in line for line in lines))
+
+    def test_a_milestone_in_only_one_feed_is_named(self):
+        lines, failed = self.report()
+        self.assertTrue(any("160 has no stable CEF" in line for line in lines))
+        self.assertFalse(failed)
+        self.index["macosarm64"]["versions"].insert(0, build("160.1.3+g6666666+chromium-160.0.9999.45"))
+        lines, failed = self.report()
+        self.assertTrue(any("serves branch 8195 of 160" in line for line in lines), lines)
+        self.assertFalse(failed)
+        self.index["macosarm64"]["versions"][0] = build("160.1.3+g6666666+chromium-160.0.8195.45")
+        del self.reply["releases"][0]
+        lines, failed = self.report()
+        self.assertTrue(any("does not list 160 yet" in line for line in lines), lines)
+        self.assertFalse(failed or any("Migration due" in line or "158." in line for line in lines))
 
     def test_beta_of_the_next_branch_prompts_a_preflight_only(self):
         lines, failed = self.report()

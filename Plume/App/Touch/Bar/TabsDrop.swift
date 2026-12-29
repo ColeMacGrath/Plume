@@ -36,3 +36,9 @@ struct TabsDrop: View {
         .accessibilityHidden(!isVisible)
     }
 }
+
+#if DEBUG
+    #Preview {
+        TouchPreview { TabsDrop(stage: $0) }
+    }
+#endif

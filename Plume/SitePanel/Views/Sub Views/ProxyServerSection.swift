@@ -190,9 +190,17 @@ struct ProxyServerSection: View {
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(okColor)
         case .unreachable:
-            Label("Unreachable · Kill switch", systemImage: "xmark.shield.fill")
+            Label("Unreachable", systemImage: "xmark.circle.fill")
                 .font(.callout.weight(.medium))
                 .foregroundStyle(dangerColor)
+        case .denied:
+            Label("Allow Local Network for Plume in System Settings", systemImage: "network.slash")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(dangerColor)
+        case .blocked:
+            Label("Not tested · Kill switch", systemImage: "xmark.shield.fill")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(theme.muted)
         }
     }
 

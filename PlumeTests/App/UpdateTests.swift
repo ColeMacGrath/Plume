@@ -219,6 +219,140 @@ struct UpdateTests {
         #expect(!Self.release(42).accepts(next.keys, from: current.keys))
     }
 
+    @Test func `A finished download survives a failed check only while its files still match`() async throws {
+        let publisher = try Publisher()
+        let base = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        let files = FileManager.default
+        defer { try? files.removeItem(at: base) }
+        let app = base.appending(path: "Plume.app"), folder = base.appending(path: "PlumeUpdate")
+        try files.createDirectory(at: app.appending(path: "Contents/Resources"), withIntermediateDirectories: true)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        try JSONEncoder().encode(publisher.keys).write(to: app.appending(path: "Contents/Resources/UpdateKeys.json"))
+        let kept = Self.release(42), newer = Self.release(43)
+        let feed = folder.appending(path: "latest.json"), archive = folder.appending(path: "Plume.zip")
+        try publisher.seal(kept).write(to: feed)
+        try Data("offline".utf8).write(to: archive)
+        func settled(_ result: BrowserUpdates.Status, _ kept: UpdateManifest?) async -> BrowserUpdates.Status {
+            await BrowserUpdates.settled(result, keeping: kept, app: app, folder: folder)
+        }
+        for issue in [BrowserUpdates.Issue.network, .policy, .storage, .verification] {
+            #expect(await settled(.failed(issue), kept) == .ready(kept))
+            #expect(await settled(.failed(issue), nil) == .failed(issue))
+        }
+        #expect(await settled(.ready(newer), kept) == .ready(newer))
+        // macOS can empty the caches at any time, and the feed on disk has to be the one for this archive.
+        #expect(await settled(.failed(.network), newer) == .failed(.network))
+        try Data("changed".utf8).write(to: archive)
+        #expect(await settled(.failed(.network), kept) == .failed(.network))
+        try files.removeItem(at: archive)
+        #expect(await settled(.failed(.network), kept) == .failed(.network))
+    }
+
+    @Test func `Every macOS in a feed is one that Plume can look up`() throws {
+        let publisher = try Publisher()
+        var release = Self.release(42)
+        release.systems = ["26": "26.4.1"]
+        #expect(UpdateManifest.authenticated(try publisher.seal(release), keys: publisher.keys) == release)
+        for name in ["26.4", "26.", "2x", ""] {
+            release.systems = [name: "26.4.1"]
+            #expect(UpdateManifest.authenticated(try publisher.seal(release), keys: publisher.keys) == nil)
+        }
+    }
+
+    /// Plays the installer’s last step with folders that hold only a build number.
+    @Test func `An update either finishes, goes back or keeps every copy it can’t identify`() throws {
+        let files = FileManager.default
+        let base = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? files.removeItem(at: base) }
+        let parent = base.appending(path: "Applications"), bin = base.appending(path: "Trash")
+        let app = parent.appending(path: "Plume.app")
+        func build(_ url: URL) -> Int? {
+            (try? String(contentsOf: url.appending(path: "build"), encoding: .utf8)).flatMap { Int($0) }
+        }
+        func put(_ build: Int, at url: URL) throws {
+            try files.createDirectory(at: url, withIntermediateDirectories: true)
+            try String(build).write(to: url.appending(path: "build"), atomically: true, encoding: .utf8)
+        }
+        func hidden() throws -> [String] {
+            try files.contentsOfDirectory(atPath: parent.path).filter { $0.hasPrefix(UpdateExchange.prefix) }
+        }
+        /// Starts over with build 1 installed and build 2 waiting.
+        func prepare(
+            isFree: Bool = true, swaps: Int = 2, trashes: Bool = true, distrust: Int? = nil
+        ) throws -> UpdateExchange {
+            try? files.removeItem(at: base)
+            try files.createDirectory(at: bin, withIntermediateDirectories: true)
+            try put(1, at: app)
+            let scratch = parent.appending(path: UpdateExchange.prefix + UUID().uuidString)
+            try put(2, at: UpdateExchange.waiting(in: scratch))
+            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: scratch.path)
+            var left = swaps
+            return UpdateExchange(app: app, scratch: scratch) {
+                // A build that fails its check only once it is in place.
+                $0 == app && build($0) == distrust ? nil : build($0)
+            } isFree: {
+                isFree
+            } swap: { first, second in
+                guard left > 0 else { return false }
+                left -= 1
+                return unsafe renamex_np(first.path, second.path, UInt32(RENAME_SWAP)) == 0
+            } trash: {
+                guard trashes else { throw CocoaError(.featureUnsupported) }
+                try files.moveItem(at: $0, to: bin.appending(path: UUID().uuidString))
+            }
+        }
+        var exchange = try prepare()
+        #expect(exchange.run(from: 1, to: 2) == .installed)
+        #expect(try build(app) == 2 && hidden().isEmpty && files.contentsOfDirectory(atPath: bin.path).count == 1)
+
+        exchange = try prepare(isFree: false)
+        #expect(exchange.run(from: 1, to: 2) == .refused)
+        #expect(try build(app) == 1 && hidden().isEmpty)
+        exchange = try prepare(swaps: 0)
+        #expect(exchange.run(from: 1, to: 2) == .refused)
+        #expect(try build(app) == 1 && hidden().isEmpty)
+        exchange = try prepare()
+        #expect(exchange.run(from: 1, to: 3) == .refused)
+        #expect(try build(app) == 1 && hidden().isEmpty)
+
+        // The new app fails its check in place. A repeat starts from the same state and leaves nothing behind.
+        exchange = try prepare(distrust: 2)
+        #expect(exchange.run(from: 1, to: 2) == .restored)
+        #expect(try build(app) == 1 && hidden().isEmpty)
+
+        // It can’t be exchanged back either, so both copies stay.
+        exchange = try prepare(swaps: 1, distrust: 2)
+        #expect(exchange.run(from: 1, to: 2) == .uncertain)
+        #expect(build(app) == 2 && build(UpdateExchange.waiting(in: exchange.scratch)) == 1)
+
+        // Without a Trash the update still counts, and the next one tidies up.
+        exchange = try prepare(trashes: false)
+        #expect(exchange.run(from: 1, to: 2) == .kept)
+        #expect(try build(app) == 2 && hidden().count == 1)
+        try Data("archive".utf8).write(to: exchange.scratch.appending(path: UpdateExchange.archive))
+        let strange = parent.appending(path: UpdateExchange.prefix + UUID().uuidString)
+        try files.createDirectory(at: strange.appending(path: "Plume.app"), withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: strange.path)
+        let foreign = parent.appending(path: UpdateExchange.prefix + "notes")
+        try files.createDirectory(at: foreign, withIntermediateDirectories: true)
+        let link = parent.appending(path: UpdateExchange.prefix + UUID().uuidString)
+        try files.createSymbolicLink(at: link, withDestinationURL: bin)
+        let tidy = UpdateExchange(app: app, scratch: exchange.scratch) {
+            build($0)
+        } isFree: {
+            true
+        } swap: { _, _ in
+            false
+        } trash: {
+            try files.moveItem(at: $0, to: bin.appending(path: "old"))
+        }
+        tidy.reclaim(in: parent)
+        #expect(build(bin.appending(path: "old")) == 1)
+        #expect(!files.fileExists(atPath: exchange.scratch.path))
+        #expect(files.fileExists(atPath: strange.path) && files.fileExists(atPath: foreign.path))
+        #expect(try files.destinationOfSymbolicLink(atPath: link.path) == bin.path)
+    }
+
     /// The installer has no sandbox, and the browser’s folder is not a safe place for it.
     @Test func `The installer opens only an ordinary file and keeps to it`() throws {
         let base = URL.temporaryDirectory.resolvingSymlinksInPath().appending(path: UUID().uuidString)

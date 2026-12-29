@@ -13,11 +13,29 @@ struct TouchShelfView: View {
     /// The most lines that fit.
     let most: Int
     @State private var frame = CGRect.zero
+    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         let shelf = stage.shelf, pins = stage.pins, isInUse = tab === stage.browser.tab,
             held = isInUse && shelf.held?.mode != .back ? shelf.held : nil,
-            place = TouchShelf.Place(frame: frame, metrics: metrics, rows: most)
+            place = TouchShelf.Place(frame: frame, metrics: metrics, rows: most),
+            layout = TouchShelf.layout(pins.map(\.id), at: place, held: nil, page: shelf.page)
+        VStack(spacing: 0) {
+            glass(pins, held: held, place: place, farewell: isInUse ? shelf.farewell : nil)
+            if layout.pages > 1 { ShelfDots(page: layout.page, pages: layout.pages) { stage.turnShelf(by: $0) } }
+        }
+        .onChange(of: isInUse ? place : nil, initial: true) { _, place in if let place { shelf.place = place } }
+        .onChange(of: stage.browser.space.id) { shelf.page = 0 }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        // Only the shelf in use can lose a pin, and with Reduce Motion the pin just fades.
+        .task(id: isInUse && !pins.isEmpty && !still) {
+            if isInUse, !pins.isEmpty, !still { await PuffShader.prepare() }
+        }
+    }
+
+    private func glass(
+        _ pins: [ShelfPin], held: TouchShelf.Held?, place: TouchShelf.Place, farewell: ShelfFarewell?
+    ) -> some View {
         GlassEffectContainer(spacing: Feel.openSpacing) {
             ZStack {
                 if pins.isEmpty {
@@ -25,10 +43,10 @@ struct TouchShelfView: View {
                         Text("Plume forgets these pages and their data when you close them. Files you save stay.")
                             .font(.callout)
                             .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
+                            .muted()
                             .frame(maxWidth: 360)
                     } else {
-                        Text("Sites you pin appear here").foregroundStyle(.secondary)
+                        Text("Sites you pin appear here").muted()
                     }
                 } else {
                     TouchPlate(stage: stage, pins: pins, tab: tab, place: place, held: held)
@@ -42,9 +60,9 @@ struct TouchShelfView: View {
                     * metrics.row)
         }
         .overlay {
-            if isInUse, let farewell = shelf.farewell {
+            if let farewell {
                 PuffCloud(start: farewell.start, radius: 72) {
-                    if shelf.farewell?.id == farewell.id { shelf.farewell = nil }
+                    if stage.shelf.farewell?.id == farewell.id { stage.shelf.farewell = nil }
                 } icon: {
                     PinPicture(pin: farewell.pin, side: 60)
                 }
@@ -57,9 +75,6 @@ struct TouchShelfView: View {
         } action: {
             frame = $0
         }
-        .onChange(of: isInUse ? place : nil, initial: true) { _, place in if let place { shelf.place = place } }
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .task { await PuffShader.prepare() }
     }
 }
 
@@ -67,3 +82,21 @@ extension CGRect {
     /// A point of the stage inside this rectangle.
     func local(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x - minX, y: point.y - minY) }
 }
+
+#if DEBUG
+    #Preview("Touch") {
+        TouchPreview(sites: [], pins: 7) {
+            TouchShelfView(stage: $0, tab: $0.browser.tab, metrics: .touch, most: 3)
+        }
+    }
+    #Preview("Mac") {
+        TouchPreview(sites: [], pins: 40) {
+            TouchShelfView(stage: $0, tab: $0.browser.tab, metrics: .mac, most: 2)
+        }
+    }
+    #Preview("Empty") {
+        TouchPreview(sites: []) {
+            TouchShelfView(stage: $0, tab: $0.browser.tab, metrics: .touch, most: 3)
+        }
+    }
+#endif

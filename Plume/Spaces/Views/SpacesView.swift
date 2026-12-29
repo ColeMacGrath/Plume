@@ -8,6 +8,8 @@ struct SpacesView: View {
     let selected: UUID
     /// The original profile, retained for new windows.
     let initial: UUID
+    /// Whether a deleted space still has settings on this device.
+    var cleanupPending = false
     /// Saves the proposed order and any explicitly confirmed removal.
     let save: ([SpaceListing], UUID?) async -> Bool
     /// Switches the presenting browser, absent when editing inside Settings.
@@ -138,6 +140,11 @@ struct SpacesView: View {
             }
             if failed {
                 Text(Self.failure).font(.callout)
+            } else if cleanupPending {
+                Text(
+                    "Some settings of a deleted space are still on this device. Plume removes them when it opens again."
+                )
+                .font(.callout)
             }
         }
         .padding(Theme.margin)

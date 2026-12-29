@@ -145,7 +145,7 @@ Following a link that replaces the document ends its streams and opens the desti
 
 The native upload picker accepts regular files only on an unambiguous ordinary page. In Chromium, a file request doesn’t say which frame made it. If every frame shares the page’s verified origin or is blank, the picker opens at once. With another website embedded, it opens only when nobody has clicked or typed in that website for six seconds. See <doc:Security>.
 
-## Consent and clearing
+### Consent and clearing
 
 Device approval has a short delay to avoid accepting a prompt with the click that opened it. Denial remains available. Keep location choices for one use, 24 hours or until revoked. A missing or mismatched local receipt requires fresh permission. Use the native stop control to end capture.
 

@@ -20,3 +20,9 @@ struct MacButton: View {
         Button(action: action) { MacSymbol(symbol: symbol) }.buttonStyle(.plain).accessibilityLabel(title)
     }
 }
+
+#if DEBUG
+    #Preview {
+        MacButton("New tab", symbol: "plus", action: {})
+    }
+#endif

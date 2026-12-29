@@ -94,7 +94,7 @@ struct StartPageView: View {
                 .allowsHitTesting(false)
             }
             .overlay(alignment: .bottom) {
-                if rejected {
+                if rejected, !SearchProviders.shared.lacksEngine(for: draft) {
                     Text("Check the address and try again.")
                         .offset(y: Theme.outer)
                 }

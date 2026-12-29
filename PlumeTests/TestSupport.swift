@@ -35,3 +35,35 @@ func expectDownloadMark(on file: URL, at location: SourceLocation = #_sourceLoca
         #expect(values.quarantineProperties?.isEmpty == false, sourceLocation: location)
     #endif
 }
+
+extension WindowRegistry {
+    /// A complete list of windows.
+    ///
+    /// - Parameter ids: The windows, or none in a space without saved tabs.
+    /// - Returns: A list that nobody lost.
+    nonisolated static func windows(_ ids: [UUID]) -> Self { Self(ids.map(\.uuidString) + [shared]) }
+}
+
+/// Waits until something is true, for a limited time.
+///
+/// A plain loop would hang the whole test run when a change stops the awaited event. This stops the one test that
+/// waited, and it also stops when the test is cancelled.
+///
+/// - Parameters:
+///   - limit: The longest wait.
+///   - location: The test line that asked.
+///   - condition: What must become true.
+/// - Throws: A failed requirement after the limit, or a cancellation.
+@MainActor func settle(
+    within limit: Duration = .seconds(10), at location: SourceLocation = #_sourceLocation, _ condition: () -> Bool
+) async throws {
+    let deadline = ContinuousClock.now + limit
+    var turns = 0
+    while !condition(), .now < deadline {
+        try Task.checkCancellation()
+        // Most events need only a few turns. After that, waiting must not keep a processor busy.
+        turns += 1
+        if turns < 200 { await Task.yield() } else { try await Task.sleep(for: .milliseconds(5)) }
+    }
+    try #require(condition(), "Nothing happened within \(limit).", sourceLocation: location)
+}

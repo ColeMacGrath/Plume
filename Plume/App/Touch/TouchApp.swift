@@ -1,3 +1,4 @@
+// plume-allow: SwiftUI’s adaptor for the UIKit delegate that receives Home Screen quick actions.
 import SwiftUI
 
 /// Plume on iPhone and iPad.
