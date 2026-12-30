@@ -6,6 +6,8 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- On Mac, a sidebar opened by hovering now closes when you move away, even after a click. It stays open while you use a popup.
+- The app icon now has a solid white background in light mode and a solid black background in dark mode.
 - When you’re offline, or a page can’t be reached or doesn’t exist, you can play a small game with feathers. It waits where you left it. Private windows keep nothing of it.
 - On devices with an M5, an A19 or a later chip, Plume now stops itself when a memory mistake could let a website take control. Other devices work as before.
 - When a page stops unexpectedly, you can close its tab or open it again with hardened browsing. If it stops again, Plume no longer suggests another try. Forms are never sent twice.

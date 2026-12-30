@@ -255,6 +255,70 @@ import XCUIAutomation
         #expect(window.waitForNonExistence(timeout: 5))
     }
 
+    /// A click inside a hover reveal must not turn it into a keyboard reveal.
+    @Test(arguments: Appearance.allCases)
+    func hoverExit(appearance: Appearance) throws {
+        let app = XCUIApplication.freshPlume(in: appearance, article: false)
+        app.launchArguments += ["-uitest-sidebar", "YES", "-uitest-hidden", "YES"]
+        app.launch()
+        defer { app.terminate() }
+        let page = app.webViews.firstMatch
+        try #require(page.staticTexts["Winter in the tide pools"].waitForExistence(timeout: 10))
+        let restoreSize = try app.sizeDocumentForAudit()
+        defer { restoreSize() }
+        let window = app.windows.firstMatch
+        let center = window.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.6))
+        let edge = window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+            .withOffset(CGVector(dx: 9, dy: 0))
+        let address = app.textFields["address"]
+        center.hover()
+        try #require(address.waitForNonExistence(timeout: 4))
+        edge.hover()
+        let footer = app.buttons["New tab"].firstMatch
+        try #require(footer.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        let blank = footer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: -40))
+        try #require(blank.screenPoint.y > app.buttons["tab-11"].frame.maxY)
+        blank.click()
+        try #require(address.exists)
+        Attachment.record(window.screenshot().image, named: "Blank click, \(appearance)")
+        center.hover()
+        let dismissed = address.waitForNonExistence(timeout: 4)
+        Attachment.record(window.screenshot().image, named: "After exit, \(appearance)")
+        try #require(dismissed)
+
+        edge.hover()
+        let row = app.buttons["tab-8"]
+        try #require(row.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        row.hover()
+        let card = app.buttons["hover-close"]
+        try #require(card.waitForExistence(timeout: 4))
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5)).click()
+        try #require(page.staticTexts["How sea stars heal"].waitForExistence(timeout: 8))
+        try #require(card.waitForNonExistence(timeout: 4))
+        try #require(address.exists)
+        center.hover()
+        try #require(address.waitForNonExistence(timeout: 4))
+
+        edge.hover()
+        try #require(address.waitForExistence(timeout: 4))
+        address.click()
+        try #require(!(address.value as? String ?? "").isEmpty)
+        center.hover()
+        try #require(address.waitForNonExistence(timeout: 4))
+        edge.hover()
+        try #require(address.waitForExistence(timeout: 4))
+        #expect(app.staticTexts["stars.example"].waitForExistence(timeout: 4))
+        app.buttons["spaceMenu"].click()
+        let manage = app.buttons["manageSpaces"]
+        try #require(manage.waitForExistence(timeout: 4))
+        center.hover()
+        try #require(manage.isHittable && address.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(manage.waitForNonExistence(timeout: 4))
+        #expect(address.waitForNonExistence(timeout: 4))
+    }
+
     @Test(arguments: Appearance.allCases)
     func slideOver(appearance: Appearance) throws {
         let app = XCUIApplication.freshPlume(in: appearance)

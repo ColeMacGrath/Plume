@@ -10,8 +10,10 @@ struct TabsView<Transfers: View>: View {
     var spaceName = String(localized: "Personal")
     /// Opens the Spaces page in Settings, or nil in a private window.
     var manageSpaces: (() -> Void)?
-    /// Tells the window when keyboard selection needs the sidebar.
+    /// Reports tab list focus, including focus from a click on empty space.
     var onBrowse: (Bool) -> Void = { _ in }
+    /// Keeps the sidebar available while its space chooser is open.
+    var onChooseSpace: (Bool) -> Void = { _ in }
     /// Whether the keyboard opened this list for selection.
     var browseOnAppearance = false
     /// Identifies a fresh menu request while the list is already visible.
@@ -102,9 +104,8 @@ struct TabsView<Transfers: View>: View {
                         SpaceChooser(
                             spaces: spaces, selected: selectedSpace, choose: chooseSpace, manage: manageSpaces)
                     }
-                    // A sidebar over the page stays open while its popover does.
-                    .onChange(of: choosing) { onBrowse(choosing) }
-                    .onDisappear { if choosing { onBrowse(false) } }
+                    .onChange(of: choosing) { onChooseSpace(choosing) }
+                    .onDisappear { if choosing { onChooseSpace(false) } }
                     .accessibilityLabel("Spaces")
                     .accessibilityValue(Text(verbatim: spaceName))
                     .accessibilityIdentifier("spaceMenu")

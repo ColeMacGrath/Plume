@@ -8,6 +8,42 @@ import WebKit
 
 /// Verifies that the overlay cannot appear after cancellation or replace verified site information.
 @MainActor struct SidebarPresentationTests {
+    @Test func `Control focus cannot pin or reopen a panel revealed by the pointer`() {
+        var sidebar = SidebarPresentation(fixed: false)
+        sidebar.edge(true)
+        sidebar.reveal()
+        sidebar.controlFocus(true)
+        #expect(sidebar.floating && !sidebar.focused)
+        sidebar.panel(false)
+        #expect(!sidebar.visible)
+        sidebar.controlFocus(true)
+        #expect(!sidebar.visible)
+
+        sidebar.focus(true)
+        sidebar.controlFocus(true)
+        sidebar.panel(false)
+        #expect(sidebar.floating && sidebar.focused)
+        sidebar.controlFocus(false)
+        #expect(!sidebar.visible)
+    }
+
+    @Test func `A popover keeps its anchor when the list loses focus and releases it on dismissal`() {
+        var sidebar = SidebarPresentation(fixed: false)
+        sidebar.edge(true)
+        sidebar.reveal()
+        sidebar.controlFocus(true)
+        sidebar.showPopover(true)
+        sidebar.controlFocus(false)
+        sidebar.panel(false)
+        #expect(sidebar.floating && !sidebar.focused)
+        sidebar.showPopover(false)
+        #expect(!sidebar.visible)
+        sidebar.showPopover(true)
+        #expect(sidebar.floating)
+        sidebar.reset()
+        #expect(!sidebar.visible && !sidebar.popoverOpen)
+    }
+
     /// Downloads keeps its own hold across pointer, keyboard and tab card transitions.
     @Test func downloadsHold() {
         var sidebar = SidebarPresentation(fixed: false)
