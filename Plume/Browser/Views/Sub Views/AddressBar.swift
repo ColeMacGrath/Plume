@@ -20,6 +20,8 @@ struct AddressBar<Actions: View>: View {
     var returnToShelf: (() -> Void)?
     /// Follows a drag of the page out of its address, with nil once the drag ended without a place.
     var carry: ((CGPoint?, _ ended: Bool) -> Void)?
+    /// Takes words that mean something to Plume itself, before the text becomes an address or a search.
+    var intercept: (String) -> Bool = { _ in false }
     /// Optional extension actions supplied by the window for this space.
     @ViewBuilder let actions: () -> Actions
     @State private var selection: TextSelection?
@@ -222,7 +224,7 @@ struct AddressBar<Actions: View>: View {
                     }
                 }
                 .onSubmit {
-                    rejected = !model.submit(model.draft)
+                    rejected = !intercept(model.draft) && !model.submit(model.draft)
                     if !rejected {
                         model.draft = ""
                         editing = false

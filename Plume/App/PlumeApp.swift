@@ -5,6 +5,7 @@ import SwiftUI
 /// The system restores browser windows using ``MainWindow``. Settings routes preferences to the last ordinary space.
 struct PlumeApp: App {
     @NSApplicationDelegateAdaptor private var launch: BrowserLaunch
+    @Environment(\.openWindow) private var openWindow
     #if DEBUG
         /// Creates the app, with what a UI test asks for.
         init() {
@@ -101,6 +102,19 @@ struct PlumeApp: App {
                 .windowResizability(.contentMinSize)
         #endif
 
+        // The same mode always comes back to the same window.
+        WindowGroup("Feather game", id: "game", for: GameMode.self) { mode in
+            GameWindow(mode: mode.wrappedValue ?? .forgotten)
+        }
+        // A link from another app must never end up in the game.
+        .handlesExternalEvents(matching: [])
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentMinSize)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .defaultSize(width: Theme.gameWindow.width, height: Theme.gameWindow.height)
+        .commandsRemoved()
+
         Window("About Plume", id: "about") {
             ready { sessions in
                 #if PLUME_STORE
@@ -118,7 +132,7 @@ struct PlumeApp: App {
         .commandsRemoved()
 
         Settings {
-            SettingsView(model: preferences) {
+            SettingsView(model: preferences, play: { openWindow(id: "game", value: GameMode.saved) }) {
                 DefaultBrowser()
                 #if PLUME_STORE
                     SyncView(model: launch.sync)

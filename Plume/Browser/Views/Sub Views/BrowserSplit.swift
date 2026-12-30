@@ -26,6 +26,8 @@ struct BrowserSplit: View {
     let retry: () -> Void
     /// Closes the active tab after its page stopped.
     let closeTab: () -> Void
+    /// Opens the feather game from a page that can’t load.
+    let play: () -> Void
 
     @Environment(\.plumeTheme) private var theme
 
@@ -36,7 +38,7 @@ struct BrowserSplit: View {
     private func page(_ model: BrowserModel, start: Bool, active: Bool) -> some View {
         BrowserSide(
             model: model, active: active, start: start, covered: covered, blocked: blocked,
-            prompt: prompt, switchSide: switchSide, separate: separate, retry: retry, closeTab: closeTab)
+            prompt: prompt, switchSide: switchSide, separate: separate, retry: retry, closeTab: closeTab, play: play)
     }
 
     // Keep the native divider. The waiting document slides above both slots without changing hosts.

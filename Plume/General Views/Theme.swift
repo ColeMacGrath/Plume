@@ -6,6 +6,10 @@ struct Theme {
     static let window = CGSize(width: 1320, height: 816)
     /// Room for the controls and a narrow page with a wrapped question.
     static let minimum = CGSize(width: 760, height: 480)
+    /// Initial size of the feather game’s window.
+    static let gameWindow = CGSize(width: 900, height: 760)
+    /// Room for both lanes, the score and the card.
+    static let gameMinimum = CGSize(width: 360, height: 460)
     /// The recommended radius for a window-shaped surface inside the native window.
     static let windowRadius: CGFloat = 18
     /// Space reserved for the sidebar and the system window buttons.

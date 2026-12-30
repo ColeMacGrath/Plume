@@ -1293,6 +1293,8 @@ import XCUIAutomation
             Attachment.record(picture.image, named: "Recovery-\(reason), \(appearance)")
             // The heading can cross the middle of the window.
             #expect(appearance.matches(picture, sampleLeadingPadding: true))
+            // Nothing may draw attention away from a warning or from a page that stopped.
+            #expect(app.buttons["recoveryPlay"].exists == ["offline", "unreachable", "notFound"].contains(reason))
             try app.performAccessibilityAuditAtAnyScale()
             if ["certificate", "notFound"].contains(reason) {
                 #expect(!app.buttons["reviewRouterHTTP"].exists)

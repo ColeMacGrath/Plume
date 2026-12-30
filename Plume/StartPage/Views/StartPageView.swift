@@ -14,6 +14,8 @@ struct StartPageView: View {
     var tuning = ShelfTuning.compact
     /// Validates and starts an explicit visit.
     let submit: (String) -> Bool
+    /// Takes words that mean something to Plume itself, before the text becomes an address or a search.
+    var intercept: (String) -> Bool = { _ in false }
     /// Selects an existing pin by identity.
     let select: (ShelfPin, CGRect) -> Void
     /// The pin to reveal when returning from a paged shelf.
@@ -61,7 +63,7 @@ struct StartPageView: View {
             HStack(spacing: Theme.group) {
                 Image(systemName: "magnifyingglass").accessibilityHidden(true)
                 SearchField(
-                    draft: $draft, send: { rejected = !submit(draft) },
+                    draft: $draft, send: { if intercept(draft) { draft = "" } else { rejected = !submit(draft) } },
                     down: {
                         guard !pins.isEmpty else { return false }
                         focus = .shelf

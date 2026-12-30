@@ -17,6 +17,9 @@ struct BrowserView<Panel: View>: View {
     /// Closes this tab after its page stopped.
     var closeTab: (() -> Void)? = nil
 
+    /// Opens the feather game from a page that can’t load.
+    var play: (() -> Void)? = nil
+
     /// Opens Proxy & Kill Switch settings when a proxy block occurs.
     var openProxySettings: (() -> Void)? = nil
 
@@ -177,7 +180,7 @@ struct BrowserView<Panel: View>: View {
                         missingHTTPS: model.navigation.missingHTTPS,
                         home: model.navigation.missingSite, openHome: model.openSite, openLink: openChild,
                         stop: model.navigation.stop, reopen: model.canReopen ? { model.reopen($0) } : nil,
-                        usedChromium: usedChromium, closeTab: closeTab)
+                        usedChromium: usedChromium, closeTab: closeTab, play: play)
                 } else if let reason = model.navigation.failure {
                     RecoveryPage(
                         reason: reason, retry: repeatRequest,
@@ -187,7 +190,7 @@ struct BrowserView<Panel: View>: View {
                         previous: model.navigation.location,
                         connection: model.navigation.connectionFailure, reviewHTTP: reviewHTTP,
                         missingHTTPS: model.navigation.missingHTTPS,
-                        home: model.navigation.missingSite, openHome: model.openSite, openLink: openChild)
+                        home: model.navigation.missingSite, openHome: model.openSite, openLink: openChild, play: play)
                 } else if model.phase == .loading {
                     LoadingPage(status: model.navigation)
                 }

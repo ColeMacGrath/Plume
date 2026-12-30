@@ -24,6 +24,7 @@ struct StageSheets: ViewModifier {
             }
             .spaceTint(stage.browser.space.color)
         }
+        .fullScreenCover(item: $stage.game) { mode in GameView(mode: mode) { stage.game = nil } }
     }
 
     /// Returns the page on screen for Add to Home Screen, once Apple lets Plume be the default browser.

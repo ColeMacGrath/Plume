@@ -39,6 +39,8 @@ struct RecoveryPage: View {
     var usedChromium = false
     /// Closes this tab.
     var closeTab: (() -> Void)?
+    /// Opens the feather game, offered only where a page is missing or out of reach.
+    var play: (() -> Void)?
     @Environment(\.plumeTheme) private var theme
     @FocusState private var returning: Bool
 
@@ -108,6 +110,17 @@ struct RecoveryPage: View {
             }
             .controlSize(.large)
             .buttonBorderShape(.capsule)
+            if let play, reason.allowsPlay {
+                Button(action: play) {
+                    Label("Play a game", systemImage: "gamecontroller")
+                        .font(.callout)
+                        .foregroundStyle(theme.muted)
+                        .padding(Theme.inset)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("recoveryPlay")
+            }
         }
         .defaultFocus($returning, back != nil)
         // The system would hand the address to the default browser, outside this space.
@@ -232,6 +245,16 @@ private extension ConnectionFailure {
 }
 
 extension PageFailure {
+    /// Whether the page may offer a game.
+    ///
+    /// Nothing may draw attention away from a warning or from a decision about safety.
+    fileprivate var allowsPlay: Bool {
+        switch self {
+        case .offline, .unreachable, .notFound: true
+        default: false
+        }
+    }
+
     /// The drawing above the explanation.
     fileprivate var scene: VaneScene {
         switch self {
@@ -295,7 +318,7 @@ extension PageFailure {
 }
 
 #if DEBUG
-    #Preview("Offline") { RecoveryPage(reason: .offline, retry: {}) }
+    #Preview("Offline") { RecoveryPage(reason: .offline, retry: {}, play: {}) }
     #Preview("Certificate") { RecoveryPage(reason: .certificate, back: {}) }
     #Preview("Not found") { RecoveryPage(reason: .notFound, back: {}) }
     #Preview("Stopped") {

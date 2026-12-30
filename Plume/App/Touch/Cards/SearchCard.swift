@@ -91,7 +91,7 @@ struct SearchCard: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.go)
-                .onSubmit { stage.go(to: model.text) }
+                .onSubmit { if GameWord.matches(model.text) { stage.play() } else { stage.go(to: model.text) } }
                 .accessibilityIdentifier("address")
             if !model.text.isEmpty {
                 Button("Clear", systemImage: "xmark.circle.fill") { model.text = "" }

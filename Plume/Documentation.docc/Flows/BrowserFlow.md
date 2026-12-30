@@ -200,6 +200,8 @@ A page’s process can end for lack of memory, because of a mistake in the engin
 - **Room.** ``SceneLayout`` gives the words their full height first. The drawing shrinks and then leaves before anything scrolls. Controls stack when they can’t share a row.
 - **Reduce Motion.** The finished drawing appears at once and stays still.
 
+Offline, unreachable and missing pages also offer the game in <doc:GameFlow>, below their own buttons and quieter than all of them.
+
 If a page with location access fails, Plume ends the access and shows the usual recovery.
 
 When a window becomes active, ``EngineVersion`` compares WebKit’s bundle version with the installed property list off the main actor. A difference suggests reopening Plume. Missing metadata leaves the window alone.

@@ -12,6 +12,8 @@ struct CommandPresentation: ViewModifier {
     let covered: Bool
     /// Performs a selected action.
     let performCommand: (CommandMatch.Action) -> Void
+    /// Takes words that mean something to Plume itself.
+    let intercept: (String) -> Bool
     @Environment(\.accessibilityReduceMotion) private var still
 
     func body(content: Content) -> some View {
@@ -26,7 +28,8 @@ struct CommandPresentation: ViewModifier {
                     service: source.service, lookup: source.matches, inside: source.inside, choose: performCommand,
                     dismiss: { command = false },
                     pageLoading: source.tabs.current?.navigation.isLoading == true
-                        || source.tabs.companion?.navigation.isLoading == true
+                        || source.tabs.companion?.navigation.isLoading == true,
+                    intercept: intercept
                 )
                 .ignoresSafeArea(.container, edges: .top)
                 .transition(.opacity)

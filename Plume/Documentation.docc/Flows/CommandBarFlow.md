@@ -16,6 +16,10 @@ Only the ordinary Command Bar can request Google suggestions for eligible input 
 
 The isolated session requires TLS 1.3. The system and peer choose the key exchange. See <doc:Security>. The session refuses redirects and has no cookie, credential or cache store. A service reply must echo the phrase. Plume reads at most 32 KiB and offers up to three search completions. A suggestion always performs a Google search when confirmed. The provider gets no local results. Private windows send no suggestion requests. A submitted search can still use the selected provider.
 
+### A word for Plume itself
+
+``CommandBarView`` offers a typed phrase to its `intercept` closure before it becomes an address or a search. Only the word in ``GameWord`` uses this today. A chosen row always wins, and searching the text of open tabs never asks.
+
 ### Keyboard and appearance
 
 The current document gives up keyboard input before the command field opens. The field requests focus inside its own window. If a covered load ends with focus on the window itself, the field requests it again. Another editor or button keeps focus. The shielded web view declines first responder even if loading finishes behind the command field. The covered document and its descendants leave the accessible reading order until dismissal. The search field stays at the same height as results change. Native questions dismiss the command bar. Increased contrast or reduced transparency supplies a solid surface.

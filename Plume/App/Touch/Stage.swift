@@ -63,6 +63,7 @@ import SwiftUI
         isClosingAll = false
         finishReveal()
         sheet = nil
+        game = nil
         toast = nil
         if card != .question { card = nil }
         searchHeight = 0
@@ -230,6 +231,8 @@ import SwiftUI
     }
     /// A page of the app over everything, such as the history.
     var sheet: StageSheet?
+    /// The feather game over everything, and whether it is kept.
+    var game: GameMode?
     /// How far the page scrolled in one direction.
     @ObservationIgnored var scrollRun: CGFloat = 0
     /// The bar was brought back by hand, so a page that is still coasting doesn’t hide it again.

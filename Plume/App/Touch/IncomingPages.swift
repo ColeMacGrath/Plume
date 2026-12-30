@@ -27,7 +27,8 @@ struct IncomingPages: ViewModifier {
     /// The explanation waits until nothing covers the window.
     private var explains: Binding<Bool> {
         Binding {
-            links.rejected && asking == nil && stage.map { $0.sheet == nil && !$0.isClosingAll } == true
+            links.rejected && asking == nil
+                && stage.map { $0.sheet == nil && $0.game == nil && !$0.isClosingAll } == true
         } set: {
             if !$0 { links.rejected = false }
         }
@@ -123,6 +124,7 @@ extension Stage {
     func open(_ destination: IncomingLinks.Destination, from links: IncomingLinks) {
         // Settings or a list would hide the page that the person just asked for.
         sheet = nil
+        game = nil
         let tabs = browser.tabs, middle = CGPoint(x: window.size.width / 2, y: window.size.height / 2)
         switch destination {
         case .web(let address):

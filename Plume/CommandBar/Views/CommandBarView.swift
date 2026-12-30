@@ -14,6 +14,8 @@ struct CommandBarView: View {
     let dismiss: () -> Void
     /// Whether a visible document behind the field is still loading.
     let pageLoading: Bool
+    /// Takes words that mean something to Plume itself, before the text becomes an address or a search.
+    var intercept: (String) -> Bool = { _ in false }
     @State private var model = CommandBarModel()
     @Environment(\.plumeTheme) private var theme
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -33,6 +35,8 @@ struct CommandBarView: View {
     private func submit() {
         if let item = model.rows.first(where: { $0.id == model.selected }) {
             choose(item.action)
+        } else if !model.pageText, intercept(model.phrase) {
+            dismiss()
         } else if !model.pageText, let address = SearchProviders.shared.submitted(model.phrase) {
             choose(.visit(address))
         }

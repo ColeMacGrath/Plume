@@ -22,6 +22,8 @@ struct BrowserSide: View {
     let retry: () -> Void
     /// Closes the active tab after its page stopped.
     let closeTab: () -> Void
+    /// Opens the feather game from a page that can’t load.
+    let play: () -> Void
     @Environment(\.plumeTheme) private var theme
     @Environment(\.documentInset) private var inset
 
@@ -59,7 +61,7 @@ struct BrowserSide: View {
             }
             BrowserView(
                 model: model, covered: covered, inTransit: !active || blocked,
-                retry: retry, closeTab: closeTab, deviceQuestion: active ? prompt : nil
+                retry: retry, closeTab: closeTab, play: play, deviceQuestion: active ? prompt : nil
             ) { EmptyView() }
             .id(ObjectIdentifier(model))
             .environment(\.documentInset, 0)

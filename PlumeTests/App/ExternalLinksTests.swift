@@ -574,6 +574,7 @@ import WebKit
 
     @Test(arguments: [
         "file:///tmp/page", "javascript:alert(1)", "data:text/plain,example", "about:blank", "plume://open",
+        "plume:play",
         "https://localhost:99999/", "https://127.1/",
         "http://outside.example:8080/", "https://outside.example/%00", "http://0x7f000001/",
         "https://outside.example/" + String(repeating: "x", count: 8192),

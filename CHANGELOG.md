@@ -6,6 +6,7 @@ An entry describes Plume as it was then. When two entries disagree, the newer on
 
 ## Unreleased
 
+- When you’re offline, or a page can’t be reached or doesn’t exist, you can play a small game with feathers. It waits where you left it. Private windows keep nothing of it.
 - On devices with an M5, an A19 or a later chip, Plume now stops itself when a memory mistake could let a website take control. Other devices work as before.
 - When a page stops unexpectedly, you can close its tab or open it again with hardened browsing. If it stops again, Plume no longer suggests another try. Forms are never sent twice.
 - If Plume stops twice in a row while opening your last page on iPhone or iPad, it asks before loading anything. Your tabs stay.

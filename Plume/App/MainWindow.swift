@@ -627,6 +627,18 @@ struct MainWindow: View {
         }
     }
 
+    /// Opens the feather game in its own window.
+    ///
+    /// A private window’s game leaves nothing behind.
+    private func play() { openScene(id: "game", value: isPrivate ? GameMode.forgotten : .saved) }
+
+    /// Opens the game if a person typed its hidden word.
+    private func plays(_ typed: String) -> Bool {
+        guard GameWord.matches(typed) else { return false }
+        play()
+        return true
+    }
+
     private func presentCommand() {
         if command { command = false; return }
         guard tabs.usesStartPage else { tabs.add(); return }
@@ -878,7 +890,7 @@ struct MainWindow: View {
                         } else if tabs.dropPage(at: point) {
                             AlignmentFeedback.tap()
                         }
-                    }
+                    }, intercept: plays
                 ) {
                     let icons = page.permissionIcons(remembered: remembered)
                     // Three icons need the whole row. What a site is using matters more than the extensions menu.
@@ -1176,7 +1188,8 @@ struct MainWindow: View {
             switchSide: {
                 if let id = tabs.session.selection, let other = tabs.pair?.other(id) { tabs.select(other) }
             }, separate: tabs.separate, proposedLeft: { tabs.landing?.leading },
-            dividerMoved: { tabs.splitDivider = $0 }, retry: tabs.retrySelected, closeTab: tabs.closeSelected
+            dividerMoved: { tabs.splitDivider = $0 }, retry: tabs.retrySelected, closeTab: tabs.closeSelected,
+            play: play
         )
         .overlay(alignment: .topLeading) {
             VStack(spacing: 0) {
@@ -1239,6 +1252,7 @@ struct MainWindow: View {
                     retry: tabs.retrySelected,
                     newTab: emptyTab,
                     closeTab: tabs.closeSelected,
+                    play: play,
                     openProxySettings: openRouting,
                     openChild: { tabs.openChild($0, from: browser.navigation) },
                     deviceQuestion: prompt?.id, questionInset: overhang
@@ -1284,7 +1298,7 @@ struct MainWindow: View {
                     submit: { input in
                         guard let address = SearchProviders.shared.submitted(input) else { return false }
                         return tabs.visitFromStart(address)
-                    }, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
+                    }, intercept: plays, select: openPin, returning: trip?.home == shelfID ? trip?.pin.id : nil,
                     locate: { rect in
                         if trip?.flight?.to == 0 { trip?.icon = rect }
                     }, actions: shelfActions, exit: shelfExit
@@ -1574,7 +1588,7 @@ struct MainWindow: View {
                     command: $command,
                     source: WindowCommands(
                         tabs: tabs, library: source?.store, space: source?.space, proxy: sessions.proxy),
-                    blocked: blocked, covered: covered, performCommand: performCommand)
+                    blocked: blocked, covered: covered, performCommand: performCommand, intercept: plays)
             )
             .opacity(covered ? 0 : 1)
             .overlay {

@@ -339,6 +339,17 @@
         }
       }
     },
+    "New best: %lld" : {
+      "comment" : "A lost feather game with the highest score so far.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo récord: %lld"
+          }
+        }
+      }
+    },
     "New in this version:" : {
       "comment" : "Introduces only the access that a newer version of a Chrome extension adds.",
       "localizations" : {
@@ -647,6 +658,17 @@
         }
       }
     },
+    "Start over" : {
+      "comment" : "Begins a new feather game instead of the waiting one.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empezar de nuevo"
+          }
+        }
+      }
+    },
     "Start Over" : {
       "comment" : "Sets an unreadable list of Chrome extensions aside.",
       "localizations" : {
@@ -742,6 +764,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se borrará la extensión y todo lo que guardó, en todos los espacios. Las páginas de Chromium abiertas se recargan ahora, así que termina antes formularios y llamadas."
+          }
+        }
+      }
+    },
+    "This device can’t draw it right now." : {
+      "comment" : "Explains why the feather game can’t start.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este dispositivo no puede dibujarlo en este momento."
           }
         }
       }
@@ -1033,6 +1066,47 @@
         }
       }
     },
+    "%lld feathers are waiting." : {
+      "comment" : "A paused feather game. The number is the size of the flock.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld feather is waiting."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld feathers are waiting."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pluma te espera."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld plumas te esperan."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld files" : {
       "comment" : "Title of the notice for several downloads. Always more than one.",
       "localizations" : {
@@ -1051,6 +1125,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld pestañas con coincidencias · Usa ↑ y ↓ para explorar"
+          }
+        }
+      }
+    },
+    "%lld more…" : {
+      "comment" : "Countdown while someone taps the version in Settings. The number is the taps that are left.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld más…"
           }
         }
       }
@@ -2347,6 +2432,17 @@
         }
       }
     },
+    "Best %lld" : {
+      "comment" : "The highest score so far, under the current one in the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récord %lld"
+          }
+        }
+      }
+    },
     "Block all traffic" : {
       "comment" : "Toggle for the manual proxy kill switch.",
       "localizations" : {
@@ -2577,6 +2673,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navegación en pausa"
+          }
+        }
+      }
+    },
+    "Brush" : {
+      "comment" : "Tool in the feather game. Its paint slows the ink.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pincel"
           }
         }
       }
@@ -5407,6 +5514,28 @@
         }
       }
     },
+    "Feather game" : {
+      "comment" : "Window title and VoiceOver name of the small game with a flock of feathers.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Juego de las plumas"
+          }
+        }
+      }
+    },
+    "Feathers: %lld. Score: %lld" : {
+      "comment" : "VoiceOver value of the feather game: the size of the flock and the score.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plumas: %1$lld. Puntos: %2$lld"
+          }
+        }
+      }
+    },
     "File missing or no longer verified." : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -5717,6 +5846,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adelante"
+          }
+        }
+      }
+    },
+    "Fountain pen" : {
+      "comment" : "Tool in the feather game. Its lances pass through ink.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pluma fuente"
           }
         }
       }
@@ -6194,6 +6334,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Incluye subcarpetas y archivos HTML que agregues después."
+          }
+        }
+      }
+    },
+    "Ink cannon" : {
+      "comment" : "Tool in the feather game. Its balls throw the ink back.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cañón de tinta"
+          }
+        }
+      }
+    },
+    "Ink is coming" : {
+      "comment" : "Heading before the first feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se acerca la tinta"
           }
         }
       }
@@ -8876,6 +9038,17 @@
         }
       }
     },
+    "Out of feathers" : {
+      "comment" : "Heading after a lost feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te quedaste sin plumas"
+          }
+        }
+      }
+    },
     "Page" : {
       "comment" : "Main menu for the active page",
       "localizations" : {
@@ -9208,6 +9381,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Las pestañas fijadas duran hasta que cierres esta ventana."
+          }
+        }
+      }
+    },
+    "Play" : {
+      "comment" : "Starts the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugar"
+          }
+        }
+      }
+    },
+    "Play a game" : {
+      "comment" : "Quiet button on pages that can’t load. Opens the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jugar un rato"
           }
         }
       }
@@ -10154,6 +10349,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Llave de acceso resistente a la computación cuántica"
+          }
+        }
+      }
+    },
+    "Quill" : {
+      "comment" : "First tool in the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pluma"
           }
         }
       }
@@ -11591,6 +11797,17 @@
         }
       }
     },
+    "Score: %lld" : {
+      "comment" : "The result of a lost feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puntos: %lld"
+          }
+        }
+      }
+    },
     "Screen" : {
       "comment" : "Desktop access in the call controls.",
       "localizations" : {
@@ -12862,6 +13079,17 @@
         }
       }
     },
+    "Stop the ink on the left. On the right, gates grow your flock and letters bring stronger tools." : {
+      "comment" : "Explains the feather game before it starts. The lanes are always left and right.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detén la tinta a la izquierda. A la derecha, las puertas aumentan tu bandada y las cartas traen mejores herramientas."
+          }
+        }
+      }
+    },
     "Stop unfinished downloads?" : {
       "comment" : "In the downloads window or its quit confirmation.",
       "localizations" : {
@@ -12957,6 +13185,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Intercambiar"
+          }
+        }
+      }
+    },
+    "Swipe up for the right lane with gates and letters, or down for the left lane with ink." : {
+      "comment" : "VoiceOver hint of the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desliza hacia arriba para el carril derecho, con puertas y cartas, o hacia abajo para el izquierdo, con tinta."
           }
         }
       }
@@ -13580,6 +13819,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La app seleccionada recibirá el enlace completo."
+          }
+        }
+      }
+    },
+    "The game can’t start" : {
+      "comment" : "The device can’t draw the feather game.",
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El juego no puede empezar"
           }
         }
       }

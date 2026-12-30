@@ -521,6 +521,16 @@ Forget Site removes what Plume and WebKit keep about the site of the open page i
 
 ``SiteRemoval`` captures the site and its stores when the person confirms, so a page that moves on or a closed panel changes nothing. It asks every store even if one fails. A partial result says whether website data or only a saved choice may remain.
 
+### The feather game
+
+The game has no network, file, clipboard or page access and adds no entitlement. Its trust boundary is small:
+
+- **Ways in.** Only a click on a page of Plume, five taps in Settings or a word sent from one of Plume’s own fields opens it. ``WebAddress`` refuses `plume:play`, and no link of that kind is registered. The window on the Mac handles no external events, so a link from another app can’t end up there. `GameWordTests`, `ExternalLinksTests` and `AppLinkTests` cover the refusals.
+- **Warnings.** ``RecoveryPage`` offers it only for a page that is offline, unreachable or not found. A UI test checks that other pages don’t.
+- **The saved game.** ``FlockStore`` treats it as untrusted. It refuses more than 400,000 bytes, malformed data and every value that the rules can’t produce, so a changed file can’t stop the app or fill its memory. It isn’t encrypted, because it holds only numbers of the game.
+- **Private browsing.** The game gets no store at all there, so it can’t read or write one.
+- **Drawing.** Each copy to the graphics processor checks the space in its buffer first. The shaders are compiled with the app.
+
 ### Accepted limits
 
 These are known and accepted. Revisit them when the reason changes.

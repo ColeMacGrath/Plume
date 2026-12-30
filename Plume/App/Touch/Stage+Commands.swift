@@ -4,7 +4,7 @@ extension Stage {
     /// Whether the menu bar can act without interrupting a decision, presentation or gesture.
     var acceptsCommands: Bool {
         browser.tabs.ready && !(browser.space.isPrivate && privateLocked)
-            && sheet == nil && !isClosingAll && !isAsking(browser.tab)
+            && sheet == nil && game == nil && !isClosingAll && !isAsking(browser.tab)
             && !isStripOpen && pressed == nil && carry == nil && lifted == nil && liftedCard == nil
             && !isPulling && edge == nil && leaving == nil && dividerStart == nil
             && browser.tab.browser?.output == nil

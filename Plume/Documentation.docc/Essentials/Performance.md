@@ -178,6 +178,27 @@ The shape uses one path and system glass, with no page snapshot, display link or
 
 Only enabled <doc:SyncFlow> schedules a comparison after changes or activation. Keep encoding, validation and reconciliation off the main actor. Measure merging 1,000 synthetic bookmarks separately from CloudKit latency.
 
+### The feather game
+
+<doc:GameFlow> may cost nothing until someone opens it, and nothing after it closes. It has no timer. The system’s display link draws only while a round runs or ends, and stops when the game is paused, covered or closed.
+
+Measured on 2026-12-29 on an M3 with macOS 27.3, in a Debug build with optimization on and the offline fixtures. Ten launches with and without the game alternated.
+
+| Measure | Without the game | With the game |
+|---|---|---|
+| Processor time of a launch, median of 10 | 420 ms | 420 ms |
+| Memory on the start page, median of 10 | 45.2 MB | 45.3 MB |
+| Program on iPhone, Release without symbols | 11.86 MB | 12.43 MB |
+| Shaders on iPhone | 11 KB | 61 KB |
+
+| The offline page | Processor | Memory |
+|---|---|---|
+| Before the game opens | 0.1% | 47 MB |
+| While playing, with a flock of several hundred | 6 to 8% | 150 to 154 MB |
+| 25 seconds after it closes | 0% | 55 MB |
+
+After closing, none of the game’s objects remain. The rest of the memory belongs to the system’s graphics frameworks, which stay loaded. These figures leave out the GPU. A change to the game repeats all three moments.
+
 ### Release checks
 
 A configured release checks on launch and activation at most once every six hours per process. Opening About or choosing Check for Updates can check sooner. They share one job. Progress crosses to the main actor only at whole percentages and keeps at most one pending value. No repeating timer or always-running helper is needed. Use the start fixture for baseline overhead and separately measure signed downloads and quit on a disposable installation. Hash files in 1 MiB blocks. The small signed feed may use a hotspot or mobile network. The app itself waits for another connection unless the running build has a serious security problem. Nothing uses Low Data Mode connections.

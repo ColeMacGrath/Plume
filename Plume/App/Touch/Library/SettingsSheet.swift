@@ -9,6 +9,8 @@ struct SettingsSheet: View {
     let sync: SyncModel
     /// Settings pages that are open, from the first to the one on screen.
     @State private var path: [SettingsPage]
+    /// The feather game over Settings.
+    @State private var game: GameMode?
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @AppStorage("archiveUnusedAfterDays") private var archiveDays = 0
     @AppStorage("googlePhraseSuggestions") private var suggests: Bool?
@@ -87,13 +89,7 @@ struct SettingsSheet: View {
                     Text("Applies to all ordinary spaces. Restore tabs from Library → Archived tabs.").muted()
                 }
                 Section {
-                    LabeledContent("Version") {
-                        Text(
-                            verbatim: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-                                ?? ""
-                        )
-                        .muted()
-                    }
+                    VersionRow { game = stage.browser.space.isPrivate ? .forgotten : .saved }
                     WebsiteLinks(open: open)
                 }
             }
@@ -118,6 +114,7 @@ struct SettingsSheet: View {
                 }
             }
         }
+        .fullScreenCover(item: $game) { mode in GameView(mode: mode) { game = nil } }
     }
 
     /// Closes Settings and shows the page, unless the space has no room for another tab.

@@ -57,6 +57,10 @@ Tabs → Switch to tab uses Command-1 through Command-8 for the first eight open
 
 File includes a customizable Close tab command alongside Close. Command-W closes the selected page. Use it again on the last empty start page to close the window. Shift-Command-W closes a browser window with all its tabs. Auxiliary windows retain Command-W. Use Page for navigation and Show Start Page (Control-Command-H), and Tabs for pinning and sleep. View controls zoom and the sidebar. ``SidebarCommands`` reads the focused browser even when the sidebar is hidden. A modal decision disables competing actions. ``BrowserKeys`` keeps the shortcuts for tabs, windows, the address, Back, Forward, Reload, site information, the sidebar, the PDF, Settings, hiding, minimizing and quitting for the main menu. Command-Period belongs to Stop only while a page loads. Websites get other shortcuts first, such as Command-D, Command-F, zoom and Print, and Plume uses them if the page doesn’t.
 
+### Five taps on the feather
+
+Five clicks on the feather in General open the feather game. On iPhone and iPad the taps go on Version at the end of Settings. ``SecretTaps`` counts them for both. It isn’t a preference, so nothing is stored. See <doc:GameFlow>.
+
 ### Undo
 
 Use Shift-Command-T for Undo Close Tab. Edit also offers Redo Close Tab. The selected destination must still match the restored one and the address draft must be empty. Command-Z stays available for text editing. See <doc:TabsFlow>.

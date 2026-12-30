@@ -28,6 +28,7 @@ extension Stage {
         leaveTouchStates()
         card = nil
         sheet = nil
+        game = nil
         toast = nil
         let point = frame(.main).center
         if action != .privateTab, browser.space.isPrivate {

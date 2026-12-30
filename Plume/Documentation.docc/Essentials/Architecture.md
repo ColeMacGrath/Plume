@@ -70,6 +70,7 @@ SwiftUI draws every control. UIKit appears only where the system offers nothing 
 | Ask for a moment to finish saving after the app leaves the screen | `TouchLaunch` |
 | Copy an address, and learn whether a site waits on the clipboard without reading it | `Stage+Clipboard`, `ClipboardWatch`, `LibraryEntryRow` |
 | Offer Add to Home Screen in the share sheet | `ShareSheet` |
+| Show the pictures that Metal draws for the feather game | `FlockCanvas` |
 | Open the system’s settings for the default browser, and tell an iPad from an iPhone | `SettingsSheet`, `StageView` |
 
 Each file says why in a `plume-allow` comment above its first UIKit type. SwiftUI and WebKit bring these types along without an import, so the checks look for the types themselves. A new purpose needs the owner’s agreement and a row here.

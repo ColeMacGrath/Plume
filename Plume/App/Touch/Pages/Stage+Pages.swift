@@ -317,6 +317,14 @@ extension Stage {
         }
     }
 
+    /// Opens the feather game over the window.
+    ///
+    /// Private browsing leaves nothing behind.
+    func play() {
+        closeCard()
+        game = browser.space.isPrivate ? .forgotten : .saved
+    }
+
     /// Whether ``visit(_:)`` has a tab for a page: an empty one on screen, or room for another.
     var canVisit: Bool { browser.tabs.ready && (browser.tab.isBlank || browser.tabs.session.tabs.count < 1000) }
 
