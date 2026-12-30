@@ -486,6 +486,12 @@ class Rules(unittest.TestCase):
             return failures({"testNodes": [{"children": [case]}]}, HERE.parent)
 
         self.assertEqual(report(), [name + ":42"])
+        # Most names are sentences. They count only if the checked-in source has exactly the same one.
+        spoken = "ProtectionTests/`The system turned on memory protection for the running app`"
+        source = "PlumeTests/App/ProtectionTests.swift"
+        self.assertEqual(report(identifier=spoken + "()", file=source), [spoken + ":42"])
+        for invalid in ("`A private value`()", "`The system turned on memory protection`()", "`a`\n::error::hidden`()"):
+            self.assertEqual(report(identifier="ProtectionTests/" + invalid, file=source), ["ProtectionTests"])
         self.assertEqual(report(state="Passed"), [])
         self.assertEqual(report(identifier="OtherTests/hidden()"), [])
         for invalid in ("missing()", "siteGrantAndZoom(secret)", "siteGrantAndZoom()\n::error::hidden"):

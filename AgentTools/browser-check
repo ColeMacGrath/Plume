@@ -37,7 +37,7 @@ def failed_tests(report, root):
     for path in (root / "PlumeTests").glob("*/*Tests.swift"):
         if path.stem in SUITES and not path.is_symlink():
             text = path.read_text()
-            names = set(re.findall(r"(?m)^    (?:@[\w]+ )*func ([A-Za-z_]\w*)\(", text))
+            names = set(re.findall(r"(?m)^ +(?:@\w+ )*func ([A-Za-z_]\w*|`[^`\n]+`)\(", text))
             sources[path.stem] = (path.relative_to(root).as_posix(), names, len(text.splitlines()))
 
     def nodes(item):
@@ -59,7 +59,7 @@ def failed_tests(report, root):
         if suite not in SUITES:
             continue
         path, names, count = sources.get(suite, ("", set(), 0))
-        match = re.fullmatch(r"([A-Za-z_]\w*)\((?:[A-Za-z_]\w*:)*\)", signature)
+        match = re.fullmatch(r"([A-Za-z_]\w*|`[^`\n]+`)\((?:[A-Za-z_]\w*:)*\)", signature)
         if not match or match[1] not in names:
             found.add(suite)
             continue
