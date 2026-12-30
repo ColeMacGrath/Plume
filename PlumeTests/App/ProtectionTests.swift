@@ -139,16 +139,26 @@ struct ProtectionTests {
         /// This reads what the system turned on for the running app, on a Mac or a real phone.
         @Test func `The system turned on memory protection for the running app`() {
             let active = os_security_config_get()
-            #expect(active.contains([.hardenedHeap, .trustedPathReadOnly]))
+            #expect(active.contains(.hardenedHeap))
+            // GitHub’s virtual M1 doesn’t turn on read-only platform memory. Every real device must.
+            #expect(active.contains(.trustedPathReadOnly) || isVirtual)
             // Tagging needs an A19 or M5 chip or later. Anything older ignores the entitlement.
             #expect(active.contains(.memoryTaggingExtension) == tagsMemory)
         }
 
         /// Whether this chip can check memory tags.
-        private var tagsMemory: Bool {
+        private var tagsMemory: Bool { reports("hw.optional.arm.FEAT_MTE4") }
+
+        /// Whether the system runs in a virtual machine.
+        private var isVirtual: Bool { reports("kern.hv_vmm_present") }
+
+        /// Whether the system answers yes to a question by name.
+        ///
+        /// An unknown name counts as no.
+        private func reports(_ name: String) -> Bool {
             var value: Int32 = 0
             var size = MemoryLayout<Int32>.size
-            return unsafe sysctlbyname("hw.optional.arm.FEAT_MTE4", &value, &size, nil, 0) == 0 && value == 1
+            return unsafe sysctlbyname(name, &value, &size, nil, 0) == 0 && value == 1
         }
     #endif
 

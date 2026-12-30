@@ -102,7 +102,7 @@ Moved here from the deferred list. Every app, `PlumeImageService`, `PlumeImageHe
 
 To check it on compatible hardware:
 
-1. Run `ProtectionTests` on the device. One test asks the system through `os_security_config_get()` whether tagging is active for the running app. An entitlement in the signature isn’t enough.
+1. Run `ProtectionTests` on the device. One test asks the system through `os_security_config_get()` whether tagging is active for the running app. An entitlement in the signature isn’t enough. A real M3 with macOS 27.3.1 turns on the hardened heap and read-only platform memory. GitHub’s virtual M1 with macOS 27.0.1 turns on only the heap, measured on 2026-12-29. Whether the chip or the virtual machine decides is unknown, so the test excuses only virtual Macs.
 2. In the scheme, choose Run, then Diagnostics, and turn on Hardware Memory Tagging for details while debugging.
 3. Browse, watch video, download, switch spaces and open the largest pictures, then look for new crash reports. A tag fault is `EXC_BAD_ACCESS` with code `EXC_ARM_MTE_TAGCHECK_FAIL` (0x106) or `EXC_ARM_MTE_CANONICAL_FAIL` (0x107). Some arrive as `EXC_GUARD`. Keep the reports private.
 4. Repeat the workloads in <doc:Performance> with Instruments against a build signed without the entitlement. Compare main-thread time, launch and memory. Apple expects a moderate cost.
